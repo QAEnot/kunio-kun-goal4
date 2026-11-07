@@ -1,0 +1,71 @@
+# Nekketsu Soccer League — Project Instructions
+
+## Project Goal
+
+Create a mechanically faithful PC remake of the NES game *Kunio-kun no Nekketsu Soccer League*, using C# and Unity.
+
+The remake must preserve the original NES gameplay mechanics as accurately as possible while supporting:
+
+- Online multiplayer with up to 12 human players (6 vs 6).
+- Dedicated authoritative servers.
+- Listen-server hosting.
+- AI-controlled players.
+- Custom teams, players and special shots.
+- Data-driven mod support.
+- Offline gameplay.
+
+## Core Principles
+
+1. **Accuracy before modernization.** Do not invent gameplay formulas when they can be recovered from the original ROM.
+2. **Evidence-based reverse engineering.** Document confirmed findings separately from hypotheses.
+3. **Deterministic simulation.** Use fixed-step updates and preserve original integer arithmetic, overflow behavior, lookup tables and operation order where necessary.
+4. **Engine independence.** Game.Core must not depend on Unity.
+5. **Server authority.** Clients submit inputs; the server validates inputs and owns the authoritative match state.
+6. **Data-driven content.** Teams, players and abilities must be configurable without changing the core simulation.
+7. **Regression testing.** Compare recovered algorithms against emulator reference traces.
+8. **Incremental implementation.** Build small, verifiable components before expanding functionality.
+
+## Technology
+
+- C# / .NET
+- Unity for rendering, audio, UI and input
+- Mesen for NES debugging
+- Python for ROM analysis tools
+- Git for version control
+
+## Initial Research
+
+The supplied ROM is the Japanese NES release. Its format, mapper, bank layout and interrupt vectors must be independently verified by analysis tools before relying on them.
+
+First objectives:
+
+1. Parse and validate the iNES/NES 2.0 header.
+2. Calculate SHA-256 and document the ROM layout.
+3. Build a mapper-aware PRG bank inspection tool.
+4. Identify reset, NMI and IRQ handlers.
+5. Establish a documented memory map.
+6. Investigate player and ball positions.
+7. Reconstruct movement and ball physics.
+8. Implement verified behavior in Game.Core.
+
+## Important Constraints
+
+- Do not modify the original ROM.
+- Do not redistribute copyrighted ROM data or extracted assets.
+- Do not assume memory addresses or algorithms without evidence.
+- Keep research tools separate from production game code.
+- Write unit tests for verified mechanics.
+- Maintain a research log with findings, evidence and unresolved questions.
+
+## Working Style
+
+Before major changes, propose a short implementation plan.
+
+After completing each task, report:
+- Files created or changed.
+- Findings confirmed.
+- Hypotheses requiring verification.
+- Tests executed and their results.
+- Recommended next task.
+
+Communicate with the developer in Russian. Use English for code identifiers and technical documentation where appropriate.

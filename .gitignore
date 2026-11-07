@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+research/roms/*
+!research/roms/README.md
+research/traces/*
+!research/traces/README.md
+*.nes
