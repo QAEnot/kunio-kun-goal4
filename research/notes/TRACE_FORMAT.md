@@ -50,7 +50,7 @@ events and labels standard MMC3 register aliases using address decoding.
 
 ## Lua event capture extension
 
-`mesen/capture.lua` writes an `exec` row before each instruction and separate
+`research/mesen/capture.lua` writes an `exec` row before each instruction and separate
 `write` rows for its observed bus writes, in callback order. Multiple writes
 (including RMW writes, stack writes and DMA-related traffic exposed by Mesen)
 must remain separate. `instruction_id` links writes to the last exec snapshot;

@@ -1,0 +1,11 @@
+T:System.Single;Floating point is not deterministic across platforms; use integer/fixed-point types
+T:System.Double;Floating point is not deterministic across platforms; use integer/fixed-point types
+T:System.Decimal;Use integer/fixed-point types in the simulation
+T:System.Math;Use integer helpers in Game.Core
+T:System.MathF;Use integer helpers in Game.Core
+T:System.Random;Use the simulation RNG stored in match state
+P:System.DateTime.Now;Simulation must not read wall-clock time
+P:System.DateTime.UtcNow;Simulation must not read wall-clock time
+P:System.Environment.TickCount;Simulation must not read wall-clock time
+T:System.Diagnostics.Stopwatch;Simulation must not read wall-clock time
+T:System.Threading.Tasks.Parallel;Simulation must be single-threaded and ordered

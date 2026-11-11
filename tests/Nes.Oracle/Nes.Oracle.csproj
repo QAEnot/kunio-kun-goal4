@@ -1,0 +1,10 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Kunio.Nes.Oracle</RootNamespace>
+    <AssemblyName>Kunio.Nes.Oracle</AssemblyName>
+  </PropertyGroup>
+
+</Project>

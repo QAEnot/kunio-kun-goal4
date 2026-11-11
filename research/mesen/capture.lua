@@ -1,4 +1,4 @@
-﻿-- Mesen 2.1.1 (137ae7ce), NES only. See MESEN_SETUP_WINDOWS.md.
+﻿-- Mesen 2.1.1 (137ae7ce), NES only. See research/notes/MESEN_SETUP_WINDOWS.md.
 -- No emulated memory writes, resets or input injection.
 local outputFolder = "E:/kunio-kun/research/traces/"
 local maxInstructions = 100000

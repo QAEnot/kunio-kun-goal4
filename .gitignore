@@ -1,4 +1,8 @@
 __pycache__/
+
+# Workspace-local .NET SDK (see docs/DEVELOPMENT.md) and generated reports.
+/.tools/
+/artifacts/
 *.py[cod]
 research/roms/*
 !research/roms/README.md

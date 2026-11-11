@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <RootNamespace>Kunio.Game.Core</RootNamespace>
+    <AssemblyName>Kunio.Game.Core</AssemblyName>
+  </PropertyGroup>
+
+  <!-- Determinism guard: the simulation must not use floating point, wall-clock
+       time or unseeded randomness. See docs/PORTING_PLAN.md section 3. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="3.3.4">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+    </PackageReference>
+    <AdditionalFiles Include="BannedSymbols.txt" />
+  </ItemGroup>
+
+</Project>

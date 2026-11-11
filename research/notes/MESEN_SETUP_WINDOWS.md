@@ -22,7 +22,7 @@ API evidence pinned to that build:
    `io`/`os` access. Labels may vary with UI language.
 2. Existing captures are preserved. Load
    `research/mesen/capture.lua`. Check its output path before running.
-   The current script chooses a unique timestamped filename under traces/ and
+   The current script chooses a unique timestamped filename under research/traces/ and
    logs it. It never writes emulated memory. It also writes a .meta.txt sidecar.
 3. Set an execution breakpoint at `$FFF4` and power cycle using Mesen's UI.
    If power cycling stops scripts, reload the script while paused at this

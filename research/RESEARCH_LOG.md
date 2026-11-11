@@ -1,5 +1,70 @@
 # Research log
 
+## 2026-11-11 — Repository layout and path normalization
+
+- Topic notes moved from `research/` to `research/notes/`; `tools/` at the
+  root renamed to `scripts/` to avoid confusion with `research/tools/`.
+  All links and path mentions updated; no broken Markdown links remain.
+- Root README.md documents the layout, private inputs and path conventions;
+  research/README.md is now an index of notes and tool commands.
+- Single SDK location `.tools/dotnet`; duplicate per-user SDK removed.
+  Generated test logs go to ignored `artifacts/`.
+- Test assemblies renamed to `Kunio.*`. Content of research findings is
+  unchanged. Checks: Release build 0 warnings/errors; oracle 38 passed /
+  1 skipped, Core 16 passed, Python 39 passed.
+
+## 2026-11-11 — Strict recorded motion references and control inventory
+
+- Added MotionReferenceExtractor to the test oracle and its synthetic tests.
+  Recovers sparse call inputs from recorded CPU transitions and old-value RMW
+  writes, without claiming that CSVs contain bus-read events or full RAM dumps.
+- Added MesenMotionReferenceTests: deduplicates local CSVs by hash; 35/35
+  complete calls from five recordings pass autonomous CPU verification through
+  RTS (2,355 instructions), without register adoption or unknown reads.
+  Core matches all 2048 final RAM bytes under two unknown-byte fill patterns.
+  All observed calls have screen=0, action timer=0, wind gate=0; no runtime
+  timer/wind or match-cadence claims were added. See research/notes/MOTION_REFERENCES.md.
+- Added research/tools/control_audit.py and synthetic tests. ROM-matched printed
+  instruction inventory: 61 direct position/control references (47 R/14 W),
+  28 assignment references (14 R/11 W/3 RMW). Indirect accesses remain outside
+  the completeness claim. See research/notes/CONTROL_MODEL.md for classification and offsets.
+- Correction to earlier 11 November source-review conclusions: position/control
+  bit 7 is NOT a set-means-human flag. The original direct-pad gate rejects
+  set bit 7; ControlRoutingTests verifies 4,096 combinations against ROM.
+  Team-derived initialization does not imply an exclusively team-wide lifetime.
+  Other nibble/bit consumers are distinct. Earlier DF/MF/FW low-nibble naming
+  and possession-triggered player-switch claims are not established.
+- Updated PORTING_PLAN.md to remove those assumptions. No production input
+  routing was changed; original ROM, sources and trace files remain unchanged.
+- Next: trace indirect assignment writes and mode setup; validate a complete
+  field-player/keeper input-action path before implementing Extended ownership.
+
+## 2026-11-11 — SDK installation and first verified Core modules
+
+- Installed official .NET SDK 8.0.428 locally under ignored `.tools/dotnet`;
+  added `scripts/Use-LocalDotnet.ps1` and `docs/DEVELOPMENT.md`. System PATH
+  unchanged. Existing solution restores and builds in Release, zero warnings/errors.
+- Existing oracle tests: 32 passed, one header-only capture skipped. Additional
+  private traces include confirmed IRQ vector entries; see research/notes/TRACE_INVENTORY_UPDATE.md
+  for identities, lines and replay coverage/adoption limits. No new Mesen capture.
+- Added FixedPointMath, NesRandom, InputEdges and ClassicMotionIntegrator in
+  Game.Core, with boundary/synthetic and local-ROM differential tests.
+  All 65,536 RNG states and 65,536 button-byte pairs match original routines;
+  19,014 integrator calls match every non-stack RAM byte, no unknown reads.
+  Core suite: 15 passed. Evidence and contract limits: research/notes/CORE_VERIFICATION.md.
+- Confirmed isolated wind branch mutates shared wind words for eligible ball
+  calls. Preserved the mutation and operation order rather than normalizing it.
+- Open: in-match tick/call cadence, control ownership, full action/landing/
+  collision semantics, controller hardware sampling and RNG call scheduling.
+  Core differential checks do not establish full match parity.
+- Final checks: all 36 Python tests passed again; source audit checked 88,079
+  listing rows / 128,909 PRG bytes with zero mismatches. ROM SHA-256 unchanged.
+  Without a ROM, Core tests give 12 passed / 3 explicitly skipped as intended.
+  Git diff whitespace check passed. Additional CSVs contain mapped integrator
+  entries for player and ball indices; exact counts/lines are in the inventory.
+- Next: control access classification and targeted player/ball runtime evidence;
+  then sub_9B34 and table-driven initialization after validating table domains.
+
 ## 2026-11-11 — Control model, main loop and RNG (static source review)
 
 - Read-only review of `Kunio-kun_source/` (bank_ram.inc, banks 00/03/05/FF).
@@ -22,19 +87,19 @@
 - Hypotheses: in-match `$05E6` value is 1; no RNG call from NMI; meaning of
   each of ~25 reads of `$0650+X` (per-player vs per-team human check).
 - Next: differential tests for `sub_EE35` and `sub_9B95` once the oracle
-  exists; classify all control-flag reads (planned `CONTROL_MODEL.md`).
+  exists; classify all control-flag reads (planned `research/notes/CONTROL_MODEL.md`).
 
 ## 2026-11-07 — Task 3: dynamic evidence and initial RAM map
 
 - Read project instructions and existing research documentation. Analyzed three
   unique captures; capture.csv duplicates the preserved warm-reset file. No
   original trace or ROM was modified. Historical overwritten trace is excluded.
-- Added tools/runtime_report.py, preserving existing CSV compatibility:
+- Added research/tools/runtime_report.py, preserving existing CSV compatibility:
   internal-RAM write/change/value/frame statistics, mirror normalization,
   adjacency/change groups, physical-writer evidence, partial mapper replay,
   known-window switch counts, execution/call hotspots and profile comparisons.
-  JSON reports exported under ignored traces/. No RAM reads were inferred.
-- Added TRACE_QUALITY.md, DYNAMIC_BOOT_ANALYSIS.md, MMC3_RUNTIME.md, RAM_MAP.md.
+  JSON reports exported under ignored research/traces/. No RAM reads were inferred.
+- Added research/notes/TRACE_QUALITY.md, research/notes/DYNAMIC_BOOT_ANALYSIS.md, research/notes/MMC3_RUNTIME.md, research/notes/RAM_MAP.md.
   Confirmed $FE0D->$C3D4 reaches bank 14/file 0x1C3E4 in the warm reset.
   Initialization NMI uses the observed stack-unwind/RTS path; recurring NMI in
   boot.csv reaches INC $51 and RTI. No IRQ entry in supplied intervals.
@@ -51,7 +116,7 @@
   existing valid captures validate the prior schema, not the new lifecycle.
 - Next experiment: 8-frame idle/direction samples from a common match state,
   then controlled ball idle/kick samples; only shortlisted addresses need
-  targeted watchpoints. Detailed steps and evidence requirements in RAM_MAP.md.
+  targeted watchpoints. Detailed steps and evidence requirements in research/notes/RAM_MAP.md.
 - Final validation: all 33 tests passed (Python 3.14.2), including 9 new
   quality/statistics regressions beyond the previous 24. End-to-end report
   export ran on all three unique traces, including cross-state comparison;
@@ -63,7 +128,7 @@
 - New capture.csv SHA-256:
   `473b203e4480fd5a6c85391a73fa225a5359c8bbb0d0fb08e8c30f8826b299d1`.
   It replaces the previously reviewed capture.csv. capture-a.csv is unchanged.
-- Preserved a byte-identical private copy as traces/reset-473b203e4480.csv.
+- Preserved a byte-identical private copy as research/traces/reset-473b203e4480.csv.
 - Confirmed CSV validation: 100000 exec events, 4714 writes, frames 1–12.
   Lines 2–3 record $FFF4 -> $FD8F, bank 15, file 0x20004 -> 0x1FD9F.
   RESET is now present. The user subsequently confirmed using Reset (warm
@@ -92,7 +157,7 @@
   entry routes, 70 / 627 mapper writes; no RESET or IRQ entry in either file.
 - These are usable runtime excerpts, not cold boot recordings. Capture metadata
   remains missing. Detailed line references, hashes, limits and recapture steps
-  are in TRACE_REVIEW.md. No gameplay interpretations were introduced.
+  are in research/notes/TRACE_REVIEW.md. No gameplay interpretations were introduced.
 
 ## 2026-11-07 — Initial ROM inspection
 
@@ -101,7 +166,7 @@
 - Added read-only header/layout/hash tooling and a standard MMC3 physical-bank
   viewer with explicit register-state address translation.
 - Confirmed NES 2.0, mapper 4/submapper 0, 128 KiB PRG + 128 KiB CHR,
-  exact file length, and fixed-bank vector entries. See ROM_ANALYSIS.md for
+  exact file length, and fixed-bank vector entries. See research/notes/ROM_ANALYSIS.md for
   identity, offsets, derivations and reproduction commands.
 - Manually inspected the three absolute JMP entry stubs in the local viewer.
 - Automated validation: `python -m unittest discover -s research/tests -v`.
@@ -117,14 +182,14 @@
 
 ## 2026-11-07 - Static boot analysis and Mesen preparation
 
-- Added `tools/disassemble_6502.py`: NMOS 6502 opcode/address-mode decoding,
+- Added `research/tools/disassemble_6502.py`: NMOS 6502 opcode/address-mode decoding,
   explicit MMC3 CPU-to-file mapping, conservative fixed-bank control-flow
   traversal, and direct/uncertain mapper-write candidate reporting.
-- Added `tools/trace_tools.py`: normalized CSV validation, PC-to-PRG mapping,
+- Added `research/tools/trace_tools.py`: normalized CSV validation, PC-to-PRG mapping,
   MMC3 write summaries, and ordered row/field comparison.
 - Confirmed entry bytes from bank 15: RESET `$FD8F` at file `0x1FD9F` begins
   `78 D8 A9 08 8D 00 20`; NMI `$FBBB` at `0x1FBCB`; IRQ `$FCD9` at `0x1FCE9`.
-  The vector targets and JMP stubs are detailed in BOOT_ANALYSIS.md.
+  The vector targets and JMP stubs are detailed in research/notes/BOOT_ANALYSIS.md.
 - Static graph traversal found store instruction sites for `$8000/$8001`,
   `$A000`, `$C000/$C001` and `$E000/$E001`. The bytes confirm candidate
   instructions only; actual execution, values and ordering require Mesen
@@ -132,7 +197,7 @@
 - Corrected incomplete initial availability note: Mesen exists in workspace
   `Mesen2/Mesen.exe`, Windows metadata 2.1.1, commit
   `137ae7ce3bf3f539d007e2c4ef3cb3b6c97672a1`. API documentation and source
-  at this commit were inspected. Added `mesen/capture.lua` with exec snapshots,
+  at this commit were inspected. Added `research/mesen/capture.lua` with exec snapshots,
   ordered write events, observed PRG offsets and unknown-initial-state tracking.
   Script GUI execution remains untested; manual validation steps are documented.
 - Fixed opcode $0C (unofficial absolute NOP), decoded operands across known
@@ -141,7 +206,7 @@
   malformed-row validation and event-aware comparisons. Full tests and CLI
   results are recorded below after final verification.
 - Next: capture cold RESET, natural NMI and any naturally observed IRQ in
-  Mesen2; send the CSV traces and metadata listed in MESEN_SETUP_WINDOWS.md.
+  Mesen2; send the CSV traces and metadata listed in research/notes/MESEN_SETUP_WINDOWS.md.
 - Final validation: all 24 tests passed on Python 3.14.2. End-to-end static
   graph generation completed for all three roots; CPU $C123 translated to
   bank 3 / file 0x6133 under mode 1, R6=3, R7=5. Synthetic CSV summary and
@@ -151,8 +216,8 @@
 
 ## 2026-11-08 - Supplied disassembly review
 
-- Added SOURCE_MECHANICS.md and read-only tools/source_audit.py with synthetic
-  tests. Updated RAM_MAP.md, MESEN_SETUP_WINDOWS.md and README.md to target
+- Added research/notes/SOURCE_MECHANICS.md and read-only research/tools/source_audit.py with synthetic
+  tests. Updated research/notes/RAM_MAP.md, research/notes/MESEN_SETUP_WINDOWS.md and research/README.md to target
   recovered movement code rather than requiring blind coordinate discovery.
 - All 88,079 printed listing rows match the existing ROM hash; coverage is
   128,909 / 131,072 PRG bytes, with 2,163 bytes not checked. No assembly or

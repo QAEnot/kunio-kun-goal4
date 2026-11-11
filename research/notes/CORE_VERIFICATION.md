@@ -1,0 +1,64 @@
+# First Game.Core modules — 2026-11-11
+
+Follow-up: [MOTION_REFERENCES.md](MOTION_REFERENCES.md) adds 35 complete recorded
+calls with autonomous verification; [CONTROL_MODEL.md](CONTROL_MODEL.md)
+corrects previous assumptions about the control flag and packed-field bits.
+
+## Scope and implementation
+
+ROM identity is checked by `LocalAssets` against SHA-256
+`39dac1bf5c234c052f044cad5f6de8e0bb5d66c8e0ff27045c37aeee34275661`.
+No ROM or supplied disassembly was changed. No ROM tables/assets are embedded
+in the new production modules.
+
+| Module | ROM evidence | Verification |
+| --- | --- | --- |
+| FixedPointMath | 06:9BAD..9BCD, file 0x19BBD | Carry/sign/wrap boundary cases plus X/Y/Z comparisons inside integrator tests |
+| NesRandom | 07:EE35..EE59, file 0x1EE45 | All 65,536 packed states against original routine, including zero; output A, preserved X/Y/SP checked |
+| InputEdges | 07:EDF5..EE05, file 0x1EE05 | All 65,536 previous/current byte pairs, each run through the original four-pad loop |
+| ClassicMotionIntegrator | 06:9B95..9CC8, file 0x19BA5 | 19,014 original-ROM calls, all non-stack RAM bytes compared |
+
+Integrator cases: 8,960 combinations of screen/index/timer/state/wet flag/
+subtype/wind gate, 54 explicit position/velocity boundaries, and 10,000
+seeded random RAM inputs (`System.Random(0x9B95)`, test-only).
+All calls require `UnknownRead == false`. R6=12/R7=13, PRG mode 0 are
+explicit. The Core implementation has no Unity dependency or floating point.
+
+The motion module deliberately accepts a 2048-byte Classic RAM span. This is
+the literal-translation stage, not the final Extended object model. Its public
+contract is RAM state only, not final CPU flags/registers or bus timing.
+The oracle's artificial JSR/RTS stack region is excluded from comparison.
+Scratch bytes $0513..$0516 and every other non-stack byte are included.
+
+Confirmed in these ROM calls: old velocity updates Z before gravity; expiring
+action timers still skip gravity that call; the ball-only decrement saturates;
+screen gates skip Y only; index 13 returns before Z/gravity/wind.
+Wind words use low/high addresses $0600/$05FF and $0602/$0601. Ball state
+bit $20 prevents wind; otherwise $050D bit 7 doubles the shared wind words
+in place before adding them. Player eligibility uses state bit $80.
+Mutation of shared wind means call ordering matters; it is not a constant
+external force that can be independently applied to every object.
+
+## Test results
+
+Release build: zero warnings/errors, .NET SDK 8.0.428 on Windows x64.
+Core tests: 15 passed (three ROM differential tests, twelve synthetic cases).
+Oracle tests: 32 passed, one empty-capture test skipped.
+Python research suite: 36 passed on final rerun. The listing audit still has
+zero mismatches and the ROM hash is unchanged. With no ROM available, Core
+tests give 12 passed and 3 explicitly skipped. Network test project still
+contains no tests.
+
+## Limits and next evidence
+
+The oracle runs CPU instructions without cycle-accurate PPU/APU emulation.
+Exhaustive or seeded agreement is evidence for these isolated transitions,
+not proof of every CPU opcode or complete match parity. Hardware controller
+sampling/retry is outside InputEdges; only the post-sampling loop was tested.
+RNG call scheduling, match tick rate, reset seeding, movement caller order,
+landing/collisions and gameplay interpretation of flags still need evidence.
+No new GUI session or matched idle/direction/ball experiment was performed.
+
+Next: document control-field accesses and extract runtime call evidence from
+available traces; obtain known-state player/ball before/after captures for
+uncovered cases. `sub_9B34` and table-driven `sub_9B60` remain unported.

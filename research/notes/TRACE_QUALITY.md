@@ -1,5 +1,8 @@
 # Trace quality — 2026-11-07
 
+Later inventory and IRQ observations: [TRACE_INVENTORY_UPDATE.md](TRACE_INVENTORY_UPDATE.md)
+(2026-11-11). The three-input scope below is historical, not the full current folder.
+
 This supersedes the current-file interpretation in TRACE_REVIEW.md (that report
 also describes an older, overwritten capture.csv). Originals are unchanged.
 CSV line numbers below include the header. Status vocabulary: Confirmed means
@@ -69,6 +72,6 @@ python -m research.tools.runtime_report research/traces/capture-a.csv --rom "res
 
 JSON contains all observed internal-RAM address profiles, adjacency/change
 groups, ordered mapper writes, known window changes, PC/call hotspots and line
-references. It is smaller than raw CSV and stays in ignored traces/. Comparison
+references. It is smaller than raw CSV and stays in ignored research/traces/. Comparison
 uses writes per sampled frame and observed value sets; it does not reconstruct
 complete RAM states, align frames or establish input causality. Never merge runs.

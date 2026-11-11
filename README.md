@@ -1,0 +1,52 @@
+# Kunio soccer remake
+
+Mechanically faithful PC remake (Windows, macOS, Linux) of a 1990 NES soccer
+game, with 6 vs 6 online play for up to 12 people, dedicated and listen
+servers. Project rules: [AGENTS.md](AGENTS.md). Plan: [docs/PORTING_PLAN.md](docs/PORTING_PLAN.md).
+
+## Repository layout
+
+| Path | Contents | In Git |
+| --- | --- | --- |
+| `AGENTS.md` | Project goals, constraints, working rules | yes |
+| `Kunio.sln`, `global.json`, `Directory.Build.props` | .NET solution, SDK pin, shared build settings | yes |
+| `docs/` | Project documents: [porting plan](docs/PORTING_PLAN.md), [execution plan](docs/EXECUTION_PLAN.md), [development setup](docs/DEVELOPMENT.md) | yes |
+| `src/Game.Core/` | Deterministic simulation (netstandard2.1, no Unity, no floating point) | yes |
+| `src/Game.Content/` | Content schemas and mod loading (empty) | yes |
+| `src/Game.Net/` | Networking shared by client, host and server (empty) | yes |
+| `src/Game.Server/` | Dedicated server executable (placeholder) | yes |
+| `tests/Nes.Oracle/` | Test-only 6502 + MMC3 oracle that runs the original ROM | yes |
+| `tests/Nes.Oracle.Tests/` | Oracle self-tests and Mesen trace replay | yes |
+| `tests/Game.Core.Tests/` | Core unit tests and differential tests against the ROM | yes |
+| `tests/Game.Net.Tests/` | Networking tests (none yet) | yes |
+| `research/` | Reverse engineering: [log](research/RESEARCH_LOG.md), [notes](research/README.md), Python tools, Mesen script | yes |
+| `scripts/` | Developer scripts (`Use-LocalDotnet.ps1`) | yes |
+| `.github/workflows/` | CI for Windows, macOS, Linux | yes |
+| `.tools/dotnet/` | Workspace-local .NET SDK | no |
+| `artifacts/` | Generated test logs and reports | no |
+| `research/roms/` | Private ROM image (SHA-256 checked, never modified) | no |
+| `research/traces/` | Private Mesen captures and trace-derived reports | no |
+| `Kunio-kun_source/` | Private third-party annotated disassembly | no |
+| `Mesen2/` | Local Mesen 2 emulator binaries | no |
+
+Private inputs are never committed or redistributed. Tests that need them
+skip automatically when they are absent.
+
+## Quick start (Windows, PowerShell, from the repository root)
+
+```powershell
+. ./scripts/Use-LocalDotnet.ps1
+dotnet build Kunio.sln -c Release
+dotnet test Kunio.sln -c Release --no-build
+python -m unittest discover -s research/tests -q
+```
+
+Details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## Path conventions
+
+- Paths in prose are written from the repository root (`research/notes/RAM_MAP.md`).
+- Markdown links are relative to the file that contains them.
+- Python tools run from the root as modules: `python -m research.tools.<name>`.
+- The ROM is looked up at `research/roms/Kunio-kun no Nekketsu Soccer League (Japan).nes`
+  or in the `KUNIO_ROM` environment variable.

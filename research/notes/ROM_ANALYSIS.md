@@ -5,7 +5,7 @@ are exclusive. This report contains metadata, not an extracted ROM/asset dump.
 
 ## Input and confirmed header
 
-Local input: `roms/Kunio-kun no Nekketsu Soccer League (Japan).nes`.
+Local input: `research/roms/Kunio-kun no Nekketsu Soccer League (Japan).nes`.
 The filename identifies the supplied input, but does not independently prove
 region, commercial revision or dump provenance.
 
@@ -80,7 +80,7 @@ have not been traced.
 
 ## Reproduction and limits
 
-Run the commands in [README.md](README.md). Header and bank tools open the
+Run the commands in [README.md](../README.md). Header and bank tools open the
 file read only. The optional local-ROM regression test checks the identity,
 sizes and vectors; synthetic tests do not require copyrighted input.
 

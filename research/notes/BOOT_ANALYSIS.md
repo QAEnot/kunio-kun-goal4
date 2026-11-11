@@ -137,7 +137,7 @@ are assigned. Calls are not emulated; continuations are possible-return edges.
 Independent-root graph totals: RESET 191 candidate instructions / 5 direct
 mapper-write sites; NMI 631 / 18; IRQ 131 / 17. Sets overlap and must not be
 summed as execution counts. Private reproducible listings were generated as
-`traces/reset-static.json`, `nmi-static.json`, `irq-static.json`; these contain
+`research/traces/reset-static.json`, `nmi-static.json`, `irq-static.json`; these contain
 ROM-derived instruction bytes and remain ignored, not distributable artifacts.
 The CLI can regenerate the graph for each `--entry`. Indirect jumps and
 nonfixed edges are explicit stops; no complete-bank linear sweep is claimed.
