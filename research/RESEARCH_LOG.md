@@ -1,5 +1,16 @@
 # Research log
 
+## 2026-11-11 — Stage A1: ROM table source
+
+- Decision: mechanic tables are read from the player's ROM at run time.
+  Added Game.Content `ClassicRomImage` and Game.Core `ClassicPrgRom` /
+  `ClassicRomAddress`; oracle now reuses the single SHA-256 constant.
+- Confirmed: listing addresses 06:9B7B and 04:B737 resolve to physical banks
+  12 and 9; PRG reads match oracle MMC3 CPU reads in all 16 banks.
+- Tests: Game.Content.Tests 23 passed (21 without the ROM, 2 skipped);
+  oracle 38 passed / 1 skipped, Core 16 passed; Release build clean.
+- Next: A2 (`sub_9B34`, `sub_9B60` with table domain review).
+
 ## 2026-11-11 — Repository layout and path normalization
 
 - Topic notes moved from `research/` to `research/notes/`; `tools/` at the

@@ -12,12 +12,13 @@ servers. Project rules: [AGENTS.md](AGENTS.md). Plan: [docs/PORTING_PLAN.md](doc
 | `Kunio.sln`, `global.json`, `Directory.Build.props` | .NET solution, SDK pin, shared build settings | yes |
 | `docs/` | Project documents: [porting plan](docs/PORTING_PLAN.md), [execution plan](docs/EXECUTION_PLAN.md), [development setup](docs/DEVELOPMENT.md) | yes |
 | `src/Game.Core/` | Deterministic simulation (netstandard2.1, no Unity, no floating point) | yes |
-| `src/Game.Content/` | Content schemas and mod loading (empty) | yes |
+| `src/Game.Content/` | Loads the player's own ROM (`ClassicRomImage`); later content schemas and mods | yes |
 | `src/Game.Net/` | Networking shared by client, host and server (empty) | yes |
 | `src/Game.Server/` | Dedicated server executable (placeholder) | yes |
 | `tests/Nes.Oracle/` | Test-only 6502 + MMC3 oracle that runs the original ROM | yes |
 | `tests/Nes.Oracle.Tests/` | Oracle self-tests and Mesen trace replay | yes |
 | `tests/Game.Core.Tests/` | Core unit tests and differential tests against the ROM | yes |
+| `tests/Game.Content.Tests/` | ROM loading and PRG addressing tests | yes |
 | `tests/Game.Net.Tests/` | Networking tests (none yet) | yes |
 | `research/` | Reverse engineering: [log](research/RESEARCH_LOG.md), [notes](research/README.md), Python tools, Mesen script | yes |
 | `scripts/` | Developer scripts (`Use-LocalDotnet.ps1`) | yes |

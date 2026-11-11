@@ -6,8 +6,7 @@ namespace Kunio.Nes.Oracle;
 public sealed class NesRomImage
 {
     /// <summary>SHA-256 of the supported Japanese release (see research/notes/ROM_ANALYSIS.md).</summary>
-    public const string ExpectedSha256 =
-        "39dac1bf5c234c052f044cad5f6de8e0bb5d66c8e0ff27045c37aeee34275661";
+    public const string ExpectedSha256 = Kunio.Game.Content.ClassicRomImage.ExpectedSha256;
 
     private NesRomImage(byte[] prg, int mapper, string sha256)
     {

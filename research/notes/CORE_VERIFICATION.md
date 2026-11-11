@@ -39,6 +39,19 @@ in place before adding them. Player eligibility uses state bit $80.
 Mutation of shared wind means call ordering matters; it is not a constant
 external force that can be independently applied to every object.
 
+## ROM table source (stage A1)
+
+Decision 2026-11-11: mechanic tables are read at run time from the player's
+own ROM; no ROM bytes are embedded in source, tests or builds.
+`ClassicRomImage` (Game.Content) checks the iNES header (mapper 4, 128 KiB
+PRG, 128 KiB CHR, no trainer, exact file size) before SHA-256, so errors say
+what is wrong, then exposes PRG as `ClassicPrgRom` (Game.Core).
+`ClassicRomAddress.Source(bank, cpu)` follows listing notation: source banks
+00..06 at $8000-$BFFF map to physical banks 2n/2n+1; fixed bank 07/FF at
+$C000-$FFFF maps to 14/15. Reads never cross an 8 KiB window implicitly.
+Local-ROM tests compare reads with the oracle's MMC3 CPU reads for all
+16 banks and for tbl_9B7B (06:9B7B) and tbl_B737 (04:B737).
+
 ## Test results
 
 Release build: zero warnings/errors, .NET SDK 8.0.428 on Windows x64.
