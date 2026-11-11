@@ -1,5 +1,25 @@
 # Research log
 
+## 2026-11-11 — Stage A3: all writes to control fields
+
+- Added `research/tools/control_writes.py` (+ 6 synthetic tests): attributes
+  trace writes in $0568..$056B, $0650..$065B, $068C..$068D to writer
+  instructions, joins them with the direct inventory, lists indirect and
+  indexed-other-base candidates, and reports observed index ranges.
+  `listing_instructions` extracted from control_audit for reuse.
+- Confirmed (traces): only two writers ran — 03:B1E7 (bit $40 of $065B) and
+  the post-RESET page fill 07:ED46. Every observed write is explained.
+- Confirmed (static, reviewed): of 12 indirect write sites only two reach the
+  fields, both bulk clears (07:ED46 boot; 02:AE5A from screen setup, zeroing
+  $0300..$05FF and $0601..$068E). The others target $0696+/$06B9+ or $0611..$061A.
+- Indexed candidates: 451 sites, 53 within index $12; 46 executed in traces,
+  none reached a field. 03:866E STA $0644,X ran up to X=$0B (one below
+  $0650); 03:B0CE shows $067C indexed by object.
+- Not observed: 29 of 30 static write sites, i.e. mode/match initialization.
+- Tests: Python 45 passed; .NET suites unchanged. Details in
+  research/notes/CONTROL_MODEL.md.
+- Next: A4 (pad routing 04:B4C9 up to handler dispatch).
+
 ## 2026-11-11 — Stage A2: vertical motion setup
 
 - Added Game.Core `ClassicVerticalMotion` (Stop = 06:9B34, Launch = 06:9B60,

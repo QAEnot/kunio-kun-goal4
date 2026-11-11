@@ -20,9 +20,9 @@ FIELDS = {"position_control": (0x650, 0x65B), "control_assignment": (0x568, 0x56
 READ_MODIFY_WRITE = {"ASL", "LSR", "ROL", "ROR", "INC", "DEC", "SLO", "RLA", "SRE", "RRA", "DCP", "ISC"}
 
 
-def inventory_listing(source, filename="synthetic.asm"):
+def listing_instructions(source, filename="synthetic.asm"):
+    """Decode printed instruction rows of a ROM-matched listing (data rows excluded)."""
     instructions = []
-    indirect = 0
     for line_number, line in enumerate(source.splitlines(), 1):
         match = LISTING_ROW.search(line)
         if not match:
@@ -38,7 +38,13 @@ def inventory_listing(source, filename="synthetic.asm"):
                                  source_bank=int(location[1], 16), pc=int(location[2], 16),
                                  file_offset=offset, physical_bank=(offset - 0x10) // 0x2000,
                                  mnemonic=mnemonic, mode=mode, raw=raw))
-        indirect += mode in {"indx", "indy", "ind"}
+    return instructions
+
+
+def inventory_listing(source, filename="synthetic.asm", fields=None):
+    fields = FIELDS if fields is None else fields
+    instructions = listing_instructions(source, filename)
+    indirect = sum(ins["mode"] in {"indx", "indy", "ind"} for ins in instructions)
 
     references = []
     for index, ins in enumerate(instructions):
@@ -51,7 +57,7 @@ def inventory_listing(source, filename="synthetic.asm"):
         if address >= 0x2000:
             continue
         normalized = address & 0x7FF
-        field = next((name for name, (start, end) in FIELDS.items() if start <= normalized <= end), None)
+        field = next((name for name, (start, end) in fields.items() if start <= normalized <= end), None)
         if field is None:
             continue
         next_ins = instructions[index + 1] if index + 1 < len(instructions) else None

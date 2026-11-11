@@ -50,6 +50,7 @@ python -m research.tools.disassemble_6502 "research/roms/Kunio-kun no Nekketsu S
 python -m research.tools.trace_tools summary research/traces/reset.csv --rom "research/roms/Kunio-kun no Nekketsu Soccer League (Japan).nes"
 python -m research.tools.trace_tools diff research/traces/reset-a.csv research/traces/reset-b.csv
 python -m research.tools.runtime_report research/traces/reset-473b203e4480.csv --rom "research/roms/Kunio-kun no Nekketsu Soccer League (Japan).nes" --instruction-limit 100000 --output research/traces/reset-473b203e4480.analysis.json
+python -m research.tools.control_writes Kunio-kun_source "research/roms/Kunio-kun no Nekketsu Soccer League (Japan).nes" --output research/traces/control-writes.json
 python -m research.tools.control_audit Kunio-kun_source "research/roms/Kunio-kun no Nekketsu Soccer League (Japan).nes" --output research/traces/control-audit.json
 python -m unittest discover -s research/tests -v
 ```

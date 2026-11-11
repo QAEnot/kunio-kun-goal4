@@ -143,6 +143,65 @@ The operations, rather than inferred gameplay roles, define these groups.
 | 04:B8AD / B8E1 | 0x0138BD | Resolve assigned object around a second input-processing path |
 | 07:CC29 | 0x01CC39 | Select animation/marker target; negative assignment hides marker |
 
+## All writes to control fields (stage A3, 2026-11-11)
+
+Scope: `$0568..$056B` (pad assignments), `$0650..$065B` (packed per-object
+field) and `$068C..$068D` (keeper flag backup). Reproduce with:
+
+```powershell
+python -m research.tools.control_writes Kunio-kun_source "research/roms/Kunio-kun no Nekketsu Soccer League (Japan).nes" --output research/traces/control-writes.json
+```
+
+The tool verifies the listing against the ROM, attributes every trace write
+event in these ranges to its writer instruction (instruction_id + observed PRG
+offset, decoded from the ROM), and joins writers with the direct inventory.
+
+### Static write sites
+
+30 direct write sites: the 14 + 14 position/assignment writes listed above
+(including 3 RMW) plus two keeper-backup stores, `05:BC74` (file `0x017C84`,
+`$068C`) and `05:BC7C` (file `0x017C8C`, `$068D`).
+
+### Runtime evidence from the ten unique traces
+
+Only **two writer sites** occur, and every observed write is explained:
+
+| Writer | File offset | Kind | Observed writes |
+| --- | --- | --- | --- |
+| `03:B1E7 STA $0650,X` | `0x00F1F7` | direct, in inventory | 8 writes to `$065B`, values `$B8`/`$F8` (bit $40 set/clear), 4 traces; first: capture-20261107-212729.csv line 24506, frame 1541 |
+| `07:ED46 STA ($0C),Y` | `0x01ED56` | indirect | all three ranges set to 0, warm-reset trace only (not_move.csv = reset-473b203e4480.csv), frame 12 |
+
+The other 29 static write sites were not executed in these recordings, which
+mostly cover mid-match play. This is coverage, not evidence that they are dead.
+
+### Indirect write sites: all 12 reviewed
+
+| Site(s) | Pointer | Effect on control fields |
+| --- | --- | --- |
+| `07:ED46` (`sub_ED39`) | page fill, called once from post-RESET `07:C3EE` with A=0, pages $02..$07 (`$0588` preserved) | **clears all three fields** at boot |
+| `02:AE5A` (`sub_AE49`) | `$06xx` from `LDY #$06`, low byte = 0 from `sub_EF0A`; 4 pages downward | **clears all three fields** (zeroes `$0300..$05FF` and `$0601..$068E`; `$0600` untouched); called from `02:AA8C`, `02:AB7B`, `02:AC46` (screen setup) |
+| `03:A8A0, A8C8, A8D6, A8DC, A8E5, A91D, A93E, A976` | `$0696` / `$06B9` from `tbl_AB7C` per team, set at `03:A7BD` / `03:A85C`; Y non-negative | no: targets start above `$068D` |
+| `05:B2A2, B2AB` | `$0611` / `$0617` from `tbl_B2AE`; Y = 0..3 | no |
+
+The team-pointer conclusion for `03:A8xx/A9xx` assumes the team index is 0 or 1
+(`tbl_AB7C` has two words); `sub_A981`, `sub_A9A9`, `sub_AADC` and `sub_AB01`
+do not rewrite `$2C/$2D`.
+
+### Indexed writes from other bases
+
+451 `abs,X`/`abs,Y` write sites have a base below a field such that some index
+0..255 reaches it; 53 need an index of `$12` or less. In the traces 46 of the
+451 executed, none with an index large enough to reach a field. Notable:
+
+- `03:866E STA $0644,X` ran with X up to `$0B`. `$0644` holds 12 per-object
+  bytes ending at `$064F`; X = `$0C` (ball) would write `$0650`. Seventeen
+  `STA $0644,X` sites in bank 03 share this boundary.
+- `03:B0CE STA $067C,Y` ran with Y up to `$0B`, so `$067C` is indexed by
+  object here, not only by team as the `bank_ram.inc` comment suggests.
+
+Index ranges at the remaining candidates are unproven. Treat them as a
+checklist when porting the code that contains them.
+
 ## Consequences for Extended and remaining questions
 
 - Keep pad/connection ownership separate from packed Classic behavior fields.
@@ -157,6 +216,8 @@ The operations, rather than inferred gameplay roles, define these groups.
   per-object. Exact eligibility rules still need tests by state/mode.
 - Do not implement captain switching as “original behavior” until its write
   paths are found and demonstrated. It can remain a proposed Extended feature.
-- Next: trace indirect writes and mode initialization, then validate a complete
+- Stage A3 (above) found two bulk clears and no other indirect writer;
+  mode-specific initialization paths remain unobserved at runtime.
+- Next: validate a complete
   direct-input/action path for one field player and one keeper. No production
   control model was changed in this research stage.
