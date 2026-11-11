@@ -39,6 +39,37 @@ in place before adding them. Player eligibility uses state bit $80.
 Mutation of shared wind means call ordering matters; it is not a constant
 external force that can be independently applied to every object.
 
+## Pad input to action number (stage A4)
+
+| Module | ROM evidence | Verification |
+| --- | --- | --- |
+| ClassicPadGestures.Update | 07:FAEE..FBA8, file 0x1FAFE | 100,000 calls (4 pads x 25,000 biased random RAM images) |
+| ClassicPadRouter.Route | 04:B4C9..B726, file 0x134D9 | 100,000 calls (4 pads x 25,000 biased random RAM images); mapper R6=8/R7=9 (source bank 04) |
+
+Confirmed by ROM execution:
+
+- `04:B4C9` is a complete subroutine (no indirect jump). Gate: `$0568+pad`
+  non-negative, bit 7 of `$0650+object` clear, `$0479+object` negative.
+  It then runs `07:FAEE` for the pad, copies hold/press/gesture bytes into
+  `$1D..$21` and selects a context 0..5 and a state class 0..3.
+- `04:B737` holds 7 words (context 6 unused); each points to 4 words, one per
+  state class, which point to 12-byte **rule tables**. Rules are tried in a
+  fixed order of button and state conditions; the first non-negative byte is
+  stored as the action number `$0479+object`. Otherwise fixed actions $01, $1D,
+  $20, $21, $24, $25, $27 or $2A may be stored and the angle `$04B0+object` is
+  set from 04:B727 by the direction bits.
+- `07:FAEE` maintains a two-frame window for pressing both A/B buttons
+  (07:FBA9) and a six-frame window for repeated direction presses (07:FBAA).
+- Fuzzing reached all six contexts, field/keeper/other objects and 50+ action
+  numbers. Distribution is printed by the test; it is not a gameplay frequency.
+- The original can loop forever at 04:B5EB if a rule byte 0 is negative with
+  state bit 7 clear. Only class-1 tables have a negative byte 0 and class 1
+  implies bit 7 set, so the loop is unreachable; a local-ROM test checks this.
+  Core keeps an explicit `ClassicRomHangException` for that branch.
+
+Not covered: the kickoff branch `sub_B850` (04:B4B2 when `$5C` bit 0 is set),
+the action handlers that consume `$0479`, and the meaning of action numbers.
+
 ## Vertical motion setup (stage A2)
 
 | Module | ROM evidence | Verification |

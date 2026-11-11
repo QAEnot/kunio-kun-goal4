@@ -1,5 +1,20 @@
 # Research log
 
+## 2026-11-11 — Stage A4: pad input to action number
+
+- Added Game.Core `ClassicPadGestures` (07:FAEE) and `ClassicPadRouter`
+  (04:B4C9). Correction to the stage plan: B4C9 does not jump to a handler;
+  it ends with RTS after storing an action number in $0479+object, using
+  context/class-selected 12-byte rule tables from bank 04.
+- Confirmed by ROM execution: 100,000 gesture calls and 100,000 router calls
+  on biased random RAM, all non-stack RAM equal, no unknown reads.
+- Confirmed: the endless loop at 04:B5EB is unreachable with the ROM tables
+  (negative rule byte 0 only in class-1 tables, which require state bit 7).
+- Open: kickoff branch sub_B850, action handlers, meaning of action numbers,
+  in-game frequency of each path (needs controlled recordings, A5).
+- Tests: Core 35 passed (25 + 10 skipped without ROM); Content 23; oracle
+  38 / 1 skipped; Release build clean.
+
 ## 2026-11-11 — Stage A3: all writes to control fields
 
 - Added `research/tools/control_writes.py` (+ 6 synthetic tests): attributes
