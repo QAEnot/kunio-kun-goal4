@@ -1,5 +1,17 @@
 # Research log
 
+## 2026-11-11 — Stage A2: vertical motion setup
+
+- Added Game.Core `ClassicVerticalMotion` (Stop = 06:9B34, Launch = 06:9B60,
+  LaunchWithSharedProfile = 06:9B5D). Tables read via `ClassicPrgRom`.
+- Confirmed by ROM execution: all 256 profile bytes and all 256 values of
+  $0493 for 19 objects; 9B34 keeps X velocity; registers A/Y/C documented.
+- Confirmed statically: callers reference all 12 profile words (0..11);
+  $0493 writers store 0, 2, 3, 4, 7, 10. Profile meanings remain unknown.
+- Tests: Core 26 passed (19 + 7 skipped without ROM); Content 23; oracle
+  38 / 1 skipped; Python OK; Release build clean.
+- Next: A3 (all writes to control fields, from traces and statically).
+
 ## 2026-11-11 — Stage A1: ROM table source
 
 - Decision: mechanic tables are read from the player's ROM at run time.

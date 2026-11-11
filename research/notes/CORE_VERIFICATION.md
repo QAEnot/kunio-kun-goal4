@@ -39,6 +39,28 @@ in place before adding them. Player eligibility uses state bit $80.
 Mutation of shared wind means call ordering matters; it is not a constant
 external force that can be independently applied to every object.
 
+## Vertical motion setup (stage A2)
+
+| Module | ROM evidence | Verification |
+| --- | --- | --- |
+| ClassicVerticalMotion.Stop | 06:9B34..9B48, file 0x19B44 | 1,216 calls: 19 objects x 64 seeded RAM images; A=0, X/Y preserved |
+| ClassicVerticalMotion.Launch | 06:9B60..9B7A, file 0x19B70 | 4,864 calls: 19 objects x all 256 profile bytes; A, Y and carry also match |
+| ClassicVerticalMotion.LaunchWithSharedProfile | 06:9B5D, file 0x19B6D | 4,864 calls: 19 objects x all 256 values of $0493 |
+
+Confirmed (ROM execution): `sub_9B34` clears gravity, Z velocity and Y velocity
+but leaves X velocity; `sub_9B60` loads Z velocity from word `profile` of
+`tbl_9B7B` (index `(profile*2) mod 256`) and gravity from the single word at
+06:9B93 for every profile; out-of-table profiles read the following PRG bytes.
+Registers on return (A = gravity high byte, Y = profile*2, C = profile bit 7)
+are verified but are not part of the Core contract; callers must be checked.
+
+Profile domain (static, all call sites in bank 06): 25 direct `JSR sub_9B60`
+calls load immediates 0, 1, 2, 3, 4, 5, 6, 8, 9, 10; 06:882A loads 7 or 11 from
+`tbl_8833`. Together all 12 table words are referenced. Entry 06:9B5D is
+dispatch entry $28 of the fixed-bank table at 07:C3C0 (score screen) and reads
+$0493, written only at 02:B293/B29A/B2A1 with values 0, 2, 3, 4, 7, 10.
+The gameplay meaning of individual profiles is not established.
+
 ## ROM table source (stage A1)
 
 Decision 2026-11-11: mechanic tables are read at run time from the player's
