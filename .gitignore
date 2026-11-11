@@ -5,3 +5,25 @@ research/roms/*
 research/traces/*
 !research/traces/README.md
 *.nes
+
+# Private third-party disassembly and copyrighted assets supplied for research.
+/Kunio-kun_source/
+
+# Third-party emulator binaries (installed locally, not redistributed).
+/Mesen2/
+
+# .NET build output
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+# Unity
+/unity/[Ll]ibrary/
+/unity/[Tt]emp/
+/unity/[Oo]bj/
+/unity/[Bb]uild/
+/unity/[Bb]uilds/
+/unity/[Ll]ogs/
+/unity/[Uu]ser[Ss]ettings/
