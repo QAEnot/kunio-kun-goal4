@@ -1,7 +1,8 @@
 # First Game.Core modules — 2026-11-11
 
-Follow-up: [MOTION_REFERENCES.md](MOTION_REFERENCES.md) adds 35 complete recorded
-calls with autonomous verification; [CONTROL_MODEL.md](CONTROL_MODEL.md)
+Follow-up: [MOTION_REFERENCES.md](MOTION_REFERENCES.md) documents the first 35 complete recorded
+calls with autonomous verification; [A5_CONTROLLED_CAPTURES.md](A5_CONTROLLED_CAPTURES.md)
+adds controlled match inputs and full-RAM router comparisons. [CONTROL_MODEL.md](CONTROL_MODEL.md)
 corrects previous assumptions about the control flag and packed-field bits.
 
 ## Scope and implementation
@@ -67,8 +68,9 @@ Confirmed by ROM execution:
   implies bit 7 set, so the loop is unreachable; a local-ROM test checks this.
   Core keeps an explicit `ClassicRomHangException` for that branch.
 
-Not covered: the kickoff branch `sub_B850` (04:B4B2 when `$5C` bit 0 is set),
-the action handlers that consume `$0479`, and the meaning of action numbers.
+Outside the A4 checkpoint: kickoff `sub_B850` and action execution. Later B1/B2
+and initial B3 work below add transitions, ordinary idle/move handlers and
+kickoff input. Other action meanings/consumers remain to be recovered.
 
 ## Vertical motion setup (stage A2)
 
@@ -107,13 +109,50 @@ Local-ROM tests compare reads with the oracle's MMC3 CPU reads for all
 
 ## Test results
 
-Release build: zero warnings/errors, .NET SDK 8.0.428 on Windows x64.
-Core tests: 15 passed (three ROM differential tests, twelve synthetic cases).
-Oracle tests: 32 passed, one empty-capture test skipped.
-Python research suite: 36 passed on final rerun. The listing audit still has
-zero mismatches and the ROM hash is unchanged. With no ROM available, Core
-tests give 12 passed and 3 explicitly skipped. Network test project still
-contains no tests.
+Stage B1 and initial B2 modules (2026-11-12) are documented in
+[ACTION_DISPATCH.md](ACTION_DISPATCH.md): `ClassicActionTransition` and
+`ClassicPlanarMotion`, 132,000 ROM calls, 3,328 handler selections and
+11,402 recorded helper references at that checkpoint. The subsequent B2 work
+is documented in [GROUND_MOVEMENT.md](GROUND_MOVEMENT.md): complete normal
+01/20 handlers, terrain/landing/animation dependencies, 288,000 generated ROM
+calls in the combined B1/B2 suite, and 41,694 recorded helper/handler returns.
+Persistent P1 state matches idle/move/release/stop for right and up-right;
+external match context and call scheduling still come from the recording.
+
+Initial B3 adds `ClassicKickoffInput` (`04:B850`) and `ClassicInputDispatcher`
+(`04:B4B2`), verified on 100,000 and 24,000 generated ROM calls respectively.
+`ClassicActionTransition.ApplyBallRequest` ports `06:AB2A..AB51`, verified
+on all 65,536 request/state byte pairs at the initial B3 checkpoint.
+[KICKOFF_INPUT.md](KICKOFF_INPUT.md) records the real-Mesen evidence, literal
+pad/owner asymmetries and the unported player/ball action dependencies.
+
+The next B3 increment ports complete player handlers `8296/82B0`, animation
+`F0/F1`, sound-initialization RAM for IDs $20..$22, full ball request `AB0B`
+and state/possession-flag reconstruction `AB52`. New generated evidence:
+108,000 complete ROM calls. Two persistent P1 checks produce/consume ball
+requests $04/$05 across 82 calls, with 12 player-action handler steps;
+ball handler execution and actual owner transfer remain open. See
+[PLAYER_BALL_ACTIONS.md](PLAYER_BALL_ACTIONS.md).
+
+The next increment adds full ball-04 handler `8E8F`, pass setup `A2FA`,
+direction/target search, integer launch math and landing dependencies. New
+evidence: 216,000 generated ROM calls and 3,328 ball dispatcher selections.
+The retained-state A check now runs through one complete launch (36 calls),
+while B still ends after accepting request 05 (47 calls). Ball state before
+acceptance is external context; subsequent rolling/collision is unported.
+See [BALL_PASS.md](BALL_PASS.md) for exact NMI and state-comparison boundaries.
+
+Current solution-level results are maintained in
+[EXECUTION_PLAN.md](../../docs/EXECUTION_PLAN.md) and the newest entry in
+[RESEARCH_LOG.md](../RESEARCH_LOG.md); earlier module-specific counts above
+describe their evidence sets, not the number of xUnit test cases. Private
+trace count changes the oracle theory case count. `Game.Net.Tests` has no tests.
+
+`MesenPadReferenceTests` loads each A5 RAM snapshot and applies its ordered
+writes. At mapped `04:B4C9` entries it executes Core and compares every
+non-stack byte at the real return. Interrupt-overlapped calls are excluded
+and counted. This is a recorded-match check in addition to the generated
+100,000-input comparison, not a complete Core match replay.
 
 ## Limits and next evidence
 
@@ -122,9 +161,14 @@ Exhaustive or seeded agreement is evidence for these isolated transitions,
 not proof of every CPU opcode or complete match parity. Hardware controller
 sampling/retry is outside InputEdges; only the post-sampling loop was tested.
 RNG call scheduling, match tick rate, reset seeding, movement caller order,
-landing/collisions and gameplay interpretation of flags still need evidence.
-No new GUI session or matched idle/direction/ball experiment was performed.
+general collisions and gameplay interpretation of flags still need evidence.
+Ground-handler landing is now ported and ROM-verified in B2.
+Controlled idle/direction/A/B/A+B recordings for field/keeper are produced in
+the real emulator's headless runner (A5). GUI visual comparison is untested.
+Recorded serial-port reads supply exact external controller values to trace
+replay; only PPU/APU may still cause adoption in accepted A5 captures.
 
-Next: document control-field accesses and extract runtime call evidence from
-available traces; obtain known-state player/ball before/after captures for
-uncovered cases. `sub_9B34` and table-driven `sub_9B60` remain unported.
+Next: B3 rolling 07/collisions, ball handler 05, ownership acquisition/transfer
+and the ordinary shot. Player 09/0A, ball 04 and required animation effects are ported within
+the stated scope; complete match scheduling remains B4. Do not infer action
+meanings from numbers alone.

@@ -12,7 +12,8 @@ test oracle in `tests/` (see the repository [README](../README.md)).
 | `research/notes/` | Topic notes (index below) | yes |
 | `research/tools/` | Python standard-library analysis tools (`python -m research.tools.<name>`) | yes |
 | `research/tests/` | Python unit tests with synthetic fixtures; local-ROM tests skip without the ROM | yes |
-| `research/mesen/capture.lua` | Mesen 2.1.1 event recorder | yes |
+| `research/mesen/capture.lua` | Mesen 2.1.1 event recorder; writes start snapshot and input log sidecars (stage A5) | yes |
+| `research/mesen/a5_prepare.lua`, `a5_scenarios.lua` | Headless cooperative-match preparation and controlled input scenarios | yes |
 | `research/roms/` | Private ROM image, read-only | no (only README) |
 | `research/traces/` | Private Mesen CSV captures and generated JSON reports | no (only README) |
 
@@ -28,6 +29,12 @@ test oracle in `tests/` (see the repository [README](../README.md)).
 | [SOURCE_MECHANICS](notes/SOURCE_MECHANICS.md) | Supplied disassembly audit, object fields, motion arithmetic |
 | [CONTROL_MODEL](notes/CONTROL_MODEL.md) | Pad assignments and packed per-object control field |
 | [CORE_VERIFICATION](notes/CORE_VERIFICATION.md) | Game.Core modules and their differential tests |
+| [A5_CONTROLLED_CAPTURES](notes/A5_CONTROLLED_CAPTURES.md) | Controlled field/keeper input recordings, provenance and acceptance checks |
+| [ACTION_DISPATCH](notes/ACTION_DISPATCH.md) | Pending action → movement, handler selection, planar speed/friction, B1/B2 limits |
+| [GROUND_MOVEMENT](notes/GROUND_MOVEMENT.md) | Complete idle/move handlers, terrain/landing/animation and persistent move/release verification (B2) |
+| [KICKOFF_INPUT](notes/KICKOFF_INPUT.md) | Kickoff and four-pad input dispatch, ROM quirks and remaining player/ball action chain (initial B3) |
+| [PLAYER_BALL_ACTIONS](notes/PLAYER_BALL_ACTIONS.md) | Player 09/0A handlers, animation F0/F1, sound initialization and persistent player-to-ball-request checks (B3) |
+| [BALL_PASS](notes/BALL_PASS.md) | Complete ball-04 launch, target search, integer geometry/arithmetic and retained-state launch check (B3) |
 | [MOTION_REFERENCES](notes/MOTION_REFERENCES.md) | Integrator calls recovered from traces, strict verification |
 | [TRACE_FORMAT](notes/TRACE_FORMAT.md) | CSV schema consumed by the tools and the C# oracle |
 | [TRACE_QUALITY](notes/TRACE_QUALITY.md) | Quality of the first three captures |

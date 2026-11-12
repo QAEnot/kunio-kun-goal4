@@ -20,6 +20,26 @@ public static class LocalAssets
 
     public static string TracesDirectory => Path.Combine(RepositoryRoot, "research", "traces");
 
+    /// <summary>Suffix of the controller log written next to a capture by capture.lua.</summary>
+    public const string InputLogSuffix = ".input.csv";
+
+    /// <summary>
+    /// Capture CSVs in <see cref="TracesDirectory"/>, sorted by path. Synthetic
+    /// fixtures and capture.lua sidecars (input logs) are excluded.
+    /// </summary>
+    public static IEnumerable<string> TraceFiles()
+    {
+        if (!Directory.Exists(TracesDirectory)) yield break;
+        foreach (string path in Directory.EnumerateFiles(TracesDirectory, "*.csv").OrderBy(p => p, StringComparer.Ordinal))
+        {
+            string name = Path.GetFileName(path);
+            if (name.StartsWith("synthetic", StringComparison.Ordinal)) continue;
+            if (name.EndsWith(InputLogSuffix, StringComparison.Ordinal)) continue;
+            if (name.EndsWith(".ports.csv", StringComparison.Ordinal)) continue;
+            yield return path;
+        }
+    }
+
     /// <summary>The verified ROM, or null when absent or not the expected release.</summary>
     public static NesRomImage? Rom => CachedRom.Value;
 

@@ -62,9 +62,8 @@ public class RomOracleTests
         }
 
         bool any = false;
-        foreach (string file in Directory.EnumerateFiles(LocalAssets.TracesDirectory, "*.csv").OrderBy(f => f))
+        foreach (string file in LocalAssets.TraceFiles())
         {
-            if (Path.GetFileName(file).StartsWith("synthetic", StringComparison.Ordinal)) continue;
             any = true;
             yield return new object[] { Path.GetFileName(file) };
         }
@@ -79,14 +78,41 @@ public class RomOracleTests
         NesRomImage rom = RequireRom();
         Skip.If(fileName.Length == 0, "No private Mesen traces in research/traces.");
 
-        List<TraceExec> trace = TraceReader.Read(Path.Combine(LocalAssets.TracesDirectory, fileName));
+        string path = Path.Combine(LocalAssets.TracesDirectory, fileName);
+        List<TraceExec> trace = TraceReader.Read(path);
         Skip.If(trace.Count < 2, "Trace has fewer than two exec rows.");
 
-        TraceReplayReport report = new TraceReplay(rom).Run(trace);
+        // Stage A5 captures carry a start snapshot: RAM and PRG mapping are then known.
+        string startPath = CaptureStart.PathFor(path);
+        CaptureStart? start = File.Exists(startPath) ? CaptureStart.Load(startPath) : null;
+
+        TraceReplayReport report = new TraceReplay(rom).Run(trace, start);
         _output.WriteLine($"{fileName}: {trace.Count} exec rows; {report}");
         foreach (string m in report.Mismatches) _output.WriteLine(m);
+        if (start is not null && Environment.GetEnvironmentVariable("KUNIO_A5_REPLAY_REPORT") is { Length: > 0 } reportDirectory)
+        {
+            Directory.CreateDirectory(reportDirectory);
+            File.WriteAllText(Path.Combine(reportDirectory, fileName + ".replay.json"),
+                System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
 
         Assert.Empty(report.Mismatches);
         Assert.True(report.Verified > 0);
+        if (start is not null)
+        {
+            // Acceptance for A5: only I/O (PPU/APU/controller) may force adoption.
+            Assert.True(report.StartMappingSeeded, "start snapshot PRG windows could not be seeded");
+            Assert.Equal(0, report.LearnedWindows);
+            Assert.False(report.AdoptedBySource.ContainsKey(UnknownSource.Ram), report.ToString());
+            Assert.False(report.AdoptedBySource.ContainsKey(UnknownSource.PrgMapping), report.ToString());
+            Assert.False(report.AdoptedBySource.ContainsKey(UnknownSource.PrgRam), report.ToString());
+            foreach (UnknownSource source in new[] { UnknownSource.Ram, UnknownSource.PrgMapping, UnknownSource.PrgRam })
+                Assert.False(report.UnknownReadsBySource.ContainsKey(source), report.ToString());
+            if (File.Exists(path + ".ports.csv"))
+            {
+                Assert.False(report.AdoptedBySource.ContainsKey(UnknownSource.Controller), report.ToString());
+                Assert.False(report.UnknownReadsBySource.ContainsKey(UnknownSource.Controller), report.ToString());
+            }
+        }
     }
 }

@@ -1,6 +1,6 @@
 # Kunio soccer remake
 
-Mechanically faithful PC remake (Windows, macOS, Linux) of a 1990 NES soccer
+Mechanically faithful PC remake (Windows, macOS, Linux) of the Japanese NES soccer
 game, with 6 vs 6 online play for up to 12 people, dedicated and listen
 servers. Project rules: [AGENTS.md](AGENTS.md). Plan: [docs/PORTING_PLAN.md](docs/PORTING_PLAN.md).
 
@@ -22,6 +22,7 @@ servers. Project rules: [AGENTS.md](AGENTS.md). Plan: [docs/PORTING_PLAN.md](doc
 | `tests/Game.Net.Tests/` | Networking tests (none yet) | yes |
 | `research/` | Reverse engineering: [log](research/RESEARCH_LOG.md), [notes](research/README.md), Python tools, Mesen script | yes |
 | `scripts/` | Developer scripts (`Use-LocalDotnet.ps1`) | yes |
+| `scripts/Invoke-A5Capture.ps1` | Controlled field/keeper recordings in the pinned local Mesen build | yes |
 | `.github/workflows/` | CI for Windows, macOS, Linux | yes |
 | `.tools/dotnet/` | Workspace-local .NET SDK | no |
 | `artifacts/` | Generated test logs and reports | no |
@@ -32,6 +33,18 @@ servers. Project rules: [AGENTS.md](AGENTS.md). Plan: [docs/PORTING_PLAN.md](doc
 
 Private inputs are never committed or redistributed. Tests that need them
 skip automatically when they are absent.
+
+Current porting milestone: B1/B2 action transitions and normal idle/move
+handlers are ROM-verified, including persistent P1 move/release/stop checks
+with recorded external match context. Initial B3 adds kickoff input and the
+full four-pad input dispatcher, player handlers 09/0A and their ball-request
+animation effects, plus complete ball-04 target/launch logic. Continued ball
+motion/collisions, owner acquisition/transfer and ordinary shots are next.
+Full-match scheduling and multiplayer remain open. Evidence:
+[ground movement](research/notes/GROUND_MOVEMENT.md),
+[player ball actions](research/notes/PLAYER_BALL_ACTIONS.md),
+[ball pass](research/notes/BALL_PASS.md),
+[execution plan](docs/EXECUTION_PLAN.md).
 
 ## Quick start (Windows, PowerShell, from the repository root)
 

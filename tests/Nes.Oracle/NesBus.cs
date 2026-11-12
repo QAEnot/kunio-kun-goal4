@@ -1,5 +1,18 @@
 namespace Kunio.Nes.Oracle;
 
+/// <summary>Where an unknown read came from.</summary>
+[Flags]
+public enum UnknownSource
+{
+    None = 0,
+    Ram = 1,
+    Ppu = 2,
+    Controller = 4,
+    Apu = 8,
+    PrgRam = 16,
+    PrgMapping = 32,
+}
+
 /// <summary>One CPU-visible bus write.</summary>
 public readonly record struct BusWrite(ushort Address, byte Value);
 
@@ -31,6 +44,15 @@ public sealed class NesBus : ICpuBus
 
     /// <summary>True when any read since the last reset of this flag returned unknown data.</summary>
     public bool UnknownRead { get; set; }
+
+    /// <summary>Accumulated sources of unknown reads; cleared by the caller together with <see cref="UnknownRead"/>.</summary>
+    public UnknownSource UnknownSources { get; set; }
+
+    private void Unknown(UnknownSource source)
+    {
+        UnknownRead = true;
+        UnknownSources |= source;
+    }
 
     /// <summary>When true, every CPU write is appended to <see cref="Writes"/>.</summary>
     public bool RecordWrites { get; set; }
@@ -88,39 +110,39 @@ public sealed class NesBus : ICpuBus
         if (address < 0x2000)
         {
             int i = address & 0x7FF;
-            if (!_ramKnown[i]) UnknownRead = true;
+            if (!_ramKnown[i]) Unknown(UnknownSource.Ram);
             return _ram[i];
         }
 
         if (address < 0x4000)
         {
-            UnknownRead = true; // PPU registers are not emulated.
+            Unknown(UnknownSource.Ppu); // PPU registers are not emulated.
             return 0;
         }
 
         if (address == 0x4016 || address == 0x4017)
         {
             byte? v = InputPort?.Invoke(address);
-            if (v is null) UnknownRead = true;
+            if (v is null) Unknown(UnknownSource.Controller);
             return v ?? 0;
         }
 
         if (address < 0x6000)
         {
-            UnknownRead = true; // APU status / open bus.
+            Unknown(UnknownSource.Apu); // APU status / open bus.
             return 0;
         }
 
         if (address < 0x8000)
         {
             int i = address - 0x6000;
-            if (!_prgRamKnown[i]) UnknownRead = true;
+            if (!_prgRamKnown[i]) Unknown(UnknownSource.PrgRam);
             return _prgRam[i];
         }
 
         if (!Mapper.TryRead(address, out byte value))
         {
-            UnknownRead = true;
+            Unknown(UnknownSource.PrgMapping);
         }
 
         return value;

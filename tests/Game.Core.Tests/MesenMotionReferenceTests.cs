@@ -19,9 +19,8 @@ public class MesenMotionReferenceTests
         var seen = new HashSet<string>();
         var summaries = new List<object>();
         int entries = 0, verified = 0;
-        foreach (string path in Directory.EnumerateFiles(LocalAssets.TracesDirectory, "*.csv").OrderBy(p => p))
+        foreach (string path in LocalAssets.TraceFiles())
         {
-            if (Path.GetFileName(path).StartsWith("synthetic", StringComparison.Ordinal)) continue;
             string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
             if (!seen.Add(hash)) continue;
             MotionReferenceReport report = MotionReferenceExtractor.Extract(rom, TraceReader.Read(path));

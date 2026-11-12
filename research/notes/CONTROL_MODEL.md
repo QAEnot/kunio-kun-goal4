@@ -211,13 +211,19 @@ checklist when porting the code that contains them.
 - Direct assignment search loops are explicitly four-pad; independent object
   ownership needs new routing and uniqueness rules for Extended.
 - `04:B850/B853` combines two object records as a global shortcut. It needs
-  separate treatment from per-object input gates.
+  separate treatment from per-object input gates. This routing is now ported
+  and ROM-verified; [KICKOFF_INPUT.md](KICKOFF_INPUT.md) documents the exact
+  AND gate, pad/owner write asymmetry and P1-only Start/Select check.
 - Team-command consumers can stay team-indexed even when the input gate is
   per-object. Exact eligibility rules still need tests by state/mode.
 - Do not implement captain switching as “original behavior” until its write
   paths are found and demonstrated. It can remain a proposed Extended feature.
 - Stage A3 (above) found two bulk clears and no other indirect writer;
   mode-specific initialization paths remain unobserved at runtime.
-- Next: validate a complete
-  direct-input/action path for one field player and one keeper. No production
-  control model was changed in this research stage.
+- A5 adds a controlled cooperative match: P1=field object 0, P2=keeper 10.
+  Logs of the applied input are compared to the game's sampled hold/press,
+  and recorded `04:B4C9` calls are compared against `ClassicPadRouter`.
+  See [A5_CONTROLLED_CAPTURES.md](A5_CONTROLLED_CAPTURES.md). These recordings
+  establish input-to-action-number verification. Subsequent B1/B2 work also
+  verifies action transitions and ordinary idle/move handlers; complete
+  simulation remains open. Initial B3 adds kickoff input routing.

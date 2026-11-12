@@ -1,5 +1,9 @@
 # Additional local trace review — 2026-11-11
 
+This is the pre-A5 inventory. Controlled sessions with initial RAM/PRG and
+known input are documented in [A5_CONTROLLED_CAPTURES.md](A5_CONTROLLED_CAPTURES.md).
+The counts below remain scoped to these historical captures.
+
 This extends TRACE_QUALITY.md's earlier three-input inventory. Original files
 were read only. Python `read_trace` accepts all current non-synthetic CSVs.
 One is header-only; `not_move.csv` duplicates the preserved warm reset.

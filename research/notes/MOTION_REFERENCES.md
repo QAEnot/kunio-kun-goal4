@@ -1,7 +1,10 @@
 # Integrator references recovered from existing Mesen traces
 
 Verified 2026-11-11. Inputs and file SHA-256 identities are listed in
-TRACE_INVENTORY_UPDATE.md. No new emulator session or GUI capture was run.
+TRACE_INVENTORY_UPDATE.md. This section describes the historical 35-call set.
+New controlled headless emulator sessions are documented separately in
+[A5_CONTROLLED_CAPTURES.md](A5_CONTROLLED_CAPTURES.md); the extractor now also
+processes those files. Its current total is exported through `KUNIO_MOTION_REPORT`.
 
 ## Results
 

@@ -4,5 +4,11 @@
 			"path": "."
 		}
 	],
-	"settings": {}
+	"settings": {
+		"terminal.integrated.env.windows": {
+			"DOTNET_ROOT": "${workspaceFolder}\\.tools\\dotnet",
+			"PATH": "${workspaceFolder}\\.tools\\dotnet;${env:PATH}",
+			"DOTNET_CLI_TELEMETRY_OPTOUT": "1"
+		}
+	}
 }

@@ -255,7 +255,8 @@ def main():
     parser.add_argument("--traces", type=Path, default=Path("research/traces"))
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    paths = [p for p in args.traces.glob("*.csv") if not p.name.startswith("synthetic")]
+    paths = [p for p in args.traces.glob("*.csv")
+             if not p.name.startswith("synthetic") and not p.name.endswith((".input.csv", ".ports.csv"))]
     result = audit_control_writes(args.source_dir, args.rom, paths)
     args.output.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result["counts"], indent=2))

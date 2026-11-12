@@ -15,7 +15,10 @@ public sealed record TraceExec(
     byte P,
     long InstructionId,
     int? PrgOffset,
-    List<BusWrite> Writes);
+    List<BusWrite> Writes)
+{
+    public List<BusWrite> ControllerReads { get; } = new();
+}
 
 public static class TraceReader
 {
@@ -68,6 +71,23 @@ public static class TraceReader
             result.Add(exec);
         }
 
+        string portsPath = path + ".ports.csv";
+        if (File.Exists(portsPath))
+        {
+            var byId = result.ToDictionary(r => r.InstructionId);
+            using var ports = new StreamReader(portsPath, Encoding.UTF8);
+            if (ports.ReadLine() != "instruction_id,address,value") throw new InvalidDataException("Invalid controller-read header.");
+            while ((line = ports.ReadLine()) is not null)
+            {
+                string[] f = line.Split(',');
+                if (f.Length != 3 || !byId.TryGetValue(Num(f[0]), out TraceExec? row))
+                    throw new InvalidDataException("Controller read does not refer to a captured instruction.");
+                long address = Num(f[1]), value = Num(f[2]);
+                if (address is not (0x4016 or 0x4017) || value < 0 || value > 255)
+                    throw new InvalidDataException("Invalid controller read.");
+                row.ControllerReads.Add(new BusWrite((ushort)address, (byte)value));
+            }
+        }
         return result;
     }
 
@@ -95,12 +115,47 @@ public sealed class TraceReplayReport
     /// <summary>Instruction fetches whose PRG window was learned from the trace's pc_prg_offset.</summary>
     public long LearnedWindows { get; set; }
 
+    /// <summary>Controller reads supplied by observed bus values, not emulated hardware.</summary>
+    public long RecordedControllerReads { get; set; }
+
+    /// <summary>RAM came from a capture start snapshot.</summary>
+    public bool StartSnapshotApplied { get; set; }
+
+    /// <summary>PRG mapping was seeded from the snapshot's windows.</summary>
+    public bool StartMappingSeeded { get; set; }
+
     /// <summary>Real disagreements: the oracle had all inputs and produced a different result.</summary>
     public List<string> Mismatches { get; } = new();
 
+    /// <summary>Adopted steps per unknown source; a step with several sources counts in each.</summary>
+    public SortedDictionary<UnknownSource, long> AdoptedBySource { get; } = new();
+
+    /// <summary>All steps with unknown reads, including those that happened to match.</summary>
+    public SortedDictionary<UnknownSource, long> UnknownReadsBySource { get; } = new();
+
+    internal void CountUnknown(UnknownSource sources)
+    {
+        foreach (UnknownSource flag in Enum.GetValues<UnknownSource>())
+        {
+            if (flag != UnknownSource.None && (sources & flag) != 0)
+                UnknownReadsBySource[flag] = UnknownReadsBySource.TryGetValue(flag, out long n) ? n + 1 : 1;
+        }
+    }
+
+    internal void CountAdopted(UnknownSource sources)
+    {
+        foreach (UnknownSource flag in Enum.GetValues<UnknownSource>())
+        {
+            if (flag != UnknownSource.None && (sources & flag) != 0)
+                AdoptedBySource[flag] = AdoptedBySource.TryGetValue(flag, out long n) ? n + 1 : 1;
+        }
+    }
+
     public override string ToString() =>
         $"verified={Verified} unknown-but-matched={UnknownButMatched} adopted={Adopted} " +
-        $"nmi={NmiEntries} irq={IrqEntries} learned-windows={LearnedWindows} mismatches={Mismatches.Count}";
+        $"({string.Join(", ", AdoptedBySource.Select(kv => $"{kv.Key}={kv.Value}"))}) " +
+        $"nmi={NmiEntries} irq={IrqEntries} learned-windows={LearnedWindows} recorded-controller-reads={RecordedControllerReads} mismatches={Mismatches.Count}" +
+        (StartSnapshotApplied ? $" start-snapshot=ram{(StartMappingSeeded ? "+prg" : "")}" : "");
 }
 
 /// <summary>
@@ -108,7 +163,12 @@ public sealed class TraceReplayReport
 /// trace's own register snapshot, executes one instruction (plus an interrupt
 /// entry when the next row is the interrupt handler) and compares registers,
 /// program counter, MMC3 mapping and the full bus write sequence with the trace.
-/// Memory starts unknown; it becomes known through writes observed in the trace.
+/// Without a start snapshot memory starts unknown and becomes known through
+/// writes observed in the trace. With a <see cref="CaptureStart"/> RAM and the
+/// PRG mapping are known from the first instruction, so only PPU/APU/controller
+/// reads (and PRG-RAM, if used) can still force adoption of the trace result.
+/// When a .ports.csv sidecar exists, observed controller reads are supplied as
+/// external inputs; their CPU consequences are computed and compared normally.
 /// </summary>
 public sealed class TraceReplay
 {
@@ -120,11 +180,19 @@ public sealed class TraceReplay
 
     public int MaxMismatches { get; set; } = 50;
 
-    public TraceReplayReport Run(IReadOnlyList<TraceExec> trace)
+    public TraceReplayReport Run(IReadOnlyList<TraceExec> trace) => Run(trace, null);
+
+    public TraceReplayReport Run(IReadOnlyList<TraceExec> trace, CaptureStart? start)
     {
         var report = new TraceReplayReport();
         var bus = new NesBus(_rom) { RecordWrites = true, DeferDma = true };
         var cpu = new Cpu6502(bus);
+        if (start is not null)
+        {
+            if (trace.Count > 0) start.CheckMatches(trace[0]);
+            report.StartSnapshotApplied = true;
+            report.StartMappingSeeded = start.ApplyTo(bus);
+        }
 
         ushort nmiEntry = VectorTarget(0xFFFA);
         ushort irqEntry = VectorTarget(0xFFFE);
@@ -145,7 +213,18 @@ public sealed class TraceReplay
 
             bus.Writes.Clear();
             bus.UnknownRead = false;
+            bus.UnknownSources = UnknownSource.None;
             bus.BeginJournal();
+            int controllerRead = 0;
+            string? controllerError = null;
+            bus.InputPort = address =>
+            {
+                if (controllerRead >= row.ControllerReads.Count) return null;
+                BusWrite recorded = row.ControllerReads[controllerRead++];
+                if (recorded.Address != address) controllerError = "Controller read address/order differs from recording.";
+                report.RecordedControllerReads++;
+                return recorded.Value;
+            };
 
             string? error = null;
             bus.RunPendingDma(); // a $4014 store in the previous step
@@ -172,8 +251,11 @@ public sealed class TraceReplay
                 }
             }
 
+            error ??= controllerError;
+            if (controllerRead != row.ControllerReads.Count) error ??= "Not all recorded controller reads were consumed.";
             error ??= Compare(cpu, bus.Writes, row, next);
             bool unknown = bus.UnknownRead;
+            if (unknown) report.CountUnknown(bus.UnknownSources);
 
             if (error is null)
             {
@@ -190,6 +272,7 @@ public sealed class TraceReplay
             else
             {
                 report.Adopted++;
+                report.CountAdopted(bus.UnknownSources);
             }
 
             // Adopt the trace: undo the oracle's writes and apply the observed ones.

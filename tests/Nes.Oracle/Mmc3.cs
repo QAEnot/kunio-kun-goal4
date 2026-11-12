@@ -17,6 +17,7 @@ public sealed class Mmc3
     private readonly int?[] _registers = new int?[8];
     private readonly int?[] _learned = new int?[4];
     private int? _bankSelect;
+    private bool? _seededSwap;
 
     public Mmc3(byte[] prg)
     {
@@ -44,7 +45,48 @@ public sealed class Mmc3
         _bankSelect = bankSelect & 0xFF;
         _registers[6] = r6;
         _registers[7] = r7;
+        _seededSwap = null;
         Array.Clear(_learned);
+    }
+
+    /// <summary>
+    /// Seeds the PRG mapping observed at the start of a capture: the $8000 bank
+    /// mode (bit 6 of bank select) and R6/R7. The bank-select index stays
+    /// unknown until the game writes $8000; an earlier $8001 invalidates R6/R7.
+    /// </summary>
+    public void SeedPrg(bool swapped, int r6, int r7)
+    {
+        _bankSelect = null;
+        _seededSwap = swapped;
+        _registers[6] = r6;
+        _registers[7] = r7;
+        Array.Clear(_learned);
+    }
+
+    /// <summary>
+    /// Seeds from the physical 8 KiB bank in each CPU window ($8000/$A000/$C000/$E000).
+    /// Returns false (and changes nothing) when the windows are not a valid MMC3 PRG layout.
+    /// </summary>
+    public bool TrySeedFromWindows(IReadOnlyList<int> banks)
+    {
+        if (banks.Count != 4 || banks[3] != _bankCount - 1) return false;
+        if (banks.Any(b => b < 0 || b >= _bankCount)) return false;
+        int secondLast = _bankCount - 2;
+        // Both windows holding the second-last bank map identically in either mode;
+        // the mode only matters after the next $8000 write, which sets it exactly.
+        if (banks[2] == secondLast)
+        {
+            SeedPrg(false, banks[0], banks[1]);
+            return true;
+        }
+
+        if (banks[0] == secondLast)
+        {
+            SeedPrg(true, banks[2], banks[1]);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Records that CPU <paramref name="window"/> (0..3 for $8000/$A000/$C000/$E000) maps physical bank.</summary>
@@ -69,12 +111,11 @@ public sealed class Mmc3
                 return _registers[7] & mask;
         }
 
-        if (_bankSelect is not int select)
-        {
-            return null;
-        }
+        bool swapped;
+        if (_bankSelect is int select) swapped = (select & 0x40) != 0;
+        else if (_seededSwap is bool seeded) swapped = seeded;
+        else return null;
 
-        bool swapped = (select & 0x40) != 0;
         bool r6Window = (window == 0) != swapped;
         return r6Window ? _registers[6] & mask : last - 1;
     }
@@ -112,12 +153,20 @@ public sealed class Mmc3
         {
             case 0x8000:
                 _bankSelect = value;
+                _seededSwap = null;
                 Array.Clear(_learned);
                 break;
             case 0x8001:
                 if (_bankSelect is int select)
                 {
                     _registers[select & 0x07] = value;
+                }
+                else
+                {
+                    // The unknown selected register may be R6 or R7. Keeping
+                    // their old values would silently claim a stale mapping.
+                    _registers[6] = null;
+                    _registers[7] = null;
                 }
 
                 Array.Clear(_learned);
@@ -137,11 +186,12 @@ public sealed class Mmc3
         }
     }
 
-    public Mmc3State Save() => new(_bankSelect, (int?[])_registers.Clone(), (int?[])_learned.Clone(), IrqLatch, IrqEnabled);
+    public Mmc3State Save() => new(_bankSelect, _seededSwap, (int?[])_registers.Clone(), (int?[])_learned.Clone(), IrqLatch, IrqEnabled);
 
     public void Restore(Mmc3State state)
     {
         _bankSelect = state.BankSelect;
+        _seededSwap = state.SeededSwap;
         Array.Copy(state.Registers, _registers, 8);
         Array.Copy(state.Learned, _learned, 4);
         IrqLatch = state.IrqLatch;
@@ -149,4 +199,4 @@ public sealed class Mmc3
     }
 }
 
-public sealed record Mmc3State(int? BankSelect, int?[] Registers, int?[] Learned, byte? IrqLatch, bool IrqEnabled);
+public sealed record Mmc3State(int? BankSelect, bool? SeededSwap, int?[] Registers, int?[] Learned, byte? IrqLatch, bool IrqEnabled);

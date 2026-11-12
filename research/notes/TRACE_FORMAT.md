@@ -84,3 +84,74 @@ instruction cap remains a safety limit. Sidecars are supplemental plain text,
 not additional CSV rows. Actual ROM hash/version, input and screen state must
 still be supplied manually. The runtime reporter does not automatically trust
 or ingest these sidecars. Earlier files have no stop-reason metadata.
+
+## Stage A5 sidecars (start snapshot and input log)
+
+`capture.lua` now writes two more files next to `<capture>.csv`. Both are
+private runtime data and stay in ignored `research/traces/`.
+
+`<capture>.csv.start.txt` — format `kunio-capture-start/1`, one `key=value`
+per line, all numbers decimal. It is written inside the exec callback of the
+first traced instruction, so it describes the state *before* that instruction:
+
+| Key | Meaning |
+| --- | --- |
+| `format` | `kunio-capture-start/1` |
+| `frame`, `pc`, `a`, `x`, `y`, `sp`, `p` | Same values as the first `exec` row |
+| `prg_window0..3` | PRG-relative offset Mesen reports for `$8000/$A000/$C000/$E000` (empty if not PRG ROM) |
+| `ram` | 2048 bytes of internal RAM (`nesInternalRam`), 4096 hex digits |
+| `state.*mapper*` | Raw Mesen state keys containing "mapper", unparsed; names vary by build |
+
+The oracle (`tests/Nes.Oracle/CaptureStart.cs`) rejects a snapshot that does
+not match the first exec row. It loads RAM and derives R6/R7 and the bank mode
+from the four windows (`Mmc3.TrySeedFromWindows`); the bank-select index stays
+unknown until the game writes `$8000`. An earlier `$8001` invalidates the
+switchable-bank knowledge instead of silently retaining stale R6/R7 values.
+CHR banks, IRQ counter, PPU, APU and
+PRG-RAM are not in the snapshot.
+
+`<capture>.csv.input.csv` — one row per available controller port at each
+`inputPolled` event and immediately before `07:EE06` after tracing starts:
+
+```csv
+frame,instruction_id,port,buttons,raw,source
+```
+
+`instruction_id` is the exec count at the poll (links to the trace).
+`source` is `inputPolled` or `before_EE06`. The latter is sampled immediately
+before the game's hardware controller-read routine and after the A5 driver
+has applied input. The memory callback order can associate it with the
+preceding instruction's ID; the report compares it at the routine's return.
+`buttons` uses A=$80 B=$40 Select=$20 Start=$10 Up=$08 Down=$04 Left=$02
+Right=$01; keys outside that set only appear in `raw`, the sorted `+`-joined
+list of keys Mesen reported as pressed. Ports that `emu.getInput` rejects or
+returns as an empty table are omitted. Older experimental logs may contain
+empty unsupported ports. The A5 report checks actual ROM hold/press samples;
+an input log by itself does not prove that the game read a button.
+
+`<capture>.csv.ports.csv` records actual controller bus reads:
+
+```csv
+instruction_id,address,value
+```
+
+Only `$4016/$4017` read callbacks are recorded, in order, after the read.
+`TraceReader` attaches them to their instruction. Replay consumes them as
+known external inputs and still computes and compares CPU results. The report
+counts `RecordedControllerReads` separately. Address/order disagreement,
+unconsumed reads, or wrong CPU results are errors. No controller/DPCM hardware
+model is implied. PPU/APU reads remain unknown.
+`UnknownReadsBySource` includes all unknown reads, even steps that happened
+to match; A5 rejects unknown RAM/PRG/PRG-RAM/controller sources in either case.
+
+The recorder closes all sidecars on a frame/instruction limit. Reset or
+savestate load after recording begins invalidates and closes the capture
+with an explicit stop reason. A5 accepts only `frame_window_limit`.
+The automated runner appends checked ROM/build/savestate identities; the
+recorder's initial UNKNOWN ROM field alone is not an identity assertion.
+`actual_region`, when present, comes from the emulator's initial state.
+`<capture>.csv.scenario.txt` is a private driver summary, not an instruction
+trace or a substitute for input validation.
+
+Tools that scan `research/traces/*.csv` must skip `*.input.csv` and `*.ports.csv`
+(`LocalAssets.TraceFiles()` in C#, `control_writes.py` in Python).

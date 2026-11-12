@@ -6,7 +6,11 @@ Every address/range below has explicit status and evidence. The original trace
 observations alone did not identify coordinates or velocities. A subsequent
 ROM-matched disassembly review recovered static integration evidence; see
 [SOURCE_MECHANICS.md](SOURCE_MECHANICS.md) for array bases, arithmetic and
-precise limits. Runtime slot ownership and update cadence remain unverified.
+precise limits. The historical tables below retain their original scope.
+A5 now provides full starting RAM and known input: P1=field slot 0,
+P2=keeper slot 10, `$05E6=3` in the sampled opening cooperative state.
+See [A5_CONTROLLED_CAPTURES.md](A5_CONTROLLED_CAPTURES.md). General ownership
+across modes and complete-match update cadence remain open.
 
 ## Statistics (Confirmed observations)
 

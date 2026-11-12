@@ -1,5 +1,267 @@
 # Research log
 
+## 2026-11-12 — B3 complete ball-04 pass setup and first launch
+
+- Added complete `ClassicBallPass` movement-04 handler 06:8E8F and dispatcher
+  pointer selection 8C9D; `ClassicPassSetup` A2FA target/launch chain;
+  `ClassicTargetGeometry` fixed F67D/F691 direction/vector and F96A target search;
+  `ClassicUnsignedMath` F4C1/F5E4 scratch-aware division/multiplication;
+  `ClassicBallMotion` launch profiles, scaling, power decay, timer prediction,
+  rolling animation and the needed ball surface/wet landing helpers.
+- Confirmed literal quirks by ROM execution: F741 reads RAM $69 on one equal-
+  component diagonal; A47D wraps its low-byte distance sum before clamping;
+  F4C1's final leading-bit shift exits with 1/1 -> zero; 9475 raises eligible
+  small remaining positive power to ten. Preserve these rather than substituting
+  conventional trigonometry, arithmetic or a continuous projectile formula.
+- New generated differential checks: 156,000 arithmetic/geometry/launch helper
+  calls, 12,000 complete A2FA calls and 48,000 full 8E8F/surface/landing calls
+  (216,000 total), plus 3,328 ball dispatcher selections. Non-stack RAM and
+  surface bytes match; no unknown reads. Complete-handler/setup domains use
+  bounded positions/heights, valid owners, no wind and synthetic terrain.
+  Three no-ROM tests cover signed fractional scaling, profile overflow and
+  division corner/scratch behavior. Invalid nonterminating search/lookup/timer
+  states are rejected by explicit guards, not treated as verified match states.
+- Expanded recorded comparison: 51,460 accepted helper/handler returns;
+  834 interrupt-overlapped calls excluded, no truncations. Added per-entry
+  interruption counts to the private report. A2FA/8E8F/F96A each have one
+  interrupted call and no accepted isolated return; generated full-RAM proof
+  and the retained-state check below are separate evidence sets.
+- Extended B3 A retained-state test through full 8E8F: Core owns player/request
+  state, then ball launch fields from request acceptance through the handler.
+  The call enters at frame 3420 and returns at 3421 across NMI. Core velocity,
+  fractional coordinates/displacement and next movement $07 match Mesen.
+  A now verifies 36 calls; B remains 47 calls, ending before movement 05.
+  Previous attached-ball state, other objects, audio context and call schedule
+  remain recorded inputs; this is one launch, not a multi-step trajectory.
+- Validation: Release build zero warnings/errors; Core **109 passed**,
+  Content **23 passed**, oracle **82 passed / 1 skipped**, Python **49 passed**.
+  Core without private ROM: **36 passed / 73 skipped**. Original ROM unchanged;
+  no tables/assets were embedded or redistributed.
+- B3 remains partial. Next: movement 07 friction/collisions (B1D3 and helpers)
+  for flat-pass continuation, movement 05's ordinary-shot/super path, then
+  persistent ball trajectories and actual ownership transfer. Full scheduler,
+  screen logic and NMI/RNG timing remain B4. Details:
+  [BALL_PASS.md](notes/BALL_PASS.md).
+
+## 2026-11-12 — B3 player 09/0A handlers, animation and possession flags
+
+- Added `ClassicPlayerBallAction`: complete 06:8296/82B0 player handlers,
+  A00C team/mode facing and 8C47 command-target facing. The original shared
+  friction/terrain/height/integration/landing/boundary/animation order is retained.
+- Extended `ClassicPlayerAnimation` with a separate 09/0A entry and required
+  F0/F1 effects. F0 gates ball request $0485 on player state bit $40; script
+  commands advance without resetting the animation timer. Other movements and
+  commands remain outside the public supported subset.
+- Added `ClassicSoundEffects`: RAM effects of fixed C2E4 and bank-00 sound
+  initialization for IDs $20..$22, including demo/priority gates, scratch,
+  channel state and mapper shadow. This is not APU rendering, periodic sound
+  driver or general music/sound control. No original assets/table bytes embedded.
+- Added full `ClassicActionTransition.ApplyBallRequestWithWeather` (AB0B,
+  including 9856 power/super reset and electric timer) and `UpdateBallState`
+  (AB52). Confirmed that AAC8 alone clears possession bits and the later AB52
+  pass restores owner/team flags; this dependency is needed by next-step F0.
+  AB52 propagates an existing owner; owner acquisition remains unported.
+- New generated evidence: 60,000 ROM calls for five setup/sound/ball-state
+  entries and 48,000 bounded complete handler/animation calls (108,000 total),
+  no unknown reads and all non-stack RAM/surface bytes equal. Two synthetic
+  no-ROM tests cover command gating, timer equality and end behavior.
+- Reused accepted B3 A/B captures for persistent state: A has 35 matched
+  calls / five action-handler steps through request $04 at frame 3420; B has
+  47 / seven through request $05 at frame 3426. P1 state and $0485 are never
+  replaced from the trace. External objects, ball physics/state, sound-driver
+  RAM and call schedule remain recorded context. Tests end after full AB0B
+  accepts the Core-produced request, before the ball handler runs.
+- Expanded isolated Mesen/Core/standalone-ROM comparison: 49,700 verified
+  returns, 740 interrupt-overlapped calls excluded, none truncated. Includes
+  eight complete 09 handlers, 115 0A handlers, 280 AB52, 285 AB0B and two
+  sound calls. Reports: `b3-player-action-references.json` and
+  `b3-persistent-player-a.json` / `-b.json` in ignored `research/traces/`.
+- Validation: Release build zero warnings/errors; Core **87 passed**,
+  Content **23 passed**, oracle **82 passed / 1 skipped**, Python **49 passed**.
+  Core without private ROM: **33 passed / 54 skipped**. ROM SHA-256 unchanged.
+- B3 remains partial: next ball dispatcher 8C9D, 04/05 handlers and their
+  targeting/velocity dependencies, then persistent ball trajectory and actual
+  possession transfer/ordinary-shot checks. Scheduling/NMI/RNG remain B4.
+  Details: [PLAYER_BALL_ACTIONS.md](notes/PLAYER_BALL_ACTIONS.md).
+
+## 2026-11-12 — Initial B3: kickoff input and ball-request priority
+
+- Added `ClassicKickoffInput` (complete 04:B850..B8A7) and
+  `ClassicInputDispatcher` (complete 04:B4B2..B4C8, kickoff or four-pad loop).
+  Added `ClassicActionTransition.ApplyBallRequest` (06:AB2A..AB51); this is
+  distinct from AA14 and excludes AB0B's weather/surface prefix.
+- Confirmed by original-ROM execution: the kickoff human A/B path writes
+  actions by pad index, direction by owner index; Start/Select are read from
+  P1; simultaneous Up/Down reads the adjacent byte beyond the three declared
+  table entries. Preserve these asymmetries, not inferred fixes.
+- Differential checks: 100,000 kickoff-router calls, 24,000 dispatcher calls
+  in normal/kickoff modes, all 65,536 request/state byte pairs for AB2A.
+  All RAM outside stack writes, plus surface data in the stack page, matches;
+  no unknown reads. Two synthetic tests run without private inputs.
+- Added opt-in `waitForKickoff` preparation and `-AllowKickoff` capture gate.
+  Four 32-frame real-Mesen recordings start at frame 3400, mode $81,
+  cooperative P1=object 0 (owner), P2=keeper 10: idle, A, B and Up. The normal
+  A5 gate/default matrix remains unchanged. Full CPU replay: 1,162,026 rows,
+  zero mismatches, no RAM/PRG/controller adoption, only PPU adoption.
+- Recorded B3 references: 38 B4B2, 34 B850 and 39 AB2A returns match Core and
+  standalone ROM (111 total); four interrupt-overlapped calls excluded, none
+  truncated. Private report: `research/traces/b3-kickoff-references.json`.
+  Re-running B1/B2 comparisons on A5+B2+B3 verifies 48,882 calls, excludes
+  733 interrupted calls and no truncations. The B2 persistent test still passes.
+- Trace-backed next chain: A -> player action $0A -> animation ball request
+  $04; B -> $09 -> ball request $05. Owner writes at A5F6/A610 are mapped to
+  bank 03 temporary replacement/restoration, not proof of a transfer. Animation
+  effects, ball handlers, actual ownership and ordinary shots remain unported.
+- Validation: Release build zero warnings/errors; Core **74 passed**,
+  Content **23 passed**, oracle **82 passed / 1 skipped**, Python **49 passed**.
+  Core without ROM: **31 passed / 43 skipped**. Private ROM remains unchanged.
+- B3 remains partial. Next: required animation effects, player/ball action
+  consumers and persistent pass/ordinary-shot/ownership checks. Full match
+  schedule and NMI/RNG remain B4. Evidence, boundaries and reproduction:
+  [KICKOFF_INPUT.md](notes/KICKOFF_INPUT.md).
+
+## 2026-11-12 — B2 complete normal idle/move handlers and persistent P1 replay
+
+- Added `ClassicFieldMotion`, `ClassicTerrain`, `ClassicPlayerAnimation` and
+  `ClassicGroundMovement`: full normal `06:80FA/83F3` handler call order,
+  boundaries, surface lookup/footprints, height preparation/attachment,
+  landing and the idle/move animation subset. Tables are read from the user's
+  ROM; no extracted bytes or Unity dependencies added.
+- Prepared a later neutral cooperative state at frame 3522, movement `$81`,
+  with zero planar velocity. `a5_prepare.lua` now has opt-in `waitForIdle`;
+  the capture runner supports longer windows, `CapturePrefix` and two
+  direction/release gestures without changing the default A5 matrix.
+- Captured right/release and up-right/release for 72 frames each in pinned
+  real Mesen. Full CPU replay: 646,856 + 647,776 instruction rows, zero
+  mismatches, no RAM/PRG/controller adoption, only PPU reads adopted.
+- Persistent P1 regression retains coordinates (including fractions),
+  velocity/gravity, action/state, animation, surface and pad gestures across
+  routing, transition, selected handler and state-update calls. Right:
+  75 calls / 19 movement steps; up-right: 71 / 18. Both reproduce idle,
+  movement, release and at least three stationary idle steps. External match
+  RAM and scheduling remain recorded inputs, not a whole autonomous match.
+- Diagonal capture boundary: at frame 3591, external `06:9E7C` writes `$3C`
+  to P1 movement after it has stopped. Persistent B2 verification ends before
+  that write, never adopts it; full instruction replay includes the tail.
+  Its gameplay interpretation and continuation remain open.
+- Combined B1/B2 differential tests: 288,000 generated ROM calls (17 helpers,
+  four synthetic-terrain entries, three bounded full-handler/animation
+  entries) plus 3,328 dispatcher selections. Recorded comparison verifies
+  41,694 helper/handler calls, including 1,525 idle and 124 move handlers;
+  600 interrupt-overlapped calls excluded, none truncated. Explicitly compare
+  surface data `$0130..$013C` despite the general CPU stack-page exclusion.
+- Validation: Release build zero warnings/errors; Core **67 passed**;
+  Content **23 passed**; oracle **78 passed / 1 skipped** (existing empty
+  trace); Python **49 passed**. Core without ROM: **29 passed / 38 skipped**.
+  Original ROM SHA-256 unchanged (`39dac1bf…34275661`).
+- B2 complete within documented normal `$01/$20` scope. General animation
+  commands, movement `$21`, external interactions and all-object scheduling
+  remain open. Next: B3 kickoff `sub_B850`, ownership and the ordinary shot;
+  NMI/RNG/whole-match tick remains B4. Details and reproduction:
+  [GROUND_MOVEMENT.md](notes/GROUND_MOVEMENT.md).
+
+## 2026-11-12 — B1 action transition; initial B2 planar helpers
+
+- Added Game.Core `ClassicActionTransition` (AA19/AA14 pending requests,
+  AAC8/AAC3 state reconstruction, 9927 initialization and 802D pointer selection)
+  and `ClassicPlanarMotion` (994C/99EB velocity, 9A7A friction,
+  9CE4/9CF8/9D19 facing/angle). Tables remain in the user's ROM; no Unity,
+  floating point, RNG or original table bytes added to production code.
+- Confirmed ordinary player order at 06:BD6A/BE32: apply pending action,
+  fixed-bank C276 -> 03:B999, movement dispatch, B2A4, EB8C; only after all
+  12 handlers does a separate loop reconstruct state through AAC8. Different
+  mode/screen scheduling and NMI/RNG interactions remain open.
+- Direct-ROM differential verification: 12,000 biased inputs per each of
+  11 subroutines (132,000), no unknown reads, all non-stack RAM equal;
+  3,328 dispatcher selections (13 object indices x 256 movement bytes).
+  Four synthetic tests cover initialization/priority, vector rounding and
+  friction zero crossing without private inputs.
+- `MesenActionMotionReferenceTests` compares Core and an isolated original-ROM
+  call with recorded A5 returns: 11,402 matched calls; 114 interrupted calls
+  excluded explicitly, none truncated. AA14/AAC3/99EB were not observed in A5
+  and retain generated-ROM evidence only. Private output:
+  `research/traces/b-action-motion-references.json`.
+- Confirmed 994C's non-$21 path uses nonzero LDA/BEQ pairs, not comparisons;
+  it always selects speed row 7. Preserved the actual behavior. Vector
+  multiplication requires arithmetic shifting per bit; final division alone
+  loses rounding/scratch behavior. Friction clamps on a wrapped sign change.
+- A5 interpretation correction: field object 0 initially has movement $8A.
+  Early direction requests are sampled but rejected by movement priority;
+  held Right reaches movement $20 at frame 3503. Both short Right taps precede
+  that transition. This is not evidence of two successful movement starts.
+- Updated execution/porting plans, Core/A5 notes and research index; added
+  ACTION_DISPATCH.md. B1 is complete within the documented local-transition
+  scope; B2 is partial. Full handlers 80FA/83F3, their dependencies and an
+  autonomous idle/move/stop coordinate replay remain to be implemented.
+- Validation: Release build 0 warnings/errors; Core 53 passed, Content 23,
+  oracle 76 passed / 1 skipped, Python 49. No-ROM Core: 29 passed / 24 skipped.
+  ROM is unchanged. Next: complete the idle/move handler dependencies and
+  capture move/release after the initial $8A movement has finished.
+
+## 2026-11-11 — Stage A5 completed; documentation synchronized (A6)
+
+- Ran the actual pinned Mesen 2.1.1 build in headless `--testRunner` mode.
+  Added `a5_prepare.lua`, `a5_scenarios.lua` and `Invoke-A5Capture.ps1`.
+  Preparation uses the private FM2 menu prefix plus Right at frames 660..665
+  to choose cooperative 2P; no ROM/RAM writes. The final preparer was rerun
+  successfully: frame 3482, screen 0, two humans, P1=field 0, P2=keeper 10.
+- Confirmed the pinned build's `LuaApi::SetInput` argument-stack defect:
+  the documented two-argument call for P2 targets P1. Version-checked workaround
+  `(input, 0, port)` is verified against ROM-sampled hold/press and actual
+  controller reads. Earlier demo/short experiments were excluded and retained
+  privately under `artifacts/a5/rejected/`. GUI operation was not tested;
+  actual emulator execution replaces the manual GUI requirement for A5.
+- Accepted all 26 scenarios from one savestate: idle, eight directions,
+  A, B, A+B and Right twice for field and keeper. Each spans frames 3482..3513;
+  all initial RAM images match. Private `a5-report.json` preserves CSV hashes,
+  sample evidence and observed action/call counters. No captures/assets are
+  committed or redistributed.
+- CPU replay: 7,416,812 exec rows / 7,416,786 comparable transitions;
+  7,411,984 verified, 338 unknown-but-matched, 4,464 adopted. All unknown
+  reads are PPU; no RAM, PRG, PRG-RAM or controller guesses, no learned windows,
+  no mismatches. `.ports.csv` supplies 5,856 observed controller values as
+  external inputs, not CPU-result adoption or a controller/DPCM hardware model.
+- Added `MesenPadReferenceTests`: 732 recorded router calls match all
+  non-stack RAM bytes in Core, zero interrupted calls. Motion regression now
+  verifies 2,463 / 2,493 entries across the deduplicated corpus (including the
+  historical 35); 30 interrupted/mapping/audited-range exclusions are reported.
+- Confirmed `$05E6=3` at all sampled input steps of this opening cooperative
+  state. Removed the unsupported 60-logical-Hz assumption from the plan.
+  Active timer/wind were not observed in A5; generated differential tests remain
+  their evidence. Whole-match cadence, NMI/RNG scheduling and action meanings
+  remain open.
+- Added `a5_report.py` with four synthetic regression tests, controller-read
+  replay tests, unknown-source accounting (including coincidentally matching
+  reads), and conservative invalidation of seeded banks on an unknown $8001
+  register selection. Recorder closes sidecars at limits/invalidation.
+- Validation: Release build 0 warnings/errors; Core 36 passed, Content 23,
+  oracle 76 passed / 1 skipped (existing empty capture), Python 49 passed.
+  No-ROM run: Core 25 passed / 11 skipped, Content 21 / 2; oracle synthetic
+  suite passed and private-ROM cases skipped. ROM hash is unchanged.
+- Updated execution/porting plans, development/capture instructions, Core,
+  control/RAM/motion/trace notes and research index. A1–A6 are complete.
+  Next: stage B, find action dispatch consuming $0479 and port idle/move/stop
+  under recorded-input regression before implementing the complete match step.
+
+## 2026-11-11 — Stage A5 (tooling): start snapshot and input log
+
+- `research/mesen/capture.lua`: new `scenario` label; at the first traced
+  instruction writes `<capture>.csv.start.txt` (registers, PRG offset of each
+  CPU window, 2 KiB internal RAM, raw mapper state keys); logs all controller
+  ports at every `inputPolled` event to `<capture>.csv.input.csv`.
+  Formats in `notes/TRACE_FORMAT.md`; capture procedure and scenario list in
+  `notes/MESEN_SETUP_WINDOWS.md`.
+- Oracle: `CaptureStart` parses and checks the snapshot against the first exec
+  row; `Mmc3.TrySeedFromWindows` derives R6/R7 and bank mode; `TraceReplay`
+  accepts the snapshot and reports adopted steps per `UnknownSource`
+  (RAM / PPU / controller / APU / PRG-RAM / PRG mapping).
+  `LocalAssets.TraceFiles()` skips input logs.
+- Not yet verified: the script has not run in the Mesen GUI; `emu.getInput`
+  key names and `inputPolled` timing are taken from the API documentation of
+  build 137ae7ce, not observed. No new findings about the game.
+- Tests: oracle 47 passed / 1 skipped (+9 synthetic: snapshot parsing,
+  seeding, seeded replay); Core 35; Content 23; Python 45; Release build clean.
+
 ## 2026-11-11 — Stage A4: pad input to action number
 
 - Added Game.Core `ClassicPadGestures` (07:FAEE) and `ClassicPadRouter`
