@@ -142,6 +142,13 @@ while B still ends after accepting request 05 (47 calls). Ball state before
 acceptance is external context; subsequent rolling/collision is unported.
 See [BALL_PASS.md](BALL_PASS.md) for exact NMI and state-comparison boundaries.
 
+The final B3 increment ports the carried ball 03, contact search `B1D3/B217`,
+contact response `AD41` (owner acquisition/transfer), rolling 01/06/07 with
+friction and the shot 05 with its bank-04 routines. New evidence: 232,000
+generated ROM calls; retained captures keep P1, owner, ball and shot state
+in Core through a pass and an ordinary shot. See
+[BALL_CONTACT_AND_SHOT.md](BALL_CONTACT_AND_SHOT.md).
+
 Current solution-level results are maintained in
 [EXECUTION_PLAN.md](../../docs/EXECUTION_PLAN.md) and the newest entry in
 [RESEARCH_LOG.md](../RESEARCH_LOG.md); earlier module-specific counts above
@@ -168,7 +175,7 @@ the real emulator's headless runner (A5). GUI visual comparison is untested.
 Recorded serial-port reads supply exact external controller values to trace
 replay; only PPU/APU may still cause adoption in accepted A5 captures.
 
-Next: B3 rolling 07/collisions, ball handler 05, ownership acquisition/transfer
-and the ordinary shot. Player 09/0A, ball 04 and required animation effects are ported within
-the stated scope; complete match scheduling remains B4. Do not infer action
-meanings from numbers alone.
+Next: B4, the complete step schedule (tick rate, NMI/RNG timing, per-object
+call order) so that Core can run a match step without recorded scheduling.
+B3 possession, contact, rolling and the ordinary shot are ported within the
+stated scope. Do not infer action meanings from numbers alone.

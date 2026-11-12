@@ -73,7 +73,7 @@ namespace Kunio.Game.Core
             if (lower >= ram[0x386 + x]) ram[0x386 + x] = lower;
         }
 
-        private static void Land(Span<byte> ram, int x, ClassicPrgRom rom)
+        internal static void Land(Span<byte> ram, int x, ClassicPrgRom rom)
         {
             if (ram[0x399 + x] < 0x80) return;
             UpdateSurface(ram, x, rom); UpdateWetTimer(ram, x);

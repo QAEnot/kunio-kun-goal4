@@ -131,9 +131,7 @@ Core without private ROM: **36 passed / 73 skipped**. ROM hash unchanged.
 
 ## Remaining B3 work
 
-Movement `$07` calls ball friction and collision search/response (`B1D3`
-and dependencies); port it before claiming continuation of the flat pass.
-Movement `$05` routes through fixed-bank trampolines into other-bank shot/super
-logic; its ordinary branch needs separate recovery and verification. Continue
-with persistent ball trajectories, ordinary shots and actual acquisition or
-transfer of ownership. Full scheduling, NMI/RNG timing and screen logic remain B4.
+Completed in the next increment: rolling 07 with friction and contact search,
+carried ball 03, owner acquisition/transfer (`AD41`) and the shot 05. See
+[BALL_CONTACT_AND_SHOT.md](BALL_CONTACT_AND_SHOT.md). Full scheduling, NMI/RNG
+timing and screen logic remain B4.

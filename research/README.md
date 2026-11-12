@@ -35,6 +35,7 @@ test oracle in `tests/` (see the repository [README](../README.md)).
 | [KICKOFF_INPUT](notes/KICKOFF_INPUT.md) | Kickoff and four-pad input dispatch, ROM quirks and remaining player/ball action chain (initial B3) |
 | [PLAYER_BALL_ACTIONS](notes/PLAYER_BALL_ACTIONS.md) | Player 09/0A handlers, animation F0/F1, sound initialization and persistent player-to-ball-request checks (B3) |
 | [BALL_PASS](notes/BALL_PASS.md) | Complete ball-04 launch, target search, integer geometry/arithmetic and retained-state launch check (B3) |
+| [BALL_CONTACT_AND_SHOT](notes/BALL_CONTACT_AND_SHOT.md) | Carried ball, contact search/response and owner transfer, rolling/friction, shot 05 and its bank-04 routines; retained pass and shot captures (B3 complete) |
 | [MOTION_REFERENCES](notes/MOTION_REFERENCES.md) | Integrator calls recovered from traces, strict verification |
 | [TRACE_FORMAT](notes/TRACE_FORMAT.md) | CSV schema consumed by the tools and the C# oracle |
 | [TRACE_QUALITY](notes/TRACE_QUALITY.md) | Quality of the first three captures |

@@ -36,12 +36,14 @@ skip automatically when they are absent.
 
 Current porting milestone: B1/B2 action transitions and normal idle/move
 handlers are ROM-verified, including persistent P1 move/release/stop checks
-with recorded external match context. Initial B3 adds kickoff input and the
-full four-pad input dispatcher, player handlers 09/0A and their ball-request
-animation effects, plus complete ball-04 target/launch logic. Continued ball
-motion/collisions, owner acquisition/transfer and ordinary shots are next.
-Full-match scheduling and multiplayer remain open. Evidence:
+with recorded external match context. B3 is complete: kickoff input, the
+four-pad dispatcher, player handlers 09/0A, the carried ball, pass launch,
+rolling with friction, contact search with owner acquisition/transfer, and
+the shot (ordinary shot = super 0) are ROM-verified, and recorded passes and
+shots run with P1, owner and ball state kept in Core. Full-match scheduling (B4)
+and multiplayer remain open. Evidence:
 [ground movement](research/notes/GROUND_MOVEMENT.md),
+[ball possession and shot](research/notes/BALL_CONTACT_AND_SHOT.md),
 [player ball actions](research/notes/PLAYER_BALL_ACTIONS.md),
 [ball pass](research/notes/BALL_PASS.md),
 [execution plan](docs/EXECUTION_PLAN.md).

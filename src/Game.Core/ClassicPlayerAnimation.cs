@@ -71,52 +71,7 @@ namespace Kunio.Game.Core
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
             for (int i = 0; i < 4; i++) ram[0x30 + i] = Read(rom, 0xA5C2 + i);
-            int pointer = ReadWord(rom, Word(ram, 0x30, 0x31) + ((ram[0x459 + x] << 1) & 0xFF));
-            Set(ram, 0x2C, pointer); Set(ram, 0x2E, pointer);
-            if (Read(rom, pointer) == 0xFD)
-            {
-                int subtypeOffset = (ram[0x46C + x] << 1) & 0xFF;
-                ram[0x2C] = Read(rom, pointer + ((subtypeOffset + 1) & 0xFF));
-                ram[0x2D] = Read(rom, pointer + ((subtypeOffset + 2) & 0xFF));
-            }
-            pointer = Word(ram, 0x2C, 0x2D);
-            for (int iterations = 0; iterations < 1024; iterations++)
-            {
-                int y = (ram[0x94 + x] << 1) & 0xFF;
-                byte duration = Read(rom, pointer + y);
-                if (duration == 0xF0)
-                {
-                    if ((ram[0x486 + x] & 0x40) != 0)
-                        ram[0x485] = Read(rom, pointer + ((y + 1) & 0xFF));
-                    ram[0x94 + x] = unchecked((byte)(ram[0x94 + x] + 1));
-                    continue;
-                }
-                if (duration == 0xF1)
-                {
-                    ClassicSoundEffects.Request(ram, Read(rom, pointer + ((y + 1) & 0xFF)), rom);
-                    ram[0x94 + x] = unchecked((byte)(ram[0x94 + x] + 1));
-                    continue;
-                }
-                if (duration == 0)
-                { ram[0x74 + x] = Read(rom, pointer + ((y + 1) & 0xFF)); return; }
-                if (duration == 0xFE)
-                { ram[0x94 + x] = ram[0x87 + x] = 0; continue; }
-                if (duration == 0xFF)
-                {
-                    ram[0x44] = (byte)y;
-                    EndMovement(ram, x, rom);
-                    ram[0x74 + x] = Read(rom, pointer + ((ram[0x44] - 1) & 0xFF));
-                    return;
-                }
-                if (duration >= 0xF0) throw new NotSupportedException($"Animation command ${duration:X2} is outside the idle/move subset.");
-                ram[0x1C] = duration;
-                ram[0x87 + x] = unchecked((byte)(ram[0x87 + x] + 1));
-                if (ram[0x87 + x] <= duration)
-                { ram[0x74 + x] = Read(rom, pointer + ((y + 1) & 0xFF)); return; }
-                ram[0x94 + x] = unchecked((byte)(ram[0x94 + x] + 1));
-                ram[0x87 + x] = 0;
-            }
-            throw new InvalidOperationException("Animation stream did not reach a frame in 1024 commands.");
+            ClassicAnimationScript.Run(ram, x, ram[0x459 + x], rom, 6, r => EndMovement(r, x, rom));
         }
 
         private static void EndMovement(Span<byte> ram, int x, ClassicPrgRom rom)
@@ -138,9 +93,6 @@ namespace Kunio.Game.Core
         private static void AssignSubtype(Span<byte> ram, int x, int value)
         { if (value < 0x80) ram[0x46C + x] = (byte)value; }
         private static int Word(Span<byte> ram, int low, int high) => ram[low] | ram[high] << 8;
-        private static void Set(Span<byte> ram, int low, int word)
-        { ram[low] = unchecked((byte)word); ram[low + 1] = unchecked((byte)(word >> 8)); }
         private static byte Read(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(address >= 0xC000 ? 7 : 6, (ushort)address));
-        private static int ReadWord(ClassicPrgRom rom, int address) => Read(rom, address) | Read(rom, address + 1) << 8;
     }
 }

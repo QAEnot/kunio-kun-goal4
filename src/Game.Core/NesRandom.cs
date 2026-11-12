@@ -17,5 +17,19 @@ namespace Kunio.Game.Core
             return (ushort)((low >> 1) | (feedback << 7) |
                 (((high >> 1) | ((low & 1) << 7)) << 8));
         }
+
+        /// <summary>
+        /// The complete 07:EE35 call on RAM: scratch $0C receives bit 1 of $45,
+        /// $45/$46 advance, and the new $45 is returned (the original's A).
+        /// X/Y are preserved by the original, so callers need no register model.
+        /// </summary>
+        public static byte Next(System.Span<byte> ram)
+        {
+            if (ram.Length != 0x800) throw new System.ArgumentException("Classic RAM must contain 2048 bytes.", nameof(ram));
+            ram[0x0C] = (byte)(ram[0x45] & 2);
+            ushort next = Advance((ushort)(ram[0x45] | ram[0x46] << 8));
+            ram[0x45] = (byte)next; ram[0x46] = (byte)(next >> 8);
+            return ram[0x45];
+        }
     }
 }

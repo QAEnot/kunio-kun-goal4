@@ -21,7 +21,8 @@ public class MesenActionMotionReferenceTests
         entries.UnionWith(new ushort[] { 0xE6F0, 0xA021, 0xD7F3, 0xCD2F, 0xA5A7, 0x80FA, 0x83F3,
             0x8296, 0x82B0, 0x8C47, 0xA00C, 0xC2E4, 0xAB52, 0xAB0B,
             0x9CC9, 0x9475, 0x949C, 0x9867, 0xA47D, 0xA4D8, 0xF4C1, 0xF5E4,
-            0xF691, 0xF67D, 0xF96A, 0x9642, 0x98D3, 0xA2FA, 0x8E8F, 0x977B, 0x97B1, 0x983F });
+            0xF691, 0xF67D, 0xF96A, 0x9642, 0x98D3, 0xA2FA, 0x8E8F, 0x977B, 0x97B1, 0x983F,
+            0x9856, 0x94D9, 0xB1D3, 0xAD41, 0x8FEE, 0x8FC8, 0x8F7B, 0xB217, 0x9FE0, 0x8D6A, 0x8EE9, 0x96DA, 0xA187 });
         var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
         var runner = new SubroutineRunner(LocalAssets.Rom!);
         var counts = entries.ToDictionary(a => a, _ => 0);
@@ -56,7 +57,7 @@ public class MesenActionMotionReferenceTests
                 if (entries.Contains(row.Pc) && row.PrgOffset == 0x10000 + row.Pc && row.X <= 12)
                 {
                     if (row.Pc == 0xA5A7 && (ram[0x459 + row.X] & 0x7F) is not (1 or 0x20 or 9 or 0x0A)) continue;
-                    if (row.Pc == 0xC2E4 && row.A is not (>= 0x20 and <= 0x22)) continue;
+                    if (row.Pc == 0xC2E4 && row.A is 0 or > 0x50) continue;
                     byte[] core = (byte[])ram.Clone(), oracle = (byte[])ram.Clone();
                     ClassicActionMotionTests.RunCore(row.Pc, core, row.X, row.A, prg, row.Y);
                     SubroutineResult result = runner.Call(row.Pc, oracle, new CpuRegisters(row.A, row.X, row.Y, row.P), 0, 12, 13);
@@ -84,7 +85,7 @@ public class MesenActionMotionReferenceTests
                 verified = counts.Values.Sum(), interrupted, truncated,
                 callsByEntry = counts.ToDictionary(p => $"{p.Key:X4}", p => p.Value), timelines,
                 interruptedByEntry = interruptCounts.ToDictionary(p => $"{p.Key:X4}", p => p.Value),
-                limits = "Isolated helpers, complete player 01/20/09/0A and ball-04 handlers, including surface data; sound initialization IDs 20..22, no APU rendering; interrupted calls excluded. Not an autonomous match step."
+                limits = "Isolated helpers, complete player 01/20/09/0A and ball-04 handlers, including surface data; sound initialization table IDs 01..50, no APU rendering; ball friction/contact, carried 03, shot 05 and rolling 01/06/07 handlers; interrupted calls excluded. Not an autonomous match step."
             }, new JsonSerializerOptions { WriteIndented = true }));
         }
     }

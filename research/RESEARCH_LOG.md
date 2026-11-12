@@ -1,5 +1,39 @@
 # Research log
 
+## 2026-11-12 — B3 complete: possession, contact, rolling and the ordinary shot
+
+- Added `ClassicBallCarry` (ball 03 `8D6A`, `04:AF94` via far call $0C,
+  release `9FE0`), `ClassicBallCollision` (`B1D3`, `B217`, `B4E9/B508`,
+  hitboxes `B301..B4E8`), `ClassicBallContact` (`AD41` and helpers: owner
+  acquisition/transfer), `ClassicBallRoll` (01/06/07 handlers, friction
+  `94D9`), `ClassicShot` (ball 05 `8EE9`; bank-04 super/aim/physics/next/script
+  `BA1B/BB1E/BBEC/BCE3/BDE3`; `96DA`, `A187`) and a complete shared `07:CEBD`
+  animation interpreter; player animation now uses it.
+- Confirmed by ROM execution (retained literally): mixed carry/sign branches
+  in hitbox overlap; `EC8F` target left in `$0C/$0D` then overwritten by the
+  RNG; `AFD2` compares `$067C+Y` as HP for a keeper slot; `AD41`'s returned Y
+  feeds `B217`'s owner comparison; `ASL; ADC` without `CLC` in `AF94`; far
+  calls leave `$F6` = target low byte; ordinary shot = super number 0.
+- Corrected the earlier sound port (verified previously only for $20..$22):
+  priority-loop index test after two `INY`, pointer re-read per access,
+  channel stores wrap through the RAM mirror. Support is now the 80 table IDs
+  $01..$50; higher IDs read unrelated bytes (some point into the stack page).
+- Generated evidence: 232,000 complete ROM calls (18 entries × 12,000 plus
+  16,000 sound calls); all eight `AD41` categories exercised. Core rejects
+  states where the ROM reads hardware or indexes tables into stack bytes;
+  at most 19 per 12,000 per entry.
+- Recorded isolated returns: 52,286 verified, 1,013 interrupted excluded, none
+  truncated. Persistent B3 captures now keep P1, owner, ball and shot globals in
+  Core from the first step: A = 5 carried steps, pass, 2 rolling steps (65
+  calls); B = 7 carried steps, shot request, 2 shot steps (71 calls). Bank-03
+  temporary ball X/owner replacement is accepted only when restored exactly.
+- Validation: Release build zero warnings/errors; Core **132 passed**
+  (without ROM 40 passed / 92 skipped), Content **23**, oracle **82 passed /
+  1 skipped**, Python **49 passed**. ROM SHA-256 unchanged.
+- B3 is complete within the stated evidence. Open: weather contact `B2A4`,
+  goals/keepers/tackles in real captures, other objects' handlers and the
+  full step schedule (B4). Details: [BALL_CONTACT_AND_SHOT.md](notes/BALL_CONTACT_AND_SHOT.md).
+
 ## 2026-11-12 — B3 complete ball-04 pass setup and first launch
 
 - Added complete `ClassicBallPass` movement-04 handler 06:8E8F and dispatcher

@@ -1,0 +1,82 @@
+using System;
+
+namespace Kunio.Game.Core
+{
+    /// <summary>
+    /// 07:CEBD animation-script interpreter. The caller has set $30/$31 (script table)
+    /// and $32/$33 (end handler, executed by the $FF command through JMP ($32)).
+    /// Scripts are read with <paramref name="sourceBank"/> mapped at $8000-$BFFF.
+    /// </summary>
+    internal static class ClassicAnimationScript
+    {
+        public delegate void EndHandler(Span<byte> ram);
+
+        public static void Run(Span<byte> ram, int x, byte index, ClassicPrgRom rom, int sourceBank, EndHandler end)
+        {
+            int y = (index << 1) & 0xFF;
+            int table = ram[0x30] | ram[0x31] << 8;
+            ram[0x2C] = ram[0x2E] = Read(ram, rom, table + y, sourceBank);
+            ram[0x2D] = ram[0x2F] = Read(ram, rom, table + ((y + 1) & 0xFF), sourceBank);
+            if (Script(ram, rom, 0x2E, 0, sourceBank) == 0xFD)
+            {
+                y = (((ram[0x46C + x] << 1) & 0xFF) + 1) & 0xFF;
+                ram[0x2C] = Script(ram, rom, 0x2E, y, sourceBank);
+                ram[0x2D] = Script(ram, rom, 0x2E, (y + 1) & 0xFF, sourceBank);
+            }
+            for (int iterations = 0; iterations < 1024; iterations++)
+            {
+                y = (ram[0x94 + x] << 1) & 0xFF;
+                byte command = Script(ram, rom, 0x2C, y, sourceBank);
+                switch (command)
+                {
+                    case 0:
+                        ram[0x74 + x] = Script(ram, rom, 0x2C, (y + 1) & 0xFF, sourceBank);
+                        return;
+                    case 0xFF:
+                        ram[0x44] = (byte)y;
+                        end(ram);
+                        ram[0x74 + x] = Script(ram, rom, 0x2C, (ram[0x44] - 1) & 0xFF, sourceBank);
+                        return;
+                    case 0xFE:
+                        ram[0x94 + x] = ram[0x87 + x] = 0;
+                        continue;
+                    case 0xFC:
+                        ram[0x94 + x] = Script(ram, rom, 0x2C, (y + 1) & 0xFF, sourceBank);
+                        ram[0x87 + x] = 0;
+                        continue;
+                    case 0xF0:
+                        if ((ram[0x486 + x] & 0x40) != 0) ram[0x485] = Script(ram, rom, 0x2C, (y + 1) & 0xFF, sourceBank);
+                        ram[0x94 + x]++;
+                        continue;
+                    case 0xF1:
+                        ClassicSoundEffects.Request(ram, Script(ram, rom, 0x2C, (y + 1) & 0xFF, sourceBank), rom);
+                        ram[0x94 + x]++;
+                        continue;
+                    case 0xF2:
+                        ram[0x5C] = Script(ram, rom, 0x2C, (y + 1) & 0xFF, sourceBank);
+                        ram[0x65A] = (byte)((ram[0x65A] & 0x7F) | ram[0x68C]);
+                        ram[0x65B] = (byte)((ram[0x65B] & 0x7F) | ram[0x68D]);
+                        ram[0x94 + x]++;
+                        continue;
+                }
+                ram[0x1C] = command;
+                ram[0x87 + x]++;
+                if (ram[0x87 + x] <= command)
+                {
+                    ram[0x74 + x] = Script(ram, rom, 0x2C, (y + 1) & 0xFF, sourceBank);
+                    return;
+                }
+                ram[0x94 + x]++;
+                ram[0x87 + x] = 0;
+            }
+            throw new InvalidOperationException("Animation script did not reach a frame in 1024 commands.");
+        }
+
+        /// <summary>LDA (zp),Y with the pointer re-read from RAM.</summary>
+        private static byte Script(Span<byte> ram, ClassicPrgRom rom, int zp, int y, int bank) =>
+            Read(ram, rom, (ram[zp] | ram[zp + 1] << 8) + y, bank);
+
+        private static byte Read(Span<byte> ram, ClassicPrgRom rom, int address, int bank) =>
+            ClassicCpuSpace.Read(ram, rom, address, bank);
+    }
+}

@@ -14,6 +14,14 @@ namespace Kunio.Game.Core
                 ram[0x420 + x] = ram[0x42E + x] = ram[0x43C + x] = ram[0x44A + x] = 0;
         }
 
+        /// <summary>06:9856: clear ball power, action timer and super subtype; mark no super.</summary>
+        public static void ResetPower(Span<byte> ram)
+        {
+            ClassicRam.Validate(ram);
+            ram[0x4F0] = ram[0x4C9] = ram[0x510] = 0;
+            ram[0x50F] = 0x80;
+        }
+
         /// <summary>06:9475. The original clamps positive remaining power up to ten.</summary>
         public static void DecayPower(Span<byte> ram)
         {

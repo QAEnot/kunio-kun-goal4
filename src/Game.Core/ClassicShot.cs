@@ -1,0 +1,301 @@
+using System;
+
+namespace Kunio.Game.Core
+{
+    /// <summary>
+    /// Ball movement 05 (06:8EE9): a shot. An ordinary shot is super number 0 and takes the same
+    /// path as a special shot. Bank-04 routines are reached through the 07:C344 far-call wrapper:
+    /// $21 = 04:BA1B (choose super, add shot power), $22 = 04:BB1E (aim at the goal),
+    /// $23 = 04:BBEC (super physics), $20 = 04:BDE3 (shot animation script), $24 = 04:BCE3 (next super).
+    /// Bank-06 helpers: 96DA (steer by owner input), A187 (speed clamp).
+    /// </summary>
+    public static class ClassicShot
+    {
+        public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex;
+            byte movement = ram[0x459 + x];
+            if ((movement & 0x7F) != 5) throw new NotSupportedException("Only ball movement 05 is implemented by this handler.");
+            if (movement < 0x80)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, movement);
+                ClassicCpuSpace.FarCallEffects(ram, rom, 0x21); ChooseSuper(ram, x, rom);
+            }
+            if (ram[0x50F] < 0x80)
+            {
+                ram[0x50F] |= 0x80;
+                ClassicCpuSpace.FarCallEffects(ram, rom, 0x22); Aim(ram, x, rom);
+                ClassicBallMotion.Stop(ram, x);
+                ClassicCpuSpace.FarCallEffects(ram, rom, 0x23); SuperPhysics(ram, x, rom);
+                ClassicBallMotion.PredictFlightTimer(ram, x);
+            }
+            if ((ram[0x5C] & 0x40) != 0) ClassicBallMotion.ResetPower(ram);
+            ClassicCpuSpace.FarCallEffects(ram, rom, 0x20); Animate(ram, x, rom);
+            ClassicFieldMotion.FlipAnimation(ram, x);
+            Steer(ram, x, rom);
+            ClassicMotionIntegrator.Integrate(ram, x);
+            ClassicBallMotion.DecayPower(ram);
+            if (ram[0x510] != 3) ClampSpeed(ram, x, rom);
+            ClassicBallCollision.FindContact(ram, x, rom);
+            if (ram[0x4C9] == 0)
+            {
+                ClassicCpuSpace.FarCallEffects(ram, rom, 0x24); NextSuper(ram, x, rom);
+                if ((ram[0x4F0] | ram[0x510]) == 0 && ram[0x459 + x] >= 0x80)
+                {
+                    ram[0x459 + x] = 6;
+                    ClassicBallPass.Land(ram, x, rom);
+                    return;
+                }
+            }
+            ClassicBallPass.UpdateSurface(ram, x, rom);
+            if (ram[0x399 + x] < 0x80) return;
+            ram[0x386 + x] = ram[0x399 + x] = 0;
+            ClassicCpuSpace.FarCallEffects(ram, rom, 0x24); NextSuper(ram, x, rom);
+            ClassicSoundEffects.Request(ram, 0x3E, rom);
+            if (ram[0x130 + x] >= 2 && ram[0x50F] == 3) { ram[0x510] = 4; ram[0x50F] = 0x10; }
+        }
+
+        /// <summary>04:BA1B: copy the owner's facing, find the field zone and height class, select the super and add power.</summary>
+        public static void ChooseSuper(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex, owner = Owner(ram);
+            ram[0x4A3 + x] = ram[0x4A3 + owner];
+            ram[0x4B0 + x] = ram[0x4B0 + owner];
+            ram[0x510] = ram[0x50F] = ram[0x512] = 0;
+            ram[0x2C] = ram[0x314 + x]; ram[0x2D] = ram[0x327 + x];
+            if (ram[0x4A3 + x] >= 0x80)
+            {
+                bool c = false;
+                ram[0x2C] = (byte)ClassicCpuSpace.Sbc(0, ram[0x2C], ref c);
+                ram[0x2D] = (byte)ClassicCpuSpace.Sbc(4, ram[0x2D], ref c);
+            }
+            int y = 0;
+            while (true)
+            {
+                int hi = B4(ram, rom, 0xBB0F + y);
+                if (ram[0x2D] < hi) break;
+                if (ram[0x2D] == hi && ram[0x2C] < B4(ram, rom, 0xBB0E + y)) break;
+                y += 2;
+                if (y >= 6) break;
+            }
+            ram[0x1C] = (byte)y;
+            if (ram[0x399 + x] == 0)
+            {
+                int m = ram[0x459 + owner] & 0x7F;
+                bool high = m == 0x33 || m == 0x37;
+                int difficulty = DifficultyIndex(ram, owner);
+                bool reached = ram[0x386 + x] >= B4(ram, rom, (high ? 0xBDD7 : 0xBDDD) + difficulty);
+                if (reached)
+                {
+                    if (high) ram[0x1C]++;
+                    int a = B4(ram, rom, 0xBB16 + ram[0x1C]);
+                    if (a >= 0x80)
+                    {
+                        a = ram[0x52C + (ram[0x4D6] & 1)] & 0x0F;
+                        if (a == 0)
+                        {
+                            bool c = false;
+                            a = ClassicCpuSpace.Adc(0x10, ram[0x532 + ram[0x4D6]], ref c);
+                        }
+                        a = (a << 1) & 0xFF;
+                        ram[0x1C] = (byte)a;
+                        AddPower(ram, B4(ram, rom, 0xBD13 + a));
+                        a = B4(ram, rom, 0xBD12 + a);
+                    }
+                    ram[0x50F] = (byte)a;
+                    if (a == 0x1E) ram[0x525] = 0x7F;
+                }
+            }
+            owner = Owner(ram);
+            AddPower(ram, ram[0x4E4 + owner]);
+            int ownerMovement = ram[0x459 + owner] & 0x7F;
+            if ((ram[0x486 + owner] & 1) != 0 || ownerMovement == 0x43 || ownerMovement == 0x47) AddPower(ram, 0x28);
+            if (ram[0x50F] < 3) AddPower(ram, B4(ram, rom, 0xBD0F + ram[0x50F]));
+        }
+
+        /// <summary>04:BB1E: goal target from field side, transparency flag, owner Y band and angle; then 07:F691.</summary>
+        public static void Aim(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex;
+            int y = ram[0x4A3 + x] >= 0x80 ? 4 : 0;
+            if (ram[0x50E] < 0x80) y += 2;
+            ram[0x2E] = ram[0x51B] = B4(ram, rom, 0xBBC0 + y);
+            ram[0x2F] = ram[0x51C] = B4(ram, rom, 0xBBC1 + y);
+            y = 0;
+            for (int guard = 0; ; guard++)
+            {
+                if (guard >= 128) throw new NotSupportedException("Shot Y-band search did not terminate.");
+                int band = B4(ram, rom, 0xBBBA + y) | B4(ram, rom, 0xBBBB + y) << 8;
+                if (band >= (ram[0x34D + x] | ram[0x360 + x] << 8)) break;
+                y = (y + 2) & 0xFF;
+            }
+            ram[0x2C] = B4(ram, rom, 0xBBC8 + y);
+            ram[0x2D] = B4(ram, rom, 0xBBC9 + y);
+            if ((ram[0x50F] & 0x7F) != 0) y = 8;
+            else
+            {
+                int a = ram[0x4B0 + x];
+                if (a == 0xFF) { a = ram[0x4A3 + x] | 0x40; ram[0x4B0 + x] = (byte)a; }
+                y = (a & 0xC0) >> 5;
+            }
+            ram[0x30] = ram[0x51D] = Pointer(ram, rom, 0x2C, y);
+            y = (y + 1) & 0xFF;
+            ram[0x31] = ram[0x51E] = Pointer(ram, rom, 0x2C, y);
+            if (ram[0x31] >= 0x80)
+            {
+                ram[0x30] = ram[0x51D] = ram[0x34D + x];
+                ram[0x31] = ram[0x51E] = ram[0x360 + x];
+                ram[0x2E] = ram[0x51B] = 0;
+                if (ram[0x2F] != 0) ram[0x2F] = ram[0x51C] = 4;
+            }
+            ram[0x4B0 + x] = ClassicTargetGeometry.DirectionToPoint(ram, x, (byte)y, rom);
+        }
+
+        /// <summary>04:BBEC: super subtype, optional planar scaling (06:9867), vertical speed, timer and gravity.</summary>
+        public static void SuperPhysics(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex;
+            ram[0x510] = B4(ram, rom, 0xBD69 + ((ram[0x50F] << 1) & 0xFF));
+            int y = (ram[0x510] << 1) & 0xFF;
+            int factor = B4(ram, rom, 0xBD4A + y);
+            if (factor != 0)
+            {
+                ram[0x2D] = (byte)factor; ram[0x2C] = 0;
+                ClassicCpuSpace.FarCallEffects(ram, rom, 0x25);
+                ClassicBallMotion.ScalePlanarVelocity(ram, x);
+            }
+            y = (ram[0x510] << 1) & 0xFF;
+            ram[0x42E + x] = B4(ram, rom, 0xBD4B + y);
+            ram[0x420 + x] = 0;
+            int timer = B4(ram, rom, 0xBD5E + ram[0x510]);
+            if (timer >= 0x80) { DistanceTimer(ram, x, rom); timer = ram[0x2C]; }
+            ram[0x4C9] = (byte)timer;
+            ram[0x44A + x] = 0; ram[0x43C + x] = 0x80;
+            if (ram[0x512] < 0x80)
+            {
+                ram[0x512]--;
+                int m = ram[0x50F] & 0x7F;
+                int sound = m == 0 ? 0 : m < 4 ? 1 : 2;
+                ClassicSoundEffects.Request(ram, B4(ram, rom, 0xBC5F + sound), rom);
+                ClassicCpuSpace.FarCallEffects(ram, rom, 6); ClassicMotionIntegrator.Integrate(ram, x);
+                ClassicCpuSpace.FarCallEffects(ram, rom, 6); ClassicMotionIntegrator.Integrate(ram, x);
+            }
+            if (ram[0x399 + x] >= 0x80) { ram[0x386 + x] = ram[0x399 + x] = 0; return; }
+            if (ram[0x510] != 0) return;
+            if (ram[0x386 + x] < 8) ram[0x386 + x] = 8;
+        }
+
+        /// <summary>04:BCE3: follow the super chain (tbl_BD68); zero ends the super and clears shot power.</summary>
+        public static void NextSuper(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex;
+            int a = B4(ram, rom, 0xBD68 + ((ram[0x50F] << 1) & 0xFF));
+            if (a == 0) { ram[0x510] = 0; ram[0x4F0] = 0; return; }
+            if (a >= 0x80)
+            {
+                if (ram[0x386 + x] != 0 && ram[0x4C9] == 0) return;
+                a &= 0x7F;
+            }
+            ram[0x50F] = (byte)a;
+            ram[0x87 + x] = ram[0x94 + x] = 0;
+        }
+
+        /// <summary>04:BDE3 -> 07:CEBD with the shot script table and BCE3 as the end handler.</summary>
+        public static void Animate(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex;
+            int scripts = B4(ram, rom, 0xBE08) | B4(ram, rom, 0xBE09) << 8;
+            int end = B4(ram, rom, 0xBE0A) | B4(ram, rom, 0xBE0B) << 8;
+            if (end != 0xBCE3) throw new NotSupportedException("Shot script end handler differs from 04:BCE3.");
+            ram[0x30] = (byte)scripts; ram[0x31] = (byte)(scripts >> 8);
+            ram[0x32] = (byte)end; ram[0x33] = (byte)(end >> 8);
+            byte index = (ram[0x5C] & 0x40) != 0 ? (byte)0 : ram[0x50F];
+            ClassicAnimationScript.Run(ram, x, index, rom, 4, r => NextSuper(r, x, rom));
+        }
+
+        /// <summary>06:96DA: while no super is active, a human owner's held direction bends the shot vertically.</summary>
+        public static void Steer(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex;
+            if (ram[0x510] != 0) return;
+            int owner = Owner(ram);
+            if (ram[0x650 + owner] >= 0x80) return;
+            int angle = ram[0x4B0 + owner];
+            if (angle == 0xFF) return;
+            int y = (angle >> 4) & 0xFE;
+            if (((ClassicCpuSpace.Bank06(rom, 0x9720 + y) ^ ram[0x412 + x]) & 0x80) == 0)
+            {
+                int v = ram[0x412 + x];
+                if (v >= 0x80) v = ((v ^ 0xFF) + 1) & 0xFF;
+                if (v >= 4) return;
+            }
+            int vy = (ram[0x404 + x] | ram[0x412 + x] << 8) +
+                     (ClassicCpuSpace.Bank06(rom, 0x971F + y) | ClassicCpuSpace.Bank06(rom, 0x9720 + y) << 8);
+            ram[0x404 + x] = (byte)vy; ram[0x412 + x] = (byte)(vy >> 8);
+        }
+
+        /// <summary>06:A187: clamp planar speed high bytes to the per-class maxima (ball class for X &gt;= $0C).</summary>
+        public static void ClampSpeed(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex;
+            int y = x >= 0x0C ? 4 : 0;
+            ram[0x1D] = (byte)y;
+            Clamp(ram, rom, 0x3E8 + x, 0x3F6 + x, 0xA1D8 + y);
+            Clamp(ram, rom, 0x404 + x, 0x412 + x, 0xA1E0 + ram[0x1D]);
+        }
+
+        private static void Clamp(Span<byte> ram, ClassicPrgRom rom, int lo, int hi, int table)
+        {
+            int v = ram[hi];
+            if (v >= 0x80) v = ((v ^ 0xFF) + 1) & 0xFF;
+            if (v < ClassicCpuSpace.Bank06(rom, table + 1)) return;
+            if (ram[hi] >= 0x80) table += 2;
+            ram[lo] = ClassicCpuSpace.Bank06(rom, table);
+            ram[hi] = ClassicCpuSpace.Bank06(rom, table + 1);
+        }
+
+        /// <summary>04:BC7F: timer from the distance to a fixed X ahead of the shooter's side, /8.</summary>
+        private static void DistanceTimer(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            int offset = B4(ram, rom, 0xBC7D) | B4(ram, rom, 0xBC7E) << 8;
+            if (ram[0x4A3 + x] >= 0x80) offset = (-offset) & 0xFFFF;
+            offset = (offset + 0x200) & 0xFFFF;
+            int d = ((ram[0x314 + x] | ram[0x327 + x] << 8) - offset) & 0xFFFF;
+            if ((((d >> 8) ^ ram[0x4A3 + x]) & 0x80) == 0) d = 0;
+            if (d >= 0x8000) d = (-d) & 0xFFFF;
+            d >>= 3;
+            ram[0x2C] = (byte)d; ram[0x2D] = (byte)(d >> 8);
+        }
+
+        /// <summary>04:BDC0: difficulty column, +3 for a computer-controlled owner.</summary>
+        private static int DifficultyIndex(Span<byte> ram, int owner) =>
+            (ram[0x57] & 3) + (ram[0x650 + owner] >= 0x80 ? 3 : 0);
+
+        /// <summary>04:BB02: saturating add to shot power $04F0.</summary>
+        private static void AddPower(Span<byte> ram, int amount)
+        {
+            int power = ram[0x4F0] + amount;
+            ram[0x4F0] = (byte)(power > 0xFF ? 0xFF : power);
+        }
+
+        private static int Owner(Span<byte> ram)
+        {
+            int owner = ram[0x4D6];
+            if (owner > 12) throw new NotSupportedException("Ball owner index is outside the object table.");
+            return owner;
+        }
+
+        private static byte Pointer(Span<byte> ram, ClassicPrgRom rom, int zp, int y) =>
+            ClassicCpuSpace.Read(ram, rom, (ram[zp] | ram[zp + 1] << 8) + y, 4);
+
+        private static byte B4(Span<byte> ram, ClassicPrgRom rom, int address) => ClassicCpuSpace.Read(ram, rom, address, 4);
+    }
+}

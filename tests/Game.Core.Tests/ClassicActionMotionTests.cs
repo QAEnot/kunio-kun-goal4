@@ -17,6 +17,24 @@ public class ClassicActionMotionTests
         switch (entry)
         {
             case 0x9CC9: ClassicBallMotion.Stop(ram, x); break;
+            case 0x9856: ClassicBallMotion.ResetPower(ram); break;
+            case 0x94D9: ClassicBallRoll.ApplyFriction(ram, x, a, prg); break;
+            case 0xB1D3: ClassicBallCollision.FindContact(ram, x, prg); break;
+            case 0xAD41: ClassicBallContact.Apply(ram, x, incomingY, prg); break;
+            case 0xB217: ClassicBallCollision.FindCarrierContact(ram, x, prg); break;
+            case 0x9FE0: ClassicBallCarry.Release(ram); break;
+            case 0x8D6A: ClassicBallCarry.RunHandler(ram, x, prg); break;
+            case 0x8EE9: ClassicShot.RunHandler(ram, x, prg); break;
+            case 0x96DA: ClassicShot.Steer(ram, x, prg); break;
+            case 0xA187: ClassicShot.ClampSpeed(ram, x, prg); break;
+            case 0xBA1B: ClassicShot.ChooseSuper(ram, x, prg); break;
+            case 0xBB1E: ClassicShot.Aim(ram, x, prg); break;
+            case 0xBBEC: ClassicShot.SuperPhysics(ram, x, prg); break;
+            case 0xBCE3: ClassicShot.NextSuper(ram, x, prg); break;
+            case 0xBDE3: ClassicShot.Animate(ram, x, prg); break;
+            case 0x8FC8:
+            case 0x8F7B:
+            case 0x8FEE: ClassicBallRoll.RunHandler(ram, x, prg); break;
             case 0x9475: ClassicBallMotion.DecayPower(ram); break;
             case 0x949C: ClassicBallMotion.SetVerticalProfile(ram, x, a, prg); break;
             case 0x9867: ClassicBallMotion.ScalePlanarVelocity(ram, x); break;

@@ -1,0 +1,230 @@
+using System;
+
+namespace Kunio.Game.Core
+{
+    /// <summary>
+    /// 06:B1D3 ball-versus-player contact search and its hitbox helpers B301..B4E8.
+    /// Hitbox shapes come from the user's ROM through the original pointer chain
+    /// (movement, animation subtype and frame). A contact calls 06:AD41.
+    /// </summary>
+    public static class ClassicBallCollision
+    {
+        /// <summary>06:B1D3. Returns the original carry: true when a contact was handled.</summary>
+        public static bool FindContact(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex;
+            ram[0x43] = (byte)x;
+            bool restricted = (ram[0x5C] & 0x0C) != 0;
+            ram[0x44] = restricted ? ram[0x4D6] : (byte)0;
+            int y = SelectTable(ram, rom, 0xB54D, ram[0x465]);
+            if (!Lookup(ram, x, ref y, rom)) return false;
+            LoadPointer(ram, rom, y, 0x2E);
+            while (true)
+            {
+                int player = ram[0x44];
+                if (player > 12) throw new NotSupportedException("Contact candidate index is outside the object table.");
+                y = SelectTable(ram, rom, 0xB54B, ram[0x459 + player]);
+                if (Lookup(ram, player, ref y, rom))
+                {
+                    LoadPointer(ram, rom, y, 0x30);
+                    if (Overlaps(ram, rom))
+                    {
+                        ClassicBallContact.Apply(ram, ram[0x43], ram[0x44], rom);
+                        return true;
+                    }
+                }
+                if (restricted) return false;
+                ram[0x44]++;
+                if (ram[0x44] >= 0x0C) return false;
+            }
+        }
+
+        /// <summary>
+        /// 06:B217: contact search for an owned ball. Teammates of the owner (same index parity)
+        /// are skipped; the owner losing contact releases the ball (9FE0); an opponent must win the
+        /// strength comparison (B4E9) before AD41 runs. Returns the original carry.
+        /// </summary>
+        public static bool FindCarrierContact(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex;
+            ram[0x43] = (byte)x;
+            ram[0x44] = 0;
+            int y = SelectTable(ram, rom, 0xB54D, ram[0x465]);
+            if (!Lookup(ram, x, ref y, rom)) return false;
+            LoadPointer(ram, rom, y, 0x2E);
+            for (; ram[0x44] < 0x0C; ram[0x44]++)
+            {
+                int candidate = ram[0x44];
+                if (candidate != ram[0x4D6] && ((ram[0x4D6] ^ candidate) & 1) == 0) continue;
+                y = SelectTable(ram, rom, 0xB54B, ram[0x459 + candidate]);
+                if (!Lookup(ram, candidate, ref y, rom)) continue;
+                LoadPointer(ram, rom, y, 0x30);
+                if (!Overlaps(ram, rom))
+                {
+                    if (ram[0x44] == ram[0x4D6]) ClassicBallCarry.Release(ram);
+                    continue;
+                }
+                if (candidate != ram[0x4D6] && !Stronger(ram, candidate, rom)) continue;
+                int finalY = ClassicBallContact.Apply(ram, ram[0x43], candidate, rom);
+                if (finalY != ram[0x4D6]) return true;
+            }
+            return false;
+        }
+
+        /// <summary>B4E9: carry set when the challenger's B508 strength exceeds the owner's.</summary>
+        private static bool Stronger(Span<byte> ram, int challenger, ClassicPrgRom rom)
+        {
+            ram[0x1C] = (byte)challenger;
+            ram[0x1E] = Strength(ram, ram[0x4D6], rom);
+            return Strength(ram, ram[0x1C], rom) > ram[0x1E];
+        }
+
+        /// <summary>B508: strength class from keeper control, movement $23 or state bits 7/4/3.</summary>
+        private static byte Strength(Span<byte> ram, int y, ClassicPrgRom rom)
+        {
+            if (y > 12) throw new NotSupportedException("Strength lookup index is outside the object table.");
+            int index;
+            if (y >= 0x0A && ram[0x67C + y] < 0x80) index = 9;
+            else if ((ram[0x459 + y] & 0x7F) == 0x23) index = 8;
+            else
+            {
+                int s = (ram[0x486 + y] & 0x98) >> 3;
+                ram[0x1D] = (byte)s;
+                index = (((s & 0x10) >> 2) | s) & 7;
+            }
+            return ClassicCpuSpace.Bank06(rom, 0xB53B + index);
+        }
+
+        /// <summary>B301/B313/B325: $2C/$2D = table pointer, returns Y = (movement &amp; $7F) * 2.</summary>
+        private static int SelectTable(Span<byte> ram, ClassicPrgRom rom, int table, byte movement)
+        {
+            ram[0x2C] = ClassicCpuSpace.Bank06(rom, table);
+            ram[0x2D] = ClassicCpuSpace.Bank06(rom, table + 1);
+            return ((movement & 0x7F) << 1) & 0xFF;
+        }
+
+        /// <summary>B337. True corresponds to the original negative result (a hitbox exists); Y then indexes tbl_B545's table.</summary>
+        private static bool Lookup(Span<byte> ram, int x, ref int y, ClassicPrgRom rom)
+        {
+            int a = Indirect(ram, rom, 0x2C, y);
+            if (a >= 0x80)
+            {
+                if (a == 0xFF) return false;
+                y = (a << 1) & 0xFF;
+                ram[0x32] = ClassicCpuSpace.Bank06(rom, 0xB547); ram[0x33] = ClassicCpuSpace.Bank06(rom, 0xB548);
+                ram[0x2C] = Indirect(ram, rom, 0x32, y);
+                ram[0x2D] = Indirect(ram, rom, 0x32, (y + 1) & 0xFF);
+                a = Indirect(ram, rom, 0x2C, ram[0x46C + x]);
+                if (a >= 0x80) return false;
+            }
+            a = (a << 1) & 0xFF;
+            if (a >= 0x80)
+            {
+                y = a & 0x7F;
+                ram[0x32] = ClassicCpuSpace.Bank06(rom, 0xB549); ram[0x33] = ClassicCpuSpace.Bank06(rom, 0xB54A);
+                ram[0x2C] = Indirect(ram, rom, 0x32, y);
+                ram[0x2D] = Indirect(ram, rom, 0x32, (y + 1) & 0xFF);
+                a = (Indirect(ram, rom, 0x2C, ram[0x94 + x]) << 1) & 0xFF;
+                if (a >= 0x80) return false;
+            }
+            y = a;
+            ram[0x2C] = ClassicCpuSpace.Bank06(rom, 0xB545); ram[0x2D] = ClassicCpuSpace.Bank06(rom, 0xB546);
+            return true;
+        }
+
+        /// <summary>B38C ($2E) / B396 ($30).</summary>
+        private static void LoadPointer(Span<byte> ram, ClassicPrgRom rom, int y, int target)
+        {
+            ram[target] = Indirect(ram, rom, 0x2C, y);
+            ram[target + 1] = Indirect(ram, rom, 0x2C, (y + 1) & 0xFF);
+        }
+
+        /// <summary>B3A0..B4E8 for X=$43 (ball), Y=$44 (candidate), hitboxes at ($2E) and ($30).</summary>
+        private static bool Overlaps(Span<byte> ram, ClassicPrgRom rom)
+        {
+            int x = ram[0x43], y = ram[0x44];
+            if ((ram[0x5C] & 0x0C) == 0 && (ram[0xD9 + x] == 0 || ram[0xD9 + y] == 0)) return false;
+
+            // Y axis: fixed offset 2 into both hitboxes.
+            if (!AxisPass(ram, rom, 0x34D, 0x360, x, y, 2, 2, 2, 2, 0xE0, firstUsesCarry: true)) return false;
+
+            ram[0x1D] = ram[0x1F] = 0; ram[0x1E] = ram[0x20] = 1;
+            if (ram[0x4A3 + x] >= 0x80) { ram[0x1D]++; ram[0x1E]--; }
+            if (ram[0x4A3 + y] >= 0x80) { ram[0x1F]++; ram[0x20]--; }
+            if (!AxisPass(ram, rom, 0x314, 0x327, x, y, ram[0x1D], ram[0x20], ram[0x1E], ram[0x1F], 0xE0, firstUsesCarry: false)) return false;
+
+            // Z axis: offsets 4/3, the reverse test swaps hitbox order.
+            return AxisPassZ(ram, rom, x, y);
+        }
+
+        /// <summary>
+        /// One planar axis. Forward difference (X-Y) uses hitbox offsets a/b; reverse (Y-X) uses c/d.
+        /// The original Y-axis forward test branches on carry, the X-axis one on the sign flag;
+        /// both reverse tests branch on the sign flag with the carry chained between subtractions.
+        /// </summary>
+        private static bool AxisPass(Span<byte> ram, ClassicPrgRom rom, int lo, int hi, int x, int y,
+            int forwardBall, int forwardPlayer, int reverseBall, int reversePlayer, int mask, bool firstUsesCarry)
+        {
+            if (!Difference(ram, lo, hi, x, y, mask, out bool negative)) return false;
+            if (!negative)
+            {
+                bool carry = true;
+                int r = ClassicCpuSpace.Sbc(ram[0x34], Indirect(ram, rom, 0x2E, forwardBall), ref carry);
+                bool toReverse = firstUsesCarry ? !carry : r >= 0x80;
+                if (!toReverse)
+                {
+                    r = ClassicCpuSpace.Sbc(r, Indirect(ram, rom, 0x30, forwardPlayer), ref carry);
+                    toReverse = firstUsesCarry ? !carry : r >= 0x80;
+                }
+                if (!toReverse) return false;
+            }
+            if (!Difference(ram, lo, hi, y, x, mask, out negative)) return false;
+            if (negative) return true;
+            bool c = true;
+            int s = ClassicCpuSpace.Sbc(ram[0x34], Indirect(ram, rom, 0x2E, reverseBall), ref c);
+            if (s >= 0x80) return true;
+            s = ClassicCpuSpace.Sbc(s, Indirect(ram, rom, 0x30, reversePlayer), ref c);
+            return s >= 0x80;
+        }
+
+        /// <summary>Z axis (B486..B4E0): offsets 4/3; the reverse test reads ($30) before ($2E).</summary>
+        private static bool AxisPassZ(Span<byte> ram, ClassicPrgRom rom, int x, int y)
+        {
+            if (!Difference(ram, 0x386, 0x399, x, y, 0xC0, out bool negative)) return false;
+            if (!negative)
+            {
+                bool carry = true;
+                int r = ClassicCpuSpace.Sbc(ram[0x34], Indirect(ram, rom, 0x2E, 4), ref carry);
+                if (r < 0x80)
+                {
+                    r = ClassicCpuSpace.Sbc(r, Indirect(ram, rom, 0x30, 3), ref carry);
+                    if (r < 0x80) return false;
+                }
+            }
+            if (!Difference(ram, 0x386, 0x399, y, x, 0xC0, out negative)) return false;
+            if (negative) return true;
+            bool c = true;
+            int s = ClassicCpuSpace.Sbc(ram[0x34], Indirect(ram, rom, 0x30, 4), ref c);
+            if (s >= 0x80) return true;
+            s = ClassicCpuSpace.Sbc(s, Indirect(ram, rom, 0x2E, 3), ref c);
+            return s >= 0x80;
+        }
+
+        /// <summary>
+        /// Stores the low byte of the 16-bit difference a-b in $34. A negative high byte continues;
+        /// otherwise a nonzero high byte or low-byte bits under <paramref name="mask"/> mean no contact.
+        /// </summary>
+        private static bool Difference(Span<byte> ram, int lo, int hi, int a, int b, int mask, out bool negative)
+        {
+            int d = ((ram[lo + a] | ram[hi + a] << 8) - (ram[lo + b] | ram[hi + b] << 8)) & 0xFFFF;
+            ram[0x34] = (byte)d;
+            negative = d >= 0x8000;
+            return negative || (d >> 8 == 0 && (d & mask) == 0);
+        }
+
+        private static byte Indirect(Span<byte> ram, ClassicPrgRom rom, int zp, int y) =>
+            ClassicCpuSpace.Read(ram, rom, (ram[zp] | ram[zp + 1] << 8) + y);
+    }
+}
