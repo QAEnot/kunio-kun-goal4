@@ -4,8 +4,8 @@ namespace Kunio.Game.Core
 {
     /// <summary>
     /// Literal movement handlers 06:837D ($11), 06:84F5 ($22), 06:8721 ($30), 06:87C2 ($52)
-    /// and 06:8A05 ($3B), and 06:8AC9 ($54), 06:8ADF ($5C), 06:8AE6 ($41) which share the 8A05
-    /// tail 8A1F, with their helpers:
+    /// and 06:8A05 ($3B); 06:8AC9 ($54), 06:8ADF ($5C), 06:8AE6 ($41), 06:88E1 ($31) on the
+    /// 8A05 tail 8A1F; 06:87FC ($3C) and 06:8835 ($5A) on the flight tail 8750; with helpers:
     /// <list type="bullet">
     /// <item><c>A03F</c> (skill check): bit Y of $04F1+X (or, for Y = 2, the wind level and state
     /// bit 3) selects one of seven checks 06:A083..A109 through 07:EC8F; a match replaces the
@@ -23,7 +23,8 @@ namespace Kunio.Game.Core
 
         public static bool Handles(int movement) =>
             movement == 0x11 || movement == 0x22 || movement == 0x30 || movement == 0x3B || movement == 0x52 ||
-            movement == 0x54 || movement == 0x5C || movement == 0x41;
+            movement == 0x54 || movement == 0x5C || movement == 0x41 || movement == 0x31 ||
+            movement == 0x3C || movement == 0x5A;
 
         public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
@@ -41,6 +42,8 @@ namespace Kunio.Game.Core
                 case 0x3B: Handler3B(ram, x, rom, fresh, raw); break;
                 case 0x54: Handler54(ram, x, rom, fresh, raw); break;
                 case 0x5C: case 0x41: Handler5C41(ram, x, rom, fresh, raw, movement); break;
+                case 0x31: Handler31(ram, x, rom, fresh, raw); break;
+                case 0x3C: case 0x5A: Handler3C5A(ram, x, rom, fresh, raw, movement); break;
             }
         }
 
@@ -153,6 +156,42 @@ namespace Kunio.Game.Core
             ClassicPlayerAnimation.AdvanceAny(ram, x, rom);
             ClassicFieldMotion.FlipAnimation(ram, x);
             LandingCheck(ram, x, rom);
+        }
+
+        // 88E1
+        private static void Handler31(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw)
+        {
+            if (fresh)
+            {
+                if (Skill(ram, x, raw, 4, rom)) return;
+                ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
+                ram[0x496 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                ClassicPlanarMotion.UpdateAngle(ram, x);                         // 9D19
+                ClassicVerticalMotion.Launch(ram, x, 2, rom);
+                ClassicPlanarMotion.SetProfileVelocity(ram, x, 4, rom);          // 99EB
+                HalveVerticalVelocity(ram, x);                                   // 8C3C
+            }
+            AngleBoost(ram, x, rom);
+            Tail8A1F(ram, x, rom);
+        }
+
+        // 87FC ($3C) and 8835 ($5A, keeps the facing bit of the angle), then 8814 and the flight tail.
+        private static void Handler3C5A(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw, int movement)
+        {
+            if (fresh)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, (byte)raw);
+                ClassicBallMotion.Stop(ram, x);                                   // 9CC9
+                int angle = ram[0x496 + x] & 0x7F;
+                if (movement == 0x3C) angle |= 0x80;
+                ram[0x496 + x] = (byte)(angle ^ ram[0x4A3 + x]);
+                ClassicPlanarMotion.SetProfileVelocity(ram, x, 2, rom);          // 8814
+                ram[0x4BD + x] = 0;
+                int y = (ram[Movement + x] & 0x40) != 0 ? 1 : 0;                 // ASL / BPL
+                ClassicVerticalMotion.Launch(ram, x, ClassicCpuSpace.Bank06(rom, 0x8833 + y), rom);
+                if ((ram[0x486 + x] & 0x40) != 0) ClassicBallCarry.Release(ram); // 9FDA
+            }
+            Flight(ram, x, rom);
         }
 
         // 8AC9
