@@ -1,5 +1,15 @@
 # Research log
 
+## 2026-11-13 — Presentation leaves far $01/$11/$14: no scratch dependency in captures
+
+- far $01 (`04:8031`, OAM build from the `$A1` list) and far $11 (`03:BF23`,
+  sprite-list rotation/flicker) are presentation; static readers of `$A1` and
+  `$05E3` are only sprite code.
+- New check withholds their 6,953 recorded scratch writes (`$1C..$3B`) over 230
+  steps without resync: all non-scratch RAM still matches. They need not be
+  ported into the simulation; dependencies inside still-unported leaves remain
+  untested.
+
 ## 2026-11-13 — B4: weather (wind far $15, lightning/tornado far $1E) in Core
 
 - `ClassicWind` ports far $15 = `04:B316`: wind level $05FC from thresholds

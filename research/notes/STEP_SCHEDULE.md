@@ -114,8 +114,11 @@ byte is outside the sound/PPU/OAM/timing/stack domain.
   players/ball (sprite flicker) and otherwise reorders entries near the ball by Y.
 - Static readers: the `$A1` list is read only by these two routines; `$05E3` only by
   `07:D947`/`07:DB28` (sprite output). Both are presentation for the simulation.
-- Caveat (hypothesis, unverified): they also leave scratch bytes (`$1C..$3B`). A later
-  routine that reads scratch without writing it first (as `BAB6` does with `$2F`)
-  could depend on them. An autonomous Core step must either port them literally or
-  show that no simulation routine reads their scratch before overwriting it.
-
+- Scratch check (`MesenMatchStepTests.CoreStepDoesNotDependOnPresentationScratch`):
+  in 230 recorded steps the 6,953 writes of far $01/$11/$14 to scratch `$1C..$3B`
+  were withheld and scratch was neither compared nor resynced; all other RAM
+  still matched at every boundary. Confirmed within the captures: no routine run
+  by Core consumes their scratch. Limits: unported leaves still receive recorded
+  effects (a dependency inside them would be masked), and states outside the
+  captures are not covered. Their non-scratch outputs (OAM `$0200..`, `$A1` list,
+  `$F4`, `$05E3`) are presentation state and stay with the renderer.
