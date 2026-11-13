@@ -110,6 +110,48 @@ namespace Kunio.Game.Core
             return true;
         }
 
+        /// <summary>
+        /// 06:B151: first opponent (other index parity, 1/0..$0B step 2) whose hitbox overlaps
+        /// player X's secondary hitbox (table B54B entry movement * 2 + 1). An opponent with state
+        /// bit 7 set is skipped unless X's state bit 7 is set too. Returns the opponent (the ROM's Y)
+        /// or -1 (carry clear).
+        /// </summary>
+        public static int FindOpponentContact(Span<byte> ram, int objectIndex, ClassicPrgRom rom) =>
+            FindPairContact(ram, objectIndex, rom, opponents: true);
+
+        /// <summary>06:B19A: as B151 for teammates (same parity, below $0A), without the state test.</summary>
+        public static int FindTeammateContact(Span<byte> ram, int objectIndex, ClassicPrgRom rom) =>
+            FindPairContact(ram, objectIndex, rom, opponents: false);
+
+        private static int FindPairContact(Span<byte> ram, int objectIndex, ClassicPrgRom rom, bool opponents)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex;
+            ram[0x43] = (byte)x;
+            ram[0x44] = (byte)(opponents ? (x & 1) ^ 1 : x & 1);
+            int y = (SelectTable(ram, rom, 0xB54B, ram[0x459 + x]) + 1) & 0xFF;
+            if (!Lookup(ram, x, ref y, rom)) return -1;
+            LoadPointer(ram, rom, y, 0x2E);
+            int limit = opponents ? 0x0C : 0x0A;
+            do
+            {
+                int candidate = ram[0x44];
+                bool skip = candidate == x;
+                if (opponents && ram[0x486 + x] < 0x80 && ram[0x486 + candidate] >= 0x80) skip = true;
+                if (!skip)
+                {
+                    y = (SelectTable(ram, rom, 0xB54B, ram[0x459 + candidate]) + 1) & 0xFF;
+                    if (Lookup(ram, candidate, ref y, rom))
+                    {
+                        LoadPointer(ram, rom, y, 0x30);
+                        if (Overlaps(ram, rom)) return ram[0x44];
+                    }
+                }
+                ram[0x44] += 2;
+            } while (ram[0x44] < limit);
+            return -1;
+        }
+
         /// <summary>B4E9: carry set when the challenger's B508 strength exceeds the owner's.</summary>
         private static bool Stronger(Span<byte> ram, int challenger, ClassicPrgRom rom)
         {

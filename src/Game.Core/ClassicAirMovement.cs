@@ -1,0 +1,276 @@
+using System;
+
+namespace Kunio.Game.Core
+{
+    /// <summary>
+    /// Literal movement handlers 06:837D ($11), 06:84F5 ($22), 06:8721 ($30), 06:87C2 ($52)
+    /// and 06:8A05 ($3B) with their helpers:
+    /// <list type="bullet">
+    /// <item><c>A03F</c> (skill check): bit Y of $04F1+X (or, for Y = 2, the wind level and state
+    /// bit 3) selects one of seven checks 06:A083..A109 through 07:EC8F; a match replaces the
+    /// movement and aborts the calling handler (PLA PLA).</item>
+    /// <item><c>8C8B</c>: state bit 0 replaces the movement with $43 and aborts the handler.</item>
+    /// <item><c>A133</c>: adds 06:A167[new angle / 32] to X/Y velocity.</item>
+    /// <item>shared ends <c>8750</c>/<c>8768</c>: integrator, landing on a teammate (9EBF) or
+    /// contact (9D65), and the landing check that ends the movement through 8B6C.</item>
+    /// </list>
+    /// Gameplay names (jumps, headers, skills) are not established.
+    /// </summary>
+    public static class ClassicAirMovement
+    {
+        private const int Movement = 0x459;
+
+        public static bool Handles(int movement) =>
+            movement == 0x11 || movement == 0x22 || movement == 0x30 || movement == 0x3B || movement == 0x52;
+
+        public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex, raw = ram[Movement + x], movement = raw & 0x7F;
+            if (!Handles(movement)) throw new NotSupportedException($"Movement handler ${movement:X2} is not ported.");
+            byte dispatchY = unchecked((byte)(raw << 1));
+            bool fresh = raw < 0x80;
+            switch (movement)
+            {
+                case 0x11: Handler11(ram, x, rom, fresh); break;
+                case 0x22: Handler22(ram, x, rom, fresh, raw); break;
+                case 0x30: Handler30(ram, x, rom, fresh, raw, dispatchY); break;
+                case 0x52: Handler52(ram, x, rom, fresh, raw); break;
+                case 0x3B: Handler3B(ram, x, rom, fresh, raw); break;
+            }
+        }
+
+        // 837D -> 810F (A = 3) and the 80FA tail.
+        private static void Handler11(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh)
+        {
+            if (fresh)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, ram[Movement + x]);
+                ClassicVerticalMotion.Stop(ram, x);
+            }
+            ClassicPlanarMotion.ApplyFriction(ram, x, 3, rom);
+            ClassicTerrain.UpdateSurface(ram, x, rom);
+            ClassicFieldMotion.PrepareHeight(ram, x, rom);
+            ClassicMotionIntegrator.Integrate(ram, x);
+            ClassicFieldMotion.AttachHeight(ram, x, rom);
+            ClassicTerrain.Land(ram, x, rom);
+            ClassicFieldMotion.FindBounds(ram, x, rom);
+            ClassicFieldMotion.ApplyBounds(ram, x);
+            ClassicPlayerAnimation.AdvanceAny(ram, x, rom);
+            ClassicFieldMotion.FlipAnimation(ram, x);
+        }
+
+        // 84F5
+        private static void Handler22(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw)
+        {
+            if (fresh)
+            {
+                if (Grounded(ram, x)) return;                            // 8C8B
+                if (Skill(ram, x, raw, 4, rom)) return;
+                ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
+                ClassicSoundEffects.Request(ram, 0x3B, rom);
+                if (ram[0x4B0 + x] != 0xFF)
+                {
+                    ClassicPlanarMotion.UpdateFacing(ram, x);
+                    ClassicPlanarMotion.UpdateAngle(ram, x);
+                    ClassicPlanarMotion.SetProfileVelocity(ram, x, 4, rom);
+                }
+            }
+            // 851C
+            ClassicPlanarMotion.ApplyFriction(ram, x, 1, rom);
+            ClassicTerrain.UpdateSurface(ram, x, rom);
+            ClassicFieldMotion.PrepareHeight(ram, x, rom);
+            ClassicMotionIntegrator.Integrate(ram, x);
+            ClassicTerrain.Land(ram, x, rom);
+            ClassicFieldMotion.FindBounds(ram, x, rom);
+            ClassicFieldMotion.ApplyBounds(ram, x);
+            ClassicPlayerContact.Collide(ram, x, rom);
+            ClassicPlayerAnimation.AdvanceAny(ram, x, rom);
+            ClassicFieldMotion.FlipAnimation(ram, x);
+        }
+
+        // 8721
+        private static void Handler30(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw, byte dispatchY)
+        {
+            byte y = dispatchY;
+            if (fresh)
+            {
+                if (Skill(ram, x, raw, 5, rom)) return;
+                if (Skill(ram, x, ram[0x1C], 6, rom)) return;
+                ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
+                ClassicSoundEffects.Request(ram, 0x2B, rom);
+                ram[0x496 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                ClassicVerticalMotion.Launch(ram, x, 0, rom);
+                y = 0;                                                    // 9B60: Y = A * 2
+                HalveVerticalVelocity(ram, x);                            // 8C3C
+            }
+            ClassicPlayerAnimation.SelectSubtype(ram, x, 0, y, rom);       // 8748
+            AngleBoost(ram, x, rom);
+            Flight(ram, x, rom);
+        }
+
+        // 87C2 (skips A1F7)
+        private static void Handler52(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw)
+        {
+            if (fresh)
+            {
+                if (Skill(ram, x, raw, 6, rom)) return;
+                ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
+                ClassicSoundEffects.Request(ram, 0x2B, rom);
+                ClassicVerticalMotion.Launch(ram, x, 6, rom);
+            }
+            AngleBoost(ram, x, rom);
+            Flight(ram, x, rom);
+        }
+
+        // 8A05
+        private static void Handler3B(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw)
+        {
+            if (fresh)
+            {
+                if (Skill(ram, x, raw, 4, rom)) return;
+                ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
+                ClassicSoundEffects.Request(ram, 0x3B, rom);
+                ClassicVerticalMotion.Launch(ram, x, 3, rom);
+            }
+            AngleBoost(ram, x, rom);
+            ClassicShot.ClampSpeed(ram, x, rom);
+            ClassicMotionIntegrator.Integrate(ram, x);
+            ClassicFieldMotion.FindBounds(ram, x, rom);
+            if (ram[0x1C] != 0) ram[0x4BD + x] = 0;
+            ClassicFieldMotion.ApplyBounds(ram, x);
+            ClassicPlayerContact.Collide(ram, x, rom);
+            ClassicPlayerAnimation.AdvanceAny(ram, x, rom);
+            ClassicFieldMotion.FlipAnimation(ram, x);
+            LandingCheck(ram, x, rom);
+        }
+
+        // 8750..8767, then 8768
+        private static void Flight(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            ClassicShot.ClampSpeed(ram, x, rom);
+            ClassicMotionIntegrator.Integrate(ram, x);
+            ClassicTerrain.Land(ram, x, rom);
+            ClassicFieldMotion.FindBounds(ram, x, rom);
+            ClassicFieldMotion.ApplyBounds(ram, x);
+            ClassicPlayerContact.LandOnTeammate(ram, x, rom);
+            ClassicPlayerAnimation.AdvanceAny(ram, x, rom);
+            ClassicFieldMotion.FlipAnimation(ram, x);
+            LandingCheck(ram, x, rom);
+        }
+
+        // 8768
+        private static void LandingCheck(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            if (ram[0x399 + x] < 0x80 && (ram[0x399 + x] | ram[0x386 + x]) != 0) return;
+            ClassicTerrain.UpdateSurface(ram, x, rom);
+            if (ram[0x130 + x] < 2)
+            {
+                ram[0x373 + x] = ram[0x386 + x] = ram[0x399 + x] = 0;
+            }
+            else
+            {
+                if (ram[0x42E + x] < 0x80) return;
+                if (ram[0x386 + x] < 0x80) return;
+            }
+            ClassicSoundEffects.Request(ram, 0x2C, rom);
+            ClassicPlayerAnimation.EndMovement(ram, x, rom);
+        }
+
+        // 8C3C
+        private static void HalveVerticalVelocity(Span<byte> ram, int x)
+        {
+            int hi = ram[0x412 + x];
+            ram[0x412 + x] = (byte)((hi >> 1) | (hi & 0x80));
+            ram[0x404 + x] = (byte)((ram[0x404 + x] >> 1) | ((hi & 1) << 7));
+        }
+
+        // 8C8B: true when the handler is aborted with movement $43.
+        private static bool Grounded(Span<byte> ram, int x)
+        {
+            if ((ram[0x486 + x] & 0x01) == 0) return false;
+            ram[Movement + x] = 0x43;
+            return true;
+        }
+
+        /// <summary>06:A133.</summary>
+        public static void AngleBoost(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            int angle = ram[0x4B0 + x];
+            if (angle == 0xFF) return;
+            int y = (angle & 0xE0) >> 3;
+            Add(ram, 0x3E8 + x, 0x3F6 + x, Word(rom, 0xA167 + y));
+            Add(ram, 0x404 + x, 0x412 + x, Word(rom, 0xA169 + y));
+        }
+
+        /// <summary>
+        /// 06:A03F with A = <paramref name="a"/> and Y = <paramref name="bit"/>. Returns true when a
+        /// skill replaced the movement (the caller is aborted). $1C = A, $1D = Y; on dispatch
+        /// 07:EC8F leaves the handler address in $0C/$0D.
+        /// </summary>
+        public static bool Skill(Span<byte> ram, int x, int a, int bit, ClassicPrgRom rom)
+        {
+            ram[0x1C] = (byte)a;
+            ram[0x1D] = (byte)bit;
+            int skills = ram[0x4F1 + x];
+            for (int i = 0; i < bit; i++) skills = (skills << 1) & 0xFF;
+            bool dispatch = (skills & 0x80) != 0;
+            if (!dispatch)
+            {
+                if (bit != 2) return false;
+                int level = ram[0x5FC];
+                if (level == 0) return false;
+                dispatch = level != 1 || (ram[0x486 + x] & 0x08) != 0;
+                if (!dispatch) return false;
+            }
+            if (bit > 6) throw new NotSupportedException($"06:A06A skill table index {bit} is outside the seven entries.");
+            ram[0x0C] = ClassicCpuSpace.Bank06(rom, 0xA06D + bit * 2);
+            ram[0x0D] = ClassicCpuSpace.Bank06(rom, 0xA06E + bit * 2);
+
+            int c = ram[0x1C], state = ram[0x486 + x], next = -1;
+            switch (bit)
+            {
+                case 0: if (c == 0x24) next = 0x2F; break;
+                case 1: if (c == 0x19) next = 0x58; break;
+                case 2:
+                    if ((state & 0x08) != 0)
+                    {
+                        if (c == 0x32) next = 0x4C;
+                        else if (c == 0x33 || c == 0x34) next = 0x48;
+                    }
+                    break;
+                case 3: if (c == 0x41) next = 0x5C; break;
+                case 4:
+                    if ((state & 0x08) != 0)
+                    {
+                        if (c == 0x31 || c == 0x22) next = 0x4A;
+                        else if (c == 0x3B) next = 0x50;
+                        else if (c == 0x42) next = 0x4E;
+                        else if (c == 0x23) next = 0x51;
+                    }
+                    break;
+                case 5: if (c == 0x30 && (state & 0x40) != 0) next = 0x57; break;
+                case 6:
+                    if ((c == 0x30 || c == 0x52) && ((x ^ ram[0x4D6]) & 1) != 0 && (ram[0x5C] & 0x40) == 0)
+                    {
+                        int owner = ram[0x4D6];
+                        if (owner < 0x0A || ram[0x690 + owner] >= 0x80) next = 0x5B;
+                    }
+                    break;
+            }
+            if (next < 0) return false;
+            ram[Movement + x] = (byte)next;
+            return true;
+        }
+
+        private static void Add(Span<byte> ram, int lo, int hi, int value)
+        {
+            int v = (ram[lo] | ram[hi] << 8) + value;
+            ram[lo] = (byte)v;
+            ram[hi] = (byte)(v >> 8);
+        }
+
+        private static int Word(ClassicPrgRom rom, int address) =>
+            ClassicCpuSpace.Bank06(rom, address) | ClassicCpuSpace.Bank06(rom, address + 1) << 8;
+    }
+}

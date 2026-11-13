@@ -66,6 +66,9 @@ namespace Kunio.Game.Core
             Advance(ram, objectIndex, rom);
         }
 
+        /// <summary>06:A5A7 for any movement stream (used by handlers verified against the ROM).</summary>
+        internal static void AdvanceAny(Span<byte> ram, int objectIndex, ClassicPrgRom rom) => Advance(ram, objectIndex, rom);
+
         private static void Advance(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
             ClassicActionTransition.Validate(ram, objectIndex);

@@ -1,5 +1,27 @@
 # Research log
 
+## 2026-11-13 — Air/skill handlers, player contact and landing on a teammate
+
+- `ClassicAirMovement`: handlers `837D` ($11, → `810F` tail), `84F5` ($22), `8721`
+  ($30), `87C2` ($52), `8A05` ($3B) with `A03F` (skill bits $04F1, wind-level case
+  for bit 2, seven checks `A083..A109` via `EC8F`, PLA PLA abort), `8C8B` (state
+  bit 0 → $43, abort), `A133` (angle velocity boost), shared ends `8750/8768`.
+- `ClassicPlayerContact`: `9D65` (B151 opponent contact; HP duel with `9E9D..9EA0`
+  and keeper bonus `B03C`; loser → $2D/$3C; field event $055B/$5C|=$60 near the
+  defender's goal; `9E8B`, `A2D7`), `9EBF` (B19A teammate contact while falling:
+  copy velocity, link via $14/$04CA). `ClassicBallCollision.FindOpponentContact`
+  / `FindTeammateContact` port `B151`/`B19A` (secondary hitbox: entry * 2 + 1;
+  success leaves Y = $44).
+- Corrected hypothesis during the work: the bank-00 sound driver saves and
+  restores X/Y (`00:8009..800C`), so callers keep their Y across `C2E4`.
+- Unreachable in the ROM: `9EBF`'s ball-owner branch `9F48` needs state bit 6,
+  which the routine's entry test excludes.
+- Confirmed: 12,000 generated calls per handler (21 of 12,000 rejected for
+  84F5/8A05: stack-page pointers); crowded states 24,000 each for `9D65` (20,529
+  HP changes, 12 field events) and `9EBF` (15,089 landings).
+- Hybrid replay: **20,370 of 23,146 leaves in Core; all recorded `802D` calls run
+  in Core**; scratch check for far $01/$11/$14 still passes.
+
 ## 2026-11-13 — Movement handlers $21 (844D) and $0F (867F)
 
 - Hybrid-replay breakdown of unported `802D` by movement: $21 ×785, $0F ×84,

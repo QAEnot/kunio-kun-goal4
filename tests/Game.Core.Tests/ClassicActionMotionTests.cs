@@ -97,6 +97,9 @@ public class ClassicActionMotionTests
             case 0x83F3:
             case 0x844D:
             case 0x867F: ClassicGroundMovement.RunHandler(ram, x, prg); break;
+            case 0x9D65: ClassicPlayerContact.Collide(ram, x, prg); break;
+            case 0x9EBF: ClassicPlayerContact.LandOnTeammate(ram, x, prg); break;
+            case 0x837D: case 0x84F5: case 0x8721: case 0x87C2: case 0x8A05: ClassicAirMovement.RunHandler(ram, x, prg); break;
             default: throw new ArgumentOutOfRangeException(nameof(entry));
         }
     }

@@ -86,7 +86,7 @@ and the pad read `EDCD`, which is the natural input boundary for a server.
 
 Hybrid replay over all captures with start snapshots: **230 complete steps**,
 **23,146 leaves** called by Core in the recorded order and with the recorded
-object index, **20,330** executed by Core (8,721 before AI and the 2026-11-13
+object index, **20,370** executed by Core (8,721 before AI and the 2026-11-13
 leaves), **23,376** boundaries where all RAM
 outside the stack page (surface bytes included) equals Mesen. Core RAM carries
 over from step to step; unported leaves get the recorded effects only when Core
@@ -118,7 +118,8 @@ byte is outside the sound/PPU/OAM/timing/stack domain.
   in 230 recorded steps the 6,953 writes of far $01/$11/$14 to scratch `$1C..$3B`
   were withheld and scratch was neither compared nor resynced; all other RAM
   still matched at every boundary. Confirmed within the captures: no routine run
-  by Core consumes their scratch. Limits: unported leaves still receive recorded
-  effects (a dependency inside them would be masked), and states outside the
+  by Core consumes their scratch. Re-run 2026-11-13 after all recorded `802D` handlers
+  moved to Core: still no dependency. Limits: remaining unported leaves (HUD/PPU,
+  camera far `$1B`, `C89C`, `BECC`, ...) still receive recorded effects, and states outside the
   captures are not covered. Their non-scratch outputs (OAM `$0200..`, `$A1` list,
   `$F4`, `$05E3`) are presentation state and stay with the renderer.

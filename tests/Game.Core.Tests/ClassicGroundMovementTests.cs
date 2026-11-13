@@ -13,6 +13,11 @@ public class ClassicGroundMovementTests
     [InlineData((ushort)0x83F3, (byte)0x20)]
     [InlineData((ushort)0x844D, (byte)0x21)]
     [InlineData((ushort)0x867F, (byte)0x0F)]
+    [InlineData((ushort)0x837D, (byte)0x11)]
+    [InlineData((ushort)0x84F5, (byte)0x22)]
+    [InlineData((ushort)0x8721, (byte)0x30)]
+    [InlineData((ushort)0x87C2, (byte)0x52)]
+    [InlineData((ushort)0x8A05, (byte)0x3B)]
     [InlineData((ushort)0xA5A7, (byte)1)]
     [InlineData((ushort)0x8296, (byte)9)]
     [InlineData((ushort)0x82B0, (byte)0x0A)]
@@ -24,6 +29,7 @@ public class ClassicGroundMovementTests
         var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
         var runner = new SubroutineRunner(LocalAssets.Rom!) { InstructionLimit = 20000 };
         var random = new Random(entry);
+        int rejected = 0, hpChanged = 0, movementChanged = 0;
         for (int i = 0; i < 12000; i++)
         {
             byte[] ram = new byte[0x800];
@@ -48,9 +54,17 @@ public class ClassicGroundMovementTests
             SubroutineResult result = runner.Call(entry, expected,
                 new CpuRegisters(0, x, unchecked((byte)(ram[0x459 + x] << 1))), 0, 12, 13);
             Assert.False(result.UnknownRead);
-            ClassicActionMotionTests.RunCore(entry, actual, x, 0, prg);
+            try { ClassicActionMotionTests.RunCore(entry, actual, x, 0, prg); }
+            catch (NotSupportedException e) when (e.Message.Contains("stack page"))
+            {
+                rejected++; // random hitbox/animation pointers reached stack bytes (return addresses)
+                continue;
+            }
             ClassicActionMotionTests.AssertRam(expected, actual, $"handler ${entry:X4}, case {i}");
+            if (!expected.AsSpan(0x4E4, 12).SequenceEqual(ram.AsSpan(0x4E4, 12))) hpChanged++;
+            if ((expected[0x459 + x] & 0x7F) != movement) movementChanged++;
         }
-        _output.WriteLine($"${entry:X4}: 12000 complete ROM calls match on bounded states; dry/wet synthetic terrain, valid animation starts, no wind.");
+        _output.WriteLine($"${entry:X4}: {12000 - rejected} complete ROM calls match on bounded states ({rejected} rejected: stack-page pointers; {hpChanged} changed HP, {movementChanged} left the movement); dry/wet synthetic terrain, valid animation starts, no wind.");
+        Assert.True(rejected < 12000 / 20, $"{rejected} rejected states.");
     }
 }
