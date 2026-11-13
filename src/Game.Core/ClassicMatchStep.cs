@@ -1,0 +1,266 @@
+using System;
+
+namespace Kunio.Game.Core
+{
+    /// <summary>
+    /// Receives every schedule-level call of a Classic logic step. <see cref="Leaf"/> is
+    /// called before each leaf in original order, ported or not; <see cref="Execute"/>
+    /// performs a leaf that Core does not implement yet. Far calls through 07:C344 use
+    /// <see cref="ClassicMatchStep.Far"/> identifiers.
+    /// </summary>
+    public interface IClassicStepHost
+    {
+        void Leaf(ushort routine, int x, bool ported);
+        void Execute(ushort routine, Span<byte> ram, int x, byte a);
+    }
+
+    /// <summary>
+    /// One iteration of the main loop 07:C478, which is one logic step (it ends when the NMI
+    /// counter $51 reaches $05E6, normally three frames or more under lag). Core owns the
+    /// schedule: the order of calls, the branch decisions of the main loop, the match
+    /// sub-screens $59 = 1 (07:C57D, waiting for kickoff) and 2 (07:C615, play), and the
+    /// object step 06:BD6A. Leaves that are not ported yet go to the host.
+    /// The wait for NMI ($51/$52) is hardware timing and is not modelled.
+    /// </summary>
+    public static class ClassicMatchStep
+    {
+        /// <summary>Identifier of a 07:C344 far call with the given table index.</summary>
+        public static ushort Far(int id) => (ushort)(0xFF00 | id);
+
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
+        {
+            ClassicRam.Validate(ram);
+            ram[0x51] = 0;
+            CallFar(ram, rom, host, 0x16);
+            External(ram, host, 0xCEA0);
+            ram[0x5A] = ram[0x59];
+            ram[0x300]++;
+            CallFar(ram, rom, host, 0x01);
+            host.Leaf(0xEE35, 0, true); NesRandom.Next(ram);
+            External(ram, host, 0xEDCD);
+            IndirectTarget(ram, rom, 0xC4A3, ram[0x58]);
+            switch (ram[0x58])
+            {
+                case 0: MatchScreen(ram, rom, host); break;
+                case 1: External(ram, host, 0xC25D); break;
+                case 2: External(ram, host, 0xC2DA); break;
+                case 3: External(ram, host, 0xC26C); break;
+                default: throw new NotSupportedException($"Screen ${ram[0x58]:X2} is outside the main-loop table.");
+            }
+        }
+
+        /// <summary>07:C506.</summary>
+        private static void MatchScreen(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
+        {
+            if (ram[0x58B] >= 0x80) throw new NotSupportedException("Demo mode (07:C4DB) is not modelled.");
+            IndirectTarget(ram, rom, 0xC51F, ram[0x59]);
+            switch (ram[0x59])
+            {
+                case 1: WaitForKickoff(ram, rom, host); break;
+                case 2: Play(ram, rom, host); break;
+                default: throw new NotSupportedException($"Match sub-screen ${ram[0x59]:X2} is not ported.");
+            }
+        }
+
+        /// <summary>07:C57D.</summary>
+        private static void WaitForKickoff(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
+        {
+            CallFar(ram, rom, host, 0x00);
+            Objects(ram, rom, host);
+            External(ram, host, 0xBECC);
+            External(ram, host, 0xF3A5);
+            CallFar(ram, rom, host, 0x14);
+            External(ram, host, 0xD073);
+            if (ram[0x5B2] < 0x80) return;
+            if (ram[0x5FA] >= 0x80 && ram[0x5F8] != 2 && ram[0x5F8] != 3 && ram[0x5F8] != 6)
+                ram[0x5FA] = ram[0x5F7] = 0;
+            CallFar(ram, rom, host, 0x17);
+            if ((ram[0x5C] & 0x20) != 0)
+            {
+                External(ram, host, 0xC87B);
+                if ((ram[0x5C] & 0x20) != 0) return;
+            }
+            else if ((ram[0x492] & 0x40) != 0) return;
+            ram[0x59]++;
+            ram[0x5C] = 0;
+            ram[0x52A] = ram[0x52B] = 0;
+            External(ram, host, 0xD01F);
+            External(ram, host, 0xD0D5);
+            ram[0x692] = 0;
+            ram[0x6D9] = 0x3F;
+            ram[0x5FA] = 0xFF;
+            ram[0x5F8] = 0x86;
+            ram[0x5F9] = 0;
+            for (int i = 0; i < 0x20; i++) ram[0x696 + i] = ram[0x6B9 + i] = 0x0F;
+            for (int i = 6; i < 0x0B; i++) ram[0x696 + i] = ram[0x6B9 + i] = 0xFA;
+        }
+
+        /// <summary>07:C615: Start toggles pause; otherwise the full play step.</summary>
+        private static void Play(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
+        {
+            if ((ram[0x08] & 0x10) != 0)
+            {
+                ram[0x5C] ^= 0x80;
+                if (ram[0x5C] >= 0x80)
+                {
+                    ram[0x6FD] = 0;
+                    Sound(ram, rom, host, 0);
+                    Sound(ram, rom, host, 0x2D);
+                }
+                else Sound(ram, rom, host, ram[0x55A]);
+            }
+            if (ram[0x5C] >= 0x80)
+            {
+                External(ram, host, 0xDE47);
+                External(ram, host, 0xCAEE);
+                External(ram, host, 0xCB5F);
+                return;
+            }
+            External(ram, host, 0xDE0B);
+            External(ram, host, 0xD6E7);
+            External(ram, host, 0xDE47);
+            External(ram, host, 0xCAEE);
+            CallFar(ram, rom, host, 0x1E);
+            CallFar(ram, rom, host, 0x17);
+            CallFar(ram, rom, host, 0x00);
+            Objects(ram, rom, host);
+            CallFar(ram, rom, host, 0x15);
+            CallFar(ram, rom, host, 0x1B);
+            External(ram, host, 0xC89C);
+            External(ram, host, 0xBECC);
+            CallFar(ram, rom, host, 0x14);
+            CallFar(ram, rom, host, 0x11);
+            External(ram, host, 0xD073);
+        }
+
+        /// <summary>06:BD6A: players 0..11, the second state pass, then the ball.</summary>
+        public static void Objects(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
+        {
+            ClassicRam.Validate(ram);
+            External(ram, host, 0xABB3);
+            if ((ram[0x57] & 0x20) == 0)
+            {
+                for (int x = 0; x < 12; x++) Player(ram, rom, host, x);
+            }
+            else
+            {
+                External(ram, host, 0xABB3);
+                Player(ram, rom, host, ram[0x5CC] & 0x0F);
+                Player(ram, rom, host, ((ram[0x5CC] & 1) ^ 1) | 0x0A);
+            }
+            for (int x = 0; x < 12; x++) { host.Leaf(0xAAC8, x, true); ClassicActionTransition.UpdateState(ram, x, rom); }
+            const int ball = 12;
+            host.Leaf(0xAB0B, ball, true); ClassicActionTransition.ApplyBallRequestWithWeather(ram, ball, rom);
+            BallHandler(ram, rom, host);
+            External(ram, host, 0x9609, ball);
+            External(ram, host, 0xB8C5, ball);
+            if ((ram[0x492] & 0x40) != 0)
+            {
+                int m = ram[0x465] & 0x7F;
+                if (m == 3 || m == 9 || m == 0x14)
+                {
+                    host.Leaf(0xB217, ball, true); ClassicBallCollision.FindCarrierContact(ram, ball, rom);
+                }
+            }
+            host.Leaf(0xAB52, ball, true); ClassicActionTransition.UpdateBallState(ram, ball, rom);
+            External(ram, host, 0xEB8C, ball);
+            External(ram, host, 0xD5EF, ball);
+            External(ram, host, 0xB2A4, ball);
+            External(ram, host, 0xABDE, ball);
+        }
+
+        /// <summary>06:BE32.</summary>
+        private static void Player(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, int x)
+        {
+            host.Leaf(0xAA19, x, true); ClassicActionTransition.ApplyPending(ram, x, rom);
+            CallFar(ram, rom, host, 0x02, x);
+            byte lo = ram[0x2C], hi = ram[0x2D];
+            ushort handler = ClassicActionTransition.ResolveHandler(ram, x, rom);
+            ram[0x2C] = lo; ram[0x2D] = hi; // 802D's pointer writes belong after the schedule boundary
+            bool ported = handler == 0x80FA || handler == 0x83F3 || handler == 0x8296 || handler == 0x82B0;
+            host.Leaf(0x802D, x, ported);
+            if (!ported) host.Execute(0x802D, ram, x, 0);
+            else
+            {
+                ClassicActionTransition.ResolveHandler(ram, x, rom);
+                if (handler == 0x80FA || handler == 0x83F3) ClassicGroundMovement.RunHandler(ram, x, rom);
+                else ClassicPlayerBallAction.RunHandler(ram, x, rom);
+            }
+            External(ram, host, 0xB2A4, x);
+            External(ram, host, 0xEB8C, x);
+        }
+
+        /// <summary>06:8C9D and the selected ball handler.</summary>
+        private static void BallHandler(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
+        {
+            const int ball = 12;
+            byte lo = ram[0x2C], hi = ram[0x2D];
+            ushort handler = ClassicBallPass.ResolveHandler(ram, ball, rom);
+            ram[0x2C] = lo; ram[0x2D] = hi;
+            bool ported = handler == 0x8D6A || handler == 0x8E8F || handler == 0x8EE9 ||
+                          handler == 0x8F7B || handler == 0x8FEE || handler == 0x8FC8;
+            host.Leaf(0x8C9D, ball, ported);
+            if (!ported) { host.Execute(0x8C9D, ram, ball, 0); return; }
+            ClassicBallPass.ResolveHandler(ram, ball, rom);
+            switch (handler)
+            {
+                case 0x8D6A: ClassicBallCarry.RunHandler(ram, ball, rom); break;
+                case 0x8E8F: ClassicBallPass.RunHandler(ram, ball, rom); break;
+                case 0x8EE9: ClassicShot.RunHandler(ram, ball, rom); break;
+                default: ClassicBallRoll.RunHandler(ram, ball, rom); break;
+            }
+        }
+
+        /// <summary>LDA table,Y / STA $2C / LDA table+1,Y / STA $2D before JMP ($2C), with Y = index*2.</summary>
+        private static void IndirectTarget(Span<byte> ram, ClassicPrgRom rom, int table, byte index)
+        {
+            int y = (index << 1) & 0xFF;
+            ram[0x2C] = rom.ReadByte(ClassicRomAddress.Source(7, (ushort)(table + y)));
+            ram[0x2D] = rom.ReadByte(ClassicRomAddress.Source(7, (ushort)(table + y + 1)));
+        }
+
+        private static void CallFar(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, int id, int x = 0)
+        {
+            ushort routine = Far(id);
+            if (id == 0x17 || id == 0x02)
+            {
+                host.Leaf(routine, x, true);
+                ClassicCpuSpace.FarCallEffects(ram, rom, id);
+                if (id == 0x17) ClassicInputDispatcher.Route(ram, rom);
+                else ClassicAi.PlayerCue(ram, x, rom);
+                return;
+            }
+            if (id == 0x00)
+            {
+                // The team step rejects states outside the original tables (an unported case); the
+                // whole call then goes to the host so no partial result is ever applied.
+                Span<byte> copy = stackalloc byte[ClassicRam.Size];
+                ram.CopyTo(copy);
+                ClassicCpuSpace.FarCallEffects(copy, rom, id);
+                bool ported = true;
+                try { ClassicAiTeam.TeamStep(copy, rom); }
+                catch (NotSupportedException) { ported = false; }
+                host.Leaf(routine, x, ported);
+                if (ported) copy.CopyTo(ram);
+                else host.Execute(routine, ram, x, 0);
+                return;
+            }
+            host.Leaf(routine, x, false);
+            host.Execute(routine, ram, x, 0);
+        }
+
+        private static void Sound(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, byte id)
+        {
+            bool ported = id >= 1 && id <= 0x50;
+            host.Leaf(0xC2E4, 0, ported);
+            if (ported) ClassicSoundEffects.Request(ram, id, rom);
+            else host.Execute(0xC2E4, ram, 0, id);
+        }
+
+        private static void External(Span<byte> ram, IClassicStepHost host, ushort routine, int x = 0)
+        {
+            host.Leaf(routine, x, false);
+            host.Execute(routine, ram, x, 0);
+        }
+    }
+}

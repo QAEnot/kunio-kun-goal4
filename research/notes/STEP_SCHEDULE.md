@@ -1,0 +1,95 @@
+# Logic step schedule, NMI and RNG — 2026-11-12 (stage B4)
+
+## Main loop: one iteration is one logic step
+
+`07:C478` is the main loop. Each iteration:
+
+1. `$51 = 0` (NMI frame counter for this step), far `$16` (bank 04: wind/tornado
+   displacement), `CEA0` (debug freeze while pad 3 Select is held; waits for NMI).
+2. `$5A = $59`, `INC $0300`, far `$01`, **one RNG call** `07:EE35` from `C48C`.
+3. `EDCD`: pads read via `EE06` until two reads agree, then press/hold edges
+   (`$08..$0B` press, `$04..$07` hold). **Input is sampled once per step.**
+4. `JMP ($2C)` through `tbl_C4A3[$58]`; screen 0 → `C506` → `JMP ($2C)` through
+   `tbl_C51F[$59]` (match sub-screens).
+5. Wait until the NMI has incremented `$51` to at least `$05E6`; `$52` records
+   the largest count. With `$05E6 = 3` a step lasts at least three frames
+   (≤ 20 steps/s on NTSC); when the work takes longer the step takes four.
+
+Consequences, confirmed in all 32 usable captures (230 complete steps):
+
+- 1 pad poll per step; 3–4 NMIs per step (A5 captures: always 4, i.e. lag).
+- `$0300` (`ram_frm_cnt`, used by dribble lead, power duel parity, HUD blink)
+  counts **steps**, not frames.
+- Actions are routed from buttons (far `$17` = `04:B4B2`) at the **end** of the
+  step and applied by `AA19` at the start of the next object step.
+
+## Match sub-screens covered
+
+| `$59` | Routine | Schedule |
+| --- | --- | --- |
+| 1 | `07:C57D` wait for kickoff | far `$00`, objects `BD6A`, `BECC`, `F3A5`, far `$14`, `D073`; if `$05B2` bit 7: status-bar flags, far `$17`, kickoff checks (`$5C` bit 5 → `C87B`, ball state bit 6) and the switch to play (`$59++`, buffers) |
+| 2 | `07:C615` play | Start toggles pause (`$5C` bit 7, sounds 0/$2D or music); paused: `DE47`, `CAEE`, `CB5F`; else `DE0B`, `D6E7`, `DE47`, `CAEE`, far `$1E`, far `$17`, far `$00`, objects `BD6A`, far `$15`, far `$1B`, `C89C`, `BECC`, far `$14`, far `$11`, `D073` |
+
+Other sub-screens (initial setup `C539`, goal/half-time/end states) do not
+occur in the captures and are rejected by Core.
+
+## Object step `06:BD6A`
+
+`ABB3`; players 0..11 (`$57` bit 5 instead runs `ABB3` again and only the two
+players selected by `$05CC`): `AA19`, far `$02` (bank-03 AI for X), `802D`
+handler, `B2A4`, `EB8C`. Then `AAC8` for 0..11. Then the ball (X=12): `AB0B`,
+`8C9D` handler, `9609`, `B8C5`, `B217` only when ball state bit 6 is set and
+movement is 03/09/14, `AB52`, `EB8C`, `D5EF`, `B2A4`, `ABDE`.
+
+## NMI/IRQ effects on RAM (`research/tools/nmi_writes.py`)
+
+Interrupts end at `RTI` or at the `RTS` of the stack-unwinding NMI variant
+(`07:FBDE`). Writes inside them, over B3 A/B and an A5 capture: sound driver
+scratch `$00..$03` and `$0700..$07FF`, `$0C/$0D` (saved and restored), `$4C`,
+`$4E`, `$51`, `$55`, OAM buffer `$0200..`, PPU queues (`$05AB`, `$05F8/9`,
+`$0691..$06D9`), the stack page — and **gameplay**: `D891` in the NMI path
+turns weather effect `$0466` from `$82` into `$02` and fills particle data in
+`$0100..$0124`/`$0140`. The NMI also selects different PPU work by `$51`.
+
+In the hybrid replay no interrupt-written byte outside the stack page had to be
+adopted except sound, PPU, OAM and timing bytes; `$0466` never differed.
+
+## RNG `07:EE35` call sites
+
+Main loop `07:C48C` (once per step); bank-03 AI `86D1`, `86D8`, `8D30`, `A4BD`
+(via vector `C015`); `07:D71A`; `06:AED8` (keeper save in `AD41`, ported);
+`06:BEC1`. Across 44 traces, 714 RNG calls occur and none inside an interrupt handler.
+
+## Core: `ClassicMatchStep`
+
+`ClassicMatchStep.Run` implements the main loop iteration, `C506` for
+sub-screens 1/2, `C57D`, `C615` and `BD6A` literally, including the scratch
+writes of the indirect jumps (`$2C/$2D`). Every schedule leaf is reported to an
+`IClassicStepHost`; Core executes the ported ones (RNG, far `$17` input
+routing, `AA19`, `AAC8`, `AB0B`, `AB52`, `B217`, player handlers 01/20/09/0A,
+ball handlers 01/03/04/05/06/07, sound IDs 1..$50). The rest is delegated
+(`host.Execute`): wind, AI, `B2A4`, `EB8C`, HUD/PPU, camera, `9609`, `B8C5`,
+`D5EF`, `ABDE`, `ABB3`, other player/ball handlers and the pad read `EDCD`,
+which is the natural input boundary for a server.
+
+## Verification (`MesenMatchStepTests`)
+
+Hybrid replay over all captures with start snapshots: **230 complete steps**,
+**23,146 leaves** called by Core in the recorded order and with the recorded
+object index, **8,721** executed by Core, **23,376** boundaries where all RAM
+outside the stack page (surface bytes included) equals Mesen. Core RAM carries
+over from step to step; unported leaves get the recorded effects only when Core
+asks for the same routine at the same position. Bytes written by an interrupt
+since the previous boundary are adopted from Mesen; the test fails if such a
+byte is outside the sound/PPU/OAM/timing/stack domain.
+
+## Limits and hypotheses
+
+- Only sub-screens 1 and 2 are evidenced; goal, half-time, set pieces and the end
+  of the match need captures.
+- A step that sets `$0466 = $82` and reads it again later in the same step could
+  observe the NMI transition at a timing-dependent point (hypothesis; not seen).
+- Lag changes wall-clock duration only; no gameplay byte depends on the frame
+  count inside a step in the captures. The NMI's `$51`-dependent PPU work is
+  presentation.
+- Server tick = one main-loop iteration; input = the four pad bytes consumed by `EDCD`.

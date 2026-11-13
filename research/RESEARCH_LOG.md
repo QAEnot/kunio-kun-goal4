@@ -1,5 +1,47 @@
 # Research log
 
+## 2026-11-12 — AI: far $00 (team step) and far $02 (player cue) in Core
+
+- Ported bank 03 by hand, bottom-up: `ClassicAiMath` (`07:F469/F564/F59B/FA6D/F9DE`),
+  `ClassicAiTeam` (team step `8015`, team orders `81A9`, attack/defence/loose-ball
+  orders, requests, pass targets, status text, ~60 helpers), `ClassicAiOrders`
+  (`8339` and all 44 order handlers, split into `.Carrier` and `.Shots`),
+  `ClassicAi.PlayerCue` (`B999`).
+- `ClassicMatchStep` now runs far $00 in Core on a RAM copy; a rejected state goes
+  to the host as a whole.
+- Hang/hardware cases are rejected, not guessed (`8D01`, `8D47`, `8B48`, route
+  pointers into I/O/PRG-RAM, order $22 outside players 6..9). Details: [AI.md](notes/AI.md).
+- Validation: 12,000 ROM calls per routine; team step 11,871/12,000 complete matches
+  (129 invalid generated states rejected). Hybrid replay: 230 steps, 23,146 leaves,
+  11,711 run by Core (all far $00 calls), 23,376 full-RAM boundaries match.
+  Core tests **223 passed**.
+- Open: handlers other than orders $00/$02/$06/$08/$09/$0A..$0D/$0F/$22 are checked
+  only on generated states; set-piece and goal sub-screens need captures.
+
+## 2026-11-12 — B4: Core owns the logic-step schedule
+
+- Main loop `07:C478` = one logic step: `$51=0`, wind far $16, `CEA0`,
+  `$5A=$59`, `INC $0300` (step counter, not frames), far $01, one RNG call,
+  pad read `EDCD`, screen/sub-screen indirect jumps, wait for `$51 >= $05E6`.
+  Captures: 1 pad poll per step, 3–4 NMIs per step; buttons are routed to
+  actions (far $17 = `04:B4B2`) at the end of a step and applied next step.
+- Added `ClassicMatchStep` (main loop, `C506`, sub-screens 1 `C57D` and 2
+  `C615`, object step `06:BD6A`) and `IClassicStepHost` for unported leaves.
+  Added research tools `step_schedule.py`, `nmi_writes.py` (+2 Python tests).
+- NMI writes are sound/PPU/OAM/timing except `D891`, which turns weather
+  `$0466` from $82 to $02 and fills particle data in the stack page. RNG sites:
+  `C48C` once per step, bank-03 AI, `07:D71A`, `06:AED8`, `06:BEC1`; 714 calls
+  in 44 traces, none inside interrupts.
+- `MesenMatchStepTests` hybrid replay: 230 complete steps from 32 captures,
+  23,146 leaves in Core order with matching object index (8,721 run by Core),
+  23,376 full-RAM boundaries equal to Mesen, Core state carried across steps;
+  only sound/PPU/OAM/timing/stack interrupt bytes adopted.
+- Validation: Release build zero warnings; Core **133 passed** (without ROM
+  40 / 93 skipped), Content 23, oracle 82 / 1 skipped, Python **51 passed**.
+- B4 partial: other sub-screens (goal, half-time, set pieces) lack captures;
+  unported leaves (AI far $00/$02, wind, `B2A4`, `EB8C`, HUD/camera, other
+  handlers) still use recorded effects. Details: [STEP_SCHEDULE.md](notes/STEP_SCHEDULE.md).
+
 ## 2026-11-12 — B3 complete: possession, contact, rolling and the ordinary shot
 
 - Added `ClassicBallCarry` (ball 03 `8D6A`, `04:AF94` via far call $0C,

@@ -40,10 +40,13 @@ with recorded external match context. B3 is complete: kickoff input, the
 four-pad dispatcher, player handlers 09/0A, the carried ball, pass launch,
 rolling with friction, contact search with owner acquisition/transfer, and
 the shot (ordinary shot = super 0) are ROM-verified, and recorded passes and
-shots run with P1, owner and ball state kept in Core. Full-match scheduling (B4)
-and multiplayer remain open. Evidence:
+shots run with P1, owner and ball state kept in Core. B4: Core owns the
+logic-step schedule (main loop, kickoff wait and play sub-screens, object step);
+230 recorded steps replay with Core choosing every call, while unported routines
+(AI, wind, HUD) still use recorded effects. Multiplayer remains open. Evidence:
 [ground movement](research/notes/GROUND_MOVEMENT.md),
 [ball possession and shot](research/notes/BALL_CONTACT_AND_SHOT.md),
+[step schedule](research/notes/STEP_SCHEDULE.md),
 [player ball actions](research/notes/PLAYER_BALL_ACTIONS.md),
 [ball pass](research/notes/BALL_PASS.md),
 [execution plan](docs/EXECUTION_PLAN.md).
