@@ -104,3 +104,18 @@ byte is outside the sound/PPU/OAM/timing/stack domain.
   count inside a step in the captures. The NMI's `$51`-dependent PPU work is
   presentation.
 - Server tick = one main-loop iteration; input = the four pad bytes consumed by `EDCD`.
+
+## Presentation leaves far $01 and far $11 (2026-11-13, static reading)
+
+- far $01 = `04:800F`-table entry → `04:8031`: builds the OAM buffer from the sprite
+  priority list `$A1+Y` (`$F4` entries; written by `07:EB8C`), sets sprite counter
+  `$05E3 = $40`; skipped while `$5C` bit 7 (pause) is set.
+- far $11 = `03:BF23`: on even step counts rotates the `$A1` list when 8+ entries are
+  players/ball (sprite flicker) and otherwise reorders entries near the ball by Y.
+- Static readers: the `$A1` list is read only by these two routines; `$05E3` only by
+  `07:D947`/`07:DB28` (sprite output). Both are presentation for the simulation.
+- Caveat (hypothesis, unverified): they also leave scratch bytes (`$1C..$3B`). A later
+  routine that reads scratch without writing it first (as `BAB6` does with `$2F`)
+  could depend on them. An autonomous Core step must either port them literally or
+  show that no simulation routine reads their scratch before overwriting it.
+
