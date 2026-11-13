@@ -6,6 +6,8 @@ namespace Kunio.Game.Core
     /// Ball movement 03 (06:8D6A): the ball attached to its owner ($04D6), including
     /// the bank-04 offset routine 04:AF94 (far call $0C) and the dribble nudge, plus
     /// 06:9FE0, which releases the ball when the owner loses contact.
+    /// Ball movement 02 (06:8D43): on entry 9927 and 9856 (power reset); then only far $0C
+    /// (04:AF94) and the roll animation 9642 — held without surface, height or dribble handling.
     /// </summary>
     public static class ClassicBallCarry
     {
@@ -14,7 +16,20 @@ namespace Kunio.Game.Core
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
             byte movement = ram[0x459 + x];
-            if ((movement & 0x7F) != 3) throw new NotSupportedException("Only ball movement 03 is implemented by this handler.");
+            if ((movement & 0x7F) == 2)
+            {
+                // 8D43
+                if (movement < 0x80)
+                {
+                    ClassicActionTransition.InitializeMovement(ram, x, movement);
+                    ClassicBallMotion.ResetPower(ram);
+                }
+                AttachToOwner(ram, x, rom);
+                ClassicCpuSpace.FarCallEffects(ram, rom, 0x0C);
+                ClassicBallMotion.AnimateRoll(ram, x, rom);
+                return;
+            }
+            if ((movement & 0x7F) != 3) throw new NotSupportedException("Only ball movements 02/03 are implemented by this handler.");
             if (movement < 0x80) ClassicActionTransition.InitializeMovement(ram, x, movement);
             ClassicBallPass.UpdateSurface(ram, x, rom);
             ClassicBallPass.UpdateWetTimer(ram, x);

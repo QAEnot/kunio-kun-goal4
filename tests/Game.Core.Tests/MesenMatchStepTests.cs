@@ -292,6 +292,7 @@ public class MesenMatchStepTests(ITestOutputHelper output)
             LeafRecord leaf = step.Leaves[_next - 1];
             string name = Name(routine);
             if (routine == 0x802D) name += $"/mv{ram[0x459 + x] & 0x7F:X2}";   // movement before the handler ran
+            if (routine == 0x8C9D) name += $"/ball{ram[0x465] & 0x7F:X2}";
             foreach (int address in leaf.Written) ram[address] = leaf.Exit[address];
             unported[name] = unported.GetValueOrDefault(name) + 1;
         }

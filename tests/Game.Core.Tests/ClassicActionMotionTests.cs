@@ -32,7 +32,7 @@ public class ClassicActionMotionTests
             case 0xAD41: ClassicBallContact.Apply(ram, x, incomingY, prg); break;
             case 0xB217: ClassicBallCollision.FindCarrierContact(ram, x, prg); break;
             case 0x9FE0: ClassicBallCarry.Release(ram); break;
-            case 0x8D6A: ClassicBallCarry.RunHandler(ram, x, prg); break;
+            case 0x8D6A: case 0x8D43: ClassicBallCarry.RunHandler(ram, x, prg); break;
             case 0x8EE9: ClassicShot.RunHandler(ram, x, prg); break;
             case 0x96DA: ClassicShot.Steer(ram, x, prg); break;
             case 0xA187: ClassicShot.ClampSpeed(ram, x, prg); break;
@@ -42,6 +42,7 @@ public class ClassicActionMotionTests
             case 0xBCE3: ClassicShot.NextSuper(ram, x, prg); break;
             case 0xBDE3: ClassicShot.Animate(ram, x, prg); break;
             case 0x8FC8:
+            case 0x905F:
             case 0x8F7B:
             case 0x8FEE: ClassicBallRoll.RunHandler(ram, x, prg); break;
             case 0x9475: ClassicBallMotion.DecayPower(ram); break;

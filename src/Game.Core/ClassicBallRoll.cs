@@ -5,7 +5,10 @@ namespace Kunio.Game.Core
     /// <summary>
     /// Ball movements 01 (06:8FC8), 06 (06:8F7B) and 07 (06:8FEE), which share the
     /// friction/surface/integration/contact tail at 06:900F..903A, and the ball
-    /// friction routine 06:94D9.
+    /// friction routine 06:94D9; ball movement 08 (06:905F): a bounce that halves the Z
+    /// velocity with the sign forced (SEC/ROR), reflects it minus 06:90CA[surface * 4 (+2 wet)],
+    /// stops on borrow (movement 7) or else predicts the flight (98D3), integrates and returns to
+    /// movement 6; then the contact search B1D3.
     /// </summary>
     public static class ClassicBallRoll
     {
@@ -16,6 +19,9 @@ namespace Kunio.Game.Core
             byte movement = ram[0x459 + x];
             switch (movement & 0x7F)
             {
+                case 8:
+                    Bounce(ram, x, movement, rom);
+                    break;
                 case 1:
                     if (movement < 0x80) StartGrounded(ram, x, movement, clearAnimation: false);
                     if (ram[0x130 + x] >= 2) { ClassicBallMotion.Stop(ram, x); Tail(ram, x, rom); }
@@ -131,6 +137,39 @@ namespace Kunio.Game.Core
             ClassicMotionIntegrator.Integrate(ram, x);
             ClassicBallMotion.AnimateRoll(ram, x, rom);
             ClassicBallCollision.FindContact(ram, x, rom);
+        }
+
+        // 905F
+        private static void Bounce(Span<byte> ram, int x, byte movement, ClassicPrgRom rom)
+        {
+            if (movement < 0x80)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, movement);
+                ClassicSoundEffects.Request(ram, 0x3D, rom);
+                ApplyFriction(ram, x, 1, rom);
+            }
+            int y = (ram[0x13C] << 2) & 0xFF;
+            if (ram[0x50D] >= 0x80) { ram[0x74 + x] = 6; y = (y + 2) & 0xFF; }
+            int hi = ram[0x42E + x], lo = ram[0x420 + x];
+            int newHi = (hi >> 1) | 0x80, newLo = (lo >> 1) | ((hi & 1) << 7);   // SEC, ROR, ROR
+            int low = (newLo ^ 0xFF) - ClassicCpuSpace.Bank06(rom, 0x90CA + y);
+            int borrow = low < 0 ? 1 : 0;
+            ram[0x420 + x] = (byte)low;
+            int high = (newHi ^ 0xFF) - ClassicCpuSpace.Bank06(rom, 0x90CB + y) - borrow;
+            ram[0x42E + x] = (byte)high;
+            if (high < 0)
+            {
+                ram[0x420 + x] = ram[0x42E + x] = 0;
+                ram[0x459 + x] = 7;
+            }
+            else if (ram[0x459 + x] >= 0x80)
+            {
+                ClassicBallMotion.PredictFlightTimer(ram, x);
+                ClassicMotionIntegrator.Integrate(ram, x);
+                ClassicBallMotion.ResetPower(ram);
+                ram[0x459 + x] = 6;
+            }
+            ClassicBallCollision.FindContact(ram, x, rom);                        // B1D3
         }
     }
 }

@@ -73,6 +73,8 @@ public class ClassicBallRollTests(ITestOutputHelper output)
     [InlineData((ushort)0x8FEE)]
     [InlineData((ushort)0x8FC8)]
     [InlineData((ushort)0x8F7B)]
+    [InlineData((ushort)0x8D43)]
+    [InlineData((ushort)0x905F)]
     public void ContactAndRollingHandlersMatchRom(ushort entry)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
@@ -84,7 +86,7 @@ public class ClassicBallRollTests(ITestOutputHelper output)
         for (int i = 0; i < Cases; i++)
         {
             byte[] ram = ContactState(random, i, prg, out byte player);
-            byte ballMovement = entry switch { 0x8FEE => 7, 0x8FC8 => 1, 0x8F7B => 6, 0x8D6A or 0xB217 => 3, _ => (byte)(3 + i % 0x15) };
+            byte ballMovement = entry switch { 0x8FEE => 7, 0x8FC8 => 1, 0x8F7B => 6, 0x8D6A or 0xB217 => 3, 0x8D43 => 2, 0x905F => 8, _ => (byte)(3 + i % 0x15) };
             ram[0x465] = (byte)(ballMovement | (i % 3 == 0 ? 0 : 0x80));
             if (entry == 0xAD41)
             {
@@ -98,7 +100,7 @@ public class ClassicBallRollTests(ITestOutputHelper output)
             if (after[0x4D6] != before || after[0x465] != ram[0x465]) contacts++;
             if (after[0x4D6] != before) ownerChanges++;
         }
-        if (entry != 0x9FE0) Assert.True(contacts > Cases / 100, $"Only {contacts} cases changed ball or owner state.");
+        if (entry is not (0x9FE0 or 0x8D43)) Assert.True(contacts > Cases / 100, $"Only {contacts} cases changed ball or owner state.");
         output.WriteLine($"${entry:X4}: {Cases} complete ROM calls match; {contacts} changed ball movement/owner, {ownerChanges} changed owner; {unmodelled} states read unmodelled hardware or stack bytes in ROM and were rejected by Core.");
         Assert.True(unmodelled < Cases / 100, $"{unmodelled} unmodelled states.");
         if (entry == 0xAD41)
