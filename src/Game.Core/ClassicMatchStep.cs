@@ -329,7 +329,8 @@ namespace Kunio.Game.Core
             bool ground = handler == 0x80FA || handler == 0x83F3 || handler == 0x844D || handler == 0x867F;
             bool air = (handler == 0x837D || handler == 0x84F5 || handler == 0x8721 || handler == 0x87C2 || handler == 0x8A05)
                 && ClassicAirMovement.Handles(ram[0x459 + x] & 0x7F);
-            bool ported = ground || air || handler == 0x8296 || handler == 0x82B0;
+            bool other = ClassicPlayerHandlers.Handles(handler);
+            bool ported = ground || air || other || handler == 0x8296 || handler == 0x82B0;
             host.Leaf(0x802D, x, ported);
             if (!ported) host.Execute(0x802D, ram, x, 0);
             else
@@ -337,6 +338,7 @@ namespace Kunio.Game.Core
                 ClassicActionTransition.ResolveHandler(ram, x, rom);
                 if (ground) ClassicGroundMovement.RunHandler(ram, x, rom);
                 else if (air) ClassicAirMovement.RunHandler(ram, x, rom);
+                else if (other) ClassicPlayerHandlers.RunHandler(ram, x, rom);
                 else ClassicPlayerBallAction.RunHandler(ram, x, rom);
             }
             host.Leaf(0xB2A4, x, true); ClassicBallCollision.TouchWeather(ram, x, rom);
