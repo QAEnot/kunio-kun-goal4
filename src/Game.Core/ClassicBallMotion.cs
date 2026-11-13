@@ -131,6 +131,36 @@ namespace Kunio.Game.Core
             throw new InvalidOperationException("Original flight timer loop did not terminate within 65536 iterations.");
         }
 
+        /// <summary>
+        /// 06:9609, ball object step. While the electric-ball timer $0525 runs: in field state
+        /// $5C bit 6 it is cleared; otherwise the wet-ball timer $050D is cleared and on odd step
+        /// counts ($0300 bit 0) the timer decrements and animation $74+X becomes 7 | direction.
+        /// Afterwards an animation number 7 (low 7 bits) is replaced by 3 | direction.
+        /// 06:9642 (<see cref="AnimateRoll"/>) is a separate entry, not reached from here.
+        /// </summary>
+        public static void UpdateElectricTimer(Span<byte> ram, int objectIndex)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex;
+            if (ram[0x525] != 0)
+            {
+                if ((ram[0x5C] & 0x40) != 0) ram[0x525] = 0;
+                else
+                {
+                    ram[0x50D] = 0;
+                    if ((ram[0x300] & 0x01) != 0)
+                    {
+                        ram[0x525]--;
+                        ram[0x74 + x] = (byte)(0x07 | ram[0x4A3 + x]);
+                        return;
+                    }
+                }
+            }
+
+            if ((ram[0x74 + x] & 0x7F) != 0x07) return;
+            ram[0x74 + x] = (byte)(0x03 | ram[0x4A3 + x]);
+        }
+
         /// <summary>06:9642. Uses absolute velocity high bytes, not total vector magnitude.</summary>
         public static void AnimateRoll(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {

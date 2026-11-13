@@ -4,8 +4,10 @@
 
 `07:C478` is the main loop. Each iteration:
 
-1. `$51 = 0` (NMI frame counter for this step), far `$16` (bank 04: wind/tornado
-   displacement), `CEA0` (debug freeze while pad 3 Select is held; waits for NMI).
+1. `$51 = 0` (NMI frame counter for this step), far `$16` (`03:800F` → `03:BED4`:
+   ball sprite CHR bank `$05BB`; corrected 2026-11-13 — the wind/tornado
+   displacement is far `$15`, `04` entry `0x01001F`, called in sub-screen 2), `CEA0`
+   (debug freeze while pad 3 Select is held; waits for NMI).
 2. `$5A = $59`, `INC $0300`, far `$01`, **one RNG call** `07:EE35` from `C48C`.
 3. `EDCD`: pads read via `EE06` until two reads agree, then press/hold edges
    (`$08..$0B` press, `$04..$07` hold). **Input is sampled once per step.**
@@ -67,16 +69,21 @@ sub-screens 1/2, `C57D`, `C615` and `BD6A` literally, including the scratch
 writes of the indirect jumps (`$2C/$2D`). Every schedule leaf is reported to an
 `IClassicStepHost`; Core executes the ported ones (RNG, far `$17` input
 routing, `AA19`, `AAC8`, `AB0B`, `AB52`, `B217`, player handlers 01/20/09/0A,
-ball handlers 01/03/04/05/06/07, sound IDs 1..$50). The rest is delegated
-(`host.Execute`): wind, AI, `B2A4`, `EB8C`, HUD/PPU, camera, `9609`, `B8C5`,
-`D5EF`, `ABDE`, `ABB3`, other player/ball handlers and the pad read `EDCD`,
-which is the natural input boundary for a server.
+ball handlers 01/03/04/05/06/07, sound IDs 1..$50, AI far `$00`/`$02`, and since
+2026-11-13 the object-step leaves `ABB3`/`ABDE` (players linked by movement $14),
+`9609` (electric-ball timer), `EB8C` (sprite priority list), `D5EF`/`D0D5` (sprite
+palette) and far `$16` (ball sprite bank)). `D5EF` returns the X register: when it
+rebuilds the palette, `D0D5` leaves X = 16/32 and `B2A4` runs with that X, as in
+the ROM. The rest is delegated (`host.Execute`): wind far `$15`, lightning/tornado
+far `$1E`, `B2A4`, `B8C5`, HUD/PPU, camera far `$1B`, other player/ball handlers
+and the pad read `EDCD`, which is the natural input boundary for a server.
 
 ## Verification (`MesenMatchStepTests`)
 
 Hybrid replay over all captures with start snapshots: **230 complete steps**,
 **23,146 leaves** called by Core in the recorded order and with the recorded
-object index, **8,721** executed by Core, **23,376** boundaries where all RAM
+object index, **15,853** executed by Core (8,721 before AI and the 2026-11-13
+leaves), **23,376** boundaries where all RAM
 outside the stack page (surface bytes included) equals Mesen. Core RAM carries
 over from step to step; unported leaves get the recorded effects only when Core
 asks for the same routine at the same position. Bytes written by an interrupt

@@ -17,6 +17,12 @@ public class ClassicActionMotionTests
         switch (entry)
         {
             case 0x9CC9: ClassicBallMotion.Stop(ram, x); break;
+            case 0x9609: ClassicBallMotion.UpdateElectricTimer(ram, x); break;
+            case 0xABB3: ClassicLinkedPlayers.CopyCommands(ram); break;
+            case 0xABDE: ClassicLinkedPlayers.SyncPositions(ram); break;
+            case 0xEB8C: ClassicSpriteOrder.Append(ram, x, prg); break;
+            case 0xD5EF: ClassicSpritePalette.SelectForBall(ram, x, prg); break;
+            case 0xD0D5: ClassicSpritePalette.BuildBuffer(ram, prg); break;
             case 0x9856: ClassicBallMotion.ResetPower(ram); break;
             case 0x94D9: ClassicBallRoll.ApplyFriction(ram, x, a, prg); break;
             case 0xB1D3: ClassicBallCollision.FindContact(ram, x, prg); break;

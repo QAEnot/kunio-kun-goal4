@@ -1,0 +1,118 @@
+using System;
+
+namespace Kunio.Game.Core
+{
+    /// <summary>
+    /// Sprite palette selection in the ball object step (07:D5EF, exported as 0x01D5FF)
+    /// and the palette buffer builder 07:D0D5 with its colour helper 07:D15F.
+    /// Presentation data, ported literally because the step is compared on all RAM.
+    /// <list type="bullet">
+    /// <item>D5EF: unless weather effect $0466 (low 7 bits) is 1, the sprite palette number
+    /// $05AE becomes 07:D617[0/1/2] by bits 7/6 of the wet-ball timer $050D; on a change the
+    /// buffer is rebuilt and $06D9 = $3F requests the PPU upload.</item>
+    /// <item>D0D5: 32 colours into $06DC.. from background palettes $05AC/$05AD (pointer table
+    /// 07:D2FB) and, unless $05B2 bit 0, sprite palettes $05AE..$05B1 (07:D1B7), each adjusted
+    /// for brightness $05B4; then colour 0 is copied to every fourth entry.</item>
+    /// </list>
+    /// D0D5 leaves X = 16 or 32. <see cref="SelectForBall"/> returns the X register the caller
+    /// continues with: the object step calls 06:B2A4 next with that X.
+    /// </summary>
+    public static class ClassicSpritePalette
+    {
+        private const int Buffer = 0x6DC;
+
+        /// <summary>07:D5EF. Returns the X register at RTS.</summary>
+        public static int SelectForBall(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            ClassicRam.Validate(ram);
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            if ((ram[0x466] & 0x7F) == 0x01) return x;
+            int y = 0;
+            int wet = ram[0x50D];
+            if ((wet & 0x80) == 0)
+            {
+                y++;
+                if ((wet & 0x40) == 0) y++;
+            }
+
+            byte palette = Fixed(rom, 0xD617 + y);
+            if (palette == ram[0x5AE]) return x;
+            ram[0x5AE] = palette;
+            x = BuildBuffer(ram, rom);
+            ram[0x6D9] = 0x3F;
+            return x;
+        }
+
+        /// <summary>07:D0D5. Returns the X register at RTS.</summary>
+        public static int BuildBuffer(Span<byte> ram, ClassicPrgRom rom)
+        {
+            ClassicRam.Validate(ram);
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            int x = 0;
+            ram[0x6DA] = 0;
+            ram[0x6DB] = 0x10;
+            ram[0x1C] = 0;
+            do
+            {
+                // D0E3
+                int y = (ram[0x5AC + ((x >> 3) & 1)] << 1) & 0xFF;
+                ram[0x2C] = Fixed(rom, 0xD2FB + y);
+                ram[0x2D] = Fixed(rom, 0xD2FC + y);
+                do
+                {
+                    // D0F9
+                    y = ((x >> 2) & 1) << 1;
+                    int table = ram[0x2C] | ram[0x2D] << 8;
+                    ram[0x30] = ClassicCpuSpace.Read(ram, rom, table + y);
+                    ram[0x31] = ClassicCpuSpace.Read(ram, rom, table + ((y + 1) & 0xFF));
+                    x = Colours(ram, rom, x);
+                } while ((x & 0x07) != 0);
+            } while ((x & 0x0F) != 0);
+
+            if ((ram[0x5B2] & 0x01) == 0)
+            {
+                ram[0x6DB] = (byte)(ram[0x6DB] + 0x10);
+                do
+                {
+                    // D128
+                    int y = (ram[0x5AE + ((x >> 2) & 3)] << 1) & 0xFF;
+                    ram[0x30] = Fixed(rom, 0xD1B7 + y);
+                    ram[0x31] = Fixed(rom, 0xD1B8 + y);
+                    x = Colours(ram, rom, x);
+                } while ((x & 0x0F) != 0);
+            }
+
+            // D149
+            if (ram[0x6DB] == 0) return x;
+            byte backdrop = ram[Buffer];
+            for (int y = 4; y < 0x20; y += 4) ram[Buffer + y] = backdrop;
+            return x;
+        }
+
+        // 07:D15F: four colours from ($30) into $06DC+X, brightness-adjusted.
+        private static int Colours(Span<byte> ram, ClassicPrgRom rom, int x)
+        {
+            int y = 0;
+            do
+            {
+                int a;
+                int brightness = ram[0x5B4];
+                if (brightness == 0) a = 0x0F;
+                else
+                {
+                    a = ClassicCpuSpace.Read(ram, rom, (ram[0x30] | ram[0x31] << 8) + y);
+                    if (x >= ram[0x1C] && a >= brightness)
+                        a = (((a & 0x0F) | brightness) - 0x10) & 0xFF;
+                }
+
+                ram[Buffer + x] = (byte)a;
+                y++;
+                x = (x + 1) & 0xFF;
+            } while ((x & 0x03) != 0);
+            return x;
+        }
+
+        private static byte Fixed(ClassicPrgRom rom, int address) =>
+            rom.ReadByte(ClassicRomAddress.Source(7, (ushort)address));
+    }
+}

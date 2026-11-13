@@ -85,7 +85,7 @@ namespace Kunio.Game.Core
             ram[0x5C] = 0;
             ram[0x52A] = ram[0x52B] = 0;
             External(ram, host, 0xD01F);
-            External(ram, host, 0xD0D5);
+            host.Leaf(0xD0D5, 0, true); ClassicSpritePalette.BuildBuffer(ram, rom);
             ram[0x692] = 0;
             ram[0x6D9] = 0x3F;
             ram[0x5FA] = 0xFF;
@@ -137,14 +137,14 @@ namespace Kunio.Game.Core
         public static void Objects(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
         {
             ClassicRam.Validate(ram);
-            External(ram, host, 0xABB3);
+            host.Leaf(0xABB3, 0, true); ClassicLinkedPlayers.CopyCommands(ram);
             if ((ram[0x57] & 0x20) == 0)
             {
                 for (int x = 0; x < 12; x++) Player(ram, rom, host, x);
             }
             else
             {
-                External(ram, host, 0xABB3);
+                host.Leaf(0xABB3, 0, true); ClassicLinkedPlayers.CopyCommands(ram);
                 Player(ram, rom, host, ram[0x5CC] & 0x0F);
                 Player(ram, rom, host, ((ram[0x5CC] & 1) ^ 1) | 0x0A);
             }
@@ -152,7 +152,7 @@ namespace Kunio.Game.Core
             const int ball = 12;
             host.Leaf(0xAB0B, ball, true); ClassicActionTransition.ApplyBallRequestWithWeather(ram, ball, rom);
             BallHandler(ram, rom, host);
-            External(ram, host, 0x9609, ball);
+            host.Leaf(0x9609, ball, true); ClassicBallMotion.UpdateElectricTimer(ram, ball);
             External(ram, host, 0xB8C5, ball);
             if ((ram[0x492] & 0x40) != 0)
             {
@@ -163,10 +163,11 @@ namespace Kunio.Game.Core
                 }
             }
             host.Leaf(0xAB52, ball, true); ClassicActionTransition.UpdateBallState(ram, ball, rom);
-            External(ram, host, 0xEB8C, ball);
-            External(ram, host, 0xD5EF, ball);
-            External(ram, host, 0xB2A4, ball);
-            External(ram, host, 0xABDE, ball);
+            host.Leaf(0xEB8C, ball, true); ClassicSpriteOrder.Append(ram, ball, rom);
+            host.Leaf(0xD5EF, ball, true);
+            int afterPalette = ClassicSpritePalette.SelectForBall(ram, ball, rom); // D0D5 can leave X = 16/32
+            External(ram, host, 0xB2A4, afterPalette);
+            host.Leaf(0xABDE, afterPalette, true); ClassicLinkedPlayers.SyncPositions(ram);
         }
 
         /// <summary>06:BE32.</summary>
@@ -187,7 +188,7 @@ namespace Kunio.Game.Core
                 else ClassicPlayerBallAction.RunHandler(ram, x, rom);
             }
             External(ram, host, 0xB2A4, x);
-            External(ram, host, 0xEB8C, x);
+            host.Leaf(0xEB8C, x, true); ClassicSpriteOrder.Append(ram, x, rom);
         }
 
         /// <summary>06:8C9D and the selected ball handler.</summary>
@@ -222,6 +223,13 @@ namespace Kunio.Game.Core
         private static void CallFar(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, int id, int x = 0)
         {
             ushort routine = Far(id);
+            if (id == 0x16)
+            {
+                host.Leaf(routine, x, true);
+                ClassicCpuSpace.FarCallEffects(ram, rom, id);
+                ClassicSpriteBanks.SelectBallBank(ram, rom);
+                return;
+            }
             if (id == 0x17 || id == 0x02)
             {
                 host.Leaf(routine, x, true);

@@ -1,5 +1,25 @@
 # Research log
 
+## 2026-11-13 — B4: object-step leaves and far $16 in Core
+
+- Ported literally: `ClassicLinkedPlayers` (`06:ABB3`, `06:ABDE`: players with
+  movement $14 linked to `$04CA+X`; meaning of $14 not established),
+  `ClassicBallMotion.UpdateElectricTimer` (`06:9609`), `ClassicSpriteOrder`
+  (`07:EB8C` + `EBED`), `ClassicSpritePalette` (`07:D5EF`, `D0D5`, `D15F`),
+  `ClassicSpriteBanks` (far $16 = `03:BED4`). Wired into `ClassicMatchStep`.
+- Confirmed by ROM execution: 12,000 generated calls each for 9609, ABB3, ABDE,
+  EB8C, D5EF, D0D5 and BED4 (84,000), all non-stack RAM equal, none rejected;
+  `D5EF`/`D0D5` also return the ROM's X register (16/32 after a rebuild), which
+  the object step passes on to `B2A4`.
+- Correction: far $16 is not wind. Table `07:C370` entry $16 → `03:800F` →
+  `03:BED4` (ball sprite bank `$05BB`); wind/tornado displacement is far $15.
+  STEP_SCHEDULE.md fixed.
+- Hybrid replay: 230 steps, 23,146 leaves, **15,853 executed by Core** (was
+  11,711), 23,376 full-RAM boundaries equal.
+- Remaining host leaves in the captures: `802D` (other handlers), `B2A4`,
+  `B8C5`, `BECC`, `C89C`, `CAEE`, `CEA0`, `D01F`, `D073`, `D6E7`, `DE0B`,
+  `DE47`, `EDCD`, `F3A5`, far $01/$11/$14/$15/$1B/$1E.
+
 ## 2026-11-12 — AI: far $00 (team step) and far $02 (player cue) in Core
 
 - Ported bank 03 by hand, bottom-up: `ClassicAiMath` (`07:F469/F564/F59B/FA6D/F9DE`),
