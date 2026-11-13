@@ -76,15 +76,17 @@ palette), far `$16` (ball sprite bank), `B8C5` (ball against field edge and
 goal frame, goal and score, `ClassicBallBounds`) and `B2A4` (weather contact)). `D5EF` returns the X register: when it
 rebuilds the palette, `D0D5` leaves X = 16/32 and `B2A4` runs with that X, as in
 the ROM. The object step `BD6A` is complete in Core except player/ball handlers not
-yet ported (`802D`). The rest is delegated (`host.Execute`): wind far `$15`,
-lightning/tornado far `$1E`, far `$01`, far `$11`, HUD/PPU, camera far `$1B`, other player/ball handlers
+yet ported (`802D`). Weather is in Core since 2026-11-13: wind and tornado pull
+far `$15` (`ClassicWind`, `04:B316`), lightning and tornado far `$1E` (`ClassicStorm`,
+`01:B9C0`, with nested far `$06` integrator and far `$1A` team palettes). The rest is
+delegated (`host.Execute`): far `$01`, far `$11`, HUD/PPU, camera far `$1B`, other player/ball handlers
 and the pad read `EDCD`, which is the natural input boundary for a server.
 
 ## Verification (`MesenMatchStepTests`)
 
 Hybrid replay over all captures with start snapshots: **230 complete steps**,
 **23,146 leaves** called by Core in the recorded order and with the recorded
-object index, **19,073** executed by Core (8,721 before AI and the 2026-11-13
+object index, **19,461** executed by Core (8,721 before AI and the 2026-11-13
 leaves), **23,376** boundaries where all RAM
 outside the stack page (surface bytes included) equals Mesen. Core RAM carries
 over from step to step; unported leaves get the recorded effects only when Core

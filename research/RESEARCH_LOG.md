@@ -1,5 +1,27 @@
 # Research log
 
+## 2026-11-13 — B4: weather (wind far $15, lightning/tornado far $1E) in Core
+
+- `ClassicWind` ports far $15 = `04:B316`: wind level $05FC from thresholds
+  `04:B48E`, wind velocity $05FF..$0602 from strength $05FD and side $05FE
+  (vector `04:B492`, summed per strength bit while halving), and with $0466 = 3
+  exactly, a pull toward object 13 on objects 0..12 closer than $80 (`07:FA6D`,
+  table `04:B44E`). Applying the wind velocity happens elsewhere.
+- `ClassicStorm` ports far $1E = `01:B9C0` (dispatch `01:B9E8`/`B9F6` by $0466):
+  lightning start `BA05` and flash `BA8B` (20 steps, palettes `BB2D/BB35`, far
+  $1A = `05:BDB0` team palettes, `D0D5` every step), tornado start `BA2E` (two
+  RNG calls choose speed signs) and movement `BB3E` (far $06 integrator on object
+  13, Y bounce at $0030/$0165, ends after 255 steps or X high byte ≥ 4),
+  visibility `BBCB` with screen offsets in $013D/$013E (stack page, as in ROM).
+  `ClassicSpritePalette.BuildBuffer` takes the mapped bank (01 inside far $1E).
+- Correction (from the earlier B4 entry): far $16 is the ball sprite bank; the
+  wind is far $15, called only in sub-screen 2.
+- Confirmed by ROM execution: far $15 24,000 calls (11,992 with tornado pull),
+  far $1E 24,000 calls over effects $00..$06/$80..$86 incl. stack bytes
+  $013D..$013F, none rejected.
+- Hybrid replay: **19,461 of 23,146 leaves executed by Core**; captures contain no
+  active lightning/tornado, so those paths are verified on generated states only.
+
 ## 2026-11-13 — B4: ball at the goal, the goal and weather contact in Core
 
 - `ClassicBallBounds` ports `06:B8C5` with `BAB6` (goal-box classification, tables

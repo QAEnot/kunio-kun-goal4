@@ -43,8 +43,12 @@ namespace Kunio.Game.Core
             return x;
         }
 
-        /// <summary>07:D0D5. Returns the X register at RTS.</summary>
-        public static int BuildBuffer(Span<byte> ram, ClassicPrgRom rom)
+        /// <summary>
+        /// 07:D0D5. Returns the X register at RTS. <paramref name="sourceBank"/> is the bank mapped at
+        /// $8000-$BFFF during the call (06 in the object step, 01 inside far $1E); it only matters for
+        /// palette pointers outside the fixed bank.
+        /// </summary>
+        public static int BuildBuffer(Span<byte> ram, ClassicPrgRom rom, int sourceBank = 6)
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
@@ -63,9 +67,9 @@ namespace Kunio.Game.Core
                     // D0F9
                     y = ((x >> 2) & 1) << 1;
                     int table = ram[0x2C] | ram[0x2D] << 8;
-                    ram[0x30] = ClassicCpuSpace.Read(ram, rom, table + y);
-                    ram[0x31] = ClassicCpuSpace.Read(ram, rom, table + ((y + 1) & 0xFF));
-                    x = Colours(ram, rom, x);
+                    ram[0x30] = ClassicCpuSpace.Read(ram, rom, table + y, sourceBank);
+                    ram[0x31] = ClassicCpuSpace.Read(ram, rom, table + ((y + 1) & 0xFF), sourceBank);
+                    x = Colours(ram, rom, x, sourceBank);
                 } while ((x & 0x07) != 0);
             } while ((x & 0x0F) != 0);
 
@@ -78,7 +82,7 @@ namespace Kunio.Game.Core
                     int y = (ram[0x5AE + ((x >> 2) & 3)] << 1) & 0xFF;
                     ram[0x30] = Fixed(rom, 0xD1B7 + y);
                     ram[0x31] = Fixed(rom, 0xD1B8 + y);
-                    x = Colours(ram, rom, x);
+                    x = Colours(ram, rom, x, sourceBank);
                 } while ((x & 0x0F) != 0);
             }
 
@@ -90,7 +94,7 @@ namespace Kunio.Game.Core
         }
 
         // 07:D15F: four colours from ($30) into $06DC+X, brightness-adjusted.
-        private static int Colours(Span<byte> ram, ClassicPrgRom rom, int x)
+        private static int Colours(Span<byte> ram, ClassicPrgRom rom, int x, int sourceBank)
         {
             int y = 0;
             do
@@ -100,7 +104,7 @@ namespace Kunio.Game.Core
                 if (brightness == 0) a = 0x0F;
                 else
                 {
-                    a = ClassicCpuSpace.Read(ram, rom, (ram[0x30] | ram[0x31] << 8) + y);
+                    a = ClassicCpuSpace.Read(ram, rom, (ram[0x30] | ram[0x31] << 8) + y, sourceBank);
                     if (x >= ram[0x1C] && a >= brightness)
                         a = (((a & 0x0F) | brightness) - 0x10) & 0xFF;
                 }

@@ -223,11 +223,13 @@ namespace Kunio.Game.Core
         private static void CallFar(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, int id, int x = 0)
         {
             ushort routine = Far(id);
-            if (id == 0x16)
+            if (id == 0x16 || id == 0x15 || id == 0x1E)
             {
                 host.Leaf(routine, x, true);
                 ClassicCpuSpace.FarCallEffects(ram, rom, id);
-                ClassicSpriteBanks.SelectBallBank(ram, rom);
+                if (id == 0x16) ClassicSpriteBanks.SelectBallBank(ram, rom);
+                else if (id == 0x15) ClassicWind.Update(ram, rom);
+                else ClassicStorm.Update(ram, rom);
                 return;
             }
             if (id == 0x17 || id == 0x02)

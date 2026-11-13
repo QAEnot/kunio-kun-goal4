@@ -43,7 +43,7 @@ the shot (ordinary shot = super 0) are ROM-verified, and recorded passes and
 shots run with P1, owner and ball state kept in Core. B4: Core owns the
 logic-step schedule (main loop, kickoff wait and play sub-screens, object step);
 230 recorded steps replay with Core choosing every call, while unported routines
-(wind, weather contact, ball bounds, HUD, camera) still use recorded effects. Multiplayer remains open. Evidence:
+(remaining action handlers, HUD, camera) still use recorded effects. Multiplayer remains open. Evidence:
 [ground movement](research/notes/GROUND_MOVEMENT.md),
 [ball possession and shot](research/notes/BALL_CONTACT_AND_SHOT.md),
 [step schedule](research/notes/STEP_SCHEDULE.md),
