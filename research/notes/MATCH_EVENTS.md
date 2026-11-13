@@ -53,20 +53,43 @@ Scores `$052E/$052F` are BCD (9 → 16).
 ## Progress (2026-11-13)
 
 - `ClassicMatchStep` schedules sub-screens 0, 3, 4/7/9/`$0B`, 5/8/`$0A`/`$0C`, 6 as read above.
-  `MesenMatchStepTests.EventCapturesFollowTheCoreSchedule` replays the event windows:
-  goal entry, sub-screens 3 → 4 → 5, and 5 → 0 → 1 → 2 — 64 of 64 steps, all RAM equal.
+  `MesenMatchStepTests.EventCapturesFollowTheCoreSchedule` replays all ten windows
+  (goal ×3, set piece ×2, half end ×3 incl. the half-time screen `$58` = 2, match end ×2
+  up to the results screen `$58` = 3): 275 of 275 steps, all RAM equal at every boundary.
+
+| Window | Scout savestate | Start | Frames | Steps | Screens |
+| --- | --- | --- | --- | --- | --- |
+| goal-enter | 4089 | 4180 | 60 | 17 | 0/2 0/3 |
+| goal-leave | 4089 | 4400 | 50 | 12 | 0/3 0/4 0/5 |
+| goal-kickoff | 4089 | 4660 | 120 | 35 | 0/5 0/0 0/1 0/2 |
+| setpiece-enter | 17925 | 18240 | 60 | 16 | 0/2 0/6 |
+| setpiece-leave | 17925 | 18570 | 50 | 13 | 0/6 0/2 |
+| half-enter | 17323 | 17540 | 60 | 17 | 0/2 0/3 |
+| half-leave | 17323 | 17770 | 70 | 19 | 0/3 0/7 0/8 |
+| half-break | 17323 | 17810 | 230 | 80 | 0/8 2/4 2/84 0/0 0/1 0/2 |
+| end-enter | 31164 | 31670 | 60 | 17 | 0/2 0/3 |
+| end-leave | 31164 | 31900 | 160 | 49 | 0/3 0/9 0/A 3/0 3/1 |
+
 - Ported: fade `D073`/`D047`/`D04F` (`ClassicFade`; `$05B2` gates kickoff and the
   cut-scenes, so the headless host no longer skips `D073`), next screen `C91A`
   (`ClassicMatchFlow`), set-piece camera `C80B` inline. ROM checks: 21,461 and 24,000 calls.
-- Interrupt-domain additions (read only by the NMI or the HUD): footprint count `$05F0`
-  (NMI `F3A1`), goal-net flag `$05F5` (NMI `F0BB..F33C`), HUD `$05F7/$05FA`.
-- Still recorded effects in these windows: `06:BE42` (score screen: objects 0/1 through
-  far $0F/$0E, `AA14/AAC3`, RNG every 8 steps — affects later play), movements `$08`,
-  `$41`, `$5C`, two `8C9D` ball handlers, kickoff init `EF5A`/`CF93`, screen drawing
-  `CA1F/CA58/ECCB/EE65`, far $05/$10.
+- Interrupt-domain additions (written in the NMI, read only by the NMI/renderer): footprint
+  count `$05F0` (NMI `F3A1`), goal-net flag `$05F5` (NMI `F0BB..F33C`), HUD `$05F7/$05FA`,
+  far-call target `$F6` (the NMI also calls `C344` on screens 2/3), footprint/crowd scratch
+  `$05E8..$05EB` (`D86B..D880`, `01:B458..B4CE`, `01:B8A9..B8B6`).
+- **NMI → simulation dependency found:** `$05E4` is incremented by the rain-particle drawing
+  `07:D922` in the NMI and read as the lightning position index by `01:BA8B` (Core,
+  `ClassicStorm`). With rain and lightning together the lightning position depends on the
+  NMI's particle count. Adopted in the replay; the headless host does not model it yet.
+- Still recorded effects in these windows: movements `$02 $04 $05 $08 $16 $31 $3C $41 $54
+  $5A $5C` (`802D`), 52 `8C9D` ball steps, score screen `06:BE42` (objects 0/1 via far
+  $0F/$0E, RNG every 8 steps), kickoff init `EF5A`/`CF93`, screen drawing
+  `CA1F/CA58/ECCB/EE65`, far $05/$10/$2D/$2E, half-time and results screens far $12
+  (`C2DA`) / far $2F (`C26C`), sound 0.
 
 ## Open
 
-- Port sub-screens 0, 3, 6 into `ClassicMatchStep` first (they run the simulation),
-  then the screen changes 4/5/7/8 and the half-time screen `$58` = 2.
-- The recorded windows are listed in the research log with their scout frames.
+- Port the leaves above, simulation first: the `802D`/`8C9D` handlers, `BE42` with far
+  $0E/$0F, `EF5A`/`CF93`; then check that the screen-drawing leaves write only renderer state.
+- Model `$05E4` (rain-particle count) in Core or confirm the NMI rain drawing is deterministic
+  per step.

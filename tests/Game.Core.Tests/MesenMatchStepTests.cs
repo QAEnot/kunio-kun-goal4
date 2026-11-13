@@ -191,8 +191,8 @@ public class MesenMatchStepTests(ITestOutputHelper output)
         }
         output.WriteLine($"{complete} of {total} event steps matched; {ported} leaves executed by Core.");
         output.WriteLine("Unported leaves (recorded effects): " + string.Join(", ", unported.Select(p => $"{p.Key}x{p.Value}")));
-        foreach (int address in adopted.Keys)
-            Assert.True(IsInterruptDomain(address), $"Interrupt adoption of gameplay byte ${address:X4}.");
+        var outside = adopted.Keys.Where(a => !IsInterruptDomain(a)).Select(a => $"${a:X4}").ToList();
+        Assert.True(outside.Count == 0, "Interrupt adoption of gameplay bytes: " + string.Join(" ", outside));
     }
 
     [SkippableFact]
@@ -240,12 +240,15 @@ public class MesenMatchStepTests(ITestOutputHelper output)
     /// <summary>
     /// Sound driver/PPU queues/OAM/timing bytes that the interrupt handlers own (incl. the footprint
     /// queue count $05F0, filled by 07:D88B and drained by the NMI at 07:F3A1; the goal-net flag $05F5, set by 06:BCF6/BD4A and
-    /// read and reset only by the NMI at 07:F0BB..F33C; the HUD bytes $05F7/$05FA, read only by 07:F3A5 and reset by 07:C594),
+    /// read and reset only by the NMI at 07:F0BB..F33C; the footprint/crowd scratch $05E8..$05EB (07:D86B..D880,
+    /// 01:B458..B4CE, 01:B8A9..B8B6), the HUD bytes $05F7/$05FA, read only by 07:F3A5 and reset by 07:C594; the far-call target $F6, written and consumed only inside
+    /// 07:C344, which the NMI also uses on screens 2/3),
     /// the weather particle
     /// code, and the stack page except the surface array (interrupt pushes; not compared).
     /// </summary>
     private static bool IsInterruptDomain(int a) =>
-        a is <= 0x03 or 0x0C or 0x0D or 0x4C or 0x4E or 0x51 or 0x52 or 0x55 or 0x466 or 0x5AB or 0x5F0 or 0x5F5 or 0x5F7 or 0x5F8 or 0x5FA or 0x5F9 ||
+        a is <= 0x03 or 0x0C or 0x0D or 0xF6 or 0x4C or 0x4E or 0x51 or 0x52 or 0x55 or 0x466 or 0x5AB or 0x5F0 or 0x5F5 or 0x5F7 or 0x5F8 or 0x5F9 or 0x5FA ||
+        a is >= 0x5E8 and <= 0x5EB || a == NmiSharedLightningIndex ||
         a is >= 0x100 and < 0x200 and not (>= 0x130 and <= 0x13C) ||
         a is >= 0x200 and < 0x300 || a is >= 0x690 and < 0x6E0 || a >= 0x700;
 
@@ -254,6 +257,13 @@ public class MesenMatchStepTests(ITestOutputHelper output)
     /// <paramref name="headless"/> unported leaves get their recorded effects; with it they go
     /// to the headless host and <paramref name="ignored"/> addresses are not compared.
     /// </summary>
+    /// <summary>
+    /// $05E4: incremented by the rain-particle drawing 07:D922 (run in the NMI) and read as the
+    /// lightning position index by 01:BA8B (Core, <see cref="ClassicStorm"/>). A real NMI →
+    /// simulation dependency of the original; adopted here, not modelled by the headless host.
+    /// </summary>
+    private const int NmiSharedLightningIndex = 0x5E4;
+
     private sealed class RecordedHost(StepRecord step, byte[] core, string where,
         SortedDictionary<int, int> adopted, SortedDictionary<string, int> unported,
         ClassicHeadlessHost? headless = null, HashSet<int>? ignored = null) : IClassicStepHost
