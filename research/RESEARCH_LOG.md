@@ -1,5 +1,22 @@
 # Research log
 
+## 2026-11-13 — Clock, weather choice, camera and field events in Core
+
+- Dependency survey over the remaining host leaves (one dropped at a time): only
+  `D6E7` (match clock, RNG consumer) and `D01F` mattered within the captures.
+- `ClassicMatchClock`: `D6E7` (clock digits $05BE..$05C1, RNG once per second,
+  weather re-choice on (A & $A0) = $A0), stoppage time `D7A4`/`D74A` (cap 1:59),
+  half end `D77E`; `D01F`; far $13 = `03:BAF9` (rain, wind strength/side, tornado
+  and lightning starts, drift `$0140/$0141`). `ClassicCamera`: far $1B = `03:BCF1`
+  and `CAEE`. `ClassicFieldEvents`: `C89C` and far $29 = `01:BE88` (set-piece
+  taker and position) with far $2A = `06:9FDA`.
+- Confirmed by ROM execution: 24,000 generated calls each for D6E7, D01F, BAF9,
+  BCF1, C89C, BE88 (all weather outcomes, half end, stoppage, sub-screens 3/6,
+  status bar), including stack-page bytes $013F..$0141.
+- Hybrid replay: **21,148 of 23,146 leaves in Core**; the host now supplies only
+  presentation, the debug freeze and the pad read. Goal/half-end/set-piece paths
+  are verified on generated states only.
+
 ## 2026-11-13 — Air/skill handlers, player contact and landing on a teammate
 
 - `ClassicAirMovement`: handlers `837D` ($11, → `810F` tail), `84F5` ($22), `8721`

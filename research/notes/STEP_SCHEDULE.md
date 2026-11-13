@@ -86,7 +86,7 @@ and the pad read `EDCD`, which is the natural input boundary for a server.
 
 Hybrid replay over all captures with start snapshots: **230 complete steps**,
 **23,146 leaves** called by Core in the recorded order and with the recorded
-object index, **20,370** executed by Core (8,721 before AI and the 2026-11-13
+object index, **21,148** executed by Core (8,721 before AI and the 2026-11-13
 leaves), **23,376** boundaries where all RAM
 outside the stack page (surface bytes included) equals Mesen. Core RAM carries
 over from step to step; unported leaves get the recorded effects only when Core
@@ -123,3 +123,18 @@ byte is outside the sound/PPU/OAM/timing/stack domain.
   camera far `$1B`, `C89C`, `BECC`, ...) still receive recorded effects, and states outside the
   captures are not covered. Their non-scratch outputs (OAM `$0200..`, `$A1` list,
   `$F4`, `$05E3`) are presentation state and stay with the renderer.
+
+## Remaining host leaves (2026-11-13)
+
+`SurveyDependenciesOnRemainingHostLeaves` drops one leaf at a time (all recorded
+writes withheld, its written addresses excluded from comparison). Before porting,
+`D6E7` (match clock; RNG consumer) and `D01F` (background palette) were the only
+leaves whose absence changed other RAM. Ported since: `D6E7` with `D7A4/D74A/D77E`
+and far $13 = `03:BAF9` (weather choice), `D01F`, camera far $1B = `03:BCF1` and
+`CAEE` (read by simulation code statically, though not in the captures), field
+events `C89C` with far $29 = `01:BE88` and far $2A = `06:9FDA` (empty in the captures).
+Left to the host, all presentation or input: far $01/$11/$14 (sprites/OAM), `BECC`
+(objects $0E/$0F into the sprite list), `D073` (brightness), `DE0B` (background
+bank), `DE47` (graphics streaming), `F3A5` (HUD buffer), `CEA0` (debug freeze while
+pad 3 Select), `EDCD` (pad read; the server input boundary).
+

@@ -84,7 +84,7 @@ namespace Kunio.Game.Core
             ram[0x59]++;
             ram[0x5C] = 0;
             ram[0x52A] = ram[0x52B] = 0;
-            External(ram, host, 0xD01F);
+            host.Leaf(0xD01F, 0, true); ClassicMatchClock.TeamBackground(ram);
             host.Leaf(0xD0D5, 0, true); ClassicSpritePalette.BuildBuffer(ram, rom);
             ram[0x692] = 0;
             ram[0x6D9] = 0x3F;
@@ -112,21 +112,21 @@ namespace Kunio.Game.Core
             if (ram[0x5C] >= 0x80)
             {
                 External(ram, host, 0xDE47);
-                External(ram, host, 0xCAEE);
+                host.Leaf(0xCAEE, 0, true); ClassicCamera.Apply(ram);
                 External(ram, host, 0xCB5F);
                 return;
             }
             External(ram, host, 0xDE0B);
-            External(ram, host, 0xD6E7);
+            host.Leaf(0xD6E7, 0, true); ClassicMatchClock.Tick(ram, rom);
             External(ram, host, 0xDE47);
-            External(ram, host, 0xCAEE);
+            host.Leaf(0xCAEE, 0, true); ClassicCamera.Apply(ram);
             CallFar(ram, rom, host, 0x1E);
             CallFar(ram, rom, host, 0x17);
             CallFar(ram, rom, host, 0x00);
             Objects(ram, rom, host);
             CallFar(ram, rom, host, 0x15);
             CallFar(ram, rom, host, 0x1B);
-            External(ram, host, 0xC89C);
+            host.Leaf(0xC89C, 0, true); ClassicFieldEvents.Run(ram, rom);
             External(ram, host, 0xBECC);
             CallFar(ram, rom, host, 0x14);
             CallFar(ram, rom, host, 0x11);
@@ -227,12 +227,13 @@ namespace Kunio.Game.Core
         private static void CallFar(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, int id, int x = 0)
         {
             ushort routine = Far(id);
-            if (id == 0x16 || id == 0x15 || id == 0x1E)
+            if (id == 0x16 || id == 0x15 || id == 0x1E || id == 0x1B)
             {
                 host.Leaf(routine, x, true);
                 ClassicCpuSpace.FarCallEffects(ram, rom, id);
                 if (id == 0x16) ClassicSpriteBanks.SelectBallBank(ram, rom);
                 else if (id == 0x15) ClassicWind.Update(ram, rom);
+                else if (id == 0x1B) ClassicCamera.Follow(ram);
                 else ClassicStorm.Update(ram, rom);
                 return;
             }
