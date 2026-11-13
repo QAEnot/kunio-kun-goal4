@@ -1,5 +1,16 @@
 # Research log
 
+## 2026-11-13 — Match events recorded headless; event sub-screens scheduled
+
+- Scout (`b5_scout.lua`, seeded pads) played a full match from `a5-match.mss`:
+  goals, set pieces, half end, match end; two runs gave identical event logs.
+  With neutral pads the half never ends (human keeper holds the ball; stoppage time
+  grows as fast as it runs down).
+- Sub-screens 0/3..`$0C` scheduled in Core; fade `D073/D047/D04F` and `C91A` ported
+  (ROM: 21,461 / 24,000 calls). Goal windows: 64/64 steps match. Correction: the fade
+  flag `$05B2` gates kickoff, so `D073` is simulation schedule, not presentation.
+- Details and remaining leaves: [MATCH_EVENTS.md](notes/MATCH_EVENTS.md).
+
 ## 2026-11-13 — Headless runner and replays
 
 - `ClassicMatch`/`ClassicReplay` (format `KNRP` v1) and `Kunio.Game.Server replay`.

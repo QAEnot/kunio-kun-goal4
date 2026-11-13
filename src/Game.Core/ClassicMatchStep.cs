@@ -62,11 +62,153 @@ namespace Kunio.Game.Core
             IndirectTarget(ram, rom, 0xC51F, ram[0x59]);
             switch (ram[0x59])
             {
+                case 0: KickoffSetup(ram, rom, host); break;
                 case 1: WaitForKickoff(ram, rom, host); break;
                 case 2: Play(ram, rom, host); break;
-                default: throw new NotSupportedException($"Match sub-screen ${ram[0x59]:X2} is not ported.");
+                case 3: Celebration(ram, rom, host); break;
+                case 4: ScreenChange(ram, rom, host, 0x10, 0x05, 0x0C); break;
+                case 7: case 0x0B: ScreenChange(ram, rom, host, 0x10, 0x05, 0x09); break;
+                case 9: ScreenChange(ram, rom, host, 0x2D, 0x05, 0x09); break;
+                case 5: case 8: case 0x0C: ScoreScreen(ram, rom, host, true); break;
+                case 0x0A: CallFar(ram, rom, host, 0x2E); ScoreScreen(ram, rom, host, false); break;
+                case 6: SetPiece(ram, rom, host); break;
+                default: throw new NotSupportedException($"Match sub-screen ${ram[0x59]:X2} is outside the 07:C51F table.");
             }
         }
+
+        /// <summary>07:C539: kickoff setup after a goal or a half.</summary>
+        private static void KickoffSetup(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
+        {
+            ram[0x4F] = 0xC0;
+            External(ram, host, 0xEF5A);
+            External(ram, host, 0xCF93);
+            External(ram, host, 0xDE0B);
+            ram[0x5B3] = 2;
+            ram[0x5B2] = ram[0x5B6] = ram[0x5B5] = ram[0x5E2] = ram[0x5F0] = 0;
+            ram[0x678] = ram[0x679] = ram[0x67A] = ram[0x67B] = ram[0x684] = ram[0x685] = 0xFF;
+            Objects(ram, rom, host);
+            host.Leaf(0xBECC, 0, true); ClassicMarkers.Run(ram, rom);
+            CallFar(ram, rom, host, 0x14);
+        }
+
+        /// <summary>07:C699: play continues behind the goal/half-end cut-scene (timer $05E2).</summary>
+        private static void Celebration(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
+        {
+            ram[0x5AB] &= 0xCF;
+            External(ram, host, 0xDE0B);
+            External(ram, host, 0xDE47);
+            host.Leaf(0xCAEE, 0, true); ClassicCamera.Apply(ram);
+            CallFar(ram, rom, host, 0x17);
+            CallFar(ram, rom, host, 0x1E);
+            CallFar(ram, rom, host, 0x00);
+            Objects(ram, rom, host);
+            CallFar(ram, rom, host, 0x15);
+            CallFar(ram, rom, host, 0x1B);
+            External(ram, host, 0xF3A5);
+            CallFar(ram, rom, host, 0x14);
+            CallFar(ram, rom, host, 0x11);
+            if (ram[0x5E2] >= 0x20 && (ram[0x5C] & 0x02) != 0) ram[0x3AD] = (byte)((ram[0x4D6] & 0x0F) | 0x40);
+            bool end;
+            if (ram[0x5E2] < 0x40)
+            {
+                end = (ram[0x08] & 0x30) != 0;
+                if (!end) ram[0x5E2]++;
+            }
+            else end = ram[0x5E2] != 0xFF;
+            if (end)
+            {
+                host.Leaf(0xD047, 0, true); ClassicFade.StartOut(ram);                                   // C6F4
+                Sound(ram, rom, host, 0);
+                ram[0x5E2] = 0xFF;
+                ram[0x466] = 0;
+            }
+            host.Leaf(0xD073, 0, true); ClassicFade.Step(ram, rom);                                       // C706
+            if ((ram[0x5B2] & 0xC0) == 0xC0)
+            {
+                host.Leaf(0xC91A, 0, true); ClassicMatchFlow.NextSubScreen(ram);
+                ram[0x5C] = 0;
+                ram[0x5E2] = 0;
+            }
+        }
+
+        /// <summary>07:C71E (4), C743 (7, $0B), C75D (9): draw the next screen, then fade in (C735).</summary>
+        private static void ScreenChange(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, int first, int second, byte music)
+        {
+            CallFar(ram, rom, host, first);
+            External(ram, host, 0xCA1F);
+            External(ram, host, 0xCA58);
+            CallFar(ram, rom, host, second);
+            External(ram, host, 0xECCB);
+            External(ram, host, 0xEE65);
+            Sound(ram, rom, host, music);
+            ram[0x5E2] = 0;
+            host.Leaf(0xD04F, 0, true); ClassicFade.StartIn(ram);
+            ram[0x59]++;
+        }
+
+        /// <summary>07:C77D (5, 8, $0C) and its tail C786 (also $0A after far $2E).</summary>
+        private static void ScoreScreen(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, bool full)
+        {
+            if (full)
+            {
+                host.Leaf(0xCAEE, 0, true); ClassicCamera.Apply(ram);
+                External(ram, host, 0xBE42);
+                CallFar(ram, rom, host, 0x1B);
+            }
+            CallFar(ram, rom, host, 0x14);                                     // C786
+            host.Leaf(0xD073, 0, true); ClassicFade.Step(ram, rom);
+            int flag = ram[0x5B2];
+            if (flag < 0x80) return;
+            if ((flag & 0x40) != 0) { host.Leaf(0xC91A, 0, true); ClassicMatchFlow.NextSubScreen(ram); return; }
+            if (ram[0x5E2] == 0) ram[0x5E8] = ram[0x5EC];                       // C79A
+            ram[0x5E2]++;
+            bool skip = (ram[0x08] & 0x30) != 0 ||
+                        (ram[0x59] != 0x05 && (ram[0x08] & 0xC0) != 0) ||
+                        ram[0x5E2] >= 0xF0;
+            if (!skip) return;
+            host.Leaf(0xD047, 0, true); ClassicFade.StartOut(ram);                                       // C7C2
+            ram[0x5E8] = 0;
+            Sound(ram, rom, host, 0);
+        }
+
+        /// <summary>07:C7D0: set piece; returns to play (sub-screen 2) when $5C is cleared.</summary>
+        private static void SetPiece(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
+        {
+            External(ram, host, 0xDE0B);
+            External(ram, host, 0xDE47);
+            host.Leaf(0xCAEE, 0, true); ClassicCamera.Apply(ram);
+            CallFar(ram, rom, host, 0x17);
+            CallFar(ram, rom, host, 0x1E);
+            CallFar(ram, rom, host, 0x00);
+            host.Leaf(0xD6E7, 0, true); ClassicMatchClock.Tick(ram, rom);
+            Objects(ram, rom, host);
+            CallFar(ram, rom, host, 0x15);
+            SetPieceCamera(ram, rom);
+            CallFar(ram, rom, host, 0x1B);
+            host.Leaf(0xBECC, 0, true); ClassicMarkers.Run(ram, rom);
+            CallFar(ram, rom, host, 0x14);
+            if (ram[0x5C] != 0) return;
+            ram[0x59] = 2;
+            ram[0x3AD] &= 0x7F;
+        }
+
+        /// <summary>07:C80B: the ball stops while invisible; the camera copy is nudged by 8 toward the field.</summary>
+        private static void SetPieceCamera(Span<byte> ram, ClassicPrgRom rom)
+        {
+            if (ram[0xE5] == 0) ram[0x402] = ram[0x3F4] = ram[0x41E] = ram[0x410] = 0;
+            if ((ram[0x5C] & 0x04) != 0) { ram[0x3AD] &= 0x7F; return; }
+            int camera = ram[0xF0] | ram[0xF1] << 8;
+            int low = Fixed(rom, 0xC873) | Fixed(rom, 0xC874) << 8, high = Fixed(rom, 0xC875) | Fixed(rom, 0xC876) << 8;
+            int y;
+            if (camera < low) y = 0;
+            else if (camera >= high) y = 2;
+            else return;
+            camera = (camera + (Fixed(rom, 0xC877 + y) | Fixed(rom, 0xC878 + y) << 8)) & 0xFFFF;
+            ram[0xF0] = (byte)camera;
+            ram[0xF1] = (byte)(camera >> 8);
+        }
+
+        private static byte Fixed(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(7, (ushort)address));
 
         /// <summary>07:C57D.</summary>
         private static void WaitForKickoff(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
@@ -76,7 +218,7 @@ namespace Kunio.Game.Core
             host.Leaf(0xBECC, 0, true); ClassicMarkers.Run(ram, rom);
             External(ram, host, 0xF3A5);
             CallFar(ram, rom, host, 0x14);
-            External(ram, host, 0xD073);
+            host.Leaf(0xD073, 0, true); ClassicFade.Step(ram, rom);
             if (ram[0x5B2] < 0x80) return;
             if (ram[0x5FA] >= 0x80 && ram[0x5F8] != 2 && ram[0x5F8] != 3 && ram[0x5F8] != 6)
                 ram[0x5FA] = ram[0x5F7] = 0;
@@ -136,7 +278,7 @@ namespace Kunio.Game.Core
             host.Leaf(0xBECC, 0, true); ClassicMarkers.Run(ram, rom);
             CallFar(ram, rom, host, 0x14);
             CallFar(ram, rom, host, 0x11);
-            External(ram, host, 0xD073);
+            host.Leaf(0xD073, 0, true); ClassicFade.Step(ram, rom);
         }
 
         /// <summary>06:BD6A: players 0..11, the second state pass, then the ball.</summary>

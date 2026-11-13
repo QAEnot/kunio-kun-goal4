@@ -27,6 +27,8 @@ public class MesenMatchStepTests(ITestOutputHelper output)
         [0xABB3] = 0x1ABB3, [0xAA19] = 0x1AA19, [0x802D] = 0x1802D, [0xB2A4] = 0x1B2A4, [0xEB8C] = 0x1EB8C,
         [0xAAC8] = 0x1AAC8, [0xAB0B] = 0x1AB0B, [0x8C9D] = 0x18C9D, [0x9609] = 0x19609, [0xB8C5] = 0x1B8C5,
         [0xB217] = 0x1B217, [0xAB52] = 0x1AB52, [0xD5EF] = 0x1D5EF, [0xABDE] = 0x1ABDE,
+        [0xEF5A] = 0x1EF5A, [0xCF93] = 0x1CF93, [0xD047] = 0x1D047, [0xD04F] = 0x1D04F, [0xC91A] = 0x1C91A,
+        [0xCA1F] = 0x1CA1F, [0xCA58] = 0x1CA58, [0xECCB] = 0x1ECCB, [0xEE65] = 0x1EE65, [0xBE42] = 0x1BE42,
     };
     private static readonly HashSet<ushort> Indexed = new()
         { 0xAA19, 0x802D, 0xB2A4, 0xEB8C, 0xAAC8, 0xAB0B, 0x8C9D, 0x9609, 0xB8C5, 0xB217, 0xAB52, 0xD5EF, 0xABDE, ClassicMatchStep.Far(2) };
@@ -127,6 +129,13 @@ public class MesenMatchStepTests(ITestOutputHelper output)
         output.WriteLine($"{replays} headless replays ({steps} steps): checkpoints and mid-way state restore match; {detected} of {replays} replays detect an A+B change on pad 1 in the first step.");
     }
 
+    /// <summary>The capture script appends the verified ROM hash after the recorder has closed its files.</summary>
+    private static bool IsFinishedCapture(string path)
+    {
+        try { return File.ReadAllText(path + ".meta.txt").Contains("verified_rom_sha256="); }
+        catch (IOException) { return false; }
+    }
+
     private static string Ranges(List<int> sorted)
     {
         var parts = new List<string>();
@@ -138,6 +147,52 @@ public class MesenMatchStepTests(ITestOutputHelper output)
             i = j + 1;
         }
         return string.Join(" ", parts);
+    }
+
+    /// <summary>
+    /// Event windows (research/traces/events/b5-*.csv: goals, set pieces, half and match end)
+    /// replayed like <see cref="CoreOwnsTheScheduleOfRecordedLogicSteps"/>. A path that Core does
+    /// not schedule yet ends that capture (reported as its frontier); any RAM mismatch fails.
+    /// </summary>
+    [SkippableFact]
+    public void EventCapturesFollowTheCoreSchedule()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        string dir = Path.Combine(LocalAssets.TracesDirectory, "events");
+        string[] paths = Directory.Exists(dir)
+            ? Directory.EnumerateFiles(dir, "b5-*.csv").Where(p => !p.EndsWith(".input.csv") && !p.EndsWith(".ports.csv") &&
+                File.Exists(CaptureStart.PathFor(p)) && IsFinishedCapture(p)).OrderBy(p => p, StringComparer.Ordinal).ToArray()
+            : Array.Empty<string>();
+        Skip.If(paths.Length == 0, "No private event captures.");
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        var adopted = new SortedDictionary<int, int>();
+        var unported = new SortedDictionary<string, int>();
+        int complete = 0, total = 0, ported = 0;
+        foreach (string path in paths)
+        {
+            List<StepRecord> recorded = Record(path);
+            byte[] core = (byte[])recorded[0].Entry.Clone();
+            int done = 0;
+            string frontier = "complete";
+            var screens = new SortedSet<string>();
+            foreach (StepRecord step in recorded)
+            {
+                screens.Add($"{step.Entry[0x58]}/{step.Entry[0x59]:X}");
+                string where = $"{Path.GetFileName(path)} step at frame {step.Frame}";
+                Compare(step.Entry, core, $"{where}, entry");
+                var host = new RecordedHost(step, core, where, adopted, unported);
+                try { ClassicMatchStep.Run(core, prg, host); }
+                catch (NotSupportedException e) { frontier = $"frame {step.Frame}: {e.Message}"; break; }
+                host.Finish();
+                done++; ported += host.Ported;
+            }
+            complete += done; total += recorded.Count;
+            output.WriteLine($"{Path.GetFileName(path)}: {done}/{recorded.Count} steps, screens {string.Join(" ", screens)}; {frontier}");
+        }
+        output.WriteLine($"{complete} of {total} event steps matched; {ported} leaves executed by Core.");
+        output.WriteLine("Unported leaves (recorded effects): " + string.Join(", ", unported.Select(p => $"{p.Key}x{p.Value}")));
+        foreach (int address in adopted.Keys)
+            Assert.True(IsInterruptDomain(address), $"Interrupt adoption of gameplay byte ${address:X4}.");
     }
 
     [SkippableFact]
@@ -183,11 +238,14 @@ public class MesenMatchStepTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Sound driver/PPU queues/OAM/timing bytes that the interrupt handlers own, the weather particle
+    /// Sound driver/PPU queues/OAM/timing bytes that the interrupt handlers own (incl. the footprint
+    /// queue count $05F0, filled by 07:D88B and drained by the NMI at 07:F3A1; the goal-net flag $05F5, set by 06:BCF6/BD4A and
+    /// read and reset only by the NMI at 07:F0BB..F33C; the HUD bytes $05F7/$05FA, read only by 07:F3A5 and reset by 07:C594),
+    /// the weather particle
     /// code, and the stack page except the surface array (interrupt pushes; not compared).
     /// </summary>
     private static bool IsInterruptDomain(int a) =>
-        a is <= 0x03 or 0x0C or 0x0D or 0x4C or 0x4E or 0x51 or 0x52 or 0x55 or 0x466 or 0x5AB or 0x5F8 or 0x5F9 ||
+        a is <= 0x03 or 0x0C or 0x0D or 0x4C or 0x4E or 0x51 or 0x52 or 0x55 or 0x466 or 0x5AB or 0x5F0 or 0x5F5 or 0x5F7 or 0x5F8 or 0x5FA or 0x5F9 ||
         a is >= 0x100 and < 0x200 and not (>= 0x130 and <= 0x13C) ||
         a is >= 0x200 and < 0x300 || a is >= 0x690 and < 0x6E0 || a >= 0x700;
 

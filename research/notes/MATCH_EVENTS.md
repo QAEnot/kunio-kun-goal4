@@ -50,6 +50,21 @@ Scores `$052E/$052F` are BCD (9 → 16).
   (ball stop when invisible, camera X nudge), far $1B, `BECC`, far $14; `$5C` = 0
   returns to sub-screen 2.
 
+## Progress (2026-11-13)
+
+- `ClassicMatchStep` schedules sub-screens 0, 3, 4/7/9/`$0B`, 5/8/`$0A`/`$0C`, 6 as read above.
+  `MesenMatchStepTests.EventCapturesFollowTheCoreSchedule` replays the event windows:
+  goal entry, sub-screens 3 → 4 → 5, and 5 → 0 → 1 → 2 — 64 of 64 steps, all RAM equal.
+- Ported: fade `D073`/`D047`/`D04F` (`ClassicFade`; `$05B2` gates kickoff and the
+  cut-scenes, so the headless host no longer skips `D073`), next screen `C91A`
+  (`ClassicMatchFlow`), set-piece camera `C80B` inline. ROM checks: 21,461 and 24,000 calls.
+- Interrupt-domain additions (read only by the NMI or the HUD): footprint count `$05F0`
+  (NMI `F3A1`), goal-net flag `$05F5` (NMI `F0BB..F33C`), HUD `$05F7/$05FA`.
+- Still recorded effects in these windows: `06:BE42` (score screen: objects 0/1 through
+  far $0F/$0E, `AA14/AAC3`, RNG every 8 steps — affects later play), movements `$08`,
+  `$41`, `$5C`, two `8C9D` ball handlers, kickoff init `EF5A`/`CF93`, screen drawing
+  `CA1F/CA58/ECCB/EE65`, far $05/$10.
+
 ## Open
 
 - Port sub-screens 0, 3, 6 into `ClassicMatchStep` first (they run the simulation),
