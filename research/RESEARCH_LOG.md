@@ -1,5 +1,15 @@
 # Research log
 
+## 2026-11-13 — Headless runner and replays
+
+- `ClassicMatch`/`ClassicReplay` (format `KNRP` v1) and `Kunio.Game.Server replay`.
+  32 capture-based replays (230 steps) verify against their checkpoints; a state saved
+  half-way and loaded into a new match reaches the same final hash.
+- An A+B change on pad 1 in the first step changes a checkpoint in 8 of 32 replays: in
+  the others the press has no lasting effect within the replay (hold/press bytes are
+  overwritten by the next poll). Not a determinism issue; noted for desync tests.
+- Limit: matches start from a snapshot; menus, team select and kickoff setup are unported.
+
 ## 2026-11-13 — Pad poll, sprite visibility, markers; headless step
 
 - `ClassicPadPoll`: `07:EDCD` (four pads, hold `$04..$07`, press `$08..$0B`, raw 3/4 in

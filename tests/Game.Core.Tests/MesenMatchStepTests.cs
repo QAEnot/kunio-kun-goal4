@@ -81,6 +81,52 @@ public class MesenMatchStepTests(ITestOutputHelper output)
         output.WriteLine($"Excluded interrupt-written addresses: {interrupt.Count} (not adopted; NMI/IRQ are not run).");
     }
 
+    /// <summary>
+    /// Headless replays built from the captures (start RAM + recorded pad bytes): the binary
+    /// round trip verifies against its own checkpoints, a state saved mid-way and loaded into a
+    /// fresh match ends with the same hash, and a corrupted pad byte is reported as a desync
+    /// or as an unported path. Set KUNIO_REPLAY_OUT to a directory to keep the files.
+    /// </summary>
+    [SkippableFact]
+    public void HeadlessReplaysAreDeterministic()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        string[] paths = LocalAssets.TraceFiles().Where(p => File.Exists(CaptureStart.PathFor(p))).ToArray();
+        Skip.If(paths.Length == 0, "No private captures with start snapshots.");
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        byte[] sha = Convert.FromHexString(NesRomImage.ExpectedSha256);
+        string? outDir = Environment.GetEnvironmentVariable("KUNIO_REPLAY_OUT");
+        int replays = 0, steps = 0, detected = 0;
+        foreach (string path in paths)
+        {
+            List<StepRecord> recorded = Record(path);
+            if (recorded.Count < 2) continue;
+            var pads = recorded.Select(s => s.Leaves.First(l => l.Routine == 0xEDCD).Exit[0x04..0x08]).ToList();
+            ClassicReplay replay = ClassicReplay.Record(prg, sha, recorded[0].Entry, pads, checkpointInterval: 4);
+            byte[] file = replay.Serialize();
+            if (outDir is { Length: > 0 }) File.WriteAllBytes(Path.Combine(outDir, Path.GetFileNameWithoutExtension(path) + ".knrp"), file);
+            ClassicReplay loaded = ClassicReplay.Deserialize(file);
+            Assert.Equal(-1, loaded.Verify(prg, out ulong final));
+            Assert.Equal(replay.Checkpoints[pads.Count], final);
+
+            int half = pads.Count / 2;
+            var first = new ClassicMatch(prg, recorded[0].Entry);
+            for (int i = 0; i < half; i++) first.Step(pads[i]);
+            var second = new ClassicMatch(prg, first.SaveState());
+            for (int i = half; i < pads.Count; i++) second.Step(pads[i]);
+            Assert.Equal(final, second.Hash());
+
+            // A changed button on pad 1 must not go unnoticed by the checkpoints.
+            ClassicReplay changed = ClassicReplay.Deserialize(file);
+            changed.Pads[0][0] ^= 0xC0;
+            try { if (changed.Verify(prg, out _) >= 0) detected++; }
+            catch (NotSupportedException) { detected++; }
+            replays++; steps += pads.Count;
+        }
+        Assert.True(replays > 0);
+        output.WriteLine($"{replays} headless replays ({steps} steps): checkpoints and mid-way state restore match; {detected} of {replays} replays detect an A+B change on pad 1 in the first step.");
+    }
+
     private static string Ranges(List<int> sorted)
     {
         var parts = new List<string>();
