@@ -114,7 +114,7 @@ byte is outside the sound/PPU/OAM/timing/stack domain.
   players/ball (sprite flicker) and otherwise reorders entries near the ball by Y.
 - Static readers: the `$A1` list is read only by these two routines; `$05E3` only by
   `07:D947`/`07:DB28` (sprite output). Both are presentation for the simulation.
-- Scratch check (`MesenMatchStepTests.CoreStepDoesNotDependOnPresentationScratch`):
+- Scratch check (`MesenMatchStepTests.CoreStepDoesNotDependOnPresentationScratch`, removed 2026-11-13: superseded by the headless run below):
   in 230 recorded steps the 6,953 writes of far $01/$11/$14 to scratch `$1C..$3B`
   were withheld and scratch was neither compared nor resynced; all other RAM
   still matched at every boundary. Confirmed within the captures: no routine run
@@ -124,17 +124,45 @@ byte is outside the sound/PPU/OAM/timing/stack domain.
   captures are not covered. Their non-scratch outputs (OAM `$0200..`, `$A1` list,
   `$F4`, `$05E3`) are presentation state and stay with the renderer.
 
-## Remaining host leaves (2026-11-13)
+## Remaining host leaves (2026-11-13, superseded below)
 
-`SurveyDependenciesOnRemainingHostLeaves` drops one leaf at a time (all recorded
+`SurveyDependenciesOnRemainingHostLeaves` (removed 2026-11-13, superseded by the headless run) drops one leaf at a time (all recorded
 writes withheld, its written addresses excluded from comparison). Before porting,
 `D6E7` (match clock; RNG consumer) and `D01F` (background palette) were the only
 leaves whose absence changed other RAM. Ported since: `D6E7` with `D7A4/D74A/D77E`
 and far $13 = `03:BAF9` (weather choice), `D01F`, camera far $1B = `03:BCF1` and
 `CAEE` (read by simulation code statically, though not in the captures), field
 events `C89C` with far $29 = `01:BE88` and far $2A = `06:9FDA` (empty in the captures).
-Left to the host, all presentation or input: far $01/$11/$14 (sprites/OAM), `BECC`
-(objects $0E/$0F into the sprite list), `D073` (brightness), `DE0B` (background
-bank), `DE47` (graphics streaming), `F3A5` (HUD buffer), `CEA0` (debug freeze while
-pad 3 Select), `EDCD` (pad read; the server input boundary).
+Left to the host after that stage: far $01/$11/$14, `BECC`, `D073`, `DE0B`, `DE47`,
+`F3A5`, `CEA0`, `EDCD`.
 
+## Pad poll, visibility and the headless step (2026-11-13)
+
+- `EDCD` and `CEA0` are ported (`ClassicPadPoll`); the host supplies the raw pad bytes
+  through `IClassicStepHost.ReadPads` (one call per poll; `CEA0` polls once per frozen
+  frame while pad 3 Select is pressed again). Verified by the 230 recorded polls.
+- **Correction:** far $14 = `04:B204` is not presentation only. `B26E` clears and sets the
+  visibility flags `$D9..$EB` for every sprite-list entry on screen; those flags are read
+  by player contact `06:B3AA` (no contact unless both are visible), the surface lookups
+  `06:977B`/`06:A02A`, the AI `03:B043`, the markers `07:CC3C` and footprints `07:D7FA`.
+  Ported as `ClassicSpriteVisibility` with the depth sort `B20D` (24,000 ROM calls).
+  Its screen positions `$03AF/$03C2/$03D5` are read only by far $01 and far $14.
+- The sort keys `$C1+i` run up to `$C1 + count - 1`; with 25 or more entries they would
+  overwrite `$D9..` after `B26E` set them (literal behaviour, not seen in the captures).
+  Because the list includes the markers, `BECC` (objects `$0E..$12`, `07:CBD6`: follow
+  the controlled player $20 above, or overview position camera + ($60, $CD) + target/16)
+  is ported too (`ClassicMarkers`, 21,728 ROM calls).
+- far $01 (`04:8031`) always ends with `$F4 = 0` except the paused early return; that
+  is its only output read outside the renderer (by `EB8C`).
+- `ClassicHeadlessHost` runs the step with pads only: it skips far $01/$11, `D073`,
+  `DE0B`, `DE47`, `F3A5` (applying `$F4 = 0` for far $01) and throws for any other
+  unported leaf. `MesenMatchStepTests.CoreRunsRecordedStepsWithPadsOnly`: all 230
+  recorded steps from the capture starts, no recorded effects and no interrupt bytes
+  adopted; all RAM outside the stack page, the presentation-written addresses and the
+  interrupt-written addresses matches at all 23,376 boundaries. Excluded outside
+  scratch/interrupt domain: `$44`, sprite-list entries rotated by far $11
+  (`$A3 $A5 $A6 $A8`), `$F4`, `$F6/$F7`, palette buffers `$058D..$05AA`, `$05BC`,
+  `$05E3`, HUD `$05F7/$05FA` (written by `C594` in Core, read only by `F3A5`).
+- Confirmed within the captures: the simulation does not read NMI/IRQ-written bytes.
+  Limits: the sound driver, goals, half time, set pieces and `802D`/`8C9D` handlers
+  outside the captures; any of these throws in the headless host.

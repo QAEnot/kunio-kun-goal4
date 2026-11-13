@@ -32,81 +32,66 @@ public class MesenMatchStepTests(ITestOutputHelper output)
         { 0xAA19, 0x802D, 0xB2A4, 0xEB8C, 0xAAC8, 0xAB0B, 0x8C9D, 0x9609, 0xB8C5, 0xB217, 0xAB52, 0xD5EF, 0xABDE, ClassicMatchStep.Far(2) };
 
     /// <summary>
-    /// Scratch-dependency check for the presentation leaves far $01/$11/$14: their recorded
-    /// writes to scratch $1C..$3B are withheld, and scratch is neither compared nor resynced.
-    /// Any routine run by Core that consumed that scratch would diverge in another RAM byte.
-    /// Unported leaves still receive recorded effects, so only Core-run routines are tested.
+    /// Autonomous run: Core plays every recorded step from the capture start with only the
+    /// recorded pad bytes as input (<see cref="ClassicHeadlessHost"/>; presentation leaves are
+    /// skipped, no recorded leaf effects are applied) and no NMI/IRQ handler runs or is adopted.
+    /// Every address that the presentation leaves or the interrupt handlers write is excluded
+    /// from comparison; all other RAM outside the stack page must equal Mesen before every leaf
+    /// and at the end of each step.
     /// </summary>
     [SkippableFact]
-    public void CoreStepDoesNotDependOnPresentationScratch()
-    {
-        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
-        string[] paths = LocalAssets.TraceFiles().Where(p => File.Exists(CaptureStart.PathFor(p))).ToArray();
-        Skip.If(paths.Length == 0, "No private captures with start snapshots.");
-        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
-        var withheld = new HashSet<ushort> { ClassicMatchStep.Far(0x01), ClassicMatchStep.Far(0x11), ClassicMatchStep.Far(0x14) };
-        int steps = 0, dropped = 0;
-        foreach (string path in paths)
-        {
-            List<StepRecord> recorded = Record(path);
-            if (recorded.Count == 0) continue;
-            byte[] core = (byte[])recorded[0].Entry.Clone();
-            foreach (StepRecord step in recorded)
-            {
-                string where = $"{Path.GetFileName(path)} step at frame {step.Frame}";
-                Compare(step.Entry, core, $"{where}, entry", ignoreScratch: true);
-                var host = new RecordedHost(step, core, where, new(), new(), withheld);
-                ClassicMatchStep.Run(core, prg, host);
-                host.Finish();
-                steps++; dropped += host.Withheld;
-            }
-        }
-        Assert.True(steps > 0);
-        output.WriteLine($"{steps} steps: {dropped} scratch writes of far $01/$11/$14 withheld; all non-scratch RAM still matches.");
-    }
-
-    /// <summary>
-    /// Dependency survey for the remaining host leaves: each one in turn gets none of its
-    /// recorded effects, and every address it ever writes is excluded from comparison. A leaf
-    /// is "independent within the captures" when all other RAM still matches; otherwise the
-    /// first diverging byte shows which Core-run routine consumed its output. Report only.
-    /// </summary>
-    [SkippableFact]
-    public void SurveyDependenciesOnRemainingHostLeaves()
+    public void CoreRunsRecordedStepsWithPadsOnly()
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         string[] paths = LocalAssets.TraceFiles().Where(p => File.Exists(CaptureStart.PathFor(p))).ToArray();
         Skip.If(paths.Length == 0, "No private captures with start snapshots.");
         var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
         var records = paths.Select(Record).Where(r => r.Count > 0).ToList();
-        ushort[] candidates = { ClassicMatchStep.Far(0x1B), ClassicMatchStep.Far(0x14), 0xC89C, 0xBECC, 0xF3A5, 0xD073,
-                                0xDE0B, 0xD6E7, 0xDE47, 0xCAEE, 0xCEA0, 0xD01F };
-        foreach (ushort leafRoutine in candidates)
-        {
-            var written = new HashSet<int>();
-            foreach (var recorded in records)
-                foreach (StepRecord step in recorded)
-                    foreach (LeafRecord leaf in step.Leaves)
-                        if (leaf.Routine == leafRoutine) written.UnionWith(leaf.Written);
-            string verdict = "independent within the captures";
-            try
+        var presentation = new HashSet<int>();
+        foreach (var recorded in records)
+            foreach (StepRecord step in recorded)
+                foreach (LeafRecord leaf in step.Leaves)
+                    if (ClassicHeadlessHost.IsPresentation(leaf.Routine)) presentation.UnionWith(leaf.Written.Except(leaf.During));
+        var interrupt = new HashSet<int>();
+        foreach (var recorded in records)
+            foreach (StepRecord step in recorded)
             {
-                foreach (var recorded in records)
-                {
-                    byte[] core = (byte[])recorded[0].Entry.Clone();
-                    foreach (StepRecord step in recorded)
-                    {
-                        Compare(step.Entry, core, "entry", ignored: written);
-                        var host = new RecordedHost(step, core, $"frame {step.Frame}", new(), new(), dropped: new() { leafRoutine }, ignored: written);
-                        ClassicMatchStep.Run(core, prg, host);
-                        host.Finish();
-                    }
-                }
+                interrupt.UnionWith(step.TailInterrupted);
+                foreach (LeafRecord leaf in step.Leaves) { interrupt.UnionWith(leaf.Before); interrupt.UnionWith(leaf.During); }
             }
-            catch (Exception e) { verdict = "DEPENDS: " + e.Message.Split((char)10)[0]; }
-            string range = written.Count == 0 ? "-" : string.Join(" ", written.OrderBy(a => a).Take(12).Select(a => $"{a:X3}")) + (written.Count > 12 ? $" (+{written.Count - 12})" : "");
-            output.WriteLine($"{Name(leafRoutine)}: writes {written.Count} [{range}] -> {verdict}");
+        var ignored = new HashSet<int>(presentation.Union(interrupt));
+        int steps = 0, boundaries = 0, skipped = 0;
+        foreach (var recorded in records)
+        {
+            byte[] core = (byte[])recorded[0].Entry.Clone();
+            var headless = new ClassicHeadlessHost();
+            foreach (StepRecord step in recorded)
+            {
+                var host = new RecordedHost(step, core, $"frame {step.Frame}", new(), new(), headless, ignored);
+                ClassicMatchStep.Run(core, prg, host);
+                host.Finish();
+                steps++; boundaries += host.Boundaries;
+            }
+            skipped += headless.SkippedPresentation;
         }
+        Assert.True(steps > 0);
+        var outside = presentation.Where(a => !IsScratch(a) && !IsInterruptDomain(a)).OrderBy(a => a).ToList();
+        output.WriteLine($"{steps} steps from {records.Count} captures with pads only (no interrupts): {skipped} presentation leaves skipped, {boundaries} boundaries matched.");
+        output.WriteLine($"Excluded presentation addresses outside scratch/interrupt domain ({outside.Count}): " + Ranges(outside));
+        output.WriteLine($"Excluded interrupt-written addresses: {interrupt.Count} (not adopted; NMI/IRQ are not run).");
+    }
+
+    private static string Ranges(List<int> sorted)
+    {
+        var parts = new List<string>();
+        for (int i = 0; i < sorted.Count;)
+        {
+            int j = i;
+            while (j + 1 < sorted.Count && sorted[j + 1] == sorted[j] + 1) j++;
+            parts.Add(i == j ? $"{sorted[i]:X3}" : $"{sorted[i]:X3}-{sorted[j]:X3}");
+            i = j + 1;
+        }
+        return string.Join(" ", parts);
     }
 
     [SkippableFact]
@@ -160,11 +145,15 @@ public class MesenMatchStepTests(ITestOutputHelper output)
         a is >= 0x100 and < 0x200 and not (>= 0x130 and <= 0x13C) ||
         a is >= 0x200 and < 0x300 || a is >= 0x690 and < 0x6E0 || a >= 0x700;
 
+    /// <summary>
+    /// Follows the recorded schedule and compares RAM at every boundary. Without
+    /// <paramref name="headless"/> unported leaves get their recorded effects; with it they go
+    /// to the headless host and <paramref name="ignored"/> addresses are not compared.
+    /// </summary>
     private sealed class RecordedHost(StepRecord step, byte[] core, string where,
         SortedDictionary<int, int> adopted, SortedDictionary<string, int> unported,
-        HashSet<ushort>? withheld = null, HashSet<ushort>? dropped = null, HashSet<int>? ignored = null) : IClassicStepHost
+        ClassicHeadlessHost? headless = null, HashSet<int>? ignored = null) : IClassicStepHost
     {
-        public int Withheld { get; private set; }
         private int _next;
         private HashSet<int> _pendingInterrupt = new();
         public int Ported { get; private set; }
@@ -185,17 +174,19 @@ public class MesenMatchStepTests(ITestOutputHelper output)
 
         public void Execute(ushort routine, Span<byte> ram, int x, byte a)
         {
+            if (headless is not null) { headless.Execute(routine, ram, x, a); return; }
             LeafRecord leaf = step.Leaves[_next - 1];
             string name = Name(routine);
             if (routine == 0x802D) name += $"/mv{ram[0x459 + x] & 0x7F:X2}";   // movement before the handler ran
-            if (dropped?.Contains(routine) == true) { Withheld += leaf.Written.Count; unported[name] = unported.GetValueOrDefault(name) + 1; return; }
-            bool withhold = withheld?.Contains(routine) == true;
-            foreach (int address in leaf.Written)
-            {
-                if (withhold && IsScratch(address)) { Withheld++; continue; }
-                ram[address] = leaf.Exit[address];
-            }
+            foreach (int address in leaf.Written) ram[address] = leaf.Exit[address];
             unported[name] = unported.GetValueOrDefault(name) + 1;
+        }
+
+        public void ReadPads(Span<byte> pads)
+        {
+            LeafRecord leaf = step.Leaves[_next - 1];
+            Assert.True(leaf.Routine == 0xEDCD, $"{where}: pad poll inside {Name(leaf.Routine)} (the debug freeze is not in the captures).");
+            for (int i = 0; i < pads.Length; i++) pads[i] = leaf.Exit[0x04 + i];   // hold = the agreed raw read
         }
 
         public void Finish()
@@ -209,23 +200,22 @@ public class MesenMatchStepTests(ITestOutputHelper output)
         {
             foreach (int address in _pendingInterrupt)
             {
-                if (withheld is not null && IsScratch(address)) continue;
+                if (headless is not null) break;                                // no interrupt handlers in the headless run
                 if (ignored?.Contains(address) == true) continue;
                 if (core[address] != truth[address]) adopted[address] = adopted.GetValueOrDefault(address) + 1;
                 core[address] = truth[address];
             }
-            Compare(truth, core, context, ignoreScratch: withheld is not null, ignored);
+            Compare(truth, core, context, ignored);
             Boundaries++;
         }
     }
 
     private static bool IsScratch(int address) => address is >= 0x1C and <= 0x3B;
 
-    private static void Compare(byte[] truth, byte[] core, string context, bool ignoreScratch = false, HashSet<int>? ignored = null)
+    private static void Compare(byte[] truth, byte[] core, string context, HashSet<int>? ignored = null)
     {
         for (int i = 0; i < 0x800; i++)
         {
-            if (ignoreScratch && IsScratch(i)) continue;
             if (ignored?.Contains(i) == true) continue;
             if (i is >= 0x100 and < 0x200 && i is not (>= 0x130 and <= 0x13C)) continue;
             if (truth[i] != core[i]) Assert.Fail($"{context}: RAM ${i:X4} Mesen={truth[i]:X2} Core={core[i]:X2}");

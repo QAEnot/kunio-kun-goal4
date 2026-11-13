@@ -12,6 +12,9 @@ namespace Kunio.Game.Core
     {
         void Leaf(ushort routine, int x, bool ported);
         void Execute(ushort routine, Span<byte> ram, int x, byte a);
+
+        /// <summary>Raw bytes of the four pads for one poll (07:EDCD), in read order A..Right = bit 7..0.</summary>
+        void ReadPads(Span<byte> pads);
     }
 
     /// <summary>
@@ -32,12 +35,15 @@ namespace Kunio.Game.Core
             ClassicRam.Validate(ram);
             ram[0x51] = 0;
             CallFar(ram, rom, host, 0x16);
-            External(ram, host, 0xCEA0);
+            host.Leaf(0xCEA0, 0, true); ClassicPadPoll.DebugFreeze(ram, host);
             ram[0x5A] = ram[0x59];
             ram[0x300]++;
             CallFar(ram, rom, host, 0x01);
             host.Leaf(0xEE35, 0, true); NesRandom.Next(ram);
-            External(ram, host, 0xEDCD);
+            host.Leaf(0xEDCD, 0, true);
+            Span<byte> pads = stackalloc byte[ClassicPadPoll.PadCount];
+            host.ReadPads(pads);
+            ClassicPadPoll.Poll(ram, pads);
             IndirectTarget(ram, rom, 0xC4A3, ram[0x58]);
             switch (ram[0x58])
             {
@@ -67,7 +73,7 @@ namespace Kunio.Game.Core
         {
             CallFar(ram, rom, host, 0x00);
             Objects(ram, rom, host);
-            External(ram, host, 0xBECC);
+            host.Leaf(0xBECC, 0, true); ClassicMarkers.Run(ram, rom);
             External(ram, host, 0xF3A5);
             CallFar(ram, rom, host, 0x14);
             External(ram, host, 0xD073);
@@ -127,7 +133,7 @@ namespace Kunio.Game.Core
             CallFar(ram, rom, host, 0x15);
             CallFar(ram, rom, host, 0x1B);
             host.Leaf(0xC89C, 0, true); ClassicFieldEvents.Run(ram, rom);
-            External(ram, host, 0xBECC);
+            host.Leaf(0xBECC, 0, true); ClassicMarkers.Run(ram, rom);
             CallFar(ram, rom, host, 0x14);
             CallFar(ram, rom, host, 0x11);
             External(ram, host, 0xD073);
@@ -227,13 +233,14 @@ namespace Kunio.Game.Core
         private static void CallFar(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, int id, int x = 0)
         {
             ushort routine = Far(id);
-            if (id == 0x16 || id == 0x15 || id == 0x1E || id == 0x1B)
+            if (id == 0x16 || id == 0x15 || id == 0x1E || id == 0x1B || id == 0x14)
             {
                 host.Leaf(routine, x, true);
                 ClassicCpuSpace.FarCallEffects(ram, rom, id);
                 if (id == 0x16) ClassicSpriteBanks.SelectBallBank(ram, rom);
                 else if (id == 0x15) ClassicWind.Update(ram, rom);
                 else if (id == 0x1B) ClassicCamera.Follow(ram);
+                else if (id == 0x14) ClassicSpriteVisibility.Update(ram);
                 else ClassicStorm.Update(ram, rom);
                 return;
             }

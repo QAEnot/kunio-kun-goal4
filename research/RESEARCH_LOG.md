@@ -1,5 +1,20 @@
 # Research log
 
+## 2026-11-13 — Pad poll, sprite visibility, markers; headless step
+
+- `ClassicPadPoll`: `07:EDCD` (four pads, hold `$04..$07`, press `$08..$0B`, raw 3/4 in
+  `$0C/$0D`) and `07:CEA0` (pad 3 Select debug freeze); input enters through
+  `IClassicStepHost.ReadPads`. Verified by all 230 recorded polls.
+- Correction: far $14 = `04:B204` sets visibility flags `$D9+X` that simulation reads
+  (contact `06:B3AA`, surface `06:977B/A02A`, AI `03:B043`, markers, footprints).
+  Ported (`ClassicSpriteVisibility`, 24,000 ROM calls) with `06:BECC`/`07:CBD6` markers
+  (`ClassicMarkers`, 21,728 ROM calls; `JMP ($2C)` leaves the handler in `$2C/$2D`).
+- `ClassicHeadlessHost`: 230 recorded steps run with pad bytes only, no recorded
+  effects, no NMI; all non-presentation, non-interrupt RAM matches at 23,376 boundaries.
+  Hybrid replay: 22,068 of 23,146 leaves in Core.
+- Replaced by the headless run: the scratch-withholding and one-leaf-dropped surveys.
+- Open: NMI/sound, unrecorded sub-screens and handlers.
+
 ## 2026-11-13 — Clock, weather choice, camera and field events in Core
 
 - Dependency survey over the remaining host leaves (one dropped at a time): only
