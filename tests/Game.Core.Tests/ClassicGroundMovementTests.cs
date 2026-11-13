@@ -11,6 +11,8 @@ public class ClassicGroundMovementTests
     [SkippableTheory]
     [InlineData((ushort)0x80FA, (byte)1)]
     [InlineData((ushort)0x83F3, (byte)0x20)]
+    [InlineData((ushort)0x844D, (byte)0x21)]
+    [InlineData((ushort)0x867F, (byte)0x0F)]
     [InlineData((ushort)0xA5A7, (byte)1)]
     [InlineData((ushort)0x8296, (byte)9)]
     [InlineData((ushort)0x82B0, (byte)0x0A)]

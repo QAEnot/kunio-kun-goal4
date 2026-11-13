@@ -3,8 +3,12 @@ using System;
 namespace Kunio.Game.Core
 {
     /// <summary>
-    /// Literal complete handlers 06:80FA (01) and 06:83F3 (20), using their
-    /// original call order. Not an all-object match scheduler or other movements.
+    /// Literal complete movement handlers 06:80FA (01), 06:83F3 (20), 06:844D (21) and
+    /// 06:867F (0F), each ending in the shared tail 06:8409 (or, for 0F, in 9B49's early
+    /// return). Movement $21 recomputes the current angle from the new angle and switches
+    /// to $0F when the result points against the facing; $0F brakes (9A7A with A = 2) and,
+    /// once X/Y velocity is zero, picks the next movement through 8B6C and returns before
+    /// the tail (9B49 pops its caller's return address). Gameplay names are not established.
     /// </summary>
     public static class ClassicGroundMovement
     {
@@ -12,36 +16,87 @@ namespace Kunio.Game.Core
         {
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex, movement = ram[0x459 + x] & 0x7F;
-            if (movement != 1 && movement != 0x20)
-                throw new NotSupportedException("Only movement handlers 01 and 20 are ported.");
+            if (movement != 1 && movement != 0x20 && movement != 0x21 && movement != 0x0F)
+                throw new NotSupportedException("Only movement handlers 01, 0F, 20 and 21 are ported.");
             byte dispatchY = unchecked((byte)(ram[0x459 + x] << 1));
-            if (ram[0x459 + x] < 0x80)
+            bool fresh = ram[0x459 + x] < 0x80;
+            switch (movement)
+            {
+                case 0x01:
+                    if (fresh)
+                    {
+                        ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                        ClassicVerticalMotion.Stop(ram, x);
+                    }
+                    ClassicPlayerAnimation.SelectSubtype(ram, x, 0, dispatchY, rom);
+                    ClassicPlanarMotion.UpdateAnimationFacing(ram, x);
+                    ClassicPlanarMotion.ApplyFriction(ram, x, 4, rom);
+                    break;
+                case 0x20:
+                    if (fresh) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                    ClassicPlayerAnimation.SelectSubtype(ram, x, 0, dispatchY, rom);
+                    ClassicPlanarMotion.UpdateAngle(ram, x);
+                    ClassicPlanarMotion.SetVelocity(ram, x, rom);
+                    ClassicPlanarMotion.UpdateAnimationFacing(ram, x);
+                    break;
+                case 0x21:
+                    if (!Turn(ram, x, rom, fresh, dispatchY)) return;
+                    break;
+                case 0x0F:
+                    if (fresh)
+                    {
+                        ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                        ClassicVerticalMotion.Stop(ram, x);
+                    }
+                    ClassicPlayerAnimation.SelectSubtype(ram, x, 0, dispatchY, rom);
+                    ClassicPlanarMotion.ApplyFriction(ram, x, 2, rom);
+                    if ((ram[0x3F6 + x] | ram[0x3E8 + x] | ram[0x412 + x] | ram[0x404 + x]) == 0)
+                    {
+                        ClassicPlayerAnimation.EndMovement(ram, x, rom); // 9B49: JSR 8B6C; PLA; PLA; RTS
+                        return;
+                    }
+                    break;
+            }
+            Tail(ram, x, rom);
+        }
+
+        // 06:844D up to JMP 8409. Returns false when it ends with movement $0F (JMP 8436 RTS).
+        private static bool Turn(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, byte dispatchY)
+        {
+            if (fresh)
             {
                 ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
-                if (movement == 1) ClassicVerticalMotion.Stop(ram, x);
+                ClassicPlanarMotion.UpdateFacing(ram, x);
             }
             ClassicPlayerAnimation.SelectSubtype(ram, x, 0, dispatchY, rom);
-            if (movement == 1)
-            {
-                ClassicPlanarMotion.UpdateAnimationFacing(ram, x);
-                ClassicPlanarMotion.ApplyFriction(ram, x, 4, rom);
-            }
+            int angle;
+            if (ram[0x4B0 + x] == 0xFF) angle = ram[0x4A3 + x] | 0x40;
             else
             {
-                ClassicPlanarMotion.UpdateAngle(ram, x);
-                ClassicPlanarMotion.SetVelocity(ram, x, rom);
-                ClassicPlanarMotion.UpdateAnimationFacing(ram, x);
+                int rotated = (ram[0x4B0 + x] >> 1) | (ram[0x4A3 + x] & 0x80);
+                angle = ClassicCpuSpace.Bank06(rom, 0x8498 + (rotated >> 4));
             }
+            ram[0x496 + x] = (byte)angle;
+            if (((angle ^ ram[0x4A3 + x]) & 0x80) != 0)
+            {
+                ram[0x459 + x] = 0x0F;
+                return false;
+            }
+            ClassicPlanarMotion.SetVelocity(ram, x, rom);
+            ClassicPlanarMotion.UpdateFacing(ram, x);
+            return true;
+        }
+
+        /// <summary>06:8409, the shared tail of the ground movement handlers.</summary>
+        private static void Tail(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
             ClassicTerrain.UpdateSurface(ram, x, rom);
             ClassicFieldMotion.PrepareHeight(ram, x, rom);
             ClassicMotionIntegrator.Integrate(ram, x);
             ClassicFieldMotion.AttachHeight(ram, x, rom);
             ClassicTerrain.Land(ram, x, rom);
             ClassicFieldMotion.FindBounds(ram, x, rom);
-            // The original shared tail also handles movement $21; the public
-            // contract deliberately exposes only 01/20 until $21 is recovered.
-            if (movement == 0x20 && ram[0x1C] != 0 && (ram[0x459 + x] & 0x7F) == 0x21)
-                ram[0x459 + x] = 1;
+            if (ram[0x1C] != 0 && (ram[0x459 + x] & 0x7F) == 0x21) ram[0x459 + x] = 1;
             ClassicFieldMotion.ApplyBounds(ram, x);
             ClassicPlayerAnimation.AdvanceIdleOrMove(ram, x, rom);
             ClassicFieldMotion.FlipAnimation(ram, x);

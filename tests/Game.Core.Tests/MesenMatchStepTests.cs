@@ -142,13 +142,14 @@ public class MesenMatchStepTests(ITestOutputHelper output)
         public void Execute(ushort routine, Span<byte> ram, int x, byte a)
         {
             LeafRecord leaf = step.Leaves[_next - 1];
+            string name = Name(routine);
+            if (routine == 0x802D) name += $"/mv{ram[0x459 + x] & 0x7F:X2}";   // movement before the handler ran
             bool withhold = withheld?.Contains(routine) == true;
             foreach (int address in leaf.Written)
             {
                 if (withhold && IsScratch(address)) { Withheld++; continue; }
                 ram[address] = leaf.Exit[address];
             }
-            string name = Name(routine);
             unported[name] = unported.GetValueOrDefault(name) + 1;
         }
 

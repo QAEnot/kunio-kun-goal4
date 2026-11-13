@@ -94,7 +94,9 @@ public class ClassicActionMotionTests
             case 0x8296:
             case 0x82B0: ClassicPlayerBallAction.RunHandler(ram, x, prg); break;
             case 0x80FA:
-            case 0x83F3: ClassicGroundMovement.RunHandler(ram, x, prg); break;
+            case 0x83F3:
+            case 0x844D:
+            case 0x867F: ClassicGroundMovement.RunHandler(ram, x, prg); break;
             default: throw new ArgumentOutOfRangeException(nameof(entry));
         }
     }

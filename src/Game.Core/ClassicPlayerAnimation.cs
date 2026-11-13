@@ -46,14 +46,14 @@ namespace Kunio.Game.Core
         }
 
         /// <summary>
-        /// 06:A5A7 -> 07:CEBD, restricted to movement 01/20 animation streams.
+        /// 06:A5A7 -> 07:CEBD, restricted to ground movement streams 01/0F/20/21.
         /// Other script commands require their own gameplay/audio consumers.
         /// </summary>
         public static void AdvanceIdleOrMove(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
             ClassicActionTransition.Validate(ram, objectIndex);
             int movement = ram[0x459 + objectIndex] & 0x7F;
-            if (movement != 1 && movement != 0x20) throw new NotSupportedException("Only idle/move animation streams are supported by this entry.");
+            if (movement != 1 && movement != 0x0F && movement != 0x20 && movement != 0x21) throw new NotSupportedException("Only idle/move animation streams are supported by this entry.");
             Advance(ram, objectIndex, rom);
         }
 
@@ -74,7 +74,8 @@ namespace Kunio.Game.Core
             ClassicAnimationScript.Run(ram, x, ram[0x459 + x], rom, 6, r => EndMovement(r, x, rom));
         }
 
-        private static void EndMovement(Span<byte> ram, int x, ClassicPrgRom rom)
+        /// <summary>06:8B6C: next movement from 06:8BD5/8BCD; resets frame, frame timer and subtype.</summary>
+        internal static void EndMovement(Span<byte> ram, int x, ClassicPrgRom rom)
         {
             int value = Read(rom, 0x8BD5 + (ram[0x459 + x] & 0x7F));
             if (value >= 0x80)

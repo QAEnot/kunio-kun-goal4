@@ -178,13 +178,14 @@ namespace Kunio.Game.Core
             byte lo = ram[0x2C], hi = ram[0x2D];
             ushort handler = ClassicActionTransition.ResolveHandler(ram, x, rom);
             ram[0x2C] = lo; ram[0x2D] = hi; // 802D's pointer writes belong after the schedule boundary
-            bool ported = handler == 0x80FA || handler == 0x83F3 || handler == 0x8296 || handler == 0x82B0;
+            bool ground = handler == 0x80FA || handler == 0x83F3 || handler == 0x844D || handler == 0x867F;
+            bool ported = ground || handler == 0x8296 || handler == 0x82B0;
             host.Leaf(0x802D, x, ported);
             if (!ported) host.Execute(0x802D, ram, x, 0);
             else
             {
                 ClassicActionTransition.ResolveHandler(ram, x, rom);
-                if (handler == 0x80FA || handler == 0x83F3) ClassicGroundMovement.RunHandler(ram, x, rom);
+                if (ground) ClassicGroundMovement.RunHandler(ram, x, rom);
                 else ClassicPlayerBallAction.RunHandler(ram, x, rom);
             }
             host.Leaf(0xB2A4, x, true); ClassicBallCollision.TouchWeather(ram, x, rom);

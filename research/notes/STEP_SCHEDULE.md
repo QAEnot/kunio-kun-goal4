@@ -86,7 +86,7 @@ and the pad read `EDCD`, which is the natural input boundary for a server.
 
 Hybrid replay over all captures with start snapshots: **230 complete steps**,
 **23,146 leaves** called by Core in the recorded order and with the recorded
-object index, **19,461** executed by Core (8,721 before AI and the 2026-11-13
+object index, **20,330** executed by Core (8,721 before AI and the 2026-11-13
 leaves), **23,376** boundaries where all RAM
 outside the stack page (surface bytes included) equals Mesen. Core RAM carries
 over from step to step; unported leaves get the recorded effects only when Core

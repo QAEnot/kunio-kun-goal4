@@ -1,5 +1,21 @@
 # Research log
 
+## 2026-11-13 — Movement handlers $21 (844D) and $0F (867F)
+
+- Hybrid-replay breakdown of unported `802D` by movement: $21 ×785, $0F ×84,
+  $3B ×13, $30 ×11, $22 ×6, $11 ×5, $52 ×5.
+- `ClassicGroundMovement` now has the shared tail `8409` as its own step and
+  handlers `844D` ($21: current angle from the new angle via `8498`; switches to
+  $0F and returns when it points against the facing) and `867F` ($0F: brake with
+  `9A7A` A=2; `9B49` calls `8B6C` and pops the return address when X/Y velocity
+  is zero, skipping the tail). `8B6C` reuses `ClassicPlayerAnimation.EndMovement`.
+  `A5A7` now accepts movement streams 01/0F/20/21.
+- Confirmed: 12,000 generated ROM calls each for 844D and 867F; hybrid replay
+  **20,330 of 23,146 leaves executed by Core**, all boundaries equal.
+- Remaining `802D` in captures (40 calls): `837D`, `84F5`, `8721`, `87C2`, `8A05`
+  (jump/air actions) need unported helpers `A03F`, `8C8B`, `8C3C`, `A133`,
+  `9D65`, `9EBF` and tail `810F`.
+
 ## 2026-11-13 — Presentation leaves far $01/$11/$14: no scratch dependency in captures
 
 - far $01 (`04:8031`, OAM build from the `$A1` list) and far $11 (`03:BF23`,
