@@ -418,7 +418,7 @@ namespace Kunio.Game.Core
 
         private static void Sound(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, byte id)
         {
-            bool ported = id >= 1 && id <= 0x50;
+            bool ported = id <= 0x50 || (id >= 0x80 && id < 0xFB);
             host.Leaf(0xC2E4, 0, ported);
             if (ported) ClassicSoundEffects.Request(ram, id, rom);
             else host.Execute(0xC2E4, ram, 0, id);

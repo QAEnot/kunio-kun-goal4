@@ -25,6 +25,9 @@ public sealed class SubroutineRunner
     /// <param name="bankSelect">MMC3 $8000 value (only bit 6, PRG mode, matters).</param>
     /// <param name="r6">MMC3 R6 physical 8 KiB bank.</param>
     /// <param name="r7">MMC3 R7 physical 8 KiB bank.</param>
+    /// <summary>Sources of unknown reads in the last <see cref="Call"/>.</summary>
+    public UnknownSource LastUnknownSources { get; private set; }
+
     public SubroutineResult Call(ushort entry, byte[] ram, CpuRegisters registers, int bankSelect, int r6, int r7)
     {
         var bus = new NesBus(_rom) { RecordWrites = true };
@@ -61,6 +64,7 @@ public sealed class SubroutineRunner
         }
 
         bus.Ram.CopyTo(ram);
+        LastUnknownSources = bus.UnknownSources;
         return new SubroutineResult(
             new CpuRegisters(cpu.A, cpu.X, cpu.Y, cpu.P, cpu.S),
             executed,

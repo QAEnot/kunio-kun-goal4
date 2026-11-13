@@ -3,10 +3,10 @@ using System;
 namespace Kunio.Game.Core
 {
     /// <summary>
-    /// RAM effects of 07:C2E4 and the ordinary bank-00 sound initialization path
-    /// (00:808B) for the 80 table entries $01..$50. Higher positive IDs read past
-    /// tbl_89FD into unrelated bytes (some point into the stack page) and, like ID 0
-    /// and command IDs $80..$FF, are rejected.
+    /// RAM effects of 07:C2E4 and the bank-00 sound driver entry: the ordinary
+    /// initialization path (00:808B) for the 80 table entries $01..$50, and the silence
+    /// path 00:8046 (8166, 809E) taken by ID 0 and $80..$FA. IDs $51..$7F read past
+    /// tbl_89FD into unrelated bytes and the commands $FB..$FF are rejected.
     /// This is not APU rendering or the periodic sound driver.
     /// </summary>
     public static class ClassicSoundEffects
@@ -15,12 +15,22 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             if ((ram[0x58B] & 0x40) != 0 || (ram[0x58B] >= 0x80 && sound < 0x20)) return;
-            if (sound == 0 || sound > 0x50)
-                throw new NotSupportedException("Only sound table IDs $01..$50 are ported.");
+            if ((sound > 0x50 && sound < 0x80) || sound >= 0xFB)
+                throw new NotSupportedException($"Sound ${sound:X2}: only IDs $00..$50 and $80..$FA are ported.");
             ram[0x1B] = ram[0x7FF] = sound;
             ram[0x4E] = 6; // bank switch/restore shadow; caller is source bank 06
             ram[0x7E6] = sound;
             ram[0x7E5] &= 0x7F;
+            if (sound == 0 || sound >= 0x80)
+            {
+                // 00:8046 -> 8166 (silence: $0700..$07E6 cleared, $07E1/$07E3/$07E4 reset) -> 809E.
+                for (int a = 0x700; a <= 0x7E6; a++) ram[a] = 0;
+                ram[0x7E1] = 0x8D;
+                ram[0x7E3] = 0x40;
+                ram[0x7E4] = 0x60;
+                ram[0x7E5] |= 0x80;
+                return;
+            }
             int offset = (sound - 1) * 2;
             ram[0] = Read(ram, rom, 0x89FD + offset);
             ram[1] = Read(ram, rom, 0x89FE + offset);

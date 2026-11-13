@@ -44,6 +44,26 @@ public class ClassicBallRollTests(ITestOutputHelper output)
         output.WriteLine($"07:C2E4: {calls} ROM calls for table IDs $01..$50 match, including demo gating.");
     }
 
+    [SkippableFact]
+    public void SoundSilencePathMatchesRomForZeroAndCommandIds()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        var runner = new SubroutineRunner(LocalAssets.Rom!);
+        var random = new Random(0x8046);
+        int calls = 0;
+        var ids = new List<int> { 0 };
+        for (int id = 0x80; id < 0xFB; id++) ids.Add(id);
+        foreach (int id in ids)
+        for (int i = 0; i < 100; i++, calls++)
+        {
+            byte[] ram = new byte[0x800]; random.NextBytes(ram);
+            if (i % 2 == 0) ram[0x58B] &= 0x3F;
+            Compare(runner, prg, 0xC2E4, ram, (byte)(i % 13), (byte)id, 0, $"sound ${id:X2} case {i}");
+        }
+        output.WriteLine($"07:C2E4: {calls} ROM calls for the silence path (ID 0 and $80..$FA, 00:8046) match, including demo gating.");
+    }
+
     [SkippableTheory]
     [InlineData((ushort)0xAD41)]
     [InlineData((ushort)0xB1D3)]

@@ -8,6 +8,10 @@ namespace Kunio.Game.Core
     /// <list type="bullet">
     /// <item><c>8200</c> (movements $04, $05): on entry 9927, 9FDA (the ball is released when
     /// the player's state has bit 6) and 9B34; tail with friction 6.</item>
+    /// <item><c>81A7</c> ($02): on entry 9927, 9B34, 9CE4; tail with friction 3.</item>
+    /// <item><c>838D</c> ($16): on entry 9927, 9B34; facing $04A3 from three RORs of
+    /// (X high &amp; 2) with carry 0 (the ASL in the 802D dispatch of a fresh movement), subtype
+    /// = Y high &amp; 1, team command $067E+(X &amp; 1) = 06:83BF[subtype]; tail with friction 3.</item>
     /// <item><c>827C</c> ($08): on entry 9927, A1F7 (variant 2, Y = 1), 8C47 and 9B34; tail
     /// with friction 3. It is 8296 with Y = 1 and the command facing instead of the team facing.</item>
     /// </list>
@@ -16,7 +20,8 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicPlayerHandlers
     {
-        public static bool Handles(ushort handler) => handler == 0x8200 || handler == 0x827C;
+        public static bool Handles(ushort handler) =>
+            handler == 0x8200 || handler == 0x827C || handler == 0x81A7 || handler == 0x838D;
 
         public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
@@ -25,6 +30,30 @@ namespace Kunio.Game.Core
             bool fresh = raw < 0x80;
             switch (movement)
             {
+                case 0x02:
+                    if (fresh)
+                    {
+                        ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                        ClassicVerticalMotion.Stop(ram, x);
+                        ClassicPlanarMotion.UpdateFacing(ram, x);
+                    }
+                    Tail(ram, x, 3, rom);
+                    break;
+                case 0x16:
+                    if (fresh)
+                    {
+                        ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                        ClassicVerticalMotion.Stop(ram, x);
+                        int a = ram[0x327 + x] & 0x02, carry = 0;                 // 839B..839F
+                        for (int i = 0; i < 3; i++) { int c = a & 1; a = (a >> 1) | (carry << 7); carry = c; }
+                        ram[0x4A3 + x] = (byte)a;
+                        int subtype = ram[0x360 + x] & 0x01;
+                        ram[0x46C + x] = (byte)subtype;
+                        ram[0x1C] = rom.ReadByte(ClassicRomAddress.Source(6, (ushort)(0x83BF + subtype)));
+                        ram[0x67E + (x & 1)] = ram[0x1C];
+                    }
+                    Tail(ram, x, 3, rom);
+                    break;
                 case 0x04: case 0x05:
                     if (fresh)
                     {
