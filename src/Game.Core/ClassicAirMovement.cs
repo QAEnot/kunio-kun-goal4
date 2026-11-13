@@ -4,7 +4,8 @@ namespace Kunio.Game.Core
 {
     /// <summary>
     /// Literal movement handlers 06:837D ($11), 06:84F5 ($22), 06:8721 ($30), 06:87C2 ($52)
-    /// and 06:8A05 ($3B) with their helpers:
+    /// and 06:8A05 ($3B), and 06:8AC9 ($54), 06:8ADF ($5C), 06:8AE6 ($41) which share the 8A05
+    /// tail 8A1F, with their helpers:
     /// <list type="bullet">
     /// <item><c>A03F</c> (skill check): bit Y of $04F1+X (or, for Y = 2, the wind level and state
     /// bit 3) selects one of seven checks 06:A083..A109 through 07:EC8F; a match replaces the
@@ -21,7 +22,8 @@ namespace Kunio.Game.Core
         private const int Movement = 0x459;
 
         public static bool Handles(int movement) =>
-            movement == 0x11 || movement == 0x22 || movement == 0x30 || movement == 0x3B || movement == 0x52;
+            movement == 0x11 || movement == 0x22 || movement == 0x30 || movement == 0x3B || movement == 0x52 ||
+            movement == 0x54 || movement == 0x5C || movement == 0x41;
 
         public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
@@ -37,6 +39,8 @@ namespace Kunio.Game.Core
                 case 0x30: Handler30(ram, x, rom, fresh, raw, dispatchY); break;
                 case 0x52: Handler52(ram, x, rom, fresh, raw); break;
                 case 0x3B: Handler3B(ram, x, rom, fresh, raw); break;
+                case 0x54: Handler54(ram, x, rom, fresh, raw); break;
+                case 0x5C: case 0x41: Handler5C41(ram, x, rom, fresh, raw, movement); break;
             }
         }
 
@@ -134,6 +138,12 @@ namespace Kunio.Game.Core
                 ClassicVerticalMotion.Launch(ram, x, 3, rom);
             }
             AngleBoost(ram, x, rom);
+            Tail8A1F(ram, x, rom);
+        }
+
+        // 8A1F
+        private static void Tail8A1F(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
             ClassicShot.ClampSpeed(ram, x, rom);
             ClassicMotionIntegrator.Integrate(ram, x);
             ClassicFieldMotion.FindBounds(ram, x, rom);
@@ -143,6 +153,50 @@ namespace Kunio.Game.Core
             ClassicPlayerAnimation.AdvanceAny(ram, x, rom);
             ClassicFieldMotion.FlipAnimation(ram, x);
             LandingCheck(ram, x, rom);
+        }
+
+        // 8AC9
+        private static void Handler54(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw)
+        {
+            if (fresh)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, (byte)raw);
+                ClassicBallMotion.Stop(ram, x);                                   // 9CC9
+                ClassicVerticalMotion.Launch(ram, x, 4, rom);
+            }
+            AngleBoost(ram, x, rom);
+            Tail8A1F(ram, x, rom);
+        }
+
+        // 8ADF ($5C) and 8AE6 ($41): a fresh $5C skips the skill check; a running $5C skips the
+        // second launch at 8B0B.
+        private static void Handler5C41(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw, int movement)
+        {
+            if (fresh)
+            {
+                byte a = (byte)raw;
+                if (movement == 0x41)
+                {
+                    if (Skill(ram, x, raw, 3, rom)) return;
+                    a = ram[0x1C];
+                }
+                ClassicActionTransition.InitializeMovement(ram, x, a);           // 8AF0
+                ClassicBallMotion.Stop(ram, x);
+                ClassicPlanarMotion.UpdateFacing(ram, x);
+                ram[0x496 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                ClassicPlanarMotion.SetProfileVelocity(ram, x, 7, rom);
+                ClassicVerticalMotion.Launch(ram, x, 1, rom);
+            }
+            if (fresh || movement == 0x41)
+            {
+                if (ram[0x87 + x] == 1 && ram[0x94 + x] == 2)                  // 8B0B
+                {
+                    ClassicBallMotion.Stop(ram, x);
+                    ClassicVerticalMotion.Launch(ram, x, 5, rom);
+                }
+            }
+            AngleBoost(ram, x, rom);                                            // 8B21
+            Tail8A1F(ram, x, rom);
         }
 
         // 8750..8767, then 8768

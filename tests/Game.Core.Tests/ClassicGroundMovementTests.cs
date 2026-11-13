@@ -24,6 +24,9 @@ public class ClassicGroundMovementTests
     [InlineData((ushort)0x8200, (byte)0x04)]
     [InlineData((ushort)0x8200, (byte)0x05)]
     [InlineData((ushort)0x827C, (byte)0x08)]
+    [InlineData((ushort)0x8AC9, (byte)0x54)]
+    [InlineData((ushort)0x8ADF, (byte)0x5C)]
+    [InlineData((ushort)0x8AE6, (byte)0x41)]
     [InlineData((ushort)0xA5A7, (byte)9)]
     [InlineData((ushort)0xA5A7, (byte)0x0A)]
     public void IdleAndMoveMatchCompleteRomCallsOnBoundedMatchStates(ushort entry, byte movement)
