@@ -73,6 +73,43 @@ namespace Kunio.Game.Core
             return false;
         }
 
+        /// <summary>
+        /// 06:B2A4: object X (player 0..11 or the ball) against the weather object 13. The weather
+        /// hitbox comes from table B54F indexed by ($0466 &amp; $7F) * 2 + 1. On overlap the entry
+        /// 06:B2F9[($0466 &lt;&lt; 1) + (ball ? 1 : 0)] sets movement $0459+X when non-negative,
+        /// starts the electric-ball timer ($0525 = $80) for other negative values except $FF.
+        /// Returns the original carry (true on overlap); $43/$44 and pointer scratch are left as in the ROM.
+        /// </summary>
+        public static bool TouchWeather(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            // The object step can call this with X = 16/32 left by 07:D0D5 (see ClassicSpritePalette);
+            // every X-indexed access stays inside RAM without zero-page wrap up to X = $26.
+            ClassicRam.Validate(ram);
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            if ((uint)objectIndex > 0x26)
+                throw new NotSupportedException($"06:B2A4 with X = ${objectIndex:X2} would wrap zero-page indexing; not modelled.");
+            int x = objectIndex;
+            ram[0x43] = (byte)x;
+            ram[0x44] = 0x0D;
+            int y = x == 0x0C
+                ? SelectTable(ram, rom, 0xB54D, ram[0x465])
+                : SelectTable(ram, rom, 0xB54B, ram[0x459 + x]);
+            if (!Lookup(ram, x, ref y, rom)) return false;
+            LoadPointer(ram, rom, y, 0x2E);
+            int weather = ram[0x44];
+            y = (SelectTable(ram, rom, 0xB54F, ram[0x466]) + 1) & 0xFF;     // B2C4 INY
+            if (!Lookup(ram, weather, ref y, rom)) return false;
+            LoadPointer(ram, rom, y, 0x30);
+            if (!Overlaps(ram, rom)) return false;
+
+            y = (ram[0x466] << 1) & 0xFF;
+            if (x == 0x0C) y++;
+            int effect = ClassicCpuSpace.Bank06(rom, 0xB2F9 + y);
+            if ((effect & 0x80) == 0) ram[0x459 + x] = (byte)effect;
+            else if (effect != 0xFF) ram[0x525] = 0x80;
+            return true;
+        }
+
         /// <summary>B4E9: carry set when the challenger's B508 strength exceeds the owner's.</summary>
         private static bool Stronger(Span<byte> ram, int challenger, ClassicPrgRom rom)
         {

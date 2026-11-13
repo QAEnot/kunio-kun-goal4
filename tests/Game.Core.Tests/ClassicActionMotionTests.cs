@@ -18,6 +18,9 @@ public class ClassicActionMotionTests
         {
             case 0x9CC9: ClassicBallMotion.Stop(ram, x); break;
             case 0x9609: ClassicBallMotion.UpdateElectricTimer(ram, x); break;
+            case 0xB8C5: ClassicBallBounds.Run(ram, x, prg); break;
+            case 0xB2A4: ClassicBallCollision.TouchWeather(ram, x, prg); break;
+            case 0xBA31: ClassicBallBounds.Goal(ram, x, prg); break;
             case 0xABB3: ClassicLinkedPlayers.CopyCommands(ram); break;
             case 0xABDE: ClassicLinkedPlayers.SyncPositions(ram); break;
             case 0xEB8C: ClassicSpriteOrder.Append(ram, x, prg); break;

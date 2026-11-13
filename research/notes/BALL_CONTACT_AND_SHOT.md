@@ -124,7 +124,8 @@ Core value before the next Core call.
 ## Limits
 
 - Other objects, match mode, the call schedule and the sound driver come from the recording.
-- The weather/object contact `B2A4` is not ported.
+- The weather/object contact `B2A4` was ported on 2026-11-13 (`ClassicBallCollision.TouchWeather`);
+  the ball against the goal frame and the goal itself (`B8C5`, `BA31`) is in `ClassicBallBounds`.
 - Super-specific movements beyond what the shared code path exercises are verified only
   on generated states.
 - Captures show one ordinary pass and one ordinary shot, not a goal, a keeper save or a tackle.

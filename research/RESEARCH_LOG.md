@@ -1,5 +1,27 @@
 # Research log
 
+## 2026-11-13 — B4: ball at the goal, the goal and weather contact in Core
+
+- `ClassicBallBounds` ports `06:B8C5` with `BAB6` (goal-box classification, tables
+  `BB89..BB98`), `BB99` (clamp), `BC64/BC7E/BC9C/BCB2` (reflection), `BBCA`
+  (shot deflection, `BC3C/BC4C/BC5C`), `BCF6/BCC8/BCD9/BD2B` (goal flag $05F5 from
+  the camera object and position), `BD55` (field state), `BA31` (goal: BCD score
+  $052E+team capped at $99, $052A+team, +$14 HP for the conceding keeper slot via
+  `9EB5`, sound $2E). `ClassicBallCollision.TouchWeather` ports `06:B2A4`.
+- Confirmed by ROM execution (literal quirks kept): after `B93B` execution falls
+  into `B94A`; Y after `A187` is 0..6, so `B93B` halves X velocity once; `BAB6`
+  never writes $2F; `BA31` writes $013F in the stack page; the scoring team is
+  chosen by the ball's X high byte (or $05CC in $57 bit-5 mode); `B2A4` uses
+  table index ($0466 & $7F) * 2 + 1 for the weather hitbox and accepts X = 16/32
+  left by `D0D5`.
+- Generated evidence: B8C5 24,000 and BA31 24,000 complete calls (672 + 16,802
+  goals, 512 bounces/deflections, 22 goal-flag writes), B2A4 23,847 calls
+  (1,876 contacts) with carry and X; 153 B2A4 states rejected (unmodelled reads).
+- Hybrid replay: **19,073 of 23,146 leaves executed by Core**; 23,376 full-RAM
+  boundaries equal. The object step `BD6A` now runs in Core except unported
+  handlers (`802D`). No goal occurs in the captures: the goal path is verified on
+  generated states only.
+
 ## 2026-11-13 — B4: object-step leaves and far $16 in Core
 
 - Ported literally: `ClassicLinkedPlayers` (`06:ABB3`, `06:ABDE`: players with

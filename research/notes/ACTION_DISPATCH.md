@@ -24,7 +24,8 @@ The ordinary path at `06:BD6A` (file `0x1BD7A`, `$57 & $20 == 0`) calls
    This is an additional movement-initialization/team-command path, not the
    `03:8339` AI action selector. It has not been ported in B1.
 3. `802D`: select the movement handler using `$0459` and table `803F`.
-4. `B2A4`, then fixed-bank `EB8C`: additional processing, still unported here.
+4. `B2A4` (contact with the weather object 13, `ClassicBallCollision.TouchWeather`), then
+   fixed-bank `EB8C` (sprite priority list, `ClassicSpriteOrder`); both ported 2026-11-13.
 
 After **all** 12 object handlers, the separate loop at `BD7D..BD85` calls
 `AAC8` for all 12 players. Ball handling follows. State reconstruction must

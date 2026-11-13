@@ -72,17 +72,19 @@ routing, `AA19`, `AAC8`, `AB0B`, `AB52`, `B217`, player handlers 01/20/09/0A,
 ball handlers 01/03/04/05/06/07, sound IDs 1..$50, AI far `$00`/`$02`, and since
 2026-11-13 the object-step leaves `ABB3`/`ABDE` (players linked by movement $14),
 `9609` (electric-ball timer), `EB8C` (sprite priority list), `D5EF`/`D0D5` (sprite
-palette) and far `$16` (ball sprite bank)). `D5EF` returns the X register: when it
+palette), far `$16` (ball sprite bank), `B8C5` (ball against field edge and
+goal frame, goal and score, `ClassicBallBounds`) and `B2A4` (weather contact)). `D5EF` returns the X register: when it
 rebuilds the palette, `D0D5` leaves X = 16/32 and `B2A4` runs with that X, as in
-the ROM. The rest is delegated (`host.Execute`): wind far `$15`, lightning/tornado
-far `$1E`, `B2A4`, `B8C5`, HUD/PPU, camera far `$1B`, other player/ball handlers
+the ROM. The object step `BD6A` is complete in Core except player/ball handlers not
+yet ported (`802D`). The rest is delegated (`host.Execute`): wind far `$15`,
+lightning/tornado far `$1E`, far `$01`, far `$11`, HUD/PPU, camera far `$1B`, other player/ball handlers
 and the pad read `EDCD`, which is the natural input boundary for a server.
 
 ## Verification (`MesenMatchStepTests`)
 
 Hybrid replay over all captures with start snapshots: **230 complete steps**,
 **23,146 leaves** called by Core in the recorded order and with the recorded
-object index, **15,853** executed by Core (8,721 before AI and the 2026-11-13
+object index, **19,073** executed by Core (8,721 before AI and the 2026-11-13
 leaves), **23,376** boundaries where all RAM
 outside the stack page (surface bytes included) equals Mesen. Core RAM carries
 over from step to step; unported leaves get the recorded effects only when Core
