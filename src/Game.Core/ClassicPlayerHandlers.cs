@@ -15,6 +15,8 @@ namespace Kunio.Game.Core
     /// <item><c>81BA</c> ($2D) / <c>81EA</c> ($2E): on entry 9927, 9B34, angle (facing, turned
     /// round for $2D) | $40, planar velocity 0, 9FDA, profile 6; tail with friction 5.</item>
     /// <item><c>8215</c> ($03): on entry 9927, 9B34; tail with friction 1.</item>
+    /// <item><c>825F</c> ($07): on entry 8C8B (state bit 0: movement $43 and abort), 9927, A1F7 variant 2
+    /// with Y = 1, A00C team facing, 9B34; tail with friction 3.</item>
     /// <item><c>827C</c> ($08): on entry 9927, A1F7 (variant 2, Y = 1), 8C47 and 9B34; tail
     /// with friction 3. It is 8296 with Y = 1 and the command facing instead of the team facing.</item>
     /// </list>
@@ -25,7 +27,7 @@ namespace Kunio.Game.Core
     {
         public static bool Handles(ushort handler) =>
             handler == 0x8200 || handler == 0x827C || handler == 0x81A7 || handler == 0x838D ||
-            handler == 0x81BA || handler == 0x81EA || handler == 0x8215;
+            handler == 0x81BA || handler == 0x81EA || handler == 0x8215 || handler == 0x825F;
 
         public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
@@ -89,6 +91,17 @@ namespace Kunio.Game.Core
                         ClassicPlanarMotion.SetProfileVelocity(ram, x, 6, rom);
                     }
                     Tail(ram, x, 5, rom);
+                    break;
+                case 0x07:
+                    if (fresh)
+                    {
+                        if ((ram[0x486 + x] & 0x01) != 0) { ram[0x459 + x] = 0x43; return; }   // 8C8B: PLA PLA
+                        ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                        ClassicPlayerAnimation.SelectSubtype(ram, x, 2, 1, rom);
+                        ClassicPlayerBallAction.SetTeamFacing(ram, x, rom);             // A00C
+                        ClassicVerticalMotion.Stop(ram, x);
+                    }
+                    Tail(ram, x, 3, rom);
                     break;
                 case 0x03:
                     if (fresh)
