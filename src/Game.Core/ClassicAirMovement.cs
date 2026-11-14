@@ -4,7 +4,7 @@ namespace Kunio.Game.Core
 {
     /// <summary>
     /// Literal movement handlers 06:837D ($11), 06:84F5 ($22), 06:8721 ($30), 06:87C2 ($52)
-    /// and 06:8A05 ($3B); 06:8AC9 ($54), 06:8ADF ($5C), 06:8AE6 ($41), 06:88E1 ($31) on the
+    /// and 06:8A05 ($3B); 06:84A8 ($28, $29) on the 84F5 tail 8521; 06:8709 ($45) and 06:86EA ($53) on the 8721 tail 8748; 06:8AC9 ($54), 06:8ADF ($5C), 06:8AE6 ($41), 06:88E1 ($31) on the
     /// 8A05 tail 8A1F; 06:87FC ($3C) and 06:8835 ($5A) on the flight tail 8750; with helpers:
     /// <list type="bullet">
     /// <item><c>A03F</c> (skill check): bit Y of $04F1+X (or, for Y = 2, the wind level and state
@@ -24,7 +24,7 @@ namespace Kunio.Game.Core
         public static bool Handles(int movement) =>
             movement == 0x11 || movement == 0x22 || movement == 0x30 || movement == 0x3B || movement == 0x52 ||
             movement == 0x54 || movement == 0x5C || movement == 0x41 || movement == 0x31 ||
-            movement == 0x3C || movement == 0x5A;
+            movement == 0x3C || movement == 0x5A || movement == 0x28 || movement == 0x29 || movement == 0x45 || movement == 0x53;
 
         public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
@@ -44,6 +44,8 @@ namespace Kunio.Game.Core
                 case 0x5C: case 0x41: Handler5C41(ram, x, rom, fresh, raw, movement); break;
                 case 0x31: Handler31(ram, x, rom, fresh, raw); break;
                 case 0x3C: case 0x5A: Handler3C5A(ram, x, rom, fresh, raw, movement); break;
+                case 0x28: case 0x29: Handler2829(ram, x, rom, fresh, dispatchY); break;
+                case 0x45: case 0x53: Handler4553(ram, x, rom, fresh, movement, dispatchY); break;
             }
         }
 
@@ -85,6 +87,26 @@ namespace Kunio.Game.Core
             }
             // 851C
             ClassicPlanarMotion.ApplyFriction(ram, x, 1, rom);
+            Tail8521(ram, x, rom);
+        }
+
+        // 84A8 ($28, $29): A1F7 variant 1 with the dispatch Y, angle 06:8ABC[subtype], profile 7; then 84C3 = 851C.
+        private static void Handler2829(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, byte dispatchY)
+        {
+            if (fresh)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, ram[Movement + x]);
+                ClassicPlayerAnimation.SelectSubtype(ram, x, 1, dispatchY, rom);
+                ram[0x496 + x] = rom.ReadByte(ClassicRomAddress.Source(6, (ushort)(0x8ABC + ram[0x46C + x])));
+                ClassicPlanarMotion.SetProfileVelocity(ram, x, 7, rom);
+            }
+            ClassicPlanarMotion.ApplyFriction(ram, x, 1, rom);
+            Tail8521(ram, x, rom);
+        }
+
+        // 8521: A021, CDDB, 9B95, CD3F, B7BA, B8AC, 9D65, A5A7, 9D29.
+        private static void Tail8521(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
             ClassicTerrain.UpdateSurface(ram, x, rom);
             ClassicFieldMotion.PrepareHeight(ram, x, rom);
             ClassicMotionIntegrator.Integrate(ram, x);
@@ -94,6 +116,38 @@ namespace Kunio.Game.Core
             ClassicPlayerContact.Collide(ram, x, rom);
             ClassicPlayerAnimation.AdvanceAny(ram, x, rom);
             ClassicFieldMotion.FlipAnimation(ram, x);
+        }
+
+        // 8709 ($45): action timer 0, gravity $0080. 86EA ($53): X and Y velocity halved (ASL/ROR/ROR).
+        // Both continue at 8748 with the dispatch Y.
+        private static void Handler4553(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int movement, byte dispatchY)
+        {
+            if (fresh)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, ram[Movement + x]);
+                if (movement == 0x45)
+                {
+                    ram[0x4BD + x] = 0;
+                    ram[0x44A + x] = 0;
+                    ram[0x43C + x] = 0x80;
+                }
+                else
+                {
+                    Halve(ram, 0x3F6 + x, 0x3E8 + x);
+                    Halve(ram, 0x412 + x, 0x404 + x);
+                }
+            }
+            ClassicPlayerAnimation.SelectSubtype(ram, x, 0, dispatchY, rom);       // 8748
+            AngleBoost(ram, x, rom);
+            Flight(ram, x, rom);
+        }
+
+        private static void Halve(Span<byte> ram, int hi, int lo)
+        {
+            int carry = ram[hi] >> 7;
+            int h = ram[hi], l = ram[lo];
+            ram[hi] = (byte)((h >> 1) | (carry << 7));
+            ram[lo] = (byte)((l >> 1) | ((h & 1) << 7));
         }
 
         // 8721

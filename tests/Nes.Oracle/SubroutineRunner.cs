@@ -84,7 +84,7 @@ public sealed class SubroutineRunner
         {
             if (++executed > InstructionLimit)
             {
-                throw new InvalidOperationException($"Subroutine ${entry:X4} exceeded {InstructionLimit} instructions.");
+                throw new InvalidOperationException($"Subroutine ${entry:X4} exceeded {InstructionLimit} instructions (PC ${cpu.PC:X4}).");
             }
 
             if (NmiOnWaitLoop && bus.Ppu is { NmiEnabled: true } && IsBranchToSelf(bus, cpu.PC))

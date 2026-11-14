@@ -338,6 +338,60 @@ public class MesenMatchStepTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// Headless full match: from the start of the a5-field-a capture (first half in play) Core runs
+    /// with seeded pseudo-random pads on ports 1 and 2 (a new direction and A/B choice every six
+    /// steps; Start and Select never pressed) until the results screen ($58 = 3). Reports every
+    /// screen change and the score; fails on any path Core does not model.
+    /// </summary>
+    [SkippableFact]
+    public void HeadlessRunReachesTheResultsScreen()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        string? path = LocalAssets.TraceFiles().FirstOrDefault(p => Path.GetFileName(p).StartsWith("a5-field-a-") && File.Exists(CaptureStart.PathFor(p)));
+        Skip.If(path is null, "No private a5-field-a capture.");
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var match = new ClassicMatch(prg, Record(path!)[0].Entry);
+        byte[] directions = { 0x00, 0x08, 0x04, 0x02, 0x01, 0x0A, 0x09, 0x06, 0x05 };
+        byte[] buttons = { 0x00, 0x80, 0x40, 0xC0 };
+        uint seed = 12345;
+        byte[] pads = new byte[4];
+        var log = new List<string>();
+        int screen = -1, sub = -1;
+        const int limit = 40000;
+        int step = 0;
+        try
+        {
+            for (; step < limit; step++)
+            {
+                if (step % 6 == 0)
+                    for (int pad = 0; pad < 2; pad++)
+                    {
+                        seed = seed * 1103515245 + 12345;
+                        int r = (int)(seed >> 16);
+                        pads[pad] = (byte)(directions[r % 9] | buttons[(r / 9) % 4]);
+                    }
+                match.Step(pads);
+                ReadOnlySpan<byte> ram = match.Ram;
+                if (ram[0x58] != screen || ram[0x59] != sub)
+                {
+                    screen = ram[0x58]; sub = ram[0x59];
+                    log.Add($"{step}:{screen}/{sub:X} {ram[0x52E]:X}-{ram[0x52F]:X}");
+                }
+                if (screen == 3) break;
+            }
+        }
+        catch (NotSupportedException e)
+        {
+            output.WriteLine(string.Join("  ", log));
+            string movements = string.Join(" ", Enumerable.Range(0, 13).Select(x => match.Ram[0x459 + x].ToString("X2")));
+            Assert.Fail($"step {step}, screen {screen}/{sub:X2}: {e.Message} Movements $0459..: {movements}");
+        }
+        output.WriteLine(string.Join("  ", log));
+        output.WriteLine($"{step} steps, final score {match.Ram[0x52E]:X}-{match.Ram[0x52F]:X}, hash {match.Hash():X16}.");
+        Assert.Equal(3, screen);
+    }
+
     private static bool IsScratch(int address) => address is >= 0x1C and <= 0x3B;
 
     private static void Compare(byte[] truth, byte[] core, string context, HashSet<int>? ignored = null)

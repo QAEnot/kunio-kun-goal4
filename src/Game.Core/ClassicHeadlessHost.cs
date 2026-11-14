@@ -35,10 +35,14 @@ namespace Kunio.Game.Core
             if (!IsPresentation(routine))
                 throw new NotSupportedException(routine >= 0xFF00
                     ? $"Far call ${routine & 0xFF:X2} (X={x:X}) is not ported."
-                    : $"Routine ${routine:X4} (X={x:X}, A={a:X2}) is not ported.");
+                    : $"Routine ${routine:X4} (X={x:X}, A={a:X2}{Detail(routine, ram, x)}) is not ported.");
             if (routine == ClassicMatchStep.Far(0x01) && (ram[0x5C] & 0x80) == 0) ram[0xF4] = 0;
             SkippedPresentation++;
         }
+
+        // Movement dispatchers: name the movement number that selected the missing handler.
+        private static string Detail(ushort routine, Span<byte> ram, int x) =>
+            (routine == 0x802D || routine == 0x8C9D) && (uint)x < 0x13 ? $", movement ${ram[0x459 + x]:X2}" : "";
 
         public void ReadPads(Span<byte> pads) => Pads.CopyTo(pads);
     }
