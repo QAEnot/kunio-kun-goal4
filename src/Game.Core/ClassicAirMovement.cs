@@ -3,8 +3,8 @@ using System;
 namespace Kunio.Game.Core
 {
     /// <summary>
-    /// Literal movement handlers 06:837D ($11), 06:84F5 ($22), 06:8721 ($30), 06:87C2 ($52)
-    /// and 06:8A05 ($3B); 06:84A8 ($28, $29) on the 84F5 tail 8521; 06:8709 ($45) and 06:86EA ($53) on the 8721 tail 8748; 06:8A96 ($3E, $3F) on 8A1F; 06:8ABE ($40) on 8750; 06:853D ($23) on 8521; 06:899A ($37, $38) and 06:89C3 ($39, $3A) on 8750; the launches 88A7/88C5/890F/8930/8943/8959 on 8750; 06:8AC9 ($54), 06:8ADF ($5C), 06:8AE6 ($41), 06:88E1 ($31) on the
+    /// Literal movement handlers 06:837D ($11), 06:84F5 ($22) and 06:84E8 ($19), 06:8721 ($30), 06:87C2 ($52)
+    /// and 06:8A05 ($3B, $42); 06:84A8 ($28, $29) on the 84F5 tail 8521; 06:8709 ($45) and 06:86EA ($53) on the 8721 tail 8748; 06:8A96 ($3E, $3F) on 8A1F; 06:8ABE ($40) on 8750; 06:853D ($23) on 8521; 06:899A ($37, $38) and 06:89C3 ($39, $3A) on 8750; the launches 88A7/88C5/890F/8930/8943/8959 on 8750; 06:8AC9 ($54), 06:8ADF ($5C), 06:8AE6 ($41), 06:88E1 ($31) on the
     /// 8A05 tail 8A1F; 06:87FC ($3C) and 06:8835 ($5A) on the flight tail 8750; with helpers:
     /// <list type="bullet">
     /// <item><c>A03F</c> (skill check): bit Y of $04F1+X (or, for Y = 2, the wind level and state
@@ -22,9 +22,9 @@ namespace Kunio.Game.Core
         private const int Movement = 0x459;
 
         public static bool Handles(int movement) =>
-            movement == 0x11 || movement == 0x22 || movement == 0x30 || movement == 0x3B || movement == 0x52 ||
+            movement == 0x11 || movement == 0x22 || movement == 0x30 || movement == 0x3B || movement == 0x42 || movement == 0x52 ||
             movement == 0x54 || movement == 0x5C || movement == 0x41 || movement == 0x31 ||
-            movement == 0x3C || movement == 0x5A || movement == 0x28 || movement == 0x29 || movement == 0x45 || movement == 0x53 || movement == 0x3E || movement == 0x3F || movement == 0x40 || movement == 0x23 ||
+            movement == 0x3C || movement == 0x5A || movement == 0x28 || movement == 0x29 || movement == 0x45 || movement == 0x53 || movement == 0x3E || movement == 0x3F || movement == 0x40 || movement == 0x23 || movement == 0x19 ||
             movement == 0x37 || movement == 0x38 || movement == 0x39 || movement == 0x3A ||
             movement == 0x32 || movement == 0x46 || movement == 0x35 || movement == 0x36 || movement == 0x33 || movement == 0x34 || movement == 0x4A || movement == 0x51 || movement == 0x48 || movement == 0x4C || movement == 0x4E || movement == 0x50;
 
@@ -38,10 +38,10 @@ namespace Kunio.Game.Core
             switch (movement)
             {
                 case 0x11: Handler11(ram, x, rom, fresh); break;
-                case 0x22: Handler22(ram, x, rom, fresh, raw); break;
+                case 0x22: case 0x19: Handler22(ram, x, rom, fresh, raw); break;
                 case 0x30: Handler30(ram, x, rom, fresh, raw, dispatchY); break;
                 case 0x52: Handler52(ram, x, rom, fresh, raw); break;
-                case 0x3B: Handler3B(ram, x, rom, fresh, raw); break;
+                case 0x3B: case 0x42: Handler3B(ram, x, rom, fresh, raw); break;
                 case 0x54: Handler54(ram, x, rom, fresh, raw); break;
                 case 0x5C: case 0x41: Handler5C41(ram, x, rom, fresh, raw, movement); break;
                 case 0x31: Handler31(ram, x, rom, fresh, raw); break;
@@ -81,13 +81,14 @@ namespace Kunio.Game.Core
             ClassicFieldMotion.FlipAnimation(ram, x);
         }
 
-        // 84F5
+        // 84F5 ($22); 84E8 ($19) enters at 84FD's skill check with Y = 1 and without 8C8B.
         private static void Handler22(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int raw)
         {
             if (fresh)
             {
-                if (Grounded(ram, x)) return;                            // 8C8B
-                if (Skill(ram, x, raw, 4, rom)) return;
+                bool is19 = (raw & 0x7F) == 0x19;
+                if (!is19 && Grounded(ram, x)) return;                   // 8C8B
+                if (Skill(ram, x, raw, is19 ? 1 : 4, rom)) return;
                 ClassicActionTransition.InitializeMovement(ram, x, ram[0x1C]);
                 ClassicSoundEffects.Request(ram, 0x3B, rom);
                 if (ram[0x4B0 + x] != 0xFF)
