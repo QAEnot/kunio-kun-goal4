@@ -102,8 +102,16 @@ Scores `$052E/$052F` are BCD (9 → 16).
 - End-of-match scene ported (`ClassicVictoryMotion`, each 24,000 ROM calls): far $2D = `02:B53D`
   (objects 1/3 of the winning team, banks, palettes, faces) and far $2E = `02:B6CE` (movement
   handlers through `02:B6EF`, scripts `02:B904`, end handler `02:B86B`).
-- Still recorded effects in these windows: screen drawing `ECCB/EE65`, half-time and results screens far $12
-  (`C2DA`) / far $2F (`C26C`), and the presentation leaves.
+- Half-time menu ported (screen 2, `07:C2DA` = far $12 = `05:8055`, sub-screen 4/$84 handler
+  `05:8FF9`; `ClassicHalfTimeMenu`): entry `80DF`/`901C`/`9102`, input `817E`, cursor `81DD`/`822A`/
+  `828D`, figures `9194` (scripts `05:91F4`), selection `924D` with 05:92BF. The return to the match
+  runs `07:C335` = `00:BF06` (player conditions `$05D5`, `ClassicHalfTimeCondition`), `05:BB84`
+  (second-half field/control setup, `ClassicSecondHalfSetup`) and far $1F = `01:BC12` (base player
+  parameters, `ClassicTeamStats`). ROM checks: 24,000 calls each; the menu 2,998 calls without
+  selection (selecting fades out over NMI frames in `07:D062`; covered by the half-break window).
+  The other menu screens (options → `$59` = 7/8/9/$0A/$0B/$0D/$0F) and the `$57` bit-6 variant
+  (`92CD`, waits for the NMI to take the attribute buffer) still go to the host.
+- Still recorded effects in these windows: screen drawing `ECCB/EE65`, half-time and results screens far $2F (`C26C`) and the presentation leaves.
 
 ## Open
 

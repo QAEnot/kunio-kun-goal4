@@ -1,5 +1,22 @@
 # Research log
 
+## 2026-11-14 — End-of-match scene and the half-time menu
+
+- far $2D `02:B53D` / far $2E `02:B6CE` (end-of-match scene, `ClassicVictoryMotion`): 24,000 ROM
+  calls each.
+- Half-time: `07:C335` → `00:BF06` player conditions (`$05D5` low nibble ±1 by role table
+  `00:BF1F`: line-up row `00:BF98`, score, RNG; the row index can run past `$BFFF`), `05:BB84`
+  second-half field (wetness growth by the rain/wind option and frame parity, field record,
+  clock 2:00, CPU control bits, CPU formations), far $1F `01:BC12` base player parameters
+  (roster `01:BD18`, condition modifiers in the `$57` bit-7 mode, team-1 HP +$10 while `$054A` ≥ 0):
+  24,000 ROM calls each.
+- Half-time menu far $12 handler 4 (`ClassicHalfTimeMenu`): 2,998 ROM calls without selection
+  (oracle PPU model + NMI at `ECBF`), and the recorded half-break window (80 steps incl. selection,
+  fade-out loop `D062` and the return to the match). Quirk: `05:81FF` loops forever when the
+  cursor table gives a negative target (none in the table).
+- Event replay 275/275; full suite: Core 288, Oracle 82 (+1 skipped), Content 23.
+- Open: the other half-time sub-menus and the `$57` bit-6 variant; the results screen far $2F.
+
 ## 2026-11-14 — Kickoff line-up C326, crowd setup far $05, screen loader E828
 
 - Ported `07:C326` → `00:BB13` (`ClassicKickoffSetup`, with far $1A `05:BDB0` palettes and far

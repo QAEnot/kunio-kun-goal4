@@ -49,7 +49,12 @@ namespace Kunio.Game.Core
             {
                 case 0: MatchScreen(ram, rom, host); break;
                 case 1: External(ram, host, 0xC25D); break;
-                case 2: External(ram, host, 0xC2DA); break;
+                case 2:
+                    if (!ClassicHalfTimeMenu.Handles(ram)) { External(ram, host, 0xC2DA); break; }
+                    host.Leaf(0xC2DA, 0, true);                                 // LDA #$12 / JMP C344
+                    ClassicCpuSpace.FarCallEffects(ram, rom, 0x12);
+                    ClassicHalfTimeMenu.Step(ram, rom);
+                    break;
                 case 3: External(ram, host, 0xC26C); break;
                 default: throw new NotSupportedException($"Screen ${ram[0x58]:X2} is outside the main-loop table.");
             }

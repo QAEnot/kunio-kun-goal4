@@ -52,7 +52,7 @@ namespace Kunio.Game.Core
             if (slot >= 0x80) return;
             ram[0x1D] = (byte)slot;
             int y = ((slot >> 1) + slot + ram[0x530]) & 0xFF;
-            if ((role & 0xF0) == Bank00(rom, 0xBF98 + y)) Up(ram);
+            if ((role & 0xF0) == ClassicCpuSpace.Read(ram, rom, 0xBF98 + y, 0)) Up(ram);   // may run past $BFFF into the fixed bank
             else Down(ram);
         }
 
