@@ -1,0 +1,244 @@
+using System;
+
+namespace Kunio.Game.Core
+{
+    /// <summary>
+    /// far $0E = <c>02:B08B</c>, literal port: movement handlers of the score screens (and the
+    /// results screen, $58 = 3), dispatched by movement $0459+X through 02:B09D. They are built
+    /// from bank-06 routines reached through far stubs 02:AA34..AA5C (07:C344):
+    /// $06 9B95 integrate, $07 9B34 vertical stop, $0A 9CE4 facing, $0B 9D19 angle,
+    /// $09 9D29 flip, $26/$27/$28 = 99EB/9A7A/9B60 with the parameter in $0493.
+    /// Own helpers: B282 (= 9927), B2BC (position limits by screen from 02:B333/B337),
+    /// B33F (animation with the bank-02 scripts 02:B36B and end handler B24A), B24A (next
+    /// movement from 02:B272, negative → $20/$21 by state bit 3), B2A8 (no planar velocity:
+    /// B24A and the handler is aborted by PLA PLA).
+    /// Gameplay names (walking, jumping on the score screen) are working hypotheses.
+    /// </summary>
+    public static class ClassicScoreScreenMotion
+    {
+        private const int Movement = 0x459;
+
+        /// <summary>Far $0E with X = <paramref name="objectIndex"/>. The far-call wrapper's RAM effects are applied by the caller.</summary>
+        public static void Run(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            int x = objectIndex, raw = ram[Movement + x], movement = raw & 0x7F;
+            bool fresh = raw < 0x80;
+            int y = (raw << 1) & 0xFF;
+            ram[0x2C] = Bank02(rom, 0xB09D + y);
+            ram[0x2D] = Bank02(rom, 0xB09E + y);
+            switch (movement)
+            {
+                case 0x00: return;
+                case 0x01: case 0x0C: Walk(ram, x, rom, fresh, 4); return;
+                case 0x02: Walk(ram, x, rom, fresh, 3); return;
+                case 0x03:
+                    if (fresh) { Init(ram, x); Far(ram, rom, 0x07, x); }
+                    WithParameter(ram, rom, 0x27, 2, x);                         // B29A
+                    if (NoPlanarVelocity(ram, x)) { Next(ram, x, rom); return; }   // B2A8 PLA PLA
+                    Tail(ram, x, rom);
+                    return;
+                case 0x04: case 0x05: case 0x0D:
+                    if (fresh) { Init(ram, x); Far(ram, rom, 0x07, x); Far(ram, rom, 0x0A, x); }
+                    WithParameter(ram, rom, 0x27, 3, x);
+                    Tail(ram, x, rom);
+                    return;
+                case 0x06:
+                    if (fresh) Init(ram, x);
+                    Far(ram, rom, 0x0A, x);
+                    Far(ram, rom, 0x0B, x);
+                    WithParameter(ram, rom, 0x26, 3, x);                         // B293
+                    Tail(ram, x, rom);
+                    return;
+                case 0x07: Turn(ram, x, rom, fresh); return;
+                case 0x08:
+                    if (fresh)
+                    {
+                        Init(ram, x);
+                        ram[0x496 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                        Jump(ram, x, rom);
+                    }
+                    Air(ram, x, rom);
+                    return;
+                case 0x09: case 0x0A:
+                    if (fresh)
+                    {
+                        Init(ram, x);
+                        int angle = ram[0x4A3 + x] | 0x40;
+                        if (movement == 0x0A) angle ^= 0x80;
+                        ram[0x496 + x] = (byte)angle;
+                        WithParameter(ram, rom, 0x26, 3, x);                     // B1DE
+                        Jump(ram, x, rom);
+                    }
+                    Air(ram, x, rom);
+                    return;
+                case 0x0B: case 0x0E:
+                    if (fresh)
+                    {
+                        Init(ram, x);
+                        int target = ram[0x4B0 + x];
+                        bool stop = target != 0xFF && ((target ^ ram[0x4A3 + x]) & 0x80) != 0;
+                        if (!stop)
+                        {
+                            // B20F: Z velocity = -(Z velocity) - $0400
+                            int z = ram[0x420 + x] | ram[0x42E + x] << 8;
+                            z = (-z) & 0xFFFF;
+                            int result = z - 0x0400;
+                            ram[0x420 + x] = (byte)result;
+                            ram[0x42E + x] = (byte)(result >> 8);
+                            stop = result < 0;
+                        }
+                        if (stop)
+                        {
+                            // B237
+                            ram[0x42E + x] = ram[0x420 + x] = 0;
+                            ram[Movement + x] = 0x02;
+                            Tail(ram, x, rom);
+                            return;
+                        }
+                    }
+                    Air(ram, x, rom);
+                    return;
+                default:
+                    throw new NotSupportedException($"Score-screen movement ${movement:X2} is outside the 02:B09D table.");
+            }
+        }
+
+        // B0BC/B0D9 -> B0C9
+        private static void Walk(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, byte friction)
+        {
+            if (fresh) { Init(ram, x); Far(ram, rom, 0x07, x); }
+            WithParameter(ram, rom, 0x27, friction, x);
+            Tail(ram, x, rom);
+        }
+
+        // B11C
+        private static void Turn(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh)
+        {
+            if (fresh) { Init(ram, x); Far(ram, rom, 0x0A, x); }
+            int angle;
+            int target = ram[0x4B0 + x];
+            if (target == 0xFF) angle = ram[0x4A3 + x] | 0x40;
+            else
+            {
+                int a = ((ram[0x4A3 + x] & 0x80) | (target >> 1)) >> 4;           // ASL, ROR, 4 x LSR
+                angle = Bank02(rom, 0xB164 + a);
+            }
+            ram[0x496 + x] = (byte)angle;
+            if (((angle ^ ram[0x4A3 + x]) & 0x80) != 0) { ram[Movement + x] = 0x03; return; }
+            WithParameter(ram, rom, 0x26, 4, x);                                 // B159
+            Far(ram, rom, 0x0A, x);
+            Tail(ram, x, rom);
+        }
+
+        // B19A: jump sound and launch with profile $0A.
+        private static void Jump(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            ClassicSoundEffects.Request(ram, 0x2B, rom);
+            WithParameter(ram, rom, 0x28, 0x0A, x);                              // B2A1
+        }
+
+        // B1A4: flight; on landing the height is cleared, sound $2C and B24A.
+        private static void Air(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            Tail(ram, x, rom);
+            if (ram[0x399 + x] < 0x80 && (ram[0x399 + x] | ram[0x386 + x]) != 0) return;
+            ram[0x373 + x] = ram[0x386 + x] = ram[0x399 + x] = 0;
+            ClassicSoundEffects.Request(ram, 0x2C, rom);
+            Next(ram, x, rom);
+        }
+
+        // B10F: integrate, animate, flip, limits.
+        private static void Tail(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            Far(ram, rom, 0x06, x);
+            Animate(ram, x, rom);
+            Far(ram, rom, 0x09, x);
+            Limit(ram, x, rom);
+        }
+
+        // B282
+        private static void Init(Span<byte> ram, int x) => ClassicActionTransition.InitializeMovement(ram, x, ram[Movement + x]);
+
+        // B2A8
+        private static bool NoPlanarVelocity(Span<byte> ram, int x) =>
+            (ram[0x3F6 + x] | ram[0x3E8 + x] | ram[0x412 + x] | ram[0x404 + x]) == 0;
+
+        // B33F
+        private static void Animate(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            int y = ram[0x58] == 0x03 && ram[0x61F] == 0x02 ? 2 : 0;
+            ram[0x30] = Bank02(rom, 0xB36B + y);
+            ram[0x31] = Bank02(rom, 0xB36C + y);
+            ram[0x32] = Bank02(rom, 0xB36F);
+            ram[0x33] = Bank02(rom, 0xB370);
+            ClassicAnimationScript.Run(ram, x, ram[Movement + x], rom, 2, r => Next(r, x, rom));
+        }
+
+        // B24A
+        internal static void Next(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            int next = Bank02(rom, 0xB272 + (ram[Movement + x] & 0x7F));
+            if (next >= 0x80) next = (ram[0x486 + x] & 0x08) != 0 ? 0x21 : 0x20;
+            ram[Movement + x] = (byte)next;
+            ram[0x94 + x] = ram[0x87 + x] = ram[0x46C + x] = 0;
+        }
+
+        // B2BC: keeps the object inside 02:B333 (Y) and 02:B337 (X; second pair on screen 3).
+        private static void Limit(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            ram[0x1C] = ram[0x58] == 0x03 ? (byte)4 : (byte)0;
+            int py = ram[0x34D + x] | ram[0x360 + x] << 8;
+            int y = 0;
+            bool clamp = ((py - Word(rom, 0xB333)) & 0x8000) != 0;
+            if (!clamp)
+            {
+                y = 2;
+                clamp = ((py - Word(rom, 0xB335)) & 0x8000) == 0;
+            }
+            if (clamp) { ram[0x34D + x] = Bank02(rom, 0xB333 + y); ram[0x360 + x] = Bank02(rom, 0xB334 + y); }
+
+            y = ram[0x1C];
+            int px = ram[0x314 + x] | ram[0x327 + x] << 8;
+            clamp = ((px - Word(rom, 0xB337 + y)) & 0x8000) != 0;
+            if (!clamp)
+            {
+                y += 2;
+                if (((px - Word(rom, 0xB337 + y)) & 0x8000) != 0) return;
+            }
+            ram[0x314 + x] = Bank02(rom, 0xB337 + y);
+            ram[0x327 + x] = Bank02(rom, 0xB338 + y);
+            if (ram[0x58] == 0x03) ram[0x4A3 + x] = (byte)(ram[0x314 + x] & 0x80);
+        }
+
+        /// <summary>STA $0493 / JSR far stub.</summary>
+        private static void WithParameter(Span<byte> ram, ClassicPrgRom rom, int id, byte parameter, int x)
+        {
+            ram[0x493] = parameter;
+            Far(ram, rom, id, x);
+        }
+
+        /// <summary>02:AA34..AA5C: far call into bank 06.</summary>
+        private static void Far(Span<byte> ram, ClassicPrgRom rom, int id, int x)
+        {
+            ClassicCpuSpace.FarCallEffects(ram, rom, id);
+            switch (id)
+            {
+                case 0x06: ClassicMotionIntegrator.Integrate(ram, x); break;
+                case 0x07: ClassicVerticalMotion.Stop(ram, x); break;
+                case 0x09: ClassicFieldMotion.FlipAnimation(ram, x); break;
+                case 0x0A: ClassicPlanarMotion.UpdateFacing(ram, x); break;
+                case 0x0B: ClassicPlanarMotion.UpdateAngle(ram, x); break;
+                case 0x26: ClassicPlanarMotion.SetProfileVelocity(ram, x, ram[0x493], rom); break;
+                case 0x27: ClassicPlanarMotion.ApplyFriction(ram, x, ram[0x493], rom); break;
+                case 0x28: ClassicVerticalMotion.Launch(ram, x, ram[0x493], rom); break;
+                default: throw new NotSupportedException($"Far stub ${id:X2} is not used by far $0E.");
+            }
+        }
+
+        private static int Word(ClassicPrgRom rom, int address) => Bank02(rom, address) | Bank02(rom, address + 1) << 8;
+
+        private static byte Bank02(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(2, (ushort)address));
+    }
+}
