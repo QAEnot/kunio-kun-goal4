@@ -99,7 +99,10 @@ Scores `$052E/$052F` are BCD (9 → 16).
 - far $05 `01:B8A1` ported with the screen loader `07:E828` (`ClassicCrowdSetup`,
   `ClassicScreenLoad`; 1,500 ROM calls with the oracle PPU model). The loader writes the
   stream page into `$0415` (object 3 Y speed high byte) at `07:E9DF`.
-- Still recorded effects in these windows: screen drawing `ECCB/EE65`, far $2D/$2E, half-time and results screens far $12
+- End-of-match scene ported (`ClassicVictoryMotion`, each 24,000 ROM calls): far $2D = `02:B53D`
+  (objects 1/3 of the winning team, banks, palettes, faces) and far $2E = `02:B6CE` (movement
+  handlers through `02:B6EF`, scripts `02:B904`, end handler `02:B86B`).
+- Still recorded effects in these windows: screen drawing `ECCB/EE65`, half-time and results screens far $12
   (`C2DA`) / far $2F (`C26C`), and the presentation leaves.
 
 ## Open

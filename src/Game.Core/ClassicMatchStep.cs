@@ -436,6 +436,15 @@ namespace Kunio.Game.Core
                 else ClassicStorm.Update(ram, rom);
                 return;
             }
+            if (id == 0x2D || id == 0x2E)
+            {
+                // Nested far calls of $2E leave their own target byte in $F6, so the wrapper's effects come first.
+                host.Leaf(routine, x, true);
+                ClassicCpuSpace.FarCallEffects(ram, rom, id);
+                if (id == 0x2D) ClassicVictoryMotion.Prepare(ram, rom);
+                else ClassicVictoryMotion.Step(ram, rom);
+                return;
+            }
             if (id == 0x17 || id == 0x02)
             {
                 host.Leaf(routine, x, true);

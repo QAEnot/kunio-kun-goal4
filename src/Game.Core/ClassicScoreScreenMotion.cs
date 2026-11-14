@@ -300,27 +300,28 @@ namespace Kunio.Game.Core
         }
 
         /// <summary>STA $0493 / JSR far stub.</summary>
-        private static void WithParameter(Span<byte> ram, ClassicPrgRom rom, int id, byte parameter, int x)
+        internal static void WithParameter(Span<byte> ram, ClassicPrgRom rom, int id, byte parameter, int x)
         {
             ram[0x493] = parameter;
             Far(ram, rom, id, x);
         }
 
         /// <summary>02:AA34..AA5C: far call into bank 06.</summary>
-        private static void Far(Span<byte> ram, ClassicPrgRom rom, int id, int x)
+        internal static void Far(Span<byte> ram, ClassicPrgRom rom, int id, int x)
         {
             ClassicCpuSpace.FarCallEffects(ram, rom, id);
             switch (id)
             {
                 case 0x06: ClassicMotionIntegrator.Integrate(ram, x); break;
                 case 0x07: ClassicVerticalMotion.Stop(ram, x); break;
+                case 0x08: ClassicBallMotion.Stop(ram, x); break;
                 case 0x09: ClassicFieldMotion.FlipAnimation(ram, x); break;
                 case 0x0A: ClassicPlanarMotion.UpdateFacing(ram, x); break;
                 case 0x0B: ClassicPlanarMotion.UpdateAngle(ram, x); break;
                 case 0x26: ClassicPlanarMotion.SetProfileVelocity(ram, x, ram[0x493], rom); break;
                 case 0x27: ClassicPlanarMotion.ApplyFriction(ram, x, ram[0x493], rom); break;
                 case 0x28: ClassicVerticalMotion.Launch(ram, x, ram[0x493], rom); break;
-                default: throw new NotSupportedException($"Far stub ${id:X2} is not used by far $0E.");
+                default: throw new NotSupportedException($"Far stub ${id:X2} is not used by far $0E/$2E.");
             }
         }
 
