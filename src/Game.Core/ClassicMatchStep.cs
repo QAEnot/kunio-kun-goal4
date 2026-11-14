@@ -416,7 +416,15 @@ namespace Kunio.Game.Core
         private static void CallFar(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, int id, int x = 0)
         {
             ushort routine = Far(id);
-            if (id == 0x16 || id == 0x15 || id == 0x1E || id == 0x1B || id == 0x14 || id == 0x10)
+            if (id == 0x10)
+            {
+                // 02:B429 ends with 07:EE9A ($4E = 5); the wrapper's bank restore afterwards leaves $4E = 6.
+                host.Leaf(routine, x, true);
+                ClassicScoreScreenMotion.Prepare(ram, rom);
+                ClassicCpuSpace.FarCallEffects(ram, rom, id);
+                return;
+            }
+            if (id == 0x16 || id == 0x15 || id == 0x1E || id == 0x1B || id == 0x14)
             {
                 host.Leaf(routine, x, true);
                 ClassicCpuSpace.FarCallEffects(ram, rom, id);
@@ -424,7 +432,6 @@ namespace Kunio.Game.Core
                 else if (id == 0x15) ClassicWind.Update(ram, rom);
                 else if (id == 0x1B) ClassicCamera.Follow(ram);
                 else if (id == 0x14) ClassicSpriteVisibility.Update(ram);
-                else if (id == 0x10) ClassicScoreScreenMotion.Prepare(ram, rom);
                 else ClassicStorm.Update(ram, rom);
                 return;
             }
