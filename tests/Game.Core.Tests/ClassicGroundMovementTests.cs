@@ -46,6 +46,8 @@ public class ClassicGroundMovementTests
     [InlineData((ushort)0x82CA, (byte)0x0C)]
     [InlineData((ushort)0x8310, (byte)0x0B)]
     [InlineData((ushort)0x834C, (byte)0x0D)]
+    [InlineData((ushort)0x84CB, (byte)0x12)]
+    [InlineData((ushort)0x84D6, (byte)0x26)]
     [InlineData((ushort)0x853D, (byte)0x23)]
     [InlineData((ushort)0x899A, (byte)0x37)]
     [InlineData((ushort)0x899A, (byte)0x38)]
@@ -87,7 +89,7 @@ public class ClassicGroundMovementTests
             ram[0x94 + x] = 0; ram[0x87 + x] = (byte)(i % 8); ram[0x46C + x] = (byte)(i % 8);
             if (movement is 9 or 0x0A) ram[0x46C + x] = (byte)(i % 3);
             if (movement == 0x16) ram[0x46C + x] = (byte)(i % 2); // two subtypes (06:838D sets Y high & 1)
-            if (movement is 0x0B or 0x0C or 0x0D) ram[0x46C + x] = (byte)(i % 3);
+            if (movement is 0x0B or 0x0C or 0x0D or 0x26) ram[0x46C + x] = (byte)(i % 3);
             if (movement == 0x07) ram[0x46C + x] = (byte)(i % 3); // script 06:A848 lists subtypes 0..2 (9927 clears, A1F7 variant 2 adds at most 2)
             if (movement is 0x28 or 0x29 or 0x3E or 0x3F) ram[0x46C + x] = (byte)(i / 2 % 2); // two subtypes (06:A287: 0, 1 or keep)
             ram[0x130 + x] = (byte)(i % 4); ram[0x5F0] = (byte)(i % 6);

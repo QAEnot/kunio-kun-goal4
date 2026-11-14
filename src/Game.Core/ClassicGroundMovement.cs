@@ -4,7 +4,7 @@ namespace Kunio.Game.Core
 {
     /// <summary>
     /// Literal complete movement handlers 06:80FA (01), 06:83F3 (20), 06:844D (21) and
-    /// 06:867F (0F), each ending in the shared tail 06:8409 (or, for 0F, in 9B49's early
+    /// 06:867F (0F), 06:84CB (12: only 9927), 06:84D6 (26: 9927 and A1F7 variant 2 with Y = 0), each ending in the shared tail 06:8409 (or, for 0F, in 9B49's early
     /// return). Movement $21 recomputes the current angle from the new angle and switches
     /// to $0F when the result points against the facing; $0F brakes (9A7A with A = 2) and,
     /// once X/Y velocity is zero, picks the next movement through 8B6C and returns before
@@ -16,8 +16,8 @@ namespace Kunio.Game.Core
         {
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex, movement = ram[0x459 + x] & 0x7F;
-            if (movement != 1 && movement != 0x20 && movement != 0x21 && movement != 0x0F)
-                throw new NotSupportedException("Only movement handlers 01, 0F, 20 and 21 are ported.");
+            if (movement != 1 && movement != 0x20 && movement != 0x21 && movement != 0x0F && movement != 0x12 && movement != 0x26)
+                throw new NotSupportedException("Only movement handlers 01, 0F, 12, 20, 21 and 26 are ported.");
             byte dispatchY = unchecked((byte)(ram[0x459 + x] << 1));
             bool fresh = ram[0x459 + x] < 0x80;
             switch (movement)
@@ -38,6 +38,16 @@ namespace Kunio.Game.Core
                     ClassicPlanarMotion.UpdateAngle(ram, x);
                     ClassicPlanarMotion.SetVelocity(ram, x, rom);
                     ClassicPlanarMotion.UpdateAnimationFacing(ram, x);
+                    break;
+                case 0x12:                                                       // 84CB
+                    if (fresh) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                    break;
+                case 0x26:                                                       // 84D6
+                    if (fresh)
+                    {
+                        ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                        ClassicPlayerAnimation.SelectSubtype(ram, x, 2, 0, rom);
+                    }
                     break;
                 case 0x21:
                     if (!Turn(ram, x, rom, fresh, dispatchY)) return;
@@ -98,7 +108,7 @@ namespace Kunio.Game.Core
             ClassicFieldMotion.FindBounds(ram, x, rom);
             if (ram[0x1C] != 0 && (ram[0x459 + x] & 0x7F) == 0x21) ram[0x459 + x] = 1;
             ClassicFieldMotion.ApplyBounds(ram, x);
-            ClassicPlayerAnimation.AdvanceIdleOrMove(ram, x, rom);
+            ClassicPlayerAnimation.AdvanceAny(ram, x, rom);
             ClassicFieldMotion.FlipAnimation(ram, x);
         }
     }
