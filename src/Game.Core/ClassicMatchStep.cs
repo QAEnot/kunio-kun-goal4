@@ -100,7 +100,7 @@ namespace Kunio.Game.Core
             ram[0x5F0] = ram[0x5AB] = ram[0x5FD] = 0;
             ram[0x5FA] = ram[0x67C] = ram[0x67D] = ram[0x5F5] = 0xFF;
             host.Leaf(0xE7D9, 0, true); ClassicMatchFlow.FieldMap(ram, rom);
-            External(ram, host, 0xC326);
+            host.Leaf(0xC326, 0, true); ClassicKickoffSetup.Run(ram, rom);
             External(ram, host, 0xEE9A);
             ram[0x5AC] = ram[0x5F4];
             ram[0x5AD] = 0x0F;

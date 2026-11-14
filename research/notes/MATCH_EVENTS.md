@@ -92,8 +92,11 @@ Scores `$052E/$052F` are BCD (9 → 16).
   bank-06 routines via far stubs `02:AA34..AA5C`; parameter in `$0493`), and `06:BE42`
   (objects 1/0 of the scoring team: camera, far $0F, `AA14`, far $0E, `AAC3`, `EB8C`;
   fade-out when an object leaves the screen; RNG every 8 steps after the fade-in).
-- Still recorded effects in these windows: kickoff init `EF5A`/`CF93`, screen drawing
-  `CA1F/CA58/ECCB/EE65`, far $05/$10/$2D/$2E, half-time and results screens far $12
+- Kickoff line-up `07:C326` → `00:BB13` ported (`ClassicKickoffSetup`, 24,000 ROM calls) with far
+  $1A/$19 (`05:BDB0` sprite palettes, `05:BD38` sprite banks and faces `$055C..$0567`); the
+  `$57` bit-5 series path (early result `$59` = 9, controlled objects from `$05CC`) is covered
+  by the generator but not by a recording.
+- Still recorded effects in these windows: screen drawing `ECCB/EE65`, far $05/$2D/$2E, half-time and results screens far $12
   (`C2DA`) / far $2F (`C26C`), and the presentation leaves.
 
 ## Open

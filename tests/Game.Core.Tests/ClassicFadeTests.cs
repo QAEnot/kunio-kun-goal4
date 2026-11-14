@@ -98,4 +98,34 @@ public class ClassicFadeTests(ITestOutputHelper output)
         output.WriteLine($"07:CA58/E7D9: {Cases} ROM calls match; $0630 codes {string.Join(" ", codes.Select(c => c.ToString("X2")))}.");
         Assert.Equal(6, codes.Count);
     }
+    [SkippableFact]
+    public void KickoffSetupMatchesRom()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        var runner = new SubroutineRunner(LocalAssets.Rom!);
+        var random = new Random(0xC326);
+        int series = 0, early = 0;
+        for (int i = 0; i < Cases; i++)
+        {
+            byte[] ram = new byte[0x800];
+            random.NextBytes(ram);
+            ram[0x5D] = (byte)(1 + random.Next(4));
+            ram[0x55B] = (byte)random.Next(4);
+            ram[0x52A] = (byte)random.Next(2);
+            ram[0x52B] = (byte)random.Next(2);
+            for (int p = 0; p < 12; p++) ram[0x532 + p] = (byte)random.Next(6);
+            if (random.Next(2) == 0) ram[0x57] |= 0x20;
+            if (random.Next(2) == 0) ram[0x5CC] = (byte)random.Next(0x10);
+            if (random.Next(3) == 0) ram[0x52F] = ram[0x52E];
+            byte[] expected = (byte[])ram.Clone(), actual = (byte[])ram.Clone();
+            SubroutineResult result = runner.Call(0xC326, expected, new CpuRegisters(0, 0, 0), 0, 12, 13);
+            Assert.False(result.UnknownRead);
+            ClassicKickoffSetup.Run(actual, prg);
+            if ((ram[0x57] & 0x20) != 0) { series++; if (expected[0x59] == 9) early++; }
+            ClassicActionMotionTests.AssertRam(expected, actual, $"07:C326 case {i}");
+        }
+        output.WriteLine($"07:C326: {Cases} ROM calls match; bit-5 series {series}, early result {early}.");
+        Assert.True(series > Cases / 3 && early > 100);
+    }
 }
