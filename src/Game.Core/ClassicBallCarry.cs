@@ -31,7 +31,9 @@ namespace Kunio.Game.Core
             }
             if ((movement & 0x7F) == 9) { Lift(ram, x, movement, rom); return; }
             if ((movement & 0x7F) == 0x14) { Toward(ram, x, movement, rom); return; }
-            if ((movement & 0x7F) != 3) throw new NotSupportedException("Only ball movements 02/03/09/14 are implemented by this handler.");
+            if ((movement & 0x7F) == 0x0C) { Release0C(ram, x, movement, rom); return; }
+            if ((movement & 0x7F) == 0x15) { Juggle(ram, x, movement, rom); return; }
+            if ((movement & 0x7F) != 3) throw new NotSupportedException("Only ball movements 02/03/09/0C/14/15 are implemented by this handler.");
             if (movement < 0x80) ClassicActionTransition.InitializeMovement(ram, x, movement);
             ClassicBallPass.UpdateSurface(ram, x, rom);
             ClassicBallPass.UpdateWetTimer(ram, x);
@@ -207,6 +209,80 @@ namespace Kunio.Game.Core
             ClassicBallMotion.AnimateRoll(ram, x, rom);                         // 921D: 9642
             ClassicMotionIntegrator.Integrate(ram, x);
             ClassicBallPass.Land(ram, x, rom);                                  // 8F97
+        }
+
+        /// <summary>
+        /// 06:935A, ball movement $0C: on entry 9927, facing and new angle from the carrier ($04A3,
+        /// $0496), 9CC9 stop, planar velocity 93D1 with A = 2, vertical profile 3 (949C), flight timer
+        /// (98D3). Every step: 9642, 9B95, then movement 6.
+        /// </summary>
+        private static void Release0C(Span<byte> ram, int x, byte movement, ClassicPrgRom rom)
+        {
+            if (movement < 0x80)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, movement);
+                int y = ram[0x4D6];
+                ram[0x4A3 + x] = ram[0x4A3 + y];
+                ram[0x4B0 + x] = ram[0x496 + y];
+                ClassicBallMotion.Stop(ram, x);
+                AngleVelocity(ram, x, 2, rom);
+                ClassicBallMotion.SetVerticalProfile(ram, x, 3, rom);
+                ClassicBallMotion.PredictFlightTimer(ram, x);
+            }
+            ClassicBallMotion.AnimateRoll(ram, x, rom);
+            ClassicMotionIntegrator.Integrate(ram, x);
+            ram[0x459 + x] = 6;
+        }
+
+        /// <summary>
+        /// 06:938D, ball movement $15: on entry 9927, $0526 = 0 (A after 9927), vertical profile 5.
+        /// Every step: 97C6 with A = 1, 9642, 9B95, Y = carrier Y + 1, contact search B1D3,
+        /// $0526++ and movement 6 from 14 on; then the landing 8F97.
+        /// </summary>
+        private static void Juggle(Span<byte> ram, int x, byte movement, ClassicPrgRom rom)
+        {
+            if (movement < 0x80)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, movement);
+                ram[0x526] = 0;
+                ClassicBallMotion.SetVerticalProfile(ram, x, 5, rom);
+            }
+            FollowCarrier(ram, x, 1, rom);
+            ClassicBallMotion.AnimateRoll(ram, x, rom);
+            ClassicMotionIntegrator.Integrate(ram, x);
+            int y = ram[0x4D6];
+            int py = (ram[0x34D + y] | ram[0x360 + y] << 8) + 1;
+            ram[0x34D + x] = (byte)py;
+            ram[0x360 + x] = (byte)(py >> 8);
+            ClassicBallCollision.FindContact(ram, x, rom);
+            ram[0x526]++;
+            if (ram[0x526] >= 0x0E) ram[0x459 + x] = 6;
+            ClassicBallPass.Land(ram, x, rom);
+        }
+
+        /// <summary>
+        /// 06:93D1 with A = factor: X/Y velocity = 06:9435[(new angle &amp; $F0) / 4] (X word, Y word)
+        /// times (factor + factor / 2 + carry), by shift-and-add over the bits of that multiplier.
+        /// </summary>
+        private static void AngleVelocity(Span<byte> ram, int x, int factor, ClassicPrgRom rom)
+        {
+            ram[0x1C] = (byte)(factor + (factor >> 1) + (factor & 1));
+            int y = (ram[0x4B0 + x] & 0xF0) >> 2;
+            int vx = Word(rom, 0x9435 + y), vy = Word(rom, 0x9437 + y);
+            int sx = 0, sy = 0;
+            ram[0x3E8 + x] = ram[0x3F6 + x] = ram[0x404 + x] = ram[0x412 + x] = 0;
+            do
+            {
+                bool bit = (ram[0x1C] & 1) != 0;
+                ram[0x1C] >>= 1;
+                if (bit) { sx = (sx + vx) & 0xFFFF; sy = (sy + vy) & 0xFFFF; }
+                vx = (vx << 1) & 0xFFFF;
+                vy = (vy << 1) & 0xFFFF;
+            } while (ram[0x1C] != 0);
+            ram[0x3E8 + x] = (byte)sx; ram[0x3F6 + x] = (byte)(sx >> 8);
+            ram[0x404 + x] = (byte)sy; ram[0x412 + x] = (byte)(sy >> 8);
+            ram[0x2C] = (byte)vx; ram[0x2D] = (byte)(vx >> 8);
+            ram[0x2E] = (byte)vy; ram[0x2F] = (byte)(vy >> 8);
         }
 
         // $1D = low byte difference, $1C = 0, then three ASL A / ROR $1D / ROR $1C: the signed byte · 32.

@@ -398,13 +398,13 @@ namespace Kunio.Game.Core
             ram[0x2C] = lo; ram[0x2D] = hi;
             bool ported = handler == 0x8D6A || handler == 0x8E8F || handler == 0x8EE9 ||
                           handler == 0x8F7B || handler == 0x8FEE || handler == 0x8FC8 ||
-                          handler == 0x8D43 || handler == 0x905F || handler == 0x90DA || handler == 0x9147;
+                          handler == 0x8D43 || handler == 0x905F || handler == 0x90DA || handler == 0x9147 || handler == 0x935A || handler == 0x938D;
             host.Leaf(0x8C9D, ball, ported);
             if (!ported) { host.Execute(0x8C9D, ram, ball, 0); return; }
             ClassicBallPass.ResolveHandler(ram, ball, rom);
             switch (handler)
             {
-                case 0x8D6A: case 0x8D43: case 0x90DA: case 0x9147: ClassicBallCarry.RunHandler(ram, ball, rom); break;
+                case 0x8D6A: case 0x8D43: case 0x90DA: case 0x9147: case 0x935A: case 0x938D: ClassicBallCarry.RunHandler(ram, ball, rom); break;
                 case 0x8E8F: ClassicBallPass.RunHandler(ram, ball, rom); break;
                 case 0x8EE9: ClassicShot.RunHandler(ram, ball, rom); break;
                 default: ClassicBallRoll.RunHandler(ram, ball, rom); break;
