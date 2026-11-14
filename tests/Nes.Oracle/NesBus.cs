@@ -42,6 +42,9 @@ public sealed class NesBus : ICpuBus
 
     public Mmc3 Mapper { get; }
 
+    /// <summary>Optional CPU-visible PPU model; without it every PPU register read is unknown.</summary>
+    public MiniPpu? Ppu { get; set; }
+
     /// <summary>True when any read since the last reset of this flag returned unknown data.</summary>
     public bool UnknownRead { get; set; }
 
@@ -116,7 +119,8 @@ public sealed class NesBus : ICpuBus
 
         if (address < 0x4000)
         {
-            Unknown(UnknownSource.Ppu); // PPU registers are not emulated.
+            if (Ppu is not null && Ppu.TryRead(address, Mapper, out byte ppuValue)) return ppuValue;
+            Unknown(UnknownSource.Ppu); // PPU registers are not emulated (or the value is not known).
             return 0;
         }
 
@@ -161,6 +165,10 @@ public sealed class NesBus : ICpuBus
             if (_journalMapper is not null) _journal.Add((false, i, _ram[i], _ramKnown[i]));
             _ram[i] = value;
             _ramKnown[i] = true;
+        }
+        else if (address < 0x4000)
+        {
+            Ppu?.Write(address, value);
         }
         else if (address == 0x4014)
         {

@@ -1,5 +1,27 @@
 # Research log
 
+## 2026-11-14 — Kickoff line-up C326, crowd setup far $05, screen loader E828
+
+- Ported `07:C326` → `00:BB13` (`ClassicKickoffSetup`, with far $1A `05:BDB0` palettes and far
+  $19 `05:BD38` sprite banks/faces): 24,000 generated ROM calls, incl. the `$57` bit-5 series
+  path (early result `$59` = 9). Wired into the field setup `CF93`.
+- Ported far $05 = `01:B8A1` (`ClassicCrowdSetup`) and the RAM effects of the screen loader
+  `07:E828` (`ClassicScreenLoad`): record table `07:EA1A`, stream decoder `E941/E9D2` (PRG
+  path `E8BA`, CHR path `E8E6` reading compressed name tables back through `$2007` from CHR
+  banks `$1F`/`$1F+2`), jump-table dispatch `EC8F` leaving the handler in `$0C/$0D`.
+- **Confirmed quirk:** every PPU read of the stream stores the pointer high byte in `$0415`
+  (`07:E9DF STA $0415`), i.e. object 3's Y speed high byte. After the score-screen background
+  (`$10 + ($0630 & 3)`) `$0415` holds the last stream page (9 for screen `$12`, seen in three
+  recordings: 1,109 reads). Core reproduces it, which needs CHR ROM: `ClassicPrgRom` now takes
+  optional CHR (`ClassicRomImage` passes it).
+- Oracle: `MiniPpu` (PPUCTRL, `$2006` latch, buffered `$2007` reads from CHR via the MMC3 CHR
+  registers) and `SubroutineRunner.NmiOnWaitLoop` (NMI on a branch-to-self with NMI enabled,
+  the `ECA9` wait). far $05 through `C344`: 1,500 ROM calls, all four screens, 2 NMIs per call.
+- Event replay: 275/275 steps with C326 and far $05 ported. Full suite: Core 282, Oracle 82
+  (+1 skipped), Content 23.
+- Open: whether `$0415` is read before being reset on the score screen (object 3 belongs to
+  team 1); far $2D/$2E, half-time far $12 and results far $2F still recorded.
+
 ## 2026-11-13 — Match events recorded headless; event sub-screens scheduled
 
 - Scout (`b5_scout.lua`, seeded pads) played a full match from `a5-match.mss`:

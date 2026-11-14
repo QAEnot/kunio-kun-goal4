@@ -8,14 +8,16 @@ public sealed class NesRomImage
     /// <summary>SHA-256 of the supported Japanese release (see research/notes/ROM_ANALYSIS.md).</summary>
     public const string ExpectedSha256 = Kunio.Game.Content.ClassicRomImage.ExpectedSha256;
 
-    private NesRomImage(byte[] prg, int mapper, string sha256)
+    private NesRomImage(byte[] prg, byte[] chr, int mapper, string sha256)
     {
         Prg = prg;
+        Chr = chr;
         Mapper = mapper;
         Sha256 = sha256;
     }
 
     public byte[] Prg { get; }
+    public byte[] Chr { get; }
     public int Mapper { get; }
     public string Sha256 { get; }
 
@@ -45,7 +47,10 @@ public sealed class NesRomImage
 
         byte[] prg = new byte[prgSize];
         Array.Copy(file, 16, prg, 0, prgSize);
+        int chrSize = Math.Min(file[5] * 0x2000, file.Length - 16 - prgSize);
+        byte[] chr = new byte[chrSize];
+        Array.Copy(file, 16 + prgSize, chr, 0, chrSize);
         string sha = Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant();
-        return new NesRomImage(prg, mapper, sha);
+        return new NesRomImage(prg, chr, mapper, sha);
     }
 }

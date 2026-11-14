@@ -102,7 +102,9 @@ namespace Kunio.Game.Content
 
             byte[] prg = new byte[ClassicPrgRom.Size];
             Buffer.BlockCopy(file, HeaderSize, prg, 0, prg.Length);
-            return new ClassicRomImage(new ClassicPrgRom(prg), sha);
+            byte[] chr = new byte[ChrSize];
+            Buffer.BlockCopy(file, HeaderSize + prg.Length, chr, 0, chr.Length);
+            return new ClassicRomImage(new ClassicPrgRom(prg, chr), sha);
         }
 
         private static string Sha256Hex(byte[] data)

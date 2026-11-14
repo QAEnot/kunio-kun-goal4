@@ -96,7 +96,10 @@ Scores `$052E/$052F` are BCD (9 → 16).
   $1A/$19 (`05:BDB0` sprite palettes, `05:BD38` sprite banks and faces `$055C..$0567`); the
   `$57` bit-5 series path (early result `$59` = 9, controlled objects from `$05CC`) is covered
   by the generator but not by a recording.
-- Still recorded effects in these windows: screen drawing `ECCB/EE65`, far $05/$2D/$2E, half-time and results screens far $12
+- far $05 `01:B8A1` ported with the screen loader `07:E828` (`ClassicCrowdSetup`,
+  `ClassicScreenLoad`; 1,500 ROM calls with the oracle PPU model). The loader writes the
+  stream page into `$0415` (object 3 Y speed high byte) at `07:E9DF`.
+- Still recorded effects in these windows: screen drawing `ECCB/EE65`, far $2D/$2E, half-time and results screens far $12
   (`C2DA`) / far $2F (`C26C`), and the presentation leaves.
 
 ## Open

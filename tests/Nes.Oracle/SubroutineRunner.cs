@@ -19,6 +19,20 @@ public sealed class SubroutineRunner
     /// <summary>Maximum instructions before the call is considered runaway.</summary>
     public int InstructionLimit { get; set; } = 1_000_000;
 
+    /// <summary>
+    /// Model the PPU registers with <see cref="MiniPpu"/> (pattern reads from the ROM's CHR).
+    /// </summary>
+    public bool Ppu { get; set; }
+
+    /// <summary>
+    /// Raise an NMI when the CPU reaches a branch to itself with PPUCTRL bit 7 set (a
+    /// wait-for-vblank loop such as 07:ECBF). Requires <see cref="Ppu"/>.
+    /// </summary>
+    public bool NmiOnWaitLoop { get; set; }
+
+    /// <summary>NMIs raised by <see cref="NmiOnWaitLoop"/> in the last call.</summary>
+    public int LastNmiCount { get; private set; }
+
     /// <param name="entry">CPU address of the subroutine.</param>
     /// <param name="ram">2048-byte RAM image; updated in place with the result.</param>
     /// <param name="registers">Registers on entry.</param>
@@ -28,9 +42,22 @@ public sealed class SubroutineRunner
     /// <summary>Sources of unknown reads in the last <see cref="Call"/>.</summary>
     public UnknownSource LastUnknownSources { get; private set; }
 
+    /// <summary>The PPU model of the last call when <see cref="Ppu"/> is set.</summary>
+    public MiniPpu? LastPpu { get; private set; }
+
+    private static bool IsBranchToSelf(NesBus bus, ushort pc)
+    {
+        if (!bus.Mapper.TryRead(pc, out byte op) && pc >= 0x8000) return false;
+        if (pc < 0x8000) return false;
+        bool relative = (op & 0x1F) == 0x10;                                   // BPL BMI BVC BVS BCC BCS BNE BEQ
+        return relative && bus.Mapper.TryRead((ushort)(pc + 1), out byte offset) && offset == 0xFE;
+    }
+
     public SubroutineResult Call(ushort entry, byte[] ram, CpuRegisters registers, int bankSelect, int r6, int r7)
     {
         var bus = new NesBus(_rom) { RecordWrites = true };
+        if (Ppu) bus.Ppu = new MiniPpu(_rom.Chr);
+        LastNmiCount = 0;
         bus.LoadRam(ram);
         bus.Mapper.SetState(bankSelect, r6, r7);
 
@@ -60,10 +87,18 @@ public sealed class SubroutineRunner
                 throw new InvalidOperationException($"Subroutine ${entry:X4} exceeded {InstructionLimit} instructions.");
             }
 
+            if (NmiOnWaitLoop && bus.Ppu is { NmiEnabled: true } && IsBranchToSelf(bus, cpu.PC))
+            {
+                cpu.Nmi();
+                LastNmiCount++;
+                continue;
+            }
+
             cpu.Step();
         }
 
         bus.Ram.CopyTo(ram);
+        if (bus.Ppu is not null) LastPpu = bus.Ppu;
         LastUnknownSources = bus.UnknownSources;
         return new SubroutineResult(
             new CpuRegisters(cpu.A, cpu.X, cpu.Y, cpu.P, cpu.S),

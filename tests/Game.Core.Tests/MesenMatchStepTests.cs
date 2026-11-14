@@ -49,7 +49,7 @@ public class MesenMatchStepTests(ITestOutputHelper output)
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         string[] paths = LocalAssets.TraceFiles().Where(p => File.Exists(CaptureStart.PathFor(p))).ToArray();
         Skip.If(paths.Length == 0, "No private captures with start snapshots.");
-        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
         var records = paths.Select(Record).Where(r => r.Count > 0).ToList();
         var presentation = new HashSet<int>();
         foreach (var recorded in records)
@@ -97,7 +97,7 @@ public class MesenMatchStepTests(ITestOutputHelper output)
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         string[] paths = LocalAssets.TraceFiles().Where(p => File.Exists(CaptureStart.PathFor(p))).ToArray();
         Skip.If(paths.Length == 0, "No private captures with start snapshots.");
-        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
         byte[] sha = Convert.FromHexString(NesRomImage.ExpectedSha256);
         string? outDir = Environment.GetEnvironmentVariable("KUNIO_REPLAY_OUT");
         int replays = 0, steps = 0, detected = 0;
@@ -166,7 +166,7 @@ public class MesenMatchStepTests(ITestOutputHelper output)
                 File.Exists(CaptureStart.PathFor(p)) && IsFinishedCapture(p)).OrderBy(p => p, StringComparer.Ordinal).ToArray()
             : Array.Empty<string>();
         Skip.If(paths.Length == 0, "No private event captures.");
-        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
         var adopted = new SortedDictionary<int, int>();
         var unported = new SortedDictionary<string, int>();
         int complete = 0, total = 0, ported = 0;
@@ -214,7 +214,7 @@ public class MesenMatchStepTests(ITestOutputHelper output)
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         string[] paths = LocalAssets.TraceFiles().Where(p => File.Exists(CaptureStart.PathFor(p))).ToArray();
         Skip.If(paths.Length == 0, "No private captures with start snapshots.");
-        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
         int steps = 0, leaves = 0, ported = 0, boundaries = 0;
         var adopted = new SortedDictionary<int, int>();
         var unported = new SortedDictionary<string, int>();

@@ -93,13 +93,35 @@ namespace Kunio.Game.Core
     {
         public const int Size = ClassicRomAddress.PhysicalBankCount * ClassicRomAddress.BankSize;
 
-        private readonly ReadOnlyMemory<byte> _prg;
+        /// <summary>CHR ROM size (128 KiB, 1 KiB MMC3 banks $00..$7F).</summary>
+        public const int ChrSize = 0x20000;
 
-        public ClassicPrgRom(ReadOnlyMemory<byte> prg)
+        private readonly ReadOnlyMemory<byte> _prg;
+        private readonly ReadOnlyMemory<byte> _chr;
+
+        public ClassicPrgRom(ReadOnlyMemory<byte> prg) : this(prg, ReadOnlyMemory<byte>.Empty) { }
+
+        /// <summary>
+        /// PRG plus the optional CHR ROM. CHR is needed only by code that reads pattern memory
+        /// through the PPU (the screen loader 07:E8E6 reads compressed name tables from CHR).
+        /// </summary>
+        public ClassicPrgRom(ReadOnlyMemory<byte> prg, ReadOnlyMemory<byte> chr)
         {
             if (prg.Length != Size)
                 throw new ArgumentException($"Classic PRG ROM must contain {Size} bytes.", nameof(prg));
+            if (chr.Length != 0 && chr.Length != ChrSize)
+                throw new ArgumentException($"Classic CHR ROM must contain {ChrSize} bytes.", nameof(chr));
             _prg = prg;
+            _chr = chr;
+        }
+
+        public bool HasChr => _chr.Length != 0;
+
+        /// <summary>Byte <paramref name="offset"/> of 1 KiB CHR bank <paramref name="bank"/> (bank &amp; $7F as MMC3 wraps).</summary>
+        public byte ReadChr(int bank, int offset)
+        {
+            if (!HasChr) throw new InvalidOperationException("This path reads CHR ROM; construct ClassicPrgRom with the CHR data.");
+            return _chr.Span[((bank & 0x7F) << 10) | (offset & 0x3FF)];
         }
 
         public ReadOnlySpan<byte> Bytes => _prg.Span;

@@ -416,11 +416,12 @@ namespace Kunio.Game.Core
         private static void CallFar(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, int id, int x = 0)
         {
             ushort routine = Far(id);
-            if (id == 0x10)
+            if (id == 0x10 || id == 0x05)
             {
-                // 02:B429 ends with 07:EE9A ($4E = 5); the wrapper's bank restore afterwards leaves $4E = 6.
+                // Both end with 07:EE9A ($4E = 5); the wrapper's bank restore afterwards leaves $4E = 6.
                 host.Leaf(routine, x, true);
-                ClassicScoreScreenMotion.Prepare(ram, rom);
+                if (id == 0x10) ClassicScoreScreenMotion.Prepare(ram, rom);
+                else ClassicCrowdSetup.Run(ram, rom);
                 ClassicCpuSpace.FarCallEffects(ram, rom, id);
                 return;
             }
