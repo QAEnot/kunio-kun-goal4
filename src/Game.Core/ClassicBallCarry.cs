@@ -30,7 +30,8 @@ namespace Kunio.Game.Core
                 return;
             }
             if ((movement & 0x7F) == 9) { Lift(ram, x, movement, rom); return; }
-            if ((movement & 0x7F) != 3) throw new NotSupportedException("Only ball movements 02/03/09 are implemented by this handler.");
+            if ((movement & 0x7F) == 0x14) { Toward(ram, x, movement, rom); return; }
+            if ((movement & 0x7F) != 3) throw new NotSupportedException("Only ball movements 02/03/09/14 are implemented by this handler.");
             if (movement < 0x80) ClassicActionTransition.InitializeMovement(ram, x, movement);
             ClassicBallPass.UpdateSurface(ram, x, rom);
             ClassicBallPass.UpdateWetTimer(ram, x);
@@ -170,6 +171,58 @@ namespace Kunio.Game.Core
             else if (ram[0x399 + x] < 0x80) return;
             ClassicBallMotion.AnimateRoll(ram, x, rom);                         // 9642
             ram[0x459 + x] = 3;
+        }
+
+        /// <summary>
+        /// 06:9147, ball movement $14: on entry 9927, the position is saved in $1E..$23, far $0C
+        /// (04:AF94) attaches the ball to the carrier, and the velocity is set to reach the saved
+        /// point from there: X/Y velocity −= (saved − attached low byte) · 32 (signed, three
+        /// ASL/ROR/ROR), Z velocity = $0400 − (saved Z − attached Z + 8) · 32, gravity $0080; then the
+        /// saved position is restored. Every step: 9642, 9B95 and the landing 8F97.
+        /// </summary>
+        private static void Toward(Span<byte> ram, int x, byte movement, ClassicPrgRom rom)
+        {
+            if (movement < 0x80)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, movement);
+                ram[0x1E] = ram[0x314 + x]; ram[0x1F] = ram[0x327 + x];
+                ram[0x20] = ram[0x34D + x]; ram[0x21] = ram[0x360 + x];
+                ram[0x22] = ram[0x386 + x]; ram[0x23] = ram[0x399 + x];
+                ClassicCpuSpace.FarCallEffects(ram, rom, 0x0C);                 // C28F
+                AttachToOwner(ram, x, rom);
+                int v = Scaled(ram, ram[0x1E] - ram[0x314 + x]);
+                Subtract(ram, 0x3E8 + x, 0x3F6 + x, v);
+                v = Scaled(ram, ram[0x20] - ram[0x34D + x]);
+                Subtract(ram, 0x404 + x, 0x412 + x, v);
+                v = Scaled(ram, ram[0x22] - ram[0x386 + x] + 8);
+                int z = (0x0400 - v) & 0xFFFF;
+                ram[0x420 + x] = (byte)z;
+                ram[0x42E + x] = (byte)(z >> 8);
+                ram[0x44A + x] = 0;
+                ram[0x43C + x] = 0x80;
+                ram[0x314 + x] = ram[0x1E]; ram[0x327 + x] = ram[0x1F];
+                ram[0x34D + x] = ram[0x20]; ram[0x360 + x] = ram[0x21];
+                ram[0x386 + x] = ram[0x22]; ram[0x399 + x] = ram[0x23];
+            }
+            ClassicBallMotion.AnimateRoll(ram, x, rom);                         // 921D: 9642
+            ClassicMotionIntegrator.Integrate(ram, x);
+            ClassicBallPass.Land(ram, x, rom);                                  // 8F97
+        }
+
+        // $1D = low byte difference, $1C = 0, then three ASL A / ROR $1D / ROR $1C: the signed byte · 32.
+        private static int Scaled(Span<byte> ram, int difference)
+        {
+            int v = ((sbyte)(byte)difference) * 32 & 0xFFFF;
+            ram[0x1C] = (byte)v;
+            ram[0x1D] = (byte)(v >> 8);
+            return v;
+        }
+
+        private static void Subtract(Span<byte> ram, int lo, int hi, int value)
+        {
+            int r = ((ram[lo] | ram[hi] << 8) - value) & 0xFFFF;
+            ram[lo] = (byte)r;
+            ram[hi] = (byte)(r >> 8);
         }
 
         /// <summary>

@@ -76,6 +76,7 @@ public class ClassicBallRollTests(ITestOutputHelper output)
     [InlineData((ushort)0x8D43)]
     [InlineData((ushort)0x905F)]
     [InlineData((ushort)0x90DA)]
+    [InlineData((ushort)0x9147)]
     public void ContactAndRollingHandlersMatchRom(ushort entry)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
@@ -87,7 +88,7 @@ public class ClassicBallRollTests(ITestOutputHelper output)
         for (int i = 0; i < Cases; i++)
         {
             byte[] ram = ContactState(random, i, prg, out byte player);
-            byte ballMovement = entry switch { 0x8FEE => 7, 0x8FC8 => 1, 0x8F7B => 6, 0x8D6A or 0xB217 => 3, 0x8D43 => 2, 0x905F => 8, 0x90DA => 9, _ => (byte)(3 + i % 0x15) };
+            byte ballMovement = entry switch { 0x8FEE => 7, 0x8FC8 => 1, 0x8F7B => 6, 0x8D6A or 0xB217 => 3, 0x8D43 => 2, 0x905F => 8, 0x90DA => 9, 0x9147 => 0x14, _ => (byte)(3 + i % 0x15) };
             ram[0x465] = (byte)(ballMovement | (i % 3 == 0 ? 0 : 0x80));
             if (entry == 0xAD41)
             {
