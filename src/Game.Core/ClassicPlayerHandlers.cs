@@ -14,6 +14,11 @@ namespace Kunio.Game.Core
     /// = Y high &amp; 1, team command $067E+(X &amp; 1) = 06:83BF[subtype]; tail with friction 3.</item>
     /// <item><c>81BA</c> ($2D) / <c>81EA</c> ($2E): on entry 9927, 9B34, angle (facing, turned
     /// round for $2D) | $40, planar velocity 0, 9FDA, profile 6; tail with friction 5.</item>
+    /// <item><c>82CA</c> ($0C): on entry 9927, A1F7 variant 2 with Y = 0, 9B34, the ball's planar velocity
+    /// while its action timer runs, facing by team side ($80 in the $57 bit-5 mode); tail with friction 3.</item>
+    /// <item><c>8310</c> ($0B): on entry 9927, A1F7 variant 2 with Y = 0; tail with friction 3, then 8B6C
+    /// unless the ball is in movement 9.</item>
+    /// <item><c>834C</c> ($0D): on entry 9927, A1F7 variant 2 with Y = 2; every step 9B34; tail with friction 3.</item>
     /// <item><c>8215</c> ($03): on entry 9927, 9B34; tail with friction 1.</item>
     /// <item><c>825F</c> ($07): on entry 8C8B (state bit 0: movement $43 and abort), 9927, A1F7 variant 2
     /// with Y = 1, A00C team facing, 9B34; tail with friction 3.</item>
@@ -27,7 +32,8 @@ namespace Kunio.Game.Core
     {
         public static bool Handles(ushort handler) =>
             handler == 0x8200 || handler == 0x827C || handler == 0x81A7 || handler == 0x838D ||
-            handler == 0x81BA || handler == 0x81EA || handler == 0x8215 || handler == 0x825F;
+            handler == 0x81BA || handler == 0x81EA || handler == 0x8215 || handler == 0x825F ||
+            handler == 0x82CA || handler == 0x8310 || handler == 0x834C;
 
         public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
@@ -101,6 +107,39 @@ namespace Kunio.Game.Core
                         ClassicPlayerBallAction.SetTeamFacing(ram, x, rom);             // A00C
                         ClassicVerticalMotion.Stop(ram, x);
                     }
+                    Tail(ram, x, 3, rom);
+                    break;
+                case 0x0B:
+                    if (fresh)
+                    {
+                        ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                        ClassicPlayerAnimation.SelectSubtype(ram, x, 2, 0, rom);
+                    }
+                    Tail(ram, x, 3, rom);
+                    if ((ram[0x465] & 0x7F) != 0x09) ClassicPlayerAnimation.EndMovement(ram, x, rom);   // 8B6C
+                    break;
+                case 0x0C:
+                    if (fresh)
+                    {
+                        ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                        ClassicPlayerAnimation.SelectSubtype(ram, x, 2, 0, rom);
+                        ClassicVerticalMotion.Stop(ram, x);
+                        if (ram[0x4C9] != 0)
+                        {
+                            ram[0x3F6 + x] = ram[0x402]; ram[0x3E8 + x] = ram[0x3F4];
+                            ram[0x412 + x] = ram[0x41E]; ram[0x404 + x] = ram[0x410];
+                        }
+                        ram[0x4A3 + x] = (ram[0x57] & 0x20) != 0 ? (byte)0x80 : (byte)((x & 1) << 7);   // TXA ROR ROR AND #$80
+                    }
+                    Tail(ram, x, 3, rom);
+                    break;
+                case 0x0D:
+                    if (fresh)
+                    {
+                        ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                        ClassicPlayerAnimation.SelectSubtype(ram, x, 2, 2, rom);
+                    }
+                    ClassicVerticalMotion.Stop(ram, x);
                     Tail(ram, x, 3, rom);
                     break;
                 case 0x03:
