@@ -94,7 +94,7 @@ public class ClassicActionMotionTests
             case 0xA00C: ClassicPlayerBallAction.SetTeamFacing(ram, x, prg); break;
             case 0x8296:
             case 0x82B0: ClassicPlayerBallAction.RunHandler(ram, x, prg); break;
-            case 0x8200: case 0x827C: case 0x81A7: case 0x838D: ClassicPlayerHandlers.RunHandler(ram, x, prg); break;
+            case 0x8200: case 0x827C: case 0x81A7: case 0x838D: case 0x81BA: case 0x81EA: case 0x8215: ClassicPlayerHandlers.RunHandler(ram, x, prg); break;
             case 0x80FA:
             case 0x83F3:
             case 0x844D:
