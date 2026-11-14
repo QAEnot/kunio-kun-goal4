@@ -33,7 +33,16 @@ namespace Kunio.Game.Core
             if ((movement & 0x7F) == 0x14) { Toward(ram, x, movement, rom); return; }
             if ((movement & 0x7F) == 0x0C) { Release0C(ram, x, movement, rom); return; }
             if ((movement & 0x7F) == 0x15) { Juggle(ram, x, movement, rom); return; }
-            if ((movement & 0x7F) != 3) throw new NotSupportedException("Only ball movements 02/03/09/0C/14/15 are implemented by this handler.");
+            if ((movement & 0x7F) == 0x13)
+            {
+                // 8D55: on entry 9927, 9856; far $0D (fixed offset row 1); animation = facing.
+                if (movement < 0x80) { ClassicActionTransition.InitializeMovement(ram, x, movement); ClassicBallMotion.ResetPower(ram); }
+                ClassicCpuSpace.FarCallEffects(ram, rom, 0x0D);
+                AttachFixed(ram, x, rom);
+                ram[0x74 + x] = ram[0x4A3 + x];
+                return;
+            }
+            if ((movement & 0x7F) != 3) throw new NotSupportedException("Only ball movements 02/03/09/0C/13/14/15 are implemented by this handler.");
             if (movement < 0x80) ClassicActionTransition.InitializeMovement(ram, x, movement);
             ClassicBallPass.UpdateSurface(ram, x, rom);
             ClassicBallPass.UpdateWetTimer(ram, x);
@@ -86,6 +95,22 @@ namespace Kunio.Game.Core
                 a = Indirect(ram, rom, ram[0x46C + owner]);
             }
             ram[0x1D] = (byte)a;
+            AttachWithOffset(ram, x, owner, rom);
+        }
+
+        /// <summary>far $0D = 04:AF8D: <see cref="AttachToOwner"/> entered at AFB9 with the offset row $1D = 1.</summary>
+        public static void AttachFixed(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int owner = ram[0x4D6];
+            ClassicActionTransition.Validate(ram, owner);
+            ram[0x1D] = 1;
+            AttachWithOffset(ram, objectIndex, owner, rom);
+        }
+
+        // AFB9
+        private static void AttachWithOffset(Span<byte> ram, int x, int owner, ClassicPrgRom rom)
+        {
             ram[0x1C] = ram[0x2F] = ram[0x31] = ram[0x33] = 0;
             foreach (int field in Copied) ram[field + x] = ram[field + owner];
             if (ram[0x4A3 + x] >= 0x80) ram[0x1C] = 0xFF;
