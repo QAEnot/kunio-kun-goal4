@@ -80,8 +80,8 @@ namespace Kunio.Game.Core
         private static void KickoffSetup(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
         {
             ram[0x4F] = 0xC0;
-            External(ram, host, 0xEF5A);
-            External(ram, host, 0xCF93);
+            host.Leaf(0xEF5A, 0, true); ram[0x4D] &= 0xF9;                 // EF5A: rendering off ($2001 shadow)
+            FieldSetup(ram, rom, host);
             External(ram, host, 0xDE0B);
             ram[0x5B3] = 2;
             ram[0x5B2] = ram[0x5B6] = ram[0x5B5] = ram[0x5E2] = ram[0x5F0] = 0;
@@ -89,6 +89,39 @@ namespace Kunio.Game.Core
             Objects(ram, rom, host);
             host.Leaf(0xBECC, 0, true); ClassicMarkers.Run(ram, rom);
             CallFar(ram, rom, host, 0x14);
+        }
+
+        /// <summary>
+        /// 07:CF93: field setup before a kickoff. RAM bookkeeping is ported; the screen drawing,
+        /// CHR banks and far $03 (03:A995, team setup) are separate leaves.
+        /// </summary>
+        private static void FieldSetup(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
+        {
+            ram[0x5F0] = ram[0x5AB] = ram[0x5FD] = 0;
+            ram[0x5FA] = ram[0x67C] = ram[0x67D] = ram[0x5F5] = 0xFF;
+            External(ram, host, 0xE7D9);
+            External(ram, host, 0xC326);
+            External(ram, host, 0xEE9A);
+            ram[0x5AC] = ram[0x5F4];
+            ram[0x5AD] = 0x0F;
+            ram[0x5BC] = ram[0x5F2];                                           // $A000 = 1: mirroring (hardware)
+            ram[0x5BD] = (byte)(ram[0x5F2] + 4);
+            External(ram, host, 0xEE7D);
+            ram[0x56] = 0xB1;
+            External(ram, host, 0xECA9);
+            External(ram, host, 0xEE71);
+            External(ram, host, 0xECC1);
+            External(ram, host, 0xE3D9);
+            CallFar(ram, rom, host, 0x03);
+            byte status;
+            if ((ram[0x57] & 0x20) != 0) { ram[0x55A] = 0x0D; status = 0x83; }
+            else status = ram[0x55B] != 0 ? (byte)0x85 : (byte)0x80;
+            ram[0x5F8] = status;
+            ram[0x5F9] = 0;
+            Sound(ram, rom, host, ram[0x55A]);
+            ram[0x5E6] = 3;
+            External(ram, host, 0xEE65);
+            External(ram, host, 0xECCB);
         }
 
         /// <summary>07:C699: play continues behind the goal/half-end cut-scene (timer $05E2).</summary>

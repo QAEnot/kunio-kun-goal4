@@ -27,8 +27,10 @@ public class MesenMatchStepTests(ITestOutputHelper output)
         [0xABB3] = 0x1ABB3, [0xAA19] = 0x1AA19, [0x802D] = 0x1802D, [0xB2A4] = 0x1B2A4, [0xEB8C] = 0x1EB8C,
         [0xAAC8] = 0x1AAC8, [0xAB0B] = 0x1AB0B, [0x8C9D] = 0x18C9D, [0x9609] = 0x19609, [0xB8C5] = 0x1B8C5,
         [0xB217] = 0x1B217, [0xAB52] = 0x1AB52, [0xD5EF] = 0x1D5EF, [0xABDE] = 0x1ABDE,
-        [0xEF5A] = 0x1EF5A, [0xCF93] = 0x1CF93, [0xD047] = 0x1D047, [0xD04F] = 0x1D04F, [0xC91A] = 0x1C91A,
+        [0xEF5A] = 0x1EF5A, [0xD047] = 0x1D047, [0xD04F] = 0x1D04F, [0xC91A] = 0x1C91A,
         [0xCA1F] = 0x1CA1F, [0xCA58] = 0x1CA58, [0xECCB] = 0x1ECCB, [0xEE65] = 0x1EE65, [0xBE42] = 0x1BE42,
+        [0xE7D9] = 0x1E7D9, [0xC326] = 0x1C326, [0xEE9A] = 0x1EE9A, [0xEE7D] = 0x1EE7D, [0xECA9] = 0x1ECA9,
+        [0xEE71] = 0x1EE71, [0xECC1] = 0x1ECC1, [0xE3D9] = 0x1E3D9,
     };
     private static readonly HashSet<ushort> Indexed = new()
         { 0xAA19, 0x802D, 0xB2A4, 0xEB8C, 0xAAC8, 0xAB0B, 0x8C9D, 0x9609, 0xB8C5, 0xB217, 0xAB52, 0xD5EF, 0xABDE, ClassicMatchStep.Far(2) };
@@ -190,6 +192,17 @@ public class MesenMatchStepTests(ITestOutputHelper output)
             output.WriteLine($"{Path.GetFileName(path)}: {done}/{recorded.Count} steps, screens {string.Join(" ", screens)}; {frontier}");
         }
         output.WriteLine($"{complete} of {total} event steps matched; {ported} leaves executed by Core.");
+        var writes = new SortedDictionary<string, SortedSet<int>>();
+        foreach (string path in paths)
+            foreach (StepRecord step in Record(path))
+                foreach (LeafRecord leaf in step.Leaves)
+                {
+                    string name = Name(leaf.Routine);
+                    if (!unported.Keys.Any(k => k == name || k.StartsWith(name + "/"))) continue;
+                    if (!writes.TryGetValue(name, out var set)) writes[name] = set = new SortedSet<int>();
+                    foreach (int a in leaf.Written.Except(leaf.During)) if (!IsInterruptDomain(a) && !IsScratch(a)) set.Add(a);
+                }
+        foreach (var w in writes) output.WriteLine($"  {w.Key} writes: {Ranges(w.Value.ToList())}");
         output.WriteLine("Unported leaves (recorded effects): " + string.Join(", ", unported.Select(p => $"{p.Key}x{p.Value}")));
         var outside = adopted.Keys.Where(a => !IsInterruptDomain(a)).Select(a => $"${a:X4}").ToList();
         Assert.True(outside.Count == 0, "Interrupt adoption of gameplay bytes: " + string.Join(" ", outside));
