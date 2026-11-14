@@ -36,6 +36,9 @@ public class ClassicGroundMovementTests
     [InlineData((ushort)0x84A8, (byte)0x29)]
     [InlineData((ushort)0x8709, (byte)0x45)]
     [InlineData((ushort)0x86EA, (byte)0x53)]
+    [InlineData((ushort)0x8A96, (byte)0x3E)]
+    [InlineData((ushort)0x8A96, (byte)0x3F)]
+    [InlineData((ushort)0x8ABE, (byte)0x40)]
     [InlineData((ushort)0xA5A7, (byte)9)]
     [InlineData((ushort)0xA5A7, (byte)0x0A)]
     public void IdleAndMoveMatchCompleteRomCallsOnBoundedMatchStates(ushort entry, byte movement)
@@ -60,7 +63,7 @@ public class ClassicGroundMovementTests
             ram[0x94 + x] = 0; ram[0x87 + x] = (byte)(i % 8); ram[0x46C + x] = (byte)(i % 8);
             if (movement is 9 or 0x0A) ram[0x46C + x] = (byte)(i % 3);
             if (movement == 0x16) ram[0x46C + x] = (byte)(i % 2); // two subtypes (06:838D sets Y high & 1)
-            if (movement is 0x28 or 0x29) ram[0x46C + x] = (byte)(i / 2 % 2); // two subtypes (06:A287: 0, 1 or keep)
+            if (movement is 0x28 or 0x29 or 0x3E or 0x3F) ram[0x46C + x] = (byte)(i / 2 % 2); // two subtypes (06:A287: 0, 1 or keep)
             ram[0x130 + x] = (byte)(i % 4); ram[0x5F0] = (byte)(i % 6);
             ram[0xD9 + x] = 1;
             ram[0x3E8 + x] = (byte)i; ram[0x3F6 + x] = (byte)(i % 2 == 0 ? 1 : 0xFE);
