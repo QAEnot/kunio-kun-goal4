@@ -117,4 +117,28 @@ public class ClassicScoreScreenTests(ITestOutputHelper output)
         output.WriteLine("Rejected: " + string.Join("; ", reasons.Select(p => $"{p.Key} x{p.Value}")));
         Assert.True(rejected < Cases / 20 && fades > 100 && rng > 100);
     }
+
+    [SkippableFact]
+    public void ScoreScreenSetupMatchesRomInBank02()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        var runner = new SubroutineRunner(LocalAssets.Rom!);
+        var random = new Random(0xB429);
+        for (int i = 0; i < Cases; i++)
+        {
+            byte[] ram = new byte[0x800];
+            random.NextBytes(ram);
+            if (random.Next(2) == 0) ram[0x52C] &= 0xF0;
+            if (random.Next(2) == 0) ram[0x52D] &= 0xF0;
+            if (random.Next(3) == 0) ram[0x58] = 3;
+            if (random.Next(3) == 0) ram[0x59] = 4;
+            byte[] expected = (byte[])ram.Clone(), actual = (byte[])ram.Clone();
+            SubroutineResult result = runner.Call(0xB429, expected, new CpuRegisters(0, 0, 0), 0, 4, 5);
+            Assert.False(result.UnknownRead, $"case {i}: {runner.LastUnknownSources}");
+            ClassicScoreScreenMotion.Prepare(actual, prg);
+            ClassicActionMotionTests.AssertRam(expected, actual, $"02:B429 case {i}");
+        }
+        output.WriteLine($"02:B429 (far $10): {Cases} ROM calls match.");
+    }
 }

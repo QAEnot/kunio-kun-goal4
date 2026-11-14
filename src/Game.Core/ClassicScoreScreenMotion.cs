@@ -20,6 +20,46 @@ namespace Kunio.Game.Core
         private const int Movement = 0x459;
 
         /// <summary>
+        /// far $10 = 02:B429: score-screen setup. Sprite banks $05B8..$05BB = $2C..$2F (the third from
+        /// 02:B4FF by the team number), all 19 objects hidden (animation $7F), then objects X and X+2
+        /// of the team with the possession flag (X = 0 when $052A bit 0, else 1): no target angle or
+        /// action, $61+X and movement from 02:B525/B529 (movement $0C unless screen 3 or sub-screen
+        /// 4), state, velocities, gravity and height cleared, face $055C+X from 02:B501, facing by
+        /// team side, position from 02:B52D. Ends with 07:EE9A (CHR banks R2..R5; RAM effect: shadow $4E = 5).
+        /// </summary>
+        public static void Prepare(Span<byte> ram, ClassicPrgRom rom)
+        {
+            ClassicRam.Validate(ram);
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            for (int i = 0; i < 4; i++) ram[0x5B8 + i] = (byte)(0x2C + i);
+            for (int i = 0x12; i >= 0; i--) ram[0x74 + i] = 0x7F;
+            int x = (ram[0x52A] & 0x01) != 0 ? 0 : 1;
+            ram[0x5BA] = Bank02(rom, 0xB4FF + ((ram[0x52C + x] & 0x0F) != 0 ? 1 : 0));
+            for (; x < 4; x += 2)
+            {
+                ram[0x4B0 + x] = ram[0x479 + x] = 0xFF;
+                ram[0x61 + x] = Bank02(rom, 0xB525 + x);
+                ram[Movement + x] = Bank02(rom, 0xB529 + x);
+                if (ram[0x58] != 0x03 && ram[0x59] != 0x04) ram[Movement + x] = 0x0C;
+                ram[0x486 + x] = 0;
+                ram[0x3F6 + x] = ram[0x3E8 + x] = ram[0x412 + x] = ram[0x404 + x] = 0;
+                ram[0x42E + x] = ram[0x420 + x] = ram[0x44A + x] = ram[0x43C + x] = 0;
+                ram[0x301 + x] = ram[0x33A + x] = ram[0x373 + x] = ram[0x386 + x] = ram[0x399 + x] = 0;
+                int y = ram[0x52C + (x & 1)] & 0x0F;
+                if (y == 0) y = (0x10 + ram[0x532 + x]) & 0xFF;
+                ram[0x55C + x] = Bank02(rom, 0xB501 + y);
+                ram[0x4A3 + x] = (byte)(((x & 1) << 7) ^ 0x80);                    // TXA, ROR, ROR, AND, EOR
+                ram[0x496 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                y = (x << 2) & 0xFF;
+                ram[0x314 + x] = Bank02(rom, 0xB52D + y);
+                ram[0x327 + x] = Bank02(rom, 0xB52E + y);
+                ram[0x34D + x] = Bank02(rom, 0xB52F + y);
+                ram[0x360 + x] = Bank02(rom, 0xB530 + y);
+            }
+            ram[0x4E] = 5;                                                     // EE9A: last MMC3 register select (CHR $5B8..$5BB)
+        }
+
+        /// <summary>
         /// 06:BE42, the score-screen object step: for objects 1 and 0 of a team with the possession
         /// flag ($052A+team bit 0) the camera object $03AD is set (sub-screen 5: the object, with
         /// $04D6 = other object while $05E2 &lt; $40, then object | $40; otherwise $80), then far $0F
