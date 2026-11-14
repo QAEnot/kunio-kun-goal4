@@ -106,16 +106,16 @@ namespace Kunio.Game.Core
             ram[0x5FA] = ram[0x67C] = ram[0x67D] = ram[0x5F5] = 0xFF;
             host.Leaf(0xE7D9, 0, true); ClassicMatchFlow.FieldMap(ram, rom);
             host.Leaf(0xC326, 0, true); ClassicKickoffSetup.Run(ram, rom);
-            External(ram, host, 0xEE9A);
+            Shadow(ram, host, 0xEE9A);
             ram[0x5AC] = ram[0x5F4];
             ram[0x5AD] = 0x0F;
             ram[0x5BC] = ram[0x5F2];                                           // $A000 = 1: mirroring (hardware)
             ram[0x5BD] = (byte)(ram[0x5F2] + 4);
-            External(ram, host, 0xEE7D);
+            Shadow(ram, host, 0xEE7D);
             ram[0x56] = 0xB1;
-            External(ram, host, 0xECA9);
-            External(ram, host, 0xEE71);
-            External(ram, host, 0xECC1);
+            Shadow(ram, host, 0xECA9);
+            Shadow(ram, host, 0xEE71);
+            Shadow(ram, host, 0xECC1);
             External(ram, host, 0xE3D9);
             CallFar(ram, rom, host, 0x03);
             byte status;
@@ -125,8 +125,8 @@ namespace Kunio.Game.Core
             ram[0x5F9] = 0;
             Sound(ram, rom, host, ram[0x55A]);
             ram[0x5E6] = 3;
-            External(ram, host, 0xEE65);
-            External(ram, host, 0xECCB);
+            Shadow(ram, host, 0xEE65);
+            Shadow(ram, host, 0xECCB);
         }
 
         /// <summary>07:C699: play continues behind the goal/half-end cut-scene (timer $05E2).</summary>
@@ -174,13 +174,13 @@ namespace Kunio.Game.Core
         {
             CallFar(ram, rom, host, first);
             ClassicMatchFlow.ResetCamera(ram);                                 // CA1F
-            External(ram, host, 0xECA9);
-            External(ram, host, 0xEE71);
-            External(ram, host, 0xECC1);
+            Shadow(ram, host, 0xECA9);
+            Shadow(ram, host, 0xEE71);
+            Shadow(ram, host, 0xECC1);
             host.Leaf(0xCA58, 0, true); ClassicMatchFlow.ScoreGap(ram);
             CallFar(ram, rom, host, second);
-            External(ram, host, 0xECCB);
-            External(ram, host, 0xEE65);
+            Shadow(ram, host, 0xECCB);
+            Shadow(ram, host, 0xEE65);
             Sound(ram, rom, host, music);
             ram[0x5E2] = 0;
             host.Leaf(0xD04F, 0, true); ClassicFade.StartIn(ram);
@@ -484,6 +484,26 @@ namespace Kunio.Game.Core
             host.Leaf(0xC2E4, 0, ported);
             if (ported) ClassicSoundEffects.Request(ram, id, rom);
             else host.Execute(0xC2E4, ram, 0, id);
+        }
+
+        /// <summary>
+        /// PPU helpers whose only RAM effect is a register shadow: 07:ECA9 (waits for the NMI, which
+        /// clears $4C bit 7 and restores $4F), EE71 ($4C &amp;= $7F), ECC1 ($4D &amp;= $E7), ECCB ($4D |= $18),
+        /// EE65 ($4C |= $80), EE7D (CHR R0/R1, $4E = 1), EE9A (CHR R2..R5, $4E = 5).
+        /// </summary>
+        private static void Shadow(Span<byte> ram, IClassicStepHost host, ushort routine)
+        {
+            host.Leaf(routine, 0, true);
+            switch (routine)
+            {
+                case 0xECA9: case 0xEE71: ram[0x4C] &= 0x7F; break;
+                case 0xECC1: ram[0x4D] &= 0xE7; break;
+                case 0xECCB: ram[0x4D] |= 0x18; break;
+                case 0xEE65: ram[0x4C] |= 0x80; break;
+                case 0xEE7D: ram[0x4E] = 1; break;
+                case 0xEE9A: ram[0x4E] = 5; break;
+                default: throw new ArgumentOutOfRangeException(nameof(routine));
+            }
         }
 
         private static void External(Span<byte> ram, IClassicStepHost host, ushort routine, int x = 0)
