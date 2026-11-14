@@ -6,7 +6,7 @@ namespace Kunio.Game.Core
     /// Host for running <see cref="ClassicMatchStep"/> without an emulator: the pads come from
     /// <see cref="Pads"/>, and the presentation leaves are skipped, because only the renderer
     /// uses what they produce (see research/notes/STEP_SCHEDULE.md):
-    /// far $01/$11 (OAM, sprite flicker),
+    /// far $01/$11 (OAM, sprite flicker), far $03 (03:A995, name-table text of the field setup),
     /// 07:DE0B (background bank), 07:DE47 (graphics streaming),
     /// 07:F3A5 (HUD buffer), 07:E3D9 (field name tables after a screen change: PPU writes, $4C bit 2,
     /// scratch $1C..$20/$2C/$2D only; not read by the simulation in the event recordings). The NMI/IRQ handlers (sound driver, PPU queues) are not run.
@@ -26,7 +26,7 @@ namespace Kunio.Game.Core
         public int SkippedPresentation { get; private set; }
 
         public static bool IsPresentation(ushort routine) =>
-            routine == ClassicMatchStep.Far(0x01) || routine == ClassicMatchStep.Far(0x11) ||
+            routine == ClassicMatchStep.Far(0x01) || routine == ClassicMatchStep.Far(0x11) || routine == ClassicMatchStep.Far(0x03) ||
             routine == 0xDE0B || routine == 0xDE47 || routine == 0xF3A5 || routine == 0xE3D9;
 
         public void Leaf(ushort routine, int x, bool ported) { }
