@@ -371,7 +371,7 @@ namespace Kunio.Game.Core
                           handler == 0x84CB || handler == 0x84D6;
             bool air = (handler == 0x837D || handler == 0x84F5 || handler == 0x8721 || handler == 0x87C2 || handler == 0x8A05 ||
                         handler == 0x8AC9 || handler == 0x8ADF || handler == 0x8AE6 ||
-                        handler == 0x88E1 || handler == 0x87FC || handler == 0x8835 || handler == 0x84A8 || handler == 0x8709 || handler == 0x86EA || handler == 0x8A96 || handler == 0x8ABE || handler == 0x853D || handler == 0x84E8 || handler == 0x899A || handler == 0x89C3 ||
+                        handler == 0x88E1 || handler == 0x87FC || handler == 0x8835 || handler == 0x84A8 || handler == 0x8709 || handler == 0x86EA || handler == 0x8A96 || handler == 0x8ABE || handler == 0x853D || handler == 0x84E8 || handler == 0x8A58 || handler == 0x8A40 || handler == 0x899A || handler == 0x89C3 ||
                         handler == 0x88A7 || handler == 0x88C5 || handler == 0x890F || handler == 0x8930 || handler == 0x8943 || handler == 0x8959)
                 && ClassicAirMovement.Handles(ram[0x459 + x] & 0x7F);
             bool other = ClassicPlayerHandlers.Handles(handler);

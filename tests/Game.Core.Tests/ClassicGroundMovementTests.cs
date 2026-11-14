@@ -20,6 +20,8 @@ public class ClassicGroundMovementTests
     [InlineData((ushort)0x8A05, (byte)0x3B)]
     [InlineData((ushort)0x8A05, (byte)0x42)]
     [InlineData((ushort)0x84E8, (byte)0x19)]
+    [InlineData((ushort)0x8A58, (byte)0x58)]
+    [InlineData((ushort)0x8A40, (byte)0x5B)]
     [InlineData((ushort)0xA5A7, (byte)1)]
     [InlineData((ushort)0x8296, (byte)9)]
     [InlineData((ushort)0x82B0, (byte)0x0A)]
