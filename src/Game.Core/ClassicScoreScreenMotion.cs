@@ -12,11 +12,58 @@ namespace Kunio.Game.Core
     /// B33F (animation with the bank-02 scripts 02:B36B and end handler B24A), B24A (next
     /// movement from 02:B272, negative → $20/$21 by state bit 3), B2A8 (no planar velocity:
     /// B24A and the handler is aborted by PLA PLA).
+    /// <see cref="Step"/> is the caller 06:BE42.
     /// Gameplay names (walking, jumping on the score screen) are working hypotheses.
     /// </summary>
     public static class ClassicScoreScreenMotion
     {
         private const int Movement = 0x459;
+
+        /// <summary>
+        /// 06:BE42, the score-screen object step: for objects 1 and 0 of a team with the possession
+        /// flag ($052A+team bit 0) the camera object $03AD is set (sub-screen 5: the object, with
+        /// $04D6 = other object while $05E2 &lt; $40, then object | $40; otherwise $80), then far $0F
+        /// (pad router, X = object as pad), AA14, far $0E, AAC3 and EB8C. An object that walks off
+        /// the screen (X high 0 with X low &lt; $80, or X high 2 with X low ≥ $80) starts the fade-out
+        /// (D047, $05E8 = 0) once the fade-in has finished. After a finished fade-in: sound $3F every
+        /// 64 steps, and every 8 steps one RNG call with sound $40 when its result is negative.
+        /// </summary>
+        public static void Step(Span<byte> ram, ClassicPrgRom rom)
+        {
+            ClassicRam.Validate(ram);
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            for (int x = 1; x >= 0; x--)
+            {
+                if ((ram[0x52A + (x & 1)] & 0x01) == 0) continue;
+                if (ram[0x59] != 0x05) ram[0x3AD] = 0x80;
+                else if (ram[0x5E2] < 0x40) { ram[0x3AD] = (byte)x; ram[0x4D6] = (byte)(x ^ 1); }
+                else ram[0x3AD] = (byte)(x | 0x40);
+                ClassicCpuSpace.FarCallEffects(ram, rom, 0x0F);
+                ClassicScoreScreenInput.Route(ram, x, rom);
+                ClassicActionTransition.ApplyPending(ram, x, rom, ballRules: true);   // AA14
+                ClassicCpuSpace.FarCallEffects(ram, rom, 0x0E);
+                Run(ram, x, rom);
+                ClassicActionTransition.UpdateState(ram, x, rom, ballRules: true);    // AAC3
+                ClassicSpriteOrder.Append(ram, x, rom);
+                int hi = ram[0x327 + x], lo = ram[0x314 + x];
+                bool off = (hi == 0 && lo < 0x80) || (hi == 2 && lo >= 0x80);
+                if (off && ram[0x5B2] >= 0x80)
+                {
+                    ClassicFade.StartOut(ram);                                        // D047
+                    ram[0x5E8] = 0;
+                }
+            }
+            if (ram[0x5B2] < 0x80) return;
+            byte sound;
+            if ((ram[0x300] & 0x3F) == 0) sound = 0x3F;
+            else
+            {
+                if ((ram[0x300] & 0x07) != 0) return;
+                if (NesRandom.Next(ram) < 0x80) return;                                // EE35, BPL
+                sound = 0x40;
+            }
+            ClassicSoundEffects.Request(ram, sound, rom);
+        }
 
         /// <summary>Far $0E with X = <paramref name="objectIndex"/>. The far-call wrapper's RAM effects are applied by the caller.</summary>
         public static void Run(Span<byte> ram, int objectIndex, ClassicPrgRom rom)

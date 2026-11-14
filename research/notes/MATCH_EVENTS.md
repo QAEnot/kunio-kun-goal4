@@ -87,8 +87,12 @@ Scores `$052E/$052F` are BCD (9 → 16).
   `8835` (flight tail `8750`); ball `$02` `8D43`, `$08` `905F`; sound silence path `00:8046`
   (ID 0 and `$80..$FA`, 12,400 calls; the `$16` animation requests `$B7`). Movement `$16`
   has two animation subtypes; the generator uses only those.
-- Still recorded effects in these windows: score screen `06:BE42` (objects 0/1 via far
-  $0F/$0E, RNG every 8 steps), kickoff init `EF5A`/`CF93`, screen drawing
+- Score screen ported (each 24,000 generated ROM calls): far $0F = `04:B8AB` (pad router
+  with its own rule tables `04:B9F5`), far $0E = `02:B08B` (15 movement handlers built from
+  bank-06 routines via far stubs `02:AA34..AA5C`; parameter in `$0493`), and `06:BE42`
+  (objects 1/0 of the scoring team: camera, far $0F, `AA14`, far $0E, `AAC3`, `EB8C`;
+  fade-out when an object leaves the screen; RNG every 8 steps after the fade-in).
+- Still recorded effects in these windows: kickoff init `EF5A`/`CF93`, screen drawing
   `CA1F/CA58/ECCB/EE65`, far $05/$10/$2D/$2E, half-time and results screens far $12
   (`C2DA`) / far $2F (`C26C`), and the presentation leaves.
 

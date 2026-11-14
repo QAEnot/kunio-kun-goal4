@@ -72,4 +72,49 @@ public class ClassicScoreScreenTests(ITestOutputHelper output)
         output.WriteLine($"02:B08B (far $0E): {Cases - rejected} ROM calls match ({rejected} rejected: stack page); {ended} changed the movement.");
         Assert.True(rejected < Cases / 20 && ended > Cases / 20);
     }
+
+    [SkippableFact]
+    public void ScoreScreenStepMatchesRomInBank06()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        var runner = new SubroutineRunner(LocalAssets.Rom!) { InstructionLimit = 40000 };
+        var random = new Random(0xBE42);
+        int rejected = 0, fades = 0, rng = 0;
+        var reasons = new SortedDictionary<string, int>();
+        for (int i = 0; i < Cases; i++)
+        {
+            byte[] ram = new byte[0x800];
+            random.NextBytes(ram);
+            ram[0x59] = (byte)(random.Next(2) == 0 ? 5 : 8);
+            ram[0xF4] = (byte)random.Next(0x10);
+            ram[0x58] = 0;
+            for (int x = 0; x < 2; x++)
+            {
+                ram[0x459 + x] = (byte)(random.Next(0x0F) | (random.Next(2) << 7));
+                ram[0x94 + x] = 0; ram[0x87 + x] = (byte)random.Next(4); ram[0x46C + x] = 0;
+                ram[0x327 + x] = (byte)random.Next(3); ram[0x360 + x] = 0;
+                ram[0x568 + x] = (byte)random.Next(13);
+                ram[0x479 + x] |= 0x80;   // no pending action: far $0F chooses one
+            }
+            if (random.Next(2) == 0) ram[0x300] &= 0xF8;
+            byte[] expected = (byte[])ram.Clone(), actual = (byte[])ram.Clone();
+            try { ClassicScoreScreenMotion.Step(actual, prg); }
+            catch (NotSupportedException e) when (e.Message.Contains("stack page") || e.Message.Contains("02:B09D"))
+            {
+                rejected++;
+                string key = e.Message.Length > 40 ? e.Message.Substring(0, 40) : e.Message;
+                reasons[key] = reasons.GetValueOrDefault(key) + 1;
+                continue;
+            }
+            SubroutineResult result = runner.Call(0xBE42, expected, new CpuRegisters(0, 0, 0), 0, 12, 13);
+            Assert.False(result.UnknownRead, $"case {i}: {runner.LastUnknownSources}");
+            ClassicActionMotionTests.AssertRam(expected, actual, $"06:BE42 case {i}");
+            if (ram[0x5B2] >= 0x80 && expected[0x5B2] == 0x40) fades++;
+            if (expected[0x45] != ram[0x45] || expected[0x46] != ram[0x46]) rng++;
+        }
+        output.WriteLine($"06:BE42: {Cases - rejected} ROM calls match ({rejected} rejected: stack page or a movement outside 02:B09D); {fades} started the fade-out, {rng} advanced the RNG.");
+        output.WriteLine("Rejected: " + string.Join("; ", reasons.Select(p => $"{p.Key} x{p.Value}")));
+        Assert.True(rejected < Cases / 20 && fades > 100 && rng > 100);
+    }
 }

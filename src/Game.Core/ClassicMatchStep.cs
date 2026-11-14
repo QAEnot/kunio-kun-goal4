@@ -152,7 +152,7 @@ namespace Kunio.Game.Core
             if (full)
             {
                 host.Leaf(0xCAEE, 0, true); ClassicCamera.Apply(ram);
-                External(ram, host, 0xBE42);
+                host.Leaf(0xBE42, 0, true); ClassicScoreScreenMotion.Step(ram, rom);
                 CallFar(ram, rom, host, 0x1B);
             }
             CallFar(ram, rom, host, 0x14);                                     // C786
