@@ -29,7 +29,8 @@ namespace Kunio.Game.Core
                 ClassicBallMotion.AnimateRoll(ram, x, rom);
                 return;
             }
-            if ((movement & 0x7F) != 3) throw new NotSupportedException("Only ball movements 02/03 are implemented by this handler.");
+            if ((movement & 0x7F) == 9) { Lift(ram, x, movement, rom); return; }
+            if ((movement & 0x7F) != 3) throw new NotSupportedException("Only ball movements 02/03/09 are implemented by this handler.");
             if (movement < 0x80) ClassicActionTransition.InitializeMovement(ram, x, movement);
             ClassicBallPass.UpdateSurface(ram, x, rom);
             ClassicBallPass.UpdateWetTimer(ram, x);
@@ -131,5 +132,75 @@ namespace Kunio.Game.Core
             ClassicCpuSpace.Read(ram, rom, (ram[0x2C] | ram[0x2D] << 8) + y, 4);
 
         private static byte Bank04(Span<byte> ram, ClassicPrgRom rom, int address) => ClassicCpuSpace.Read(ram, rom, address, 4);
-    }
+    
+        /// <summary>
+        /// 06:90DA, ball movement 09: rises with the carrier $04D6. On entry 9927, Z velocity =
+        /// carrier's + $0080, gravity from 06:94D7 (94B2), power reset (9856). Every step: 97C6 with
+        /// A = 0 (carrier's planar velocity, X pulled towards the carrier's front), integrate (9B95),
+        /// Y = carrier Y + 1; when the ball is below the carrier it takes the carrier's height, and
+        /// below the carrier or with negative height it animates (9642) and becomes movement 3.
+        /// </summary>
+        private static void Lift(Span<byte> ram, int x, byte movement, ClassicPrgRom rom)
+        {
+            int y;
+            if (movement < 0x80)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, movement);
+                y = ram[0x4D6];
+                int z = (ram[0x420 + y] | ram[0x42E + y] << 8) + 0x80;
+                ram[0x420 + x] = (byte)z;
+                ram[0x42E + x] = (byte)(z >> 8);
+                ram[0x43C + x] = Bank06(rom, 0x94D7);                          // 94B2
+                ram[0x44A + x] = Bank06(rom, 0x94D8);
+                ClassicBallMotion.ResetPower(ram);                              // 9856
+            }
+            FollowCarrier(ram, x, 0, rom);                                      // 97C6
+            ClassicMotionIntegrator.Integrate(ram, x);                          // 9B95
+            y = ram[0x4D6];
+            int py = (ram[0x34D + y] | ram[0x360 + y] << 8) + 1;
+            ram[0x34D + x] = (byte)py;
+            ram[0x360 + x] = (byte)(py >> 8);
+            y = ram[0x4D6];
+            int dz = ((ram[0x386 + x] | ram[0x399 + x] << 8) - (ram[0x386 + y] | ram[0x399 + y] << 8)) & 0xFFFF;
+            if (dz >= 0x8000)
+            {
+                ram[0x386 + x] = ram[0x386 + y];
+                ram[0x399 + x] = ram[0x399 + y];
+            }
+            else if (ram[0x399 + x] < 0x80) return;
+            ClassicBallMotion.AnimateRoll(ram, x, rom);                         // 9642
+            ram[0x459 + x] = 3;
+        }
+
+        /// <summary>
+        /// 06:97C6 with A = profile: the ball takes the carrier's planar velocity; its target X is the
+        /// carrier's X plus 06:982F[4·A (+2 facing left)]; unless the low bytes of target and ball X are
+        /// equal, the X velocity gets 06:9837[4·A (+2 when the ball is right of the target)].
+        /// </summary>
+        internal static void FollowCarrier(Span<byte> ram, int x, int profile, ClassicPrgRom rom)
+        {
+            ram[0x1C] = (byte)(profile << 2);
+            int y = ram[0x4D6];
+            ram[0x3E8 + x] = ram[0x3E8 + y];
+            ram[0x3F6 + x] = ram[0x3F6 + y];
+            ram[0x404 + x] = ram[0x404 + y];
+            ram[0x412 + x] = ram[0x412 + y];
+            int i = ram[0x1C];
+            if (ram[0x4A3 + y] >= 0x80) i += 2;
+            int target = ((ram[0x314 + y] | ram[0x327 + y] << 8) + Word(rom, 0x982F + i)) & 0xFFFF;
+            ram[0x2C] = (byte)target;
+            ram[0x2D] = (byte)(target >> 8);
+            i = ram[0x1C];
+            if (((target & 0xFF) - ram[0x314 + x]) == 0) return;               // BEQ after the low byte
+            int diff = (target - (ram[0x314 + x] | ram[0x327 + x] << 8)) & 0xFFFF;
+            if (diff >= 0x8000) i += 2;
+            int vx = ((ram[0x3E8 + x] | ram[0x3F6 + x] << 8) + Word(rom, 0x9837 + i)) & 0xFFFF;
+            ram[0x3E8 + x] = (byte)vx;
+            ram[0x3F6 + x] = (byte)(vx >> 8);
+        }
+
+        private static int Word(ClassicPrgRom rom, int address) => Bank06(rom, address) | Bank06(rom, address + 1) << 8;
+
+        private static byte Bank06(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(6, (ushort)address));
+}
 }
