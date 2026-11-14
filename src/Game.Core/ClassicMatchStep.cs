@@ -370,7 +370,7 @@ namespace Kunio.Game.Core
             bool ground = handler == 0x80FA || handler == 0x83F3 || handler == 0x844D || handler == 0x867F;
             bool air = (handler == 0x837D || handler == 0x84F5 || handler == 0x8721 || handler == 0x87C2 || handler == 0x8A05 ||
                         handler == 0x8AC9 || handler == 0x8ADF || handler == 0x8AE6 ||
-                        handler == 0x88E1 || handler == 0x87FC || handler == 0x8835 || handler == 0x84A8 || handler == 0x8709 || handler == 0x86EA || handler == 0x8A96 || handler == 0x8ABE)
+                        handler == 0x88E1 || handler == 0x87FC || handler == 0x8835 || handler == 0x84A8 || handler == 0x8709 || handler == 0x86EA || handler == 0x8A96 || handler == 0x8ABE || handler == 0x853D)
                 && ClassicAirMovement.Handles(ram[0x459 + x] & 0x7F);
             bool other = ClassicPlayerHandlers.Handles(handler);
             bool ported = ground || air || other || handler == 0x8296 || handler == 0x82B0;
