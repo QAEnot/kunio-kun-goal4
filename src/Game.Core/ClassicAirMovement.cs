@@ -4,7 +4,7 @@ namespace Kunio.Game.Core
 {
     /// <summary>
     /// Literal movement handlers 06:837D ($11), 06:84F5 ($22), 06:8721 ($30), 06:87C2 ($52)
-    /// and 06:8A05 ($3B); 06:84A8 ($28, $29) on the 84F5 tail 8521; 06:8709 ($45) and 06:86EA ($53) on the 8721 tail 8748; 06:8A96 ($3E, $3F) on 8A1F; 06:8ABE ($40) on 8750; 06:853D ($23) on 8521; 06:8AC9 ($54), 06:8ADF ($5C), 06:8AE6 ($41), 06:88E1 ($31) on the
+    /// and 06:8A05 ($3B); 06:84A8 ($28, $29) on the 84F5 tail 8521; 06:8709 ($45) and 06:86EA ($53) on the 8721 tail 8748; 06:8A96 ($3E, $3F) on 8A1F; 06:8ABE ($40) on 8750; 06:853D ($23) on 8521; 06:899A ($37, $38) and 06:89C3 ($39, $3A) on 8750; 06:8AC9 ($54), 06:8ADF ($5C), 06:8AE6 ($41), 06:88E1 ($31) on the
     /// 8A05 tail 8A1F; 06:87FC ($3C) and 06:8835 ($5A) on the flight tail 8750; with helpers:
     /// <list type="bullet">
     /// <item><c>A03F</c> (skill check): bit Y of $04F1+X (or, for Y = 2, the wind level and state
@@ -24,7 +24,8 @@ namespace Kunio.Game.Core
         public static bool Handles(int movement) =>
             movement == 0x11 || movement == 0x22 || movement == 0x30 || movement == 0x3B || movement == 0x52 ||
             movement == 0x54 || movement == 0x5C || movement == 0x41 || movement == 0x31 ||
-            movement == 0x3C || movement == 0x5A || movement == 0x28 || movement == 0x29 || movement == 0x45 || movement == 0x53 || movement == 0x3E || movement == 0x3F || movement == 0x40 || movement == 0x23;
+            movement == 0x3C || movement == 0x5A || movement == 0x28 || movement == 0x29 || movement == 0x45 || movement == 0x53 || movement == 0x3E || movement == 0x3F || movement == 0x40 || movement == 0x23 ||
+            movement == 0x37 || movement == 0x38 || movement == 0x39 || movement == 0x3A;
 
         public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
@@ -48,6 +49,7 @@ namespace Kunio.Game.Core
                 case 0x45: case 0x53: Handler4553(ram, x, rom, fresh, movement, dispatchY); break;
                 case 0x3E: case 0x3F: Handler3E3F(ram, x, rom, fresh, dispatchY); break;
                 case 0x23: Handler23(ram, x, rom, fresh, raw); break;
+                case 0x37: case 0x38: case 0x39: case 0x3A: Handler3739(ram, x, rom, fresh, movement); break;
                 case 0x40:
                     if (fresh) ClassicActionTransition.InitializeMovement(ram, x, (byte)raw);   // 8ABE
                     Flight(ram, x, rom);
@@ -95,6 +97,40 @@ namespace Kunio.Game.Core
             ClassicPlanarMotion.ApplyFriction(ram, x, 1, rom);
             Tail8521(ram, x, rom);
         }
+
+        // 899A ($37, $38): 9927, A1E9 (state bit 1 when the Z velocity high byte is 0), A00C team facing,
+        // launch 1, 8C32 (halve X and Y velocity), ball Z velocity = the player's; then A133 and 8750.
+        // 89C3 ($39, $3A): 9927, 9CE4, the movement becomes 06:8A03[ball Z low − player Z low ≥ 06:8A02
+        // (not negative)] through 9927, 8C47 command facing, launch 1, 8C32, ball Z velocity.
+        private static void Handler3739(Span<byte> ram, int x, ClassicPrgRom rom, bool fresh, int movement)
+        {
+            if (fresh)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, ram[Movement + x]);
+                if (movement <= 0x38)
+                {
+                    if (ram[0x42E + x] == 0) ram[0x486 + x] |= 0x02;           // A1E9
+                    ClassicPlayerBallAction.SetTeamFacing(ram, x, rom);         // A00C
+                }
+                else
+                {
+                    ClassicPlanarMotion.UpdateFacing(ram, x);                   // 9CE4
+                    int d = (ram[0x392] - ram[0x386 + x]) & 0xFF, y = 0;
+                    if (d < 0x80 && d >= Bank06(rom, 0x8A02)) y = 1;
+                    ClassicActionTransition.InitializeMovement(ram, x, Bank06(rom, 0x8A03 + y));
+                    ClassicPlayerBallAction.SetCommandFacing(ram, x);           // 8C47
+                }
+                ClassicVerticalMotion.Launch(ram, x, 1, rom);
+                Halve(ram, 0x3F6 + x, 0x3E8 + x);                               // 8C32
+                Halve(ram, 0x412 + x, 0x404 + x);
+                ram[0x42C] = ram[0x420 + x];
+                ram[0x43A] = ram[0x42E + x];
+            }
+            AngleBoost(ram, x, rom);
+            Flight(ram, x, rom);
+        }
+
+        private static byte Bank06(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(6, (ushort)address));
 
         // 853D ($23): skill check Y = 4, 9CE4, sound $3B, angle = new angle or facing | $40, profile 5;
         // then friction 1, 9B49 (no planar velocity: 8B6C and abort) and the 8521 tail.
