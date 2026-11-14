@@ -99,7 +99,7 @@ namespace Kunio.Game.Core
         {
             ram[0x5F0] = ram[0x5AB] = ram[0x5FD] = 0;
             ram[0x5FA] = ram[0x67C] = ram[0x67D] = ram[0x5F5] = 0xFF;
-            External(ram, host, 0xE7D9);
+            host.Leaf(0xE7D9, 0, true); ClassicMatchFlow.FieldMap(ram, rom);
             External(ram, host, 0xC326);
             External(ram, host, 0xEE9A);
             ram[0x5AC] = ram[0x5F4];
@@ -168,8 +168,11 @@ namespace Kunio.Game.Core
         private static void ScreenChange(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, int first, int second, byte music)
         {
             CallFar(ram, rom, host, first);
-            External(ram, host, 0xCA1F);
-            External(ram, host, 0xCA58);
+            ClassicMatchFlow.ResetCamera(ram);                                 // CA1F
+            External(ram, host, 0xECA9);
+            External(ram, host, 0xEE71);
+            External(ram, host, 0xECC1);
+            host.Leaf(0xCA58, 0, true); ClassicMatchFlow.ScoreGap(ram);
             CallFar(ram, rom, host, second);
             External(ram, host, 0xECCB);
             External(ram, host, 0xEE65);

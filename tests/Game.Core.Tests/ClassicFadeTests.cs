@@ -71,4 +71,31 @@ public class ClassicFadeTests(ITestOutputHelper output)
         output.WriteLine($"07:C91A: {Cases} ROM calls match; outcomes {string.Join(" ", outcomes.Select(p => $"{p.Key}x{p.Value}"))}.");
         Assert.True(outcomes.Count >= 10);
     }
+
+    [SkippableFact]
+    public void ScoreGapAndFieldMapMatchRom()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        var runner = new SubroutineRunner(LocalAssets.Rom!);
+        var random = new Random(0xCA58);
+        var codes = new SortedSet<int>();
+        for (int i = 0; i < Cases; i++)
+        {
+            byte[] ram = new byte[0x800];
+            random.NextBytes(ram);
+            ram[0x52E] = (byte)(random.Next(3) << 4 | random.Next(10));
+            ram[0x52F] = (byte)(random.Next(3) << 4 | random.Next(10));
+            ram[0x5E5] = (byte)random.Next(8);
+            ushort entry = i % 2 == 0 ? (ushort)0xCA58 : (ushort)0xE7D9;
+            byte[] expected = (byte[])ram.Clone(), actual = (byte[])ram.Clone();
+            SubroutineResult result = runner.Call(entry, expected, new CpuRegisters(0, 0, 0), 0, 12, 13);
+            Assert.False(result.UnknownRead);
+            if (entry == 0xCA58) { ClassicMatchFlow.ScoreGap(actual); codes.Add(expected[0x630]); }
+            else ClassicMatchFlow.FieldMap(actual, prg);
+            ClassicActionMotionTests.AssertRam(expected, actual, $"07:{entry:X4} case {i}");
+        }
+        output.WriteLine($"07:CA58/E7D9: {Cases} ROM calls match; $0630 codes {string.Join(" ", codes.Select(c => c.ToString("X2")))}.");
+        Assert.Equal(6, codes.Count);
+    }
 }

@@ -82,6 +82,67 @@ namespace Kunio.Game.Core
             }
         }
 
+        /// <summary>
+        /// 07:CA58: score-gap code $0630 for the next screen. $1C/$1D = the BCD scores
+        /// $052E/$052F; when their tens digits differ, 4 is added to team 0's score if team 1's tens
+        /// are larger, otherwise to team 1's (as the code does, not a decimal correction). With $57
+        /// bit 7 and $052A bit 0: gap 0 or negative → 0, 1 → 1, 2 → $81, more → $80; with $57 bit 7
+        /// only: draw → 2, behind → $82, ahead → 0; without $57 bit 7 the absolute gap → 0/1/$81/$80.
+        /// </summary>
+        public static void ScoreGap(Span<byte> ram)
+        {
+            ClassicRam.Validate(ram);
+            int s0 = ram[0x52E], s1 = ram[0x52F];
+            ram[0x1C] = (byte)(s0 & 0xF0);
+            if ((s1 & 0xF0) == ram[0x1C]) { ram[0x1C] = (byte)s0; ram[0x1D] = (byte)s1; }
+            else if ((s1 & 0xF0) >= ram[0x1C]) { ram[0x1C] = (byte)(s0 + 4); ram[0x1D] = (byte)s1; }
+            else { ram[0x1D] = (byte)(s1 + 4); ram[0x1C] = (byte)s0; }
+            int d = (ram[0x1C] - ram[0x1D]) & 0xFF;
+            byte code;
+            if (ram[0x57] >= 0x80)
+            {
+                if ((ram[0x52A] & 0x01) != 0) code = Gap(d, negativeIsZero: true);
+                else code = d >= 0x80 ? (byte)0x82 : d == 0 ? (byte)0x02 : (byte)0x00;
+            }
+            else
+            {
+                if (d >= 0x80) d = (-d) & 0xFF;                                // EOR #$FF / ADC #1
+                code = Gap(d, negativeIsZero: false);
+            }
+            ram[0x630] = code;
+        }
+
+        // CAA5..CAEA
+        private static byte Gap(int d, bool negativeIsZero)
+        {
+            if ((negativeIsZero && d >= 0x80) || d == 0) return 0x00;
+            if (d == 0x01) return 0x01;
+            if (d == 0x02) return 0x81;
+            return 0x80;
+        }
+
+        /// <summary>07:E7D9: the puddle map pointer $40/$41 from 01:8014[$05E5] (bank 01 switched in and back).</summary>
+        public static void FieldMap(Span<byte> ram, ClassicPrgRom rom)
+        {
+            ClassicRam.Validate(ram);
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            int y = (ram[0x5E5] << 1) & 0xFF;
+            ram[0x40] = rom.ReadByte(ClassicRomAddress.Source(1, (ushort)(0x8014 + y)));
+            ram[0x41] = rom.ReadByte(ClassicRomAddress.Source(1, (ushort)(0x8015 + y)));
+            ram[0x4E] = 6;                                                     // EED3 register shadow
+        }
+
+        /// <summary>07:CA1F without its screen calls (ECA9, EE71, ECC1): camera at ($0100, 0), sprite limit, background banks.</summary>
+        public static void ResetCamera(Span<byte> ram)
+        {
+            ClassicRam.Validate(ram);
+            ram[0x56] = 0xF0;
+            ram[0x5BC] = 0x64;
+            ram[0x5BD] = 0x66;
+            ram[0xEC] = ram[0xEE] = ram[0xEF] = ram[0xF0] = ram[0xF2] = ram[0xF3] = 0;
+            ram[0xED] = ram[0xF1] = 1;                                         // then $A000 = 0 (mirroring)
+        }
+
         // C9FA
         private static void CopyControl(Span<byte> ram)
         {
