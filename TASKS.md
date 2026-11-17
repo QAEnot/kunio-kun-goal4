@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 5 из 45 листовых задач (отложенные не считаются). Свободны и готовы к старту: 24.
+Готово 6 из 45 листовых задач (отложенные не считаются). Свободны и готовы к старту: 23.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -27,7 +27,7 @@
 | E1.2.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $0E (837D), $3D (8835), $59 (87FC) on already ported addresses](tasks/E1-core-match/E1.2-player-movements/j-shared-addresses/TASK.md) | ✅ | 20m |  |  |
 | E1.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Remaining ball movement handlers (06:8CAF table)](tasks/E1-core-match/E1.3-ball-movements/GROUP.md)** | ◐ |  | E1.1 |  |
 | E1.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $00 (8CE1) and $16 (8CE2)](tasks/E1-core-match/E1.3-ball-movements/a-8CE1-8CE2/TASK.md) | ☐ ▶ | 45m |  |  |
-| E1.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $0F (8D39) and $18 (903B)](tasks/E1-core-match/E1.3-ball-movements/b-8D39-903B/TASK.md) | ☐ ▶ | 30m |  |  |
+| E1.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $0F (8D39) and $18 (903B)](tasks/E1-core-match/E1.3-ball-movements/b-8D39-903B/TASK.md) | ✅ | 30m |  |  |
 | E1.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $11 (8E21) and $12 (8E50)](tasks/E1-core-match/E1.3-ball-movements/c-8E21-8E50/TASK.md) | ☐ ▶ | 45m |  |  |
 | E1.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $0E (9226) and $0A (924C)](tasks/E1-core-match/E1.3-ball-movements/d-9226-924C/TASK.md) | ☐ ▶ | 45m |  |  |
 | E1.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $17 (926B) and $0B (929F)](tasks/E1-core-match/E1.3-ball-movements/e-926B-929F/TASK.md) | ✅ | 45m |  |  |

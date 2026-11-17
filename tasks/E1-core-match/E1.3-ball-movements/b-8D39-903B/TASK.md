@@ -1,7 +1,7 @@
 ---
 id: E1.3.b
 title: Ball $0F (8D39) and $18 (903B)
-status: todo
+status: done
 estimate: 30m
 depends: 
 scope: src/Game.Core/Movements/Ball/BallMovement8D39.cs; tests/Game.Core.Tests/Movements/Ball/BallCases8D39.cs; src/Game.Core/Movements/Ball/BallMovement903B.cs; tests/Game.Core.Tests/Movements/Ball/BallCases903B.cs; tasks/E1-core-match/E1.3-ball-movements/b-8D39-903B/
