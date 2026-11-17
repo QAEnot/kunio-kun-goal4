@@ -55,26 +55,36 @@ not expose unexplained scratch or presentation bytes as verified options.
 
 ## Safe capture initialization
 
-Confirmed initial-match chain (bank 05):
+One confirmed configuration-exit chain (bank 05; **not a universal startup
+entry point**):
 
 1. `97C3` finishes menu setup and calls `BB47` at `97D1`.
 2. `BB47` clears scores, half counter and kickoff flags. `BB5B..BB65` calls
    `B9C4` for high-mode zero or bit-7 families, overwriting weather and ground.
-3. **`BB66` is the preferred one-shot capture poke point**, after random option
-   generation and before rain timing is initialized. A recorder must check
-   that source bank 05 is mapped and that this is the initial call, not an
-   unrelated half-time/menu invocation.
+3. **`BB66` is a weather capture poke point**, after random option generation
+   and before rain timing is initialized. A recorder must check that source
+   bank 05 is mapped and distinguish startup from later invocations.
 4. Returning to `97D4`, `BB84` derives field/puddle/control state. `97D7` calls
    `800F` → far $1F → `01:BC12` to rebuild both teams' player stats and roles.
 5. `97E5..97F1` selects the next screen; kickoff subsequently rebuilds object
    mapping, palette, faces, positions and camera.
 
-At BB66 a controlled experimental configuration may replace mode, pad count,
-teams, formations, roster numbers, weather, ground, and conditions. Record all
-changes and distinguish **RAM-configured experiments** from menu-reachable
-recordings. Keep a baseline produced by the menus. Initial roster 0–5 is a safe
-known menu default; do not invent roster numbers. Preserve the actual menu
-mode if the aim is to validate the menu-selected configuration.
+Another startup route calls `BB47` at **05:B3D8**, before team selection, and
+later calls `BB84` at **05:92A7**, then far $1F at `92AA`. The coordinator's
+headless menu experiment reached these routines without reaching 97C3 in its
+2500-frame window. Therefore a recorder waiting exclusively for 97C3 is not
+sufficient. On this route, early team pokes at BB66 can be overwritten by the
+subsequent team menu. Apply mode/count before the first BB47, weather at BB66,
+and reapply team/roster/formation inputs before the pre-game BB84, while keeping
+the normal setup calls. BB84 also runs after half-time: gate interventions to
+the startup phase and log each actual intervention.
+
+A controlled experimental configuration may replace the input fields, but
+only after checking this ordering. Record all changes and distinguish
+**RAM-configured experiments** from menu-reachable recordings. Keep a baseline
+produced by the menus. Initial roster 0–5 is a safe known menu default; do not
+invent roster numbers. Preserve the actual menu mode if the aim is to validate
+the menu-selected configuration.
 
 The later hook `97D4` is sufficient for teams/ground/control but **not** by
 itself for weather because $0603 has already been derived. A loaded A5 match

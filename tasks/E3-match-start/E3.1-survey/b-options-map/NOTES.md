@@ -6,7 +6,7 @@ Completed 2026-11-17. Scope: documentation and a read-only evidence checker.
 
 - `research/notes/MATCH_OPTIONS.md`: input/derived field inventory, writers,
   readers, constraints, pre-match configuration order and unresolved semantics.
-- This task's `verify_options.py`: ROM hash, 32 instruction anchors and semantic
+- This task's `verify_options.py`: ROM hash, 35 instruction anchors and semantic
   table checks; emits no extracted ROM data.
 - `TASK.md`: completed status.
 
@@ -16,9 +16,12 @@ Completed 2026-11-17. Scope: documentation and a read-only evidence checker.
   have separate setters. Player count controls 1–4 pads, not 12 pitch slots.
 - Team low nibble indexes one of 16 roster pointers. Conditions and roster
   numbers are distinct from object slots; control/role fields are derived.
-- Random match setup can overwrite weather/ground. `05:BB66`, entered from
-  the initial setup handler `05:97C3 -> 97D1`, is after those random writes but
-  before rain timing (`$0603`), field/puddle/control rebuild and team stats.
+- Random match setup can overwrite weather/ground. `05:BB66` is after those
+  random writes but before rain timing (`$0603`). One setup path calls BB47,
+  BB84 and team stats from 97C3. Another uses B3D8 and later 92A7/92AA with team
+  selection in between; the coordinator observed this latter route headlessly.
+  The 97C3 hook is not universal. Team inputs must survive the later menu before
+  the pre-game BB84 rebuilds derived state.
 - Poking an already-running A5 state with only a team or rain byte would leave
   inconsistent derived state. E2 scripts should configure before initialization
   and record all RAM interventions.
@@ -30,7 +33,7 @@ Completed 2026-11-17. Scope: documentation and a read-only evidence checker.
 - Private original ROM matched its pinned SHA-256. Annotated private listings
   were absent; `asm.py` ROM fallback and the checker establish the addresses.
 - `python tasks/E3-match-start/E3.1-survey/b-options-map/verify_options.py`:
-  PASS (hash, 32 anchors, mode/count/wetness/team table constraints).
+  PASS (hash, 35 anchors, mode/count/wetness/team table constraints).
 - Release `.NET` filtered tests `ClassicHalfTimeTests.SecondHalfSetupMatchesRom`
   and `ClassicHalfTimeTests.TeamStatsMatchRom`: 2 passed, 0 skipped; 24,000 ROM
   differential calls each (48,000 total).
@@ -46,8 +49,9 @@ and related configuration fields, not all RAM affecting a match.
 
 ## Handoff
 
-E2.1.a can use this map. Prefer one-shot `05:BB66` configuration before normal
-setup routines rebuild derived bytes. A later `97D4` weather intervention needs
+E2.1.a can use this map. Configure weather at `05:BB66`, but reapply teams before
+the pre-game BB84 if team menus run between these points. Preserve normal setup
+calls that rebuild derived bytes. A later `97D4` weather intervention needs
 extra reconstruction of `$0603`; merely changing `$0494` is insufficient. Keep
 RAM-configured captures distinct from menu-selected reference runs. A separate
 menu translation/reachability survey is appropriate before exposing a public
