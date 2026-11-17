@@ -1,7 +1,7 @@
 ---
 id: E1.5.a
 title: Multi-seed headless run harness
-status: todo
+status: done
 estimate: 45m
 depends: 
 scope: tests/Game.Core.Tests/HeadlessMatchRunTests.cs; tests/Game.Core.Tests/MesenMatchStepTests.cs; tasks/E1-core-match/E1.5-full-match-runs/a-multi-seed-runner/
