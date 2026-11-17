@@ -1,7 +1,7 @@
 ---
 id: E1.3.g
 title: Ball table entry $19 (BD60)
-status: todo
+status: done
 estimate: 20m
 depends: 
 scope: src/Game.Core/Movements/Ball/BallInvalidEntries.cs; tests/Game.Core.Tests/Movements/Ball/BallInvalidEntriesTests.cs; tasks/E1-core-match/E1.3-ball-movements/g-invalid-entry/

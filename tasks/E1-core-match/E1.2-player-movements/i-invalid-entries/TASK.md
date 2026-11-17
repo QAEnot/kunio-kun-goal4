@@ -1,7 +1,7 @@
 ---
 id: E1.2.i
 title: Invalid table entries $5D/$5E/$5F
-status: todo
+status: done
 estimate: 30m
 depends: 
 scope: src/Game.Core/Movements/Player/InvalidEntries.cs; tests/Game.Core.Tests/Movements/Player/InvalidEntriesTests.cs; tasks/E1-core-match/E1.2-player-movements/i-invalid-entries/
