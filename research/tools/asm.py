@@ -16,7 +16,18 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+def _main_checkout() -> Path:
+    """The private inputs live only in the main checkout; worktrees find them there."""
+    here = Path(__file__).resolve().parents[2]
+    try:
+        import subprocess
+        listing = subprocess.check_output(["git", "-C", str(here), "worktree", "list", "--porcelain"], text=True)
+        return Path(listing.splitlines()[0].split(" ", 1)[1])
+    except Exception:
+        return here
+
+
+ROOT = _main_checkout()
 SOURCE = ROOT / "Kunio-kun_source"
 ROM = ROOT / "research" / "roms" / "Kunio-kun no Nekketsu Soccer League (Japan).nes"
 ROW = re.compile(r"^[A-Z0-9\- ]*0x[0-9A-F]{6} (?:[0-9A-F]{2}:)?([0-9A-F]{4}): ((?:[0-9A-F]{2} )+)\s*(.*)$")

@@ -39,9 +39,13 @@ from its leaves; only `TASK.md` files carry `status` and `owner`.
    Russian with the developer, English in code and technical docs) apply to every task.
 2. **Claim** it: in your branch set `status: in-progress` and `owner: <your name>` in that `TASK.md`.
 3. **Isolate**: work in your own branch `task/<id>` and git worktree, inside the repository folder:
-   `git worktree add .worktrees/<id> -b task/<id>` (`.worktrees/` is git-ignored). In a fresh worktree run
-   `python scripts/link_private.py` once: it links the private, git-ignored inputs (ROM, source
-   listings, traces, the local .NET SDK, Mesen) from the main checkout without copying them.
+   `git worktree add .worktrees/<id> -b task/<id>` (`.worktrees/` is git-ignored). In a fresh worktree
+   run `python scripts/link_private.py` once: it hard-links the ROM and the traces (files only).
+   **Never create junctions or symlinks to the main checkout's private folders** and never point a
+   recursive delete at them: removing a worktree through such a link deleted the main checkout's
+   `Kunio-kun_source/`, `.tools/` and `Mesen2/` once (2026-11-17). Use those folders by absolute path
+   from the main checkout instead (`research/tools/asm.py` finds the listings itself; run tests with
+   the main checkout's SDK, see below).
 4. **Stay inside the write scope** (`scope:` in the front matter). You may read anything. If the
    task needs a change outside its scope, do not make it: describe it under "Handoff" in your
    `NOTES.md` (or as a new task folder proposal) and finish what is in scope.
@@ -68,8 +72,9 @@ other's branches.
 
 ```
 # tests (Git Bash; the system dotnet has no SDK)
-export DOTNET_ROOT=$PWD/.tools/dotnet
-./.tools/dotnet/dotnet.exe test tests/Game.Core.Tests --filter "FullyQualifiedName~<name>"
+MAIN=$(git worktree list --porcelain | head -1 | cut -d" " -f2)   # main checkout
+export DOTNET_ROOT=$MAIN/.tools/dotnet
+$DOTNET_ROOT/dotnet.exe test tests/Game.Core.Tests --filter "FullyQualifiedName~<name>"
 
 # reading the original code and tables (private inputs, read-only)
 python research/tools/asm.py list 06 84A8           # routine until RTS
