@@ -172,4 +172,12 @@ namespace Kunio.Game.Core
             ClassicBallCollision.FindContact(ram, x, rom);                        // B1D3
         }
     }
+
+    public static partial class ClassicBallMovementTable
+    {
+        private static readonly bool R8F7B = Add(0x8F7B, ClassicBallRoll.RunHandler);
+        private static readonly bool R8FEE = Add(0x8FEE, ClassicBallRoll.RunHandler);
+        private static readonly bool R8FC8 = Add(0x8FC8, ClassicBallRoll.RunHandler);
+        private static readonly bool R905F = Add(0x905F, ClassicBallRoll.RunHandler);
+    }
 }

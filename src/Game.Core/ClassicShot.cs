@@ -298,4 +298,9 @@ namespace Kunio.Game.Core
 
         private static byte B4(Span<byte> ram, ClassicPrgRom rom, int address) => ClassicCpuSpace.Read(ram, rom, address, 4);
     }
+
+    public static partial class ClassicBallMovementTable
+    {
+        private static readonly bool R8EE9 = Add(0x8EE9, ClassicShot.RunHandler);
+    }
 }

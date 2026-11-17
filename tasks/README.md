@@ -82,5 +82,8 @@ python research/tools/asm.py list 06 8ABC --data    # with .byte/.word rows
 python research/tools/asm.py bytes 06 8ABC 16       # ROM bytes of source bank 06
 ```
 
+When `Kunio-kun_source/` is absent, `asm.py list` disassembles the ROM bytes linearly instead
+(addresses and operands only, no labels or data detection).
+
 Source banks: `00`..`06` are the 16 KiB banks at `$8000-$BFFF` (bank N = 8 KiB banks 2N, 2N+1 for
 the oracle's `SubroutineRunner.Call(..., r6, r7)`); `07` is the fixed bank at `$C000-$FFFF`.

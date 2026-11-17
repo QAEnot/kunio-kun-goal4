@@ -65,21 +65,7 @@ public class ClassicBallRollTests(ITestOutputHelper output)
     }
 
     [SkippableTheory]
-    [InlineData((ushort)0xAD41)]
-    [InlineData((ushort)0xB1D3)]
-    [InlineData((ushort)0xB217)]
-    [InlineData((ushort)0x8D6A)]
-    [InlineData((ushort)0x9FE0)]
-    [InlineData((ushort)0x8FEE)]
-    [InlineData((ushort)0x8FC8)]
-    [InlineData((ushort)0x8F7B)]
-    [InlineData((ushort)0x8D43)]
-    [InlineData((ushort)0x905F)]
-    [InlineData((ushort)0x90DA)]
-    [InlineData((ushort)0x9147)]
-    [InlineData((ushort)0x935A)]
-    [InlineData((ushort)0x938D)]
-    [InlineData((ushort)0x8D55)]
+    [MemberData(nameof(BallMovementCases.All), MemberType = typeof(BallMovementCases))]
     public void ContactAndRollingHandlersMatchRom(ushort entry)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
@@ -91,7 +77,7 @@ public class ClassicBallRollTests(ITestOutputHelper output)
         for (int i = 0; i < Cases; i++)
         {
             byte[] ram = ContactState(random, i, prg, out byte player);
-            byte ballMovement = entry switch { 0x8FEE => 7, 0x8FC8 => 1, 0x8F7B => 6, 0x8D6A or 0xB217 => 3, 0x8D43 => 2, 0x905F => 8, 0x90DA => 9, 0x9147 => 0x14, 0x935A => 0x0C, 0x938D => 0x15, 0x8D55 => 0x13, _ => (byte)(3 + i % 0x15) };
+            byte ballMovement = BallMovementCases.Movement(entry, i);
             ram[0x465] = (byte)(ballMovement | (i % 3 == 0 ? 0 : 0x80));
             if (entry == 0xAD41)
             {

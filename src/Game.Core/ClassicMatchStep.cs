@@ -367,24 +367,13 @@ namespace Kunio.Game.Core
             byte lo = ram[0x2C], hi = ram[0x2D];
             ushort handler = ClassicActionTransition.ResolveHandler(ram, x, rom);
             ram[0x2C] = lo; ram[0x2D] = hi; // 802D's pointer writes belong after the schedule boundary
-            bool ground = handler == 0x80FA || handler == 0x83F3 || handler == 0x844D || handler == 0x867F ||
-                          handler == 0x84CB || handler == 0x84D6 || handler == 0x83C1 || handler == 0x83DB;
-            bool air = (handler == 0x837D || handler == 0x84F5 || handler == 0x8721 || handler == 0x87C2 || handler == 0x8A05 ||
-                        handler == 0x8AC9 || handler == 0x8ADF || handler == 0x8AE6 ||
-                        handler == 0x88E1 || handler == 0x87FC || handler == 0x8835 || handler == 0x84A8 || handler == 0x8709 || handler == 0x86EA || handler == 0x8A96 || handler == 0x8ABE || handler == 0x853D || handler == 0x84E8 || handler == 0x8A58 || handler == 0x8A40 || handler == 0x899A || handler == 0x89C3 ||
-                        handler == 0x88A7 || handler == 0x88C5 || handler == 0x890F || handler == 0x8930 || handler == 0x8943 || handler == 0x8959)
-                && ClassicAirMovement.Handles(ram[0x459 + x] & 0x7F);
-            bool other = ClassicPlayerHandlers.Handles(handler);
-            bool ported = ground || air || other || handler == 0x8296 || handler == 0x82B0;
+            bool ported = ClassicPlayerMovementTable.TryGet(handler, ram[0x459 + x] & 0x7F, out var run);
             host.Leaf(0x802D, x, ported);
             if (!ported) host.Execute(0x802D, ram, x, 0);
             else
             {
                 ClassicActionTransition.ResolveHandler(ram, x, rom);
-                if (ground) ClassicGroundMovement.RunHandler(ram, x, rom);
-                else if (air) ClassicAirMovement.RunHandler(ram, x, rom);
-                else if (other) ClassicPlayerHandlers.RunHandler(ram, x, rom);
-                else ClassicPlayerBallAction.RunHandler(ram, x, rom);
+                run!(ram, x, rom);
             }
             host.Leaf(0xB2A4, x, true); ClassicBallCollision.TouchWeather(ram, x, rom);
             host.Leaf(0xEB8C, x, true); ClassicSpriteOrder.Append(ram, x, rom);
@@ -397,19 +386,11 @@ namespace Kunio.Game.Core
             byte lo = ram[0x2C], hi = ram[0x2D];
             ushort handler = ClassicBallPass.ResolveHandler(ram, ball, rom);
             ram[0x2C] = lo; ram[0x2D] = hi;
-            bool ported = handler == 0x8D6A || handler == 0x8E8F || handler == 0x8EE9 ||
-                          handler == 0x8F7B || handler == 0x8FEE || handler == 0x8FC8 ||
-                          handler == 0x8D43 || handler == 0x905F || handler == 0x90DA || handler == 0x9147 || handler == 0x935A || handler == 0x938D || handler == 0x8D55;
+            bool ported = ClassicBallMovementTable.TryGet(handler, ram[0x459 + ball] & 0x7F, out var run);
             host.Leaf(0x8C9D, ball, ported);
             if (!ported) { host.Execute(0x8C9D, ram, ball, 0); return; }
             ClassicBallPass.ResolveHandler(ram, ball, rom);
-            switch (handler)
-            {
-                case 0x8D6A: case 0x8D43: case 0x90DA: case 0x9147: case 0x935A: case 0x938D: case 0x8D55: ClassicBallCarry.RunHandler(ram, ball, rom); break;
-                case 0x8E8F: ClassicBallPass.RunHandler(ram, ball, rom); break;
-                case 0x8EE9: ClassicShot.RunHandler(ram, ball, rom); break;
-                default: ClassicBallRoll.RunHandler(ram, ball, rom); break;
-            }
+            run!(ram, ball, rom);
         }
 
         /// <summary>LDA table,Y / STA $2C / LDA table+1,Y / STA $2D before JMP ($2C), with Y = index*2.</summary>

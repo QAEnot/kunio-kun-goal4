@@ -182,4 +182,20 @@ namespace Kunio.Game.Core
             ClassicFieldMotion.FlipAnimation(ram, x);
         }
     }
+
+    public static partial class ClassicPlayerMovementTable
+    {
+        private static readonly bool R8200 = Add(0x8200, ClassicPlayerHandlers.RunHandler);
+        private static readonly bool R827C = Add(0x827C, ClassicPlayerHandlers.RunHandler);
+        private static readonly bool R81A7 = Add(0x81A7, ClassicPlayerHandlers.RunHandler);
+        private static readonly bool R838D = Add(0x838D, ClassicPlayerHandlers.RunHandler);
+        private static readonly bool R81BA = Add(0x81BA, ClassicPlayerHandlers.RunHandler);
+        private static readonly bool R81EA = Add(0x81EA, ClassicPlayerHandlers.RunHandler);
+        private static readonly bool R8215 = Add(0x8215, ClassicPlayerHandlers.RunHandler);
+        private static readonly bool R825F = Add(0x825F, ClassicPlayerHandlers.RunHandler);
+        private static readonly bool R82CA = Add(0x82CA, ClassicPlayerHandlers.RunHandler);
+        private static readonly bool R8310 = Add(0x8310, ClassicPlayerHandlers.RunHandler);
+        private static readonly bool R834C = Add(0x834C, ClassicPlayerHandlers.RunHandler);
+        private static readonly bool R8363 = Add(0x8363, ClassicPlayerHandlers.RunHandler);
+    }
 }

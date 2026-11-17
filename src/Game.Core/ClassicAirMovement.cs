@@ -264,7 +264,7 @@ namespace Kunio.Game.Core
         }
 
         // 8521: A021, CDDB, 9B95, CD3F, B7BA, B8AC, 9D65, A5A7, 9D29.
-        private static void Tail8521(Span<byte> ram, int x, ClassicPrgRom rom)
+        internal static void Tail8521(Span<byte> ram, int x, ClassicPrgRom rom)
         {
             ClassicTerrain.UpdateSurface(ram, x, rom);
             ClassicFieldMotion.PrepareHeight(ram, x, rom);
@@ -301,7 +301,7 @@ namespace Kunio.Game.Core
             Flight(ram, x, rom);
         }
 
-        private static void Halve(Span<byte> ram, int hi, int lo)
+        internal static void Halve(Span<byte> ram, int hi, int lo)
         {
             int carry = ram[hi] >> 7;
             int h = ram[hi], l = ram[lo];
@@ -358,7 +358,7 @@ namespace Kunio.Game.Core
         }
 
         // 8A1F
-        private static void Tail8A1F(Span<byte> ram, int x, ClassicPrgRom rom)
+        internal static void Tail8A1F(Span<byte> ram, int x, ClassicPrgRom rom)
         {
             ClassicShot.ClampSpeed(ram, x, rom);
             ClassicMotionIntegrator.Integrate(ram, x);
@@ -468,7 +468,7 @@ namespace Kunio.Game.Core
         }
 
         // 8750..8767, then 8768
-        private static void Flight(Span<byte> ram, int x, ClassicPrgRom rom)
+        internal static void Flight(Span<byte> ram, int x, ClassicPrgRom rom)
         {
             ClassicShot.ClampSpeed(ram, x, rom);
             ClassicMotionIntegrator.Integrate(ram, x);
@@ -500,7 +500,7 @@ namespace Kunio.Game.Core
         }
 
         // 8C3C
-        private static void HalveVerticalVelocity(Span<byte> ram, int x)
+        internal static void HalveVerticalVelocity(Span<byte> ram, int x)
         {
             int hi = ram[0x412 + x];
             ram[0x412 + x] = (byte)((hi >> 1) | (hi & 0x80));
@@ -508,7 +508,7 @@ namespace Kunio.Game.Core
         }
 
         // 8C8B: true when the handler is aborted with movement $43.
-        private static bool Grounded(Span<byte> ram, int x)
+        internal static bool Grounded(Span<byte> ram, int x)
         {
             if ((ram[0x486 + x] & 0x01) == 0) return false;
             ram[Movement + x] = 0x43;
@@ -594,5 +594,37 @@ namespace Kunio.Game.Core
 
         private static int Word(ClassicPrgRom rom, int address) =>
             ClassicCpuSpace.Bank06(rom, address) | ClassicCpuSpace.Bank06(rom, address + 1) << 8;
+    }
+
+    public static partial class ClassicPlayerMovementTable
+    {
+        private static readonly bool R837D = Add(0x837D, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R84F5 = Add(0x84F5, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8721 = Add(0x8721, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R87C2 = Add(0x87C2, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8A05 = Add(0x8A05, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8AC9 = Add(0x8AC9, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8ADF = Add(0x8ADF, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8AE6 = Add(0x8AE6, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R88E1 = Add(0x88E1, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R87FC = Add(0x87FC, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8835 = Add(0x8835, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R84A8 = Add(0x84A8, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8709 = Add(0x8709, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R86EA = Add(0x86EA, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8A96 = Add(0x8A96, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8ABE = Add(0x8ABE, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R853D = Add(0x853D, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R84E8 = Add(0x84E8, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8A58 = Add(0x8A58, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8A40 = Add(0x8A40, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R899A = Add(0x899A, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R89C3 = Add(0x89C3, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R88A7 = Add(0x88A7, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R88C5 = Add(0x88C5, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R890F = Add(0x890F, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8930 = Add(0x8930, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8943 = Add(0x8943, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
+        private static readonly bool R8959 = Add(0x8959, ClassicAirMovement.RunHandler, ClassicAirMovement.Handles);
     }
 }

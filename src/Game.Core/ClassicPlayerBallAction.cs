@@ -53,4 +53,10 @@ namespace Kunio.Game.Core
             ram[0x4A3 + x] = (byte)(((delta >> 8) & 0x80) ^ 0x80);
         }
     }
+
+    public static partial class ClassicPlayerMovementTable
+    {
+        private static readonly bool R8296 = Add(0x8296, ClassicPlayerBallAction.RunHandler);
+        private static readonly bool R82B0 = Add(0x82B0, ClassicPlayerBallAction.RunHandler);
+    }
 }

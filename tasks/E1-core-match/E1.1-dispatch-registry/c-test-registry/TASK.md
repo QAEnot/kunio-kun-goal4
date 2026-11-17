@@ -1,7 +1,7 @@
 ---
 id: E1.1.c
 title: Registry-driven handler tests
-status: todo
+status: done
 estimate: 60m
 depends: E1.1.b
 scope: tests/Game.Core.Tests/Movements/; tests/Game.Core.Tests/ClassicGroundMovementTests.cs; tests/Game.Core.Tests/ClassicBallRollTests.cs; tests/Game.Core.Tests/ClassicActionMotionTests.cs; tasks/E1-core-match/E1.1-dispatch-registry/c-test-registry/

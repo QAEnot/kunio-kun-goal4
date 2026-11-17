@@ -103,7 +103,7 @@ namespace Kunio.Game.Core
         }
 
         /// <summary>06:8409, the shared tail of the ground movement handlers.</summary>
-        private static void Tail(Span<byte> ram, int x, ClassicPrgRom rom)
+        internal static void Tail(Span<byte> ram, int x, ClassicPrgRom rom)
         {
             ClassicTerrain.UpdateSurface(ram, x, rom);
             ClassicFieldMotion.PrepareHeight(ram, x, rom);
@@ -116,5 +116,17 @@ namespace Kunio.Game.Core
             ClassicPlayerAnimation.AdvanceAny(ram, x, rom);
             ClassicFieldMotion.FlipAnimation(ram, x);
         }
+    }
+
+    public static partial class ClassicPlayerMovementTable
+    {
+        private static readonly bool R80FA = Add(0x80FA, ClassicGroundMovement.RunHandler);
+        private static readonly bool R83F3 = Add(0x83F3, ClassicGroundMovement.RunHandler);
+        private static readonly bool R844D = Add(0x844D, ClassicGroundMovement.RunHandler);
+        private static readonly bool R867F = Add(0x867F, ClassicGroundMovement.RunHandler);
+        private static readonly bool R84CB = Add(0x84CB, ClassicGroundMovement.RunHandler);
+        private static readonly bool R84D6 = Add(0x84D6, ClassicGroundMovement.RunHandler);
+        private static readonly bool R83C1 = Add(0x83C1, ClassicGroundMovement.RunHandler);
+        private static readonly bool R83DB = Add(0x83DB, ClassicGroundMovement.RunHandler);
     }
 }

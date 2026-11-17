@@ -1,7 +1,7 @@
 ---
 id: E1.1.b
 title: Ball movement registry in Core
-status: todo
+status: done
 estimate: 45m
 depends: E1.1.a
 scope: src/Game.Core/Movements/ClassicBallMovementTable*.cs; src/Game.Core/ClassicMatchStep.cs; src/Game.Core/ClassicBallCarry.cs; src/Game.Core/ClassicBallRoll.cs; src/Game.Core/ClassicBallPass.cs; src/Game.Core/ClassicShot.cs; tasks/E1-core-match/E1.1-dispatch-registry/b-ball-registry/

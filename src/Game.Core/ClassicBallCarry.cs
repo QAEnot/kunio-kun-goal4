@@ -357,4 +357,15 @@ namespace Kunio.Game.Core
 
         private static byte Bank06(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(6, (ushort)address));
 }
+
+    public static partial class ClassicBallMovementTable
+    {
+        private static readonly bool R8D6A = Add(0x8D6A, ClassicBallCarry.RunHandler);
+        private static readonly bool R8D43 = Add(0x8D43, ClassicBallCarry.RunHandler);
+        private static readonly bool R90DA = Add(0x90DA, ClassicBallCarry.RunHandler);
+        private static readonly bool R9147 = Add(0x9147, ClassicBallCarry.RunHandler);
+        private static readonly bool R935A = Add(0x935A, ClassicBallCarry.RunHandler);
+        private static readonly bool R938D = Add(0x938D, ClassicBallCarry.RunHandler);
+        private static readonly bool R8D55 = Add(0x8D55, ClassicBallCarry.RunHandler);
+    }
 }

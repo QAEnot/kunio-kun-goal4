@@ -9,7 +9,8 @@ Usage (from the repository root):
 
 Banks are the source-listing banks: 00..06 map to Kunio-kun_source/bank_0N.asm at $8000-$BFFF,
 07 is the fixed bank (bank_FF.asm, $C000-$FFFF). Both inputs are private and git-ignored
-(Kunio-kun_source/, research/roms/); nothing is written.
+(Kunio-kun_source/, research/roms/); nothing is written. When the listings are missing, `list`
+falls back to a linear disassembly of the ROM bytes (no labels; .byte rows are not detected).
 """
 import argparse
 import re
@@ -37,7 +38,38 @@ def listing_file(bank: int) -> Path:
     return SOURCE / ("bank_FF.asm" if bank == 7 else f"bank_{bank:02d}.asm")
 
 
+FORMATS = {"imp": "", "acc": " A", "imm": " #${:02X}", "zp": " ${:02X}", "zpx": " ${:02X},X",
+           "zpy": " ${:02X},Y", "indx": " (${:02X},X)", "indy": " (${:02X}),Y", "abs": " ${:04X}",
+           "absx": " ${:04X},X", "absy": " ${:04X},Y", "ind": " (${:04X})"}
+
+
+def rom_list(bank: int, address: int, maximum: int) -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from disassemble_6502 import OPCODES, MODE_LENGTHS
+    rom = ROM.read_bytes()
+    for _ in range(maximum):
+        op = rom_byte(rom, bank, address)
+        name, mode = OPCODES[op]
+        size = MODE_LENGTHS[mode]
+        raw = [rom_byte(rom, bank, address + i) for i in range(size)]
+        if mode == "rel":
+            operand = f" ${(address + 2 + (raw[1] - 256 if raw[1] > 127 else raw[1])) & 0xFFFF:04X}"
+        elif size == 3:
+            operand = FORMATS[mode].format(raw[1] | raw[2] << 8)
+        elif size == 2:
+            operand = FORMATS[mode].format(raw[1])
+        else:
+            operand = FORMATS[mode]
+        print(f"{address:04X} {name}{operand}")
+        if name in ("RTS", "RTI"):
+            break
+        address += size
+
+
 def cmd_list(bank: int, address: int, maximum: int, data: bool) -> None:
+    if not listing_file(bank).exists():
+        rom_list(bank, address, maximum)
+        return
     lines = listing_file(bank).read_text(encoding="utf-8", errors="replace").splitlines()
     key = f"{bank:02X}:{address:04X}: " if bank != 7 else f"07:{address:04X}: "
     start = next((i for i, line in enumerate(lines) if key in line), None)

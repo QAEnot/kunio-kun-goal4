@@ -1,7 +1,7 @@
 ---
 id: E1.1.a
 title: Player movement registry in Core
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Core/Movements/ClassicMovementTable.cs; src/Game.Core/Movements/ClassicPlayerMovementTable*.cs; src/Game.Core/ClassicMatchStep.cs; src/Game.Core/ClassicAirMovement.cs; src/Game.Core/ClassicPlayerHandlers.cs; src/Game.Core/ClassicGroundMovement.cs; src/Game.Core/ClassicPlayerBallAction.cs; tasks/E1-core-match/E1.1-dispatch-registry/a-player-registry/

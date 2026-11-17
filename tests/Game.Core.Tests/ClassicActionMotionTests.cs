@@ -32,8 +32,6 @@ public class ClassicActionMotionTests
             case 0xAD41: ClassicBallContact.Apply(ram, x, incomingY, prg); break;
             case 0xB217: ClassicBallCollision.FindCarrierContact(ram, x, prg); break;
             case 0x9FE0: ClassicBallCarry.Release(ram); break;
-            case 0x8D6A: case 0x8D43: case 0x90DA: case 0x9147: case 0x935A: case 0x938D: case 0x8D55: ClassicBallCarry.RunHandler(ram, x, prg); break;
-            case 0x8EE9: ClassicShot.RunHandler(ram, x, prg); break;
             case 0x96DA: ClassicShot.Steer(ram, x, prg); break;
             case 0xA187: ClassicShot.ClampSpeed(ram, x, prg); break;
             case 0xBA1B: ClassicShot.ChooseSuper(ram, x, prg); break;
@@ -41,10 +39,6 @@ public class ClassicActionMotionTests
             case 0xBBEC: ClassicShot.SuperPhysics(ram, x, prg); break;
             case 0xBCE3: ClassicShot.NextSuper(ram, x, prg); break;
             case 0xBDE3: ClassicShot.Animate(ram, x, prg); break;
-            case 0x8FC8:
-            case 0x905F:
-            case 0x8F7B:
-            case 0x8FEE: ClassicBallRoll.RunHandler(ram, x, prg); break;
             case 0x9475: ClassicBallMotion.DecayPower(ram); break;
             case 0x949C: ClassicBallMotion.SetVerticalProfile(ram, x, a, prg); break;
             case 0x9867: ClassicBallMotion.ScalePlanarVelocity(ram, x); break;
@@ -58,7 +52,6 @@ public class ClassicActionMotionTests
             case 0x9642: ClassicBallMotion.AnimateRoll(ram, x, prg); break;
             case 0x98D3: ClassicBallMotion.PredictFlightTimer(ram, x); break;
             case 0xA2FA: ClassicPassSetup.Initialize(ram, x, prg); break;
-            case 0x8E8F: ClassicBallPass.RunHandler(ram, x, prg); break;
             case 0x977B: ClassicBallPass.UpdateSurface(ram, x, prg); break;
             case 0x97B1: ClassicBallPass.UpdateWetTimer(ram, x); break;
             case 0x983F: ClassicBallPass.ClampWetHeight(ram, x, prg); break;
@@ -92,19 +85,26 @@ public class ClassicActionMotionTests
             case 0xC2E4: ClassicSoundEffects.Request(ram, a, prg); break;
             case 0x8C47: ClassicPlayerBallAction.SetCommandFacing(ram, x); break;
             case 0xA00C: ClassicPlayerBallAction.SetTeamFacing(ram, x, prg); break;
-            case 0x8296:
-            case 0x82B0: ClassicPlayerBallAction.RunHandler(ram, x, prg); break;
-            case 0x8200: case 0x827C: case 0x81A7: case 0x838D: case 0x81BA: case 0x81EA: case 0x8215: case 0x825F: case 0x82CA: case 0x8310: case 0x834C: case 0x8363: ClassicPlayerHandlers.RunHandler(ram, x, prg); break;
-            case 0x80FA:
-            case 0x83F3:
-            case 0x844D:
-            case 0x84CB: case 0x84D6: case 0x83C1: case 0x83DB:
-            case 0x867F: ClassicGroundMovement.RunHandler(ram, x, prg); break;
             case 0x9D65: ClassicPlayerContact.Collide(ram, x, prg); break;
             case 0x9EBF: ClassicPlayerContact.LandOnTeammate(ram, x, prg); break;
-            case 0x837D: case 0x84F5: case 0x8721: case 0x87C2: case 0x8A05: case 0x8AC9: case 0x8ADF: case 0x8AE6: case 0x88E1: case 0x87FC: case 0x8835: case 0x84A8: case 0x8709: case 0x86EA: case 0x8A96: case 0x8ABE: case 0x853D: case 0x84E8: case 0x8A58: case 0x8A40: case 0x899A: case 0x89C3: case 0x88A7: case 0x88C5: case 0x890F: case 0x8930: case 0x8943: case 0x8959: ClassicAirMovement.RunHandler(ram, x, prg); break;
-            default: throw new ArgumentOutOfRangeException(nameof(entry));
+            default:
+                if (!RunRegisteredHandler(entry, ram, x, prg)) throw new ArgumentOutOfRangeException(nameof(entry));
+                break;
         }
+    }
+
+    /// <summary>Runs a complete movement handler registered in the Core dispatch tables, as 802D/8C9D would.</summary>
+    private static bool RunRegisteredHandler(ushort entry, byte[] ram, byte x, ClassicPrgRom prg)
+    {
+        int movement = ram[0x459 + x] & 0x7F;
+        if (ClassicPlayerMovementTable.TryGet(entry, movement, out var run) || ClassicBallMovementTable.TryGet(entry, movement, out run))
+        {
+            run(ram, x, prg);
+            return true;
+        }
+        if (ClassicPlayerMovementTable.Handlers.Contains(entry) || ClassicBallMovementTable.Handlers.Contains(entry))
+            throw new NotSupportedException($"Handler ${entry:X4} is not ported for movement ${movement:X2}.");
+        return false;
     }
 
     [SkippableTheory]
