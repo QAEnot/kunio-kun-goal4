@@ -1,7 +1,7 @@
 ---
 id: E2.2
 title: Survey demo mode (07:C4DB)
-status: todo
+status: done
 estimate: 45m
 depends: 
 scope: research/notes/DEMO_MODE.md; tasks/E2-coverage/E2.2-demo-mode/
