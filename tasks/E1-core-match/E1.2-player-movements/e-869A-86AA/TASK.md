@@ -1,7 +1,7 @@
 ---
 id: E1.2.e
 title: Movements $2B (869A) and $25 (86AA)
-status: todo
+status: done
 estimate: 45m
 depends: 
 scope: src/Game.Core/Movements/Player/Movement869A.cs; tests/Game.Core.Tests/Movements/Player/Cases869A.cs; src/Game.Core/Movements/Player/Movement86AA.cs; tests/Game.Core.Tests/Movements/Player/Cases86AA.cs; tasks/E1-core-match/E1.2-player-movements/e-869A-86AA/
