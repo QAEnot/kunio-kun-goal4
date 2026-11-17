@@ -1,0 +1,80 @@
+# Задачи и прогресс
+
+Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
+Правила работы агентов — [tasks/README.md](tasks/README.md).
+
+Готово 0 из 44 листовых задач (отложенные не считаются). Свободны и готовы к старту: 10.
+
+Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
+
+| ID | Задача | Статус | Оценка | Зависит от | Исполнитель |
+| --- | --- | --- | --- | --- | --- |
+| E1 | **[Core simulation of a complete match (headless)](tasks/E1-core-match/GROUP.md)** | ☐ |  |  |  |
+| E1.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Movement dispatch registry (removes shared edit points)](tasks/E1-core-match/E1.1-dispatch-registry/GROUP.md)** | ☐ |  |  |  |
+| E1.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Player movement registry in Core](tasks/E1-core-match/E1.1-dispatch-registry/a-player-registry/TASK.md) | ☐ ▶ | 60m |  |  |
+| E1.1.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball movement registry in Core](tasks/E1-core-match/E1.1-dispatch-registry/b-ball-registry/TASK.md) | ☐ | 45m | E1.1.a |  |
+| E1.1.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Registry-driven handler tests](tasks/E1-core-match/E1.1-dispatch-registry/c-test-registry/TASK.md) | ☐ | 60m | E1.1.b |  |
+| E1.2 | &nbsp;&nbsp;&nbsp;&nbsp;**[Remaining player movement handlers (06:803F table)](tasks/E1-core-match/E1.2-player-movements/GROUP.md)** | ☐ |  | E1.1 |  |
+| E1.2.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $00/$13/$17/$18/$1E/$1F/$2C (80F9), $14 (812E), $1A (817F)](tasks/E1-core-match/E1.2-player-movements/a-80F9-812E-817F/TASK.md) | ☐ | 60m |  |  |
+| E1.2.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $06 (8225) and $1D (8437)](tasks/E1-core-match/E1.2-player-movements/b-8225-8437/TASK.md) | ☐ | 45m |  |  |
+| E1.2.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $24 (8571) and $2F (85DE)](tasks/E1-core-match/E1.2-player-movements/c-8571-85DE/TASK.md) | ☐ | 60m |  |  |
+| E1.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $27 (862B) and $2A (8651)](tasks/E1-core-match/E1.2-player-movements/d-862B-8651/TASK.md) | ☐ | 45m |  |  |
+| E1.2.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $2B (869A) and $25 (86AA)](tasks/E1-core-match/E1.2-player-movements/e-869A-86AA/TASK.md) | ☐ | 45m |  |  |
+| E1.2.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $56 (879F), $57 (87DF), $55 (884E)](tasks/E1-core-match/E1.2-player-movements/f-879F-87DF-884E/TASK.md) | ☐ | 60m |  |  |
+| E1.2.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $49/$4B/$4D/$4F (896C)](tasks/E1-core-match/E1.2-player-movements/g-896C/TASK.md) | ☐ | 45m |  |  |
+| E1.2.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $43 (8B27), $47 (8B37), $44 (8B59)](tasks/E1-core-match/E1.2-player-movements/h-8B27-8B37-8B59/TASK.md) | ☐ | 45m |  |  |
+| E1.2.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Invalid table entries $5D/$5E/$5F](tasks/E1-core-match/E1.2-player-movements/i-invalid-entries/TASK.md) | ☐ | 30m |  |  |
+| E1.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Remaining ball movement handlers (06:8CAF table)](tasks/E1-core-match/E1.3-ball-movements/GROUP.md)** | ☐ |  | E1.1 |  |
+| E1.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $00 (8CE1) and $16 (8CE2)](tasks/E1-core-match/E1.3-ball-movements/a-8CE1-8CE2/TASK.md) | ☐ | 45m |  |  |
+| E1.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $0F (8D39) and $18 (903B)](tasks/E1-core-match/E1.3-ball-movements/b-8D39-903B/TASK.md) | ☐ | 30m |  |  |
+| E1.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $11 (8E21) and $12 (8E50)](tasks/E1-core-match/E1.3-ball-movements/c-8E21-8E50/TASK.md) | ☐ | 45m |  |  |
+| E1.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $0E (9226) and $0A (924C)](tasks/E1-core-match/E1.3-ball-movements/d-9226-924C/TASK.md) | ☐ | 45m |  |  |
+| E1.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $17 (926B) and $0B (929F)](tasks/E1-core-match/E1.3-ball-movements/e-926B-929F/TASK.md) | ☐ | 45m |  |  |
+| E1.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $10 (92D4) and $0D (93D1)](tasks/E1-core-match/E1.3-ball-movements/f-92D4-93D1/TASK.md) | ☐ | 45m |  |  |
+| E1.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball table entry $19 (BD60)](tasks/E1-core-match/E1.3-ball-movements/g-invalid-entry/TASK.md) | ☐ | 20m |  |  |
+| E1.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Remaining AI orders and carrier targets](tasks/E1-core-match/E1.4-ai-orders/GROUP.md)** | ☐ |  |  |  |
+| E1.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey unported AI orders and split into tasks](tasks/E1-core-match/E1.4-ai-orders/a-survey/TASK.md) | ☐ ▶ | 60m |  |  |
+| E1.5 | &nbsp;&nbsp;&nbsp;&nbsp;**[Headless full-match runs (integration check)](tasks/E1-core-match/E1.5-full-match-runs/GROUP.md)** | ☐ |  |  |  |
+| E1.5.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Multi-seed headless run harness](tasks/E1-core-match/E1.5-full-match-runs/a-multi-seed-runner/TASK.md) | ☐ ▶ | 45m |  |  |
+| E1.5.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Acceptance: 20 seeds reach the results screen](tasks/E1-core-match/E1.5-full-match-runs/b-acceptance/TASK.md) | ☐ | 60m | E1.2, E1.3, E1.4, E1.5.a, E1.7 |  |
+| E1.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Results screen (screen 3, far $2F = 02:BB5D)](tasks/E1-core-match/E1.6-results-screen/GROUP.md)** | ☐ |  |  |  |
+| E1.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey far $2F and split into tasks](tasks/E1-core-match/E1.6-results-screen/a-survey/TASK.md) | ☐ ▶ | 60m |  |  |
+| E1.7 | &nbsp;&nbsp;&nbsp;&nbsp;**[Half-time sub-menus and the $57 bit-6 variant](tasks/E1-core-match/E1.7-halftime-submenus/GROUP.md)** | ☐ |  |  |  |
+| E1.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey half-time sub-menus and split into tasks](tasks/E1-core-match/E1.7-halftime-submenus/a-survey/TASK.md) | ☐ ▶ | 60m |  |  |
+| E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ☐ |  |  |  |
+| E2.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Mode and option captures](tasks/E2-coverage/E2.1-mode-captures/GROUP.md)** | ☐ |  |  |  |
+| E2.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Capture plan for modes, weather and teams](tasks/E2-coverage/E2.1-mode-captures/a-plan/TASK.md) | ☐ | 45m | E3.1.b |  |
+| E2.1.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Replay the new captures in the event test](tasks/E2-coverage/E2.1-mode-captures/b-replay/TASK.md) | ☐ | 45m | E2.1.a |  |
+| E2.2 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey demo mode (07:C4DB)](tasks/E2-coverage/E2.2-demo-mode/TASK.md) | ☐ ▶ | 45m |  |  |
+| E2.3 | &nbsp;&nbsp;&nbsp;&nbsp;[Determinism and speed of headless steps](tasks/E2-coverage/E2.3-determinism-performance/TASK.md) | ☐ | 45m | E1.5.a |  |
+| E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ☐ |  |  |  |
+| E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ☐ |  |  |  |
+| E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ☐ ▶ | 60m |  |  |
+| E3.1.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: RAM bytes that define a match](tasks/E3-match-start/E3.1-survey/b-options-map/TASK.md) | ☐ ▶ | 45m |  |  |
+| E3.2 | &nbsp;&nbsp;&nbsp;&nbsp;[MatchOptions model and ClassicMatch.NewMatch](tasks/E3-match-start/E3.2-options-api/TASK.md) | ☐ | 60m | E3.1 |  |
+| E3.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the match initialisation (leaves from E3.1.a)](tasks/E3-match-start/E3.3-init-port/GROUP.md)** | ☐ |  | E3.1.a |  |
+| E3.3.0 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Placeholder: split by E3.1.a](tasks/E3-match-start/E3.3-init-port/placeholder/TASK.md) | ⛔ | 60m | E3.1.a |  |
+| E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Capture power-on to first kickoff in Mesen](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ☐ | 60m | E3.1.a |  |
+| E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ☐ | 45m | E3.2 |  |
+| E4 | **[Offline Unity client (4 local pads)](tasks/E4-unity-client/GROUP.md)** | ☐ |  |  |  |
+| E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-unity-client/E4.0-presentation-scaffold/TASK.md) | ☐ ▶ | 30m |  |  |
+| E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-unity-client/E4.1-presentation-survey/TASK.md) | ☐ ▶ | 60m |  |  |
+| E4.2 | &nbsp;&nbsp;&nbsp;&nbsp;**[Software NES PPU renderer](tasks/E4-unity-client/E4.2-software-ppu/GROUP.md)** | ☐ |  | E4.0 |  |
+| E4.2.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[PPU state model and background rendering](tasks/E4-unity-client/E4.2-software-ppu/a-background/TASK.md) | ☐ | 60m |  |  |
+| E4.2.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite rendering](tasks/E4-unity-client/E4.2-software-ppu/b-sprites/TASK.md) | ☐ | 60m |  |  |
+| E4.2.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compare rendered frames with Mesen](tasks/E4-unity-client/E4.2-software-ppu/c-mesen-frames/TASK.md) | ☐ | 60m | E4.2.a, E4.2.b |  |
+| E4.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the presentation code (leaves from E4.1)](tasks/E4-unity-client/E4.3-presentation-port/GROUP.md)** | ☐ |  | E4.1 |  |
+| E4.3.0 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Placeholder: split by E4.1](tasks/E4-unity-client/E4.3-presentation-port/placeholder/TASK.md) | ⛔ | 60m | E4.1 |  |
+| E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Unity project](tasks/E4-unity-client/E4.4-unity/GROUP.md)** | ☐ |  |  |  |
+| E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-unity-client/E4.4-unity/a-skeleton/TASK.md) | ☐ | 60m | E4.0 |  |
+| E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: NMI per frame, logic step every $05E6 frames](tasks/E4-unity-client/E4.4-unity/b-loop/TASK.md) | ☐ | 60m | E4.4.a, E4.2.a |  |
+| E4.4.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Input: keyboard and gamepads to 4 NES pads](tasks/E4-unity-client/E4.4-unity/c-input/TASK.md) | ☐ | 45m | E4.4.a |  |
+| E4.4.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Debug view from Core RAM (before the PPU path)](tasks/E4-unity-client/E4.4-unity/d-debug-view/TASK.md) | ☐ | 45m | E4.4.a |  |
+| E4.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Audio (sound driver and APU)](tasks/E4-unity-client/E4.6-audio/GROUP.md)** | ⏸ |  |  |  |
+| E4.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey the sound driver (bank 00) and plan the APU](tasks/E4-unity-client/E4.6-audio/a-survey/TASK.md) | ⏸ | 60m |  |  |
+| E5 | **[Netplay (deferred)](tasks/E5-netplay/GROUP.md)** | ⏸ |  |  |  |
+| E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Plan netplay (lockstep vs server authority, rollback)](tasks/E5-netplay/a-plan/TASK.md) | ⏸ | 60m |  |  |
+| E6 | **[12 human players (deferred)](tasks/E6-twelve-players/GROUP.md)** | ⏸ |  |  |  |
+| E6.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design 12-human control over the 4-slot Classic](tasks/E6-twelve-players/a-design/TASK.md) | ⏸ | 60m |  |  |
+| E7 | **[Custom teams, players, specials and mods (deferred)](tasks/E7-content-mods/GROUP.md)** | ⏸ |  |  |  |
+| E7.a | &nbsp;&nbsp;&nbsp;&nbsp;[Plan content schemas and mod hashing](tasks/E7-content-mods/a-plan/TASK.md) | ⏸ | 60m |  |  |

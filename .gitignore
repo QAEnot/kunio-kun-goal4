@@ -31,3 +31,6 @@ TestResults/
 /unity/[Bb]uilds/
 /unity/[Ll]ogs/
 /unity/[Uu]ser[Ss]ettings/
+
+# Agent worktrees (tasks/README.md)
+/.worktrees/

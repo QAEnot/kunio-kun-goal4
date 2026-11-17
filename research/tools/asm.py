@@ -1,0 +1,90 @@
+"""Read-only helpers for agents: compact routine listings and ROM table bytes.
+
+Usage (from the repository root):
+  python research/tools/asm.py list 06 84A8            # routine until the first RTS (max 80 lines)
+  python research/tools/asm.py list 07 C326 --max 200  # longer routine, labels kept
+  python research/tools/asm.py list 06 8ABC --data     # keep .byte/.word rows (tables)
+  python research/tools/asm.py bytes 06 8ABC 16        # 16 bytes of source bank 06 at $8ABC
+  python research/tools/asm.py word 06 803F            # little-endian word
+
+Banks are the source-listing banks: 00..06 map to Kunio-kun_source/bank_0N.asm at $8000-$BFFF,
+07 is the fixed bank (bank_FF.asm, $C000-$FFFF). Both inputs are private and git-ignored
+(Kunio-kun_source/, research/roms/); nothing is written.
+"""
+import argparse
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / "Kunio-kun_source"
+ROM = ROOT / "research" / "roms" / "Kunio-kun no Nekketsu Soccer League (Japan).nes"
+ROW = re.compile(r"^[A-Z0-9\- ]*0x[0-9A-F]{6} (?:[0-9A-F]{2}:)?([0-9A-F]{4}): ((?:[0-9A-F]{2} )+)\s*(.*)$")
+
+
+def listing_file(bank: int) -> Path:
+    return SOURCE / ("bank_FF.asm" if bank == 7 else f"bank_{bank:02d}.asm")
+
+
+def cmd_list(bank: int, address: int, maximum: int, data: bool) -> None:
+    lines = listing_file(bank).read_text(encoding="utf-8", errors="replace").splitlines()
+    key = f"{bank:02X}:{address:04X}: " if bank != 7 else f"07:{address:04X}: "
+    start = next((i for i, line in enumerate(lines) if key in line), None)
+    if start is None:
+        sys.exit(f"{key.strip()} not found in {listing_file(bank).name}")
+    printed = 0
+    for line in lines[start:]:
+        if re.match(r"^(bra|loc|sub|tbl|ofs|off)_", line):
+            print(line.rstrip())
+            continue
+        m = ROW.match(line)
+        if not m:
+            continue
+        text = re.sub(r"\s+;.*$", "", m.group(3)).replace("ram_", "")
+        if not data and (text.startswith(".byte") or text.startswith(".word")):
+            continue
+        print(f"{m.group(1)} {text}")
+        printed += 1
+        if text.startswith("RTS") or text.startswith("RTI") or printed >= maximum:
+            break
+
+
+def rom_byte(rom: bytes, bank: int, address: int) -> int:
+    if bank == 7:
+        if not 0xC000 <= address <= 0xFFFF:
+            sys.exit("bank 07 is mapped at $C000-$FFFF")
+        return rom[16 + 0x1C000 + address - 0xC000]
+    if not 0x8000 <= address <= 0xBFFF:
+        sys.exit("banks 00..06 are mapped at $8000-$BFFF")
+    return rom[16 + bank * 0x4000 + address - 0x8000]
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("list")
+    p.add_argument("bank", type=lambda s: int(s, 16))
+    p.add_argument("address", type=lambda s: int(s, 16))
+    p.add_argument("--max", type=int, default=80)
+    p.add_argument("--data", action="store_true")
+    for name in ("bytes", "word"):
+        q = sub.add_parser(name)
+        q.add_argument("bank", type=lambda s: int(s, 16))
+        q.add_argument("address", type=lambda s: int(s, 16))
+        if name == "bytes":
+            q.add_argument("count", type=int, nargs="?", default=16)
+    args = parser.parse_args()
+    if args.command == "list":
+        cmd_list(args.bank, args.address, args.max, args.data)
+        return
+    rom = ROM.read_bytes()
+    if args.command == "word":
+        lo, hi = rom_byte(rom, args.bank, args.address), rom_byte(rom, args.bank, args.address + 1)
+        print(f"{hi << 8 | lo:04X}")
+    else:
+        print(" ".join(f"{rom_byte(rom, args.bank, args.address + i):02X}" for i in range(args.count)))
+
+
+if __name__ == "__main__":
+    main()
