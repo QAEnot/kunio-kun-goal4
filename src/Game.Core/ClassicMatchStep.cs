@@ -368,7 +368,7 @@ namespace Kunio.Game.Core
             ushort handler = ClassicActionTransition.ResolveHandler(ram, x, rom);
             ram[0x2C] = lo; ram[0x2D] = hi; // 802D's pointer writes belong after the schedule boundary
             bool ground = handler == 0x80FA || handler == 0x83F3 || handler == 0x844D || handler == 0x867F ||
-                          handler == 0x84CB || handler == 0x84D6;
+                          handler == 0x84CB || handler == 0x84D6 || handler == 0x83C1 || handler == 0x83DB;
             bool air = (handler == 0x837D || handler == 0x84F5 || handler == 0x8721 || handler == 0x87C2 || handler == 0x8A05 ||
                         handler == 0x8AC9 || handler == 0x8ADF || handler == 0x8AE6 ||
                         handler == 0x88E1 || handler == 0x87FC || handler == 0x8835 || handler == 0x84A8 || handler == 0x8709 || handler == 0x86EA || handler == 0x8A96 || handler == 0x8ABE || handler == 0x853D || handler == 0x84E8 || handler == 0x8A58 || handler == 0x8A40 || handler == 0x899A || handler == 0x89C3 ||

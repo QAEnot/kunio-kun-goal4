@@ -19,6 +19,7 @@ namespace Kunio.Game.Core
     /// <item><c>8310</c> ($0B): on entry 9927, A1F7 variant 2 with Y = 0; tail with friction 3, then 8B6C
     /// unless the ball is in movement 9.</item>
     /// <item><c>834C</c> ($0D): on entry 9927, A1F7 variant 2 with Y = 2; every step 9B34; tail with friction 3.</item>
+    /// <item><c>8363</c> ($10): on entry 9927, A1F7 variant 0 with the dispatch Y, 9B34, sound $3B; tail with friction 3.</item>
     /// <item><c>8215</c> ($03): on entry 9927, 9B34; tail with friction 1.</item>
     /// <item><c>825F</c> ($07): on entry 8C8B (state bit 0: movement $43 and abort), 9927, A1F7 variant 2
     /// with Y = 1, A00C team facing, 9B34; tail with friction 3.</item>
@@ -33,7 +34,7 @@ namespace Kunio.Game.Core
         public static bool Handles(ushort handler) =>
             handler == 0x8200 || handler == 0x827C || handler == 0x81A7 || handler == 0x838D ||
             handler == 0x81BA || handler == 0x81EA || handler == 0x8215 || handler == 0x825F ||
-            handler == 0x82CA || handler == 0x8310 || handler == 0x834C;
+            handler == 0x82CA || handler == 0x8310 || handler == 0x834C || handler == 0x8363;
 
         public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
@@ -106,6 +107,17 @@ namespace Kunio.Game.Core
                         ClassicPlayerAnimation.SelectSubtype(ram, x, 2, 1, rom);
                         ClassicPlayerBallAction.SetTeamFacing(ram, x, rom);             // A00C
                         ClassicVerticalMotion.Stop(ram, x);
+                    }
+                    Tail(ram, x, 3, rom);
+                    break;
+                case 0x10:
+                    if (fresh)                                                   // 8363
+                    {
+                        byte y = unchecked((byte)(ram[0x459 + x] << 1));
+                        ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                        ClassicPlayerAnimation.SelectSubtype(ram, x, 0, y, rom);
+                        ClassicVerticalMotion.Stop(ram, x);
+                        ClassicSoundEffects.Request(ram, 0x3B, rom);
                     }
                     Tail(ram, x, 3, rom);
                     break;

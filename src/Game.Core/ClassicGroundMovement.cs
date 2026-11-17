@@ -4,7 +4,7 @@ namespace Kunio.Game.Core
 {
     /// <summary>
     /// Literal complete movement handlers 06:80FA (01), 06:83F3 (20), 06:844D (21) and
-    /// 06:867F (0F), 06:84CB (12: only 9927), 06:84D6 (26: 9927 and A1F7 variant 2 with Y = 0), each ending in the shared tail 06:8409 (or, for 0F, in 9B49's early
+    /// 06:867F (0F), 06:84CB (12: only 9927), 06:83C1/83DB (1B/1C: angle backwards/forwards | $40 and profile 2/4 every step), 06:84D6 (26: 9927 and A1F7 variant 2 with Y = 0), each ending in the shared tail 06:8409 (or, for 0F, in 9B49's early
     /// return). Movement $21 recomputes the current angle from the new angle and switches
     /// to $0F when the result points against the facing; $0F brakes (9A7A with A = 2) and,
     /// once X/Y velocity is zero, picks the next movement through 8B6C and returns before
@@ -16,8 +16,8 @@ namespace Kunio.Game.Core
         {
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex, movement = ram[0x459 + x] & 0x7F;
-            if (movement != 1 && movement != 0x20 && movement != 0x21 && movement != 0x0F && movement != 0x12 && movement != 0x26)
-                throw new NotSupportedException("Only movement handlers 01, 0F, 12, 20, 21 and 26 are ported.");
+            if (movement != 1 && movement != 0x20 && movement != 0x21 && movement != 0x0F && movement != 0x12 && movement != 0x26 && movement != 0x1B && movement != 0x1C)
+                throw new NotSupportedException("Only movement handlers 01, 0F, 12, 1B, 1C, 20, 21 and 26 are ported.");
             byte dispatchY = unchecked((byte)(ram[0x459 + x] << 1));
             bool fresh = ram[0x459 + x] < 0x80;
             switch (movement)
@@ -38,6 +38,11 @@ namespace Kunio.Game.Core
                     ClassicPlanarMotion.UpdateAngle(ram, x);
                     ClassicPlanarMotion.SetVelocity(ram, x, rom);
                     ClassicPlanarMotion.UpdateAnimationFacing(ram, x);
+                    break;
+                case 0x1B: case 0x1C:                                            // 83C1 / 83DB
+                    if (fresh) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                    ram[0x496 + x] = (byte)((movement == 0x1B ? ram[0x4A3 + x] ^ 0x80 : ram[0x4A3 + x]) | 0x40);
+                    ClassicPlanarMotion.SetProfileVelocity(ram, x, movement == 0x1B ? (byte)2 : (byte)4, rom);
                     break;
                 case 0x12:                                                       // 84CB
                     if (fresh) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
