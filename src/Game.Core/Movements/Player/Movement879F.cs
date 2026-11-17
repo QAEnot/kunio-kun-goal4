@@ -1,0 +1,90 @@
+using System;
+
+namespace Kunio.Game.Core
+{
+    public static partial class ClassicPlayerMovementTable
+    {
+        private static readonly bool R879F = Add(0x879F, Movement879F.Run879F);
+        private static readonly bool R87DF = Add(0x87DF, Movement879F.Run87DF);
+        private static readonly bool R884E = Add(0x884E, Movement879F.Run884E);
+    }
+
+    /// <summary>Player handlers 06:879F ($56), 06:87DF ($57) and 06:884E ($55), all ending in the
+    /// flight tail 8750 (<see cref="ClassicAirMovement.Flight"/>). Gameplay names are hypotheses.</summary>
+    internal static class Movement879F
+    {
+        /// <summary>06:879F: on entry 9927, sound $2B, 9B60 launch 0. Every step 8C72 copies the planar
+        /// velocity of the linked object Y = $04CA,X, A1F7 variant 0 with that Y, A133, 8750.</summary>
+        internal static void Run879F(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, x);
+            if (ram[0x459 + x] < 0x80)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ClassicSoundEffects.Request(ram, 0x2B, rom);
+                ClassicVerticalMotion.Launch(ram, x, 0, rom);
+            }
+            byte linked = ram[0x4CA + x];
+            CopyVelocity(ram, x, linked);
+            ClassicPlayerAnimation.SelectSubtype(ram, x, 0, linked, rom);
+            ClassicAirMovement.AngleBoost(ram, x, rom);
+            ClassicAirMovement.Flight(ram, x, rom);
+        }
+
+        /// <summary>06:87DF: on entry 9927, sound $2B, angle $0496 = facing | $40, 9B60 launch $0A; 8750.</summary>
+        internal static void Run87DF(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, x);
+            if (ram[0x459 + x] < 0x80)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ClassicSoundEffects.Request(ram, 0x2B, rom);
+                ram[0x496 + x] = (byte)(ram[0x4A3 + x] | 0x40);
+                ClassicVerticalMotion.Launch(ram, x, 0x0A, rom);
+            }
+            ClassicAirMovement.Flight(ram, x, rom);
+        }
+
+        /// <summary>
+        /// 06:884E: on entry 9927, $04BD = $40, 9B60 launch 8, 9FDA, sound $39. Every step while the
+        /// vertical velocity $042E is not negative: angle $0496 += $04BD &amp; $FC, 99EB profile 4, and the
+        /// velocity of slot 13 ($03F5/$0403, $0411/$041F) is added to X/Y velocity. Then 8750.
+        /// </summary>
+        internal static void Run884E(Span<byte> ram, int x, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, x);
+            if (ram[0x459 + x] < 0x80)
+            {
+                ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
+                ram[0x4BD + x] = 0x40;
+                ClassicVerticalMotion.Launch(ram, x, 8, rom);
+                if ((ram[0x486 + x] & 0x40) != 0) ClassicBallCarry.Release(ram); // 9FDA
+                ClassicSoundEffects.Request(ram, 0x39, rom);
+            }
+            if (ram[0x42E + x] < 0x80)
+            {
+                ram[0x496 + x] = (byte)(ram[0x496 + x] + (ram[0x4BD + x] & 0xFC));
+                ClassicPlanarMotion.SetProfileVelocity(ram, x, 4, rom);
+                AddWord(ram, 0x3E8 + x, 0x3F6 + x, ram[0x3F5] | ram[0x403] << 8);
+                AddWord(ram, 0x404 + x, 0x412 + x, ram[0x411] | ram[0x41F] << 8);
+            }
+            ClassicAirMovement.Flight(ram, x, rom);
+        }
+
+        // 06:8C72
+        private static void CopyVelocity(Span<byte> ram, int x, int y)
+        {
+            ram[0x3E8 + x] = ram[0x3E8 + y];
+            ram[0x3F6 + x] = ram[0x3F6 + y];
+            ram[0x404 + x] = ram[0x404 + y];
+            ram[0x412 + x] = ram[0x412 + y];
+        }
+
+        private static void AddWord(Span<byte> ram, int lo, int hi, int value)
+        {
+            int r = (ram[lo] | ram[hi] << 8) + value;
+            ram[lo] = (byte)r;
+            ram[hi] = (byte)(r >> 8);
+        }
+    }
+}

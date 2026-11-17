@@ -1,7 +1,7 @@
 ---
 id: E1.2.f
 title: Movements $56 (879F), $57 (87DF), $55 (884E)
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Core/Movements/Player/Movement879F.cs; tests/Game.Core.Tests/Movements/Player/Cases879F.cs; src/Game.Core/Movements/Player/Movement87DF.cs; tests/Game.Core.Tests/Movements/Player/Cases87DF.cs; src/Game.Core/Movements/Player/Movement884E.cs; tests/Game.Core.Tests/Movements/Player/Cases884E.cs; tasks/E1-core-match/E1.2-player-movements/f-879F-87DF-884E/
