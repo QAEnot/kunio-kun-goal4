@@ -34,18 +34,22 @@ public static partial class PlayerMovementCases
 /// </summary>
 public static partial class BallMovementCases
 {
-    private static Dictionary<ushort, int>? s_cases;
+    private static Dictionary<ushort, (int Movement, bool Contacts)>? s_cases;
 
     static BallMovementCases() { }
 
-    internal static bool Case(ushort entry, int movement = -1)
+    /// <param name="contacts">false when the routine never changes the ball movement byte or the owner
+    /// (the test otherwise requires that at least 1 % of the states do).</param>
+    internal static bool Case(ushort entry, int movement = -1, bool contacts = true)
     {
-        (s_cases ??= new()).Add(entry, movement);
+        (s_cases ??= new()).Add(entry, (movement, contacts));
         return true;
     }
+
+    internal static bool ExpectsContacts(ushort entry) => s_cases![entry].Contacts;
 
     public static IEnumerable<object[]> All() => s_cases!.Keys.OrderBy(k => k).Select(k => new object[] { k });
 
     internal static byte Movement(ushort entry, int i) =>
-        s_cases![entry] is var m && m >= 0 ? (byte)m : (byte)(3 + i % 0x15);
+        s_cases![entry].Movement is var m && m >= 0 ? (byte)m : (byte)(3 + i % 0x15);
 }

@@ -1,7 +1,7 @@
 ---
 id: E1.3.f
 title: Ball $10 (92D4) and $0D (93D1)
-status: todo
+status: done
 estimate: 45m
 depends: 
 scope: src/Game.Core/Movements/Ball/BallMovement92D4.cs; tests/Game.Core.Tests/Movements/Ball/BallCases92D4.cs; src/Game.Core/Movements/Ball/BallMovement93D1.cs; tests/Game.Core.Tests/Movements/Ball/BallCases93D1.cs; tasks/E1-core-match/E1.3-ball-movements/f-92D4-93D1/

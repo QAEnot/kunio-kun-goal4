@@ -59,7 +59,7 @@ namespace Kunio.Game.Core
         }
 
         // 06:92C8
-        private static void Tail(Span<byte> ram, int x, ClassicPrgRom rom)
+        internal static void Tail(Span<byte> ram, int x, ClassicPrgRom rom)
         {
             ClassicBallMotion.AnimateRoll(ram, x, rom);
             ClassicMotionIntegrator.Integrate(ram, x);

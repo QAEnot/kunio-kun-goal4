@@ -74,6 +74,8 @@ public class ClassicBallRollTests(ITestOutputHelper output)
         var random = new Random(entry);
         var categories = new int[9];
         int contacts = 0, ownerChanges = 0, unmodelled = 0;
+        // 8C9D enters a handler with A = its address high byte (LDA table+1,Y / STA $2D / JMP ($2C)).
+        byte dispatchA = ClassicBallMovementTable.Handlers.Contains(entry) ? (byte)(entry >> 8) : (byte)0;
         for (int i = 0; i < Cases; i++)
         {
             byte[] ram = ContactState(random, i, prg, out byte player);
@@ -86,12 +88,12 @@ public class ClassicBallRollTests(ITestOutputHelper output)
                 categories[category >= 0x80 ? 8 : category]++;
             }
             byte before = ram[0x4D6];
-            byte[]? after = Compare(runner, prg, entry, ram, 12, 0, player, $"${entry:X4} case {i}", out bool rejected);
+            byte[]? after = Compare(runner, prg, entry, ram, 12, dispatchA, player, $"${entry:X4} case {i}", out bool rejected);
             if (rejected || after is null) { unmodelled++; continue; }
             if (after[0x4D6] != before || after[0x465] != ram[0x465]) contacts++;
             if (after[0x4D6] != before) ownerChanges++;
         }
-        if (entry is not (0x9FE0 or 0x8D43 or 0x8D55)) Assert.True(contacts > Cases / 100, $"Only {contacts} cases changed ball or owner state.");
+        if (BallMovementCases.ExpectsContacts(entry)) Assert.True(contacts > Cases / 100, $"Only {contacts} cases changed ball or owner state.");
         output.WriteLine($"${entry:X4}: {Cases} complete ROM calls match; {contacts} changed ball movement/owner, {ownerChanges} changed owner; {unmodelled} states read unmodelled hardware or stack bytes in ROM and were rejected by Core.");
         Assert.True(unmodelled < Cases / 100, $"{unmodelled} unmodelled states.");
         if (entry == 0xAD41)

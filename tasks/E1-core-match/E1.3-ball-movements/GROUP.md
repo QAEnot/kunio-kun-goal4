@@ -32,4 +32,7 @@ public static partial class BallMovementCases
 }
 ```
 
+The generic test enters a registered handler with A = the address high byte (as 8C9D does). Add
+`contacts: false` when the routine never changes the ball movement byte or the owner.
+
 Generic test: `--filter "FullyQualifiedName~ContactAndRollingHandlersMatchRom"`.
