@@ -1,7 +1,7 @@
 ---
 id: E1.2.c
 title: Movements $24 (8571) and $2F (85DE)
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Core/Movements/Player/Movement8571.cs; tests/Game.Core.Tests/Movements/Player/Cases8571.cs; src/Game.Core/Movements/Player/Movement85DE.cs; tests/Game.Core.Tests/Movements/Player/Cases85DE.cs; tasks/E1-core-match/E1.2-player-movements/c-8571-85DE/
