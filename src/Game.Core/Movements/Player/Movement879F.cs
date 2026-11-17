@@ -72,7 +72,7 @@ namespace Kunio.Game.Core
         }
 
         // 06:8C72
-        private static void CopyVelocity(Span<byte> ram, int x, int y)
+        internal static void CopyVelocity(Span<byte> ram, int x, int y)
         {
             ram[0x3E8 + x] = ram[0x3E8 + y];
             ram[0x3F6 + x] = ram[0x3F6 + y];

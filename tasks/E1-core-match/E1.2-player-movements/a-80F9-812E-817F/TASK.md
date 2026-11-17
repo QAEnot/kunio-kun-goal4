@@ -1,7 +1,7 @@
 ---
 id: E1.2.a
 title: Movements $00/$13/$17/$18/$1E/$1F/$2C (80F9), $14 (812E), $1A (817F)
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Core/Movements/Player/Movement80F9.cs; tests/Game.Core.Tests/Movements/Player/Cases80F9.cs; src/Game.Core/Movements/Player/Movement812E.cs; tests/Game.Core.Tests/Movements/Player/Cases812E.cs; src/Game.Core/Movements/Player/Movement817F.cs; tests/Game.Core.Tests/Movements/Player/Cases817F.cs; tasks/E1-core-match/E1.2-player-movements/a-80F9-812E-817F/
