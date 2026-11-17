@@ -1,7 +1,7 @@
 ---
 id: E1.2.h
 title: Movements $43 (8B27), $47 (8B37), $44 (8B59)
-status: todo
+status: done
 estimate: 45m
 depends: 
 scope: src/Game.Core/Movements/Player/Movement8B27.cs; tests/Game.Core.Tests/Movements/Player/Cases8B27.cs; src/Game.Core/Movements/Player/Movement8B37.cs; tests/Game.Core.Tests/Movements/Player/Cases8B37.cs; src/Game.Core/Movements/Player/Movement8B59.cs; tests/Game.Core.Tests/Movements/Player/Cases8B59.cs; tasks/E1-core-match/E1.2-player-movements/h-8B27-8B37-8B59/

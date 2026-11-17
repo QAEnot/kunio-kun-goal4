@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 17 из 47 листовых задач (отложенные не считаются). Свободны и готовы к старту: 14.
+Готово 18 из 47 листовых задач (отложенные не считаются). Свободны и готовы к старту: 13.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -22,7 +22,7 @@
 | E1.2.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $2B (869A) and $25 (86AA)](tasks/E1-core-match/E1.2-player-movements/e-869A-86AA/TASK.md) | ✅ | 45m |  |  |
 | E1.2.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $56 (879F), $57 (87DF), $55 (884E)](tasks/E1-core-match/E1.2-player-movements/f-879F-87DF-884E/TASK.md) | ✅ | 60m |  |  |
 | E1.2.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $49/$4B/$4D/$4F (896C)](tasks/E1-core-match/E1.2-player-movements/g-896C/TASK.md) | ✅ | 45m |  |  |
-| E1.2.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $43 (8B27), $47 (8B37), $44 (8B59)](tasks/E1-core-match/E1.2-player-movements/h-8B27-8B37-8B59/TASK.md) | ☐ ▶ | 45m |  |  |
+| E1.2.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $43 (8B27), $47 (8B37), $44 (8B59)](tasks/E1-core-match/E1.2-player-movements/h-8B27-8B37-8B59/TASK.md) | ✅ | 45m |  |  |
 | E1.2.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Invalid table entries $5D/$5E/$5F](tasks/E1-core-match/E1.2-player-movements/i-invalid-entries/TASK.md) | ☐ ▶ | 30m |  |  |
 | E1.2.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $0E (837D), $3D (8835), $59 (87FC) on already ported addresses](tasks/E1-core-match/E1.2-player-movements/j-shared-addresses/TASK.md) | ✅ | 20m |  |  |
 | E1.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Remaining ball movement handlers (06:8CAF table)](tasks/E1-core-match/E1.3-ball-movements/GROUP.md)** | ◐ |  | E1.1 |  |
