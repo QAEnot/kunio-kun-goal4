@@ -1,7 +1,7 @@
 ---
 id: E3.1.b
 title: Survey: RAM bytes that define a match
-status: todo
+status: done
 estimate: 45m
 depends: 
 scope: research/notes/MATCH_OPTIONS.md; tasks/E3-match-start/E3.1-survey/b-options-map/
