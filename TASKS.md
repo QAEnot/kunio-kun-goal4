@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 20 из 47 листовых задач (отложенные не считаются). Свободны и готовы к старту: 11.
+Готово 23 из 47 листовых задач (отложенные не считаются). Свободны и готовы к старту: 8.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -25,11 +25,11 @@
 | E1.2.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $43 (8B27), $47 (8B37), $44 (8B59)](tasks/E1-core-match/E1.2-player-movements/h-8B27-8B37-8B59/TASK.md) | ✅ | 45m |  |  |
 | E1.2.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Invalid table entries $5D/$5E/$5F](tasks/E1-core-match/E1.2-player-movements/i-invalid-entries/TASK.md) | ✅ | 30m |  |  |
 | E1.2.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $0E (837D), $3D (8835), $59 (87FC) on already ported addresses](tasks/E1-core-match/E1.2-player-movements/j-shared-addresses/TASK.md) | ✅ | 20m |  |  |
-| E1.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Remaining ball movement handlers (06:8CAF table)](tasks/E1-core-match/E1.3-ball-movements/GROUP.md)** | ◐ |  | E1.1 |  |
-| E1.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $00 (8CE1) and $16 (8CE2)](tasks/E1-core-match/E1.3-ball-movements/a-8CE1-8CE2/TASK.md) | ☐ ▶ | 45m |  |  |
+| E1.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Remaining ball movement handlers (06:8CAF table)](tasks/E1-core-match/E1.3-ball-movements/GROUP.md)** | ✅ |  | E1.1 |  |
+| E1.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $00 (8CE1) and $16 (8CE2)](tasks/E1-core-match/E1.3-ball-movements/a-8CE1-8CE2/TASK.md) | ✅ | 45m |  |  |
 | E1.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $0F (8D39) and $18 (903B)](tasks/E1-core-match/E1.3-ball-movements/b-8D39-903B/TASK.md) | ✅ | 30m |  |  |
-| E1.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $11 (8E21) and $12 (8E50)](tasks/E1-core-match/E1.3-ball-movements/c-8E21-8E50/TASK.md) | ☐ ▶ | 45m |  |  |
-| E1.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $0E (9226) and $0A (924C)](tasks/E1-core-match/E1.3-ball-movements/d-9226-924C/TASK.md) | ☐ ▶ | 45m |  |  |
+| E1.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $11 (8E21) and $12 (8E50)](tasks/E1-core-match/E1.3-ball-movements/c-8E21-8E50/TASK.md) | ✅ | 45m |  |  |
+| E1.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $0E (9226) and $0A (924C)](tasks/E1-core-match/E1.3-ball-movements/d-9226-924C/TASK.md) | ✅ | 45m |  |  |
 | E1.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $17 (926B) and $0B (929F)](tasks/E1-core-match/E1.3-ball-movements/e-926B-929F/TASK.md) | ✅ | 45m |  |  |
 | E1.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball $10 (92D4) and $0D (93D1)](tasks/E1-core-match/E1.3-ball-movements/f-92D4-93D1/TASK.md) | ✅ | 45m |  |  |
 | E1.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball table entry $19 (BD60)](tasks/E1-core-match/E1.3-ball-movements/g-invalid-entry/TASK.md) | ✅ | 20m |  |  |

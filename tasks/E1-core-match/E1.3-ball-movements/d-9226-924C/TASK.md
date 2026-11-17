@@ -1,7 +1,7 @@
 ---
 id: E1.3.d
 title: Ball $0E (9226) and $0A (924C)
-status: todo
+status: done
 estimate: 45m
 depends: 
 scope: src/Game.Core/Movements/Ball/BallMovement9226.cs; tests/Game.Core.Tests/Movements/Ball/BallCases9226.cs; src/Game.Core/Movements/Ball/BallMovement924C.cs; tests/Game.Core.Tests/Movements/Ball/BallCases924C.cs; tasks/E1-core-match/E1.3-ball-movements/d-9226-924C/

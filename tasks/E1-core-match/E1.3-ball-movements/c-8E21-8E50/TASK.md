@@ -1,7 +1,7 @@
 ---
 id: E1.3.c
 title: Ball $11 (8E21) and $12 (8E50)
-status: todo
+status: done
 estimate: 45m
 depends: 
 scope: src/Game.Core/Movements/Ball/BallMovement8E21.cs; tests/Game.Core.Tests/Movements/Ball/BallCases8E21.cs; src/Game.Core/Movements/Ball/BallMovement8E50.cs; tests/Game.Core.Tests/Movements/Ball/BallCases8E50.cs; tasks/E1-core-match/E1.3-ball-movements/c-8E21-8E50/
