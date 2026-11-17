@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 16 из 47 листовых задач (отложенные не считаются). Свободны и готовы к старту: 15.
+Готово 17 из 47 листовых задач (отложенные не считаются). Свободны и готовы к старту: 14.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -16,7 +16,7 @@
 | E1.1.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Registry-driven handler tests](tasks/E1-core-match/E1.1-dispatch-registry/c-test-registry/TASK.md) | ✅ | 60m | E1.1.b |  |
 | E1.2 | &nbsp;&nbsp;&nbsp;&nbsp;**[Remaining player movement handlers (06:803F table)](tasks/E1-core-match/E1.2-player-movements/GROUP.md)** | ◐ |  | E1.1 |  |
 | E1.2.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $00/$13/$17/$18/$1E/$1F/$2C (80F9), $14 (812E), $1A (817F)](tasks/E1-core-match/E1.2-player-movements/a-80F9-812E-817F/TASK.md) | ✅ | 60m |  |  |
-| E1.2.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $06 (8225) and $1D (8437)](tasks/E1-core-match/E1.2-player-movements/b-8225-8437/TASK.md) | ☐ ▶ | 45m |  |  |
+| E1.2.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $06 (8225) and $1D (8437)](tasks/E1-core-match/E1.2-player-movements/b-8225-8437/TASK.md) | ✅ | 45m |  |  |
 | E1.2.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $24 (8571) and $2F (85DE)](tasks/E1-core-match/E1.2-player-movements/c-8571-85DE/TASK.md) | ✅ | 60m |  |  |
 | E1.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $27 (862B) and $2A (8651)](tasks/E1-core-match/E1.2-player-movements/d-862B-8651/TASK.md) | ✅ | 45m |  |  |
 | E1.2.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $2B (869A) and $25 (86AA)](tasks/E1-core-match/E1.2-player-movements/e-869A-86AA/TASK.md) | ✅ | 45m |  |  |
