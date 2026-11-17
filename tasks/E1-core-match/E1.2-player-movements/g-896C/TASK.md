@@ -1,7 +1,7 @@
 ---
 id: E1.2.g
 title: Movements $49/$4B/$4D/$4F (896C)
-status: todo
+status: done
 estimate: 45m
 depends: 
 scope: src/Game.Core/Movements/Player/Movement896C.cs; tests/Game.Core.Tests/Movements/Player/Cases896C.cs; tasks/E1-core-match/E1.2-player-movements/g-896C/

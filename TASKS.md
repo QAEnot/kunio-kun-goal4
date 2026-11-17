@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 8 из 45 листовых задач (отложенные не считаются). Свободны и готовы к старту: 21.
+Готово 12 из 47 листовых задач (отложенные не считаются). Свободны и готовы к старту: 19.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -21,7 +21,7 @@
 | E1.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $27 (862B) and $2A (8651)](tasks/E1-core-match/E1.2-player-movements/d-862B-8651/TASK.md) | ☐ ▶ | 45m |  |  |
 | E1.2.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $2B (869A) and $25 (86AA)](tasks/E1-core-match/E1.2-player-movements/e-869A-86AA/TASK.md) | ☐ ▶ | 45m |  |  |
 | E1.2.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $56 (879F), $57 (87DF), $55 (884E)](tasks/E1-core-match/E1.2-player-movements/f-879F-87DF-884E/TASK.md) | ✅ | 60m |  |  |
-| E1.2.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $49/$4B/$4D/$4F (896C)](tasks/E1-core-match/E1.2-player-movements/g-896C/TASK.md) | ☐ ▶ | 45m |  |  |
+| E1.2.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $49/$4B/$4D/$4F (896C)](tasks/E1-core-match/E1.2-player-movements/g-896C/TASK.md) | ✅ | 45m |  |  |
 | E1.2.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $43 (8B27), $47 (8B37), $44 (8B59)](tasks/E1-core-match/E1.2-player-movements/h-8B27-8B37-8B59/TASK.md) | ☐ ▶ | 45m |  |  |
 | E1.2.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Invalid table entries $5D/$5E/$5F](tasks/E1-core-match/E1.2-player-movements/i-invalid-entries/TASK.md) | ☐ ▶ | 30m |  |  |
 | E1.2.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Movements $0E (837D), $3D (8835), $59 (87FC) on already ported addresses](tasks/E1-core-match/E1.2-player-movements/j-shared-addresses/TASK.md) | ✅ | 20m |  |  |
@@ -35,23 +35,25 @@
 | E1.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball table entry $19 (BD60)](tasks/E1-core-match/E1.3-ball-movements/g-invalid-entry/TASK.md) | ☐ ▶ | 20m |  |  |
 | E1.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Remaining AI orders and carrier targets](tasks/E1-core-match/E1.4-ai-orders/GROUP.md)** | ☐ |  |  |  |
 | E1.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey unported AI orders and split into tasks](tasks/E1-core-match/E1.4-ai-orders/a-survey/TASK.md) | ☐ ▶ | 60m |  |  |
-| E1.5 | &nbsp;&nbsp;&nbsp;&nbsp;**[Headless full-match runs (integration check)](tasks/E1-core-match/E1.5-full-match-runs/GROUP.md)** | ☐ |  |  |  |
-| E1.5.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Multi-seed headless run harness](tasks/E1-core-match/E1.5-full-match-runs/a-multi-seed-runner/TASK.md) | ☐ ▶ | 45m |  |  |
+| E1.5 | &nbsp;&nbsp;&nbsp;&nbsp;**[Headless full-match runs (integration check)](tasks/E1-core-match/E1.5-full-match-runs/GROUP.md)** | ◐ |  |  |  |
+| E1.5.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Multi-seed headless run harness](tasks/E1-core-match/E1.5-full-match-runs/a-multi-seed-runner/TASK.md) | ✅ | 45m |  |  |
 | E1.5.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Acceptance: 20 seeds reach the results screen](tasks/E1-core-match/E1.5-full-match-runs/b-acceptance/TASK.md) | ☐ | 60m | E1.2, E1.3, E1.4, E1.5.a, E1.7 |  |
 | E1.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Results screen (screen 3, far $2F = 02:BB5D)](tasks/E1-core-match/E1.6-results-screen/GROUP.md)** | ☐ |  |  |  |
 | E1.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey far $2F and split into tasks](tasks/E1-core-match/E1.6-results-screen/a-survey/TASK.md) | ☐ ▶ | 60m |  |  |
 | E1.7 | &nbsp;&nbsp;&nbsp;&nbsp;**[Half-time sub-menus and the $57 bit-6 variant](tasks/E1-core-match/E1.7-halftime-submenus/GROUP.md)** | ☐ |  |  |  |
 | E1.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey half-time sub-menus and split into tasks](tasks/E1-core-match/E1.7-halftime-submenus/a-survey/TASK.md) | ☐ ▶ | 60m |  |  |
-| E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ☐ |  |  |  |
+| E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ◐ |  |  |  |
 | E2.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Mode and option captures](tasks/E2-coverage/E2.1-mode-captures/GROUP.md)** | ☐ |  |  |  |
-| E2.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Capture plan for modes, weather and teams](tasks/E2-coverage/E2.1-mode-captures/a-plan/TASK.md) | ☐ | 45m | E3.1.b |  |
+| E2.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Capture plan for modes, weather and teams](tasks/E2-coverage/E2.1-mode-captures/a-plan/TASK.md) | ☐ ▶ | 45m | E3.1.b |  |
 | E2.1.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Replay the new captures in the event test](tasks/E2-coverage/E2.1-mode-captures/b-replay/TASK.md) | ☐ | 45m | E2.1.a |  |
-| E2.2 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey demo mode (07:C4DB)](tasks/E2-coverage/E2.2-demo-mode/TASK.md) | ☐ ▶ | 45m |  |  |
-| E2.3 | &nbsp;&nbsp;&nbsp;&nbsp;[Determinism and speed of headless steps](tasks/E2-coverage/E2.3-determinism-performance/TASK.md) | ☐ | 45m | E1.5.a |  |
-| E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ☐ |  |  |  |
-| E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ☐ |  |  |  |
+| E2.2 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey demo mode (07:C4DB)](tasks/E2-coverage/E2.2-demo-mode/TASK.md) | ✅ | 45m |  |  |
+| E2.3 | &nbsp;&nbsp;&nbsp;&nbsp;[Determinism and speed of headless steps](tasks/E2-coverage/E2.3-determinism-performance/TASK.md) | ⛔ | 45m | E1.5.a |  |
+| E2.3.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Remove captured animation callbacks from Step](tasks/E2-coverage/E2.3-determinism-performance/a-allocation-callbacks/TASK.md) | ☐ ▶ | 60m |  |  |
+| E2.3.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Full-match determinism and allocation acceptance](tasks/E2-coverage/E2.3-determinism-performance/b-full-match-acceptance/TASK.md) | ☐ | 60m | E1.5.b, E2.3.1 |  |
+| E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ◐ |  |  |  |
+| E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ◐ |  |  |  |
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ☐ ▶ | 60m |  |  |
-| E3.1.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: RAM bytes that define a match](tasks/E3-match-start/E3.1-survey/b-options-map/TASK.md) | ☐ ▶ | 45m |  |  |
+| E3.1.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: RAM bytes that define a match](tasks/E3-match-start/E3.1-survey/b-options-map/TASK.md) | ✅ | 45m |  |  |
 | E3.2 | &nbsp;&nbsp;&nbsp;&nbsp;[MatchOptions model and ClassicMatch.NewMatch](tasks/E3-match-start/E3.2-options-api/TASK.md) | ☐ | 60m | E3.1 |  |
 | E3.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the match initialisation (leaves from E3.1.a)](tasks/E3-match-start/E3.3-init-port/GROUP.md)** | ☐ |  | E3.1.a |  |
 | E3.3.0 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Placeholder: split by E3.1.a](tasks/E3-match-start/E3.3-init-port/placeholder/TASK.md) | ⛔ | 60m | E3.1.a |  |
