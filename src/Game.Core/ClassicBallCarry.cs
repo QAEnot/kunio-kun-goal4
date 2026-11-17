@@ -289,7 +289,7 @@ namespace Kunio.Game.Core
         /// 06:93D1 with A = factor: X/Y velocity = 06:9435[(new angle &amp; $F0) / 4] (X word, Y word)
         /// times (factor + factor / 2 + carry), by shift-and-add over the bits of that multiplier.
         /// </summary>
-        private static void AngleVelocity(Span<byte> ram, int x, int factor, ClassicPrgRom rom)
+        internal static void AngleVelocity(Span<byte> ram, int x, int factor, ClassicPrgRom rom)
         {
             ram[0x1C] = (byte)(factor + (factor >> 1) + (factor & 1));
             int y = (ram[0x4B0 + x] & 0xF0) >> 2;

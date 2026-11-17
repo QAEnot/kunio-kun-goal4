@@ -22,7 +22,7 @@ namespace Kunio.Game.Core
         private const int Movement = 0x459;
 
         public static bool Handles(int movement) =>
-            movement == 0x11 || movement == 0x22 || movement == 0x30 || movement == 0x3B || movement == 0x42 || movement == 0x52 ||
+            movement == 0x11 || movement == 0x0E || movement == 0x3D || movement == 0x59 || movement == 0x22 || movement == 0x30 || movement == 0x3B || movement == 0x42 || movement == 0x52 ||
             movement == 0x54 || movement == 0x5C || movement == 0x41 || movement == 0x31 ||
             movement == 0x3C || movement == 0x5A || movement == 0x28 || movement == 0x29 || movement == 0x45 || movement == 0x53 || movement == 0x3E || movement == 0x3F || movement == 0x40 || movement == 0x23 || movement == 0x19 || movement == 0x58 || movement == 0x5B ||
             movement == 0x37 || movement == 0x38 || movement == 0x39 || movement == 0x3A ||
@@ -37,7 +37,7 @@ namespace Kunio.Game.Core
             bool fresh = raw < 0x80;
             switch (movement)
             {
-                case 0x11: Handler11(ram, x, rom, fresh); break;
+                case 0x11: case 0x0E: Handler11(ram, x, rom, fresh); break;
                 case 0x22: case 0x19: Handler22(ram, x, rom, fresh, raw); break;
                 case 0x30: Handler30(ram, x, rom, fresh, raw, dispatchY); break;
                 case 0x52: Handler52(ram, x, rom, fresh, raw); break;
@@ -45,7 +45,7 @@ namespace Kunio.Game.Core
                 case 0x54: Handler54(ram, x, rom, fresh, raw); break;
                 case 0x5C: case 0x41: Handler5C41(ram, x, rom, fresh, raw, movement); break;
                 case 0x31: Handler31(ram, x, rom, fresh, raw); break;
-                case 0x3C: case 0x5A: Handler3C5A(ram, x, rom, fresh, raw, movement); break;
+                case 0x3C: case 0x59: case 0x5A: case 0x3D: Handler3C5A(ram, x, rom, fresh, raw, movement); break;
                 case 0x28: case 0x29: Handler2829(ram, x, rom, fresh, dispatchY); break;
                 case 0x45: case 0x53: Handler4553(ram, x, rom, fresh, movement, dispatchY); break;
                 case 0x3E: case 0x3F: Handler3E3F(ram, x, rom, fresh, dispatchY); break;
@@ -396,7 +396,7 @@ namespace Kunio.Game.Core
                 ClassicActionTransition.InitializeMovement(ram, x, (byte)raw);
                 ClassicBallMotion.Stop(ram, x);                                   // 9CC9
                 int angle = ram[0x496 + x] & 0x7F;
-                if (movement == 0x3C) angle |= 0x80;
+                if (movement == 0x3C || movement == 0x59) angle |= 0x80;      // 87FC sets bit 7, 8835 does not
                 ram[0x496 + x] = (byte)(angle ^ ram[0x4A3 + x]);
                 ClassicPlanarMotion.SetProfileVelocity(ram, x, 2, rom);          // 8814
                 ram[0x4BD + x] = 0;
