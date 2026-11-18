@@ -33,7 +33,7 @@ namespace Kunio.Game.Core
         /// <summary>True when <see cref="Step"/> covers the current menu sub-screen.</summary>
         public static bool Handles(ReadOnlySpan<byte> ram) =>
             ((ram[0x59] & 0x7F) == 0x04 && !(ram[0x59] < 0x80 && (ram[0x57] & 0x40) != 0)) ||
-            (ram[0x59] & 0x7F) == 0x07 || (ram[0x59] & 0x7F) == 0x08 || (ram[0x59] & 0x7F) == 0x09 || (ram[0x59] & 0x7F) == 0x0A;
+            (ram[0x59] & 0x7F) == 0x07 || (ram[0x59] & 0x7F) == 0x08 || (ram[0x59] & 0x7F) == 0x09 || (ram[0x59] & 0x7F) == 0x0A || (ram[0x59] & 0x7F) == 0x0B;
 
         /// <summary>far $12 = 05:8055. The far-call wrapper's RAM effects are applied by the caller first.</summary>
         public static void Step(Span<byte> ram, ClassicPrgRom rom)
@@ -45,6 +45,7 @@ namespace Kunio.Game.Core
             if ((ram[0x59] & 0x7F) == 0x08) { ClassicMenuScreen8.Step(ram, rom); return; }   // 80B5 -> A0E0
             if ((ram[0x59] & 0x7F) == 0x09) { ClassicMenuScreen9.Step(ram, rom); return; }   // 80BB -> 8893
             if ((ram[0x59] & 0x7F) == 0x0A) { ClassicMenuScreen0A.Step(ram, rom); return; }  // 80C1 -> A281
+            if ((ram[0x59] & 0x7F) == 0x0B) { ClassicMenuScreen0B.Step(ram, rom); return; }  // 80C7 -> A576
             if ((ram[0x59] & 0x7F) != 0x04)
                 throw new NotSupportedException($"Menu sub-screen ${ram[0x59]:X2} of far $12 is not ported (only the half-time menu 4).");
             if (ram[0x59] < 0x80)

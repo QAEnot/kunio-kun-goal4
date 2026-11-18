@@ -1,7 +1,7 @@
 ---
 id: E1.7.f
 title: Menu sub-screen $0B (05:A576)
-status: todo
+status: done
 estimate: 60m
 depends: E1.7.b
 scope: src/Game.Core/Screens/HalfTime/ClassicMenuScreen0B.cs; tests/Game.Core.Tests/Screens/ClassicMenuScreen0BTests.cs; tasks/E1-core-match/E1.7-halftime-submenus/f-menu-0B/
