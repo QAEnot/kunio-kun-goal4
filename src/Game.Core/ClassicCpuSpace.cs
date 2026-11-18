@@ -9,13 +9,19 @@ namespace Kunio.Game.Core
     /// </summary>
     internal static class ClassicCpuSpace
     {
+        /// <summary>Lowest page-1 address treated as stack (see <see cref="Read(Span{byte}, ClassicPrgRom, int, int)"/>).</summary>
+        internal const int StackFloor = 0x1C0;
+
         public static byte Read(Span<byte> ram, ClassicPrgRom rom, int address) => Read(ram, rom, address, 6);
 
         /// <summary>Read with <paramref name="sourceBank"/> mapped at $8000-$BFFF (e.g. 4 inside a C344 far call).</summary>
         public static byte Read(Span<byte> ram, ClassicPrgRom rom, int address, int sourceBank)
         {
             address &= 0xFFFF;
-            if ((address & 0x7FF) >= 0x100 && (address & 0x7FF) < 0x200 && address < 0x2000)
+            // Only the top of page 1 is stack: across every recorded trace SP never went below $C9
+            // (deepest push $01CA). $0100-$01BF holds data ($0100-$0123 written by 07:D891, the surface
+            // array $0130-$013C), so reads there are plain RAM reads.
+            if ((address & 0x7FF) >= StackFloor && (address & 0x7FF) < 0x200 && address < 0x2000)
                 throw new NotSupportedException($"Pointer read ${address:X4} reached the CPU stack page, whose contents are not modelled.");
             if (address < 0x2000) return ram[address & 0x7FF];
             if (address < 0x8000) throw new NotSupportedException($"Pointer read ${address:X4} reached unmodelled I/O or PRG RAM.");

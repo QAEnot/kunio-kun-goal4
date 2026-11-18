@@ -473,7 +473,7 @@ namespace Kunio.Game.Core
         }
 
         // 82B0 (A = flag) / 82EF (A = 2 at 82B4): one tile at the cursor position into a VRAM buffer.
-        private static void Mark(Span<byte> ram, ClassicPrgRom rom, int flag, int x)
+        internal static void Mark(Span<byte> ram, ClassicPrgRom rom, int flag, int x)
         {
             ram[0x1C] = flag == 2 ? (byte)2 : (byte)((flag & 1) | 0xDC);
             Position(ram, rom, x);

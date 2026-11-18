@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 33 из 62 листовых задач (отложенные не считаются). Свободны и готовы к старту: 15.
+Готово 34 из 62 листовых задач (отложенные не считаются). Свободны и готовы к старту: 14.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -48,7 +48,7 @@
 | E1.7.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen $0A (05:A281)](tasks/E1-core-match/E1.7-halftime-submenus/e-menu-0A/TASK.md) | ✅ | 60m | E1.7.b |  |
 | E1.7.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen $0B (05:A576)](tasks/E1-core-match/E1.7-halftime-submenus/f-menu-0B/TASK.md) | ✅ | 60m | E1.7.b |  |
 | E1.7.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen $0F (05:B47C)](tasks/E1-core-match/E1.7-halftime-submenus/g-menu-0F/TASK.md) | ✅ | 60m | E1.7.b |  |
-| E1.7.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen $0D (05:A778)](tasks/E1-core-match/E1.7-halftime-submenus/h-menu-0D/TASK.md) | ☐ ▶ | 60m | E1.7.b |  |
+| E1.7.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen $0D (05:A778)](tasks/E1-core-match/E1.7-halftime-submenus/h-menu-0D/TASK.md) | ✅ | 60m | E1.7.b |  |
 | E1.7.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Half-time menu in the $57 bit-6 mode (screen $13, 05:92CD)](tasks/E1-core-match/E1.7-halftime-submenus/i-bit6-mode/TASK.md) | ☐ ▶ | 60m | E1.7.b |  |
 | E1.7.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Mesen capture of each half-time sub-menu](tasks/E1-core-match/E1.7-halftime-submenus/j-capture/TASK.md) | ☐ ▶ | 45m | E1.7.b |  |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ◐ |  |  |  |

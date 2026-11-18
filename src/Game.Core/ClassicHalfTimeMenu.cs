@@ -33,7 +33,7 @@ namespace Kunio.Game.Core
         /// <summary>True when <see cref="Step"/> covers the current menu sub-screen.</summary>
         public static bool Handles(ReadOnlySpan<byte> ram) =>
             ((ram[0x59] & 0x7F) == 0x04 && !(ram[0x59] < 0x80 && (ram[0x57] & 0x40) != 0)) ||
-            (ram[0x59] & 0x7F) == 0x07 || (ram[0x59] & 0x7F) == 0x08 || (ram[0x59] & 0x7F) == 0x09 || (ram[0x59] & 0x7F) == 0x0A || (ram[0x59] & 0x7F) == 0x0B || (ram[0x59] & 0x7F) == 0x0F;
+            (ram[0x59] & 0x7F) == 0x07 || (ram[0x59] & 0x7F) == 0x08 || (ram[0x59] & 0x7F) == 0x09 || (ram[0x59] & 0x7F) == 0x0A || (ram[0x59] & 0x7F) == 0x0B || (ram[0x59] & 0x7F) == 0x0F || (ram[0x59] & 0x7F) == 0x0D;
 
         /// <summary>far $12 = 05:8055. The far-call wrapper's RAM effects are applied by the caller first.</summary>
         public static void Step(Span<byte> ram, ClassicPrgRom rom)
@@ -47,6 +47,7 @@ namespace Kunio.Game.Core
             if ((ram[0x59] & 0x7F) == 0x0A) { ClassicMenuScreen0A.Step(ram, rom); return; }  // 80C1 -> A281
             if ((ram[0x59] & 0x7F) == 0x0B) { ClassicMenuScreen0B.Step(ram, rom); return; }  // 80C7 -> A576
             if ((ram[0x59] & 0x7F) == 0x0F) { ClassicMenuScreen0F.Step(ram, rom); return; }  // 80D9 -> B47C
+            if ((ram[0x59] & 0x7F) == 0x0D) { ClassicMenuScreen0D.Step(ram, rom); return; }  // 80CD -> A778
             if ((ram[0x59] & 0x7F) != 0x04)
                 throw new NotSupportedException($"Menu sub-screen ${ram[0x59]:X2} of far $12 is not ported (only the half-time menu 4).");
             if (ram[0x59] < 0x80)
@@ -267,7 +268,8 @@ namespace Kunio.Game.Core
             int y = (ram[0x5CA + (x & 1)] << 1) & 0xFF;
             int table = ram[0x2C] | ram[0x2D] << 8;
             int px = Read(ram, rom, table + y);
-            int py = Read(ram, rom, table + y + 1);
+            ram[0x314 + x] = (byte)px;                                          // STA $0314,X before the second read:
+            int py = Read(ram, rom, table + ((y + 1) & 0xFF));                  // a RAM table (menu $0D state 8) may point at it
             if (py >= 0x20) py -= 2;
             px <<= 3;
             py <<= 3;

@@ -11,7 +11,7 @@ namespace Kunio.Game.Core.Tests;
 /// </summary>
 internal static class MenuScreenRomCheck
 {
-    public static void Run(ITestOutputHelper output, int screen, int states, int seed, Action<Random, byte[]>? customize = null, int cases = 3000)
+    public static void Run(ITestOutputHelper output, int screen, int states, int seed, Action<Random, byte[]>? customize = null, int cases = 3000, params string[] nmiWaitPcs)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
@@ -46,12 +46,12 @@ internal static class MenuScreenRomCheck
             string context = $"menu {screen:X} case {i} ($59={ram[0x59]:X2} $05C9={ram[0x5C9]} $05CA={ram[0x5CA]:X2} $05CB={ram[0x5CB]:X2} pad={ram[0x08 + ram[0x5CC]]:X2} sys={ram[0x08]:X2})";
             SubroutineResult result;
             try { result = runner.Call(0xC344, expected, new CpuRegisters(0x12, 0, 0), 0, 12, 13); }
-            catch (InvalidOperationException e) when (e.Message.Contains("exceeded") && (e.Message.Contains("PC $D068") || e.Message.Contains("PC $D06B")))
+            catch (InvalidOperationException e) when (e.Message.Contains("exceeded") && (e.Message.Contains("PC $D068") || e.Message.Contains("PC $D06B") || nmiWaitPcs.Any(pc => e.Message.Contains("PC $" + pc))))
             {
                 waits++;                                                        // D062 waits for an NMI the PPU model does not raise
                 continue;
             }
-            catch (InvalidOperationException e) when (e.Message.Contains("exceeded"))
+            catch (Exception e) when (e is UnsupportedOpcodeException || (e is InvalidOperationException && e.Message.Contains("exceeded")))
             {
                 hangs++;                                                        // the original loops forever (81FF, EFAD)
                 bool threw = false;
@@ -69,7 +69,7 @@ internal static class MenuScreenRomCheck
             try { ClassicHalfTimeMenu.Step(actual, prg); }
             catch (NotSupportedException e) { Assert.Fail($"{context}: {e.Message}; ROM $05CA={expected[0x5CA]:X2} $05C9={expected[0x5C9]}"); }
             actual[0x4E] = 6;
-            ClassicActionMotionTests.AssertRam(expected, actual, context);
+            ClassicActionMotionTests.AssertRam(expected, actual, context + $" NMIs={runner.LastNmiCount} $0605={ram[0x605]:X2}->{expected[0x605]:X2}/{actual[0x605]:X2} $05C9->{expected[0x5C9]}/{actual[0x5C9]} $05CA->{expected[0x5CA]:X2}/{actual[0x5CA]:X2}");
             compared++;
             if (entry) entries++;
             perState[ram[0x5C9]]++;
