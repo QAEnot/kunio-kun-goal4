@@ -32,7 +32,8 @@ namespace Kunio.Game.Core
 
         /// <summary>True when <see cref="Step"/> covers the current menu sub-screen.</summary>
         public static bool Handles(ReadOnlySpan<byte> ram) =>
-            (ram[0x59] & 0x7F) == 0x04 && !(ram[0x59] < 0x80 && (ram[0x57] & 0x40) != 0);
+            ((ram[0x59] & 0x7F) == 0x04 && !(ram[0x59] < 0x80 && (ram[0x57] & 0x40) != 0)) ||
+            (ram[0x59] & 0x7F) == 0x07;
 
         /// <summary>far $12 = 05:8055. The far-call wrapper's RAM effects are applied by the caller first.</summary>
         public static void Step(Span<byte> ram, ClassicPrgRom rom)
@@ -40,6 +41,7 @@ namespace Kunio.Game.Core
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             Dispatch(ram, rom, 0x805A, ram[0x59]);                              // 8055 JSR EC8F
+            if ((ram[0x59] & 0x7F) == 0x07) { ClassicMenuScreen7.Step(ram, rom); return; }   // 80AF -> 97F5
             if ((ram[0x59] & 0x7F) != 0x04)
                 throw new NotSupportedException($"Menu sub-screen ${ram[0x59]:X2} of far $12 is not ported (only the half-time menu 4).");
             if (ram[0x59] < 0x80)
@@ -88,7 +90,7 @@ namespace Kunio.Game.Core
         }
 
         // 817E: $05CD = 1 Start, 2 Select (pad 1), else for the pad of team $05CC: 3 A, 4 B, 8/7/6/5 right/left/down/up, 0.
-        private static void Button(Span<byte> ram)
+        internal static void Button(Span<byte> ram)
         {
             int code;
             int system = ram[0x08] & 0x30;
@@ -108,11 +110,12 @@ namespace Kunio.Game.Core
         }
 
         // 81DD with X = object
-        private static void MoveCursor(Span<byte> ram, ClassicPrgRom rom, int x)
+        internal static void MoveCursor(Span<byte> ram, ClassicPrgRom rom, int x)
         {
             if (ram[0x5CD] < 0x05) return;
             ram[0x1C] = (byte)(ram[0x5CD] - 5);
-            int y = (((ram[0x5CA + (x & 1)] << 2) & 0xFF) + ram[0x1C]) & 0xFF;
+            int c = ram[0x5CA + (x & 1)];
+            int y = (((c << 2) & 0xFF) + ram[0x1C] + ((c >> 6) & 1)) & 0xFF;   // ASL / ASL / ADC: no CLC, carry = bit 6
             ram[0x1C] = Read(ram, rom, (ram[0x2E] | ram[0x2F] << 8) + y);
             if (ram[0x1C] >= 0x80)
                 throw new NotSupportedException("05:81FF loops forever on a negative cursor target (the original hangs).");
@@ -133,8 +136,7 @@ namespace Kunio.Game.Core
             }
             ram[0x44] = (byte)y;
             ClassicSoundEffects.Request(ram, 0x33, rom);
-            ClassicFade.StartOut(ram);                                          // D047
-            do ClassicFade.Step(ram, rom); while (ram[0x5B2] < 0x80);           // D062 (one fade step per frame)
+            FadeOutToEnd(ram, rom);                                             // D047, D062 (one fade step per frame)
             target = Bank05(rom, 0x92BF + ram[0x44]);
             if (target == 0) { ReturnToMatch(ram, rom); return; }
             if (target >= 0x80)
@@ -162,7 +164,7 @@ namespace Kunio.Game.Core
         }
 
         // 80DF
-        private static void Enter(Span<byte> ram, ClassicPrgRom rom)
+        internal static void Enter(Span<byte> ram, ClassicPrgRom rom)
         {
             ram[0x4F] = 0x80;
             ram[0xEC] = ram[0xED] = ram[0xEE] = ram[0xEF] = ram[0xF0] = ram[0xF1] = ram[0xF2] = ram[0xF3] = 0;
@@ -219,12 +221,24 @@ namespace Kunio.Game.Core
         }
 
         // 8205 called from 90C7: $30/$31 = 05:90CA, $2C..$2F = 4 bytes at [$05C9 · 4].
-        private static void Tables(Span<byte> ram, ClassicPrgRom rom)
+        private static void Tables(Span<byte> ram, ClassicPrgRom rom) => Tables(ram, rom, 0x90CA);
+
+        /// <summary>05:8205 called by a JSR whose return address + 1 is <paramref name="table"/> (it pops
+        /// that address, so the RTS returns to the caller's caller): $30/$31 = table, $2C..$2F = the
+        /// four bytes at table + $05C9 · 4.</summary>
+        internal static void Tables(Span<byte> ram, ClassicPrgRom rom, int table)
         {
-            ram[0x30] = 0xCA;
-            ram[0x31] = 0x90;
+            ram[0x30] = (byte)table;
+            ram[0x31] = (byte)(table >> 8);
             int y = (ram[0x5C9] << 2) & 0xFF;
-            for (int i = 0; i < 4; i++) ram[0x2C + i] = Read(ram, rom, 0x90CA + y + i);
+            for (int i = 0; i < 4; i++) ram[0x2C + i] = Read(ram, rom, table + ((y + i) & 0xFF));
+        }
+
+        /// <summary>07:D047 then 07:D062: fade out, one fade step per frame until $05B2 bit 7.</summary>
+        internal static void FadeOutToEnd(Span<byte> ram, ClassicPrgRom rom)
+        {
+            ClassicFade.StartOut(ram);
+            do ClassicFade.Step(ram, rom); while (ram[0x5B2] < 0x80);
         }
 
         // 90A9
@@ -243,7 +257,7 @@ namespace Kunio.Game.Core
         }
 
         // 822A
-        private static void Cursor(Span<byte> ram, ClassicPrgRom rom, int x)
+        internal static void Cursor(Span<byte> ram, ClassicPrgRom rom, int x)
         {
             int y = (ram[0x5CA + (x & 1)] << 1) & 0xFF;
             int table = ram[0x2C] | ram[0x2D] << 8;
@@ -262,7 +276,7 @@ namespace Kunio.Game.Core
         }
 
         // 828D
-        private static void Blink(Span<byte> ram, int x, byte animation)
+        internal static void Blink(Span<byte> ram, int x, byte animation)
         {
             ram[0x1C] = animation;
             bool hidden = (ram[0x5CA + (x & 1)] & 0x40) != 0 || (ram[0x300] & 0x03) == 0;
@@ -287,15 +301,15 @@ namespace Kunio.Game.Core
         }
 
         /// <summary>07:EC8F with the table at <paramref name="table"/>: the handler address stays in $0C/$0D.</summary>
-        private static void Dispatch(Span<byte> ram, ClassicPrgRom rom, int table, int index)
+        internal static void Dispatch(Span<byte> ram, ClassicPrgRom rom, int table, int index)
         {
             int y = (index << 1) & 0xFF;
             ram[0x0C] = Read(ram, rom, table + y);
             ram[0x0D] = Read(ram, rom, table + y + 1);
         }
 
-        private static byte Read(Span<byte> ram, ClassicPrgRom rom, int address) => ClassicCpuSpace.Read(ram, rom, address & 0xFFFF, 5);
+        internal static byte Read(Span<byte> ram, ClassicPrgRom rom, int address) => ClassicCpuSpace.Read(ram, rom, address & 0xFFFF, 5);
 
-        private static byte Bank05(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(5, (ushort)address));
+        internal static byte Bank05(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(5, (ushort)address));
     }
 }

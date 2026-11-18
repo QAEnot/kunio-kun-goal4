@@ -1,7 +1,7 @@
 ---
 id: E1.7.a
 title: Survey half-time sub-menus and split into tasks
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: tasks/E1-core-match/E1.7-halftime-submenus/; tasks/E1-core-match/E1.7-halftime-submenus/a-survey/

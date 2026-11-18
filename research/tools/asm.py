@@ -6,6 +6,8 @@ Usage (from the repository root):
   python research/tools/asm.py list 06 8ABC --data     # keep .byte/.word rows (tables)
   python research/tools/asm.py bytes 06 8ABC 16        # 16 bytes of source bank 06 at $8ABC
   python research/tools/asm.py word 06 803F            # little-endian word
+  python research/tools/asm.py reach 05 97F5           # all code reachable in the bank (follows
+                                                       # JSR/branches/JMP and jump tables after JSR C053/EC8F)
 
 Banks are the source-listing banks: 00..06 map to Kunio-kun_source/bank_0N.asm at $8000-$BFFF,
 07 is the fixed bank (bank_FF.asm, $C000-$FFFF). Both inputs are private and git-ignored
@@ -102,6 +104,72 @@ def rom_byte(rom: bytes, bank: int, address: int) -> int:
     return rom[16 + bank * 0x4000 + address - 0x8000]
 
 
+def disassemble(rom: bytes, bank: int, address: int):
+    """(text, size, mnemonic, mode, operand) of one instruction from the ROM."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from disassemble_6502 import OPCODES, MODE_LENGTHS
+    name, mode = OPCODES[rom_byte(rom, bank if address < 0xC000 else 7, address)]
+    size = MODE_LENGTHS[mode]
+    raw = [rom_byte(rom, bank if address + i < 0xC000 else 7, address + i) for i in range(size)]
+    if mode == "rel":
+        value = (address + 2 + (raw[1] - 256 if raw[1] > 127 else raw[1])) & 0xFFFF
+        operand = f" ${value:04X}"
+    elif size == 3:
+        value = raw[1] | raw[2] << 8
+        operand = FORMATS[mode].format(value)
+    elif size == 2:
+        value = raw[1]
+        operand = FORMATS[mode].format(value)
+    else:
+        value, operand = None, FORMATS[mode]
+    return f"{name}{operand}", size, name, mode, value
+
+
+def cmd_reach(bank: int, entry: int) -> None:
+    """Every instruction of the bank reachable from entry; calls into $C000+ are listed, not followed."""
+    rom = ROM.read_bytes()
+    seen, rows, fixed, todo = set(), {}, set(), [entry]
+    while todo:
+        a = todo.pop()
+        while a not in seen and 0x8000 <= a < 0xC000:
+            seen.add(a)
+            text, size, name, mode, value = disassemble(rom, bank, a)
+            rows[a] = text
+            if name == "JSR" and value in (0xC053, 0xEC8F):
+                k, entries = a + 3, []
+                while len(entries) < 16:
+                    w = rom_byte(rom, bank, k) | rom_byte(rom, bank, k + 1) << 8
+                    if not 0x8000 <= w < 0xC000 or k in seen:
+                        break
+                    entries.append(w)
+                    k += 2
+                rows[a] += "   ; jump table: " + " ".join(f"{i}:{w:04X}" for i, w in enumerate(entries))
+                todo += entries
+                break
+            if name == "JSR":
+                if value >= 0xC000:
+                    fixed.add(value)
+                else:
+                    todo.append(value)
+            if name in ("RTS", "RTI", "KIL"):
+                break
+            if name == "JMP":
+                if mode == "abs":
+                    a = value
+                    continue
+                break
+            if mode == "rel":
+                todo.append(value)
+            a += size
+    previous = None
+    for a in sorted(rows):
+        if previous is not None and a != previous:
+            print("     ...")
+        print(f"{a:04X} {rows[a]}")
+        previous = a + disassemble(rom, bank, a)[1]
+    print(f"; {len(rows)} instructions; fixed-bank calls: {' '.join(f'{c:04X}' for c in sorted(fixed))}")
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -111,6 +179,9 @@ def main() -> None:
     p.add_argument("address", type=lambda s: int(s, 16))
     p.add_argument("--max", type=int, default=80)
     p.add_argument("--data", action="store_true")
+    r = sub.add_parser("reach")
+    r.add_argument("bank", type=lambda s: int(s, 16))
+    r.add_argument("address", type=lambda s: int(s, 16))
     for name in ("bytes", "word"):
         q = sub.add_parser(name)
         q.add_argument("bank", type=lambda s: int(s, 16))
@@ -120,6 +191,9 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "list":
         cmd_list(args.bank, args.address, args.max, args.data)
+        return
+    if args.command == "reach":
+        cmd_reach(args.bank, args.address)
         return
     rom = ROM.read_bytes()
     if args.command == "word":
