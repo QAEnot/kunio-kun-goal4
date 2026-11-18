@@ -832,3 +832,8 @@
   gates, collision/landing and content table domains. No new Mesen trace exists.
 - Next: capture pre/post sub_9B95 for a player and ball, then implement the
   isolated fixed-point primitive in Game.Core against emulator reference cases.
+
+
+## 2026-11-18 ? E2 coverage integration
+
+E2.2 confirmed attract-demo lifecycle by ROM analysis and two read-only Mesen probes; see research/notes/DEMO_MODE.md. E3.1.b mapped configuration bytes and initialization hooks (35 static anchors, 48,000 differential calls); see research/notes/MATCH_OPTIONS.md. E1.5.a provides opt-in multi-seed autonomous runs. E2.1.a generated six private initialized mode/weather/team captures with exact ROM/emulator identity and observed option checks; see task NOTES. E2.3 currently establishes deterministic supported prefixes and save/load equivalence, not complete matches. Initial Release measurement: 65,908 steps/s and 981.2273 bytes/step; allocation cleanup and complete-match acceptance remain separate follow-ups. No ROM or trace payload committed.
