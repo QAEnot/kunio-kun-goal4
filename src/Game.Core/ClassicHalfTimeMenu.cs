@@ -32,7 +32,7 @@ namespace Kunio.Game.Core
 
         /// <summary>True when <see cref="Step"/> covers the current menu sub-screen.</summary>
         public static bool Handles(ReadOnlySpan<byte> ram) =>
-            ((ram[0x59] & 0x7F) == 0x04 && !(ram[0x59] < 0x80 && (ram[0x57] & 0x40) != 0)) ||
+            (ram[0x59] & 0x7F) == 0x04 ||
             (ram[0x59] & 0x7F) == 0x07 || (ram[0x59] & 0x7F) == 0x08 || (ram[0x59] & 0x7F) == 0x09 || (ram[0x59] & 0x7F) == 0x0A || (ram[0x59] & 0x7F) == 0x0B || (ram[0x59] & 0x7F) == 0x0F || (ram[0x59] & 0x7F) == 0x0D;
 
         /// <summary>far $12 = 05:8055. The far-call wrapper's RAM effects are applied by the caller first.</summary>
@@ -54,7 +54,10 @@ namespace Kunio.Game.Core
             {
                 Enter(ram, rom);                                                // 80DF
                 if ((ram[0x57] & 0x40) != 0)
-                    throw new NotSupportedException("Half-time menu in the $57 bit-6 mode (screen $13, 05:92CD) is not ported.");
+                {
+                    TeamTitle(ram, rom);                                        // 9004..9009: E828 screen $13, 92CD up to its wait
+                    ClassicVramFlush.Run(ram);                                  // 930D: waits for the NMI to take $0693 (modelled as the flush)
+                }
                 Figures(ram, rom);                                              // 901C
             }
             Tables(ram, rom);                                                   // 90C7 -> 8205
@@ -192,6 +195,31 @@ namespace Kunio.Game.Core
                 ram[0x479 + x] = 0xFF;
             }
             ram[0x59] |= 0x80;
+        }
+
+        /// <summary>05:9004..9009 and 05:92CD up to the wait at 930D: screen $13 (07:E828), then the team
+        /// name 05:9313[team type] as six tile pairs (AD91) for $204B/$206B.</summary>
+        internal static void TeamTitle(Span<byte> ram, ClassicPrgRom rom)
+        {
+            ClassicScreenLoad.Load(ram, rom, 0x13);
+            int y = (ram[0x52C + ram[0x5CC]] & 0x0F) << 1;
+            ram[0x30] = Bank05(rom, 0x9313 + y);
+            ram[0x31] = Bank05(rom, 0x9314 + y);
+            ram[0x1C] = 0xFF; ram[0x1D] = 0xDA; ram[0x1E] = 0xDB;
+            ram[0x1F] = ram[0x695] = ram[0x6B8] = 6;
+            int source = ram[0x30] | ram[0x31] << 8, i = 0;                     // AD91
+            do
+            {
+                int a = Read(ram, rom, source + i);
+                byte upper;
+                if (a >= 0x80 || a < 0x10) { ram[0x6B9 + i] = (byte)a; upper = ram[0x1C]; }
+                else if (a < 0x50) { ram[0x6B9 + i] = (byte)(a | 0x80); upper = ram[0x1D]; }
+                else { ram[0x6B9 + i] = (byte)(a + 0x50); upper = ram[0x1E]; }
+                ram[0x696 + i] = upper;
+                i = (i + 1) & 0xFF;
+            } while (i < ram[0x1F]);
+            ram[0x694] = 0x4B; ram[0x6B7] = 0x6B;
+            ram[0x693] = ram[0x6B6] = 0x20;
         }
 
         // 901C + 9102

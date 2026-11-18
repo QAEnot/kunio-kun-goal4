@@ -30,6 +30,13 @@ public sealed class SubroutineRunner
     /// </summary>
     public bool NmiOnWaitLoop { get; set; }
 
+    /// <summary>When set, the call ends as soon as the CPU reaches this address (before executing it);
+    /// <see cref="LastStopped"/> tells whether that happened.</summary>
+    public ushort? StopAt { get; set; }
+
+    /// <summary>True when the last call ended at <see cref="StopAt"/>.</summary>
+    public bool LastStopped { get; private set; }
+
     /// <summary>NMIs raised by <see cref="NmiOnWaitLoop"/> in the last call.</summary>
     public int LastNmiCount { get; private set; }
 
@@ -80,8 +87,15 @@ public sealed class SubroutineRunner
         cpu.PC = entry;
 
         long executed = 0;
+        LastStopped = false;
         while (!(cpu.PC == ReturnSentinel && cpu.S == unchecked((byte)(entryS + 2))))
         {
+            if (StopAt is ushort stop && cpu.PC == stop)
+            {
+                LastStopped = true;
+                break;
+            }
+
             if (++executed > InstructionLimit)
             {
                 throw new InvalidOperationException($"Subroutine ${entry:X4} exceeded {InstructionLimit} instructions (PC ${cpu.PC:X4}).");
