@@ -1,7 +1,7 @@
 ---
 id: E2.3.2
 title: Full-match determinism and allocation acceptance
-status: todo
+status: done
 estimate: 60m
 depends: E1.5.b, E2.3.1
 scope: tests/Game.Core.Tests/HeadlessFullMatchPerformanceTests.cs; tasks/E2-coverage/E2.3-determinism-performance/b-full-match-acceptance/

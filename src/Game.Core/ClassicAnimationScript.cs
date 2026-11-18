@@ -9,7 +9,7 @@ namespace Kunio.Game.Core
     /// </summary>
     internal static class ClassicAnimationScript
     {
-        public delegate void EndHandler(Span<byte> ram);
+        public delegate void EndHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom);
 
         public static void Run(Span<byte> ram, int x, byte index, ClassicPrgRom rom, int sourceBank, EndHandler end)
         {
@@ -34,7 +34,7 @@ namespace Kunio.Game.Core
                         return;
                     case 0xFF:
                         ram[0x44] = (byte)y;
-                        end(ram);
+                        end(ram, x, rom);
                         ram[0x74 + x] = Script(ram, rom, 0x2C, (ram[0x44] - 1) & 0xFF, sourceBank);
                         return;
                     case 0xFE:

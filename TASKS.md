@@ -3,13 +3,13 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 42 из 66 листовых задач (отложенные не считаются). Свободны и готовы к старту: 10.
+Готово 47 из 66 листовых задач (отложенные не считаются). Свободны и готовы к старту: 8.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
 | ID | Задача | Статус | Оценка | Зависит от | Исполнитель |
 | --- | --- | --- | --- | --- | --- |
-| E1 | **[Core simulation of a complete match (headless)](tasks/E1-core-match/GROUP.md)** | ◐ |  |  |  |
+| E1 | **[Core simulation of a complete match (headless)](tasks/E1-core-match/GROUP.md)** | ✅ |  |  |  |
 | E1.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Movement dispatch registry (removes shared edit points)](tasks/E1-core-match/E1.1-dispatch-registry/GROUP.md)** | ✅ |  |  |  |
 | E1.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Player movement registry in Core](tasks/E1-core-match/E1.1-dispatch-registry/a-player-registry/TASK.md) | ✅ | 60m |  |  |
 | E1.1.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball movement registry in Core](tasks/E1-core-match/E1.1-dispatch-registry/b-ball-registry/TASK.md) | ✅ | 45m | E1.1.a |  |
@@ -38,11 +38,11 @@
 | E1.5 | &nbsp;&nbsp;&nbsp;&nbsp;**[Headless full-match runs (integration check)](tasks/E1-core-match/E1.5-full-match-runs/GROUP.md)** | ✅ |  |  |  |
 | E1.5.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Multi-seed headless run harness](tasks/E1-core-match/E1.5-full-match-runs/a-multi-seed-runner/TASK.md) | ✅ | 45m |  |  |
 | E1.5.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Acceptance: 20 seeds reach the results screen](tasks/E1-core-match/E1.5-full-match-runs/b-acceptance/TASK.md) | ✅ | 60m | E1.2, E1.3, E1.4, E1.5.a, E1.7 |  |
-| E1.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Results screen (screen 3, far $2F = 02:BB5D)](tasks/E1-core-match/E1.6-results-screen/GROUP.md)** | ◐ |  |  |  |
+| E1.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Results screen (screen 3, far $2F = 02:BB5D)](tasks/E1-core-match/E1.6-results-screen/GROUP.md)** | ✅ |  |  |  |
 | E1.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey far $2F and split into tasks](tasks/E1-core-match/E1.6-results-screen/a-survey/TASK.md) | ✅ | 60m |  |  |
 | E1.6.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Decide how Core gets the sound driver flag $07E5 (results screen)](tasks/E1-core-match/E1.6-results-screen/b-decision/TASK.md) | ✅ | 15m | E1.6.a |  |
-| E1.6.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port the results screen far $2F = 02:BB5D (split by sub-screen if needed)](tasks/E1-core-match/E1.6-results-screen/c-port/TASK.md) | ☐ ▶ | 60m | E1.8 |  |
-| E1.7 | &nbsp;&nbsp;&nbsp;&nbsp;**[Half-time sub-menus and the $57 bit-6 variant](tasks/E1-core-match/E1.7-halftime-submenus/GROUP.md)** | ◐ |  |  |  |
+| E1.6.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port the results screen far $2F = 02:BB5D (split by sub-screen if needed)](tasks/E1-core-match/E1.6-results-screen/c-port/TASK.md) | ✅ | 60m | E1.8 |  |
+| E1.7 | &nbsp;&nbsp;&nbsp;&nbsp;**[Half-time sub-menus and the $57 bit-6 variant](tasks/E1-core-match/E1.7-halftime-submenus/GROUP.md)** | ✅ |  |  |  |
 | E1.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey half-time sub-menus and split into tasks](tasks/E1-core-match/E1.7-halftime-submenus/a-survey/TASK.md) | ✅ | 60m |  |  |
 | E1.7.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen 7 (05:97F5) and EFAD](tasks/E1-core-match/E1.7-halftime-submenus/b-menu-7/TASK.md) | ✅ | 60m |  |  |
 | E1.7.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen 8 (05:A0E0)](tasks/E1-core-match/E1.7-halftime-submenus/c-menu-8/TASK.md) | ✅ | 60m | E1.7.b |  |
@@ -52,18 +52,18 @@
 | E1.7.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen $0F (05:B47C)](tasks/E1-core-match/E1.7-halftime-submenus/g-menu-0F/TASK.md) | ✅ | 60m | E1.7.b |  |
 | E1.7.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen $0D (05:A778)](tasks/E1-core-match/E1.7-halftime-submenus/h-menu-0D/TASK.md) | ✅ | 60m | E1.7.b |  |
 | E1.7.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Half-time menu in the $57 bit-6 mode (screen $13, 05:92CD)](tasks/E1-core-match/E1.7-halftime-submenus/i-bit6-mode/TASK.md) | ✅ | 60m | E1.7.b |  |
-| E1.7.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Mesen capture of each half-time sub-menu](tasks/E1-core-match/E1.7-halftime-submenus/j-capture/TASK.md) | ◐ | 45m | E1.7.b |  |
+| E1.7.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Mesen capture of each half-time sub-menu](tasks/E1-core-match/E1.7-halftime-submenus/j-capture/TASK.md) | ✅ | 45m | E1.7.b |  |
 | E1.8 | &nbsp;&nbsp;&nbsp;&nbsp;**[Sound driver in Core (bank 00, NMI 07:C308)](tasks/E1-core-match/E1.8-sound-driver/GROUP.md)** | ✅ |  |  |  |
 | E1.8.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port 00:8006 (requests) and 00:8183 (frame update) with APU output](tasks/E1-core-match/E1.8-sound-driver/a-port/TASK.md) | ✅ | 60m |  |  |
 | E1.8.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Run the driver once per NMI in the match loop; verify $07xx against recordings](tasks/E1-core-match/E1.8-sound-driver/b-integration/TASK.md) | ✅ | 60m | E1.8.a |  |
-| E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ◐ |  |  |  |
+| E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |
 | E2.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Mode and option captures](tasks/E2-coverage/E2.1-mode-captures/GROUP.md)** | ✅ |  |  |  |
 | E2.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Capture plan for modes, weather and teams](tasks/E2-coverage/E2.1-mode-captures/a-plan/TASK.md) | ✅ | 45m | E3.1.b |  |
 | E2.1.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Replay the new captures in the event test](tasks/E2-coverage/E2.1-mode-captures/b-replay/TASK.md) | ✅ | 45m | E2.1.a |  |
 | E2.2 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey demo mode (07:C4DB)](tasks/E2-coverage/E2.2-demo-mode/TASK.md) | ✅ | 45m |  |  |
-| E2.3 | &nbsp;&nbsp;&nbsp;&nbsp;[Determinism and speed of headless steps](tasks/E2-coverage/E2.3-determinism-performance/TASK.md) | ⛔ | 45m | E1.5.a |  |
-| E2.3.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Remove captured animation callbacks from Step](tasks/E2-coverage/E2.3-determinism-performance/a-allocation-callbacks/TASK.md) | ☐ ▶ | 60m |  |  |
-| E2.3.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Full-match determinism and allocation acceptance](tasks/E2-coverage/E2.3-determinism-performance/b-full-match-acceptance/TASK.md) | ☐ | 60m | E1.5.b, E2.3.1 |  |
+| E2.3 | &nbsp;&nbsp;&nbsp;&nbsp;[Determinism and speed of headless steps](tasks/E2-coverage/E2.3-determinism-performance/TASK.md) | ✅ | 45m | E1.5.a |  |
+| E2.3.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Remove captured animation callbacks from Step](tasks/E2-coverage/E2.3-determinism-performance/a-allocation-callbacks/TASK.md) | ✅ | 60m |  |  |
+| E2.3.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Full-match determinism and allocation acceptance](tasks/E2-coverage/E2.3-determinism-performance/b-full-match-acceptance/TASK.md) | ✅ | 60m | E1.5.b, E2.3.1 |  |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ◐ |  |  |  |
 | E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ✅ |  |  |  |
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |

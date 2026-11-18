@@ -1,7 +1,7 @@
 ---
 id: E2.3.1
 title: Remove captured animation callbacks from Step
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Core/ClassicAnimationScript.cs; src/Game.Core/ClassicPlayerAnimation.cs; src/Game.Core/ClassicScoreScreenMotion.cs; src/Game.Core/ClassicShot.cs; src/Game.Core/ClassicVictoryMotion.cs; src/Game.Core/ClassicHalfTimeMenu.cs; tasks/E2-coverage/E2.3-determinism-performance/a-allocation-callbacks/

@@ -11,6 +11,8 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicShot
     {
+        private static readonly ClassicAnimationScript.EndHandler AnimationEnd = NextSuper;
+
         public static void RunHandler(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
             ClassicActionTransition.Validate(ram, objectIndex);
@@ -216,7 +218,7 @@ namespace Kunio.Game.Core
             ram[0x30] = (byte)scripts; ram[0x31] = (byte)(scripts >> 8);
             ram[0x32] = (byte)end; ram[0x33] = (byte)(end >> 8);
             byte index = (ram[0x5C] & 0x40) != 0 ? (byte)0 : ram[0x50F];
-            ClassicAnimationScript.Run(ram, x, index, rom, 4, r => NextSuper(r, x, rom));
+            ClassicAnimationScript.Run(ram, x, index, rom, 4, AnimationEnd);
         }
 
         /// <summary>06:96DA: while no super is active, a human owner's held direction bends the shot vertically.</summary>

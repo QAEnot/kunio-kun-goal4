@@ -5,6 +5,8 @@ namespace Kunio.Game.Core
     /// <summary>06:A1F7 subtype selection and animation scripts for player movements 01/20/09/0A.</summary>
     public static class ClassicPlayerAnimation
     {
+        private static readonly ClassicAnimationScript.EndHandler AnimationEnd = EndMovement;
+
         public static void SelectSubtype(Span<byte> ram, int objectIndex, byte variant, byte incomingY, ClassicPrgRom rom)
         {
             ClassicActionTransition.Validate(ram, objectIndex);
@@ -74,7 +76,7 @@ namespace Kunio.Game.Core
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
             for (int i = 0; i < 4; i++) ram[0x30 + i] = Read(rom, 0xA5C2 + i);
-            ClassicAnimationScript.Run(ram, x, ram[0x459 + x], rom, 6, r => EndMovement(r, x, rom));
+            ClassicAnimationScript.Run(ram, x, ram[0x459 + x], rom, 6, AnimationEnd);
         }
 
         /// <summary>06:8B6C: next movement from 06:8BD5/8BCD; resets frame, frame timer and subtype.</summary>

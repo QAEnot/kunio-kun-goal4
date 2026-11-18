@@ -59,8 +59,9 @@ public class HeadlessMatchRunTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Regular acceptance (E1.5.b): seeds 12345, 1, 42 with pads 1 and 2 from the first three start
-    /// captures reach the results screen ($58 = 3) without the emulator. The opt-in test above runs
+    /// Regular acceptance (E1.5.b, E1.6.c): seeds 12345, 1, 42 with pads 1 and 2 from the first three start
+    /// captures play the whole match and the whole results screen ($58 = 3 up to its idle sub-screen $0A)
+    /// without the emulator. The opt-in test above runs
     /// every capture and any seed set (25 seeds × 26 captures were checked when this was added).
     /// </summary>
     [SkippableFact]
@@ -75,9 +76,15 @@ public class HeadlessMatchRunTests(ITestOutputHelper output)
         {
             var match = new ClassicMatch(rom, FirstLogicStepState(path));
             var input = new SeededPads(seed, new[] { 0, 1 });
-            while (match.Steps < 20000 && match.Ram[0x58] != 3) match.Step(input.AtStep((int)match.Steps));
-            Assert.True(match.Ram[0x58] == 3, $"{Path.GetFileName(path)} seed {seed}: no results screen after {match.Steps} steps.");
-            output.WriteLine($"{Path.GetFileName(path)} seed {seed}: results after {match.Steps} steps, score {match.Ram[0x52E]}-{match.Ram[0x52F]}.");
+            long results = -1;
+            while (match.Steps < 24000 && !(match.Ram[0x58] == 3 && match.Ram[0x59] == 0x0A))
+            {
+                match.Step(input.AtStep((int)match.Steps));
+                if (results < 0 && match.Ram[0x58] == 3) results = match.Steps;
+            }
+            Assert.True(match.Ram[0x58] == 3 && match.Ram[0x59] == 0x0A,
+                $"{Path.GetFileName(path)} seed {seed}: the results screen did not finish after {match.Steps} steps ($58={match.Ram[0x58]}, $59={match.Ram[0x59]:X2}).");
+            output.WriteLine($"{Path.GetFileName(path)} seed {seed}: results at step {results}, finished (sub-screen $0A) at {match.Steps}, score {match.Ram[0x52E]}-{match.Ram[0x52F]}.");
         }
     }
 

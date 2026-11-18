@@ -1,4 +1,50 @@
-# E2.3 ? Determinism and performance: supported prefixes only
+# E2.3 - completed 2026-11-18
+
+## Current acceptance
+
+E2.3.1 and E2.3.2 are complete. Reviewed/reused the unfinished cached-callback
+implementation in an isolated current-base worktree, without modifying the
+older task/E2.3.1 worktree. Static cached callbacks remove all measured Step
+allocations. Prefix allocation reporting is now a strict zero-byte assertion.
+
+- Baseline bbaac40: 920.7301 bytes/step over 278,752 Step calls.
+- After: zero bytes over the same 278,752 calls (80,055 steps/s isolated).
+- Full acceptance: seeds 100..119 x three capture files = 60/60 results screens.
+  Every independent-run and midpoint-save/load RAM hash matches; entire final
+  RAM also matches. The captures reconstruct ONE distinct initial RAM state.
+- Full-match Step measurement: 471,018 steps, 6.247 s, 75,400 steps/s aggregate,
+  zero allocated bytes; all individual cases exceed 1,200 steps/s.
+- Windows 10.0.19045, x64, .NET 8.0.34, 20 logical processors. Timing depends
+  on hardware/load; no cross-platform performance or universal allocation
+  guarantee is inferred. Constructors, input/reference generation, hashing,
+  assertions and snapshots are excluded from measured Step costs.
+- E2.3.1 targeted ROM/replay/prefix regressions: 121 tests passed. Strict full
+  acceptance and isolated allocation measurement: one test each passed.
+
+Integrated-checkout acceptance also passed: 60/60 cases, 471,018 measured
+steps, 6.870 s, 68,557 steps/s, zero bytes; strict prefix allocation passed
+as well. This run includes the preserved, unrelated results-screen/NMI working
+changes. CPU load differs from the isolated-worktree sample.
+
+Full integrated solution regression passed: Core 397 passed / 3 opt-in
+tests skipped; Oracle 82 passed / 1 empty capture skipped; Content 23 passed.
+Full-match and prefix performance acceptance were also run explicitly (2 passed).
+Python 51 passed; task graph validation passed. Unrelated working changes
+were checked against the pre-integration patch and remain intact.
+
+See child NOTES.md files for exact commands, scopes and limits. Expensive full
+acceptance remains opt-in (KUNIO_RUN_FULL=1); prefix cost is KUNIO_RUN_PERF=1,
+Release only. Unported paths/step limits fail complete acceptance.
+
+These results establish determinism and throughput of supported autonomous
+headless matches, not ROM parity for every mode, new-match initialization or
+visual/audio presentation. E2.1/E2.2 evidence retains its existing limits.
+
+## Historical prefix-only checkpoint
+
+The blocked status and missing handlers below describe revision 7547def,
+not the current implementation. Preserve the measurements as history.
+
 
 ## Status
 **Blocked for full completion.** The test implementation and a supported-prefix measurement are available; a full seeded match is not executable yet. This task was implemented after E1.5.a in the same isolated `task/E1.5.a` worktree, in a separate commit. No Core edits were made.

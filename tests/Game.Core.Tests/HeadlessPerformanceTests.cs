@@ -73,9 +73,9 @@ public class HeadlessPerformanceTests(ITestOutputHelper output)
         double speed = steps / seconds;
         output.WriteLine($"Release supported prefix only: seed {seed}, {prefix.Pads.Length} steps x {batches} batches; results={prefix.Results}; frontier={prefix.Frontier ?? "none"}.");
         output.WriteLine($"{speed:F0} logic steps/s; {speed / 60:F1} steps per 1/60 s (budget >=20); {allocated} allocated bytes / {steps} measured steps = {(double)allocated / steps:F4} bytes/step.");
-        output.WriteLine($"Runtime {Environment.Version}, OS {Environment.OSVersion}, CPU count {Environment.ProcessorCount}; elapsed {seconds:F3} s. Full-match performance remains unverified until the frontier is ported.");
+        output.WriteLine($"Runtime {Environment.Version}, OS {Environment.OSVersion}, CPU count {Environment.ProcessorCount}; elapsed {seconds:F3} s. Complete-match acceptance is covered separately by HeadlessFullMatchPerformanceTests.");
         Assert.True(speed >= 20 * 60, $"Supported prefix throughput {speed:F0} steps/s is below 1200.");
-        if (allocated != 0) output.WriteLine("Zero-allocation target is not met; see E2.3 NOTES.md for allocating callback sites and follow-ups.");
+        Assert.Equal(0L, allocated);
     }
 
     private (ClassicPrgRom Rom, byte[] Start) Inputs()

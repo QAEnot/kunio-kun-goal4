@@ -1,7 +1,7 @@
 ---
 id: E2.3
 title: Determinism and speed of headless steps
-status: blocked
+status: done
 estimate: 45m
 depends: E1.5.a
 scope: tests/Game.Core.Tests/HeadlessPerformanceTests.cs; tasks/E2-coverage/E2.3-determinism-performance/

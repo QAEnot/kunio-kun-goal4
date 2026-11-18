@@ -46,6 +46,7 @@ namespace Kunio.Game.Core
         public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, ClassicApu? apu)
         {
             ClassicRam.Validate(ram);
+            using var nmi = ClassicNmi.Enter(rom, apu, host.Frames(ram) > 0);
             ram[0x51] = 0;
             CallFar(ram, rom, host, 0x16);
             host.Leaf(0xCEA0, 0, true); ClassicPadPoll.DebugFreeze(ram, host);
@@ -68,7 +69,11 @@ namespace Kunio.Game.Core
                     ClassicCpuSpace.FarCallEffects(ram, rom, 0x12);
                     ClassicHalfTimeMenu.Step(ram, rom);
                     break;
-                case 3: External(ram, host, 0xC26C); break;
+                case 3:
+                    host.Leaf(0xC26C, 0, true);                                 // LDA #$2F / JMP C344
+                    ClassicCpuSpace.FarCallEffects(ram, rom, 0x2F);
+                    ClassicResultsScreen.Step(ram, rom);
+                    break;
                 default: throw new NotSupportedException($"Screen ${ram[0x58]:X2} is outside the main-loop table.");
             }
             // C4C3: wait for the NMIs of this step; every NMI runs the sound driver (07:C308 -> 00:8183).

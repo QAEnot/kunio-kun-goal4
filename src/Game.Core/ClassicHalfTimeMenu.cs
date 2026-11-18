@@ -28,7 +28,12 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicHalfTimeMenu
     {
+        private static readonly ClassicAnimationScript.EndHandler AnimationEnd = EndFigureAnimation;
+
         private const int Movement = 0x459;
+
+        private static void EndFigureAnimation(Span<byte> ram, int objectIndex, ClassicPrgRom rom) =>
+            ram[Movement + objectIndex] &= 0x7F;
 
         /// <summary>True when <see cref="Step"/> covers the current menu sub-screen.</summary>
         public static bool Handles(ReadOnlySpan<byte> ram) =>
@@ -272,7 +277,7 @@ namespace Kunio.Game.Core
         internal static void FadeOutToEnd(Span<byte> ram, ClassicPrgRom rom)
         {
             ClassicFade.StartOut(ram);
-            do ClassicFade.Step(ram, rom); while (ram[0x5B2] < 0x80);
+            do { ClassicFade.Step(ram, rom); ClassicNmi.Frame(ram); } while (ram[0x5B2] < 0x80);
         }
 
         // 90A9
@@ -332,7 +337,7 @@ namespace Kunio.Game.Core
             ram[0x31] = Bank05(rom, 0x91F1);
             ram[0x32] = Bank05(rom, 0x91F2);
             ram[0x33] = Bank05(rom, 0x91F3);
-            ClassicAnimationScript.Run(ram, x, ram[Movement + x], rom, 5, r => r[Movement + x] &= 0x7F);
+            ClassicAnimationScript.Run(ram, x, ram[Movement + x], rom, 5, AnimationEnd);
         }
 
         /// <summary>07:EC8F with the table at <paramref name="table"/>: the handler address stays in $0C/$0D.</summary>

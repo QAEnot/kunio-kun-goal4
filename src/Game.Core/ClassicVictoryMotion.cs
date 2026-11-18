@@ -24,6 +24,8 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicVictoryMotion
     {
+        private static readonly ClassicAnimationScript.EndHandler AnimationEnd = Next;
+
         private const int Movement = 0x459;
 
         /// <summary>far $2D = 02:B53D. The far-call wrapper's RAM effects are applied by the caller.</summary>
@@ -89,7 +91,7 @@ namespace Kunio.Game.Core
         }
 
         // B6DD: JMP ($2C) through 02:B6EF.
-        private static void Handle(Span<byte> ram, int x, ClassicPrgRom rom)
+        internal static void Handle(Span<byte> ram, int x, ClassicPrgRom rom)
         {
             int y = (ram[Movement + x] << 1) & 0xFF;
             ram[0x2C] = Bank02(rom, 0xB6EF + y);
@@ -221,7 +223,7 @@ namespace Kunio.Game.Core
             ram[0x31] = Bank02(rom, 0xB901);
             ram[0x32] = Bank02(rom, 0xB902);
             ram[0x33] = Bank02(rom, 0xB903);
-            ClassicAnimationScript.Run(ram, x, ram[Movement + x], rom, 2, r => Next(r, x, rom));
+            ClassicAnimationScript.Run(ram, x, ram[Movement + x], rom, 2, AnimationEnd);
         }
 
         // B86B

@@ -17,6 +17,8 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicScoreScreenMotion
     {
+        private static readonly ClassicAnimationScript.EndHandler AnimationEnd = Next;
+
         private const int Movement = 0x459;
 
         /// <summary>
@@ -260,7 +262,7 @@ namespace Kunio.Game.Core
             ram[0x31] = Bank02(rom, 0xB36C + y);
             ram[0x32] = Bank02(rom, 0xB36F);
             ram[0x33] = Bank02(rom, 0xB370);
-            ClassicAnimationScript.Run(ram, x, ram[Movement + x], rom, 2, r => Next(r, x, rom));
+            ClassicAnimationScript.Run(ram, x, ram[Movement + x], rom, 2, AnimationEnd);
         }
 
         // B24A
