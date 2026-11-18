@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 38 из 63 листовых задач (отложенные не считаются). Свободны и готовы к старту: 10.
+Готово 39 из 63 листовых задач (отложенные не считаются). Свободны и готовы к старту: 9.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -65,8 +65,8 @@
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |
 | E3.1.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: RAM bytes that define a match](tasks/E3-match-start/E3.1-survey/b-options-map/TASK.md) | ✅ | 45m |  |  |
 | E3.2 | &nbsp;&nbsp;&nbsp;&nbsp;[MatchOptions model and ClassicMatch.NewMatch](tasks/E3-match-start/E3.2-options-api/TASK.md) | ☐ ▶ | 60m | E3.1 |  |
-| E3.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the match initialisation (leaves from E3.1.a)](tasks/E3-match-start/E3.3-init-port/GROUP.md)** | ☐ |  | E3.1.a |  |
-| E3.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port menu roster and condition defaults](tasks/E3-match-start/E3.3-init-port/a-menu-defaults/TASK.md) | ☐ ▶ | 45m |  |  |
+| E3.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the match initialisation (leaves from E3.1.a)](tasks/E3-match-start/E3.3-init-port/GROUP.md)** | ◐ |  | E3.1.a |  |
+| E3.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port menu roster and condition defaults](tasks/E3-match-start/E3.3-init-port/a-menu-defaults/TASK.md) | ✅ | 45m |  |  |
 | E3.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port initial environment table selection](tasks/E3-match-start/E3.3-init-port/b-environment/TASK.md) | ☐ ▶ | 60m |  |  |
 | E3.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port match reset and initial rain parameter](tasks/E3-match-start/E3.3-init-port/c-match-reset/TASK.md) | ☐ | 45m | E3.3.b |  |
 | E3.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compose the verified final gameplay transition](tasks/E3-match-start/E3.3-init-port/d-final-transition/TASK.md) | ☐ ▶ | 60m |  |  |
