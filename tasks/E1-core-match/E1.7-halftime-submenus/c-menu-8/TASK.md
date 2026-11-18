@@ -1,10 +1,10 @@
 ---
 id: E1.7.c
 title: Menu sub-screen 8 (05:A0E0)
-status: todo
+status: done
 estimate: 60m
 depends: E1.7.b
-scope: src/Game.Core/Screens/HalfTime/ClassicMenuScreen8.cs; tests/Game.Core.Tests/Screens/ClassicMenuScreen8Tests.cs; tasks/E1-core-match/E1.7-halftime-submenus/c-menu-8/
+scope: src/Game.Core/Screens/HalfTime/ClassicMenuScreen8.cs; tests/Game.Core.Tests/Screens/MenuScreenRomCheck.cs; tests/Game.Core.Tests/Screens/ClassicMenuScreen8Tests.cs; tasks/E1-core-match/E1.7-halftime-submenus/c-menu-8/
 owner:
 needs: rom
 ---
