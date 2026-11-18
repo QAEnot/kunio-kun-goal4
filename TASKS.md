@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 41 из 66 листовых задач (отложенные не считаются). Свободны и готовы к старту: 10.
+Готово 42 из 66 листовых задач (отложенные не считаются). Свободны и готовы к старту: 10.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -41,7 +41,7 @@
 | E1.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Results screen (screen 3, far $2F = 02:BB5D)](tasks/E1-core-match/E1.6-results-screen/GROUP.md)** | ◐ |  |  |  |
 | E1.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey far $2F and split into tasks](tasks/E1-core-match/E1.6-results-screen/a-survey/TASK.md) | ✅ | 60m |  |  |
 | E1.6.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Decide how Core gets the sound driver flag $07E5 (results screen)](tasks/E1-core-match/E1.6-results-screen/b-decision/TASK.md) | ✅ | 15m | E1.6.a |  |
-| E1.6.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port the results screen far $2F = 02:BB5D (split by sub-screen if needed)](tasks/E1-core-match/E1.6-results-screen/c-port/TASK.md) | ☐ | 60m | E1.8 |  |
+| E1.6.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port the results screen far $2F = 02:BB5D (split by sub-screen if needed)](tasks/E1-core-match/E1.6-results-screen/c-port/TASK.md) | ☐ ▶ | 60m | E1.8 |  |
 | E1.7 | &nbsp;&nbsp;&nbsp;&nbsp;**[Half-time sub-menus and the $57 bit-6 variant](tasks/E1-core-match/E1.7-halftime-submenus/GROUP.md)** | ◐ |  |  |  |
 | E1.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey half-time sub-menus and split into tasks](tasks/E1-core-match/E1.7-halftime-submenus/a-survey/TASK.md) | ✅ | 60m |  |  |
 | E1.7.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen 7 (05:97F5) and EFAD](tasks/E1-core-match/E1.7-halftime-submenus/b-menu-7/TASK.md) | ✅ | 60m |  |  |
@@ -52,10 +52,10 @@
 | E1.7.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen $0F (05:B47C)](tasks/E1-core-match/E1.7-halftime-submenus/g-menu-0F/TASK.md) | ✅ | 60m | E1.7.b |  |
 | E1.7.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen $0D (05:A778)](tasks/E1-core-match/E1.7-halftime-submenus/h-menu-0D/TASK.md) | ✅ | 60m | E1.7.b |  |
 | E1.7.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Half-time menu in the $57 bit-6 mode (screen $13, 05:92CD)](tasks/E1-core-match/E1.7-halftime-submenus/i-bit6-mode/TASK.md) | ✅ | 60m | E1.7.b |  |
-| E1.7.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Mesen capture of each half-time sub-menu](tasks/E1-core-match/E1.7-halftime-submenus/j-capture/TASK.md) | ⛔ | 45m | E1.7.b |  |
-| E1.8 | &nbsp;&nbsp;&nbsp;&nbsp;**[Sound driver in Core (bank 00, NMI 07:C308)](tasks/E1-core-match/E1.8-sound-driver/GROUP.md)** | ◐ |  |  |  |
+| E1.7.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Mesen capture of each half-time sub-menu](tasks/E1-core-match/E1.7-halftime-submenus/j-capture/TASK.md) | ◐ | 45m | E1.7.b |  |
+| E1.8 | &nbsp;&nbsp;&nbsp;&nbsp;**[Sound driver in Core (bank 00, NMI 07:C308)](tasks/E1-core-match/E1.8-sound-driver/GROUP.md)** | ✅ |  |  |  |
 | E1.8.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port 00:8006 (requests) and 00:8183 (frame update) with APU output](tasks/E1-core-match/E1.8-sound-driver/a-port/TASK.md) | ✅ | 60m |  |  |
-| E1.8.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Run the driver once per NMI in the match loop; verify $07xx against recordings](tasks/E1-core-match/E1.8-sound-driver/b-integration/TASK.md) | ☐ ▶ | 60m | E1.8.a |  |
+| E1.8.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Run the driver once per NMI in the match loop; verify $07xx against recordings](tasks/E1-core-match/E1.8-sound-driver/b-integration/TASK.md) | ✅ | 60m | E1.8.a |  |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ◐ |  |  |  |
 | E2.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Mode and option captures](tasks/E2-coverage/E2.1-mode-captures/GROUP.md)** | ✅ |  |  |  |
 | E2.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Capture plan for modes, weather and teams](tasks/E2-coverage/E2.1-mode-captures/a-plan/TASK.md) | ✅ | 45m | E3.1.b |  |

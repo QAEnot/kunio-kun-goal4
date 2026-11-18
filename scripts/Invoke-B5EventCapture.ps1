@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-z0-9-]+$')][string]$Scenario,
     [string]$Rom = 'research/roms/Kunio-kun no Nekketsu Soccer League (Japan).nes',
     [int]$Hold = 6,
-    [int]$StartAt = 0               # optional: first frame to record (play continues from the savestate until then)
+    [int]$StartAt = 0,              # optional: first frame to record (play continues from the savestate until then)
+    [int]$MenuTarget = -1           # optional: half-time menu cursor to select with real presses (b5_capture.lua)
 )
 # Records one event window from a b5_scout.lua savestate into research/traces/events/.
 # See research/notes/MATCH_EVENTS.md. Outputs stay private (git-ignored).
@@ -30,6 +31,7 @@ $stem = "b5-$Scenario-" + [Guid]::NewGuid().ToString('N').Substring(0,8)
 $wrapper = Join-Path $work ($stem + '.lua')
 $script = 'KUNIO_B5C = {savestate=' + (LuaString $state) + ', step=' + $side.step + ', seed=' + $side.seed +
     ', mask0=' + $side.mask0 + ', mask1=' + $side.mask1 + ', hold=' + $Hold + ', frames=' + $Frames + ', startAt=' + $StartAt +
+    $(if ($MenuTarget -ge 0) { ', menuTarget=' + $MenuTarget } else { '' }) +
     ', stem=' + (LuaString $stem) + ', scenario=' + (LuaString $Scenario) +
     ', outputFolder=' + (LuaString ($folder + '/')) +
     ', recorder=' + (LuaString (Join-Path $root 'research/mesen/capture.lua')) + "}`n" +
@@ -48,5 +50,5 @@ if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $meta) -or
 }
 $stateHash = (Get-FileHash -LiteralPath $state -Algorithm SHA256).Hash.ToLowerInvariant()
 Add-Content -LiteralPath $meta -Encoding UTF8 -Value ("verified_rom_sha256=$hash`nmesen_product_version=$version`nsavestate_sha256=$stateHash`n" +
-    "input_method=b5_scout_lcg seed=$($side.seed) step=$($side.step) hold=$Hold")
+    "input_method=b5_scout_lcg seed=$($side.seed) step=$($side.step) hold=$Hold menu_target=$MenuTarget")
 Write-Output "$Scenario captured: $csv"

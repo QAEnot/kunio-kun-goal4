@@ -4,7 +4,10 @@
 -- scout run, and starts research/mesen/capture.lua immediately or at the first
 -- 07:C478 at or after frame startAt.
 -- KUNIO_B5C = {savestate=..., step=..., seed=..., mask0=..., mask1=..., hold=...,
---              frames=..., startAt=..., stem=..., scenario=..., outputFolder=..., recorder=...}
+--              frames=..., startAt=..., stem=..., scenario=..., outputFolder=..., recorder=...,
+--              menuTarget=...}  -- optional: in the half-time menu ($58 = 2, $59 = $84, $05C9 = 1) move the
+--              cursor $05CA with real pad presses (right = other column, down = next row) to menuTarget and press A once;
+--              afterwards the seeded generator continues. RAM is only read, never written.
 local config = assert(KUNIO_B5C, "Missing KUNIO_B5C configuration")
 local saved = assert(io.open(config.savestate, "rb"))
 local state = saved:read("*a")
@@ -29,6 +32,25 @@ local function inject()
         emu.setInput(input, 0, p) -- pinned-build workaround, see a5_scenarios.lua
     end
 end
+local function read(a) return emu.read(a, emu.memType.nesInternalRam, false) end
+local menuDone = false
+local function driveMenu()
+    if menuDone or not config.menuTarget then return false end
+    if read(0x58) ~= 2 or read(0x59) ~= 0x84 or read(0x5C9) ~= 1 then return false end
+    local p = read(0x5CC) + 1
+    masks[1], masks[2] = 0, 0
+    if step % 2 == 0 then return true end            -- release between presses (new-press edges)
+    if read(0x5CA) == config.menuTarget then
+        masks[p] = 0x80
+        menuDone = true
+        emu.log(string.format("menu: A on cursor %d at frame %d", config.menuTarget, emu.getState().frameCount))
+    else
+        -- the half-time menu is two columns of three (05:90D2): right switches column, down cycles the rows
+        local cur = read(0x5CA)
+        masks[p] = ((cur >= 3) ~= (config.menuTarget >= 3)) and 0x01 or 0x04
+    end
+    return true
+end
 local phase, recording = 0, false
 local function startRecorder()
     recording = true
@@ -44,7 +66,7 @@ end
 emu.addMemoryCallback(function()
     if phase ~= 2 then return end
     step = step + 1
-    if seed and step % (config.hold or 6) == 1 then choose() end
+    if not driveMenu() and seed and step % (config.hold or 6) == 1 then choose() end
     -- Started inside this callback, the recorder's first complete step is the next one.
     if not recording and emu.getState().frameCount >= (config.startAt or 0) then startRecorder() end
 end, emu.callbackType.exec, 0xC478, 0xC478, emu.cpuType.nes)

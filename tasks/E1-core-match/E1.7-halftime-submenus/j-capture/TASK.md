@@ -1,10 +1,10 @@
 ---
 id: E1.7.j
 title: Mesen capture of each half-time sub-menu
-status: blocked
+status: in-progress
 estimate: 45m
 depends: E1.7.b
-scope: research/captures/halftime-menus.md; tasks/E1-core-match/E1.7-halftime-submenus/j-capture/
+scope: research/mesen/b5_capture.lua; scripts/Invoke-B5EventCapture.ps1; tasks/E1-core-match/E1.7-halftime-submenus/j-capture/
 owner:
 needs: mesen
 ---

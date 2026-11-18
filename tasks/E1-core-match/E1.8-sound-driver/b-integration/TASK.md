@@ -1,10 +1,10 @@
 ---
 id: E1.8.b
 title: Run the driver once per NMI in the match loop; verify $07xx against recordings
-status: todo
+status: done
 estimate: 60m
 depends: E1.8.a
-scope: src/Game.Core/ClassicMatch.cs; src/Game.Core/ClassicMatchStep.cs; tests/Game.Core.Tests/MesenMatchStepTests.cs; tasks/E1-core-match/E1.8-sound-driver/b-integration/
+scope: src/Game.Core/ClassicMatch.cs; src/Game.Core/ClassicMatchStep.cs; tests/Game.Core.Tests/MesenMatchStepTests.cs; tests/Game.Core.Tests/MesenModeCaptureTests.cs; tests/Game.Core.Tests/Sound/SoundDriverTraceTests.cs; tasks/E1-core-match/E1.8-sound-driver/b-integration/
 owner:
 needs: rom
 ---

@@ -30,13 +30,16 @@ namespace Kunio.Game.Core
 
         public ReadOnlySpan<byte> Ram => _ram;
 
+        /// <summary>APU registers written by the sound driver (presentation output, not state).</summary>
+        public ClassicApu Apu { get; } = new ClassicApu();
+
         /// <summary>Runs one logic step with the four raw pad bytes (A..Right = bit 7..0).</summary>
         public void Step(ReadOnlySpan<byte> pads)
         {
             if (pads.Length != ClassicPadPoll.PadCount) throw new ArgumentException("Four pad bytes are required.", nameof(pads));
             pads.CopyTo(_host.Pads);
             _ram.CopyTo(_work, 0);
-            ClassicMatchStep.Run(_work, _rom, _host);
+            ClassicMatchStep.Run(_work, _rom, _host, Apu);
             _work.CopyTo(_ram, 0);
             Steps++;
         }

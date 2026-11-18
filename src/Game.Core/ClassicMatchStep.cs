@@ -15,6 +15,15 @@ namespace Kunio.Game.Core
 
         /// <summary>Raw bytes of the four pads for one poll (07:EDCD), in read order A..Right = bit 7..0.</summary>
         void ReadPads(Span<byte> pads);
+
+        /// <summary>
+        /// NMIs (frames) that elapse for this step; each runs the sound driver 00:8183 once (07:C308).
+        /// The main loop waits until the NMI counter $51 reaches $05E6 and for at least one NMI, so the
+        /// default is max($05E6, 1). On hardware a step that overruns its frames gets one more (lag);
+        /// Core does not count CPU cycles, so lag is not modelled by default. A recorded replay can
+        /// return the recorded count.
+        /// </summary>
+        int Frames(ReadOnlySpan<byte> ram) => ram[0x5E6] == 0 ? 1 : ram[0x5E6];
     }
 
     /// <summary>
@@ -23,14 +32,18 @@ namespace Kunio.Game.Core
     /// schedule: the order of calls, the branch decisions of the main loop, the match
     /// sub-screens $59 = 1 (07:C57D, waiting for kickoff) and 2 (07:C615, play), and the
     /// object step 06:BD6A. Leaves that are not ported yet go to the host.
-    /// The wait for NMI ($51/$52) is hardware timing and is not modelled.
+    /// The wait for NMI ($51/$52) is hardware timing; of the NMI work only the sound driver runs
+    /// (<see cref="IClassicStepHost.Frames"/> times per step).
     /// </summary>
     public static class ClassicMatchStep
     {
         /// <summary>Identifier of a 07:C344 far call with the given table index.</summary>
         public static ushort Far(int id) => (ushort)(0xFF00 | id);
 
-        public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host) => Run(ram, rom, host, null);
+
+        /// <param name="apu">Receives the APU register writes of the sound driver (optional).</param>
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, ClassicApu? apu)
         {
             ClassicRam.Validate(ram);
             ram[0x51] = 0;
@@ -58,6 +71,9 @@ namespace Kunio.Game.Core
                 case 3: External(ram, host, 0xC26C); break;
                 default: throw new NotSupportedException($"Screen ${ram[0x58]:X2} is outside the main-loop table.");
             }
+            // C4C3: wait for the NMIs of this step; every NMI runs the sound driver (07:C308 -> 00:8183).
+            int frames = host.Frames(ram);
+            for (int i = 0; i < frames; i++) ClassicSoundDriver.Update(ram, rom, apu);
         }
 
         /// <summary>07:C506.</summary>

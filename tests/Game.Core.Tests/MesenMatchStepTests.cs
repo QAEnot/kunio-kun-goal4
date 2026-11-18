@@ -310,6 +310,10 @@ public class MesenMatchStepTests(ITestOutputHelper output)
             unported[name] = unported.GetValueOrDefault(name) + 1;
         }
 
+        // The recording's NMI work (sound driver included) is adopted at the boundaries, so Core must not
+        // run the driver again; the driver itself is checked by SoundDriverTraceTests.
+        public int Frames(ReadOnlySpan<byte> ram) => headless is null ? 0 : (ram[0x5E6] == 0 ? 1 : ram[0x5E6]);
+
         public void ReadPads(Span<byte> pads)
         {
             LeafRecord leaf = step.Leaves[_next - 1];
