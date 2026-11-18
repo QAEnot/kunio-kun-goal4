@@ -1,7 +1,7 @@
 ---
 id: E4.2.a
 title: PPU state model and background rendering
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Presentation/Ppu/PpuState.cs; src/Game.Presentation/Ppu/BackgroundRenderer.cs; tests/Game.Presentation.Tests/Ppu/BackgroundTests.cs; tasks/E4-unity-client/E4.2-software-ppu/a-background/
