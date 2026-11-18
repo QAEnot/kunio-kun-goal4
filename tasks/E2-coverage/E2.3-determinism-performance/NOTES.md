@@ -90,3 +90,14 @@ The aggregate allocation measurement is confirmed; exact per-site shares have **
 
 ## Unresolved
 Full-match determinism/performance, states beyond the first missing handlers, different modes/options, NMI-dependent rain/lightning behavior, and exact allocation attribution. Recommended next work: E1.3.f / E1.2.d to move the frontier, E2.3.1 to remove captured animation callbacks, then E2.3.2.
+
+## Final committed-head check
+
+The parallel coordinator integration included E2 source/tasks in main commit
+3e784b9 alongside its independent results-screen work. No unrelated changes
+were reset or overwritten. Rebuilt and verified that committed head with
+separate output directories: complete-match acceptance, strict prefix cost,
+and the updated regular match/results-screen acceptance all passed (3 tests).
+The complete matrix again passed 60/60; 471,018 measured steps, 5.832 s,
+80,764 steps/s, zero Step allocations. See artifacts/e2/final-head-acceptance.log.
+The timing difference from earlier samples is load variation, not a new code change.

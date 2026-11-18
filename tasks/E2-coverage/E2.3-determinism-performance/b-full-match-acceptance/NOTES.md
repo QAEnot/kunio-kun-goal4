@@ -60,3 +60,14 @@ independent/save-load hashes. 471,018 Step calls, 6.870 s, 68,557 steps/s,
 zero allocated bytes (concurrent regression load; not a speedup claim).
 Log: artifacts/e2/integrated-acceptance.log. Output binaries were isolated via
 UseArtifactsOutput/ArtifactsPath because another process held the ordinary test DLLs.
+
+## Final committed-head check
+
+The parallel coordinator integration included E2 source/tasks in main commit
+3e784b9 alongside its independent results-screen work. No unrelated changes
+were reset or overwritten. Rebuilt and verified that committed head with
+separate output directories: complete-match acceptance, strict prefix cost,
+and the updated regular match/results-screen acceptance all passed (3 tests).
+The complete matrix again passed 60/60; 471,018 measured steps, 5.832 s,
+80,764 steps/s, zero Step allocations. See artifacts/e2/final-head-acceptance.log.
+The timing difference from earlier samples is load variation, not a new code change.

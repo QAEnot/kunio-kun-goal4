@@ -1,5 +1,43 @@
 # Research log
 
+## 2026-11-18 - E2 complete: deterministic full matches and allocation-free steps
+
+- Completed E2.3.1: the animation end-handler API takes object index and ROM
+  explicitly; player, shot, score, victory and half-time callers cache static
+  delegates. Reviewed/reused the unfinished older worktree implementation
+  against current base `bbaac40`, leaving that worktree unchanged.
+- Release baseline: 920.7301 bytes per Step (256,655,360 bytes / 278,752 calls).
+  After the change: zero bytes in the same measured calls. Prefix allocation
+  checking now asserts zero rather than merely reporting the unmet target.
+- Completed E2.3.2: added opt-in `HeadlessFullMatchPerformanceTests`, requiring
+  results, identical per-step RAM hashes across independent runs and a fresh
+  midpoint SaveState/LoadState continuation, and identical complete final RAM.
+  Missing routines and step limits fail acceptance rather than accepting prefixes.
+- Accepted seeds 100..119 x three capture files: 60/60 complete cases. All
+  three captures reconstruct one distinct initial RAM state; no all-mode or
+  additional ROM-fidelity claim follows from these determinism checks.
+- Measured only warmed Step calls, excluding construction, inputs, snapshots,
+  hashing and test assertions: 471,018 steps, zero bytes, 75,400 steps/s in the
+  isolated worktree; integrated checkout: 68,557 steps/s under concurrent load.
+  Both exceed the 1,200 steps/s requirement for every case. Windows 10.0.19045,
+  x64, .NET 8.0.34, 20 logical processors; timing is hardware/load dependent.
+- Validation: 121 targeted ROM/animation/shot/menu/Mesen/prefix regressions
+  passed; integrated strict full-match and prefix allocation acceptance: two
+  passed. Full integrated solution regression: Core 397 passed / 3 opt-in tests
+  skipped, Oracle 82 passed / 1 empty capture skipped, Content 23 passed.
+  The full-match/performance opt-in checks were run separately as stated above.
+  Python: 51 passed; task-graph validation passed. Expensive acceptance
+  remains opt-in with `KUNIO_RUN_FULL=1`, Release; prefix cost uses `KUNIO_RUN_PERF=1`.
+- Integrated only E2 hunks, preserving unrelated results-screen/NMI working
+  changes. Updated task reports and generated `TASKS.md`: E2 is complete under
+  its current task criteria. Original ROM hash unchanged. Further mode coverage,
+  match initialization, results/presentation and netplay retain their own scopes.
+- Parallel coordinator integration subsequently included E2 source/tasks in
+  shared main commit `3e784b9`. Rebuilt and rechecked that head: full-match,
+  strict prefix cost and regular match/results-screen acceptance all passed
+  (three tests). Final full-matrix sample: 471,018 steps, 5.832 s, 80,764 steps/s,
+  zero bytes. Timing differences reflect load variation, not further optimization.
+
 ## 2026-11-14 — End-of-match scene and the half-time menu
 
 - far $2D `02:B53D` / far $2E `02:B6CE` (end-of-match scene, `ClassicVictoryMotion`): 24,000 ROM
