@@ -1,7 +1,7 @@
 ---
 id: E2.1.b
 title: Replay the new captures in the event test
-status: todo
+status: done
 estimate: 45m
 depends: E2.1.a
 scope: tests/Game.Core.Tests/MesenModeCaptureTests.cs; tasks/E2-coverage/E2.1-mode-captures/b-replay/
