@@ -182,7 +182,7 @@ namespace Kunio.Game.Core
         }
 
         // 05:BD38
-        private static void Faces(Span<byte> ram, ClassicPrgRom rom)
+        internal static void Faces(Span<byte> ram, ClassicPrgRom rom)
         {
             ram[0x1C] = 0;
             ram[0x1D] = 1;

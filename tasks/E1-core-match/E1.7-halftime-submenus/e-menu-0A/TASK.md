@@ -1,10 +1,10 @@
 ---
 id: E1.7.e
 title: Menu sub-screen $0A (05:A281)
-status: todo
+status: done
 estimate: 60m
 depends: E1.7.b
-scope: src/Game.Core/Screens/HalfTime/ClassicMenuScreen0A.cs; tests/Game.Core.Tests/Screens/ClassicMenuScreen0ATests.cs; tasks/E1-core-match/E1.7-halftime-submenus/e-menu-0A/
+scope: src/Game.Core/Screens/HalfTime/ClassicMenuScreen0A.cs; src/Game.Core/Screens/ClassicTextWriter.cs; tests/Game.Core.Tests/Screens/ClassicMenuScreen0ATests.cs; tasks/E1-core-match/E1.7-halftime-submenus/e-menu-0A/
 owner:
 needs: rom
 ---
