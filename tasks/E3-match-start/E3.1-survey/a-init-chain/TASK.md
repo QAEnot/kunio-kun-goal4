@@ -1,10 +1,10 @@
 ---
 id: E3.1.a
 title: Survey: from the menus to the first kickoff
-status: todo
+status: done
 estimate: 60m
 depends: 
-scope: research/notes/MATCH_START.md; tasks/E3-match-start/E3.1-survey/a-init-chain/
+scope: tasks/E3-match-start/E3.3-init-port/; research/notes/MATCH_START.md; tasks/E3-match-start/E3.1-survey/a-init-chain/
 owner:
 needs: rom
 ---
