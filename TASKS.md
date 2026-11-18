@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 32 из 56 листовых задач (отложенные не считаются). Свободны и готовы к старту: 9.
+Готово 33 из 62 листовых задач (отложенные не считаются). Свободны и готовы к старту: 15.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -60,13 +60,19 @@
 | E2.3.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Remove captured animation callbacks from Step](tasks/E2-coverage/E2.3-determinism-performance/a-allocation-callbacks/TASK.md) | ☐ ▶ | 60m |  |  |
 | E2.3.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Full-match determinism and allocation acceptance](tasks/E2-coverage/E2.3-determinism-performance/b-full-match-acceptance/TASK.md) | ☐ | 60m | E1.5.b, E2.3.1 |  |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ◐ |  |  |  |
-| E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ◐ |  |  |  |
-| E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ☐ ▶ | 60m |  |  |
+| E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ✅ |  |  |  |
+| E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |
 | E3.1.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: RAM bytes that define a match](tasks/E3-match-start/E3.1-survey/b-options-map/TASK.md) | ✅ | 45m |  |  |
-| E3.2 | &nbsp;&nbsp;&nbsp;&nbsp;[MatchOptions model and ClassicMatch.NewMatch](tasks/E3-match-start/E3.2-options-api/TASK.md) | ☐ | 60m | E3.1 |  |
+| E3.2 | &nbsp;&nbsp;&nbsp;&nbsp;[MatchOptions model and ClassicMatch.NewMatch](tasks/E3-match-start/E3.2-options-api/TASK.md) | ☐ ▶ | 60m | E3.1 |  |
 | E3.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the match initialisation (leaves from E3.1.a)](tasks/E3-match-start/E3.3-init-port/GROUP.md)** | ☐ |  | E3.1.a |  |
-| E3.3.0 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Placeholder: split by E3.1.a](tasks/E3-match-start/E3.3-init-port/placeholder/TASK.md) | ⛔ | 60m | E3.1.a |  |
-| E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Capture power-on to first kickoff in Mesen](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ☐ | 60m | E3.1.a |  |
+| E3.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port menu roster and condition defaults](tasks/E3-match-start/E3.3-init-port/a-menu-defaults/TASK.md) | ☐ ▶ | 45m |  |  |
+| E3.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port initial environment table selection](tasks/E3-match-start/E3.3-init-port/b-environment/TASK.md) | ☐ ▶ | 60m |  |  |
+| E3.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port match reset and initial rain parameter](tasks/E3-match-start/E3.3-init-port/c-match-reset/TASK.md) | ☐ | 45m | E3.3.b |  |
+| E3.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compose the verified final gameplay transition](tasks/E3-match-start/E3.3-init-port/d-final-transition/TASK.md) | ☐ ▶ | 60m |  |  |
+| E3.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Resolve inherited startup state and seed profile](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/TASK.md) | ☐ ▶ | 60m |  |  |
+| E3.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Build a match state from verified startup components](tasks/E3-match-start/E3.3-init-port/f-state-builder/TASK.md) | ☐ | 60m | E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.g |  |
+| E3.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port terminal menu side effects before kickoff entry](tasks/E3-match-start/E3.3-init-port/g-menu-tail/TASK.md) | ☐ ▶ | 60m |  |  |
+| E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Capture power-on to first kickoff in Mesen](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ☐ ▶ | 60m | E3.1.a |  |
 | E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ☐ | 45m | E3.2 |  |
 | E4 | **[Offline Unity client (4 local pads)](tasks/E4-unity-client/GROUP.md)** | ☐ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-unity-client/E4.0-presentation-scaffold/TASK.md) | ☐ ▶ | 30m |  |  |
