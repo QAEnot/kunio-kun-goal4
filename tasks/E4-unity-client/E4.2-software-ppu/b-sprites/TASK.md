@@ -1,7 +1,7 @@
 ---
 id: E4.2.b
 title: Sprite rendering
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Presentation/Ppu/SpriteRenderer.cs; tests/Game.Presentation.Tests/Ppu/SpriteTests.cs; tasks/E4-unity-client/E4.2-software-ppu/b-sprites/
