@@ -1,7 +1,7 @@
 ---
 id: E3.3.b
 title: Port initial environment table selection
-status: todo
+status: done
 estimate: 60m
 depends:
 scope: src/Game.Core/Start/ClassicStartEnvironment.cs; tests/Game.Core.Tests/Start/ClassicStartEnvironmentTests.cs; tasks/E3-match-start/E3.3-init-port/b-environment/
