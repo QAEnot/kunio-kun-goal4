@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 47 из 66 листовых задач (отложенные не считаются). Свободны и готовы к старту: 8.
+Готово 51 из 80 листовых задач (отложенные не считаются). Свободны и готовы к старту: 9.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -71,25 +71,39 @@
 | E3.2 | &nbsp;&nbsp;&nbsp;&nbsp;[MatchOptions model and ClassicMatch.NewMatch](tasks/E3-match-start/E3.2-options-api/TASK.md) | ☐ ▶ | 60m | E3.1 |  |
 | E3.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the match initialisation (leaves from E3.1.a)](tasks/E3-match-start/E3.3-init-port/GROUP.md)** | ◐ |  | E3.1.a |  |
 | E3.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port menu roster and condition defaults](tasks/E3-match-start/E3.3-init-port/a-menu-defaults/TASK.md) | ✅ | 45m |  |  |
-| E3.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port initial environment table selection](tasks/E3-match-start/E3.3-init-port/b-environment/TASK.md) | ☐ ▶ | 60m |  |  |
-| E3.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port match reset and initial rain parameter](tasks/E3-match-start/E3.3-init-port/c-match-reset/TASK.md) | ☐ | 45m | E3.3.b |  |
+| E3.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port initial environment table selection](tasks/E3-match-start/E3.3-init-port/b-environment/TASK.md) | ✅ | 60m |  |  |
+| E3.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port match reset and initial rain parameter](tasks/E3-match-start/E3.3-init-port/c-match-reset/TASK.md) | ✅ | 45m | E3.3.b |  |
 | E3.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compose the verified final gameplay transition](tasks/E3-match-start/E3.3-init-port/d-final-transition/TASK.md) | ☐ ▶ | 60m |  |  |
 | E3.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Resolve inherited startup state and seed profile](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/TASK.md) | ☐ ▶ | 60m |  |  |
 | E3.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Build a match state from verified startup components](tasks/E3-match-start/E3.3-init-port/f-state-builder/TASK.md) | ☐ | 60m | E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.g |  |
 | E3.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port terminal menu side effects before kickoff entry](tasks/E3-match-start/E3.3-init-port/g-menu-tail/TASK.md) | ☐ ▶ | 60m |  |  |
 | E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Capture power-on to first kickoff in Mesen](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ☐ ▶ | 60m | E3.1.a |  |
 | E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ☐ | 45m | E3.2 |  |
-| E4 | **[Offline Unity client (4 local pads)](tasks/E4-unity-client/GROUP.md)** | ☐ |  |  |  |
-| E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-unity-client/E4.0-presentation-scaffold/TASK.md) | ☐ ▶ | 30m |  |  |
-| E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-unity-client/E4.1-presentation-survey/TASK.md) | ☐ ▶ | 60m |  |  |
+| E4 | **[Offline Unity client (4 local pads)](tasks/E4-unity-client/GROUP.md)** | ◐ |  |  |  |
+| E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-unity-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
+| E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-unity-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |
 | E4.2 | &nbsp;&nbsp;&nbsp;&nbsp;**[Software NES PPU renderer](tasks/E4-unity-client/E4.2-software-ppu/GROUP.md)** | ☐ |  | E4.0 |  |
-| E4.2.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[PPU state model and background rendering](tasks/E4-unity-client/E4.2-software-ppu/a-background/TASK.md) | ☐ | 60m |  |  |
-| E4.2.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite rendering](tasks/E4-unity-client/E4.2-software-ppu/b-sprites/TASK.md) | ☐ | 60m |  |  |
+| E4.2.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[PPU state model and background rendering](tasks/E4-unity-client/E4.2-software-ppu/a-background/TASK.md) | ☐ ▶ | 60m |  |  |
+| E4.2.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite rendering](tasks/E4-unity-client/E4.2-software-ppu/b-sprites/TASK.md) | ☐ ▶ | 60m |  |  |
 | E4.2.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compare rendered frames with Mesen](tasks/E4-unity-client/E4.2-software-ppu/c-mesen-frames/TASK.md) | ☐ | 60m | E4.2.a, E4.2.b |  |
+| E4.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Mid-frame raster events and the HUD split scanline](tasks/E4-unity-client/E4.2-software-ppu/d-hud-split/TASK.md) | ☐ | 60m | E4.2.c |  |
 | E4.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the presentation code (leaves from E4.1)](tasks/E4-unity-client/E4.3-presentation-port/GROUP.md)** | ☐ |  | E4.1 |  |
-| E4.3.0 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Placeholder: split by E4.1](tasks/E4-unity-client/E4.3-presentation-port/placeholder/TASK.md) | ⛔ | 60m | E4.1 |  |
+| E4.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[CPU-side PPU/MMC3 register interface for ported code](tasks/E4-unity-client/E4.3-presentation-port/a-ppu-bus/TASK.md) | ☐ | 45m | E4.2.a |  |
+| E4.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NMI frame (07:FBBB/FBDF/FC3D) and the HUD split IRQ (07:FCD9)](tasks/E4-unity-client/E4.3-presentation-port/b-nmi/TASK.md) | ☐ | 60m | E4.3.a |  |
+| E4.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM upload queues and HUD rows (07:EFE5, F340, D61A/D6CF)](tasks/E4-unity-client/E4.3-presentation-port/c-vram-queues/TASK.md) | ☐ | 60m | E4.3.a |  |
+| E4.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Match frame-0 uploads (07:F0B4, F166, E170)](tasks/E4-unity-client/E4.3-presentation-port/d-field-refresh/TASK.md) | ☐ | 60m | E4.3.c |  |
+| E4.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles I (07:D993, D891, DB78)](tasks/E4-unity-client/E4.3-presentation-port/e-weather-a/TASK.md) | ☐ | 60m | E4.3.a |  |
+| E4.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles II (07:DA81, DCB1)](tasks/E4-unity-client/E4.3-presentation-port/f-weather-b/TASK.md) | ☐ | 45m | E4.3.e |  |
+| E4.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Objects to OAM (far $01 → 04:8031)](tasks/E4-unity-client/E4.3-presentation-port/g-sprites-oam/TASK.md) | ☐ | 60m | E4.3.a |  |
+| E4.3.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite flicker, background bank, HUD buffer (far $11, 07:DE0B, 07:F3A5)](tasks/E4-unity-client/E4.3-presentation-port/h-sprite-misc/TASK.md) | ☐ | 60m | E4.3.a |  |
+| E4.3.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Graphics streaming (07:DE47, E15B)](tasks/E4-unity-client/E4.3-presentation-port/i-graphics-stream/TASK.md) | ☐ | 60m | E4.3.a |  |
+| E4.3.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field name tables after a screen change (07:E3D9, E481..E5A1)](tasks/E4-unity-client/E4.3-presentation-port/j-name-tables/TASK.md) | ☐ | 60m | E4.3.a |  |
+| E4.3.k | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field setup text and menu footprints (far $03 → 03:A995, far $04 → 01:B0B9)](tasks/E4-unity-client/E4.3-presentation-port/k-setup-text/TASK.md) | ☐ | 60m | E4.3.c |  |
+| E4.3.l | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[PPU output of the screen loader (07:E828, E8E6)](tasks/E4-unity-client/E4.3-presentation-port/l-screen-loader/TASK.md) | ☐ | 60m | E4.3.a |  |
+| E4.3.m | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core frame hook for every NMI](tasks/E4-unity-client/E4.3-presentation-port/m-frame-hook/TASK.md) | ☐ ▶ | 45m |  |  |
+| E4.3.n | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[ClassicPresentation: step host decorator and per-frame NMI](tasks/E4-unity-client/E4.3-presentation-port/n-presentation-host/TASK.md) | ☐ | 60m | E4.3.b, E4.3.c, E4.3.d, E4.3.e, E4.3.f, E4.3.g, E4.3.h, E4.3.i, E4.3.j, E4.3.k, E4.3.l, E4.3.m |  |
 | E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Unity project](tasks/E4-unity-client/E4.4-unity/GROUP.md)** | ☐ |  |  |  |
-| E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-unity-client/E4.4-unity/a-skeleton/TASK.md) | ☐ | 60m | E4.0 |  |
+| E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-unity-client/E4.4-unity/a-skeleton/TASK.md) | ☐ ▶ | 60m | E4.0 |  |
 | E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: NMI per frame, logic step every $05E6 frames](tasks/E4-unity-client/E4.4-unity/b-loop/TASK.md) | ☐ | 60m | E4.4.a, E4.2.a |  |
 | E4.4.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Input: keyboard and gamepads to 4 NES pads](tasks/E4-unity-client/E4.4-unity/c-input/TASK.md) | ☐ | 45m | E4.4.a |  |
 | E4.4.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Debug view from Core RAM (before the PPU path)](tasks/E4-unity-client/E4.4-unity/d-debug-view/TASK.md) | ☐ | 45m | E4.4.a |  |
