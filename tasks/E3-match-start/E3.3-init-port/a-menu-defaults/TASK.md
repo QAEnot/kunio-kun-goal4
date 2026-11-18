@@ -1,7 +1,7 @@
 ---
 id: E3.3.a
 title: Port menu roster and condition defaults
-status: todo
+status: done
 estimate: 45m
 depends:
 scope: src/Game.Core/Start/ClassicStartDefaults.cs; tests/Game.Core.Tests/Start/ClassicStartDefaultsTests.cs; tasks/E3-match-start/E3.3-init-port/a-menu-defaults/
