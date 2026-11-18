@@ -1,7 +1,7 @@
 ---
 id: E2.1.a
 title: Capture plan for modes, weather and teams
-status: todo
+status: done
 estimate: 45m
 depends: E3.1.b
 scope: scripts/Invoke-B6ModeCapture.ps1; research/mesen/b6_*.lua; tasks/E2-coverage/E2.1-mode-captures/a-plan/
