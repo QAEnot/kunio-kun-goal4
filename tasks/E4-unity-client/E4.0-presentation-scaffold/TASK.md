@@ -1,7 +1,7 @@
 ---
 id: E4.0
 title: Scaffold Game.Presentation and its test project
-status: todo
+status: done
 estimate: 30m
 depends: 
 scope: src/Game.Presentation/; tests/Game.Presentation.Tests/; Kunio.sln; tasks/E4-unity-client/E4.0-presentation-scaffold/
