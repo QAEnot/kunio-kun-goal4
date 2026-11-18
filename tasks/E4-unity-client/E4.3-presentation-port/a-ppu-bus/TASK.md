@@ -1,7 +1,7 @@
 ---
 id: E4.3.a
 title: CPU-side PPU/MMC3 register interface for ported code
-status: todo
+status: done
 estimate: 45m
 depends: E4.2.a
 scope: src/Game.Presentation/Port/PpuBus.cs; tests/Game.Presentation.Tests/Port/PpuBusTests.cs; tasks/E4-unity-client/E4.3-presentation-port/a-ppu-bus/

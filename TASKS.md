@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 53 из 80 листовых задач (отложенные не считаются). Свободны и готовы к старту: 9.
+Готово 54 из 80 листовых задач (отложенные не считаются). Свободны и готовы к старту: 16.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -87,19 +87,19 @@
 | E4.2.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite rendering](tasks/E4-unity-client/E4.2-software-ppu/b-sprites/TASK.md) | ✅ | 60m |  |  |
 | E4.2.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compare rendered frames with Mesen](tasks/E4-unity-client/E4.2-software-ppu/c-mesen-frames/TASK.md) | ☐ ▶ | 60m | E4.2.a, E4.2.b |  |
 | E4.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Mid-frame raster events and the HUD split scanline](tasks/E4-unity-client/E4.2-software-ppu/d-hud-split/TASK.md) | ☐ | 60m | E4.2.c |  |
-| E4.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the presentation code (leaves from E4.1)](tasks/E4-unity-client/E4.3-presentation-port/GROUP.md)** | ☐ |  | E4.1 |  |
-| E4.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[CPU-side PPU/MMC3 register interface for ported code](tasks/E4-unity-client/E4.3-presentation-port/a-ppu-bus/TASK.md) | ☐ ▶ | 45m | E4.2.a |  |
-| E4.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NMI frame (07:FBBB/FBDF/FC3D) and the HUD split IRQ (07:FCD9)](tasks/E4-unity-client/E4.3-presentation-port/b-nmi/TASK.md) | ☐ | 60m | E4.3.a |  |
-| E4.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM upload queues and HUD rows (07:EFE5, F340, D61A/D6CF)](tasks/E4-unity-client/E4.3-presentation-port/c-vram-queues/TASK.md) | ☐ | 60m | E4.3.a |  |
+| E4.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the presentation code (leaves from E4.1)](tasks/E4-unity-client/E4.3-presentation-port/GROUP.md)** | ◐ |  | E4.1 |  |
+| E4.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[CPU-side PPU/MMC3 register interface for ported code](tasks/E4-unity-client/E4.3-presentation-port/a-ppu-bus/TASK.md) | ✅ | 45m | E4.2.a |  |
+| E4.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NMI frame (07:FBBB/FBDF/FC3D) and the HUD split IRQ (07:FCD9)](tasks/E4-unity-client/E4.3-presentation-port/b-nmi/TASK.md) | ☐ ▶ | 60m | E4.3.a |  |
+| E4.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM upload queues and HUD rows (07:EFE5, F340, D61A/D6CF)](tasks/E4-unity-client/E4.3-presentation-port/c-vram-queues/TASK.md) | ☐ ▶ | 60m | E4.3.a |  |
 | E4.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Match frame-0 uploads (07:F0B4, F166, E170)](tasks/E4-unity-client/E4.3-presentation-port/d-field-refresh/TASK.md) | ☐ | 60m | E4.3.c |  |
-| E4.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles I (07:D993, D891, DB78)](tasks/E4-unity-client/E4.3-presentation-port/e-weather-a/TASK.md) | ☐ | 60m | E4.3.a |  |
+| E4.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles I (07:D993, D891, DB78)](tasks/E4-unity-client/E4.3-presentation-port/e-weather-a/TASK.md) | ☐ ▶ | 60m | E4.3.a |  |
 | E4.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles II (07:DA81, DCB1)](tasks/E4-unity-client/E4.3-presentation-port/f-weather-b/TASK.md) | ☐ | 45m | E4.3.e |  |
-| E4.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Objects to OAM (far $01 → 04:8031)](tasks/E4-unity-client/E4.3-presentation-port/g-sprites-oam/TASK.md) | ☐ | 60m | E4.3.a |  |
-| E4.3.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite flicker, background bank, HUD buffer (far $11, 07:DE0B, 07:F3A5)](tasks/E4-unity-client/E4.3-presentation-port/h-sprite-misc/TASK.md) | ☐ | 60m | E4.3.a |  |
-| E4.3.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Graphics streaming (07:DE47, E15B)](tasks/E4-unity-client/E4.3-presentation-port/i-graphics-stream/TASK.md) | ☐ | 60m | E4.3.a |  |
-| E4.3.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field name tables after a screen change (07:E3D9, E481..E5A1)](tasks/E4-unity-client/E4.3-presentation-port/j-name-tables/TASK.md) | ☐ | 60m | E4.3.a |  |
+| E4.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Objects to OAM (far $01 → 04:8031)](tasks/E4-unity-client/E4.3-presentation-port/g-sprites-oam/TASK.md) | ☐ ▶ | 60m | E4.3.a |  |
+| E4.3.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite flicker, background bank, HUD buffer (far $11, 07:DE0B, 07:F3A5)](tasks/E4-unity-client/E4.3-presentation-port/h-sprite-misc/TASK.md) | ☐ ▶ | 60m | E4.3.a |  |
+| E4.3.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Graphics streaming (07:DE47, E15B)](tasks/E4-unity-client/E4.3-presentation-port/i-graphics-stream/TASK.md) | ☐ ▶ | 60m | E4.3.a |  |
+| E4.3.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field name tables after a screen change (07:E3D9, E481..E5A1)](tasks/E4-unity-client/E4.3-presentation-port/j-name-tables/TASK.md) | ☐ ▶ | 60m | E4.3.a |  |
 | E4.3.k | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field setup text and menu footprints (far $03 → 03:A995, far $04 → 01:B0B9)](tasks/E4-unity-client/E4.3-presentation-port/k-setup-text/TASK.md) | ☐ | 60m | E4.3.c |  |
-| E4.3.l | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[PPU output of the screen loader (07:E828, E8E6)](tasks/E4-unity-client/E4.3-presentation-port/l-screen-loader/TASK.md) | ☐ | 60m | E4.3.a |  |
+| E4.3.l | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[PPU output of the screen loader (07:E828, E8E6)](tasks/E4-unity-client/E4.3-presentation-port/l-screen-loader/TASK.md) | ☐ ▶ | 60m | E4.3.a |  |
 | E4.3.m | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core frame hook for every NMI](tasks/E4-unity-client/E4.3-presentation-port/m-frame-hook/TASK.md) | ☐ ▶ | 45m |  |  |
 | E4.3.n | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[ClassicPresentation: step host decorator and per-frame NMI](tasks/E4-unity-client/E4.3-presentation-port/n-presentation-host/TASK.md) | ☐ | 60m | E4.3.b, E4.3.c, E4.3.d, E4.3.e, E4.3.f, E4.3.g, E4.3.h, E4.3.i, E4.3.j, E4.3.k, E4.3.l, E4.3.m |  |
 | E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Unity project](tasks/E4-unity-client/E4.4-unity/GROUP.md)** | ☐ |  |  |  |
