@@ -1,7 +1,7 @@
 ---
 id: E1.6.a
 title: Survey far $2F and split into tasks
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: tasks/E1-core-match/E1.6-results-screen/; tasks/E1-core-match/E1.6-results-screen/a-survey/

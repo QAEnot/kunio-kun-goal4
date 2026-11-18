@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 37 из 62 листовых задач (отложенные не считаются). Свободны и готовы к старту: 11.
+Готово 38 из 63 листовых задач (отложенные не считаются). Свободны и готовы к старту: 10.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -38,8 +38,9 @@
 | E1.5 | &nbsp;&nbsp;&nbsp;&nbsp;**[Headless full-match runs (integration check)](tasks/E1-core-match/E1.5-full-match-runs/GROUP.md)** | ✅ |  |  |  |
 | E1.5.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Multi-seed headless run harness](tasks/E1-core-match/E1.5-full-match-runs/a-multi-seed-runner/TASK.md) | ✅ | 45m |  |  |
 | E1.5.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Acceptance: 20 seeds reach the results screen](tasks/E1-core-match/E1.5-full-match-runs/b-acceptance/TASK.md) | ✅ | 60m | E1.2, E1.3, E1.4, E1.5.a, E1.7 |  |
-| E1.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Results screen (screen 3, far $2F = 02:BB5D)](tasks/E1-core-match/E1.6-results-screen/GROUP.md)** | ☐ |  |  |  |
-| E1.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey far $2F and split into tasks](tasks/E1-core-match/E1.6-results-screen/a-survey/TASK.md) | ☐ ▶ | 60m |  |  |
+| E1.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Results screen (screen 3, far $2F = 02:BB5D)](tasks/E1-core-match/E1.6-results-screen/GROUP.md)** | ◐ |  |  |  |
+| E1.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey far $2F and split into tasks](tasks/E1-core-match/E1.6-results-screen/a-survey/TASK.md) | ✅ | 60m |  |  |
+| E1.6.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Decide how Core gets the sound driver flag $07E5 (results screen)](tasks/E1-core-match/E1.6-results-screen/b-decision/TASK.md) | ⛔ | 15m | E1.6.a |  |
 | E1.7 | &nbsp;&nbsp;&nbsp;&nbsp;**[Half-time sub-menus and the $57 bit-6 variant](tasks/E1-core-match/E1.7-halftime-submenus/GROUP.md)** | ◐ |  |  |  |
 | E1.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey half-time sub-menus and split into tasks](tasks/E1-core-match/E1.7-halftime-submenus/a-survey/TASK.md) | ✅ | 60m |  |  |
 | E1.7.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen 7 (05:97F5) and EFAD](tasks/E1-core-match/E1.7-halftime-submenus/b-menu-7/TASK.md) | ✅ | 60m |  |  |
