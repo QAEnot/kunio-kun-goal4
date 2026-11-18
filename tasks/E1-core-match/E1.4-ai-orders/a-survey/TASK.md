@@ -1,7 +1,7 @@
 ---
 id: E1.4.a
 title: Survey unported AI orders and split into tasks
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: tasks/E1-core-match/E1.4-ai-orders/; tasks/E1-core-match/E1.4-ai-orders/a-survey/

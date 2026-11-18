@@ -58,6 +58,29 @@ public class HeadlessMatchRunTests(ITestOutputHelper output)
         Assert.True(reached == runs, $"{runs - reached}/{runs} full-match runs stopped before results; see frontier summary.");
     }
 
+    /// <summary>
+    /// Regular acceptance (E1.5.b): seeds 12345, 1, 42 with pads 1 and 2 from the first three start
+    /// captures reach the results screen ($58 = 3) without the emulator. The opt-in test above runs
+    /// every capture and any seed set (25 seeds × 26 captures were checked when this was added).
+    /// </summary>
+    [SkippableFact]
+    public void DefaultSeedsReachTheResultsScreen()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        string[] paths = StartCaptures().OrderBy(p => p, StringComparer.Ordinal).Take(3).ToArray();
+        Skip.If(paths.Length == 0, "No private A5 captures with start snapshots.");
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        foreach (string path in paths)
+        foreach (uint seed in new uint[] { 12345, 1, 42 })
+        {
+            var match = new ClassicMatch(rom, FirstLogicStepState(path));
+            var input = new SeededPads(seed, new[] { 0, 1 });
+            while (match.Steps < 20000 && match.Ram[0x58] != 3) match.Step(input.AtStep((int)match.Steps));
+            Assert.True(match.Ram[0x58] == 3, $"{Path.GetFileName(path)} seed {seed}: no results screen after {match.Steps} steps.");
+            output.WriteLine($"{Path.GetFileName(path)} seed {seed}: results after {match.Steps} steps, score {match.Ram[0x52E]}-{match.Ram[0x52F]}.");
+        }
+    }
+
     internal static string[] StartCaptures() => LocalAssets.TraceFiles()
         .Where(p => Path.GetFileName(p).StartsWith("a5-", StringComparison.Ordinal) && File.Exists(CaptureStart.PathFor(p)))
         .ToArray();

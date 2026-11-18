@@ -1,7 +1,7 @@
 ---
 id: E1.5.b
 title: Acceptance: 20 seeds reach the results screen
-status: todo
+status: done
 estimate: 60m
 depends: E1.2, E1.3, E1.4, E1.5.a, E1.7
 scope: tests/Game.Core.Tests/HeadlessMatchRunTests.cs; tasks/E1-core-match/E1.5-full-match-runs/b-acceptance/
