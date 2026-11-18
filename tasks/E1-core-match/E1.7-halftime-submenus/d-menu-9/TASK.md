@@ -1,7 +1,7 @@
 ---
 id: E1.7.d
 title: Menu sub-screen 9 (05:8893)
-status: todo
+status: done
 estimate: 60m
 depends: E1.7.b
 scope: src/Game.Core/Screens/HalfTime/ClassicMenuScreen9.cs; tests/Game.Core.Tests/Screens/ClassicMenuScreen9Tests.cs; tasks/E1-core-match/E1.7-halftime-submenus/d-menu-9/
