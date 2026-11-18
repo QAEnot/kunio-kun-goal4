@@ -1,7 +1,7 @@
 ---
 id: E3.3.c
 title: Port match reset and initial rain parameter
-status: todo
+status: done
 estimate: 45m
 depends: E3.3.b
 scope: src/Game.Core/Start/ClassicStartReset.cs; tests/Game.Core.Tests/Start/ClassicStartResetTests.cs; tasks/E3-match-start/E3.3-init-port/c-match-reset/
