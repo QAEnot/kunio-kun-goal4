@@ -1,10 +1,10 @@
 ---
 id: E4.2.d
 title: Mid-frame raster events and the HUD split scanline
-status: todo
+status: done
 estimate: 60m
 depends: E4.2.c
-scope: src/Game.Presentation/Ppu/RasterEvents.cs; tests/Game.Presentation.Tests/Ppu/HudSplitTests.cs; tasks/E4-unity-client/E4.2-software-ppu/d-hud-split/
+scope: src/Game.Presentation/Ppu/ScanlineRenderer.cs; src/Game.Presentation/Ppu/PpuState.cs; src/Game.Presentation/Port/PpuBus.cs; tests/Game.Presentation.Tests/Ppu/ScanlineRendererTests.cs; tasks/E4-unity-client/E4.2-software-ppu/d-hud-split/
 owner:
 needs: rom, mesen
 ---

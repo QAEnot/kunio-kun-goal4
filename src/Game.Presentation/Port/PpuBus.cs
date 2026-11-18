@@ -8,7 +8,8 @@ namespace Kunio.Game.Presentation.Port
     /// presentation code and for replaying recorded register writes. Loopy semantics (NESdev "PPU
     /// scrolling"): $2000 sets t bits 10-11; $2002 read clears w; $2005 first write sets fine x and
     /// t bits 0-4, second t bits 5-9 and 12-14; $2006 first write sets t bits 8-13 and clears bit 14,
-    /// second sets t bits 0-7 and copies t to v; $2007 accesses v and adds 1 or 32 (PPUCTRL bit 2).
+    /// second sets t bits 0-7 and copies t to v three dots later
+    /// (<see cref="PpuState.PendingV"/>; resolved by the renderer or by the next $2007 access); $2007 accesses v and adds 1 or 32 (PPUCTRL bit 2).
     /// Reads of $2007 below $3F00 are buffered. MMC3: $8000 bank select, $8001 CHR R0..R5 (PRG
     /// registers 6/7 are ignored here), $A000 mirroring; the IRQ registers are recorded only. The bus
     /// does not know where the beam is: writes while rendering are applied immediately, and the
@@ -56,6 +57,7 @@ namespace Kunio.Game.Presentation.Port
                 case 4:
                     return _state.Oam[OamAddress];
                 case 7:
+                    _state.ResolvePendingV();
                     int a = _state.V & 0x3FFF;
                     byte value;
                     if (a >= 0x3F00)
@@ -111,11 +113,13 @@ namespace Kunio.Game.Presentation.Port
                     else
                     {
                         s.T = (s.T & 0x7F00) | value;
-                        s.V = s.T;
+                        s.PendingV = s.T;
+                        s.PendingVDots = PpuState.AddressCopyDelay;
                     }
                     s.W = !s.W;
                     break;
                 case 7:
+                    s.ResolvePendingV();
                     Store(s.V & 0x3FFF, value);
                     Increment();
                     break;

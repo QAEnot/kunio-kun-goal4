@@ -64,6 +64,32 @@ namespace Kunio.Game.Presentation.Ppu
         /// <summary>First/second write toggle of $2005/$2006.</summary>
         public bool W { get; set; }
 
+        /// <summary>
+        /// The second $2006 write copies t to v about three dots later (NESdev; Mesen agrees, E4.2.d).
+        /// While <see cref="PendingVDots"/> is non-zero, <see cref="PendingV"/> is the value v will take.
+        /// </summary>
+        public int PendingV { get; set; }
+
+        /// <summary>Dots until the pending t→v copy; 0 when none is pending.</summary>
+        public int PendingVDots { get; set; }
+
+        /// <summary>The delay of the t→v copy after the second $2006 write.</summary>
+        public const int AddressCopyDelay = 3;
+
+        /// <summary>Completes a pending t→v copy now (any access that uses v, or the start of a frame).</summary>
+        public void ResolvePendingV()
+        {
+            if (PendingVDots == 0) return;
+            V = PendingV;
+            PendingVDots = 0;
+        }
+
+        /// <summary>Advances the pending t→v copy by one dot.</summary>
+        public void TickPendingV()
+        {
+            if (PendingVDots != 0 && --PendingVDots == 0) V = PendingV;
+        }
+
         /// <summary>MMC3 bank select ($8000); only bit 7 (CHR A12 inversion) affects the PPU.</summary>
         public byte BankSelect { get; set; }
 

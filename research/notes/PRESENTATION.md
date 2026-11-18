@@ -46,7 +46,24 @@ once), then switches the lower part of the screen to the status bar:
   coarse Y 16, fine Y 2), R0 := 4 (6 when `$052D` bit 6 is set), R1 := 2;
 - `$E000` disables further IRQs this frame; `$55` += 1.
 
-Consequence for the renderer: one mid-frame change of v, PPUCTRL and CHR R0/R1 at about scanline
+The IRQ only fires while the CPU's interrupt-disable flag is clear. Confirmed (static): `CLI` at
+07:C469 (in the post-reset path `C3D4`, after `$58` := 1, `$59` := 0, `$E000`) and 07:D01D (end of
+`CF93`, a setup ending with `$05F8` := `$80`, `$05E6` := 3); `SEI` at 07:C73F (after `INC $59`,
+sub-screen transition) and at reset. Confirmed (Mesen PPU dumps, E4.2.c/d): during play
+(`$58` = 0, `$59` = 2, I clear) the IRQ is taken every frame on line 184 and the status bar is
+drawn from v = `$2A00`; on `$59` = 5 (`scout-10108`, I set) the IRQ is armed but never taken and the
+frame has one scroll. The flag is CPU state, not RAM, so the presentation must derive it (from the
+`CLI`/`SEI` sites in the ported flow) to know whether the split happens.
+
+Measured split timing (Mesen 2.1.1, dots of the CPU accesses): `$E000/$E001` at line 184 dots 4-18,
+`$2005` x2 at dots ~190-245 (fine X changes immediately, so the rest of line 184 is shifted),
+`$2000` ~240-290, `$2006` x2 ~270-335 (the t→v copy lands about 3 dots later; when it falls inside
+the prefetch at dots 321-336 the first tiles of line 185 mix old and new v), CHR R0 at line 184 dot
+~339 or line 185 dot ~17 and R1 on line 185 before dot ~55 (inside the first fetch groups of line 185).
+The software PPU reproduces all of this dot by dot (`ScanlineRenderer`); 34 dumped frames are
+pixel-identical with Mesen.
+
+Consequence for the renderer when the IRQ is taken: one mid-frame change of v, PPUCTRL and CHR R0/R1 at about scanline
 185. The exact scanline and the dot of the `$2006` write decide which line shows the switch.
 That is the hypothesis E4.2.d settles against Mesen screens. Without the full NMI
 (`FBDF`), no IRQ is armed and the frame has a single scroll.
@@ -140,7 +157,8 @@ the same PPU write interface as the NMI.
 
 ## Open questions
 
-- Exact IRQ scanline and the first status-bar line (E4.2.d, Mesen).
+- How the IRQ timing (line 184, dots of the handler's writes) is produced without an emulator: the
+  presentation port must schedule the handler's writes at the measured dots (E4.3.b).
 - Whether the weather routines also write OAM, or only `$0100..`, and how `$0100..` reaches OAM.
 - Sprite-0 hit and sprite overflow: not used. Static search of all banks: the only `$2002` tests are the
   vblank waits of the reset code (`BIT $2002` at 07:FDA4/FDA9); every other `$2002` read is a latch reset

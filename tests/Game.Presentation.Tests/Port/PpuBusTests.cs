@@ -28,6 +28,8 @@ public sealed class PpuBusTests
         Assert.Equal(0x3D6F, s.T);
         bus.Write(0x2006, 0xF0);
         Assert.Equal(0x3DF0, s.T);
+        Assert.Equal(PpuState.AddressCopyDelay, s.PendingVDots);  // v follows three dots later
+        s.ResolvePendingV();
         Assert.Equal(0x3DF0, s.V);
     }
 
@@ -56,7 +58,7 @@ public sealed class PpuBusTests
         bus.Write(0x2007, 1); bus.Write(0x2007, 2);
         Assert.Equal(1, s.Vram[0x400]);
         Assert.Equal(2, s.Vram[0x420]);
-        Assert.Equal(0x2440, s.V);
+        Assert.Equal(0x2440, s.V);                  // $2007 resolved the pending copy first
         bus.Write(0x2000, 0x00);
         bus.Write(0x2006, 0x3F); bus.Write(0x2006, 0x10);
         bus.Write(0x2007, 0x30);

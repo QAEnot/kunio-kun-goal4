@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 54 из 80 листовых задач (отложенные не считаются). Свободны и готовы к старту: 16.
+Готово 56 из 80 листовых задач (отложенные не считаются). Свободны и готовы к старту: 15.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -82,11 +82,11 @@
 | E4 | **[Offline Unity client (4 local pads)](tasks/E4-unity-client/GROUP.md)** | ◐ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-unity-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-unity-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |
-| E4.2 | &nbsp;&nbsp;&nbsp;&nbsp;**[Software NES PPU renderer](tasks/E4-unity-client/E4.2-software-ppu/GROUP.md)** | ◐ |  | E4.0 |  |
+| E4.2 | &nbsp;&nbsp;&nbsp;&nbsp;**[Software NES PPU renderer](tasks/E4-unity-client/E4.2-software-ppu/GROUP.md)** | ✅ |  | E4.0 |  |
 | E4.2.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[PPU state model and background rendering](tasks/E4-unity-client/E4.2-software-ppu/a-background/TASK.md) | ✅ | 60m |  |  |
 | E4.2.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite rendering](tasks/E4-unity-client/E4.2-software-ppu/b-sprites/TASK.md) | ✅ | 60m |  |  |
-| E4.2.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compare rendered frames with Mesen](tasks/E4-unity-client/E4.2-software-ppu/c-mesen-frames/TASK.md) | ☐ ▶ | 60m | E4.2.a, E4.2.b |  |
-| E4.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Mid-frame raster events and the HUD split scanline](tasks/E4-unity-client/E4.2-software-ppu/d-hud-split/TASK.md) | ☐ | 60m | E4.2.c |  |
+| E4.2.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compare rendered frames with Mesen](tasks/E4-unity-client/E4.2-software-ppu/c-mesen-frames/TASK.md) | ✅ | 60m | E4.2.a, E4.2.b |  |
+| E4.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Mid-frame raster events and the HUD split scanline](tasks/E4-unity-client/E4.2-software-ppu/d-hud-split/TASK.md) | ✅ | 60m | E4.2.c |  |
 | E4.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the presentation code (leaves from E4.1)](tasks/E4-unity-client/E4.3-presentation-port/GROUP.md)** | ◐ |  | E4.1 |  |
 | E4.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[CPU-side PPU/MMC3 register interface for ported code](tasks/E4-unity-client/E4.3-presentation-port/a-ppu-bus/TASK.md) | ✅ | 45m | E4.2.a |  |
 | E4.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NMI frame (07:FBBB/FBDF/FC3D) and the HUD split IRQ (07:FCD9)](tasks/E4-unity-client/E4.3-presentation-port/b-nmi/TASK.md) | ☐ ▶ | 60m | E4.3.a |  |
