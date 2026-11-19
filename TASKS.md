@@ -115,11 +115,11 @@
 | E4.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field tile columns of frame 0 (07:F0CE..F160)](tasks/E4-client/E4.3-presentation-port/d-field-columns/TASK.md) | ✅ | 45m |  | → claude |
 | E4.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles I (07:D993, 07:D891)](tasks/E4-client/E4.3-presentation-port/e-weather-a/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles II (07:DB78)](tasks/E4-client/E4.3-presentation-port/f-weather-b/TASK.md) | ✅ | 60m |  | → codex |
-| E4.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Objects to OAM (far $01 РІвЂ вЂ™ 04:8031)](tasks/E4-client/E4.3-presentation-port/g-sprites-oam/TASK.md) | ✅ | 60m |  | → codex |
+| E4.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Objects to OAM (far $01 → 04:8031)](tasks/E4-client/E4.3-presentation-port/g-sprites-oam/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite flicker, background bank, HUD buffer (far $11, 07:DE0B, 07:F3A5)](tasks/E4-client/E4.3-presentation-port/h-sprite-misc/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Graphics streaming into the queues (07:DE47, E15B)](tasks/E4-client/E4.3-presentation-port/i-graphics-stream/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field name tables after a screen change (07:E3D9, E481..E5A1)](tasks/E4-client/E4.3-presentation-port/j-name-tables/TASK.md) | ✅ | 60m |  | → codex |
-| E4.3.k | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field setup name-table text (far $03 РІвЂ вЂ™ 03:A995)](tasks/E4-client/E4.3-presentation-port/k-setup-text/TASK.md) | ✅ | 60m |  | → codex |
+| E4.3.k | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field setup name-table text (far $03 → 03:A995)](tasks/E4-client/E4.3-presentation-port/k-setup-text/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.l | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Screen loader: compressed name tables (07:E8E6, E9D2, E9F9)](tasks/E4-client/E4.3-presentation-port/l-name-table-decoder/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.m | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core: per-NMI frame hook for the presentation](tasks/E4-client/E4.3-presentation-port/m-frame-hook/TASK.md) | ✅ | 45m |  | → claude |
 | E4.3.n | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[ClassicPresentation: run a match and produce a frame per NMI](tasks/E4-client/E4.3-presentation-port/n-presentation-host/TASK.md) | ✅ | 60m | E4.3.b, E4.3.o, E4.3.g, E4.3.h, E4.3.i, E4.3.j, E4.3.k, E4.3.u, E4.3.m | → claude |
@@ -134,7 +134,7 @@
 | E4.3.x | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite distortions in the presented match (CHR sprite banks, flicker)](tasks/E4-client/E4.3-presentation-port/x-sprite-distortions/TASK.md) | ✅ | 60m | E4.4.e | → claude |
 | E4.3.y | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Scoreboard and field border of the score screen (01:B55C, 01:B955)](tasks/E4-client/E4.3-presentation-port/y-scoreboard/TASK.md) | ✅ | 30m | E4.3.x, E1.9.a | → claude |
 | E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Godot client](tasks/E4-client/E4.4-godot/GROUP.md)** | ✅ |  |  |  |
-| E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-client/E4.4-godot/a-skeleton/TASK.md) | ✅ | 60m | E4.0 |  |
+| E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Godot project skeleton and ROM loading](tasks/E4-client/E4.4-godot/a-skeleton/TASK.md) | ✅ | 60m | E4.0 |  |
 | E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: 60.0988 Hz clock, logic step every $05E6 frames, frame on screen](tasks/E4-client/E4.4-godot/b-loop/TASK.md) | ✅ | 60m | E4.4.a | → claude |
 | E4.4.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Pads: keyboard and 4 gamepads to the four NES pad bytes](tasks/E4-client/E4.4-godot/c-input/TASK.md) | ✅ | 60m | E4.4.b | → claude |
 | E4.4.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Debug frame source: players, ball and camera drawn from RAM](tasks/E4-client/E4.4-godot/d-debug-view/TASK.md) | ✅ | 45m | E4.4.c | → claude |

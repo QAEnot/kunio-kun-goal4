@@ -1,4 +1,4 @@
-# E4.3.h вЂ” Sprite flicker, background bank and HUD buffer
+# E4.3.h — Sprite flicker, background bank and HUD buffer
 
 ## Files changed
 

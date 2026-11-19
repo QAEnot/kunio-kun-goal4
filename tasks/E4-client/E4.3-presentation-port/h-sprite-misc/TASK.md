@@ -17,7 +17,7 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 `research/notes/PRESENTATION.md`.
 
 ## Goal
-Three small presentation leaves of the logic step reproduced exactly: far `$11` РІвЂ вЂ™ 03:BF23 (97 instructions), 07:DE0B (26, calls EE7D) and 07:F3A5 (35).
+Three small presentation leaves of the logic step reproduced exactly: far `$11` → 03:BF23 (97 instructions), 07:DE0B (26, calls EE7D) and 07:F3A5 (35).
 
 ## Context
 All three are skipped by the headless host today (`ClassicHeadlessHost.IsPresentation`).
@@ -36,7 +36,7 @@ Files you create (and only these, plus `NOTES.md` in this folder):
    ClassicPrgRom rom, PpuBus bus)` (07:DE0B; use `ClassicBanks.BackgroundChr` for EE7D), `ClassicHudBuffer.Run(Span<byte> ram,
    ClassicPrgRom rom)` (07:F3A5). Drop the `rom`/`bus` parameter where the routine does not need it.
 2. Tests in `SpriteMiscTests.cs`: one `[SkippableFact]` per routine (entries `0xBF23` banks `6, 7`; `0xDE0B` and `0xF3A5`
-   banks `12, 13`), РІвЂ°Тђ 2000 cases each, all branches.
+   banks `12, 13`), ≥ 2000 cases each, all branches.
 
 ## Do not
 - Do not edit `PpuBus.cs`, `ClassicBanks.cs`, `PortTestKit.cs`, anything in `src/Game.Core/` or another
