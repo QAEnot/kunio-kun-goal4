@@ -83,12 +83,18 @@ counter `$51`:
   head := `$FF`. Core already ports the RAM side as `ClassicVramFlush`.
 - `$59 ∈ {5, 8, $0A}` with `$05E8 ≠ 0`: far `$04` (01:B0B9, 159 instructions; footprints/menu
   graphics).
-- `$59 ∈ {1..4, 6}` (match): `$51 = 0` → `F0B4` (`F166` tile refresh when `$05AB` bit 7 is set
-  or the goal flag `$05F5 ≠ $FF`, 157 instructions; else `E170` status bar when `$05F8` status-bar kind is
-  negative, 72), `$51 = 1` → `D61A`
-  (HUD attribute row `D6CF` for `$59 = 2/6`), `$51 ≥ 2` → `F340` (the generic queues if any is
-  pending, else for `$59 = 2/6` six HUD tiles to `$2A2D` and the footprint list `$05E8..` as
-  single `$FF` tiles).
+- `$59 ∈ {1..4, 6}` (match), by `$51`:
+  - `$51 = 0` → `F0B4`:
+    - `$05AB` bit 7 set → `F0CE..F160`: two field tile columns from `$0142..`/`$015C..` to `$20xx`/`$28xx`, and,
+      with bit 6, attribute bytes from `$058F/$059A` and `$0596/$05A1`;
+    - else goal flag `$05F5 ≠ $FF` → `F166` (goal display, branches to F17A/F2AC/F2EA);
+    - else `$05F8` (status-bar kind) negative → `E170` (status bar, 72 instructions).
+    - Corrected 2026-11-19: an earlier version of this note called F166 the tile refresh.
+  - `$51 = 1` → `D61A`: HUD attribute row `D6CF` for `$59 = 2/6`.
+  - `$51 ≥ 2` → `F340`:
+    - the generic queues if any is pending;
+    - else, for `$59 = 2/6` equal to its copy `$5A`, six HUD tiles `$05A5..` to `$2A2D`;
+    - then `$05F0` footprints: address `$05E8,X/$05EC,X`, tile `$FF`.
 
 The three frames of a logic step thus do different upload work. The presentation port must run
 the NMI once per frame with the `$51` of that frame, not once per step.

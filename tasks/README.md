@@ -61,6 +61,50 @@ from its leaves; only `TASK.md` files carry `status` and `owner`.
 8. If a leaf turns out larger than an hour, stop at a consistent point, mark it `blocked`, and add
    child leaves (`<id>.1`, `<id>.2`, … as sub-folders with their own `TASK.md`) that split the rest.
 
+## Universal rules (every task, every model)
+
+These rules apply even when a card does not repeat them. Breaking one of them can destroy other
+people's work, so when in doubt, stop and write the question into `NOTES.md` instead of guessing.
+
+1. **Write only inside your scope.** The `scope:` line lists every path you may create or change
+   (plus your own task folder). Everything else is read-only for you, including files that "obviously
+   need a small fix". Put such fixes under `## Handoff` in your `NOTES.md`.
+2. **Never delete or rewrite files you did not create in this task**, never run `git reset --hard`,
+   `git clean`, `git checkout -- <path>`, `git push --force`, or a recursive delete outside your
+   worktree. Never modify the ROM. Never commit anything from `research/roms/`, `research/traces/`,
+   `Kunio-kun_source/`, `Mesen2/`, `Godot4/`, `.tools/`, `artifacts/`.
+3. **No invented values.** Every number, address, table or formula in game code comes from the ROM
+   (listing in `Kunio-kun_source/`, bytes via `research/tools/asm.py`) or from a Mesen capture. If you
+   cannot find evidence, the code must throw `NotSupportedException` for that case and `NOTES.md` must
+   say what is missing. A guessed value is worse than an exception.
+4. **Integer only in game code.** `src/Game.Core` and `src/Game.Presentation` ban `float`, `double`,
+   `decimal`, `Math`, `Random`, wall-clock time (the build fails if you use them). Keep the original's
+   operation order and 8-bit wrap-around (`(byte)` casts, `& 0xFF`).
+5. **Tests decide.** Run the exact commands in the card's `## Verify` section. All must pass, and the
+   whole test project you touched must still pass. Commit only with `&&` after the test command. If
+   a test you did not write fails, do not "fix" it: stop and report.
+6. **One task = one commit series on your branch** with messages `<id>: <summary>`.
+7. **Language:** code, comments, `NOTES.md`, commit messages in English; talk to the developer in Russian.
+
+## Card format (mandatory for every new leaf)
+
+A leaf `TASK.md` has the front matter (see `scripts/tasks.py`) and these sections, in this order and
+with these exact headings (`python scripts/tasks.py --check` warns when one is missing):
+
+| Heading | Content |
+|---|---|
+| `## Goal` | One to three sentences: what exists when the task is done. |
+| `## Context` | Why it is needed, what already exists (classes, files, notes) and how it is used later. |
+| `## Read first` | Exact files, sections and ROM routines to read before writing code. |
+| `## Steps` | Numbered, concrete steps: file names, class and method signatures, algorithms or ROM addresses, test names. |
+| `## Do not` | What the task must not touch or do (common mistakes for this task). |
+| `## Verify` | Exact commands to run and the expected result (numbers when known). |
+| `## Done when` | A checklist the agent ticks in `NOTES.md` before setting `status: done`. |
+
+`tasks/TEMPLATE.md` is a copy-paste skeleton. Survey tasks ("split into leaves") create new leaves
+in this format; a leaf is at most 60 minutes of work and its scope must not overlap with another open
+leaf that can run in parallel (`--check` reports overlaps).
+
 ## Integration (coordinator)
 
 The coordinator (the developer or one designated agent) merges finished `task/*` branches into the

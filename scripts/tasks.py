@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TASKS = ROOT / "tasks"
 BOARD = ROOT / "TASKS.md"
 STATUSES = ("todo", "in-progress", "done", "blocked", "deferred")
+CARD_SECTIONS = ("## Goal", "## Context", "## Read first", "## Steps", "## Do not", "## Verify", "## Done when")
 MARK = {"todo": "☐", "in-progress": "◐", "done": "✅", "blocked": "⛔", "deferred": "⏸"}
 
 
@@ -145,6 +146,11 @@ def check(by_id, items):
                 warnings.append(f"{i['id']}: estimate {est}m > 60m, split it")
             if not scopes(i) and i.get("status") not in ("done", "deferred"):
                 warnings.append(f"{i['id']}: no write scope")
+            if i.get("status", "todo") in ("todo", "blocked") and i.get("format") != "legacy":
+                text = i["path"].read_text(encoding="utf-8")
+                missing = [h for h in CARD_SECTIONS if not re.search(r"^" + re.escape(h) + r"\s*$", text, re.M)]
+                if missing:
+                    warnings.append(f"{i['id']}: card misses {', '.join(missing)} (tasks/README.md, Card format)")
     memo = {}
     open_leaves = [i for i in items if i["leaf"] and i.get("status", "todo") in ("todo", "in-progress", "blocked")]
     for x in range(len(open_leaves)):
