@@ -6,7 +6,7 @@ estimate: 45m
 depends: E3.3.f
 scope: src/Game.Server/Program.cs; tests/Game.Core.Tests/ServerPlayTests.cs; tasks/E3-match-start/E3.5-server-play/
 owner: 
-assignee: codex
+assignee: claude
 needs: rom
 ---
 

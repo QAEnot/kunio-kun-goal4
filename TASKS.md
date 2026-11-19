@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 93 из 105 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
+Готово 93 из 106 листовых задач (отложенные не считаются). Свободны и готовы к старту: 5.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -79,12 +79,12 @@
 | E3.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port match reset and initial rain parameter](tasks/E3-match-start/E3.3-init-port/c-match-reset/TASK.md) | ✅ | 45m | E3.3.b |  |
 | E3.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compose the verified final gameplay transition](tasks/E3-match-start/E3.3-init-port/d-final-transition/TASK.md) | ✅ | 60m |  |  |
 | E3.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Resolve inherited startup state and seed profile](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/TASK.md) | ⛔ | 60m | E3.3.e.1, E3.3.e.2 |  |
-| E3.3.e.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Inventory and split the native menu path from power-on to the first kickoff](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/TASK.md) | ☐ ▶ | 60m |  | → codex |
-| E3.3.e.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Accept the inherited startup profile after the native menu ports](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/b-profile-acceptance/TASK.md) | ☐ | 60m | E3.3.e.1 | → codex |
-| E3.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Build the first-kickoff-entry state from verified startup components](tasks/E3-match-start/E3.3-init-port/f-state-builder/TASK.md) | ☐ | 60m | E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.e.1, E3.3.e.2, E3.3.g, E3.4 | → codex |
+| E3.3.e.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Inventory and split the native menu path from power-on to the first kickoff](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/TASK.md) | ☐ ▶ | 60m |  | → claude |
+| E3.3.e.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Accept the inherited startup profile after the native menu ports](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/b-profile-acceptance/TASK.md) | ☐ | 60m | E3.3.e.1 | → claude |
+| E3.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Build the first-kickoff-entry state from verified startup components](tasks/E3-match-start/E3.3-init-port/f-state-builder/TASK.md) | ☐ | 60m | E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.e.1, E3.3.e.2, E3.3.g, E3.4 | → claude |
 | E3.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port terminal menu side effects before kickoff entry](tasks/E3-match-start/E3.3-init-port/g-menu-tail/TASK.md) | ✅ | 60m |  |  |
-| E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Reference captures from power-on to the first kickoff entry (Mesen)](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ☐ ▶ | 60m | E3.1.a | → codex |
-| E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ☐ | 45m | E3.3.f | → codex |
+| E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Reference captures from power-on to the first kickoff entry (Mesen)](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ☐ ▶ | 60m | E3.1.a | → claude |
+| E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ☐ | 45m | E3.3.f | → claude |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ◐ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |
@@ -93,7 +93,7 @@
 | E4.2.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite rendering](tasks/E4-client/E4.2-software-ppu/b-sprites/TASK.md) | ✅ | 60m |  |  |
 | E4.2.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compare rendered frames with Mesen](tasks/E4-client/E4.2-software-ppu/c-mesen-frames/TASK.md) | ✅ | 60m | E4.2.a, E4.2.b |  |
 | E4.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Mid-frame raster events and the HUD split scanline](tasks/E4-client/E4.2-software-ppu/d-hud-split/TASK.md) | ✅ | 60m | E4.2.c |  |
-| E4.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the presentation code (frame code of the original)](tasks/E4-client/E4.3-presentation-port/GROUP.md)** | ✅ |  | E4.1 |  |
+| E4.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the presentation code (frame code of the original)](tasks/E4-client/E4.3-presentation-port/GROUP.md)** | ◐ |  | E4.1 |  |
 | E4.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[CPU-side PPU/MMC3 register interface for ported code](tasks/E4-client/E4.3-presentation-port/a-ppu-bus/TASK.md) | ✅ | 45m | E4.2.a |  |
 | E4.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NMI frame composition (07:FBBB, FBDF, FC3D, FCC1..FCD8)](tasks/E4-client/E4.3-presentation-port/b-nmi-frame/TASK.md) | ✅ | 60m | E4.3.p, E4.3.e, E4.3.f, E4.3.r, E4.3.s | → claude |
 | E4.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM upload queues and HUD rows (07:EFE5, D61A/D6CF, F340)](tasks/E4-client/E4.3-presentation-port/c-vram-queues/TASK.md) | ✅ | 60m |  | → claude |
@@ -116,6 +116,7 @@
 | E4.3.t | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Goal display of frame 0 (07:F166)](tasks/E4-client/E4.3-presentation-port/t-goal-display/TASK.md) | ✅ | 60m |  | → claude |
 | E4.3.u | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Screen loader driver (07:E828, E8BA, E941, EC8F..ECCB)](tasks/E4-client/E4.3-presentation-port/u-screen-loader/TASK.md) | ✅ | 60m | E4.3.l | → codex |
 | E4.3.w | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Status bar and frame-0 dispatch (07:E170, F0B4..F0CD)](tasks/E4-client/E4.3-presentation-port/w-status-bar/TASK.md) | ✅ | 60m | E4.3.d, E4.3.t | → claude |
+| E4.3.x | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite distortions in the presented match (CHR sprite banks, flicker)](tasks/E4-client/E4.3-presentation-port/x-sprite-distortions/TASK.md) | ☐ ▶ | 60m | E4.4.e | → claude |
 | E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Godot client](tasks/E4-client/E4.4-godot/GROUP.md)** | ✅ |  |  |  |
 | E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-client/E4.4-godot/a-skeleton/TASK.md) | ✅ | 60m | E4.0 |  |
 | E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: 60.0988 Hz clock, logic step every $05E6 frames, frame on screen](tasks/E4-client/E4.4-godot/b-loop/TASK.md) | ✅ | 60m | E4.4.a | → claude |
@@ -154,6 +155,7 @@
 | E7.d | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: special shots as data (trajectory description)](tasks/E7-content-mods/d-shot-survey/TASK.md) | ⏸ | 60m | E7.c |  |
 | E7.e | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: NSF music playback for packs](tasks/E7-content-mods/e-nsf/TASK.md) | ⏸ | 45m | E4.6.b |  |
 | E7.f | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: editable graphics (CHR ↔ indexed PNG, palettes)](tasks/E7-content-mods/f-graphics/TASK.md) | ⏸ | 45m | E7.a |  |
+| E7.g | &nbsp;&nbsp;&nbsp;&nbsp;[Template for custom team sprites, and the choice of sprite system for mods](tasks/E7-content-mods/g-sprite-template/TASK.md) | ⏸ | 60m | E4.3.x, E7.f | → claude |
 | E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ✅ |  |  |  |
 | E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ✅ | 60m |  | → claude |
 | E8.b | &nbsp;&nbsp;&nbsp;&nbsp;[ClassicPrgRom built from byte ranges (no full ROM needed)](tasks/E8-rom-free-data/b-sparse-rom/TASK.md) | ✅ | 60m | E8.a | → claude |
