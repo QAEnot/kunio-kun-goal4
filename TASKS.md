@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 60 из 97 листовых задач (отложенные не считаются). Свободны и готовы к старту: 19.
+Готово 60 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 23.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -56,6 +56,8 @@
 | E1.8 | &nbsp;&nbsp;&nbsp;&nbsp;**[Sound driver in Core (bank 00, NMI 07:C308)](tasks/E1-core-match/E1.8-sound-driver/GROUP.md)** | ✅ |  |  |  |
 | E1.8.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port 00:8006 (requests) and 00:8183 (frame update) with APU output](tasks/E1-core-match/E1.8-sound-driver/a-port/TASK.md) | ✅ | 60m |  |  |
 | E1.8.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Run the driver once per NMI in the match loop; verify $07xx against recordings](tasks/E1-core-match/E1.8-sound-driver/b-integration/TASK.md) | ✅ | 60m | E1.8.a |  |
+| E10 | **[Weak PCs, release builds and installer](tasks/E10-release/GROUP.md)** | ⏸ |  |  |  |
+| E10.a | &nbsp;&nbsp;&nbsp;&nbsp;[Performance budget, reference machine and release plan](tasks/E10-release/a-budget/TASK.md) | ⏸ | 45m |  |  |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |
 | E2.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Mode and option captures](tasks/E2-coverage/E2.1-mode-captures/GROUP.md)** | ✅ |  |  |  |
 | E2.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Capture plan for modes, weather and teams](tasks/E2-coverage/E2.1-mode-captures/a-plan/TASK.md) | ✅ | 45m | E3.1.b |  |
@@ -75,7 +77,7 @@
 | E3.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port match reset and initial rain parameter](tasks/E3-match-start/E3.3-init-port/c-match-reset/TASK.md) | ✅ | 45m | E3.3.b |  |
 | E3.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compose the verified final gameplay transition](tasks/E3-match-start/E3.3-init-port/d-final-transition/TASK.md) | ✅ | 60m |  |  |
 | E3.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Resolve inherited startup state and seed profile](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/TASK.md) | ⛔ | 60m | E3.3.e.1, E3.3.e.2 |  |
-| E3.3.e.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Inventory and split the native menu path from power-on to the first kickoff](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/TASK.md) | ☐ | 60m |  |  |
+| E3.3.e.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Inventory and split the native menu path from power-on to the first kickoff](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/TASK.md) | ☐ ▶ | 60m |  |  |
 | E3.3.e.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Accept the inherited startup profile after the native menu ports](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/b-profile-acceptance/TASK.md) | ☐ | 60m | E3.3.e.1 |  |
 | E3.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Build the first-kickoff-entry state from verified startup components](tasks/E3-match-start/E3.3-init-port/f-state-builder/TASK.md) | ☐ | 60m | E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.e.1, E3.3.e.2, E3.3.g, E3.4 |  |
 | E3.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port terminal menu side effects before kickoff entry](tasks/E3-match-start/E3.3-init-port/g-menu-tail/TASK.md) | ✅ | 60m |  |  |
@@ -126,9 +128,21 @@
 | E4.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Client settings model and storage](tasks/E4-client/E4.7-settings/a-model/TASK.md) | ☐ | 45m | E4.4.b |  |
 | E4.7.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Apply video settings (window, scaling, aspect, filter, VSync, FPS, flicker)](tasks/E4-client/E4.7-settings/b-apply/TASK.md) | ☐ | 60m | E4.7.a, E4.4.e |  |
 | E4.7.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Options screen (video, audio, controls)](tasks/E4-client/E4.7-settings/c-screen/TASK.md) | ☐ | 60m | E4.7.b, E4.4.c, E4.6.c |  |
-| E5 | **[Netplay (deferred)](tasks/E5-netplay/GROUP.md)** | ⏸ |  |  |  |
-| E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Plan netplay (lockstep vs server authority, rollback)](tasks/E5-netplay/a-plan/TASK.md) | ⏸ | 60m |  |  |
-| E6 | **[12 human players (deferred)](tasks/E6-twelve-players/GROUP.md)** | ⏸ |  |  |  |
-| E6.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design 12-human control over the 4-slot Classic](tasks/E6-twelve-players/a-design/TASK.md) | ⏸ | 60m |  |  |
-| E7 | **[Custom teams, players, specials and mods (deferred)](tasks/E7-content-mods/GROUP.md)** | ⏸ |  |  |  |
-| E7.a | &nbsp;&nbsp;&nbsp;&nbsp;[Plan content schemas and mod hashing](tasks/E7-content-mods/a-plan/TASK.md) | ⏸ | 60m |  |  |
+| E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ☐ |  |  |  |
+| E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ☐ ▶ | 60m |  |  |
+| E6 | **[12 human players (extended mode)](tasks/E6-twelve-players/GROUP.md)** | ⏸ |  |  |  |
+| E6.a | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and design: one human per player](tasks/E6-twelve-players/a-control-design/TASK.md) | ⏸ | 60m | E5.a |  |
+| E7 | **[Content packs and mods (teams, players, shots, graphics, music)](tasks/E7-content-mods/GROUP.md)** | ☐ |  |  |  |
+| E7.a | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack format specification](tasks/E7-content-mods/a-pack-format/TASK.md) | ☐ ▶ | 60m |  |  |
+| E7.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack loader and validator](tasks/E7-content-mods/b-pack-loader/TASK.md) | ☐ | 60m | E7.a, E8.b |  |
+| E7.c | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: team and player characteristics in the ROM, JSON schema](tasks/E7-content-mods/c-team-data-survey/TASK.md) | ⏸ | 60m | E8.a |  |
+| E7.d | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: special shots as data (trajectory description)](tasks/E7-content-mods/d-shot-survey/TASK.md) | ⏸ | 60m | E7.c |  |
+| E7.e | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: NSF music playback for packs](tasks/E7-content-mods/e-nsf/TASK.md) | ⏸ | 45m | E4.6.b |  |
+| E7.f | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: editable graphics (CHR ↔ indexed PNG, palettes)](tasks/E7-content-mods/f-graphics/TASK.md) | ⏸ | 45m | E7.a |  |
+| E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ☐ |  |  |  |
+| E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ☐ ▶ | 60m |  |  |
+| E8.b | &nbsp;&nbsp;&nbsp;&nbsp;[ClassicPrgRom built from byte ranges (no full ROM needed)](tasks/E8-rom-free-data/b-sparse-rom/TASK.md) | ☐ | 60m | E8.a |  |
+| E8.c | &nbsp;&nbsp;&nbsp;&nbsp;[Pack builder tool: classic content pack from the developer's ROM](tasks/E8-rom-free-data/c-pack-builder/TASK.md) | ☐ | 60m | E8.b, E7.a, E4.6.a |  |
+| E8.d | &nbsp;&nbsp;&nbsp;&nbsp;[Godot client starts from the content pack (ROM only as a developer option)](tasks/E8-rom-free-data/d-client-pack/TASK.md) | ☐ | 60m | E8.c, E7.b, E4.4.b, E4.7.c |  |
+| E9 | **[Typed match state over the RAM image](tasks/E9-typed-state/GROUP.md)** | ⏸ |  |  |  |
+| E9.a | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and design: typed state with a RAM adapter](tasks/E9-typed-state/a-design/TASK.md) | ⏸ | 60m |  |  |

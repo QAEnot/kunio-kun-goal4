@@ -2,7 +2,7 @@
 
 ## Project Goal
 
-Create a mechanically faithful PC remake of the NES game *Kunio-kun no Nekketsu Soccer League*, using C# and Unity.
+Create a mechanically faithful PC remake of the NES game *Kunio-kun no Nekketsu Soccer League*, using C# and Godot (4.7 .NET).
 
 The remake must preserve the original NES gameplay mechanics as accurately as possible while supporting:
 
@@ -19,7 +19,7 @@ The remake must preserve the original NES gameplay mechanics as accurately as po
 1. **Accuracy before modernization.** Do not invent gameplay formulas when they can be recovered from the original ROM.
 2. **Evidence-based reverse engineering.** Document confirmed findings separately from hypotheses.
 3. **Deterministic simulation.** Use fixed-step updates and preserve original integer arithmetic, overflow behavior, lookup tables and operation order where necessary.
-4. **Engine independence.** Game.Core must not depend on Unity.
+4. **Engine independence.** Game.Core, Game.Presentation, Game.Audio and Game.Net must not depend on the engine (Godot).
 5. **Server authority.** Clients submit inputs; the server validates inputs and owns the authoritative match state.
 6. **Data-driven content.** Teams, players and abilities must be configurable without changing the core simulation.
 7. **Regression testing.** Compare recovered algorithms against emulator reference traces.
@@ -28,7 +28,7 @@ The remake must preserve the original NES gameplay mechanics as accurately as po
 ## Technology
 
 - C# / .NET
-- Unity for rendering, audio, UI and input
+- Godot 4.7 .NET (`godot/`, minimum Windows 10) for the window, audio output, UI and input
 - Mesen for NES debugging
 - Python for ROM analysis tools
 - Git for version control
@@ -51,7 +51,9 @@ First objectives:
 ## Important Constraints
 
 - Do not modify the original ROM.
-- Do not redistribute copyrighted ROM data or extracted assets.
+- Do not commit ROM data or extracted assets to the git repository. The classic content pack is built locally
+  from the developer's ROM by a tool (epic E8) and distributed separately, non-commercially, among fans
+  (developer's decision, 2026-11-19).
 - Do not assume memory addresses or algorithms without evidence.
 - Keep research tools separate from production game code.
 - Write unit tests for verified mechanics.
@@ -69,3 +71,8 @@ After completing each task, report:
 - Recommended next task.
 
 Communicate with the developer in Russian. Use English for code identifiers and technical documentation where appropriate.
+
+## Task board
+
+Work is organised as small tasks in `tasks/` (board: `TASKS.md`, generated). Every agent follows
+`tasks/README.md` ("Working on a task", "Universal rules", "Card format"). New tasks use `tasks/TEMPLATE.md`.

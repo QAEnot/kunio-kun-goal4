@@ -97,7 +97,8 @@ def leaf_deps(by_id, items, leaf):
         anc = by_id.get(".".join(parts[:k]))
         if anc:
             for d in deps(anc):
-                if d in by_id:
+                # a split leaf may depend on its own children; that must not block the children
+                if d in by_id and not d.startswith(anc["id"] + "."):
                     result.update(x["id"] for x in leaves_of(by_id, items, d))
     return result
 
