@@ -306,5 +306,6 @@ sfx format.
 For E7.f (graphics): sheet layout (one PNG per bank or per sheet), how palettes for the PNG preview are chosen,
 whether sprite and background banks have separate kinds.
 
-For the developer: whether netplay lobbies may allow gameplay mods at all in M2 (the hash check supports both), and
-the default mod order UI. For E5: where the gameplay hash goes in the handshake.
+Decided (developer, 2026-11-19): **gameplay mods are allowed in netplay.** A lobby admits a peer only if its
+gameplay hash equals the host's; presentation differences are allowed. Still open for the developer: the default
+mod order UI. For E5: where the gameplay hash goes in the handshake.

@@ -1,0 +1,354 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Kunio.Game.Core;
+
+namespace Kunio.Game.Content.Packs
+{
+    /// <summary>One PRG range of a base pack: PRG offset and its bytes.</summary>
+    public sealed record PrgRange(int Start, byte[] Bytes);
+
+    /// <summary>One byte write of a mod (a raw patch entry, docs/CONTENT_PACKS.md §3.4).</summary>
+    public sealed record PackPatch(bool Chr, int Start, byte[] Bytes, string File);
+
+    /// <summary>
+    /// One loaded and verified content pack (docs/CONTENT_PACKS.md, format 1): every listed file is present with its
+    /// size and SHA-256, and the kind-specific content is parsed. <see cref="Resolve"/> combines a base pack and mods.
+    /// </summary>
+    public sealed class ContentPack
+    {
+        public const int ChrBytes = ClassicPrgRom.ChrSize;
+        public const int PaletteBytes = 192;
+        public const int MaxJsonBytes = 4 * 1024 * 1024;
+
+        private ContentPack(PackManifest manifest, string location, IReadOnlyList<PrgRange> prg, byte[]? chr, byte[]? palette, IReadOnlyList<PackPatch> patches)
+        {
+            Manifest = manifest; Location = location; PrgRanges = prg; Chr = chr; SystemPalette = palette; Patches = patches;
+        }
+
+        public PackManifest Manifest { get; }
+        public string Location { get; }
+        /// <summary>Base packs: the PRG ranges (sorted, not overlapping).</summary>
+        public IReadOnlyList<PrgRange> PrgRanges { get; }
+        /// <summary>Base packs: the whole CHR ROM.</summary>
+        public byte[]? Chr { get; }
+        public byte[]? SystemPalette { get; }
+        /// <summary>Mods: byte writes in manifest order.</summary>
+        public IReadOnlyList<PackPatch> Patches { get; }
+
+        /// <summary>Loads a pack folder or a <c>.kpack</c> zip and verifies it.</summary>
+        public static ContentPack Load(string path) => Load(PackFiles.Open(path));
+
+        public static ContentPack Load(PackFiles files)
+        {
+            byte[] manifestBytes = files.Read("manifest.json")
+                ?? throw new PackValidationException(PackError.ManifestMissing, null, "manifest.json", $"no manifest.json in '{files.Location}'");
+            PackManifest m = PackManifest.Parse(manifestBytes);
+            if (m.IsBase && m.RomSha256 != null && !string.Equals(m.RomSha256, ClassicRomImage.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+                throw new PackValidationException(PackError.RomMismatch, m.Id, "manifest.json", $"source.romSha256 {m.RomSha256} is not the supported ROM {ClassicRomImage.ExpectedSha256}");
+
+            long total = 0;
+            var data = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            foreach (PackFileEntry e in m.Files)
+            {
+                byte[] bytes = files.Read(e.Path) ?? throw new PackValidationException(PackError.FileMissing, m.Id, e.Path, "listed in the manifest but not in the pack");
+                total += bytes.Length;
+                if (total > PackFiles.MaxTotalBytes) throw new PackValidationException(PackError.LimitExceeded, m.Id, e.Path, "pack larger than 64 MiB");
+                if (bytes.Length != e.Size) throw new PackValidationException(PackError.SizeMismatch, m.Id, e.Path, $"{bytes.Length} bytes, manifest says {e.Size}");
+                string sha = Hex(SHA256.HashData(bytes));
+                if (sha != e.Sha256) throw new PackValidationException(PackError.HashMismatch, m.Id, e.Path, $"SHA-256 {sha}, manifest says {e.Sha256}");
+                data[e.Path] = bytes;
+            }
+
+            var prg = new List<PrgRange>();
+            byte[]? chr = null, palette = null;
+            var patches = new List<PackPatch>();
+            foreach (PackFileEntry e in m.Files)
+            {
+                byte[] bytes = data[e.Path];
+                switch (e.Kind)
+                {
+                    case "prg-ranges":
+                        BaseOnly(m, e);
+                        if (prg.Count > 0) throw new PackValidationException(PackError.RangeInvalid, m.Id, e.Path, "a pack has one prg-ranges file");
+                        PackFileEntry? index = m.Files.FirstOrDefault(f => f.Path == e.Index);
+                        if (index == null || index.Kind != "prg-index") throw new PackValidationException(PackError.FileMissing, m.Id, e.Index, "the prg-ranges index must be listed with kind prg-index");
+                        prg.AddRange(ParseRanges(m.Id, e.Index!, data[e.Index!], bytes));
+                        break;
+                    case "prg-index":
+                        BaseOnly(m, e);
+                        break;
+                    case "chr":
+                        BaseOnly(m, e);
+                        if (bytes.Length != ChrBytes) throw new PackValidationException(PackError.InvalidValue, m.Id, e.Path, $"CHR must be {ChrBytes} bytes");
+                        chr = bytes;
+                        break;
+                    case "system-palette":
+                        if (bytes.Length != PaletteBytes) throw new PackValidationException(PackError.InvalidValue, m.Id, e.Path, $"a system palette is {PaletteBytes} bytes (64 x RGB)");
+                        palette = bytes;
+                        break;
+                    case "patch":
+                        if (m.IsBase) throw new PackValidationException(PackError.ManifestInvalid, m.Id, e.Path, "patch files belong to mods");
+                        patches.AddRange(ParsePatches(m.Id, e.Path, bytes));
+                        break;
+                    default:
+                        throw new PackValidationException(PackError.KindNotSupported, m.Id, e.Path, $"file kind '{e.Kind}' is reserved in format 1; its content is defined by a later task (E7.c-f) and this loader cannot apply it yet");
+                }
+            }
+            if (m.IsBase && prg.Count == 0) throw new PackValidationException(PackError.FileMissing, m.Id, null, "a base pack needs a prg-ranges file");
+            if (m.IsBase && chr == null) throw new PackValidationException(PackError.FileMissing, m.Id, null, "a base pack needs a chr file");
+            return new ContentPack(m, files.Location, prg, chr, palette, patches);
+        }
+
+        /// <summary>
+        /// Applies <paramref name="mods"/> (in this order) over <paramref name="basePack"/> (docs/CONTENT_PACKS.md §4–§6)
+        /// and builds the sparse ROM and the hashes.
+        /// </summary>
+        public static ResolvedContent Resolve(ContentPack basePack, IEnumerable<ContentPack> mods)
+        {
+            if (basePack is null) throw new ArgumentNullException(nameof(basePack));
+            var order = new List<ContentPack> { basePack };
+            order.AddRange(mods ?? throw new ArgumentNullException(nameof(mods)));
+            if (!basePack.Manifest.IsBase) throw new PackValidationException(PackError.BaseMissing, basePack.Manifest.Id, null, "the first pack must be a base pack");
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < order.Count; i++)
+            {
+                PackManifest m = order[i].Manifest;
+                if (i > 0 && m.IsBase) throw new PackValidationException(PackError.SeveralBases, m.Id, null, $"only one base pack can be loaded ('{basePack.Manifest.Id}' is the base)");
+                if (!ids.Add(m.Id)) throw new PackValidationException(PackError.DuplicateId, m.Id, null, "two loaded packs have this id");
+                foreach (PackRequirement r in m.Requires)
+                {
+                    bool met = order.Take(i).Any(p => p.Manifest.Id == r.Id && PackVersion.Satisfies(p.Manifest.Version, r.Range, m.Id));
+                    if (!met) throw new PackValidationException(PackError.MissingRequirement, m.Id, "manifest.json", $"requires '{r.Id}' {r.Range}, not met by an earlier pack ({string.Join(", ", order.Take(i).Select(p => $"{p.Manifest.Id}@{p.Manifest.Version}"))})");
+                }
+            }
+
+            var prg = new byte[ClassicPrgRom.Size];
+            var present = new bool[ClassicPrgRom.Size];
+            foreach (PrgRange r in basePack.PrgRanges)
+            {
+                r.Bytes.CopyTo(prg, r.Start);
+                for (int i = 0; i < r.Bytes.Length; i++) present[r.Start + i] = true;
+            }
+            byte[] chr = (byte[])basePack.Chr!.Clone();
+            byte[]? palette = basePack.SystemPalette;
+
+            // Override tracking: which mod (index in order, 0 = none) wrote each byte last.
+            var prgOwner = new int[ClassicPrgRom.Size];
+            var chrOwner = new int[ChrBytes];
+            var conflicts = new Dictionary<(int, int), int>();
+            for (int i = 1; i < order.Count; i++)
+            {
+                ContentPack mod = order[i];
+                foreach (PackPatch p in mod.Patches)
+                {
+                    byte[] target = p.Chr ? chr : prg;
+                    int[] owner = p.Chr ? chrOwner : prgOwner;
+                    for (int k = 0; k < p.Bytes.Length; k++)
+                    {
+                        int o = p.Start + k;
+                        if (!p.Chr && !present[o])
+                            throw new PackValidationException(PackError.PatchOutsideBase, mod.Manifest.Id, p.File, $"PRG 0x{o:X5} is not in the base pack's ranges; a mod cannot add readable bytes");
+                        if (owner[o] != 0 && owner[o] != i)
+                            conflicts[(owner[o], i)] = conflicts.TryGetValue((owner[o], i), out int c) ? c + 1 : 1;
+                        target[o] = p.Bytes[k];
+                        owner[o] = i;
+                    }
+                }
+                if (mod.SystemPalette != null) palette = mod.SystemPalette;
+            }
+            var warnings = conflicts.OrderBy(c => c.Key).Select(c => new PackWarning("OverrideConflict",
+                $"{c.Value} byte(s) written by '{order[c.Key.Item1].Manifest.Id}' are overwritten by '{order[c.Key.Item2].Manifest.Id}'")).ToList();
+
+            var ranges = new List<(int Kind, int Start, byte[] Bytes)>();
+            foreach ((int start, int length) in Runs(present)) ranges.Add((ClassicPrgRom.RangePrg, start, prg.AsSpan(start, length).ToArray()));
+            ranges.Add((ClassicPrgRom.RangeChr, 0, chr));
+            ClassicPrgRom rom = ClassicPrgRom.FromRanges(ranges);
+
+            string gameplay = GameplayHash(prg, present, chr);
+            string presentation = PresentationHash(palette, chr);
+            string list = string.Join(", ", order.Select(p => $"{p.Manifest.Id}@{p.Manifest.Version}"));
+            return new ResolvedContent(rom, chr, palette, gameplay, presentation, list, warnings);
+        }
+
+        /// <summary>Loads a base pack and mods by path and resolves them in this order.</summary>
+        public static ResolvedContent LoadSet(string basePath, params string[] modPaths) =>
+            Resolve(Load(basePath), modPaths.Select(Load).ToList());
+
+        /// <summary>§6 gameplay hash: every maximal run of present PRG bytes, then the gameplay CHR.</summary>
+        public static string GameplayHash(byte[] prg, bool[] present, byte[] chr)
+        {
+            using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            sha.AppendData(Encoding.ASCII.GetBytes("KNPK-GAMEPLAY-1\n"));
+            foreach ((int start, int length) in Runs(present))
+            {
+                sha.AppendData(Encoding.ASCII.GetBytes($"prg {start:X5} {length.ToString(CultureInfo.InvariantCulture)}\n"));
+                sha.AppendData(prg, start, length);
+            }
+            sha.AppendData(Encoding.ASCII.GetBytes($"chr {chr.Length.ToString(CultureInfo.InvariantCulture)}\n"));
+            sha.AppendData(chr);
+            return Hex(sha.GetHashAndReset());
+        }
+
+        /// <summary>§6 presentation hash: system palette and presentation CHR (music/sfx join with E7.e).</summary>
+        public static string PresentationHash(byte[]? palette, byte[] chr)
+        {
+            using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            sha.AppendData(Encoding.ASCII.GetBytes("KNPK-PRESENT-1\n"));
+            if (palette != null)
+            {
+                sha.AppendData(Encoding.ASCII.GetBytes($"system-palette 0 {palette.Length.ToString(CultureInfo.InvariantCulture)}\n"));
+                sha.AppendData(palette);
+            }
+            sha.AppendData(Encoding.ASCII.GetBytes($"chr 0 {chr.Length.ToString(CultureInfo.InvariantCulture)}\n"));
+            sha.AppendData(chr);
+            return Hex(sha.GetHashAndReset());
+        }
+
+        private static IEnumerable<(int Start, int Length)> Runs(bool[] present)
+        {
+            for (int i = 0; i < present.Length;)
+            {
+                if (!present[i]) { i++; continue; }
+                int start = i;
+                while (i < present.Length && present[i]) i++;
+                yield return (start, i - start);
+            }
+        }
+
+        private static void BaseOnly(PackManifest m, PackFileEntry e)
+        {
+            if (!m.IsBase) throw new PackValidationException(PackError.ManifestInvalid, m.Id, e.Path, $"kind '{e.Kind}' belongs to base packs; mods change bytes with patch files");
+        }
+
+        private static List<PrgRange> ParseRanges(string id, string indexPath, byte[] index, byte[] blob)
+        {
+            var result = new List<PrgRange>();
+            JsonElement root = ParseJson(id, indexPath, index);
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("ranges", out JsonElement ranges) || ranges.ValueKind != JsonValueKind.Array)
+                throw new PackValidationException(PackError.RangeInvalid, id, indexPath, "expected {\"ranges\": [...]}");
+            foreach (JsonProperty p in root.EnumerateObject())
+                if (p.Name != "ranges") throw new PackValidationException(PackError.UnknownField, id, indexPath, $"unknown field '/{p.Name}'");
+            int expectedOffset = 0, previousEnd = 0, n = 0;
+            foreach (JsonElement r in ranges.EnumerateArray())
+            {
+                string at = $"/ranges/{n++}";
+                if (r.ValueKind != JsonValueKind.Object) throw new PackValidationException(PackError.RangeInvalid, id, indexPath, $"'{at}' must be an object");
+                foreach (JsonProperty p in r.EnumerateObject())
+                    if (p.Name != "start" && p.Name != "length" && p.Name != "offset") throw new PackValidationException(PackError.UnknownField, id, indexPath, $"unknown field '{at}/{p.Name}'");
+                int start = HexOffset(id, indexPath, r, at);
+                int length = Int(id, indexPath, r, "length", at);
+                int offset = Int(id, indexPath, r, "offset", at);
+                if (length < 1) throw new PackValidationException(PackError.RangeInvalid, id, indexPath, $"'{at}' length must be at least 1");
+                if (start < previousEnd) throw new PackValidationException(PackError.RangeInvalid, id, indexPath, $"'{at}' 0x{start:X5} is unsorted or overlaps the previous range (ends at 0x{previousEnd:X5})");
+                if (start + length > ClassicPrgRom.Size) throw new PackValidationException(PackError.RangeInvalid, id, indexPath, $"'{at}' ends after PRG 0x1FFFF");
+                if (offset != expectedOffset) throw new PackValidationException(PackError.RangeInvalid, id, indexPath, $"'{at}' offset {offset}, expected {expectedOffset} (ranges are consecutive in prg.bin)");
+                if (offset + length > blob.Length) throw new PackValidationException(PackError.RangeInvalid, id, indexPath, $"'{at}' reads past the end of the ranges file");
+                result.Add(new PrgRange(start, blob.AsSpan(offset, length).ToArray()));
+                previousEnd = start + length;
+                expectedOffset = offset + length;
+            }
+            if (expectedOffset != blob.Length) throw new PackValidationException(PackError.RangeInvalid, id, indexPath, $"ranges cover {expectedOffset} bytes, the ranges file has {blob.Length}");
+            return result;
+        }
+
+        private static List<PackPatch> ParsePatches(string id, string path, byte[] json)
+        {
+            var result = new List<PackPatch>();
+            JsonElement root = ParseJson(id, path, json);
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("patches", out JsonElement list) || list.ValueKind != JsonValueKind.Array)
+                throw new PackValidationException(PackError.ManifestInvalid, id, path, "expected {\"patches\": [...]}");
+            foreach (JsonProperty p in root.EnumerateObject())
+                if (p.Name != "patches") throw new PackValidationException(PackError.UnknownField, id, path, $"unknown field '/{p.Name}'");
+            int n = 0;
+            foreach (JsonElement e in list.EnumerateArray())
+            {
+                string at = $"/patches/{n++}";
+                if (e.ValueKind != JsonValueKind.Object) throw new PackValidationException(PackError.ManifestInvalid, id, path, $"'{at}' must be an object");
+                foreach (JsonProperty p in e.EnumerateObject())
+                    if (p.Name != "target" && p.Name != "start" && p.Name != "bytes" && p.Name != "note") throw new PackValidationException(PackError.UnknownField, id, path, $"unknown field '{at}/{p.Name}'");
+                string target = e.TryGetProperty("target", out JsonElement t) && t.ValueKind == JsonValueKind.String ? t.GetString()! : "";
+                if (target != "prg" && target != "chr") throw new PackValidationException(PackError.InvalidValue, id, path, $"'{at}/target' must be \"prg\" or \"chr\"");
+                int start = HexOffset(id, path, e, at);
+                byte[] bytes = HexBytes(id, path, e, at);
+                int size = target == "prg" ? ClassicPrgRom.Size : ChrBytes;
+                if (start + bytes.Length > size) throw new PackValidationException(PackError.PatchOutsideBase, id, path, $"'{at}' ends after the {target.ToUpperInvariant()} ROM");
+                result.Add(new PackPatch(target == "chr", start, bytes, path));
+            }
+            return result;
+        }
+
+        private static JsonElement ParseJson(string id, string path, byte[] json)
+        {
+            if (json.Length > MaxJsonBytes) throw new PackValidationException(PackError.LimitExceeded, id, path, "JSON file larger than 4 MiB");
+            try
+            {
+                using JsonDocument doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 64 });
+                return doc.RootElement.Clone();
+            }
+            catch (JsonException e) { throw new PackValidationException(PackError.ManifestInvalid, id, path, $"not valid JSON: {e.Message}"); }
+        }
+
+        private static int HexOffset(string id, string path, JsonElement e, string at)
+        {
+            if (e.TryGetProperty("start", out JsonElement s) && s.ValueKind == JsonValueKind.String)
+            {
+                string text = s.GetString()!;
+                if (text.StartsWith("0x", StringComparison.Ordinal) && text.Length > 2 && text.Length <= 7
+                    && int.TryParse(text.Substring(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int value))
+                    return value;
+            }
+            throw new PackValidationException(PackError.InvalidValue, id, path, $"'{at}/start' must be a hex string such as \"0x1C000\"");
+        }
+
+        private static int Int(string id, string path, JsonElement e, string field, string at)
+        {
+            if (e.TryGetProperty(field, out JsonElement v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int value)) return value;
+            throw new PackValidationException(PackError.InvalidValue, id, path, $"'{at}/{field}' must be an integer");
+        }
+
+        private static byte[] HexBytes(string id, string path, JsonElement e, string at)
+        {
+            if (e.TryGetProperty("bytes", out JsonElement b) && b.ValueKind == JsonValueKind.String)
+            {
+                string[] parts = b.GetString()!.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length >= 1 && parts.Length <= 4096 && parts.All(x => x.Length == 2 && Uri.IsHexDigit(x[0]) && Uri.IsHexDigit(x[1])))
+                    return parts.Select(x => byte.Parse(x, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)).ToArray();
+            }
+            throw new PackValidationException(PackError.InvalidValue, id, path, $"'{at}/bytes' must be 1..4096 space-separated hex pairs");
+        }
+
+        internal static string Hex(byte[] bytes)
+        {
+            var sb = new StringBuilder(bytes.Length * 2);
+            foreach (byte x in bytes) sb.Append(x.ToString("x2", CultureInfo.InvariantCulture));
+            return sb.ToString();
+        }
+    }
+
+    /// <summary>The loaded set after §5: the sparse ROM Core runs on, presentation assets and the §6 hashes.</summary>
+    public sealed class ResolvedContent
+    {
+        internal ResolvedContent(ClassicPrgRom rom, byte[] chr, byte[]? palette, string gameplayHash, string presentationHash, string packList, IReadOnlyList<PackWarning> warnings)
+        {
+            Rom = rom; PresentationChr = chr; SystemPalette = palette; GameplayHash = gameplayHash;
+            PresentationHash = presentationHash; PackList = packList; Warnings = warnings;
+        }
+
+        /// <summary>Sparse ROM for Core (<see cref="ClassicPrgRom.FromRanges"/>).</summary>
+        public ClassicPrgRom Rom { get; }
+        /// <summary>CHR for the renderer (equal to the gameplay CHR until graphics mods exist, E7.f).</summary>
+        public byte[] PresentationChr { get; }
+        public byte[]? SystemPalette { get; }
+        /// <summary>Lowercase hex SHA-256; peers in one match must agree (§6).</summary>
+        public string GameplayHash { get; }
+        public string PresentationHash { get; }
+        /// <summary><c>id@version</c> in load order.</summary>
+        public string PackList { get; }
+        public IReadOnlyList<PackWarning> Warnings { get; }
+    }
+}
