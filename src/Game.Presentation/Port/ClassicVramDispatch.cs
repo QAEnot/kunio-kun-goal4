@@ -16,9 +16,14 @@ namespace Kunio.Game.Presentation.Port
         private const int FootprintHi = 0x5E8;      // footprint_ppu_hi
         private const int FootprintsCall = 0x04;    // far call id of 01:B0B9
 
-        public static void Run(Span<byte> ram, ClassicPrgRom rom, PpuBus bus)
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, PpuBus bus) => Run(ram, rom, bus, 6);
+
+        /// <summary>As <see cref="Run(Span{byte}, ClassicPrgRom, PpuBus)"/> with source bank
+        /// <paramref name="mappedSourceBank"/> (0..6) at $8000: far call $04 saves and restores that bank.</summary>
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, PpuBus bus, int mappedSourceBank)
         {
             ClassicRam.Validate(ram);
+            if ((uint)mappedSourceBank > 6) throw new ArgumentOutOfRangeException(nameof(mappedSourceBank));
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (bus is null) throw new ArgumentNullException(nameof(bus));
             int sub = ram[SubScreen];
@@ -27,7 +32,7 @@ namespace Kunio.Game.Presentation.Port
             if (sub == 0x05 || sub == 0x08 || sub == 0x0A)                                      // EFB9-EFC7
             {
                 if (ram[FootprintHi] == 0) ClassicVramUpload.Queues(ram, bus);                  // EFCC-EFCF
-                else Footprints(ram, rom, bus);                                                 // EFD1
+                else Footprints(ram, rom, bus, mappedSourceBank);                                                 // EFD1
                 return;
             }
             ClassicVramUpload.Queues(ram, bus);                                                 // EFC9
@@ -42,11 +47,11 @@ namespace Kunio.Game.Presentation.Port
             else ClassicVramUpload.Frame2(ram, bus);                            // EFE2
         }
 
-        // C244 -> C344..C36C: the bank at $8000 (its id byte $BFFF; source bank 06 during the NMI) is saved, bank 01
+        // C244 -> C344..C36C: the bank at $8000 (its id byte $BFFF) is saved, bank 01
         // is mapped, 01:8000 (JMP B0B9) runs, then the saved bank is mapped back. $F6/$F7 and $4E as FarCallEffects.
-        private static void Footprints(Span<byte> ram, ClassicPrgRom rom, PpuBus bus)
+        private static void Footprints(Span<byte> ram, ClassicPrgRom rom, PpuBus bus, int mapped)
         {
-            int saved = ClassicCpuSpace.Bank06(rom, 0xBFFF);                    // C346
+            int saved = rom.ReadByte(ClassicRomAddress.Source(mapped, 0xBFFF));  // C346
             int target = rom.ReadByte(ClassicRomAddress.Source(7, (ushort)(0xC370 + FootprintsCall * 2)));
             ClassicBanks.SwitchPrg(ram, bus, target);                           // C350-C353
             ClassicFootprints.Run(ram, rom, bus);                               // C35F -> 01:8000 -> B0B9
