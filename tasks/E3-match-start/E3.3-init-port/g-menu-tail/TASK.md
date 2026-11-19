@@ -1,7 +1,7 @@
 ---
 id: E3.3.g
 title: Port terminal menu side effects before kickoff entry
-status: todo
+status: done
 estimate: 60m
 depends:
 scope: src/Game.Core/Start/ClassicStartMenuTail.cs; tests/Game.Core.Tests/Start/ClassicStartMenuTailTests.cs; tasks/E3-match-start/E3.3-init-port/g-menu-tail/
