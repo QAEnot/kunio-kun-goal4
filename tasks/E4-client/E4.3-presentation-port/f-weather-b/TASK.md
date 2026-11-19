@@ -1,7 +1,7 @@
 ---
 id: E4.3.f
 title: Weather particles II (07:DB78)
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicWeatherB.cs; tests/Game.Presentation.Tests/Port/WeatherBTests.cs; tasks/E4-client/E4.3-presentation-port/f-weather-b/
@@ -31,7 +31,7 @@ Files you create (and only these, plus `NOTES.md` in this folder):
 
 ## Steps
 1. `ClassicWeatherB.cs`: `public static void DB78(Span<byte> ram)`.
-2. Test `DB78MatchesRom`: entry `0xDB78`, banks `12, 13`, ≥ 3000 cases, init + 20 animation calls per sequence.
+2. Test `DB78MatchesRom`: entry `0xDB78`, banks `12, 13`, РІвЂ°Тђ 3000 cases, init + 20 animation calls per sequence.
 
 ## Do not
 - Do not edit `PpuBus.cs`, `ClassicBanks.cs`, `PortTestKit.cs`, anything in `src/Game.Core/` or another
