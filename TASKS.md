@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 94 из 120 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
+Готово 95 из 120 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -57,7 +57,7 @@
 | E1.8.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port 00:8006 (requests) and 00:8183 (frame update) with APU output](tasks/E1-core-match/E1.8-sound-driver/a-port/TASK.md) | ✅ | 60m |  |  |
 | E1.8.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Run the driver once per NMI in the match loop; verify $07xx against recordings](tasks/E1-core-match/E1.8-sound-driver/b-integration/TASK.md) | ✅ | 60m | E1.8.a |  |
 | E1.9 | &nbsp;&nbsp;&nbsp;&nbsp;**[NMI weather routines are simulation state](tasks/E1-core-match/E1.9-nmi-weather/GROUP.md)** | ☐ |  |  |  |
-| E1.9.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core runs the full NMI's weather routines](tasks/E1-core-match/E1.9-nmi-weather/a-weather-in-core/TASK.md) | ☐ ▶ | 60m | E4.3.n | → claude |
+| E1.9.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core runs the full NMI's weather routines](tasks/E1-core-match/E1.9-nmi-weather/a-weather-in-core/TASK.md) | ☐ ▶ | 60m | E4.3.n, E4.3.x | → claude |
 | E10 | **[Weak PCs, release builds and installer](tasks/E10-release/GROUP.md)** | ⏸ |  |  |  |
 | E10.a | &nbsp;&nbsp;&nbsp;&nbsp;[Performance budget, reference machine and release plan](tasks/E10-release/a-budget/TASK.md) | ⏸ | 45m |  |  |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |
@@ -108,7 +108,7 @@
 | E4.2.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite rendering](tasks/E4-client/E4.2-software-ppu/b-sprites/TASK.md) | ✅ | 60m |  |  |
 | E4.2.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compare rendered frames with Mesen](tasks/E4-client/E4.2-software-ppu/c-mesen-frames/TASK.md) | ✅ | 60m | E4.2.a, E4.2.b |  |
 | E4.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Mid-frame raster events and the HUD split scanline](tasks/E4-client/E4.2-software-ppu/d-hud-split/TASK.md) | ✅ | 60m | E4.2.c |  |
-| E4.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the presentation code (frame code of the original)](tasks/E4-client/E4.3-presentation-port/GROUP.md)** | ◐ |  | E4.1 |  |
+| E4.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the presentation code (frame code of the original)](tasks/E4-client/E4.3-presentation-port/GROUP.md)** | ✅ |  | E4.1 |  |
 | E4.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[CPU-side PPU/MMC3 register interface for ported code](tasks/E4-client/E4.3-presentation-port/a-ppu-bus/TASK.md) | ✅ | 45m | E4.2.a |  |
 | E4.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NMI frame composition (07:FBBB, FBDF, FC3D, FCC1..FCD8)](tasks/E4-client/E4.3-presentation-port/b-nmi-frame/TASK.md) | ✅ | 60m | E4.3.p, E4.3.e, E4.3.f, E4.3.r, E4.3.s | → claude |
 | E4.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM upload queues and HUD rows (07:EFE5, D61A/D6CF, F340)](tasks/E4-client/E4.3-presentation-port/c-vram-queues/TASK.md) | ✅ | 60m |  | → claude |
@@ -131,7 +131,7 @@
 | E4.3.t | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Goal display of frame 0 (07:F166)](tasks/E4-client/E4.3-presentation-port/t-goal-display/TASK.md) | ✅ | 60m |  | → claude |
 | E4.3.u | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Screen loader driver (07:E828, E8BA, E941, EC8F..ECCB)](tasks/E4-client/E4.3-presentation-port/u-screen-loader/TASK.md) | ✅ | 60m | E4.3.l | → codex |
 | E4.3.w | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Status bar and frame-0 dispatch (07:E170, F0B4..F0CD)](tasks/E4-client/E4.3-presentation-port/w-status-bar/TASK.md) | ✅ | 60m | E4.3.d, E4.3.t | → claude |
-| E4.3.x | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite distortions in the presented match (CHR sprite banks, flicker)](tasks/E4-client/E4.3-presentation-port/x-sprite-distortions/TASK.md) | ☐ | 60m | E4.4.e, E1.9.a | → claude |
+| E4.3.x | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite distortions in the presented match (CHR sprite banks, flicker)](tasks/E4-client/E4.3-presentation-port/x-sprite-distortions/TASK.md) | ✅ | 60m | E4.4.e | → claude |
 | E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Godot client](tasks/E4-client/E4.4-godot/GROUP.md)** | ✅ |  |  |  |
 | E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-client/E4.4-godot/a-skeleton/TASK.md) | ✅ | 60m | E4.0 |  |
 | E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: 60.0988 Hz clock, logic step every $05E6 frames, frame on screen](tasks/E4-client/E4.4-godot/b-loop/TASK.md) | ✅ | 60m | E4.4.a | → claude |

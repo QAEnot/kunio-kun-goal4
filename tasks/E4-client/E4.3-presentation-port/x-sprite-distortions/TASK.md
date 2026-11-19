@@ -1,9 +1,9 @@
 ---
 id: E4.3.x
 title: Sprite distortions in the presented match (CHR sprite banks, flicker)
-status: todo
+status: done
 estimate: 60m
-depends: E4.4.e, E1.9.a
+depends: E4.4.e
 scope: src/Game.Presentation/ClassicPresentation.cs; tests/Game.Presentation.Tests/ClassicPresentationTests.cs; tasks/E4-client/E4.3-presentation-port/x-sprite-distortions/
 owner:
 assignee: claude

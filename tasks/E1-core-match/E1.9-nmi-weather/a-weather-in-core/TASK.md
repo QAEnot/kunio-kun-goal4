@@ -3,7 +3,7 @@ id: E1.9.a
 title: Core runs the full NMI's weather routines
 status: todo
 estimate: 60m
-depends: E4.3.n
+depends: E4.3.n, E4.3.x
 scope: src/Game.Core/Weather/; src/Game.Core/Sound/ClassicNmi.cs; src/Game.Presentation/Port/ClassicWeather*.cs; src/Game.Presentation/Port/ClassicNmiFrame.cs; src/Game.Presentation/ClassicPresentation.cs; tests/Game.Core.Tests/Weather/; tests/Game.Presentation.Tests/Port/Weather*Tests.cs; tests/Game.Presentation.Tests/ClassicPresentationTests.cs; tasks/E1-core-match/E1.9-nmi-weather/a-weather-in-core/
 owner:
 assignee: claude

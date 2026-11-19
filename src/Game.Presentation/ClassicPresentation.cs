@@ -33,6 +33,22 @@ namespace Kunio.Game.Presentation
         private int _splitNext;
         private bool _cliAfterFieldSetup;
         private bool _mirroringAfterFieldSetup;
+        private bool _spriteBanksPending;
+
+        /// <summary>Sprite CHR bank updates (07:EE9A) applied so far.</summary>
+        public int SpriteBankUpdates { get; private set; }
+
+        // 07:EE9A writes R2..R5 := $05B8..$05BB. Core reports it as a leaf without RAM, so the writes happen at the next
+        // callback that has the RAM; in the field setup that is E3D9, and CF93 does not change $05B8..$05BB between
+        // (CFB2 JSR EE9A, then only $05AC/$05AD/$05BC/$05BD). The bank-select shadow $4E is Core's and is not touched.
+        private void ApplySpriteBanks(Span<byte> ram)
+        {
+            if (!_spriteBanksPending) return;
+            _spriteBanksPending = false;
+            for (int r = 2; r < 6; r++) { Bus.Write(0x8000, (byte)r); Bus.Write(0x8001, ram[0x5B8 + r - 2]); }
+            Bus.Write(0x8000, ram[0x4E]);
+            SpriteBankUpdates++;
+        }
 
         public ClassicPresentation(byte[] chr) : this(new PpuState(chr)) { }
 
@@ -123,6 +139,9 @@ namespace Kunio.Game.Presentation
                     InterruptDisable = false;
                     _cliAfterFieldSetup = false;
                     break;
+                case 0xEE9A:                                                    // CFB2: sprite CHR banks R2..R5
+                    _spriteBanksPending = true;
+                    break;
                 case 0xCA58:                                                    // CA4B: $A000 := 0 in CA1F, before CA58
                     Bus.Write(0xA000, 0);
                     break;
@@ -134,6 +153,7 @@ namespace Kunio.Game.Presentation
 
         public void Execute(ushort routine, Span<byte> ram, int x, byte a)
         {
+            ApplySpriteBanks(ram);
             if (!ClassicHeadlessHost.IsPresentation(routine)) { _headless.Execute(routine, ram, x, a); return; }   // throws
             ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("Execute outside Step.");
             if (routine == ClassicMatchStep.Far(0x01)) { ClassicSpriteOam.Run(ram, rom); ClassicCpuSpace.FarCallEffects(ram, rom, 0x01); }
@@ -152,6 +172,7 @@ namespace Kunio.Game.Presentation
         public void Nmi(Span<byte> ram)
         {
             ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("NMI outside Step.");
+            ApplySpriteBanks(ram);
             int flag = ram[0x4F] & 0xC0;
             if (flag == 0)
             {
@@ -169,6 +190,7 @@ namespace Kunio.Game.Presentation
 
         public void WaitNmi(Span<byte> ram)
         {
+            ApplySpriteBanks(ram);
             Bus.Write(0x2000, (byte)(ram[0x4C] & 0x7F));                       // FBCB-FBD1
             Bus.Read(0x2002);                                                   // FBD4
             _split = null;
@@ -180,6 +202,7 @@ namespace Kunio.Game.Presentation
         public void ScreenLoad(Span<byte> ram, byte screen)
         {
             ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("Screen load outside Step.");
+            ApplySpriteBanks(ram);
             ram.CopyTo(_scratch);
             ClassicScreenLoaderPpu.Run(_scratch, rom, Bus, screen);
             ScreenLoads++;
