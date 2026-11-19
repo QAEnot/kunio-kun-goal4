@@ -1,0 +1,64 @@
+using System;
+
+namespace Kunio.Client.Settings;
+
+public enum WindowMode { Windowed, Fullscreen, Borderless }
+
+public enum AspectMode { SquarePixels, Nes8x7 }
+
+public enum ScreenFilter { Nearest, Linear }
+
+/// <summary>
+/// Every player-facing option of the client (plan requirement 8) with its default. Plain C#: no Godot types, so it can
+/// be checked anywhere. <see cref="Validate"/> clamps values a hand-edited file may contain.
+/// </summary>
+public sealed class ClientSettings
+{
+    public static readonly int[] FpsCaps = { 0, 60, 120, 144 };
+    public const int MinWidth = 256, MinHeight = 240, MaxSize = 16384;
+
+    // video
+    public WindowMode WindowMode { get; set; } = WindowMode.Windowed;
+    public int WindowWidth { get; set; } = 1024;
+    public int WindowHeight { get; set; } = 720;
+    public bool IntegerScaling { get; set; } = true;
+    public AspectMode Aspect { get; set; } = AspectMode.Nes8x7;
+    public ScreenFilter Filter { get; set; } = ScreenFilter.Nearest;
+    public bool VSync { get; set; } = true;
+    /// <summary>0 = no cap, or one of 60, 120, 144.</summary>
+    public int FpsCap { get; set; }
+    /// <summary>On = at most 8 sprites per scanline, like the NES (sprites flicker); off = unlimited.</summary>
+    public bool SpriteLimit { get; set; } = true;
+
+    // audio
+    /// <summary>0..100.</summary>
+    public int MasterVolume { get; set; } = 80;
+
+    // gameplay
+    /// <summary>Count presses shorter than one logic step (E4.4.c PadReader.TapBuffer); off = like the NES.</summary>
+    public bool TapBuffer { get; set; }
+
+    public ClientSettings Clone() => (ClientSettings)MemberwiseClone();
+
+    /// <summary>Clamps every value to its domain; returns true when something had to change.</summary>
+    public bool Validate()
+    {
+        bool changed = false;
+        if (!Enum.IsDefined(WindowMode)) { WindowMode = WindowMode.Windowed; changed = true; }
+        if (!Enum.IsDefined(Aspect)) { Aspect = AspectMode.Nes8x7; changed = true; }
+        if (!Enum.IsDefined(Filter)) { Filter = ScreenFilter.Nearest; changed = true; }
+        int w = Math.Clamp(WindowWidth, MinWidth, MaxSize), h = Math.Clamp(WindowHeight, MinHeight, MaxSize);
+        if (w != WindowWidth || h != WindowHeight) { WindowWidth = w; WindowHeight = h; changed = true; }
+        if (Array.IndexOf(FpsCaps, FpsCap) < 0) { FpsCap = 0; changed = true; }
+        int v = Math.Clamp(MasterVolume, 0, 100);
+        if (v != MasterVolume) { MasterVolume = v; changed = true; }
+        return changed;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is ClientSettings o && o.WindowMode == WindowMode && o.WindowWidth == WindowWidth && o.WindowHeight == WindowHeight
+        && o.IntegerScaling == IntegerScaling && o.Aspect == Aspect && o.Filter == Filter && o.VSync == VSync && o.FpsCap == FpsCap
+        && o.SpriteLimit == SpriteLimit && o.MasterVolume == MasterVolume && o.TapBuffer == TapBuffer;
+
+    public override int GetHashCode() => HashCode.Combine(WindowMode, WindowWidth, WindowHeight, Aspect, FpsCap, MasterVolume);
+}

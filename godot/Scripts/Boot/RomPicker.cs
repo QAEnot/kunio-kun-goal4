@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Godot;
 using Kunio.Client.Loop;
+using Kunio.Client.Settings;
 using Kunio.Game.Content;
 using Kunio.Game.Presentation.Ppu;
 
@@ -101,6 +102,35 @@ public partial class RomPicker : Control
         }
     }
 
+    /// <summary>Settings round trip through a temporary file that also holds a foreign section, which must survive.</summary>
+    private static void SettingsSmoke()
+    {
+        const string path = "user://smoke-settings.cfg";
+        var other = new ConfigFile();
+        other.SetValue("rom", "path", "C:/keep/me.nes");
+        other.SetValue("video", "unknown_key", 7);
+        other.Save(path);
+        var store = new SettingsStore(path);
+        var changed = new ClientSettings
+        {
+            WindowMode = WindowMode.Borderless, WindowWidth = 1280, WindowHeight = 960, IntegerScaling = false,
+            Aspect = AspectMode.SquarePixels, Filter = ScreenFilter.Linear, VSync = false, FpsCap = 144, SpriteLimit = false,
+            MasterVolume = 35, TapBuffer = true,
+        };
+        store.Save(changed);
+        ClientSettings back = store.Load();
+        var check = new ConfigFile();
+        check.Load(path);
+        bool kept = (string)check.GetValue("rom", "path", "") == "C:/keep/me.nes" && (int)check.GetValue("video", "unknown_key", 0) == 7;
+        var bad = new ClientSettings { WindowWidth = 10, FpsCap = 75, MasterVolume = 300 };
+        bool clamped = bad.Validate() && bad.WindowWidth == ClientSettings.MinWidth && bad.FpsCap == 0 && bad.MasterVolume == 100;
+        bool defaults = new SettingsStore("user://does-not-exist.cfg").Load().Equals(new ClientSettings());
+        DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(path));
+        if (!back.Equals(changed) || !kept || !clamped || !defaults)
+            throw new InvalidOperationException($"settings round trip: equal={back.Equals(changed)} kept={kept} clamped={clamped} defaults={defaults}");
+        GD.Print("KUNIO SMOKE SETTINGS ok");
+    }
+
     private static byte[] ReadCapture(string path)
     {
         foreach (string line in File.ReadLines(path))
@@ -137,6 +167,7 @@ public partial class RomPicker : Control
             for (int i = 0; i < 6010; i++) frames += clock.Advance(16640);
             GD.Print($"KUNIO SMOKE CLOCK frames={frames}");
             if (frames != 6010 || clock.Dropped != 0) throw new InvalidOperationException($"NesClock: {frames} frames, {clock.Dropped} dropped; expected 6010 and 0.");
+            SettingsSmoke();
             GD.Print($"KUNIO SMOKE OK: ROM {rom.Sha256}, frame {frame.Pixels.Length} pixels, .NET {System.Environment.Version}.");
             if (capture != null)
             {
