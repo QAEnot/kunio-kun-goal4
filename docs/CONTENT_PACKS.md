@@ -237,11 +237,12 @@ folder and zip forms, file names and manifest wording do not matter.
 
 ```
 "KNPK-GAMEPLAY-1\n"
-for each PRG range of the final state, sorted by start:  "prg " + start (5 hex digits, uppercase) + " " + length (decimal) + "\n" + bytes
+for each maximal run of present PRG bytes, ascending:  "prg " + start (5 hex digits, uppercase) + " " + length (decimal) + "\n" + bytes
 "chr 131072\n" + the 131 072 final CHR bytes (gameplay CHR: base + patches, without graphics replacements)
 ```
 
-Every peer must present the same gameplay hash; the server refuses a client whose hash differs
+Maximal runs (not the index entries) make the hash independent of how a pack splits its ranges. Every peer must
+present the same gameplay hash; the server refuses a client whose hash differs
 (E5 protocol). Replays store it next to the ROM SHA-256 (`ClassicReplay` will gain the field when packs are
 used).
 
@@ -280,6 +281,7 @@ offset). Codes:
 | `InvalidValue` | a typed field outside its domain (E7.c/E7.d) |
 | `GraphicsTouchesGameplayChr` | a graphics file changes CHR bytes Core reads |
 | `LimitExceeded` | a size or count limit of §7 |
+| `KindNotSupported` | a reserved file kind (`team`, `player`, `shot`, `graphics`, `music`, `sfx`) that this loader cannot apply yet |
 | `OverrideConflict` (warning) | bytes written by more than one pack |
 
 At run time (not load time) a read outside the loaded ranges throws `ClassicDataMissingException` (E8.b).
