@@ -24,6 +24,12 @@ namespace Kunio.Game.Presentation.Port
 
         public PpuState State => _state;
 
+        /// <summary>
+        /// Called for every register write (address as written by the CPU, value) and for $4014
+        /// (address $4014, value = page). Tests compare this sequence with the ROM's bus writes.
+        /// </summary>
+        public Action<int, byte>? Observer { get; set; }
+
         public byte OamAddress { get; private set; }
 
         public byte IrqLatch { get; private set; }
@@ -33,6 +39,7 @@ namespace Kunio.Game.Presentation.Port
         /// <summary>Writes CPU address <paramref name="address"/> ($2000-$3FFF mirrors, $4014, $8000-$FFFF).</summary>
         public void Write(int address, byte value)
         {
+            Observer?.Invoke(address, value);
             if (address >= 0x2000 && address < 0x4000) WriteRegister(address & 7, value);
             else if (address >= 0x8000 && address <= 0xFFFF) WriteMapper(address, value);
             else if (address != 0x4014) throw new ArgumentOutOfRangeException(nameof(address), $"${address:X4} is not a PPU or MMC3 register.");
@@ -40,9 +47,13 @@ namespace Kunio.Game.Presentation.Port
         }
 
         /// <summary>$4014: copies the 256-byte CPU page into OAM starting at the OAM address.</summary>
-        public void OamDma(ReadOnlySpan<byte> page)
+        public void OamDma(ReadOnlySpan<byte> page) => OamDma(page, -1);
+
+        /// <summary>$4014 with the page number for <see cref="Observer"/> (as ported code writes it).</summary>
+        public void OamDma(ReadOnlySpan<byte> page, int pageNumber)
         {
             if (page.Length != 0x100) throw new ArgumentException("OAM DMA copies one 256-byte page.", nameof(page));
+            if (pageNumber >= 0) Observer?.Invoke(0x4014, (byte)pageNumber);
             for (int i = 0; i < 0x100; i++) _state.Oam[(OamAddress + i) & 0xFF] = page[i];
         }
 

@@ -117,6 +117,9 @@ namespace Kunio.Game.Core
 
         public bool HasChr => _chr.Length != 0;
 
+        /// <summary>The whole CHR ROM (empty when constructed without it), e.g. for the software PPU.</summary>
+        public ReadOnlyMemory<byte> Chr => _chr;
+
         /// <summary>Byte <paramref name="offset"/> of 1 KiB CHR bank <paramref name="bank"/> (bank &amp; $7F as MMC3 wraps).</summary>
         public byte ReadChr(int bank, int offset)
         {
