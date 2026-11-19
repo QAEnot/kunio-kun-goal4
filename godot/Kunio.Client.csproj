@@ -11,5 +11,6 @@
     <ProjectReference Include="..\src\Game.Core\Game.Core.csproj" />
     <ProjectReference Include="..\src\Game.Content\Game.Content.csproj" />
     <ProjectReference Include="..\src\Game.Presentation\Game.Presentation.csproj" />
+    <ProjectReference Include="..\src\Game.Audio\Game.Audio.csproj" />
   </ItemGroup>
 </Project>
