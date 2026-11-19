@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Developer tool (E8.c): builds the classic content pack from the developer's ROM. Not in Kunio.sln.
+       Usage: see Program.cs (dotnet run with the project path, then the ROM path and the output folder). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Kunio.PackBuilder</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Game.Content\Game.Content.csproj" />
+  </ItemGroup>
+</Project>
