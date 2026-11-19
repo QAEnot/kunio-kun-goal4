@@ -1,10 +1,10 @@
 ---
 id: E7.b
 title: Content pack loader and validator
-status: todo
+status: done
 estimate: 60m
 depends: E7.a, E8.b
-scope: src/Game.Content/Packs/; tests/Game.Content.Tests/Packs/; tasks/E7-content-mods/b-pack-loader/
+scope: src/Game.Content/Packs/; src/Game.Content/Game.Content.csproj; tests/Game.Content.Tests/Packs/; docs/CONTENT_PACKS.md; tasks/E7-content-mods/b-pack-loader/
 owner:
 assignee: claude
 needs: 
@@ -41,6 +41,6 @@ python scripts/tasks.py --check
 Expected: the whole solution passes with the same counts as before plus your new tests.
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E7.b: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E7.b: <summary>`.
