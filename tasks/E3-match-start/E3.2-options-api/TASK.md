@@ -1,7 +1,7 @@
 ---
 id: E3.2
 title: MatchOptions model and ClassicMatch.NewMatch
-status: todo
+status: done
 estimate: 60m
 depends: E3.1
 scope: src/Game.Core/ClassicMatchOptions.cs; src/Game.Core/ClassicMatch.cs; tests/Game.Core.Tests/ClassicMatchOptionsTests.cs; tasks/E3-match-start/E3.2-options-api/

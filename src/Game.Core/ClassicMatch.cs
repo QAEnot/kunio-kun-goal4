@@ -14,6 +14,17 @@ namespace Kunio.Game.Core
     {
         public const int StateSize = 0x800;
 
+        /// <summary>
+        /// Creates the first kickoff-entry state from menu inputs. Requires a
+        /// verified inherited-state profile; captured RAM is never substituted.
+        /// </summary>
+        public static ClassicMatch NewMatch(ClassicPrgRom rom, ClassicMatchOptions options)
+        {
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            if (options is null) throw new ArgumentNullException(nameof(options));
+            throw new NotSupportedException("NewMatch requires the verified startup profile and state builder (E3.3.e/f). No captured or zero-filled RAM fallback is available.");
+        }
+
         private readonly ClassicPrgRom _rom;
         private readonly byte[] _ram = new byte[StateSize];
         private readonly byte[] _work = new byte[StateSize];
