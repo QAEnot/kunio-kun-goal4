@@ -96,6 +96,22 @@ namespace Kunio.Game.Core
         /// <summary>CHR ROM size (128 KiB, 1 KiB MMC3 banks $00..$7F).</summary>
         public const int ChrSize = 0x20000;
 
+        /// <summary>Observer kind: one PRG byte (argument = PRG offset).</summary>
+        internal const int ReadPrg = 0;
+        /// <summary>Observer kind: one CHR byte (argument = CHR offset).</summary>
+        internal const int ReadChrByte = 1;
+        /// <summary>Observer kind: the whole PRG span was handed out (<see cref="Bytes"/>); argument 0.</summary>
+        internal const int ReadWholePrg = 2;
+        /// <summary>Observer kind: the whole CHR span was handed out (<see cref="Chr"/>); argument 0.</summary>
+        internal const int ReadWholeChr = 3;
+
+        /// <summary>
+        /// Research hook (E8.a, ROM read inventory): called with (kind, offset) on every read path, kinds
+        /// <see cref="ReadPrg"/>, <see cref="ReadChrByte"/>, <see cref="ReadWholePrg"/>, <see cref="ReadWholeChr"/>.
+        /// Null in the game; reads do not depend on it. Process-wide: an observer sees every thread.
+        /// </summary>
+        internal static Action<int, int>? ReadObserver;
+
         private readonly ReadOnlyMemory<byte> _prg;
         private readonly ReadOnlyMemory<byte> _chr;
 
@@ -118,18 +134,39 @@ namespace Kunio.Game.Core
         public bool HasChr => _chr.Length != 0;
 
         /// <summary>The whole CHR ROM (empty when constructed without it), e.g. for the software PPU.</summary>
-        public ReadOnlyMemory<byte> Chr => _chr;
+        public ReadOnlyMemory<byte> Chr
+        {
+            get
+            {
+                ReadObserver?.Invoke(ReadWholeChr, 0);
+                return _chr;
+            }
+        }
 
         /// <summary>Byte <paramref name="offset"/> of 1 KiB CHR bank <paramref name="bank"/> (bank &amp; $7F as MMC3 wraps).</summary>
         public byte ReadChr(int bank, int offset)
         {
             if (!HasChr) throw new InvalidOperationException("This path reads CHR ROM; construct ClassicPrgRom with the CHR data.");
-            return _chr.Span[((bank & 0x7F) << 10) | (offset & 0x3FF)];
+            int index = ((bank & 0x7F) << 10) | (offset & 0x3FF);
+            ReadObserver?.Invoke(ReadChrByte, index);
+            return _chr.Span[index];
         }
 
-        public ReadOnlySpan<byte> Bytes => _prg.Span;
+        public ReadOnlySpan<byte> Bytes
+        {
+            get
+            {
+                ReadObserver?.Invoke(ReadWholePrg, 0);
+                return _prg.Span;
+            }
+        }
 
-        public byte ReadByte(ClassicRomAddress address) => _prg.Span[address.PrgOffset];
+        public byte ReadByte(ClassicRomAddress address)
+        {
+            int offset = address.PrgOffset;
+            ReadObserver?.Invoke(ReadPrg, offset);
+            return _prg.Span[offset];
+        }
 
         /// <summary>Little-endian 16-bit word, as read by LDA table,Y / LDA table+1,Y pairs.</summary>
         public ushort ReadWord(ClassicRomAddress address) =>
@@ -139,6 +176,9 @@ namespace Kunio.Game.Core
         {
             if (length < 0) throw new ArgumentOutOfRangeException(nameof(length));
             if (length > 0) start.Offset(length - 1); // validates the window
+            Action<int, int>? observer = ReadObserver;
+            if (observer != null)
+                for (int i = 0; i < length; i++) observer(ReadPrg, start.PrgOffset + i);
             return _prg.Span.Slice(start.PrgOffset, length);
         }
     }
