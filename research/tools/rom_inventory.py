@@ -11,9 +11,12 @@ Inputs:
     source banks the file uses ($C000+ is the fixed bank 07).
 
 Output: data/rom-ranges.json (offsets, lengths, readers, source; never ROM bytes) and a report on stdout:
-  * every listing table any dynamic read touches is kept whole (a test may not hit every index);
+  * every data table of the listing is kept whole; tables no read touched get "source": "listing" and no readers
+    (E8.b: tests do not reach every pointer-linked sound script or table, so a touched-tables-only pack failed on
+    fresh seeds);
   * dynamic reads outside listing data (code bytes read as data) are kept as read;
   * tables referenced only statically are added with "source": "static: <Class>";
+  * pointees of the INDEXED_REACH pointer tables are kept 256 bytes long ("static: indexed reach");
   * static literals that hit no data table and no dynamic read are listed for a human.
 
 usage: python research/tools/rom_inventory.py data/rom-ranges.json artifacts/rom-reads.*.json
@@ -36,6 +39,17 @@ HELPER_BANK = re.compile(r"\bBank0([0-7])\b|\bB([0-7])\(")
 COMMENT = re.compile(r"//.*$")
 PRG_SIZE = 0x20000
 
+# Pointer tables whose pointees are read with an 8-bit index that a glitch state can push to $FF, so each pointee is
+# kept as pointee..pointee+$FF (6502 indexed reach). Evidence (E8.b): 05:8205 (ClassicHalfTimeMenu.Tables) loads
+# $2C..$2F from these tables; 05:822A (Cursor) reads ($2C) + ($05CA << 1 & $FF) and +1. With $05CA = $C0..$C3 (menu
+# $0D, fresh seeds 106 and 2120) it read 05:ACE7..ACEE, code bytes past the cursor table 05:AC67.
+INDEXED_REACH = [
+    (5, 0x90CA, "ClassicHalfTimeMenu.Tables (05:8205) pointees, menu screen 2"),
+    (5, 0x9B20, "ClassicHalfTimeMenu.Tables (05:8205) pointees, menu screen 7"),
+    (5, 0xA673, "ClassicHalfTimeMenu.Tables (05:8205) pointees, menu screen 0B"),
+    (5, 0xABF1, "ClassicHalfTimeMenu.Tables (05:8205) pointees, menu screen 0D"),
+]
+
 
 def main_checkout() -> pathlib.Path:
     here = pathlib.Path(__file__).resolve().parents[2]
@@ -46,11 +60,48 @@ def main_checkout() -> pathlib.Path:
         return here
 
 
+def load_words(source: pathlib.Path, bank: int) -> dict:
+    """PRG offset -> 16-bit value for every .word row of a source bank listing (values from the hex column)."""
+    name = "bank_FF.asm" if bank == 7 else f"bank_0{bank}.asm"
+    words = {}
+    for line in (source / name).read_text(encoding="utf-8", errors="replace").splitlines():
+        m = ROW.match(line)
+        if m and m.group(3) == ".word":
+            b = m.group(2).split()
+            if len(b) == 2:
+                words[int(m.group(1), 16) - 0x10] = int(b[0], 16) | int(b[1], 16) << 8
+    return words
+
+
+def indexed_reach(source: pathlib.Path, table: list) -> list:
+    """(PRG offsets, reason) for every pointee of INDEXED_REACH, 256 bytes each (wrapping into the fixed bank)."""
+    result = []
+    for bank, address, reason in INDEXED_REACH:
+        words = load_words(source, bank)
+        start = prg_offset(bank, address)
+        o = start
+        while o in words and table[o] == table[start]:
+            value = words[o]
+            offsets = []
+            for k in range(0x100):
+                a = (value + k) & 0xFFFF
+                if a >= 0x8000:
+                    offsets.append(prg_offset(bank if a < 0xC000 else 7, a))
+            result.append((offsets, reason))
+            o += 2
+    return result
+
+
 def load_tables(source: pathlib.Path) -> list:
-    """Per PRG offset: table id (>= 0) for listing data, -1 otherwise."""
+    """Per PRG offset: table id (>= 0) for listing data, -1 otherwise.
+
+    A row's length is the distance to the next row's file offset: the hex column does not always show every byte
+    (`DA        .byte con_se_cb_DA, $04` covers two bytes).
+    """
     table = [-1] * PRG_SIZE
     next_id = 0
     for name in [f"bank_0{b}.asm" for b in range(7)] + ["bank_FF.asm"]:
+        rows = []                                   # (PRG offset, shown bytes, is data, table id)
         current = -1
         for line in (source / name).read_text(encoding="utf-8", errors="replace").splitlines():
             if LABEL.match(line):
@@ -59,16 +110,22 @@ def load_tables(source: pathlib.Path) -> list:
             m = ROW.match(line)
             if not m:
                 continue
-            if m.group(3) not in DATA:
+            data = m.group(3) in DATA
+            if not data:
                 current = -1
-                continue
-            if current < 0:
+            elif current < 0:
                 current = next_id
                 next_id += 1
-            offset = int(m.group(1), 16) - 0x10
-            for i in range(len(m.group(2).split())):
-                if 0 <= offset + i < PRG_SIZE:
-                    table[offset + i] = current
+            rows.append((int(m.group(1), 16) - 0x10, len(m.group(2).split()), data, current))
+        rows.sort()
+        for i, (offset, shown, data, tid) in enumerate(rows):
+            if not data:
+                continue
+            end = rows[i + 1][0] if i + 1 < len(rows) else offset + shown
+            if end - offset > 0x100:                # a gap in the listing: trust the shown bytes only
+                end = offset + shown
+            for o in range(max(offset, 0), min(max(end, offset + shown), PRG_SIZE)):
+                table[o] = tid
     return table
 
 
@@ -184,16 +241,27 @@ def main() -> int:
                 unresolved.append(f"{where}: {cpu(o)} is not listing data and was never read")
     for o in range(PRG_SIZE):
         t = table[o]
-        if t < 0 or (t not in table_readers and t not in static_tables):
+        if t < 0:
             continue
+        # Every listing table is kept (E8.b): tests do not reach every sound script, text or table linked by
+        # pointers (fresh seeds read 00:9DB7, a sound subroutine no collected run touched).
         keep[o] = table_readers.get(t, set()) | static_tables.get(t, set())
         src = set()
         if t in table_readers:
             src.add("dynamic")
         if t in static_tables:
             src.add("static: " + ", ".join(sorted(static_tables[t])))
-        source[o] = src
+        source[o] = src or {"listing"}
 
+    reach_bytes = 0
+    for offsets, reason in indexed_reach(main_checkout() / "Kunio-kun_source", table):
+        for o in offsets:
+            if keep[o] is None:
+                keep[o] = set()
+                source[o] = set()
+                reach_bytes += 1
+            if not keep[o] or table[o] < 0:
+                source[o] = (source[o] or set()) | {"static: indexed reach"}
     entries = []
     o = 0
     while o < PRG_SIZE:
@@ -217,6 +285,7 @@ def main() -> int:
                         "source": "dynamic"})
 
     static_only = sorted({t for t in static_tables if t not in table_readers})
+    listing_only = len({t for t in range(max(table) + 1) if t not in table_readers and t not in static_tables})
     prg_total = sum(e["length"] for e in entries if e["kind"] == "prg")
     chr_total = sum(e["length"] for e in entries if e["kind"] == "chr")
     dynamic_bytes = sum(1 for x in reader if x is not None)
@@ -224,7 +293,7 @@ def main() -> int:
         "note": "E8.a ROM read inventory: PRG/CHR offsets (PRG offset = iNES file offset - 0x10) and lengths only; "
                 "no ROM bytes. Built by research/tools/rom_inventory.py from the dynamic log and the listing tables.",
         "totals": {"prgBytes": prg_total, "chrBytes": chr_total, "prgDynamicBytes": dynamic_bytes,
-                   "staticOnlyTables": len(static_only)},
+                   "staticOnlyTables": len(static_only), "listingOnlyTables": listing_only},
         "wholeSpanReads": sorted(set(whole)),
         "ranges": entries,
     }
@@ -243,6 +312,8 @@ def main() -> int:
     print(f"CHR: {chr_total} bytes read through ClassicPrgRom")
     print(f"PRG bytes seen only from tests (kept, reader 'tests only'): {test_only}")
     print(f"whole-span reads: {sorted(set(whole)) or 'none'}")
+    print(f"tables kept from the listing only (no read seen): {listing_only}")
+    print(f"bytes added by the indexed-reach rule (INDEXED_REACH): {reach_bytes}")
     print(f"tables added from the static check only: {len(static_only)}")
     for t in static_only:
         offsets = [o for o in range(PRG_SIZE) if table[o] == t]
