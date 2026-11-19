@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 88 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
+Готово 89 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -107,8 +107,8 @@
 | E4.3.m | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core: per-NMI frame hook for the presentation](tasks/E4-client/E4.3-presentation-port/m-frame-hook/TASK.md) | ✅ | 45m |  | → claude |
 | E4.3.n | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[ClassicPresentation: run a match and produce a frame per NMI](tasks/E4-client/E4.3-presentation-port/n-presentation-host/TASK.md) | ☐ | 60m | E4.3.b, E4.3.o, E4.3.g, E4.3.h, E4.3.i, E4.3.j, E4.3.k, E4.3.u, E4.3.m | → claude |
 | E4.3.o | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[HUD split IRQ handler as a raster schedule (07:FCD9)](tasks/E4-client/E4.3-presentation-port/o-hud-split/TASK.md) | ✅ | 60m |  | → claude |
-| E4.3.p | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM work dispatcher of the NMI (07:EFAD..EFE2)](tasks/E4-client/E4.3-presentation-port/p-vram-dispatch/TASK.md) | ☐ | 45m | E4.3.c, E4.3.w, E4.3.q | → claude |
-| E4.3.q | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu footprints / far $04 (01:B0B9)](tasks/E4-client/E4.3-presentation-port/q-footprints/TASK.md) | ☐ ▶ | 60m |  | → claude |
+| E4.3.p | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM work dispatcher of the NMI (07:EFAD..EFE2)](tasks/E4-client/E4.3-presentation-port/p-vram-dispatch/TASK.md) | ☐ ▶ | 45m | E4.3.c, E4.3.w, E4.3.q | → claude |
+| E4.3.q | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu footprints / far $04 (01:B0B9)](tasks/E4-client/E4.3-presentation-port/q-footprints/TASK.md) | ✅ | 60m |  | → claude |
 | E4.3.r | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles III (07:DA81)](tasks/E4-client/E4.3-presentation-port/r-weather-c/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.s | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles IV (07:DCB1)](tasks/E4-client/E4.3-presentation-port/s-weather-d/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.t | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Goal display of frame 0 (07:F166)](tasks/E4-client/E4.3-presentation-port/t-goal-display/TASK.md) | ✅ | 60m |  | → claude |
