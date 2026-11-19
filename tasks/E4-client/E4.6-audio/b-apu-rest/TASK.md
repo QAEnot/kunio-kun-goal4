@@ -1,10 +1,10 @@
 ---
 id: E4.6.b
 title: APU synthesis II: triangle, noise, DMC and the mixer
-status: todo
+status: done
 estimate: 60m
 depends: E4.6.a
-scope: src/Game.Audio/ApuTriangle.cs; src/Game.Audio/ApuNoise.cs; src/Game.Audio/ApuDmc.cs; src/Game.Audio/ApuMixer.cs; src/Game.Audio/ApuSynth.cs; tests/Game.Audio.Tests/ApuRestTests.cs; tasks/E4-client/E4.6-audio/b-apu-rest/
+scope: src/Game.Audio/ApuTriangle.cs; src/Game.Audio/ApuNoise.cs; src/Game.Audio/ApuDmc.cs; src/Game.Audio/ApuMixer.cs; src/Game.Audio/ApuSynth.cs; tests/Game.Audio.Tests/ApuRestTests.cs; tests/Game.Audio.Tests/ApuPulseTests.cs; tasks/E4-client/E4.6-audio/b-apu-rest/
 owner:
 assignee: claude
 needs: rom
@@ -46,6 +46,6 @@ python scripts/tasks.py --check
 Expected: all tests pass.
 
 ## Done when
-- [ ] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning.
-- [ ] `status: done`, `owner:` empty, committed as `E4.6.b: <summary>`.
+- [x] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning.
+- [x] `status: done`, `owner:` empty, committed as `E4.6.b: <summary>`.
