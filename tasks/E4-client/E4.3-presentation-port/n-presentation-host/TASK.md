@@ -1,7 +1,7 @@
 ---
 id: E4.3.n
 title: ClassicPresentation: run a match and produce a frame per NMI
-status: todo
+status: done
 estimate: 60m
 depends: E4.3.b, E4.3.o, E4.3.g, E4.3.h, E4.3.i, E4.3.j, E4.3.k, E4.3.u, E4.3.m
 scope: src/Game.Presentation/ClassicPresentation.cs; tests/Game.Presentation.Tests/ClassicPresentationTests.cs; tasks/E4-client/E4.3-presentation-port/n-presentation-host/
@@ -67,9 +67,9 @@ python scripts/tasks.py --check
 Expected: all tests pass, the ROM tests ran (not skipped) and printed their call counts.
 
 ## Done when
-- [ ] The ROM test ran (not skipped) and printed its call count; the count is in `NOTES.md`.
-- [ ] Every branch of the routine is covered by the test (the path set is asserted).
-- [ ] Hanging/unsupported inputs throw `NotSupportedException` and have their own test.
-- [ ] The whole `tests/Game.Presentation.Tests` project passes; `python scripts/tasks.py --check` shows no new warning.
-- [ ] `NOTES.md` lists files, confirmed findings (with ROM addresses), hypotheses, test results, handoff.
-- [ ] `status: done`, `owner:` empty, committed as `E4.3.n: <summary>`.
+- [x] The ROM test ran (not skipped) and printed its call count; the count is in `NOTES.md`.
+- [x] Every branch of the routine is covered by the test (the path set is asserted).
+- [x] Hanging/unsupported inputs throw `NotSupportedException` and have their own test.
+- [x] The whole `tests/Game.Presentation.Tests` project passes; `python scripts/tasks.py --check` shows no new warning.
+- [x] `NOTES.md` lists files, confirmed findings (with ROM addresses), hypotheses, test results, handoff.
+- [x] `status: done`, `owner:` empty, committed as `E4.3.n: <summary>`.

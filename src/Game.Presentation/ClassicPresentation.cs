@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using Kunio.Game.Core;
+using Kunio.Game.Presentation.Port;
+using Kunio.Game.Presentation.Ppu;
+
+namespace Kunio.Game.Presentation
+{
+    /// <summary>
+    /// Runs Core logic steps and produces one rendered <see cref="PpuFrame"/> per NMI, as the console does:
+    /// the presentation leaves run at their place inside the step (far $01/$11/$03, 07:DE0B, DE47, F3A5, E3D9),
+    /// every full NMI runs the ported handler (07:FBBB), and the HUD split IRQ (07:FCD9) is applied with its
+    /// raster timing when the full NMI armed it and the CPU's I flag is clear.
+    /// <para>
+    /// The simulation is not changed by the presentation for the bytes Core owns: the sound driver of the NMI is
+    /// Core's (the handler's own driver run is undone), and the bytes the presentation writes are listed in
+    /// <see cref="PresentationOwned"/>. A step through this class leaves the same simulation state as
+    /// <see cref="ClassicHeadlessHost"/>.
+    /// </para>
+    /// </summary>
+    public sealed class ClassicPresentation : IClassicStepHost, IClassicFrameSink
+    {
+        private const int SoundStart = 0x700;
+        private readonly ClassicHeadlessHost _headless = new ClassicHeadlessHost();
+        private readonly ScanlineRenderer _renderer;
+        private readonly PpuFrame _frame = new PpuFrame();
+        private readonly byte[] _sound = new byte[0x100];
+        private readonly ScanlineRenderer.DotHook _splitHook;
+        private ClassicPrgRom? _rom;
+        private Action<PpuFrame>? _output;
+        private IReadOnlyList<RasterWrite>? _split;
+        private int _splitNext;
+        private bool _cliAfterFieldSetup;
+        private bool _mirroringAfterFieldSetup;
+
+        public ClassicPresentation(byte[] chr) : this(new PpuState(chr)) { }
+
+        public ClassicPresentation(PpuState state)
+        {
+            State = state ?? throw new ArgumentNullException(nameof(state));
+            Bus = new PpuBus(state);
+            _renderer = new ScanlineRenderer(state);
+            _splitHook = SplitHook;
+        }
+
+        public PpuState State { get; }
+        public PpuBus Bus { get; }
+
+        /// <summary>
+        /// The CPU's interrupt-disable flag. CLI at 07:D01D (end of the field setup CF93, called only from the kickoff
+        /// setup C541), SEI at 07:C73F (right after 07:D04F, called only from the screen-change tail C735). Starting
+        /// from a saved state the flag is not in RAM; <see cref="InterruptsFromState"/> guesses it.
+        /// </summary>
+        public bool InterruptDisable { get; set; }
+
+        /// <summary>Frames produced so far.</summary>
+        public long Frames { get; private set; }
+
+        /// <summary>NMIs that Core reported as full NMIs while <c>$4F</c> selected the wait variant (should stay 0).</summary>
+        public int UnexpectedWaitNmis { get; private set; }
+
+        /// <summary>HUD split IRQs taken so far.</summary>
+        public int SplitIrqs { get; private set; }
+
+        /// <summary>
+        /// RAM bytes that the presentation writes and a headless step leaves different, measured by
+        /// ClassicPresentationTests (3 seeds × 3000 steps): NMI scratch and PPU shadows (<c>$0C/$0D</c>, <c>$4C</c>, <c>$4E</c>,
+        /// <c>$51</c>, <c>$55</c>, <c>$F6</c>), leaf scratch (<c>$1C-$3C</c>, <c>$44</c>, <c>$A1-$B0</c>; unnamed in the source listing), weather and
+        /// field-column buffers <c>$0100-$016B</c>, the OAM buffer <c>$0200-$02FF</c>, HUD and CHR bank buffers
+        /// <c>$058D-$05BD</c>, sprite limit / footprints / goal and status-bar flags <c>$05E3-$05FA</c>, the VRAM queues
+        /// <c>$0690-$06FF</c>. Not in this set: <see cref="KnownCoreGap"/>.
+        /// </summary>
+        public static bool PresentationOwned(int address) =>
+            address == 0x0C || address == 0x0D || address == 0x4C || address == 0x4E || address == 0x51 || address == 0x55
+            || address == 0x44 || address == 0xF6
+            || (address >= 0x1C && address <= 0x3C) || (address >= 0xA1 && address <= 0xB0)
+            || (address >= 0x100 && address <= 0x16B) || (address >= 0x200 && address <= 0x2FF)
+            || (address >= 0x58D && address <= 0x5BD) || (address >= 0x5E3 && address <= 0x5FA)
+            || (address >= 0x690 && address <= 0x6FF);
+
+        /// <summary>
+        /// Simulation bytes that the real NMI changes and Core does not model yet: the weather selector <c>$0466</c>
+        /// (the weather routines of the full NMI clear its bit 7 on initialisation, 07:D9D2, D8C0, ...), which the ball
+        /// collision (06:B2C4) and the tornado pull (B396) read. Follow-up task: Core runs the NMI's weather routines.
+        /// </summary>
+        public static bool KnownCoreGap(int address) => address == 0x466;
+
+        /// <summary>Sets <see cref="InterruptDisable"/> for a state saved at a step boundary: clear on a match screen
+        /// between the kickoff setup and the next screen change (<c>$58</c> = 0, <c>$59</c> ∈ 1..4, 6), set otherwise
+        /// on the match screen (score screens). Hypothesis, see NOTES.md.</summary>
+        public void InterruptsFromState(ReadOnlySpan<byte> ram)
+        {
+            int sub = ram[0x59];
+            InterruptDisable = !(ram[0x58] == 0 && ((sub >= 1 && sub <= 4) || sub == 6));
+        }
+
+        /// <summary>Runs one logic step; <paramref name="frame"/> receives each frame (the same object every time).</summary>
+        public void Step(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> pads, Action<PpuFrame>? frame, ClassicApu? apu = null)
+        {
+            if (pads.Length != ClassicPadPoll.PadCount) throw new ArgumentException("Four pad bytes are required.", nameof(pads));
+            _rom = rom ?? throw new ArgumentNullException(nameof(rom));
+            _output = frame;
+            pads.CopyTo(_headless.Pads);
+            ClassicMatchStep.Run(ram, rom, this, apu, this);
+        }
+
+        // IClassicStepHost
+
+        public void Leaf(ushort routine, int x, bool ported)
+        {
+            switch (routine)
+            {
+                case 0xC326:                                                    // CF93 field setup (only caller C541)
+                    _mirroringAfterFieldSetup = true;
+                    _cliAfterFieldSetup = true;
+                    break;
+                case 0xEE7D when _mirroringAfterFieldSetup:                     // CFC2: $A000 := 1 just before EE7D
+                    Bus.Write(0xA000, 1);
+                    _mirroringAfterFieldSetup = false;
+                    break;
+                case 0xDE0B when _cliAfterFieldSetup:                           // D01D CLI, then C544 JSR DE0B
+                    InterruptDisable = false;
+                    _cliAfterFieldSetup = false;
+                    break;
+                case 0xCA58:                                                    // CA4B: $A000 := 0 in CA1F, before CA58
+                    Bus.Write(0xA000, 0);
+                    break;
+                case 0xD04F:                                                    // C73A JSR D04F, INC $59, C73F SEI
+                    InterruptDisable = true;
+                    break;
+            }
+        }
+
+        public void Execute(ushort routine, Span<byte> ram, int x, byte a)
+        {
+            if (!ClassicHeadlessHost.IsPresentation(routine)) { _headless.Execute(routine, ram, x, a); return; }   // throws
+            ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("Execute outside Step.");
+            if (routine == ClassicMatchStep.Far(0x01)) { ClassicSpriteOam.Run(ram, rom); ClassicCpuSpace.FarCallEffects(ram, rom, 0x01); }
+            else if (routine == ClassicMatchStep.Far(0x11)) { ClassicSpriteFlicker.Run(ram); ClassicCpuSpace.FarCallEffects(ram, rom, 0x11); }
+            else if (routine == ClassicMatchStep.Far(0x03)) { ClassicSetupText.Run(ram, rom, Bus); ClassicCpuSpace.FarCallEffects(ram, rom, 0x03); }
+            else if (routine == 0xDE0B) ClassicBackgroundBank.Run(ram, Bus);
+            else if (routine == 0xDE47) ClassicGraphicsStream.Run(ram, rom, Bus);
+            else if (routine == 0xF3A5) ClassicHudBuffer.Run(ram);
+            else ClassicFieldNameTables.Run(ram, rom, Bus);                     // E3D9
+        }
+
+        public void ReadPads(Span<byte> pads) => _headless.ReadPads(pads);
+
+        // IClassicFrameSink
+
+        public void Nmi(Span<byte> ram)
+        {
+            ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("NMI outside Step.");
+            int flag = ram[0x4F] & 0xC0;
+            if (flag == 0)
+            {
+                UnexpectedWaitNmis++;
+                WaitNmi(ram);
+                return;
+            }
+            ram.Slice(SoundStart, 0x100).CopyTo(_sound);
+            ClassicNmiFrame.Run(ram, rom, Bus, null, 6);
+            _sound.CopyTo(ram.Slice(SoundStart, 0x100));                       // Core runs the sound driver for this NMI
+            _split = flag == 0xC0 && !InterruptDisable ? ClassicHudSplit.Run(ram, 6) : null;
+            if (_split != null) SplitIrqs++;
+            Render(ram);
+        }
+
+        public void WaitNmi(Span<byte> ram)
+        {
+            Bus.Write(0x2000, (byte)(ram[0x4C] & 0x7F));                       // FBCB-FBD1
+            Bus.Read(0x2002);                                                   // FBD4
+            _split = null;
+            Render(ram);
+        }
+
+        public void VramUpload(Span<byte> ram)
+        {
+            ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("VRAM upload outside Step.");
+            ClassicVramDispatch.Run(ram, rom, Bus);
+        }
+
+        // PPUMASK always equals $4D: the four STA $2001 (07:C417, ECC7, EF60, FD9A) each follow STA $4D with the same
+        // value, and nothing else writes $4D. The main code's writes are not reported by Core, so the frame uses $4D.
+        private void Render(Span<byte> ram)
+        {
+            Bus.Write(0x2001, ram[0x4D]);
+            _splitNext = 0;
+            _renderer.RenderFrame(_frame, _split != null ? _splitHook : null);
+            _split = null;
+            Frames++;
+            _output?.Invoke(_frame);
+        }
+
+        // Raster accesses are applied before the renderer processes dot + 1 (the calibration of MesenFrameTests).
+        private void SplitHook(int line, int dot)
+        {
+            IReadOnlyList<RasterWrite>? split = _split;
+            if (split == null) return;
+            while (_splitNext < split.Count && split[_splitNext].Line == line && (split[_splitNext].Dot + 1 <= dot || dot == 340))
+            {
+                RasterWrite w = split[_splitNext++];
+                if (w.Address == 0x2002) Bus.Read(0x2002);
+                else Bus.Write(w.Address, w.Value);
+            }
+        }
+    }
+}
