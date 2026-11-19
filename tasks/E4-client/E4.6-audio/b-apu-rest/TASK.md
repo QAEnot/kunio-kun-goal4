@@ -6,6 +6,7 @@ estimate: 60m
 depends: E4.6.a
 scope: src/Game.Audio/ApuTriangle.cs; src/Game.Audio/ApuNoise.cs; src/Game.Audio/ApuDmc.cs; src/Game.Audio/ApuMixer.cs; src/Game.Audio/ApuSynth.cs; tests/Game.Audio.Tests/ApuRestTests.cs; tasks/E4-client/E4.6-audio/b-apu-rest/
 owner:
+assignee: codex
 needs: rom
 ---
 

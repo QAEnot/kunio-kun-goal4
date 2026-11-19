@@ -6,6 +6,7 @@ estimate: 60m
 depends: E8.b, E7.a, E4.6.a
 scope: tools/Kunio.PackBuilder/; Kunio.sln; tests/Game.Content.Tests/PackBuilderTests.cs; tasks/E8-rom-free-data/c-pack-builder/
 owner:
+assignee: claude
 needs: rom
 ---
 

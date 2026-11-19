@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicGoalDisplay.cs; tests/Game.Presentation.Tests/Port/GoalDisplayTests.cs; tasks/E4-client/E4.3-presentation-port/t-goal-display/
 owner:
+assignee: claude
 needs: rom
 ---
 

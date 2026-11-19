@@ -6,6 +6,7 @@ estimate: 60m
 depends: E4.3.l
 scope: src/Game.Presentation/Port/ClassicScreenLoaderPpu.cs; tests/Game.Presentation.Tests/Port/ScreenLoaderPpuTests.cs; tasks/E4-client/E4.3-presentation-port/u-screen-loader/
 owner:
+assignee: codex
 needs: rom
 ---
 

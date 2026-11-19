@@ -6,6 +6,7 @@ estimate: 60m
 depends: E4.3.b, E4.3.o, E4.3.g, E4.3.h, E4.3.i, E4.3.j, E4.3.k, E4.3.u, E4.3.m
 scope: src/Game.Presentation/ClassicPresentation.cs; tests/Game.Presentation.Tests/ClassicPresentationTests.cs; tasks/E4-client/E4.3-presentation-port/n-presentation-host/
 owner:
+assignee: claude
 needs: rom, mesen
 ---
 

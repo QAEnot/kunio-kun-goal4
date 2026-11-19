@@ -6,6 +6,7 @@ estimate: 60m
 depends: E4.3.p, E4.3.e, E4.3.f, E4.3.r, E4.3.s
 scope: src/Game.Presentation/Port/ClassicNmiFrame.cs; tests/Game.Presentation.Tests/Port/NmiFrameTests.cs; tasks/E4-client/E4.3-presentation-port/b-nmi-frame/
 owner:
+assignee: claude
 needs: rom
 ---
 

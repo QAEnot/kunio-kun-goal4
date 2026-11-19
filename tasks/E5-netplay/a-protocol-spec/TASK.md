@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: docs/NETPLAY.md; tasks/E5-netplay/a-protocol-spec/
 owner:
+assignee: claude
 needs: 
 ---
 

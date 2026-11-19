@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/
 owner: 
+assignee: codex
 needs: rom, mesen
 ---
 

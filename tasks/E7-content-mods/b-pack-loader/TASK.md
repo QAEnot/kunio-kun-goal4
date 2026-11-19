@@ -6,6 +6,7 @@ estimate: 60m
 depends: E7.a, E8.b
 scope: src/Game.Content/Packs/; tests/Game.Content.Tests/Packs/; tasks/E7-content-mods/b-pack-loader/
 owner:
+assignee: claude
 needs: 
 ---
 

@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: src/Game.Core/ClassicPrgRom.cs; tests/Game.Core.Tests/RomReadInventoryTests.cs; research/notes/ROM_DATA.md; data/rom-ranges.json; tasks/E8-rom-free-data/a-read-inventory/
 owner:
+assignee: claude
 needs: rom
 ---
 

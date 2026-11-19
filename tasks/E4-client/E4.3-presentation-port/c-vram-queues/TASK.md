@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicVramUpload.cs; tests/Game.Presentation.Tests/Port/VramUploadTests.cs; tasks/E4-client/E4.3-presentation-port/c-vram-queues/
 owner:
+assignee: claude
 needs: rom
 ---
 

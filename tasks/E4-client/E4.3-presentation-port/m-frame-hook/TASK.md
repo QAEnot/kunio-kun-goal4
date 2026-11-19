@@ -6,6 +6,7 @@ estimate: 45m
 depends: 
 scope: src/Game.Core/Sound/ClassicNmi.cs; src/Game.Core/ClassicMatchStep.cs; src/Game.Core/Screens/ClassicVramFlush.cs; tests/Game.Core.Tests/FrameHookTests.cs; tasks/E4-client/E4.3-presentation-port/m-frame-hook/
 owner:
+assignee: claude
 needs: 
 ---
 

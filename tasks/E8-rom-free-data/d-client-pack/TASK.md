@@ -6,6 +6,7 @@ estimate: 60m
 depends: E8.c, E7.b, E4.4.b, E4.7.c
 scope: godot/Scripts/Boot/; godot/Scenes/Boot.tscn; tasks/E8-rom-free-data/d-client-pack/
 owner:
+assignee: claude
 needs: 
 ---
 

@@ -77,12 +77,12 @@
 | E3.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port match reset and initial rain parameter](tasks/E3-match-start/E3.3-init-port/c-match-reset/TASK.md) | ✅ | 45m | E3.3.b |  |
 | E3.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compose the verified final gameplay transition](tasks/E3-match-start/E3.3-init-port/d-final-transition/TASK.md) | ✅ | 60m |  |  |
 | E3.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Resolve inherited startup state and seed profile](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/TASK.md) | ⛔ | 60m | E3.3.e.1, E3.3.e.2 |  |
-| E3.3.e.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Inventory and split the native menu path from power-on to the first kickoff](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/TASK.md) | ☐ ▶ | 60m |  |  |
-| E3.3.e.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Accept the inherited startup profile after the native menu ports](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/b-profile-acceptance/TASK.md) | ☐ | 60m | E3.3.e.1 |  |
-| E3.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Build the first-kickoff-entry state from verified startup components](tasks/E3-match-start/E3.3-init-port/f-state-builder/TASK.md) | ☐ | 60m | E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.e.1, E3.3.e.2, E3.3.g, E3.4 |  |
+| E3.3.e.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Inventory and split the native menu path from power-on to the first kickoff](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E3.3.e.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Accept the inherited startup profile after the native menu ports](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/b-profile-acceptance/TASK.md) | ☐ | 60m | E3.3.e.1 | → codex |
+| E3.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Build the first-kickoff-entry state from verified startup components](tasks/E3-match-start/E3.3-init-port/f-state-builder/TASK.md) | ☐ | 60m | E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.e.1, E3.3.e.2, E3.3.g, E3.4 | → codex |
 | E3.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port terminal menu side effects before kickoff entry](tasks/E3-match-start/E3.3-init-port/g-menu-tail/TASK.md) | ✅ | 60m |  |  |
-| E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Reference captures from power-on to the first kickoff entry (Mesen)](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ☐ ▶ | 60m | E3.1.a |  |
-| E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ☐ | 45m | E3.3.f |  |
+| E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Reference captures from power-on to the first kickoff entry (Mesen)](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ☐ ▶ | 60m | E3.1.a | → codex |
+| E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ☐ | 45m | E3.3.f | → codex |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ◐ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |
@@ -93,56 +93,56 @@
 | E4.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Mid-frame raster events and the HUD split scanline](tasks/E4-client/E4.2-software-ppu/d-hud-split/TASK.md) | ✅ | 60m | E4.2.c |  |
 | E4.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the presentation code (frame code of the original)](tasks/E4-client/E4.3-presentation-port/GROUP.md)** | ◐ |  | E4.1 |  |
 | E4.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[CPU-side PPU/MMC3 register interface for ported code](tasks/E4-client/E4.3-presentation-port/a-ppu-bus/TASK.md) | ✅ | 45m | E4.2.a |  |
-| E4.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NMI frame composition (07:FBBB, FBDF, FC3D, FCC1..FCD8)](tasks/E4-client/E4.3-presentation-port/b-nmi-frame/TASK.md) | ☐ | 60m | E4.3.p, E4.3.e, E4.3.f, E4.3.r, E4.3.s |  |
-| E4.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM upload queues and HUD rows (07:EFE5, D61A/D6CF, F340)](tasks/E4-client/E4.3-presentation-port/c-vram-queues/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field tile columns of frame 0 (07:F0CE..F160)](tasks/E4-client/E4.3-presentation-port/d-field-columns/TASK.md) | ☐ ▶ | 45m |  |  |
-| E4.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles I (07:D993, 07:D891)](tasks/E4-client/E4.3-presentation-port/e-weather-a/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles II (07:DB78)](tasks/E4-client/E4.3-presentation-port/f-weather-b/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Objects to OAM (far $01 → 04:8031)](tasks/E4-client/E4.3-presentation-port/g-sprites-oam/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite flicker, background bank, HUD buffer (far $11, 07:DE0B, 07:F3A5)](tasks/E4-client/E4.3-presentation-port/h-sprite-misc/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Graphics streaming into the queues (07:DE47, E15B)](tasks/E4-client/E4.3-presentation-port/i-graphics-stream/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field name tables after a screen change (07:E3D9, E481..E5A1)](tasks/E4-client/E4.3-presentation-port/j-name-tables/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.k | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field setup name-table text (far $03 → 03:A995)](tasks/E4-client/E4.3-presentation-port/k-setup-text/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.l | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Screen loader: compressed name tables (07:E8E6, E9D2, E9F9)](tasks/E4-client/E4.3-presentation-port/l-name-table-decoder/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.m | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core: per-NMI frame hook for the presentation](tasks/E4-client/E4.3-presentation-port/m-frame-hook/TASK.md) | ☐ ▶ | 45m |  |  |
-| E4.3.n | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[ClassicPresentation: run a match and produce a frame per NMI](tasks/E4-client/E4.3-presentation-port/n-presentation-host/TASK.md) | ☐ | 60m | E4.3.b, E4.3.o, E4.3.g, E4.3.h, E4.3.i, E4.3.j, E4.3.k, E4.3.u, E4.3.m |  |
-| E4.3.o | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[HUD split IRQ handler as a raster schedule (07:FCD9)](tasks/E4-client/E4.3-presentation-port/o-hud-split/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.p | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM work dispatcher of the NMI (07:EFAD..EFE2)](tasks/E4-client/E4.3-presentation-port/p-vram-dispatch/TASK.md) | ☐ | 45m | E4.3.c, E4.3.w, E4.3.q |  |
-| E4.3.q | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu footprints / far $04 (01:B0B9)](tasks/E4-client/E4.3-presentation-port/q-footprints/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.r | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles III (07:DA81)](tasks/E4-client/E4.3-presentation-port/r-weather-c/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.s | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles IV (07:DCB1)](tasks/E4-client/E4.3-presentation-port/s-weather-d/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.t | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Goal display of frame 0 (07:F166)](tasks/E4-client/E4.3-presentation-port/t-goal-display/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.3.u | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Screen loader driver (07:E828, E8BA, E941, EC8F..ECCB)](tasks/E4-client/E4.3-presentation-port/u-screen-loader/TASK.md) | ☐ | 60m | E4.3.l |  |
-| E4.3.w | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Status bar and frame-0 dispatch (07:E170, F0B4..F0CD)](tasks/E4-client/E4.3-presentation-port/w-status-bar/TASK.md) | ☐ | 60m | E4.3.d, E4.3.t |  |
+| E4.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NMI frame composition (07:FBBB, FBDF, FC3D, FCC1..FCD8)](tasks/E4-client/E4.3-presentation-port/b-nmi-frame/TASK.md) | ☐ | 60m | E4.3.p, E4.3.e, E4.3.f, E4.3.r, E4.3.s | → claude |
+| E4.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM upload queues and HUD rows (07:EFE5, D61A/D6CF, F340)](tasks/E4-client/E4.3-presentation-port/c-vram-queues/TASK.md) | ☐ ▶ | 60m |  | → claude |
+| E4.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field tile columns of frame 0 (07:F0CE..F160)](tasks/E4-client/E4.3-presentation-port/d-field-columns/TASK.md) | ☐ ▶ | 45m |  | → claude |
+| E4.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles I (07:D993, 07:D891)](tasks/E4-client/E4.3-presentation-port/e-weather-a/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles II (07:DB78)](tasks/E4-client/E4.3-presentation-port/f-weather-b/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Objects to OAM (far $01 → 04:8031)](tasks/E4-client/E4.3-presentation-port/g-sprites-oam/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.3.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite flicker, background bank, HUD buffer (far $11, 07:DE0B, 07:F3A5)](tasks/E4-client/E4.3-presentation-port/h-sprite-misc/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.3.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Graphics streaming into the queues (07:DE47, E15B)](tasks/E4-client/E4.3-presentation-port/i-graphics-stream/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.3.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field name tables after a screen change (07:E3D9, E481..E5A1)](tasks/E4-client/E4.3-presentation-port/j-name-tables/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.3.k | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field setup name-table text (far $03 → 03:A995)](tasks/E4-client/E4.3-presentation-port/k-setup-text/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.3.l | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Screen loader: compressed name tables (07:E8E6, E9D2, E9F9)](tasks/E4-client/E4.3-presentation-port/l-name-table-decoder/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.3.m | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core: per-NMI frame hook for the presentation](tasks/E4-client/E4.3-presentation-port/m-frame-hook/TASK.md) | ☐ ▶ | 45m |  | → claude |
+| E4.3.n | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[ClassicPresentation: run a match and produce a frame per NMI](tasks/E4-client/E4.3-presentation-port/n-presentation-host/TASK.md) | ☐ | 60m | E4.3.b, E4.3.o, E4.3.g, E4.3.h, E4.3.i, E4.3.j, E4.3.k, E4.3.u, E4.3.m | → claude |
+| E4.3.o | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[HUD split IRQ handler as a raster schedule (07:FCD9)](tasks/E4-client/E4.3-presentation-port/o-hud-split/TASK.md) | ☐ ▶ | 60m |  | → claude |
+| E4.3.p | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM work dispatcher of the NMI (07:EFAD..EFE2)](tasks/E4-client/E4.3-presentation-port/p-vram-dispatch/TASK.md) | ☐ | 45m | E4.3.c, E4.3.w, E4.3.q | → claude |
+| E4.3.q | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu footprints / far $04 (01:B0B9)](tasks/E4-client/E4.3-presentation-port/q-footprints/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.3.r | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles III (07:DA81)](tasks/E4-client/E4.3-presentation-port/r-weather-c/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.3.s | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles IV (07:DCB1)](tasks/E4-client/E4.3-presentation-port/s-weather-d/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.3.t | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Goal display of frame 0 (07:F166)](tasks/E4-client/E4.3-presentation-port/t-goal-display/TASK.md) | ☐ ▶ | 60m |  | → claude |
+| E4.3.u | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Screen loader driver (07:E828, E8BA, E941, EC8F..ECCB)](tasks/E4-client/E4.3-presentation-port/u-screen-loader/TASK.md) | ☐ | 60m | E4.3.l | → codex |
+| E4.3.w | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Status bar and frame-0 dispatch (07:E170, F0B4..F0CD)](tasks/E4-client/E4.3-presentation-port/w-status-bar/TASK.md) | ☐ | 60m | E4.3.d, E4.3.t | → claude |
 | E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Godot client](tasks/E4-client/E4.4-godot/GROUP.md)** | ◐ |  |  |  |
 | E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-client/E4.4-godot/a-skeleton/TASK.md) | ✅ | 60m | E4.0 |  |
-| E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: 60.0988 Hz clock, logic step every $05E6 frames, frame on screen](tasks/E4-client/E4.4-godot/b-loop/TASK.md) | ☐ ▶ | 60m | E4.4.a |  |
-| E4.4.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Pads: keyboard and 4 gamepads to the four NES pad bytes](tasks/E4-client/E4.4-godot/c-input/TASK.md) | ☐ | 60m | E4.4.b |  |
-| E4.4.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Debug frame source: players, ball and camera drawn from RAM](tasks/E4-client/E4.4-godot/d-debug-view/TASK.md) | ☐ | 45m | E4.4.c |  |
-| E4.4.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NES palette (64 colours) and the PPU frame source](tasks/E4-client/E4.4-godot/e-palette/TASK.md) | ☐ | 45m | E4.6.c, E4.3.n |  |
+| E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: 60.0988 Hz clock, logic step every $05E6 frames, frame on screen](tasks/E4-client/E4.4-godot/b-loop/TASK.md) | ☐ ▶ | 60m | E4.4.a | → claude |
+| E4.4.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Pads: keyboard and 4 gamepads to the four NES pad bytes](tasks/E4-client/E4.4-godot/c-input/TASK.md) | ☐ | 60m | E4.4.b | → claude |
+| E4.4.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Debug frame source: players, ball and camera drawn from RAM](tasks/E4-client/E4.4-godot/d-debug-view/TASK.md) | ☐ | 45m | E4.4.c | → claude |
+| E4.4.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NES palette (64 colours) and the PPU frame source](tasks/E4-client/E4.4-godot/e-palette/TASK.md) | ☐ | 45m | E4.6.c, E4.3.n | → claude |
 | E4.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Audio (APU synthesis and output)](tasks/E4-client/E4.6-audio/GROUP.md)** | ☐ |  |  |  |
-| E4.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[APU synthesis I: project, frame counter, pulse channels](tasks/E4-client/E4.6-audio/a-apu-pulse/TASK.md) | ☐ ▶ | 60m |  |  |
-| E4.6.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[APU synthesis II: triangle, noise, DMC and the mixer](tasks/E4-client/E4.6-audio/b-apu-rest/TASK.md) | ☐ | 60m | E4.6.a |  |
-| E4.6.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Godot audio output: ApuSynth to an AudioStreamGenerator](tasks/E4-client/E4.6-audio/c-godot-output/TASK.md) | ☐ | 45m | E4.6.b, E4.4.d |  |
+| E4.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[APU synthesis I: project, frame counter, pulse channels](tasks/E4-client/E4.6-audio/a-apu-pulse/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.6.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[APU synthesis II: triangle, noise, DMC and the mixer](tasks/E4-client/E4.6-audio/b-apu-rest/TASK.md) | ☐ | 60m | E4.6.a | → codex |
+| E4.6.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Godot audio output: ApuSynth to an AudioStreamGenerator](tasks/E4-client/E4.6-audio/c-godot-output/TASK.md) | ☐ | 45m | E4.6.b, E4.4.d | → claude |
 | E4.7 | &nbsp;&nbsp;&nbsp;&nbsp;**[Client settings (video, audio, controls)](tasks/E4-client/E4.7-settings/GROUP.md)** | ☐ |  |  |  |
-| E4.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Client settings model and storage](tasks/E4-client/E4.7-settings/a-model/TASK.md) | ☐ | 45m | E4.4.b |  |
-| E4.7.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Apply video settings (window, scaling, aspect, filter, VSync, FPS, flicker)](tasks/E4-client/E4.7-settings/b-apply/TASK.md) | ☐ | 60m | E4.7.a, E4.4.e |  |
-| E4.7.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Options screen (video, audio, controls)](tasks/E4-client/E4.7-settings/c-screen/TASK.md) | ☐ | 60m | E4.7.b, E4.4.c, E4.6.c |  |
+| E4.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Client settings model and storage](tasks/E4-client/E4.7-settings/a-model/TASK.md) | ☐ | 45m | E4.4.b | → claude |
+| E4.7.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Apply video settings (window, scaling, aspect, filter, VSync, FPS, flicker)](tasks/E4-client/E4.7-settings/b-apply/TASK.md) | ☐ | 60m | E4.7.a, E4.4.e | → claude |
+| E4.7.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Options screen (video, audio, controls)](tasks/E4-client/E4.7-settings/c-screen/TASK.md) | ☐ | 60m | E4.7.b, E4.4.c, E4.6.c | → claude |
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ☐ |  |  |  |
-| E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ☐ ▶ | 60m |  |  |
+| E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ☐ ▶ | 60m |  | → claude |
 | E6 | **[12 human players (extended mode)](tasks/E6-twelve-players/GROUP.md)** | ⏸ |  |  |  |
 | E6.a | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and design: one human per player](tasks/E6-twelve-players/a-control-design/TASK.md) | ⏸ | 60m | E5.a |  |
 | E7 | **[Content packs and mods (teams, players, shots, graphics, music)](tasks/E7-content-mods/GROUP.md)** | ☐ |  |  |  |
-| E7.a | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack format specification](tasks/E7-content-mods/a-pack-format/TASK.md) | ☐ ▶ | 60m |  |  |
-| E7.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack loader and validator](tasks/E7-content-mods/b-pack-loader/TASK.md) | ☐ | 60m | E7.a, E8.b |  |
+| E7.a | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack format specification](tasks/E7-content-mods/a-pack-format/TASK.md) | ☐ ▶ | 60m |  | → claude |
+| E7.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack loader and validator](tasks/E7-content-mods/b-pack-loader/TASK.md) | ☐ | 60m | E7.a, E8.b | → claude |
 | E7.c | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: team and player characteristics in the ROM, JSON schema](tasks/E7-content-mods/c-team-data-survey/TASK.md) | ⏸ | 60m | E8.a |  |
 | E7.d | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: special shots as data (trajectory description)](tasks/E7-content-mods/d-shot-survey/TASK.md) | ⏸ | 60m | E7.c |  |
 | E7.e | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: NSF music playback for packs](tasks/E7-content-mods/e-nsf/TASK.md) | ⏸ | 45m | E4.6.b |  |
 | E7.f | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: editable graphics (CHR ↔ indexed PNG, palettes)](tasks/E7-content-mods/f-graphics/TASK.md) | ⏸ | 45m | E7.a |  |
 | E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ☐ |  |  |  |
-| E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ☐ ▶ | 60m |  |  |
-| E8.b | &nbsp;&nbsp;&nbsp;&nbsp;[ClassicPrgRom built from byte ranges (no full ROM needed)](tasks/E8-rom-free-data/b-sparse-rom/TASK.md) | ☐ | 60m | E8.a |  |
-| E8.c | &nbsp;&nbsp;&nbsp;&nbsp;[Pack builder tool: classic content pack from the developer's ROM](tasks/E8-rom-free-data/c-pack-builder/TASK.md) | ☐ | 60m | E8.b, E7.a, E4.6.a |  |
-| E8.d | &nbsp;&nbsp;&nbsp;&nbsp;[Godot client starts from the content pack (ROM only as a developer option)](tasks/E8-rom-free-data/d-client-pack/TASK.md) | ☐ | 60m | E8.c, E7.b, E4.4.b, E4.7.c |  |
+| E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ☐ ▶ | 60m |  | → claude |
+| E8.b | &nbsp;&nbsp;&nbsp;&nbsp;[ClassicPrgRom built from byte ranges (no full ROM needed)](tasks/E8-rom-free-data/b-sparse-rom/TASK.md) | ☐ | 60m | E8.a | → claude |
+| E8.c | &nbsp;&nbsp;&nbsp;&nbsp;[Pack builder tool: classic content pack from the developer's ROM](tasks/E8-rom-free-data/c-pack-builder/TASK.md) | ☐ | 60m | E8.b, E7.a, E4.6.a | → claude |
+| E8.d | &nbsp;&nbsp;&nbsp;&nbsp;[Godot client starts from the content pack (ROM only as a developer option)](tasks/E8-rom-free-data/d-client-pack/TASK.md) | ☐ | 60m | E8.c, E7.b, E4.4.b, E4.7.c | → claude |
 | E9 | **[Typed match state over the RAM image](tasks/E9-typed-state/GROUP.md)** | ⏸ |  |  |  |
 | E9.a | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and design: typed state with a RAM adapter](tasks/E9-typed-state/a-design/TASK.md) | ⏸ | 60m |  |  |

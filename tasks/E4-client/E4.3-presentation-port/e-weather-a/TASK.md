@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicWeatherA.cs; tests/Game.Presentation.Tests/Port/WeatherATests.cs; tasks/E4-client/E4.3-presentation-port/e-weather-a/
 owner:
+assignee: codex
 needs: rom
 ---
 

@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicHudSplit.cs; tests/Game.Presentation.Tests/Port/HudSplitTests.cs; tasks/E4-client/E4.3-presentation-port/o-hud-split/
 owner:
+assignee: claude
 needs: rom, mesen
 ---
 

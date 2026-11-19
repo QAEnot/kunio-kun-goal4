@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicSetupText.cs; tests/Game.Presentation.Tests/Port/SetupTextTests.cs; tasks/E4-client/E4.3-presentation-port/k-setup-text/
 owner:
+assignee: codex
 needs: rom
 ---
 

@@ -6,6 +6,7 @@ estimate: 60m
 depends: E4.7.b, E4.4.c, E4.6.c
 scope: godot/Scenes/Options.tscn; godot/Scripts/Settings/OptionsScreen.cs; godot/Scripts/Input/RebindDialog.cs; godot/Scenes/Boot.tscn; godot/Scripts/Boot/RomPicker.cs; tasks/E4-client/E4.7-settings/c-screen/
 owner:
+assignee: claude
 needs: 
 ---
 

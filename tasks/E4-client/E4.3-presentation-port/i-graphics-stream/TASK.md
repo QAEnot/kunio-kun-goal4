@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicGraphicsStream.cs; tests/Game.Presentation.Tests/Port/GraphicsStreamTests.cs; tasks/E4-client/E4.3-presentation-port/i-graphics-stream/
 owner:
+assignee: codex
 needs: rom
 ---
 

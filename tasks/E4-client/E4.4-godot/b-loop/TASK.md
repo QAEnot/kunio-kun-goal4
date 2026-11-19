@@ -6,6 +6,7 @@ estimate: 60m
 depends: E4.4.a
 scope: godot/Scripts/Loop/; godot/Scenes/Match.tscn; godot/Scripts/Boot/RomPicker.cs; godot/Scenes/Boot.tscn; tasks/E4-client/E4.4-godot/b-loop/
 owner:
+assignee: claude
 needs: rom
 ---
 

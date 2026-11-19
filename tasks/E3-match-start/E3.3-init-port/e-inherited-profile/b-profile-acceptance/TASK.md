@@ -6,6 +6,7 @@ estimate: 60m
 depends: E3.3.e.1
 scope: tasks/E3-match-start/E3.3-init-port/e-inherited-profile/b-profile-acceptance/; tests/Game.Core.Tests/Start/StartProfileTests.cs
 owner: 
+assignee: codex
 needs: rom, mesen
 ---
 

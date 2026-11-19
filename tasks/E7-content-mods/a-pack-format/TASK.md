@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: docs/CONTENT_PACKS.md; tasks/E7-content-mods/a-pack-format/
 owner:
+assignee: claude
 needs: 
 ---
 

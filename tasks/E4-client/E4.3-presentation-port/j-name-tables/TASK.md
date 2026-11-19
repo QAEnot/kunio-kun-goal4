@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicFieldNameTables.cs; tests/Game.Presentation.Tests/Port/FieldNameTablesTests.cs; tasks/E4-client/E4.3-presentation-port/j-name-tables/
 owner:
+assignee: codex
 needs: rom
 ---
 

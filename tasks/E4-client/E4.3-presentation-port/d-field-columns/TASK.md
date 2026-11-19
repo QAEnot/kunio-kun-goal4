@@ -6,6 +6,7 @@ estimate: 45m
 depends: 
 scope: src/Game.Presentation/Port/ClassicFieldColumns.cs; tests/Game.Presentation.Tests/Port/FieldColumnsTests.cs; tasks/E4-client/E4.3-presentation-port/d-field-columns/
 owner:
+assignee: claude
 needs: rom
 ---
 

@@ -6,6 +6,7 @@ estimate: 60m
 depends: E4.3.d, E4.3.t
 scope: src/Game.Presentation/Port/ClassicStatusBar.cs; tests/Game.Presentation.Tests/Port/StatusBarTests.cs; tasks/E4-client/E4.3-presentation-port/w-status-bar/
 owner:
+assignee: claude
 needs: rom
 ---
 

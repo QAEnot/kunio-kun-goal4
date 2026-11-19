@@ -6,6 +6,7 @@ estimate: 45m
 depends: E4.3.c, E4.3.w, E4.3.q
 scope: src/Game.Presentation/Port/ClassicVramDispatch.cs; tests/Game.Presentation.Tests/Port/VramDispatchTests.cs; tasks/E4-client/E4.3-presentation-port/p-vram-dispatch/
 owner:
+assignee: claude
 needs: rom
 ---
 

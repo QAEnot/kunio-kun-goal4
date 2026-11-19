@@ -6,6 +6,7 @@ estimate: 60m
 depends: E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.e.1, E3.3.e.2, E3.3.g, E3.4
 scope: src/Game.Core/Start/ClassicStartBuilder.cs; src/Game.Core/ClassicMatch.cs; tests/Game.Core.Tests/Start/; tasks/E3-match-start/E3.3-init-port/f-state-builder/
 owner: 
+assignee: codex
 needs: rom
 ---
 

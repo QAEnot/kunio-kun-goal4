@@ -6,6 +6,7 @@ estimate: 60m
 depends: E4.4.b
 scope: godot/Scripts/Input/; godot/Scripts/Loop/MatchRunner.cs; tasks/E4-client/E4.4-godot/c-input/
 owner:
+assignee: claude
 needs: 
 ---
 

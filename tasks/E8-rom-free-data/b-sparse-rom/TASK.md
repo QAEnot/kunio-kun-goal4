@@ -6,6 +6,7 @@ estimate: 60m
 depends: E8.a
 scope: src/Game.Core/ClassicPrgRom.cs; src/Game.Core/ClassicDataMissingException.cs; tests/Game.Core.Tests/SparseRomTests.cs; tasks/E8-rom-free-data/b-sparse-rom/
 owner:
+assignee: claude
 needs: rom
 ---
 

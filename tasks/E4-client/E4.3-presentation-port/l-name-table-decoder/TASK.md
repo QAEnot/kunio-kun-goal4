@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicNameTableDecoder.cs; tests/Game.Presentation.Tests/Port/NameTableDecoderTests.cs; tasks/E4-client/E4.3-presentation-port/l-name-table-decoder/
 owner:
+assignee: codex
 needs: rom
 ---
 

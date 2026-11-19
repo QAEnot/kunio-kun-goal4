@@ -6,6 +6,7 @@ estimate: 60m
 depends: E4.7.a, E4.4.e
 scope: godot/Scripts/Settings/VideoApplier.cs; godot/Scripts/Loop/MatchRunner.cs; src/Game.Presentation/Ppu/SpriteRenderer.cs; src/Game.Presentation/Ppu/PpuState.cs; tests/Game.Presentation.Tests/Ppu/SpriteLimitTests.cs; tasks/E4-client/E4.7-settings/b-apply/
 owner:
+assignee: claude
 needs: 
 ---
 

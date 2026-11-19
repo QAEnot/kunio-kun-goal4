@@ -76,3 +76,7 @@ Communicate with the developer in Russian. Use English for code identifiers and 
 
 Work is organised as small tasks in `tasks/` (board: `TASKS.md`, generated). Every agent follows
 `tasks/README.md` ("Working on a task", "Universal rules", "Card format"). New tasks use `tasks/TEMPLATE.md`.
+
+Several agents (claude, codex) work in parallel. **Read `tasks/ASSIGNMENTS.md` before taking a task**: take only
+tasks whose `assignee:` is you or empty (`python scripts/tasks.py --ready --agent <you>`), work in a worktree, and
+check `tasks/inbox/` for messages.

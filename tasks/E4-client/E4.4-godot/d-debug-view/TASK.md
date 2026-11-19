@@ -6,6 +6,7 @@ estimate: 45m
 depends: E4.4.c
 scope: godot/Scripts/Debug/; godot/Scripts/Loop/MatchRunner.cs; tasks/E4-client/E4.4-godot/d-debug-view/
 owner:
+assignee: claude
 needs: 
 ---
 

@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: src/Game.Audio/; tests/Game.Audio.Tests/; Kunio.sln; tasks/E4-client/E4.6-audio/a-apu-pulse/
 owner:
+assignee: codex
 needs: 
 ---
 

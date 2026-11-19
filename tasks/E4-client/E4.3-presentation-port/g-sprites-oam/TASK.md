@@ -6,6 +6,7 @@ estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicSpriteOam.cs; tests/Game.Presentation.Tests/Port/SpriteOamTests.cs; tasks/E4-client/E4.3-presentation-port/g-sprites-oam/
 owner:
+assignee: codex
 needs: rom
 ---
 

@@ -6,6 +6,7 @@ estimate: 45m
 depends: E4.4.b
 scope: godot/Scripts/Settings/; tasks/E4-client/E4.7-settings/a-model/
 owner:
+assignee: claude
 needs: 
 ---
 

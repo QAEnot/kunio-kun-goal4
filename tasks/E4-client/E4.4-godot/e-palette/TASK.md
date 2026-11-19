@@ -6,6 +6,7 @@ estimate: 45m
 depends: E4.6.c, E4.3.n
 scope: godot/Scripts/Video/; godot/Scripts/Loop/MatchRunner.cs; godot/Assets/Palettes/; tasks/E4-client/E4.4-godot/e-palette/
 owner:
+assignee: claude
 needs: user
 ---
 

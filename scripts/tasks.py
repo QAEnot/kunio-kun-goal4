@@ -11,7 +11,8 @@ Front matter (between '---' lines at the top of each file, one 'key: value' per 
   estimate  leaf work in minutes, e.g. 45m or 1h (a leaf must be <= 60m; split it otherwise)
   depends   comma-separated task or group ids ('' when none); a group id means all its leaves
   scope     semicolon-separated paths/globs the task may write (leaf only)
-  owner     agent or person working on it ('' when free)
+  owner     agent or person working on it now ('' when free)
+  assignee  agent the coordinator reserved the task for (claude, codex, developer; '' = anyone); see tasks/ASSIGNMENTS.md
   needs     optional: rom, mesen, unity, user (resources the task needs)
 """
 import argparse
@@ -206,7 +207,8 @@ def render(by_id, items):
         if not i["leaf"]:
             title = f"{'&nbsp;' * 4 * depth}**[{i.get('title', '')}]({rel})**"
         est = i.get("estimate", "") if i["leaf"] else ""
-        lines.append(f"| {i['id']} | {title} | {mark} | {est} | {i.get('depends', '')} | {i.get('owner', '')} |")
+        who = i.get("owner", "") or (f"→ {i['assignee']}" if i.get("assignee") else "")
+        lines.append(f"| {i['id']} | {title} | {mark} | {est} | {i.get('depends', '')} | {who} |")
     lines.append("")
     return "\n".join(lines)
 
@@ -215,6 +217,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--ready", action="store_true")
+    parser.add_argument("--agent", help="with --ready: only tasks assigned to this agent or unassigned")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     by_id, items = load()
@@ -225,6 +228,8 @@ def main():
         print("error:", e)
     if args.ready:
         for i in ready(by_id, items):
+            if args.agent and i.get("assignee", "") not in ("", args.agent):
+                continue
             print(f"{i['id']}  {i.get('estimate', ''):>4}  {i.get('title', '')}  ({i['path'].relative_to(ROOT).as_posix()})")
         return
     if errors:

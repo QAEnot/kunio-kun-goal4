@@ -6,6 +6,7 @@ estimate: 45m
 depends: E4.6.b, E4.4.d
 scope: godot/Scripts/Audio/; godot/Scripts/Loop/MatchRunner.cs; godot/Kunio.Client.csproj; tasks/E4-client/E4.6-audio/c-godot-output/
 owner:
+assignee: claude
 needs: 
 ---
 

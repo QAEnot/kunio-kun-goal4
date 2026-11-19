@@ -6,6 +6,7 @@ estimate: 60m
 depends: E3.1.a
 scope: research/mesen/start_capture.lua; research/mesen/start_scenarios.lua; scripts/Invoke-StartCapture.ps1; tests/Game.Core.Tests/Start/StartCaptureTests.cs; tasks/E3-match-start/E3.4-start-capture/
 owner: 
+assignee: codex
 needs: rom, mesen
 ---
 
