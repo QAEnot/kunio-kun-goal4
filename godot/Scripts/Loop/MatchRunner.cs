@@ -1,8 +1,10 @@
 using System;
 using Godot;
+using Kunio.Client.Audio;
 using Kunio.Client.Boot;
 using Kunio.Client.Debug;
 using Kunio.Client.Input;
+using Kunio.Client.Settings;
 using Kunio.Client.Video;
 
 namespace Kunio.Client.Loop;
@@ -12,7 +14,8 @@ namespace Kunio.Client.Loop;
 /// console frame shows the next frame of the PPU (<see cref="PpuFrameSource"/>), and when the frames of the last logic
 /// step are used up Core runs the next step (the original main loop 07:C478 waits for its NMIs the same way).
 /// With a palette the screen shows the PPU frames; without one (ROM mode, or a pack without <c>palette/nes.pal</c>)
-/// it shows the RAM debug view (<see cref="DebugFrameSource"/>). The client holds no game logic.
+/// it shows the RAM debug view (<see cref="DebugFrameSource"/>). Each console frame's APU writes go to the
+/// <see cref="ApuPlayer"/>. The client holds no game logic.
 /// </summary>
 public partial class MatchRunner : Node
 {
@@ -28,6 +31,9 @@ public partial class MatchRunner : Node
     private NesPalette? _palette;
     private readonly DebugFrameSource _debug = new();
     private AutoPads? _auto;
+    private ApuPlayer? _audio;
+    private readonly System.Collections.Generic.List<int> _writes = new();
+    private bool _audioReported;
     private ImageTexture? _texture;
     private Image? _image;
     private Label _status = null!;
@@ -51,6 +57,10 @@ public partial class MatchRunner : Node
         _reader = new PadReader(PadBindings.Load());
         _match = new PpuFrameSource(KunioSession.Prg, chr, KunioSession.StartState);
         if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
+        _audio = new ApuPlayer { Name = "Audio" };
+        // Headless smoke runs have no audio device: the synth runs and counts, nothing is played.
+        _audio.Init(KunioSession.Prg, new SettingsStore().Load().MasterVolume, DisplayServer.GetName() != "headless");
+        AddChild(_audio);
         if (KunioSession.SmokeSkipSteps > 0)
         {
             // Fast-forward with the test input generator, so the game itself reaches a kickoff setup (which draws the
@@ -59,7 +69,8 @@ public partial class MatchRunner : Node
             try
             {
                 for (int i = 0; i < KunioSession.SmokeSkipSteps; i++) { skipPads.Next(_pads); _match.Step(_pads); }
-                _match.DropQueued();
+                _match.DropQueued(_writes);
+                _audio.Apply(_writes);
                 Array.Clear(_pads);
             }
             catch (NotSupportedException e) { Stop($"Core stopped at step {_match.Steps}: {e.Message}"); return; }
@@ -94,7 +105,14 @@ public partial class MatchRunner : Node
                     if ((_pads[0] & PadBits.Right) != 0) _smokeRightPolls++;
                     _match.Step(_pads);
                 }
-                _shown = _match.TryTake(_indices);
+                _shown = _match.TryTake(_indices, _writes);
+                _audio!.PushFrame(_writes);
+                if (KunioSession.SmokeMatchSeconds > 0 && !_audioReported && _audio.Frames == 60)
+                {
+                    _audioReported = true;
+                    GD.Print($"KUNIO SMOKE AUDIO samples={_audio.Samples} frames={_audio.Frames} writes={_audio.Writes} " +
+                        $"peak={_audio.Peak:F3} dmc_missing={_audio.DmcMissing}");
+                }
             }
         }
         catch (NotSupportedException e)
@@ -110,6 +128,7 @@ public partial class MatchRunner : Node
             _texture!.Update(_image);
         }
         string text = $"step {_match.Steps}  screen {_match.Ram[0x58]}/{_match.Ram[0x59]:X2}  dropped frames {_clock.Dropped}" +
+            $"  audio drops {_audio!.DroppedFrames}/{_audio.Underruns}" +
             (_palette == null ? "  (debug view: no palette in the content pack)" : "");
         _status.Text = text;
         GetWindow().Title = "Kunio — " + text;
@@ -139,6 +158,8 @@ public partial class MatchRunner : Node
             }
             GD.Print($"KUNIO SMOKE PPU nonblack={nonBlack} colours={colours.Count} frames={match.Frames}");
         }
+        GD.Print($"KUNIO SMOKE AUDIO END frames={_audio!.Frames} samples={_audio.Samples} dropped={_audio.DroppedFrames} refills={_audio.Refills} " +
+            $"underruns={_audio.Underruns} dmc_missing={_audio.DmcMissing}");
         GD.Print($"KUNIO SMOKE MATCH steps={steps} seconds={seconds:F2} rate={steps / seconds:F1}/s dropped={_clock.Dropped}");
         GetTree().Quit(0);
     }

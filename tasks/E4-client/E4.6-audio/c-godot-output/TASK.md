@@ -1,10 +1,10 @@
 ---
 id: E4.6.c
 title: Godot audio output: ApuSynth to an AudioStreamGenerator
-status: todo
+status: done
 estimate: 45m
 depends: E4.6.b, E4.4.d, E4.4.e
-scope: godot/Scripts/Audio/; godot/Scripts/Loop/MatchRunner.cs; godot/Kunio.Client.csproj; tasks/E4-client/E4.6-audio/c-godot-output/
+scope: godot/Scripts/Audio/; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Video/PpuFrameSource.cs; godot/Kunio.Client.csproj; tasks/E4-client/E4.6-audio/c-godot-output/
 owner:
 assignee: claude
 needs: 
@@ -49,6 +49,6 @@ Expected additionally: `KUNIO SMOKE AUDIO samples=` with a value near 47 900.
 Then by hand: music and effects audible in a match; describe in `NOTES.md`.
 
 ## Done when
-- [ ] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning.
-- [ ] `status: done`, `owner:` empty, committed as `E4.6.c: <summary>`.
+- [x] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning.
+- [x] `status: done`, `owner:` empty, committed as `E4.6.c: <summary>`.

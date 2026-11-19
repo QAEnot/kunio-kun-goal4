@@ -10,6 +10,9 @@ namespace Kunio.Client.Video;
 /// The match as the console shows it: owns the match RAM and a <see cref="ClassicPresentation"/>, runs one logic step
 /// at a time and queues the frames of its NMIs (about three per step). The runner takes one frame per console frame
 /// and steps again when the queue is empty, which is the pacing of the original main loop (07:C478 waits for its NMIs).
+/// Every queued frame also carries the APU writes of its NMI: Core calls the sink (which queues the frame) and then the
+/// sound driver, so a write belongs to the frame queued last. Writes made while no frame of this step is queued yet
+/// (sound requests from the step's logic) are carried into the next frame. Each write is <c>address &lt;&lt; 8 | value</c>.
 /// </summary>
 public sealed class PpuFrameSource
 {
@@ -17,8 +20,11 @@ public sealed class PpuFrameSource
     private readonly ClassicPresentation _presentation;
     private readonly ClassicPrgRom _rom;
     private readonly byte[] _ram;
-    private readonly Queue<byte[]> _frames = new();
-    private readonly Stack<byte[]> _free = new();
+    private readonly Queue<Frame> _frames = new();
+    private readonly Stack<Frame> _free = new();
+    private readonly ClassicApu _apu = new();
+    private readonly List<int> _carry = new();
+    private List<int> _writeTarget;
 
     public PpuFrameSource(ClassicPrgRom rom, byte[] chr, ReadOnlySpan<byte> state)
     {
@@ -27,6 +33,8 @@ public sealed class PpuFrameSource
         _ram = state.ToArray();
         _presentation = new ClassicPresentation(chr);
         _presentation.InterruptsFromState(_ram);
+        _writeTarget = _carry;
+        _apu.Write = (address, value) => _writeTarget.Add(address << 8 | value);
     }
 
     public ReadOnlySpan<byte> Ram => _ram;
@@ -37,30 +45,53 @@ public sealed class PpuFrameSource
     /// <summary>One logic step with the four pad bytes; its frames join the queue.</summary>
     public void Step(ReadOnlySpan<byte> pads)
     {
-        _presentation.Step(_ram, _rom, pads, Enqueue);
+        _presentation.Step(_ram, _rom, pads, Enqueue, _apu);
         Steps++;
     }
 
-    /// <summary>Drops the queued frames (after a fast-forward).</summary>
-    public void DropQueued()
+    /// <summary>Drops the queued frames (after a fast-forward); their APU writes are appended to
+    /// <paramref name="writes"/> so the synth state follows the skipped frames.</summary>
+    public void DropQueued(List<int>? writes = null)
     {
-        while (_frames.Count > 0) _free.Push(_frames.Dequeue());
+        while (_frames.Count > 0) Release(_frames.Dequeue(), writes);
+        if (writes != null) writes.AddRange(_carry);
+        _carry.Clear();
+        _writeTarget = _carry;
     }
 
-    /// <summary>Takes the oldest queued frame into <paramref name="indices"/> (256×240 colour indices).</summary>
-    public bool TryTake(byte[] indices)
+    /// <summary>Takes the oldest queued frame into <paramref name="indices"/> (256×240 colour indices) and its APU
+    /// writes into <paramref name="writes"/> (cleared first).</summary>
+    public bool TryTake(byte[] indices, List<int>? writes = null)
     {
+        writes?.Clear();
         if (_frames.Count == 0) return false;
-        byte[] f = _frames.Dequeue();
-        Buffer.BlockCopy(f, 0, indices, 0, Pixels);
-        _free.Push(f);
+        Frame f = _frames.Dequeue();
+        Buffer.BlockCopy(f.Pixels, 0, indices, 0, Pixels);
+        Release(f, writes);
         return true;
+    }
+
+    private void Release(Frame f, List<int>? writes)
+    {
+        writes?.AddRange(f.Writes);
+        if (ReferenceEquals(_writeTarget, f.Writes)) _writeTarget = _carry;
+        f.Writes.Clear();
+        _free.Push(f);
     }
 
     private void Enqueue(PpuFrame frame)
     {
-        byte[] copy = _free.Count > 0 ? _free.Pop() : new byte[Pixels];
-        Buffer.BlockCopy(frame.Pixels, 0, copy, 0, Pixels);
-        _frames.Enqueue(copy);
+        Frame f = _free.Count > 0 ? _free.Pop() : new Frame();
+        Buffer.BlockCopy(frame.Pixels, 0, f.Pixels, 0, Pixels);
+        f.Writes.AddRange(_carry);
+        _carry.Clear();
+        _writeTarget = f.Writes;
+        _frames.Enqueue(f);
+    }
+
+    private sealed class Frame
+    {
+        public readonly byte[] Pixels = new byte[PpuFrameSource.Pixels];
+        public readonly List<int> Writes = new();
     }
 }
