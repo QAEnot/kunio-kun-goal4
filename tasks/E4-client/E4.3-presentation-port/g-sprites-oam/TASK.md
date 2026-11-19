@@ -1,7 +1,7 @@
 ---
 id: E4.3.g
-title: Objects to OAM (far $01 → 04:8031)
-status: todo
+title: Objects to OAM (far $01 РІвЂ вЂ™ 04:8031)
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicSpriteOam.cs; tests/Game.Presentation.Tests/Port/SpriteOamTests.cs; tasks/E4-client/E4.3-presentation-port/g-sprites-oam/
@@ -10,7 +10,7 @@ assignee: codex
 needs: rom
 ---
 
-# E4.3.g Objects to OAM (far $01 → 04:8031)
+# E4.3.g Objects to OAM (far $01 РІвЂ вЂ™ 04:8031)
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md`,
 `tasks/E4-client/E4.3-presentation-port/CONTEXT.md` (mandatory conventions and the test recipe) and
@@ -34,7 +34,7 @@ Files you create (and only these, plus `NOTES.md` in this folder):
 ## Steps
 1. `ClassicSpriteOam.cs`: `public static void Run(Span<byte> ram, ClassicPrgRom rom)` (no PPU writes: it only writes RAM;
    if the listing shows PPU writes, add `PpuBus bus`). Bank 04 tables: `ClassicRomAddress.Source(4, ...)`.
-2. Test `SpriteOamTests.MatchesRom`: entry `0x8031`, banks `8, 9` (source bank 04), ≥ 3000 cases. Build realistic inputs:
+2. Test `SpriteOamTests.MatchesRom`: entry `0x8031`, banks `8, 9` (source bank 04), РІвЂ°Тђ 3000 cases. Build realistic inputs:
    a sprite list of 0..20 entries with valid object indices (read `ClassicSpriteOrder` for the format), object animation
    bytes in the ranges the tables allow (find the table sizes in the listing), `$5C` bit 7 set and clear (paused early return).
 3. Also run it on the RAM of real match states: for each `research/traces/*.csv.start.txt` (load with `CaptureStart.Load`,
