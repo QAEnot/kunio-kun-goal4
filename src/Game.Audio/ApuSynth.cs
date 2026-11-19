@@ -13,8 +13,10 @@ namespace Kunio.Game.Audio
     /// The frame counter's 3-4 cycle reset delay after a $4017 write and the frame IRQ (the game inhibits it by
     /// writing $40 at reset) are not modelled.
     /// </para>
-    /// <para>This leaf (E4.6.a) implements the frame counter and both pulse channels; triangle, noise and DMC
-    /// registers are accepted and ignored.</para>
+    /// <para>All five channels (E4.6.a pulses, E4.6.b triangle, noise, DMC) feed <see cref="ApuMixer"/>; the
+    /// output filters can be switched off with <see cref="OutputFilters"/> for raw-level measurements. DMC samples
+    /// are fetched through the reader given to the constructor (CPU address $8000-$FFFF); the DMC CPU stall and the
+    /// DMC/frame IRQ lines are not modelled.</para>
     /// </summary>
     public sealed class ApuSynth
     {
@@ -27,8 +29,6 @@ namespace Kunio.Game.Audio
         private const int Step5Mode1 = 37281;
         private const int PeriodMode1 = 37282;
 
-        private static readonly float[] PulseMix = BuildPulseMix();
-
         private readonly int _sampleRate;
         private long _fraction;      // CPU-cycle remainder, in units of 1/sampleRate cycle
         private int _frameCycle;     // position in the frame counter sequence
@@ -37,18 +37,29 @@ namespace Kunio.Game.Audio
 
         internal readonly ApuPulse Pulse1 = new ApuPulse(onesComplement: true);
         internal readonly ApuPulse Pulse2 = new ApuPulse(onesComplement: false);
+        internal readonly ApuTriangle Triangle = new ApuTriangle();
+        internal readonly ApuNoise Noise = new ApuNoise();
+        internal readonly ApuDmc Dmc;
+        private readonly ApuMixer _mixer;
 
         internal int QuarterClocks { get; private set; }
         internal int HalfClocks { get; private set; }
 
-        public ApuSynth(int sampleRate)
+        /// <param name="sampleRate">Output rate in Hz.</param>
+        /// <param name="readMemory">Reads a CPU address ($8000-$FFFF) for DMC sample fetches; null reads 0.</param>
+        public ApuSynth(int sampleRate, Func<int, byte>? readMemory = null)
         {
             if (sampleRate <= 0 || sampleRate > ApuTables.CpuClock)
                 throw new ArgumentOutOfRangeException(nameof(sampleRate));
             _sampleRate = sampleRate;
+            Dmc = new ApuDmc(readMemory);
+            _mixer = new ApuMixer(sampleRate);
         }
 
         public int SampleRate => _sampleRate;
+
+        /// <summary>Apply the console's high-pass 90 Hz, high-pass 440 Hz and low-pass 14 kHz filters (default).</summary>
+        public bool OutputFilters { get; set; } = true;
 
         public void Write(int address, byte value)
         {
@@ -63,10 +74,25 @@ namespace Kunio.Game.Audio
             {
                 Pulse2.Write(address - 0x4004, value);
             }
+            else if (address <= 0x400B)
+            {
+                Triangle.Write(address - 0x4008, value);
+            }
+            else if (address <= 0x400F)
+            {
+                Noise.Write(address - 0x400C, value);
+            }
+            else if (address <= 0x4013)
+            {
+                Dmc.Write(address - 0x4010, value);
+            }
             else if (address == 0x4015)
             {
                 Pulse1.SetEnabled((value & 0x01) != 0);
                 Pulse2.SetEnabled((value & 0x02) != 0);
+                Triangle.SetEnabled((value & 0x04) != 0);
+                Noise.SetEnabled((value & 0x08) != 0);
+                Dmc.SetEnabled((value & 0x10) != 0);
             }
             else if (address == 0x4017)
             {
@@ -78,7 +104,7 @@ namespace Kunio.Game.Audio
                     ClockHalf();
                 }
             }
-            // $4008-$4013 (triangle, noise, DMC) and $4014/$4016: later leaves / not APU audio.
+            // $4014 (OAM DMA) and $4016 (controllers) are not APU audio.
         }
 
         /// <summary>Advances the APU by <c>output.Length</c> samples and writes them (box-filtered over the CPU
@@ -97,7 +123,8 @@ namespace Kunio.Game.Audio
                     StepCycle();
                     sum += Mix();
                 }
-                output[i] = cycles > 0 ? sum / cycles : Mix();
+                float raw = cycles > 0 ? sum / cycles : Mix();
+                output[i] = OutputFilters ? _mixer.Filter(raw) : raw;
             }
             return output.Length;
         }
@@ -117,6 +144,9 @@ namespace Kunio.Game.Audio
                 Pulse1.ClockTimer();
                 Pulse2.ClockTimer();
             }
+            Triangle.ClockTimer();
+            Noise.ClockTimer();
+            Dmc.ClockTimer();
 
             _frameCycle++;
             switch (_frameCycle)
@@ -155,6 +185,8 @@ namespace Kunio.Game.Audio
             QuarterClocks++;
             Pulse1.ClockQuarter();
             Pulse2.ClockQuarter();
+            Triangle.ClockQuarter();
+            Noise.ClockQuarter();
         }
 
         internal void ClockHalf()
@@ -162,17 +194,11 @@ namespace Kunio.Game.Audio
             HalfClocks++;
             Pulse1.ClockHalf();
             Pulse2.ClockHalf();
+            Triangle.ClockHalf();
+            Noise.ClockHalf();
         }
 
-        private float Mix() => PulseMix[Pulse1.Output + Pulse2.Output];
-
-        /// <summary>"APU Mixer": pulse_out = 95.88 / (8128 / (pulse1 + pulse2) + 100), 0 for silence.</summary>
-        private static float[] BuildPulseMix()
-        {
-            var table = new float[31];
-            for (int n = 1; n < table.Length; n++)
-                table[n] = (float)(95.88 / (8128.0 / n + 100.0));
-            return table;
-        }
+        private float Mix() =>
+            ApuMixer.Mix(Pulse1.Output, Pulse2.Output, Triangle.Output, Noise.Output, Dmc.Output);
     }
 }

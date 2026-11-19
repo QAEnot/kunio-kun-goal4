@@ -17,7 +17,7 @@ public sealed class ApuPulseTests
     [InlineData(0x1F, 30)]
     public void LengthLoadUsesTable(int index, int expected)
     {
-        var apu = new ApuSynth(Rate);
+        var apu = NewApu();
         apu.Write(0x4015, 0x03);
         apu.Write(0x4003, (byte)(index << 3));
         apu.Write(0x4007, (byte)(index << 3));
@@ -29,7 +29,7 @@ public sealed class ApuPulseTests
     [Fact]
     public void LengthNotLoadedWhenDisabled()
     {
-        var apu = new ApuSynth(Rate);
+        var apu = NewApu();
         apu.Write(0x4003, 0x08);
         Assert.Equal(0, apu.Pulse1.Length);
     }
@@ -44,7 +44,7 @@ public sealed class ApuPulseTests
     {
         foreach (int channel in new[] { 0, 1 })
         {
-            var apu = new ApuSynth(Rate);
+            var apu = NewApu();
             int b = 0x4000 + 4 * channel;
             apu.Write(0x4015, 0x03);
             apu.Write(b + 0, 0xBF);  // duty 50 %, halt, constant volume 15
@@ -82,7 +82,7 @@ public sealed class ApuPulseTests
     [Fact]
     public void SweepNegateDiffersBetweenChannels()
     {
-        var apu = new ApuSynth(Rate);
+        var apu = NewApu();
         apu.Write(0x4001, 0x89); // enabled, period 0, negate, shift 1
         apu.Write(0x4005, 0x89);
         apu.Write(0x4002, 0x00); apu.Write(0x4003, 0x01); // $100
@@ -100,7 +100,7 @@ public sealed class ApuPulseTests
     [Fact]
     public void EnvelopeDecaysToZero()
     {
-        var apu = new ApuSynth(Rate);
+        var apu = NewApu();
         apu.Write(0x4015, 0x01);
         apu.Write(0x4000, 0x80); // duty 50 %, no loop, envelope, V = 0
         apu.Write(0x4003, 0x08);
@@ -119,7 +119,7 @@ public sealed class ApuPulseTests
     [Fact]
     public void EnvelopeLoops()
     {
-        var apu = new ApuSynth(Rate);
+        var apu = NewApu();
         apu.Write(0x4000, 0xA0); // loop, V = 0
         apu.Write(0x4003, 0x08);
         for (int i = 0; i < 16; i++) apu.ClockQuarter();
@@ -133,14 +133,14 @@ public sealed class ApuPulseTests
     [Fact]
     public void FrameCounterSequences()
     {
-        var four = new ApuSynth(Rate);
+        var four = NewApu();
         four.Write(0x4017, 0x40);
         four.StepCpu(29830);
         Assert.Equal((4, 2), (four.QuarterClocks, four.HalfClocks));
         four.StepCpu(29830);
         Assert.Equal((8, 4), (four.QuarterClocks, four.HalfClocks));
 
-        var five = new ApuSynth(Rate);
+        var five = NewApu();
         five.Write(0x4017, 0xC0);
         Assert.Equal((1, 1), (five.QuarterClocks, five.HalfClocks));
         five.StepCpu(37282);
@@ -153,7 +153,7 @@ public sealed class ApuPulseTests
     [Fact]
     public void LengthCounterExpires()
     {
-        var apu = new ApuSynth(Rate);
+        var apu = NewApu();
         apu.Write(0x4015, 0x01);
         apu.Write(0x4000, 0x9F); // no halt, constant 15
         apu.Write(0x4001, 0x08);
@@ -177,11 +177,11 @@ public sealed class ApuPulseTests
         Assert.True(Silent(apu));
     }
 
-    // NESdev "APU Mixer": pulse_out = 95.88 / (8128 / (p1 + p2) + 100); both at 15 -> ~0.2584.
+    // NESdev "APU Mixer" lookup table: pulse_table[30] = 95.52 / (8128 / 30 + 100) ~ 0.2575 above the TND level.
     [Fact]
     public void MixerPeak()
     {
-        var apu = new ApuSynth(Rate);
+        var apu = NewApu();
         apu.Write(0x4015, 0x03);
         foreach (int b in new[] { 0x4000, 0x4004 })
         {
@@ -192,12 +192,15 @@ public sealed class ApuPulseTests
         }
         var s = new float[Rate / 10];
         apu.Render(s);
-        Assert.Equal(95.88 / (8128.0 / 30 + 100), s.Max(), 3);
+        Assert.Equal(95.52 / (8128.0 / 30 + 100), s.Max() - s.Min(), 3);
     }
+
+    // Raw levels: no output filters. The triangle holds step 0 (level 15) at power-up, a constant offset.
+    internal static ApuSynth NewApu() => new ApuSynth(Rate) { OutputFilters = false };
 
     private static ApuSynth ConstantTone(int period, byte sweep)
     {
-        var apu = new ApuSynth(Rate);
+        var apu = NewApu();
         apu.Write(0x4015, 0x01);
         apu.Write(0x4000, 0xBF);
         apu.Write(0x4001, sweep);
@@ -210,12 +213,12 @@ public sealed class ApuPulseTests
     {
         var s = new float[Rate / 10];
         apu.Render(s);
-        return s.All(v => v == 0f);
+        return s.All(v => v == s[0]);
     }
 
     private static int RisingEdges(float[] samples)
     {
-        float threshold = samples.Max() / 2;
+        float threshold = (samples.Max() + samples.Min()) / 2;
         int edges = 0;
         for (int i = 1; i < samples.Length; i++)
             if (samples[i - 1] < threshold && samples[i] >= threshold)
