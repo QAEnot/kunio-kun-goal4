@@ -52,9 +52,16 @@ namespace Kunio.Game.Content.Packs
         }
 
         /// <summary>Writes the pack into <paramref name="outDir"/> (created; must be empty or absent). Returns the manifest's file list.</summary>
-        public static IReadOnlyList<PackFileEntry> Build(ClassicRomImage rom, string inventoryJson, string outDir)
+        public static IReadOnlyList<PackFileEntry> Build(ClassicRomImage rom, string inventoryJson, string outDir) =>
+            Build(rom, inventoryJson, outDir, null);
+
+        /// <summary>As <see cref="Build(ClassicRomImage, string, string)"/>, plus <c>palette/nes.pal</c> when
+        /// <paramref name="systemPalette"/> (192 bytes, 64 × RGB: the Mesen palette export, §3.3) is given.</summary>
+        public static IReadOnlyList<PackFileEntry> Build(ClassicRomImage rom, string inventoryJson, string outDir, byte[]? systemPalette)
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
+            if (systemPalette != null && systemPalette.Length != ContentPack.PaletteBytes)
+                throw new FormatException($"A system palette is {ContentPack.PaletteBytes} bytes (64 x RGB), not {systemPalette.Length}.");
             if (Directory.Exists(outDir) && Directory.EnumerateFileSystemEntries(outDir).Any())
                 throw new IOException($"'{outDir}' is not empty; the pack builder writes only into a new or empty folder.");
             Directory.CreateDirectory(Path.Combine(outDir, "rom"));
@@ -77,6 +84,11 @@ namespace Kunio.Game.Content.Packs
                 ("rom/prg.index.json", "prg-index", Encoding.UTF8.GetBytes(index.ToString()), null),
                 ("rom/chr.bin", "chr", rom.Prg.Chr.ToArray(), null),
             };
+            if (systemPalette != null)
+            {
+                Directory.CreateDirectory(Path.Combine(outDir, "palette"));
+                files.Add(("palette/nes.pal", "system-palette", (byte[])systemPalette.Clone(), null));
+            }
             foreach ((string path, _, byte[] bytes, _) in files)
                 File.WriteAllBytes(Path.Combine(outDir, path.Replace('/', Path.DirectorySeparatorChar)), bytes);
             File.WriteAllText(Path.Combine(outDir, "LICENSE.txt"),

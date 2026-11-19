@@ -3,15 +3,16 @@ using Godot;
 using Kunio.Client.Boot;
 using Kunio.Client.Debug;
 using Kunio.Client.Input;
-using Kunio.Game.Core;
+using Kunio.Client.Video;
 
 namespace Kunio.Client.Loop;
 
 /// <summary>
-/// Runs a match in real time: the NES clock (<see cref="NesClock"/>) decides how many console frames are due; every
-/// <c>max($05E6, 1)</c> frames (the wait of the original main loop 07:C478 on the NMI counter) Core runs one logic
-/// step. After the frames the <see cref="IFrameSource"/> draws the RAM into the <c>Screen</c> texture. The client holds
-/// no game logic: it reads RAM and calls Core.
+/// Runs a match in real time. The NES clock (<see cref="NesClock"/>) decides how many console frames are due; each
+/// console frame shows the next frame of the PPU (<see cref="PpuFrameSource"/>), and when the frames of the last logic
+/// step are used up Core runs the next step (the original main loop 07:C478 waits for its NMIs the same way).
+/// With a palette the screen shows the PPU frames; without one (ROM mode, or a pack without <c>palette/nes.pal</c>)
+/// it shows the RAM debug view (<see cref="DebugFrameSource"/>). The client holds no game logic.
 /// </summary>
 public partial class MatchRunner : Node
 {
@@ -19,20 +20,20 @@ public partial class MatchRunner : Node
 
     private readonly NesClock _clock = new();
     private readonly byte[] _pads = new byte[4];
+    private readonly byte[] _rgb = new byte[Width * Height * 3];
+    private readonly byte[] _indices = new byte[Width * Height];
     private PadReader _reader = null!;
     private int _smokePlayer = -1, _smokeStartX, _smokeRightPolls;
-    private readonly byte[] _rgb = new byte[Width * Height * 3];
-    private ClassicMatch? _match;
-    private IFrameSource _source = new DebugFrameSource();
+    private PpuFrameSource? _match;
+    private NesPalette? _palette;
+    private readonly DebugFrameSource _debug = new();
+    private AutoPads? _auto;
     private ImageTexture? _texture;
     private Image? _image;
     private Label _status = null!;
     private long _elapsedUsec;
-    private int _frameCounter;
+    private bool _shown;
     private string? _stopped;
-
-    /// <summary>The picture provider: the RAM debug view (E4.4.d) until the PPU frames (E4.3.n).</summary>
-    public IFrameSource Source { get => _source; set => _source = value ?? throw new ArgumentNullException(nameof(value)); }
 
     public override void _Ready()
     {
@@ -41,13 +42,29 @@ public partial class MatchRunner : Node
         _image = Image.CreateEmpty(Width, Height, false, Image.Format.Rgb8);
         _texture = ImageTexture.CreateFromImage(_image);
         screen.Texture = _texture;
-        if (KunioSession.Prg is null || KunioSession.StartState is null)
+        byte[]? chr = KunioSession.Chr;
+        if (KunioSession.Prg is null || KunioSession.StartState is null || chr is null)
         {
             Stop("No game data or start state: start the match from the boot screen.");
             return;
         }
         _reader = new PadReader(PadBindings.Load());
-        _match = new ClassicMatch(KunioSession.Prg, KunioSession.StartState);
+        _match = new PpuFrameSource(KunioSession.Prg, chr, KunioSession.StartState);
+        if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
+        if (KunioSession.SmokeSkipSteps > 0)
+        {
+            // Fast-forward with the test input generator, so the game itself reaches a kickoff setup (which draws the
+            // field and fades the palette in): a capture state has the RAM but no VRAM or palette.
+            var skipPads = new AutoPads(12345);
+            try
+            {
+                for (int i = 0; i < KunioSession.SmokeSkipSteps; i++) { skipPads.Next(_pads); _match.Step(_pads); }
+                _match.DropQueued();
+                Array.Clear(_pads);
+            }
+            catch (NotSupportedException e) { Stop($"Core stopped at step {_match.Steps}: {e.Message}"); return; }
+        }
+        if (KunioSession.SmokeAutoplay) _auto = new AutoPads(54321);
         if (KunioSession.SmokeInput)
         {
             // Synthetic Right on pad 0's default key: the same path as a real key press (event -> PadReader -> Core).
@@ -66,17 +83,18 @@ public partial class MatchRunner : Node
         _elapsedUsec += micros;
         int frames = _clock.Advance(micros);
         _reader.Sample();
+        long stepsBefore = _match.Steps;
         try
         {
             for (int i = 0; i < frames; i++)
             {
-                _frameCounter++;
-                int wait = _match.Ram[0x5E6] == 0 ? 1 : _match.Ram[0x5E6];
-                if (_frameCounter < wait) continue;
-                _frameCounter = 0;
-                _reader.Read(_pads);
-                if ((_pads[0] & PadBits.Right) != 0) _smokeRightPolls++;
-                _match.Step(_pads);
+                while (_match.Queued == 0)
+                {
+                    if (_auto != null) _auto.Next(_pads); else _reader.Read(_pads);
+                    if ((_pads[0] & PadBits.Right) != 0) _smokeRightPolls++;
+                    _match.Step(_pads);
+                }
+                _shown = _match.TryTake(_indices);
             }
         }
         catch (NotSupportedException e)
@@ -84,26 +102,45 @@ public partial class MatchRunner : Node
             Stop($"Core stopped at step {_match.Steps}: {e.Message}");
             return;
         }
-        if (_source is DebugFrameSource debug) debug.Step = _match.Steps;
-        _source.Render(_match.Ram, _rgb);
-        _image!.SetData(Width, Height, false, Image.Format.Rgb8, _rgb);
-        _texture!.Update(_image);
-        string text = $"step {_match.Steps}  screen {_match.Ram[0x58]}/{_match.Ram[0x59]:X2}  dropped frames {_clock.Dropped}";
+        if (frames > 0)
+        {
+            if (_palette != null && _shown) _palette.ToRgb(_indices, _rgb);
+            else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
+            _image!.SetData(Width, Height, false, Image.Format.Rgb8, _rgb);
+            _texture!.Update(_image);
+        }
+        string text = $"step {_match.Steps}  screen {_match.Ram[0x58]}/{_match.Ram[0x59]:X2}  dropped frames {_clock.Dropped}" +
+            (_palette == null ? "  (debug view: no palette in the content pack)" : "");
         _status.Text = text;
         GetWindow().Title = "Kunio — " + text;
-        if (KunioSession.SmokeMatchSeconds > 0 && _elapsedUsec >= (long)(KunioSession.SmokeMatchSeconds * 1e6))
+        if (KunioSession.SmokeMatchSeconds > 0 && _elapsedUsec >= (long)(KunioSession.SmokeMatchSeconds * 1e6)) SmokeEnd();
+    }
+
+    private void SmokeEnd()
+    {
+        PpuFrameSource match = _match!;
+        double seconds = _elapsedUsec / 1e6;
+        long steps = match.Steps - KunioSession.SmokeSkipSteps;
+        if (KunioSession.SmokeInput)
         {
-            double seconds = _elapsedUsec / 1e6;
-            if (KunioSession.SmokeInput)
-            {
-                int x = _smokePlayer < 12 ? _match.Ram[0x314 + _smokePlayer] | _match.Ram[0x327 + _smokePlayer] << 8 : -1;
-                bool ok = _smokePlayer < 12 && _smokeRightPolls == _match.Steps && x > _smokeStartX;
-                GD.Print($"KUNIO SMOKE INPUT pad0 object {_smokePlayer} x {_smokeStartX} -> {x}, Right in {_smokeRightPolls}/{_match.Steps} polls: {(ok ? "OK" : "FAILED")}");
-                if (!ok) { GetTree().Quit(1); return; }
-            }
-            GD.Print($"KUNIO SMOKE MATCH steps={_match.Steps} seconds={seconds:F2} rate={_match.Steps / seconds:F1}/s dropped={_clock.Dropped}");
-            GetTree().Quit(0);
+            int x = _smokePlayer < 12 ? match.Ram[0x314 + _smokePlayer] | match.Ram[0x327 + _smokePlayer] << 8 : -1;
+            bool ok = _smokePlayer < 12 && _smokeRightPolls == steps && x > _smokeStartX;
+            GD.Print($"KUNIO SMOKE INPUT pad0 object {_smokePlayer} x {_smokeStartX} -> {x}, Right in {_smokeRightPolls}/{steps} polls: {(ok ? "OK" : "FAILED")}");
+            if (!ok) { GetTree().Quit(1); return; }
         }
+        if (_palette != null)
+        {
+            int nonBlack = 0;
+            var colours = new System.Collections.Generic.HashSet<int>();
+            for (int i = 0; i < _rgb.Length; i += 3)
+            {
+                if ((_rgb[i] | _rgb[i + 1] | _rgb[i + 2]) != 0) nonBlack++;
+                colours.Add(_rgb[i] << 16 | _rgb[i + 1] << 8 | _rgb[i + 2]);
+            }
+            GD.Print($"KUNIO SMOKE PPU nonblack={nonBlack} colours={colours.Count} frames={match.Frames}");
+        }
+        GD.Print($"KUNIO SMOKE MATCH steps={steps} seconds={seconds:F2} rate={steps / seconds:F1}/s dropped={_clock.Dropped}");
+        GetTree().Quit(0);
     }
 
     private void Stop(string message)

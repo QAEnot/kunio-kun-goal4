@@ -3,7 +3,7 @@ id: E4.6.c
 title: Godot audio output: ApuSynth to an AudioStreamGenerator
 status: todo
 estimate: 45m
-depends: E4.6.b, E4.4.d
+depends: E4.6.b, E4.4.d, E4.4.e
 scope: godot/Scripts/Audio/; godot/Scripts/Loop/MatchRunner.cs; godot/Kunio.Client.csproj; tasks/E4-client/E4.6-audio/c-godot-output/
 owner:
 assignee: claude

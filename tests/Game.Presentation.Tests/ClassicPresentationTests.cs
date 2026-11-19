@@ -58,11 +58,12 @@ public sealed class ClassicPresentationTests(ITestOutputHelper output)
                 screens.Add($"{ram[0x58]}/{ram[0x59]:X}");
             }
             output.WriteLine($"{Path.GetFileName(path)} seed {seed}: 3000 steps, {frames} frames ({lit} not blank), {presentation.SplitIrqs} split IRQs, " +
-                $"{presentation.UnexpectedWaitNmis} unexpected wait NMIs; screens {string.Join(" ", screens)}");
+                $"{presentation.UnexpectedWaitNmis} unexpected wait NMIs, {presentation.ScreenLoads} screen loads; screens {string.Join(" ", screens)}");
             Assert.Equal(0, presentation.UnexpectedWaitNmis);
             Assert.True(frames >= 3 * 3000, "at least three frames per step");
             Assert.True(lit > frames / 2, "most frames show a picture");
             Assert.True(presentation.SplitIrqs > 0, "the HUD split ran");
+            Assert.True(presentation.ScreenLoads > 0, "the goal cut-scene screens were drawn (07:E828 through the sink)");
         }
         Assert.True(foreign.Count == 0, "Simulation bytes differ:" + Environment.NewLine + string.Join(Environment.NewLine, foreign.Values));
         output.WriteLine("Known Core gap (NMI weather init): " + string.Join(", ", gap));

@@ -3,7 +3,7 @@ id: E4.7.b
 title: Apply video settings (window, scaling, aspect, filter, VSync, FPS, flicker)
 status: todo
 estimate: 60m
-depends: E4.7.a, E4.4.e
+depends: E4.7.a, E4.4.e, E4.6.c
 scope: godot/Scripts/Settings/VideoApplier.cs; godot/Scripts/Loop/MatchRunner.cs; src/Game.Presentation/Ppu/SpriteRenderer.cs; src/Game.Presentation/Ppu/PpuState.cs; tests/Game.Presentation.Tests/Ppu/SpriteLimitTests.cs; tasks/E4-client/E4.7-settings/b-apply/
 owner:
 assignee: claude

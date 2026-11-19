@@ -1,10 +1,10 @@
 ---
 id: E4.4.e
 title: NES palette (64 colours) and the PPU frame source
-status: todo
+status: done
 estimate: 45m
-depends: E4.6.c, E4.3.n
-scope: godot/Scripts/Video/; godot/Scripts/Loop/MatchRunner.cs; godot/Assets/Palettes/; tasks/E4-client/E4.4-godot/e-palette/
+depends: E4.3.n
+scope: godot/Scripts/Video/; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Boot/; godot/Scripts/Debug/AutoPads.cs; scripts/Test-GodotClient.ps1; scripts/Export-MesenPalette.ps1; research/mesen/palette_dump.lua; src/Game.Content/Packs/ClassicPackBuilder.cs; tools/Kunio.PackBuilder/; tests/Game.Content.Tests/PackBuilderTests.cs; tests/Game.Presentation.Tests/MesenPaletteTests.cs; src/Game.Core/Sound/ClassicNmi.cs; src/Game.Core/ClassicScreenLoad.cs; src/Game.Presentation/ClassicPresentation.cs; tests/Game.Presentation.Tests/ClassicPresentationTests.cs; tasks/E4-client/E4.4-godot/e-palette/
 owner:
 assignee: claude
 needs: user
@@ -49,6 +49,6 @@ Expected: `KUNIO SMOKE OK ...` and exit code 0.
 Expected additionally: `KUNIO SMOKE PPU nonblack=` with a value > 10000.
 
 ## Done when
-- [ ] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning.
-- [ ] `status: done`, `owner:` empty, committed as `E4.4.e: <summary>`.
+- [x] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning.
+- [x] `status: done`, `owner:` empty, committed as `E4.4.e: <summary>`.
