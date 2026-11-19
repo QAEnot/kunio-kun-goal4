@@ -26,14 +26,22 @@ layout_mode = 2
 
 [node name="Title" type="Label" parent="Margin/Column"]
 layout_mode = 2
-text = "Kunio-kun no Nekketsu Soccer League — ROM"
+text = "Kunio-kun no Nekketsu Soccer League"
 
 [node name="Hint" type="Label" parent="Margin/Column"]
 layout_mode = 2
-text = "Development build: choose your copy of the Japanese NES ROM. It is read in place and never copied."
+text = "The game runs from the classic content pack (packs/classic). Developer option: use your copy of the Japanese NES ROM instead (read in place, never copied)."
 autowrap_mode = 3
 
+[node name="UseRom" type="Button" parent="Margin/Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 0
+text = "Developer: use a ROM instead…"
+
 [node name="Row" type="HBoxContainer" parent="Margin/Column"]
+unique_name_in_owner = true
 layout_mode = 2
 
 [node name="Path" type="LineEdit" parent="Margin/Column/Row"]

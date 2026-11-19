@@ -4,20 +4,21 @@ using Godot;
 using Kunio.Client.Loop;
 using Kunio.Client.Settings;
 using Kunio.Game.Content;
+using Kunio.Game.Content.Packs;
 using Kunio.Game.Presentation.Ppu;
 
 namespace Kunio.Client.Boot;
 
 /// <summary>
-/// First screen (development stage): the player points the game at the ROM, which is validated
-/// with <see cref="ClassicRomImage"/> (iNES layout, mapper 4, sizes, SHA-256) and kept in memory
-/// (<see cref="KunioSession"/>). Only the path is remembered (user://settings.cfg). The ROM-free
-/// build replaces this screen with resource-pack loading (epic E8).
+/// First screen. It loads the classic content pack (E8; <c>packs/classic</c> next to the executable, in the editor
+/// <c>../artifacts/packs/classic</c>, or the path in <c>user://settings.cfg</c> [pack] path) through the pack loader and
+/// needs no ROM. Developer option (debug builds): use the player's ROM instead, validated with
+/// <see cref="ClassicRomImage"/> and kept in memory only (<see cref="KunioSession"/>).
 ///
-/// Headless smoke test: <c>godot --headless --path godot -- --smoke-rom &lt;path&gt;</c> validates the
-/// ROM, renders one frame with the software PPU, checks <see cref="NesClock"/> and quits with exit code 0 (1 on
-/// failure). With <c>--smoke-capture &lt;file.start.txt&gt;</c> it then runs the match scene for 3 seconds (or
-/// <c>--smoke-seconds &lt;n&gt;</c>); with Godot's <c>--write-movie</c> that run is recorded.
+/// Headless smoke test: <c>godot --headless --path godot -- --smoke-pack &lt;dir&gt;</c> (or <c>--smoke-rom &lt;path&gt;</c>)
+/// loads the game data, renders one frame with the software PPU, checks <see cref="NesClock"/> and the settings store
+/// and quits with exit code 0 (1 on failure). With <c>--smoke-capture &lt;file.start.txt&gt;</c> it then runs the match
+/// scene for 3 seconds (or <c>--smoke-seconds &lt;n&gt;</c>); with Godot's <c>--write-movie</c> that run is recorded.
 /// </summary>
 public partial class RomPicker : Control
 {
@@ -31,11 +32,10 @@ public partial class RomPicker : Control
     public override void _Ready()
     {
         string[] args = OS.GetCmdlineUserArgs();
-        int smoke = Array.IndexOf(args, "--smoke-rom");
-        if (smoke >= 0)
+        string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+        if (Array.IndexOf(args, "--smoke-rom") >= 0 || Array.IndexOf(args, "--smoke-pack") >= 0)
         {
-            int capture = Array.IndexOf(args, "--smoke-capture");
-            RunSmokeTest(smoke + 1 < args.Length ? args[smoke + 1] : null, capture >= 0 && capture + 1 < args.Length ? args[capture + 1] : null);
+            RunSmokeTest(Arg("--smoke-pack"), Arg("--smoke-rom"), Arg("--smoke-capture"));
             return;
         }
 
@@ -46,6 +46,13 @@ public partial class RomPicker : Control
         GetNode<Button>("%Load").Pressed += () => Load(_path.Text);
         _dialog.FileSelected += file => { _path.Text = file; Load(file); };
 
+        // Developer option: a ROM instead of the pack (hidden in release builds).
+        var romRow = GetNode<Control>("%Row");
+        var useRom = GetNode<Button>("%UseRom");
+        useRom.Visible = OS.IsDebugBuild();
+        romRow.Visible = false;
+        useRom.Pressed += () => { romRow.Visible = !romRow.Visible; };
+
         // Development only: start the match from a Mesen capture until the menus are ported (E3).
         _capture = GetNode<Button>("%Capture");
         _capture.Visible = OS.IsDebugBuild();
@@ -54,27 +61,52 @@ public partial class RomPicker : Control
         captureDialog.FileSelected += StartFromCapture;
 
         var config = new ConfigFile();
-        if (config.Load(SettingsPath) == Error.Ok)
+        config.Load(SettingsPath);
+        _path.Text = (string)config.GetValue("rom", "path", "");
+        string? pack = FindPack((string)config.GetValue("pack", "path", ""));
+        if (pack != null) LoadPack(pack);
+        else if (OS.IsDebugBuild() && _path.Text.Length != 0 && File.Exists(_path.Text)) { romRow.Visible = true; Load(_path.Text); }
+        else Show("The classic content pack is missing: put it in packs/classic next to the game (it is built from the ROM by Kunio.PackBuilder).", ok: false);
+    }
+
+    /// <summary>The pack folder to use: the settings path, then packs/classic next to the executable, then (editor) ../artifacts/packs/classic.</summary>
+    private static string? FindPack(string configured)
+    {
+        var candidates = new System.Collections.Generic.List<string>();
+        if (configured.Length != 0) candidates.Add(configured);
+        candidates.Add(Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath()) ?? ".", "packs", "classic"));
+        if (OS.HasFeature("editor")) candidates.Add(Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "artifacts", "packs", "classic")));
+        foreach (string c in candidates)
+            if (File.Exists(Path.Combine(c, "manifest.json")) || (File.Exists(c) && c.EndsWith(".kpack", StringComparison.OrdinalIgnoreCase))) return c;
+        return null;
+    }
+
+    private void LoadPack(string path)
+    {
+        try
         {
-            _path.Text = (string)config.GetValue("rom", "path", "");
-            if (_path.Text.Length != 0 && File.Exists(_path.Text)) Load(_path.Text);
+            KunioSession.UsePack(ContentPack.LoadSet(path));
+            Show($"Content pack {KunioSession.Content!.PackList} loaded (gameplay hash {KunioSession.Content.GameplayHash[..16]}…). No ROM needed.", ok: true);
+            _capture.Disabled = false;
+        }
+        catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException)
+        {
+            Show($"The content pack at {path} cannot be used: {e.Message}", ok: false);
         }
     }
 
     private void Load(string path)
     {
-        KunioSession.Rom = null;
-        _capture.Disabled = true;
+        _capture.Disabled = KunioSession.Prg is null;
         try
         {
             ClassicRomImage rom = ClassicRomImage.Load(path);
-            KunioSession.Rom = rom;
-            KunioSession.RomPath = path;
+            KunioSession.UseRom(rom, path);
             var config = new ConfigFile();
             config.Load(SettingsPath);
             config.SetValue("rom", "path", path);
             config.Save(SettingsPath);
-            Show($"ROM OK (SHA-256 {rom.Sha256[..16]}…).", ok: true);
+            Show($"Developer option: running from the ROM (SHA-256 {rom.Sha256[..16]}…) instead of the pack.", ok: true);
             _capture.Disabled = false;
         }
         catch (ClassicRomException e)
@@ -90,7 +122,7 @@ public partial class RomPicker : Control
     /// <summary>Reads the <c>ram=</c> line (exactly 4096 hex digits) of a capture start file and opens the match.</summary>
     private void StartFromCapture(string path)
     {
-        if (!OS.IsDebugBuild() || KunioSession.Rom is null) return;
+        if (!OS.IsDebugBuild() || KunioSession.Prg is null) return;
         try
         {
             KunioSession.StartState = ReadCapture(path);
@@ -149,16 +181,24 @@ public partial class RomPicker : Control
         _message.Modulate = ok ? Colors.LightGreen : new Color(1f, 0.55f, 0.45f);
     }
 
-    private void RunSmokeTest(string? path, string? capture)
+    private void RunSmokeTest(string? packPath, string? romPath, string? capture)
     {
         int code = 1;
         try
         {
-            if (path is null) throw new ArgumentException("Pass --smoke-rom <path>.");
-            ClassicRomImage rom = ClassicRomImage.Load(path);
-            var chr = new byte[0x20000];
-            for (int bank = 0; bank < 128; bank++)
-                for (int offset = 0; offset < 0x400; offset++) chr[(bank << 10) | offset] = rom.Prg.ReadChr(bank, offset);
+            byte[] chr;
+            if (packPath != null)
+            {
+                KunioSession.UsePack(ContentPack.LoadSet(packPath));
+                chr = KunioSession.Content!.PresentationChr;
+            }
+            else if (romPath != null)
+            {
+                ClassicRomImage rom = ClassicRomImage.Load(romPath);
+                KunioSession.UseRom(rom, romPath);
+                chr = rom.Prg.Chr.ToArray();
+            }
+            else throw new ArgumentException("Pass --smoke-pack <dir> or --smoke-rom <path>.");
             var frame = new PpuFrame();
             new ScanlineRenderer(new PpuState(chr) { Mask = 0x18 }).RenderFrame(frame, null);
             // NesClock self-check: 6010 calls of 16 640 µs (100 006 400 µs) are 6010 whole periods of 1e6/60.0988 µs.
@@ -168,11 +208,13 @@ public partial class RomPicker : Control
             GD.Print($"KUNIO SMOKE CLOCK frames={frames}");
             if (frames != 6010 || clock.Dropped != 0) throw new InvalidOperationException($"NesClock: {frames} frames, {clock.Dropped} dropped; expected 6010 and 0.");
             SettingsSmoke();
-            GD.Print($"KUNIO SMOKE OK: ROM {rom.Sha256}, frame {frame.Pixels.Length} pixels, .NET {System.Environment.Version}.");
+            string source = KunioSession.Content != null
+                ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
+                : $"ROM {KunioSession.Rom!.Sha256}";
+            GD.Print($"KUNIO SMOKE OK: {source}, frame {frame.Pixels.Length} pixels, .NET {System.Environment.Version}.");
             if (capture != null)
             {
                 // Match scene from a capture for 3 s; MatchRunner prints KUNIO SMOKE MATCH and quits.
-                KunioSession.Rom = rom;
                 KunioSession.StartState = ReadCapture(capture);
                 int seconds = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-seconds");
                 KunioSession.SmokeInput = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-input") >= 0;

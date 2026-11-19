@@ -1,16 +1,28 @@
 using Kunio.Game.Content;
+using Kunio.Game.Content.Packs;
+using Kunio.Game.Core;
 
 namespace Kunio.Client.Boot;
 
 /// <summary>
-/// The validated ROM of this run, in memory only: the client never copies the file into the
-/// project, the export or user:// (only its path is remembered).
+/// The game data of this run, in memory only: normally the classic content pack (E8), or, as a developer option, the
+/// player's ROM. The client never copies the ROM into the project, the export or user:// (only paths are remembered).
 /// </summary>
 public static class KunioSession
 {
+    /// <summary>What Core runs on: the pack's sparse ROM or the full ROM.</summary>
+    public static ClassicPrgRom? Prg { get; internal set; }
+
+    /// <summary>The loaded content set when the game runs from packs (null with a ROM).</summary>
+    public static ResolvedContent? Content { get; internal set; }
+
+    /// <summary>The ROM when the developer option is used (null with a pack).</summary>
     public static ClassicRomImage? Rom { get; internal set; }
 
     public static string? RomPath { get; internal set; }
+
+    /// <summary>"pack classic@1.0.0" or "ROM", for status lines.</summary>
+    public static string? SourceName { get; internal set; }
 
     /// <summary>
     /// Development only (debug builds): the 2048-byte RAM of a Mesen capture start state to run the match from, until
@@ -23,4 +35,16 @@ public static class KunioSession
 
     /// <summary>Headless smoke (<c>--smoke-input</c>): hold Right on pad 0 by a synthetic key event and check the player moves.</summary>
     public static bool SmokeInput { get; internal set; }
+
+    internal static void UsePack(ResolvedContent content)
+    {
+        Content = content; Prg = content.Rom; Rom = null; RomPath = null;
+        SourceName = "pack " + content.PackList;
+    }
+
+    internal static void UseRom(ClassicRomImage rom, string path)
+    {
+        Rom = rom; RomPath = path; Prg = rom.Prg; Content = null;
+        SourceName = "ROM";
+    }
 }
