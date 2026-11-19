@@ -1,0 +1,93 @@
+using System;
+using Godot;
+using Kunio.Client.Boot;
+using Kunio.Game.Core;
+
+namespace Kunio.Client.Loop;
+
+/// <summary>
+/// Runs a match in real time: the NES clock (<see cref="NesClock"/>) decides how many console frames are due; every
+/// <c>max($05E6, 1)</c> frames (the wait of the original main loop 07:C478 on the NMI counter) Core runs one logic
+/// step. After the frames the <see cref="IFrameSource"/> draws the RAM into the <c>Screen</c> texture. The client holds
+/// no game logic: it reads RAM and calls Core.
+/// </summary>
+public partial class MatchRunner : Node
+{
+    public const int Width = 256, Height = 240;
+
+    private readonly NesClock _clock = new();
+    private readonly byte[] _pads = new byte[4];
+    private readonly byte[] _rgb = new byte[Width * Height * 3];
+    private ClassicMatch? _match;
+    private IFrameSource _source = new GreyFrameSource();
+    private ImageTexture? _texture;
+    private Image? _image;
+    private Label _status = null!;
+    private ulong _lastUsec;
+    private int _frameCounter;
+    private string? _stopped;
+    private ulong _startUsec;
+
+    /// <summary>The picture provider; E4.4.d / E4.3.n replace the grey placeholder.</summary>
+    public IFrameSource Source { get => _source; set => _source = value ?? throw new ArgumentNullException(nameof(value)); }
+
+    public override void _Ready()
+    {
+        _status = GetNode<Label>("%Status");
+        var screen = GetNode<TextureRect>("%Screen");
+        _image = Image.CreateEmpty(Width, Height, false, Image.Format.Rgb8);
+        _texture = ImageTexture.CreateFromImage(_image);
+        screen.Texture = _texture;
+        if (KunioSession.Rom is null || KunioSession.StartState is null)
+        {
+            Stop("No ROM or start state: start the match from the boot screen.");
+            return;
+        }
+        _match = new ClassicMatch(KunioSession.Rom.Prg, KunioSession.StartState);
+        _lastUsec = _startUsec = Time.GetTicksUsec();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_match is null || _stopped is not null) return;
+        ulong now = Time.GetTicksUsec();
+        int frames = _clock.Advance((long)(now - _lastUsec));
+        _lastUsec = now;
+        try
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                _frameCounter++;
+                int wait = _match.Ram[0x5E6] == 0 ? 1 : _match.Ram[0x5E6];
+                if (_frameCounter < wait) continue;
+                _frameCounter = 0;
+                _match.Step(_pads);
+            }
+        }
+        catch (NotSupportedException e)
+        {
+            Stop($"Core stopped at step {_match.Steps}: {e.Message}");
+            return;
+        }
+        _source.Render(_match.Ram, _rgb);
+        _image!.SetData(Width, Height, false, Image.Format.Rgb8, _rgb);
+        _texture!.Update(_image);
+        string text = $"step {_match.Steps}  screen {_match.Ram[0x58]}/{_match.Ram[0x59]:X2}  dropped frames {_clock.Dropped}";
+        _status.Text = text;
+        GetWindow().Title = "Kunio — " + text;
+        if (KunioSession.SmokeMatchSeconds > 0 && now - _startUsec >= (ulong)(KunioSession.SmokeMatchSeconds * 1e6))
+        {
+            double seconds = (now - _startUsec) / 1e6;
+            GD.Print($"KUNIO SMOKE MATCH steps={_match.Steps} seconds={seconds:F2} rate={_match.Steps / seconds:F1}/s dropped={_clock.Dropped}");
+            GetTree().Quit(0);
+        }
+    }
+
+    private void Stop(string message)
+    {
+        _stopped = message;
+        _status.Text = message;
+        GD.PrintErr(message);
+        if (KunioSession.SmokeMatchSeconds > 0) { GD.PrintErr("KUNIO SMOKE MATCH FAILED: " + message); GetTree().Quit(1); }
+    }
+}

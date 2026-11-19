@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using Godot;
+using Kunio.Client.Loop;
 using Kunio.Game.Content;
 using Kunio.Game.Presentation.Ppu;
 
@@ -13,7 +14,8 @@ namespace Kunio.Client.Boot;
 /// build replaces this screen with resource-pack loading (epic E8).
 ///
 /// Headless smoke test: <c>godot --headless --path godot -- --smoke-rom &lt;path&gt;</c> validates the
-/// ROM, renders one frame with the software PPU and quits with exit code 0 (1 on failure).
+/// ROM, renders one frame with the software PPU, checks <see cref="NesClock"/> and quits with exit code 0 (1 on
+/// failure). With <c>--smoke-capture &lt;file.start.txt&gt;</c> it then runs the match scene for 3 seconds.
 /// </summary>
 public partial class RomPicker : Control
 {
@@ -22,6 +24,7 @@ public partial class RomPicker : Control
     private LineEdit _path = null!;
     private Label _message = null!;
     private FileDialog _dialog = null!;
+    private Button _capture = null!;
 
     public override void _Ready()
     {
@@ -29,7 +32,8 @@ public partial class RomPicker : Control
         int smoke = Array.IndexOf(args, "--smoke-rom");
         if (smoke >= 0)
         {
-            RunSmokeTest(smoke + 1 < args.Length ? args[smoke + 1] : null);
+            int capture = Array.IndexOf(args, "--smoke-capture");
+            RunSmokeTest(smoke + 1 < args.Length ? args[smoke + 1] : null, capture >= 0 && capture + 1 < args.Length ? args[capture + 1] : null);
             return;
         }
 
@@ -39,6 +43,13 @@ public partial class RomPicker : Control
         GetNode<Button>("%Browse").Pressed += () => _dialog.PopupCentered(new Vector2I(900, 600));
         GetNode<Button>("%Load").Pressed += () => Load(_path.Text);
         _dialog.FileSelected += file => { _path.Text = file; Load(file); };
+
+        // Development only: start the match from a Mesen capture until the menus are ported (E3).
+        _capture = GetNode<Button>("%Capture");
+        _capture.Visible = OS.IsDebugBuild();
+        var captureDialog = GetNode<FileDialog>("%CaptureDialog");
+        _capture.Pressed += () => captureDialog.PopupCentered(new Vector2I(900, 600));
+        captureDialog.FileSelected += StartFromCapture;
 
         var config = new ConfigFile();
         if (config.Load(SettingsPath) == Error.Ok)
@@ -51,6 +62,7 @@ public partial class RomPicker : Control
     private void Load(string path)
     {
         KunioSession.Rom = null;
+        _capture.Disabled = true;
         try
         {
             ClassicRomImage rom = ClassicRomImage.Load(path);
@@ -61,6 +73,7 @@ public partial class RomPicker : Control
             config.SetValue("rom", "path", path);
             config.Save(SettingsPath);
             Show($"ROM OK (SHA-256 {rom.Sha256[..16]}…).", ok: true);
+            _capture.Disabled = false;
         }
         catch (ClassicRomException e)
         {
@@ -72,13 +85,40 @@ public partial class RomPicker : Control
         }
     }
 
+    /// <summary>Reads the <c>ram=</c> line (exactly 4096 hex digits) of a capture start file and opens the match.</summary>
+    private void StartFromCapture(string path)
+    {
+        if (!OS.IsDebugBuild() || KunioSession.Rom is null) return;
+        try
+        {
+            KunioSession.StartState = ReadCapture(path);
+            GetTree().ChangeSceneToFile("res://Scenes/Match.tscn");
+        }
+        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
+        {
+            Show($"Cannot use the capture: {e.Message}", ok: false);
+        }
+    }
+
+    private static byte[] ReadCapture(string path)
+    {
+        foreach (string line in File.ReadLines(path))
+            if (line.StartsWith("ram=", StringComparison.Ordinal))
+            {
+                string hex = line.Substring(4).Trim();
+                if (hex.Length != 4096) throw new FormatException($"ram= has {hex.Length} hex digits, expected 4096.");
+                return Convert.FromHexString(hex);
+            }
+        throw new FormatException("no ram= line.");
+    }
+
     private void Show(string text, bool ok)
     {
         _message.Text = text;
         _message.Modulate = ok ? Colors.LightGreen : new Color(1f, 0.55f, 0.45f);
     }
 
-    private void RunSmokeTest(string? path)
+    private void RunSmokeTest(string? path, string? capture)
     {
         int code = 1;
         try
@@ -90,7 +130,22 @@ public partial class RomPicker : Control
                 for (int offset = 0; offset < 0x400; offset++) chr[(bank << 10) | offset] = rom.Prg.ReadChr(bank, offset);
             var frame = new PpuFrame();
             new ScanlineRenderer(new PpuState(chr) { Mask = 0x18 }).RenderFrame(frame, null);
+            // NesClock self-check: 6010 calls of 16 640 µs (100 006 400 µs) are 6010 whole periods of 1e6/60.0988 µs.
+            var clock = new NesClock();
+            int frames = 0;
+            for (int i = 0; i < 6010; i++) frames += clock.Advance(16640);
+            GD.Print($"KUNIO SMOKE CLOCK frames={frames}");
+            if (frames != 6010 || clock.Dropped != 0) throw new InvalidOperationException($"NesClock: {frames} frames, {clock.Dropped} dropped; expected 6010 and 0.");
             GD.Print($"KUNIO SMOKE OK: ROM {rom.Sha256}, frame {frame.Pixels.Length} pixels, .NET {System.Environment.Version}.");
+            if (capture != null)
+            {
+                // Match scene from a capture for 3 s; MatchRunner prints KUNIO SMOKE MATCH and quits.
+                KunioSession.Rom = rom;
+                KunioSession.StartState = ReadCapture(capture);
+                KunioSession.SmokeMatchSeconds = 3;
+                GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://Scenes/Match.tscn");
+                return;
+            }
             code = 0;
         }
         catch (Exception e)
