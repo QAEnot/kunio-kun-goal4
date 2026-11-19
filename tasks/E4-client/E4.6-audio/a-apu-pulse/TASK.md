@@ -1,7 +1,7 @@
 ---
 id: E4.6.a
 title: APU synthesis I: project, frame counter, pulse channels
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Audio/; tests/Game.Audio.Tests/; Kunio.sln; tasks/E4-client/E4.6-audio/a-apu-pulse/
@@ -56,6 +56,6 @@ python scripts/tasks.py --check
 Expected: all tests pass.
 
 ## Done when
-- [ ] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning.
-- [ ] `status: done`, `owner:` empty, committed as `E4.6.a: <summary>`.
+- [x] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning.
+- [x] `status: done`, `owner:` empty, committed as `E4.6.a: <summary>`.
