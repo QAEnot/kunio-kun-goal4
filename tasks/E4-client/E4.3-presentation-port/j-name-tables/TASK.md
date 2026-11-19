@@ -1,7 +1,7 @@
 ---
 id: E4.3.j
 title: Field name tables after a screen change (07:E3D9, E481..E5A1)
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicFieldNameTables.cs; tests/Game.Presentation.Tests/Port/FieldNameTablesTests.cs; tasks/E4-client/E4.3-presentation-port/j-name-tables/
@@ -32,7 +32,7 @@ Files you create (and only these, plus `NOTES.md` in this folder):
 ## Steps
 1. `ClassicFieldNameTables.cs`: `public static void Run(Span<byte> ram, ClassicPrgRom rom, PpuBus bus)`, subroutines as
    private methods named by address.
-2. Test `FieldNameTablesTests.MatchesRom`: entry `0xE3D9`, banks `12, 13`, ≥ 2000 cases (it writes thousands of bytes
+2. Test `FieldNameTablesTests.MatchesRom`: entry `0xE3D9`, banks `12, 13`, РІвЂ°Тђ 2000 cases (it writes thousands of bytes
    per call: if a call takes > 1 s, 300 cases are enough; note the number).
 
 ## Do not
