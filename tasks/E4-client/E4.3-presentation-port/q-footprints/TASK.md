@@ -6,7 +6,7 @@ estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicFootprints.cs; tests/Game.Presentation.Tests/Port/FootprintsTests.cs; tasks/E4-client/E4.3-presentation-port/q-footprints/
 owner:
-assignee: codex
+assignee: claude
 needs: rom
 ---
 

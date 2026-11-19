@@ -16,10 +16,9 @@ The split follows code areas, so the two agents never write the same files.
 | Agent | Area | Tasks |
 |---|---|---|
 | codex | Match start and menus (continues its E3 work) | E3.3.e.1, E3.3.e.2, E3.3.f, E3.4, E3.5 |
-| codex | Audio synthesis (new isolated project `src/Game.Audio`) | E4.6.a, E4.6.b |
-| codex | Independent presentation ports (each leaf has its own files in `src/Game.Presentation/Port/`) | E4.3.e, f, r, s (weather); g (OAM); h; i; j; k; q; l → u |
-| claude | Central NMI chain and the Core frame hook | E4.3.m, c, d, t, w, p, o, b, n |
-| claude | Godot client, audio output, settings | E4.4.b, c, d, e; E4.6.c; E4.7.a, b, c |
+| codex | Independent presentation ports (each leaf has its own files in `src/Game.Presentation/Port/`) | E4.3.e, f, r, s (weather); g (OAM); h; i; j; k; l → u |
+| claude | Central NMI chain and the Core frame hook | E4.3.m, c, d, t, w, p, o, b, n; q (moved from codex, 2026-11-19) |
+| claude | Godot client, audio synthesis and output, settings | E4.4.b, c, d, e; E4.6.a, b (moved from codex, 2026-11-19), c; E4.7.a, b, c |
 | claude | ROM-free data, content packs, netplay spec | E8.a, b, c, d; E7.a, b; E5.a |
 
 Deferred tasks (E6, E7.c-f, E9, E10) are unassigned until their milestone.
