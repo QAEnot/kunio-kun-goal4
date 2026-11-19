@@ -144,6 +144,7 @@ public partial class RomPicker : Control
                 KunioSession.Rom = rom;
                 KunioSession.StartState = ReadCapture(capture);
                 int seconds = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-seconds");
+                KunioSession.SmokeInput = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-input") >= 0;
                 KunioSession.SmokeMatchSeconds = seconds >= 0 && seconds + 1 < OS.GetCmdlineUserArgs().Length
                     && double.TryParse(OS.GetCmdlineUserArgs()[seconds + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double s) && s > 0 ? s : 3;
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://Scenes/Match.tscn");

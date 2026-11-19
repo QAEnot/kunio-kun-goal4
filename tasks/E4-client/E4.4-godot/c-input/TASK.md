@@ -1,10 +1,10 @@
 ---
 id: E4.4.c
 title: Pads: keyboard and 4 gamepads to the four NES pad bytes
-status: todo
+status: done
 estimate: 60m
 depends: E4.4.b
-scope: godot/Scripts/Input/; godot/Scripts/Loop/MatchRunner.cs; tasks/E4-client/E4.4-godot/c-input/
+scope: godot/Scripts/Input/; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Boot/KunioSession.cs; godot/Scripts/Boot/RomPicker.cs; tasks/E4-client/E4.4-godot/c-input/
 owner:
 assignee: claude
 needs: 
@@ -57,7 +57,7 @@ Then by hand: start from a capture (E4.4.b), keyboard pad 0 moves the controlled
 E4.4.d is done; until then check `ram[0x08]` printed in a debug label). Write what you tested in `NOTES.md`.
 
 ## Done when
-- [ ] The default bindings table is in `NOTES.md`, and `## Handoff` asks the integrator to copy it to `godot/README.md`.
-- [ ] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning.
-- [ ] `status: done`, `owner:` empty, committed as `E4.4.c: <summary>`.
+- [x] The default bindings table is in `NOTES.md`, and `## Handoff` asks the integrator to copy it to `godot/README.md`.
+- [x] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning.
+- [x] `status: done`, `owner:` empty, committed as `E4.4.c: <summary>`.

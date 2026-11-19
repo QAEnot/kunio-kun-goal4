@@ -20,4 +20,7 @@ public static class KunioSession
 
     /// <summary>Headless smoke run of the match scene (<c>--smoke-capture</c>): seconds to run, then quit; 0 = normal.</summary>
     public static double SmokeMatchSeconds { get; internal set; }
+
+    /// <summary>Headless smoke (<c>--smoke-input</c>): hold Right on pad 0 by a synthetic key event and check the player moves.</summary>
+    public static bool SmokeInput { get; internal set; }
 }

@@ -2,6 +2,7 @@ using System;
 using Godot;
 using Kunio.Client.Boot;
 using Kunio.Client.Debug;
+using Kunio.Client.Input;
 using Kunio.Game.Core;
 
 namespace Kunio.Client.Loop;
@@ -18,6 +19,8 @@ public partial class MatchRunner : Node
 
     private readonly NesClock _clock = new();
     private readonly byte[] _pads = new byte[4];
+    private PadReader _reader = null!;
+    private int _smokePlayer = -1, _smokeStartX, _smokeRightPolls;
     private readonly byte[] _rgb = new byte[Width * Height * 3];
     private ClassicMatch? _match;
     private IFrameSource _source = new DebugFrameSource();
@@ -43,7 +46,15 @@ public partial class MatchRunner : Node
             Stop("No ROM or start state: start the match from the boot screen.");
             return;
         }
+        _reader = new PadReader(PadBindings.Load());
         _match = new ClassicMatch(KunioSession.Rom.Prg, KunioSession.StartState);
+        if (KunioSession.SmokeInput)
+        {
+            // Synthetic Right on pad 0's default key: the same path as a real key press (event -> PadReader -> Core).
+            Godot.Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Right, Keycode = Key.Right, Pressed = true });
+            _smokePlayer = _match.Ram[0x568];
+            if (_smokePlayer < 12) _smokeStartX = _match.Ram[0x314 + _smokePlayer] | _match.Ram[0x327 + _smokePlayer] << 8;
+        }
         _elapsedUsec = 0;
     }
 
@@ -54,6 +65,7 @@ public partial class MatchRunner : Node
         long micros = (long)(delta * 1_000_000);
         _elapsedUsec += micros;
         int frames = _clock.Advance(micros);
+        _reader.Sample();
         try
         {
             for (int i = 0; i < frames; i++)
@@ -62,6 +74,8 @@ public partial class MatchRunner : Node
                 int wait = _match.Ram[0x5E6] == 0 ? 1 : _match.Ram[0x5E6];
                 if (_frameCounter < wait) continue;
                 _frameCounter = 0;
+                _reader.Read(_pads);
+                if ((_pads[0] & PadBits.Right) != 0) _smokeRightPolls++;
                 _match.Step(_pads);
             }
         }
@@ -80,6 +94,13 @@ public partial class MatchRunner : Node
         if (KunioSession.SmokeMatchSeconds > 0 && _elapsedUsec >= (long)(KunioSession.SmokeMatchSeconds * 1e6))
         {
             double seconds = _elapsedUsec / 1e6;
+            if (KunioSession.SmokeInput)
+            {
+                int x = _smokePlayer < 12 ? _match.Ram[0x314 + _smokePlayer] | _match.Ram[0x327 + _smokePlayer] << 8 : -1;
+                bool ok = _smokePlayer < 12 && _smokeRightPolls == _match.Steps && x > _smokeStartX;
+                GD.Print($"KUNIO SMOKE INPUT pad0 object {_smokePlayer} x {_smokeStartX} -> {x}, Right in {_smokeRightPolls}/{_match.Steps} polls: {(ok ? "OK" : "FAILED")}");
+                if (!ok) { GetTree().Quit(1); return; }
+            }
             GD.Print($"KUNIO SMOKE MATCH steps={_match.Steps} seconds={seconds:F2} rate={_match.Steps / seconds:F1}/s dropped={_clock.Dropped}");
             GetTree().Quit(0);
         }
