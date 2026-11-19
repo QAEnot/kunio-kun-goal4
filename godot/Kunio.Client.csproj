@@ -1,0 +1,15 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <!-- Godot client. Game logic lives in src/ (engine-independent); this project only shows the
+       picture, plays the sound and reads the pads. Same SDK and runtime (.NET 8) as the server. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>Kunio.Client</RootNamespace>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\Game.Core\Game.Core.csproj" />
+    <ProjectReference Include="..\src\Game.Content\Game.Content.csproj" />
+    <ProjectReference Include="..\src\Game.Presentation\Game.Presentation.csproj" />
+  </ItemGroup>
+</Project>

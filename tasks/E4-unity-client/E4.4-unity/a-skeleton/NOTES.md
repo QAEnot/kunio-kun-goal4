@@ -1,29 +1,19 @@
 # E4.4.a Notes
 
+First done in Unity 6000.3 (commit 62c0266), then redone in Godot 4.7.2 .NET after the engine
+decision (2026-11-19: minimum Windows 10, Godot chosen over Unity; see docs/EXECUTION_PLAN.md).
+The Unity project and `scripts/Build-UnityPlugins.ps1` were removed.
+
 ## Files
-- `unity/` — Unity 6000.3.28f1 project (version chosen by the developer, installed at
-  `E:\Unity\6000.3.28f1`), created in batch mode; built-in pipeline; `com.unity.multiplayer.center`
-  removed. `productName` = Kunio Soccer.
-- `scripts/Build-UnityPlugins.ps1` — builds Game.Core, Game.Content, Game.Presentation (Release,
-  netstandard2.1) with the local SDK and copies dll/pdb to `unity/Assets/Plugins/Kunio/` (git-ignored,
-  with the generated Unity solution files).
-- `unity/Assets/Scripts/Kunio.Client.asmdef` — client assembly; references only the three plugin dlls.
-- `unity/Assets/Scripts/Boot/RomPicker.cs` — IMGUI first screen: path field, Windows open-file dialog
-  (`NativeFileDialog.cs`, comdlg32), validation with `ClassicRomImage` (layout, mapper, sizes, SHA-256),
-  error message by `ClassicRomError`; remembers the path only.
-- `unity/Assets/Scripts/Boot/KunioSession.cs` — the validated ROM in memory.
-- `unity/Assets/Editor/KunioSceneBuilder.cs` — builds `Assets/Scenes/Boot.unity` and the build list in
-  code (batch-mode reproducible).
-- `unity/Assets/Editor/KunioSmokeTest.cs` — batch-mode check inside Unity's runtime.
-- `unity/README.md`.
+- `godot/project.godot` — Compatibility renderer, nearest texture filter, main scene `Scenes/Boot.tscn`.
+- `godot/Kunio.Client.csproj` — Godot.NET.Sdk 4.7.2, net8.0, ProjectReference to Core/Content/Presentation.
+- `godot/Scenes/Boot.tscn`, `godot/Scripts/Boot/RomPicker.cs`, `KunioSession.cs` — ROM picker
+  (path field, Godot FileDialog, validation with `ClassicRomImage`, path remembered in
+  `user://settings.cfg`), headless smoke mode `-- --smoke-rom <path>`.
+- `scripts/Use-Godot.ps1`, `scripts/Open-GodotEditor.ps1`, `scripts/Test-GodotClient.ps1`.
+- `godot/README.md`.
 
 ## Verified
-- Batch-mode import compiles without errors or warnings.
-- Smoke test in Unity: the ROM validates (SHA-256 matches) and the `ScanlineRenderer` renders a frame
-  (exit 0); README.md as ROM is rejected with `NotINes` (exit 1).
-- Not verified interactively: the IMGUI screen and the file dialog were not clicked through (no
-  display session in batch mode). The developer should open the scene once.
-
-## Follow-ups
-- E4.4.b needs the CHR as a byte array: `ClassicPrgRom` exposes only `ReadChr(bank, offset)`;
-  copying 128 KiB once at load (as the smoke test does) is enough, or add a span accessor in Core.
+- `./scripts/Test-GodotClient.ps1`: ROM validates, `ScanlineRenderer` renders a frame inside Godot,
+  .NET 8.0.34, exit 0. With `-Rom README.md`: `NotINes`, exit 1.
+- Not clicked through interactively (the developer should open the scene once).
