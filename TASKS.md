@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 76 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 12.
+Готово 77 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 12.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -118,7 +118,7 @@
 | E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-client/E4.4-godot/a-skeleton/TASK.md) | ✅ | 60m | E4.0 |  |
 | E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: 60.0988 Hz clock, logic step every $05E6 frames, frame on screen](tasks/E4-client/E4.4-godot/b-loop/TASK.md) | ✅ | 60m | E4.4.a | → claude |
 | E4.4.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Pads: keyboard and 4 gamepads to the four NES pad bytes](tasks/E4-client/E4.4-godot/c-input/TASK.md) | ☐ ▶ | 60m | E4.4.b | → claude |
-| E4.4.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Debug frame source: players, ball and camera drawn from RAM](tasks/E4-client/E4.4-godot/d-debug-view/TASK.md) | ☐ | 45m | E4.4.c | → claude |
+| E4.4.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Debug frame source: players, ball and camera drawn from RAM](tasks/E4-client/E4.4-godot/d-debug-view/TASK.md) | ✅ | 45m | E4.4.c | → claude |
 | E4.4.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NES palette (64 colours) and the PPU frame source](tasks/E4-client/E4.4-godot/e-palette/TASK.md) | ☐ | 45m | E4.6.c, E4.3.n | → claude |
 | E4.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Audio (APU synthesis and output)](tasks/E4-client/E4.6-audio/GROUP.md)** | ☐ |  |  |  |
 | E4.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[APU synthesis I: project, frame counter, pulse channels](tasks/E4-client/E4.6-audio/a-apu-pulse/TASK.md) | ☐ ▶ | 60m |  | → codex |
