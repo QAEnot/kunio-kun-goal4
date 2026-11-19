@@ -61,7 +61,7 @@ namespace Kunio.Game.Core
                 if ((ram[0x57] & 0x40) != 0)
                 {
                     TeamTitle(ram, rom);                                        // 9004..9009: E828 screen $13, 92CD up to its wait
-                    ClassicVramFlush.Run(ram);                                  // 930D: waits for the NMI to take $0693 (modelled as the flush)
+                    ClassicNmi.FlushWait(ram);                                  // 930D: waits for the NMI to take $0693 (modelled as the flush)
                 }
                 Figures(ram, rom);                                              // 901C
             }

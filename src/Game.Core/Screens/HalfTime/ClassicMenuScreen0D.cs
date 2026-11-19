@@ -423,7 +423,7 @@ namespace Kunio.Game.Core
                 ram[0x6B8] = 0x10;
                 ram[0x6B7] = ram[0x33];
                 ram[0x6B6] = ram[0x32];
-                ClassicVramFlush.Run(ram);                                      // ACFC: wait for the NMI's buffer flush
+                ClassicNmi.FlushWait(ram);                                      // ACFC: wait for the NMI's buffer flush
                 if (x + 1 >= 7) return;
                 int v = ram[0x33] + 0x20;
                 ram[0x33] = (byte)v;

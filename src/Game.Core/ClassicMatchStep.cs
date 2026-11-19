@@ -43,10 +43,14 @@ namespace Kunio.Game.Core
         public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host) => Run(ram, rom, host, null);
 
         /// <param name="apu">Receives the APU register writes of the sound driver (optional).</param>
-        public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, ClassicApu? apu)
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, ClassicApu? apu) => Run(ram, rom, host, apu, null);
+
+        /// <param name="apu">Receives the APU register writes of the sound driver (optional).</param>
+        /// <param name="sink">Told about every NMI and every direct 07:EFAD call of this step, in order (optional; see <see cref="ClassicNmi"/>).</param>
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, ClassicApu? apu, IClassicFrameSink? sink)
         {
             ClassicRam.Validate(ram);
-            using var nmi = ClassicNmi.Enter(rom, apu, host.Frames(ram) > 0);
+            using var nmi = ClassicNmi.Enter(rom, apu, host.Frames(ram) > 0, sink);
             ram[0x51] = 0;
             CallFar(ram, rom, host, 0x16);
             host.Leaf(0xCEA0, 0, true); ClassicPadPoll.DebugFreeze(ram, host);
@@ -77,8 +81,7 @@ namespace Kunio.Game.Core
                 default: throw new NotSupportedException($"Screen ${ram[0x58]:X2} is outside the main-loop table.");
             }
             // C4C3: wait for the NMIs of this step; every NMI runs the sound driver (07:C308 -> 00:8183).
-            int frames = host.Frames(ram);
-            for (int i = 0; i < frames; i++) ClassicSoundDriver.Update(ram, rom, apu);
+            ClassicNmi.StepFrames(ram, rom, apu, host.Frames(ram));
         }
 
         /// <summary>07:C506.</summary>

@@ -3,25 +3,102 @@ using System;
 namespace Kunio.Game.Core
 {
     /// <summary>
-    /// NMIs that elapse inside a logic step (waits such as 07:D062 or 02:AE3D). Of the NMI work Core runs
-    /// only the sound driver (07:C308 -> 00:8183). <see cref="ClassicMatchStep"/> opens a scope per step;
-    /// outside a scope, or when the host runs no frames (replays that adopt the recorded NMI effects),
-    /// <see cref="Frame"/> does nothing.
+    /// Receives the moments at which the console's PPU-facing code runs, so a renderer can reproduce
+    /// them (Game.Presentation). Both calls get the RAM <b>before</b> the RAM effects of that code
+    /// (the upload queues are still full).
+    /// </summary>
+    public interface IClassicFrameSink
+    {
+        /// <summary>
+        /// One NMI (one displayed frame): one of the frames a logic step waits for (07:C4C3), or one full
+        /// NMI that a wait inside the step lets pass.
+        /// </summary>
+        void Nmi(Span<byte> ram);
+
+        /// <summary>
+        /// One NMI of the waiting kind (07:ECA9 sets <c>$4F</c> = 0, so the handler takes 07:FBCB): a frame passes,
+        /// but the NMI does no PPU, OAM or sound work.
+        /// </summary>
+        void WaitNmi(Span<byte> ram);
+
+        /// <summary>
+        /// 07:EFAD called directly by the main code (vector 07:C06B, e.g. the half-time menus with
+        /// rendering off): VRAM writes without a frame.
+        /// </summary>
+        void VramUpload(Span<byte> ram);
+    }
+
+    /// <summary>
+    /// NMIs that elapse inside a logic step (waits such as 07:D062 or 02:AE3D) and the frame sink.
+    /// Of the NMI work Core runs only the sound driver (07:C308 -> 00:8183). <see cref="ClassicMatchStep"/>
+    /// opens a scope per step. Outside a scope, or when the host runs no frames (replays that adopt the
+    /// recorded NMI effects), the sound driver does not run. The sink, when one is passed to the scope,
+    /// is called once per NMI and once per direct 07:EFAD call, in the original order:
+    /// <list type="bullet">
+    /// <item><see cref="Frame"/>: an NMI wait (sink, then the sound driver);</item>
+    /// <item><see cref="FlushWait"/>: an NMI wait that Core models by the queue flush only (sink, then the flush's
+    /// RAM effects; no sound driver: existing behaviour of 05:930D and 05:ACFC);</item>
+    /// <item><see cref="FlushFrame"/>: an NMI wait whose queue flush and sound frame are both modelled (07:D187);</item>
+    /// <item><see cref="ClassicVramFlush.Run"/>: a direct 07:EFAD call (sink <c>VramUpload</c>, then the RAM effects);</item>
+    /// <item><see cref="ClassicScreenLoad.WaitForNmi"/>: the wait-kind NMI of 07:ECA9 (sink <c>WaitNmi</c>, then <c>$4C</c> bit 7 clear).</item>
+    /// </list>
     /// </summary>
     internal static class ClassicNmi
     {
         [ThreadStatic] private static ClassicPrgRom? s_rom;
         [ThreadStatic] private static ClassicApu? s_apu;
+        [ThreadStatic] private static IClassicFrameSink? s_sink;
 
-        internal static Scope Enter(ClassicPrgRom rom, ClassicApu? apu, bool enabled)
+        internal static Scope Enter(ClassicPrgRom rom, ClassicApu? apu, bool enabled) => Enter(rom, apu, enabled, null);
+
+        internal static Scope Enter(ClassicPrgRom rom, ClassicApu? apu, bool enabled, IClassicFrameSink? sink)
         {
-            var scope = new Scope(s_rom, s_apu);
+            var scope = new Scope(s_rom, s_apu, s_sink);
             s_rom = enabled ? rom : null;
             s_apu = apu;
+            s_sink = sink;
             return scope;
         }
 
+        /// <summary>One NMI that a wait inside the step lets pass: the sink, then the sound driver.</summary>
         internal static void Frame(Span<byte> ram)
+        {
+            s_sink?.Nmi(ram);
+            Sound(ram);
+        }
+
+        /// <summary>An NMI wait modelled by the queue flush only (05:930D, 05:ACFC).</summary>
+        internal static void FlushWait(Span<byte> ram)
+        {
+            s_sink?.Nmi(ram);
+            ClassicVramFlush.Effects(ram);
+        }
+
+        /// <summary>An NMI wait whose queue flush and sound frame are modelled (07:D187).</summary>
+        internal static void FlushFrame(Span<byte> ram)
+        {
+            s_sink?.Nmi(ram);
+            ClassicVramFlush.Effects(ram);
+            Sound(ram);
+        }
+
+        /// <summary>The frames a logic step waits for at its end (07:C4C3).</summary>
+        internal static void StepFrames(Span<byte> ram, ClassicPrgRom rom, ClassicApu? apu, int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                s_sink?.Nmi(ram);
+                ClassicSoundDriver.Update(ram, rom, apu);
+            }
+        }
+
+        /// <summary>A wait-kind NMI (07:ECA9 → 07:FBCB): the sink only (the caller applies the RAM effects).</summary>
+        internal static void WaitVariant(Span<byte> ram) => s_sink?.WaitNmi(ram);
+
+        /// <summary>A direct 07:EFAD call: the sink only (the caller applies the RAM effects).</summary>
+        internal static void Upload(Span<byte> ram) => s_sink?.VramUpload(ram);
+
+        private static void Sound(Span<byte> ram)
         {
             if (s_rom != null) ClassicSoundDriver.Update(ram, s_rom, s_apu);
         }
@@ -30,8 +107,9 @@ namespace Kunio.Game.Core
         {
             private readonly ClassicPrgRom? _rom;
             private readonly ClassicApu? _apu;
-            internal Scope(ClassicPrgRom? rom, ClassicApu? apu) { _rom = rom; _apu = apu; }
-            public void Dispose() { s_rom = _rom; s_apu = _apu; }
+            private readonly IClassicFrameSink? _sink;
+            internal Scope(ClassicPrgRom? rom, ClassicApu? apu, IClassicFrameSink? sink) { _rom = rom; _apu = apu; _sink = sink; }
+            public void Dispose() { s_rom = _rom; s_apu = _apu; s_sink = _sink; }
         }
     }
 }

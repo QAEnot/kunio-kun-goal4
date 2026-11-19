@@ -55,7 +55,11 @@ namespace Kunio.Game.Core
         }
 
         /// <summary>07:ECA9 including the NMI exit at 07:FBCB ($4F = 0 is restored from the stack).</summary>
-        internal static void WaitForNmi(Span<byte> ram) => ram[0x4C] &= 0x7F;
+        internal static void WaitForNmi(Span<byte> ram)
+        {
+            ClassicNmi.WaitVariant(ram);
+            ram[0x4C] &= 0x7F;
+        }
 
         // E8BA
         private static void FromPrg(Span<byte> ram, ClassicPrgRom rom)
