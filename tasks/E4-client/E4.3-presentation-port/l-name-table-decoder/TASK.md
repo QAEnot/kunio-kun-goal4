@@ -1,7 +1,7 @@
 ---
 id: E4.3.l
 title: Screen loader: compressed name tables (07:E8E6, E9D2, E9F9)
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicNameTableDecoder.cs; tests/Game.Presentation.Tests/Port/NameTableDecoderTests.cs; tasks/E4-client/E4.3-presentation-port/l-name-table-decoder/
@@ -36,7 +36,7 @@ Files you create (and only these, plus `NOTES.md` in this folder):
    registers the ROM passes as parameters (read how E828 calls them).
 2. Tests: entries `0xE8E6` (with the CHR banks and PPU address set as E828 sets them before the call; set up the oracle by
    writing them first through a small ROM-free preamble: simplest is to call `runner.Call(0xE828, ...)` with `StopAt` at the
-   `JSR E8E6` and then continue — or construct the state by hand and document it), ≥ 200 cases over all screens the loader
+   `JSR E8E6` and then continue РІР‚вЂќ or construct the state by hand and document it), РІвЂ°Тђ 200 cases over all screens the loader
    table at `07:EA18` lists.
 
 ## Do not
