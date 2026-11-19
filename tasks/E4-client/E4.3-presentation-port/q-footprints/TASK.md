@@ -1,7 +1,7 @@
 ---
 id: E4.3.q
 title: Menu footprints / far $04 (01:B0B9)
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicFootprints.cs; tests/Game.Presentation.Tests/Port/FootprintsTests.cs; tasks/E4-client/E4.3-presentation-port/q-footprints/
@@ -52,9 +52,9 @@ python scripts/tasks.py --check
 Expected: all tests pass, the ROM tests ran (not skipped) and printed their call counts.
 
 ## Done when
-- [ ] The ROM test ran (not skipped) and printed its call count; the count is in `NOTES.md`.
-- [ ] Every branch of the routine is covered by the test (the path set is asserted).
-- [ ] Hanging/unsupported inputs throw `NotSupportedException` and have their own test.
-- [ ] The whole `tests/Game.Presentation.Tests` project passes; `python scripts/tasks.py --check` shows no new warning.
-- [ ] `NOTES.md` lists files, confirmed findings (with ROM addresses), hypotheses, test results, handoff.
-- [ ] `status: done`, `owner:` empty, committed as `E4.3.q: <summary>`.
+- [x] The ROM test ran (not skipped) and printed its call count; the count is in `NOTES.md`.
+- [x] Every branch of the routine is covered by the test (the path set is asserted).
+- [x] Hanging/unsupported inputs throw `NotSupportedException` and have their own test.
+- [x] The whole `tests/Game.Presentation.Tests` project passes; `python scripts/tasks.py --check` shows no new warning.
+- [x] `NOTES.md` lists files, confirmed findings (with ROM addresses), hypotheses, test results, handoff.
+- [x] `status: done`, `owner:` empty, committed as `E4.3.q: <summary>`.
