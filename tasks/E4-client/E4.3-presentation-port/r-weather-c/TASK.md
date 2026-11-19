@@ -1,7 +1,7 @@
 ---
 id: E4.3.r
 title: Weather particles III (07:DA81)
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicWeatherC.cs; tests/Game.Presentation.Tests/Port/WeatherCTests.cs; tasks/E4-client/E4.3-presentation-port/r-weather-c/
@@ -31,7 +31,7 @@ Files you create (and only these, plus `NOTES.md` in this folder):
 
 ## Steps
 1. `ClassicWeatherC.cs`: `public static void DA81(Span<byte> ram)`.
-2. Test `DA81MatchesRom`: entry `0xDA81`, banks `12, 13`, ≥ 3000 cases, init + 20 animation calls per sequence.
+2. Test `DA81MatchesRom`: entry `0xDA81`, banks `12, 13`, РІвЂ°Тђ 3000 cases, init + 20 animation calls per sequence.
 
 ## Do not
 - Do not edit `PpuBus.cs`, `ClassicBanks.cs`, `PortTestKit.cs`, anything in `src/Game.Core/` or another
