@@ -63,6 +63,8 @@ public sealed class ClassicPresentationTests(ITestOutputHelper output)
             Assert.True(frames >= 3 * 3000, "at least three frames per step");
             Assert.True(lit > frames / 2, "most frames show a picture");
             Assert.True(presentation.SplitIrqs > 0, "the HUD split ran");
+            Assert.True(presentation.SpriteBankUpdates > 0, "sprite CHR banks were set by the field setup (07:CFB2 -> EE9A)");
+            Assert.Equal(new[] { ram[0x5B8], ram[0x5B9], ram[0x5BA], ram[0x5BB] }, presentation.State.ChrBanks.Skip(2).ToArray());
             Assert.True(presentation.ScreenLoads > 0, "the goal cut-scene screens were drawn (07:E828 through the sink)");
         }
         Assert.True(foreign.Count == 0, "Simulation bytes differ:" + Environment.NewLine + string.Join(Environment.NewLine, foreign.Values));
