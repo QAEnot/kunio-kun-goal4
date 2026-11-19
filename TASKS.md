@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 79 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 10.
+Готово 82 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 7.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -100,8 +100,8 @@
 | E4.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles II (07:DB78)](tasks/E4-client/E4.3-presentation-port/f-weather-b/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Objects to OAM (far $01 РІвЂ вЂ™ 04:8031)](tasks/E4-client/E4.3-presentation-port/g-sprites-oam/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite flicker, background bank, HUD buffer (far $11, 07:DE0B, 07:F3A5)](tasks/E4-client/E4.3-presentation-port/h-sprite-misc/TASK.md) | ✅ | 60m |  | → codex |
-| E4.3.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Graphics streaming into the queues (07:DE47, E15B)](tasks/E4-client/E4.3-presentation-port/i-graphics-stream/TASK.md) | ☐ ▶ | 60m |  | → codex |
-| E4.3.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field name tables after a screen change (07:E3D9, E481..E5A1)](tasks/E4-client/E4.3-presentation-port/j-name-tables/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.3.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Graphics streaming into the queues (07:DE47, E15B)](tasks/E4-client/E4.3-presentation-port/i-graphics-stream/TASK.md) | ✅ | 60m |  | → codex |
+| E4.3.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field name tables after a screen change (07:E3D9, E481..E5A1)](tasks/E4-client/E4.3-presentation-port/j-name-tables/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.k | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field setup name-table text (far $03 → 03:A995)](tasks/E4-client/E4.3-presentation-port/k-setup-text/TASK.md) | ☐ ▶ | 60m |  | → codex |
 | E4.3.l | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Screen loader: compressed name tables (07:E8E6, E9D2, E9F9)](tasks/E4-client/E4.3-presentation-port/l-name-table-decoder/TASK.md) | ☐ ▶ | 60m |  | → codex |
 | E4.3.m | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core: per-NMI frame hook for the presentation](tasks/E4-client/E4.3-presentation-port/m-frame-hook/TASK.md) | ✅ | 45m |  | → claude |
@@ -124,8 +124,8 @@
 | E4.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[APU synthesis I: project, frame counter, pulse channels](tasks/E4-client/E4.6-audio/a-apu-pulse/TASK.md) | ☐ ▶ | 60m |  | → codex |
 | E4.6.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[APU synthesis II: triangle, noise, DMC and the mixer](tasks/E4-client/E4.6-audio/b-apu-rest/TASK.md) | ☐ | 60m | E4.6.a | → codex |
 | E4.6.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Godot audio output: ApuSynth to an AudioStreamGenerator](tasks/E4-client/E4.6-audio/c-godot-output/TASK.md) | ☐ | 45m | E4.6.b, E4.4.d | → claude |
-| E4.7 | &nbsp;&nbsp;&nbsp;&nbsp;**[Client settings (video, audio, controls)](tasks/E4-client/E4.7-settings/GROUP.md)** | ☐ |  |  |  |
-| E4.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Client settings model and storage](tasks/E4-client/E4.7-settings/a-model/TASK.md) | ☐ ▶ | 45m | E4.4.b | → claude |
+| E4.7 | &nbsp;&nbsp;&nbsp;&nbsp;**[Client settings (video, audio, controls)](tasks/E4-client/E4.7-settings/GROUP.md)** | ◐ |  |  |  |
+| E4.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Client settings model and storage](tasks/E4-client/E4.7-settings/a-model/TASK.md) | ✅ | 45m | E4.4.b | → claude |
 | E4.7.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Apply video settings (window, scaling, aspect, filter, VSync, FPS, flicker)](tasks/E4-client/E4.7-settings/b-apply/TASK.md) | ☐ | 60m | E4.7.a, E4.4.e | → claude |
 | E4.7.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Options screen (video, audio, controls)](tasks/E4-client/E4.7-settings/c-screen/TASK.md) | ☐ | 60m | E4.7.b, E4.4.c, E4.6.c | → claude |
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ☐ |  |  |  |
