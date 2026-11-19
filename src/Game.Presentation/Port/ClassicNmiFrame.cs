@@ -21,7 +21,12 @@ namespace Kunio.Game.Presentation.Port
         private const int SpriteBank3 = 0x5BB;      // банк_спрайтов + 3
 
         /// <param name="interruptedSourceBank">Source bank (0..6) mapped at $8000 when the NMI hit.</param>
-        public static void Run(Span<byte> ram, ClassicPrgRom rom, PpuBus bus, ClassicApu? apu, int interruptedSourceBank)
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, PpuBus bus, ClassicApu? apu, int interruptedSourceBank) =>
+            Run(ram, rom, bus, apu, interruptedSourceBank, true);
+
+        /// <param name="coreEffects">False when Core applies the NMI's simulation effects itself (its frame sink, E1.9.a):
+        /// the weather routines and the sound driver are then skipped; the bank switches around C308 stay.</param>
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, PpuBus bus, ClassicApu? apu, int interruptedSourceBank, bool coreEffects)
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
@@ -60,13 +65,16 @@ namespace Kunio.Game.Presentation.Port
                 bus.Write(0xC000, 0xB8);                                        // FCA4-FCA6
                 bus.Write(0xC001, 0xB8);                                        // FCA9
                 bus.Write(0xE001, 0xB8);                                        // FCAC
-                ClassicWeatherA.D993(ram, rom);                                 // FCAF
-                ClassicWeatherA.D891(ram, rom);                                 // FCB2
-                ClassicWeatherB.DB78(ram, rom);                                 // FCB5
-                ClassicWeatherC.DA81(ram);                                      // FCB8
-                ClassicWeatherD.DCB1(ram, rom);                                 // FCBB
+                if (coreEffects)
+                {
+                    ClassicWeatherA.D993(ram, rom);                             // FCAF
+                    ClassicWeatherA.D891(ram, rom);                             // FCB2
+                    ClassicWeatherB.DB78(ram, rom);                             // FCB5
+                    ClassicWeatherC.DA81(ram);                                  // FCB8
+                    ClassicWeatherD.DCB1(ram, rom);                             // FCBB
+                }
             }
-            Sound(ram, rom, bus, apu, interruptedSourceBank);                   // FC37 / FCBE
+            Sound(ram, rom, bus, coreEffects ? apu : null, interruptedSourceBank, coreEffects);   // FC37 / FCBE
             ram[FrameDelay]++;                                                  // FCC1
             ram[0x0D] = saved0D;                                                // FCC3-FCC4
             ram[0x0C] = saved0C;                                                // FCC6-FCC7
@@ -76,11 +84,11 @@ namespace Kunio.Game.Presentation.Port
         }
 
         // C308..C314 -> C368: save the id of the mapped bank, map bank 00, run 00:8183, map the saved bank back.
-        private static void Sound(Span<byte> ram, ClassicPrgRom rom, PpuBus bus, ClassicApu? apu, int mapped)
+        private static void Sound(Span<byte> ram, ClassicPrgRom rom, PpuBus bus, ClassicApu? apu, int mapped, bool run)
         {
             int saved = rom.ReadByte(ClassicRomAddress.Source(mapped, 0xBFFF)); // C308
             ClassicBanks.SwitchPrg(ram, bus, 0);                                // C30C-C30E
-            ClassicSoundDriver.Update(ram, rom, apu);                           // C311
+            if (run) ClassicSoundDriver.Update(ram, rom, apu);                  // C311
             ClassicBanks.SwitchPrg(ram, bus, saved);                            // C368-C369
         }
     }

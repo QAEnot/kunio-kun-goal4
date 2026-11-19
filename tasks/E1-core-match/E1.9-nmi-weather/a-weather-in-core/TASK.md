@@ -1,7 +1,7 @@
 ---
 id: E1.9.a
 title: Core runs the full NMI's weather routines
-status: todo
+status: done
 estimate: 60m
 depends: E4.3.n, E4.3.x
 scope: src/Game.Core/Weather/; src/Game.Core/Sound/ClassicNmi.cs; src/Game.Presentation/Port/ClassicWeather*.cs; src/Game.Presentation/Port/ClassicNmiFrame.cs; src/Game.Presentation/ClassicPresentation.cs; tests/Game.Core.Tests/Weather/; tests/Game.Presentation.Tests/Port/Weather*Tests.cs; tests/Game.Presentation.Tests/ClassicPresentationTests.cs; tasks/E1-core-match/E1.9-nmi-weather/a-weather-in-core/
@@ -52,6 +52,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 Expected: all pass; `ClassicPresentationTests` reports no Core gap.
 
 ## Done when
-- [ ] Headless and presentation runs agree on `$0466` and the weather bytes the simulation reads.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E1.9.a: …`.
+- [x] Headless and presentation runs agree on `$0466` and the weather bytes the simulation reads.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E1.9.a: …`.

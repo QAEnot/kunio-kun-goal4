@@ -1,4 +1,5 @@
 using Kunio.Game.Presentation.Port;
+using Kunio.Game.Core;
 using Kunio.Nes.Oracle;
 using Xunit.Abstractions;
 

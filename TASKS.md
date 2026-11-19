@@ -3,13 +3,13 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 95 из 120 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
+Готово 96 из 120 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
 | ID | Задача | Статус | Оценка | Зависит от | Исполнитель |
 | --- | --- | --- | --- | --- | --- |
-| E1 | **[Core simulation of a complete match (headless)](tasks/E1-core-match/GROUP.md)** | ◐ |  |  |  |
+| E1 | **[Core simulation of a complete match (headless)](tasks/E1-core-match/GROUP.md)** | ✅ |  |  |  |
 | E1.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Movement dispatch registry (removes shared edit points)](tasks/E1-core-match/E1.1-dispatch-registry/GROUP.md)** | ✅ |  |  |  |
 | E1.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Player movement registry in Core](tasks/E1-core-match/E1.1-dispatch-registry/a-player-registry/TASK.md) | ✅ | 60m |  |  |
 | E1.1.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Ball movement registry in Core](tasks/E1-core-match/E1.1-dispatch-registry/b-ball-registry/TASK.md) | ✅ | 45m | E1.1.a |  |
@@ -56,8 +56,8 @@
 | E1.8 | &nbsp;&nbsp;&nbsp;&nbsp;**[Sound driver in Core (bank 00, NMI 07:C308)](tasks/E1-core-match/E1.8-sound-driver/GROUP.md)** | ✅ |  |  |  |
 | E1.8.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port 00:8006 (requests) and 00:8183 (frame update) with APU output](tasks/E1-core-match/E1.8-sound-driver/a-port/TASK.md) | ✅ | 60m |  |  |
 | E1.8.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Run the driver once per NMI in the match loop; verify $07xx against recordings](tasks/E1-core-match/E1.8-sound-driver/b-integration/TASK.md) | ✅ | 60m | E1.8.a |  |
-| E1.9 | &nbsp;&nbsp;&nbsp;&nbsp;**[NMI weather routines are simulation state](tasks/E1-core-match/E1.9-nmi-weather/GROUP.md)** | ☐ |  |  |  |
-| E1.9.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core runs the full NMI's weather routines](tasks/E1-core-match/E1.9-nmi-weather/a-weather-in-core/TASK.md) | ☐ ▶ | 60m | E4.3.n, E4.3.x | → claude |
+| E1.9 | &nbsp;&nbsp;&nbsp;&nbsp;**[NMI weather routines are simulation state](tasks/E1-core-match/E1.9-nmi-weather/GROUP.md)** | ✅ |  |  |  |
+| E1.9.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core runs the full NMI's weather routines](tasks/E1-core-match/E1.9-nmi-weather/a-weather-in-core/TASK.md) | ✅ | 60m | E4.3.n, E4.3.x | → claude |
 | E10 | **[Weak PCs, release builds and installer](tasks/E10-release/GROUP.md)** | ⏸ |  |  |  |
 | E10.a | &nbsp;&nbsp;&nbsp;&nbsp;[Performance budget, reference machine and release plan](tasks/E10-release/a-budget/TASK.md) | ⏸ | 45m |  |  |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |
