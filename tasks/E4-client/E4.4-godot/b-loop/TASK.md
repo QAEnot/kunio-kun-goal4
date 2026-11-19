@@ -1,7 +1,7 @@
 ---
 id: E4.4.b
 title: Frame loop: 60.0988 Hz clock, logic step every $05E6 frames, frame on screen
-status: todo
+status: done
 estimate: 60m
 depends: E4.4.a
 scope: godot/Scripts/Loop/; godot/Scenes/Match.tscn; godot/Scripts/Boot/RomPicker.cs; godot/Scenes/Boot.tscn; tasks/E4-client/E4.4-godot/b-loop/
@@ -67,8 +67,8 @@ Then by hand (write the result in `NOTES.md`): `./scripts/Open-GodotEditor.ps1`,
 the window title or a label shows the step counter increasing ≈ 20 per second.
 
 ## Done when
-- [ ] Smoke test prints `KUNIO SMOKE CLOCK frames=6010` and passes.
-- [ ] Manual run done and described (or marked "not verified" with the reason).
-- [ ] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning.
-- [ ] `status: done`, `owner:` empty, committed as `E4.4.b: <summary>`.
+- [x] Smoke test prints `KUNIO SMOKE CLOCK frames=6010` and passes.
+- [x] Manual run done and described (or marked "not verified" with the reason).
+- [x] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning.
+- [x] `status: done`, `owner:` empty, committed as `E4.4.b: <summary>`.
