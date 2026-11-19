@@ -34,3 +34,9 @@ TestResults/
 
 # Agent worktrees (tasks/README.md)
 /.worktrees/
+/unity/Assets/Plugins/Kunio/
+/unity/Assets/Plugins/Kunio.meta
+/unity/*.csproj
+/unity/*.sln
+/unity/*.slnx
+/unity/.vs/

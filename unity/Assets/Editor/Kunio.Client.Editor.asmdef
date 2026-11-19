@@ -1,0 +1,14 @@
+{
+    "name": "Kunio.Client.Editor",
+    "rootNamespace": "Kunio.Client.Editor",
+    "references": [ "Kunio.Client" ],
+    "includePlatforms": [ "Editor" ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

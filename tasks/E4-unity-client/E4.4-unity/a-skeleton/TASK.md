@@ -1,7 +1,7 @@
 ---
 id: E4.4.a
 title: Unity project skeleton and ROM loading
-status: todo
+status: done
 estimate: 60m
 depends: E4.0
 scope: unity/; scripts/Build-UnityPlugins.ps1; tasks/E4-unity-client/E4.4-unity/a-skeleton/

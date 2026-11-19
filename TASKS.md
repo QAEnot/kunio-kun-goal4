@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 56 из 80 листовых задач (отложенные не считаются). Свободны и готовы к старту: 15.
+Готово 57 из 80 листовых задач (отложенные не считаются). Свободны и готовы к старту: 17.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -102,11 +102,11 @@
 | E4.3.l | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[PPU output of the screen loader (07:E828, E8E6)](tasks/E4-unity-client/E4.3-presentation-port/l-screen-loader/TASK.md) | ☐ ▶ | 60m | E4.3.a |  |
 | E4.3.m | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core frame hook for every NMI](tasks/E4-unity-client/E4.3-presentation-port/m-frame-hook/TASK.md) | ☐ ▶ | 45m |  |  |
 | E4.3.n | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[ClassicPresentation: step host decorator and per-frame NMI](tasks/E4-unity-client/E4.3-presentation-port/n-presentation-host/TASK.md) | ☐ | 60m | E4.3.b, E4.3.c, E4.3.d, E4.3.e, E4.3.f, E4.3.g, E4.3.h, E4.3.i, E4.3.j, E4.3.k, E4.3.l, E4.3.m |  |
-| E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Unity project](tasks/E4-unity-client/E4.4-unity/GROUP.md)** | ☐ |  |  |  |
-| E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-unity-client/E4.4-unity/a-skeleton/TASK.md) | ☐ ▶ | 60m | E4.0 |  |
-| E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: NMI per frame, logic step every $05E6 frames](tasks/E4-unity-client/E4.4-unity/b-loop/TASK.md) | ☐ | 60m | E4.4.a, E4.2.a |  |
-| E4.4.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Input: keyboard and gamepads to 4 NES pads](tasks/E4-unity-client/E4.4-unity/c-input/TASK.md) | ☐ | 45m | E4.4.a |  |
-| E4.4.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Debug view from Core RAM (before the PPU path)](tasks/E4-unity-client/E4.4-unity/d-debug-view/TASK.md) | ☐ | 45m | E4.4.a |  |
+| E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Unity project](tasks/E4-unity-client/E4.4-unity/GROUP.md)** | ◐ |  |  |  |
+| E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-unity-client/E4.4-unity/a-skeleton/TASK.md) | ✅ | 60m | E4.0 |  |
+| E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: NMI per frame, logic step every $05E6 frames](tasks/E4-unity-client/E4.4-unity/b-loop/TASK.md) | ☐ ▶ | 60m | E4.4.a, E4.2.a |  |
+| E4.4.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Input: keyboard and gamepads to 4 NES pads](tasks/E4-unity-client/E4.4-unity/c-input/TASK.md) | ☐ ▶ | 45m | E4.4.a |  |
+| E4.4.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Debug view from Core RAM (before the PPU path)](tasks/E4-unity-client/E4.4-unity/d-debug-view/TASK.md) | ☐ ▶ | 45m | E4.4.a |  |
 | E4.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Audio (sound driver and APU)](tasks/E4-unity-client/E4.6-audio/GROUP.md)** | ⏸ |  |  |  |
 | E4.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey the sound driver (bank 00) and plan the APU](tasks/E4-unity-client/E4.6-audio/a-survey/TASK.md) | ⏸ | 60m |  |  |
 | E5 | **[Netplay (deferred)](tasks/E5-netplay/GROUP.md)** | ⏸ |  |  |  |
