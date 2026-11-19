@@ -31,7 +31,7 @@ Files you create (and only these, plus `NOTES.md` in this folder):
 
 ## Steps
 1. `ClassicWeatherB.cs`: `public static void DB78(Span<byte> ram)`.
-2. Test `DB78MatchesRom`: entry `0xDB78`, banks `12, 13`, РІвЂ°Тђ 3000 cases, init + 20 animation calls per sequence.
+2. Test `DB78MatchesRom`: entry `0xDB78`, banks `12, 13`, ≥ 3000 cases, init + 20 animation calls per sequence.
 
 ## Do not
 - Do not edit `PpuBus.cs`, `ClassicBanks.cs`, `PortTestKit.cs`, anything in `src/Game.Core/` or another

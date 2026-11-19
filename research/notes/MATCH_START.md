@@ -1,10 +1,10 @@
-# Match startup survey вЂ” 2026-11-18 (E3.1.a)
+# Match startup survey — 2026-11-18 (E3.1.a)
 
 Evidence: the user's unmodified Japanese ROM, SHA-256
 `39dac1bf5c234c052f044cad5f6de8e0bb5d66c8e0ff27045c37aeee34275661`,
 direct disassembly, existing literal Core ports, and three independent cold-boot
 probes in Mesen 2.1.1 / `137ae7ce3bf3f539d007e2c4ef3cb3b6c97672a1`.
-Annotated third-party listings were absent. Source banks 00вЂ“06 are 16 KiB
+Annotated third-party listings were absent. Source banks 00–06 are 16 KiB
 windows at $8000; 07 is fixed at $C000. No ROM, RAM snapshot or asset is included.
 
 ## Target boundary
@@ -13,7 +13,7 @@ The target is **entry to 07:C478 with $58=0, $59=0, $058B nonnegative**,
 before its first instruction. It is not entry to active play ($59=2), nor the
 end of kickoff initialization. On this entry, formation positions and pad-slot
 mapping have not yet been rebuilt by the first match step. That step dispatches
-07:C539, then field setup 07:CF93 and 07:C326 в†’ 00:BB13 among its leaves.
+07:C539, then field setup 07:CF93 and 07:C326 → 00:BB13 among its leaves.
 `ClassicKickoffSetup` must not be run prematurely when comparing this boundary.
 
 ## Confirmed menu-only route
@@ -26,20 +26,20 @@ all modes. Three complete runs (`default-d`, `default-e`, `default-f`) independe
 | Frame | Caller / routine | Confirmed action |
 | --- | --- | --- |
 | 490 | 05:86B3 | Menu roster/condition/tactics defaults |
-| 491 | 05:B3D8 в†’ BB47 в†’ B9C4 в†’ BB66 | Initial score/half/environment setup |
-| 610 | 05:BB47 в†’ B9C4 в†’ BB66 again | Opponent selection causes another setup; calling reset once at an arbitrary earlier point is insufficient |
-| 731/735 | screen 2, sub-screen 4/$84 в†’ 05:8FF9 | Final composition/confirmation menu |
-| 840 | 05:906E в†’ 9090 в†’ 924D | Accepted confirmation: $05D1 from roster, selection index $44; sound $33 |
-| 840вЂ“850 | 05:9277 в†’ C044 в†’ 07:D047; 927A в†’ C04A в†’ 07:D062 | Fade out; NMI/sound continue while the CPU waits |
-| 850 | 05:927D..9298 в†’ 929B | Selection table 05:92BF gives zero: return to match |
-| 850 | 05:929B в†’ C07D в†’ 07:C335 в†’ 00:AE83 в†’ BF06 | Update all twelve persistent conditions, including RNG calls |
+| 491 | 05:B3D8 → BB47 → B9C4 → BB66 | Initial score/half/environment setup |
+| 610 | 05:BB47 → B9C4 → BB66 again | Opponent selection causes another setup; calling reset once at an arbitrary earlier point is insufficient |
+| 731/735 | screen 2, sub-screen 4/$84 → 05:8FF9 | Final composition/confirmation menu |
+| 840 | 05:906E → 9090 → 924D | Accepted confirmation: $05D1 from roster, selection index $44; sound $33 |
+| 840–850 | 05:9277 → C044 → 07:D047; 927A → C04A → 07:D062 | Fade out; NMI/sound continue while the CPU waits |
+| 850 | 05:927D..9298 → 929B | Selection table 05:92BF gives zero: return to match |
+| 850 | 05:929B → C07D → 07:C335 → 00:AE83 → BF06 | Update all twelve persistent conditions, including RNG calls |
 | 850 | 05:929E..92A5 | $05CC, $58, $59 become zero |
-| 850 | 05:92A7 в†’ BB84 | Derive field, clock, control flags, CPU formations/tactics and AI orders |
-| 850 | 05:92AA в†’ 800F в†’ C050 в†’ 07:C344, far $1F в†’ 01:BC12 | Derive both teams' stats and roles |
-| 850 | 05:92AD в†’ 92BE в†’ 9093 в†’ 90A9 | **The old menu still draws once after changing the screen bytes** |
-| 850 | 05:90A9..90C6 | Cursor 822A/828D; sprite order C065в†’EB8C; figures 9194; 8014в†’far $14 visibility |
-| 850 | 05:807A в†’ far-call return в†’ 07:C4BA | Return from menu dispatch |
-| 850вЂ“851 | 07:C4C3..C4D8 | Wait for NMI progress; update maximum timing byte $52 if appropriate |
+| 850 | 05:92A7 → BB84 | Derive field, clock, control flags, CPU formations/tactics and AI orders |
+| 850 | 05:92AA → 800F → C050 → 07:C344, far $1F → 01:BC12 | Derive both teams' stats and roles |
+| 850 | 05:92AD → 92BE → 9093 → 90A9 | **The old menu still draws once after changing the screen bytes** |
+| 850 | 05:90A9..90C6 | Cursor 822A/828D; sprite order C065→EB8C; figures 9194; 8014→far $14 visibility |
+| 850 | 05:807A → far-call return → 07:C4BA | Return from menu dispatch |
+| 850–851 | 07:C4C3..C4D8 | Wait for NMI progress; update maximum timing byte $52 if appropriate |
 | 851 | 07:C478, screen 0/sub 0 | First kickoff-step entry; probe stops before execution |
 
 The normal main-loop prefix (C478..C4A0) already ran for the last **menu**

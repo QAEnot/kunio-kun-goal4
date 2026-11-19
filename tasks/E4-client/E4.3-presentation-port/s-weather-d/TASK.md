@@ -31,7 +31,7 @@ Files you create (and only these, plus `NOTES.md` in this folder):
 
 ## Steps
 1. `ClassicWeatherD.cs`: `public static void DCB1(Span<byte> ram)`.
-2. Test `DCB1MatchesRom`: entry `0xDCB1`, banks `12, 13`, РІвЂ°Тђ 3000 cases with `$0466` РІв‚¬в‚¬ {5, 6, $85, $86, others}.
+2. Test `DCB1MatchesRom`: entry `0xDCB1`, banks `12, 13`, ≥ 3000 cases with `$0466` ∈ {5, 6, $85, $86, others}.
 
 ## Do not
 - Do not edit `PpuBus.cs`, `ClassicBanks.cs`, `PortTestKit.cs`, anything in `src/Game.Core/` or another

@@ -32,7 +32,7 @@ Files you create (and only these, plus `NOTES.md` in this folder):
 ## Steps
 1. `ClassicFieldNameTables.cs`: `public static void Run(Span<byte> ram, ClassicPrgRom rom, PpuBus bus)`, subroutines as
    private methods named by address.
-2. Test `FieldNameTablesTests.MatchesRom`: entry `0xE3D9`, banks `12, 13`, РІвЂ°Тђ 2000 cases (it writes thousands of bytes
+2. Test `FieldNameTablesTests.MatchesRom`: entry `0xE3D9`, banks `12, 13`, ≥ 2000 cases (it writes thousands of bytes
    per call: if a call takes > 1 s, 300 cases are enough; note the number).
 
 ## Do not
