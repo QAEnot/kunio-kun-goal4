@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 86 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 5.
+Готово 87 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 5.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -127,7 +127,7 @@
 | E4.7 | &nbsp;&nbsp;&nbsp;&nbsp;**[Client settings (video, audio, controls)](tasks/E4-client/E4.7-settings/GROUP.md)** | ◐ |  |  |  |
 | E4.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Client settings model and storage](tasks/E4-client/E4.7-settings/a-model/TASK.md) | ✅ | 45m | E4.4.b | → claude |
 | E4.7.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Apply video settings (window, scaling, aspect, filter, VSync, FPS, flicker)](tasks/E4-client/E4.7-settings/b-apply/TASK.md) | ☐ | 60m | E4.7.a, E4.4.e | → claude |
-| E4.7.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Options screen (video, audio, controls)](tasks/E4-client/E4.7-settings/c-screen/TASK.md) | ☐ | 60m | E4.7.b, E4.4.c, E4.6.c | → claude |
+| E4.7.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Options screen (video, audio, controls)](tasks/E4-client/E4.7-settings/c-screen/TASK.md) | ☐ | 60m | E4.7.b, E4.4.c, E4.6.c, E8.d | → claude |
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ✅ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ⏸ | 60m | E5.a |  |
@@ -152,10 +152,10 @@
 | E7.d | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: special shots as data (trajectory description)](tasks/E7-content-mods/d-shot-survey/TASK.md) | ⏸ | 60m | E7.c |  |
 | E7.e | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: NSF music playback for packs](tasks/E7-content-mods/e-nsf/TASK.md) | ⏸ | 45m | E4.6.b |  |
 | E7.f | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: editable graphics (CHR ↔ indexed PNG, palettes)](tasks/E7-content-mods/f-graphics/TASK.md) | ⏸ | 45m | E7.a |  |
-| E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ◐ |  |  |  |
+| E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ✅ |  |  |  |
 | E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ✅ | 60m |  | → claude |
 | E8.b | &nbsp;&nbsp;&nbsp;&nbsp;[ClassicPrgRom built from byte ranges (no full ROM needed)](tasks/E8-rom-free-data/b-sparse-rom/TASK.md) | ✅ | 60m | E8.a | → claude |
 | E8.c | &nbsp;&nbsp;&nbsp;&nbsp;[Pack builder tool: classic content pack from the developer's ROM](tasks/E8-rom-free-data/c-pack-builder/TASK.md) | ✅ | 60m | E8.b, E7.a, E7.b | → claude |
-| E8.d | &nbsp;&nbsp;&nbsp;&nbsp;[Godot client starts from the content pack (ROM only as a developer option)](tasks/E8-rom-free-data/d-client-pack/TASK.md) | ☐ | 60m | E8.c, E7.b, E4.4.b, E4.7.c | → claude |
+| E8.d | &nbsp;&nbsp;&nbsp;&nbsp;[Godot client starts from the content pack (ROM only as a developer option)](tasks/E8-rom-free-data/d-client-pack/TASK.md) | ✅ | 60m | E8.c, E7.b, E4.4.b, E4.7.a | → claude |
 | E9 | **[Typed match state over the RAM image](tasks/E9-typed-state/GROUP.md)** | ⏸ |  |  |  |
 | E9.a | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and design: typed state with a RAM adapter](tasks/E9-typed-state/a-design/TASK.md) | ⏸ | 60m |  |  |
