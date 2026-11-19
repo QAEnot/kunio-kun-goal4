@@ -1,7 +1,7 @@
 ---
 id: E4.3.e
 title: Weather particles I (07:D993, 07:D891)
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicWeatherA.cs; tests/Game.Presentation.Tests/Port/WeatherATests.cs; tasks/E4-client/E4.3-presentation-port/e-weather-a/
@@ -32,8 +32,8 @@ Files you create (and only these, plus `NOTES.md` in this folder):
 ## Steps
 1. `ClassicWeatherA.cs`: `public static void D993(Span<byte> ram)` and `public static void D891(Span<byte> ram)`
    (add `ClassicPrgRom rom` only if the routine reads ROM tables).
-2. Tests: `D993MatchesRom`, `D891MatchesRom`: entries `0xD993`, `0xD891`, banks `12, 13`, ≥ 3000 cases each with
-   `$0466` ∈ {its two values, plus other values to cover the early `RTS`}. Run sequences: 1 init call then 20 animation calls
+2. Tests: `D993MatchesRom`, `D891MatchesRom`: entries `0xD993`, `0xD891`, banks `12, 13`, РІвЂ°Тђ 3000 cases each with
+   `$0466` РІв‚¬в‚¬ {its two values, plus other values to cover the early `RTS`}. Run sequences: 1 init call then 20 animation calls
    on the same RAM (ROM and port each on their own copy) to cover the steady state.
 3. In `NOTES.md`, answer PRESENTATION.md's open question: do these routines write OAM (`$0200..$02FF`)?
 
