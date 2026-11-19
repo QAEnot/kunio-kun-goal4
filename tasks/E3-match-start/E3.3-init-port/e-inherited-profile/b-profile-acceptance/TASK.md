@@ -3,7 +3,7 @@ id: E3.3.e.2
 title: Accept the inherited startup profile after the native menu ports
 status: todo
 estimate: 60m
-depends: E3.3.e.1
+depends: E3.3.e.1, E3.3.e.1.o
 scope: tasks/E3-match-start/E3.3-init-port/e-inherited-profile/b-profile-acceptance/; tests/Game.Core.Tests/Start/StartProfileTests.cs
 owner: 
 assignee: claude

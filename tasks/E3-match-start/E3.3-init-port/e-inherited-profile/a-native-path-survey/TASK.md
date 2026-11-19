@@ -1,7 +1,7 @@
 ---
 id: E3.3.e.1
 title: Inventory and split the native menu path from power-on to the first kickoff
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/
@@ -58,9 +58,9 @@ git diff --check
 ```
 
 ## Done when
-- [ ] Inventory table and dependency graph in `NOTES.md`, every routine with its evidence anchor (ROM address).
-- [ ] All new leaves in card format, ≤ 60 min, disjoint scopes; E3.3.e.2 depends on all of them.
-- [ ] `NOTES.md`: evidence (ROM addresses, capture names), changed files, supported and unsupported paths, test
+- [x] Inventory table and dependency graph in `NOTES.md`, every routine with its evidence anchor (ROM address).
+- [x] All new leaves in card format, ≤ 60 min, disjoint scopes; E3.3.e.2 depends on all of them.
+- [x] `NOTES.md`: evidence (ROM addresses, capture names), changed files, supported and unsupported paths, test
       commands with results (numbers), follow-ups.
-- [ ] Private ROM, snapshots and traces stay git-ignored; nothing from them is committed.
-- [ ] `status: done`, `owner:` empty, committed as `E3.3.e.1: <summary>` after the checks pass.
+- [x] Private ROM, snapshots and traces stay git-ignored; nothing from them is committed.
+- [x] `status: done`, `owner:` empty, committed as `E3.3.e.1: <summary>` after the checks pass.
