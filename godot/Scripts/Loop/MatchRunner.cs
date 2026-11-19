@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using Kunio.Client.Boot;
+using Kunio.Client.Debug;
 using Kunio.Game.Core;
 
 namespace Kunio.Client.Loop;
@@ -19,16 +20,15 @@ public partial class MatchRunner : Node
     private readonly byte[] _pads = new byte[4];
     private readonly byte[] _rgb = new byte[Width * Height * 3];
     private ClassicMatch? _match;
-    private IFrameSource _source = new GreyFrameSource();
+    private IFrameSource _source = new DebugFrameSource();
     private ImageTexture? _texture;
     private Image? _image;
     private Label _status = null!;
-    private ulong _lastUsec;
+    private long _elapsedUsec;
     private int _frameCounter;
     private string? _stopped;
-    private ulong _startUsec;
 
-    /// <summary>The picture provider; E4.4.d / E4.3.n replace the grey placeholder.</summary>
+    /// <summary>The picture provider: the RAM debug view (E4.4.d) until the PPU frames (E4.3.n).</summary>
     public IFrameSource Source { get => _source; set => _source = value ?? throw new ArgumentNullException(nameof(value)); }
 
     public override void _Ready()
@@ -44,15 +44,16 @@ public partial class MatchRunner : Node
             return;
         }
         _match = new ClassicMatch(KunioSession.Rom.Prg, KunioSession.StartState);
-        _lastUsec = _startUsec = Time.GetTicksUsec();
+        _elapsedUsec = 0;
     }
 
     public override void _Process(double delta)
     {
         if (_match is null || _stopped is not null) return;
-        ulong now = Time.GetTicksUsec();
-        int frames = _clock.Advance((long)(now - _lastUsec));
-        _lastUsec = now;
+        // Godot's frame delta: the measured frame time when playing, exactly 1/fps in Movie Maker mode (--write-movie).
+        long micros = (long)(delta * 1_000_000);
+        _elapsedUsec += micros;
+        int frames = _clock.Advance(micros);
         try
         {
             for (int i = 0; i < frames; i++)
@@ -69,15 +70,16 @@ public partial class MatchRunner : Node
             Stop($"Core stopped at step {_match.Steps}: {e.Message}");
             return;
         }
+        if (_source is DebugFrameSource debug) debug.Step = _match.Steps;
         _source.Render(_match.Ram, _rgb);
         _image!.SetData(Width, Height, false, Image.Format.Rgb8, _rgb);
         _texture!.Update(_image);
         string text = $"step {_match.Steps}  screen {_match.Ram[0x58]}/{_match.Ram[0x59]:X2}  dropped frames {_clock.Dropped}";
         _status.Text = text;
         GetWindow().Title = "Kunio — " + text;
-        if (KunioSession.SmokeMatchSeconds > 0 && now - _startUsec >= (ulong)(KunioSession.SmokeMatchSeconds * 1e6))
+        if (KunioSession.SmokeMatchSeconds > 0 && _elapsedUsec >= (long)(KunioSession.SmokeMatchSeconds * 1e6))
         {
-            double seconds = (now - _startUsec) / 1e6;
+            double seconds = _elapsedUsec / 1e6;
             GD.Print($"KUNIO SMOKE MATCH steps={_match.Steps} seconds={seconds:F2} rate={_match.Steps / seconds:F1}/s dropped={_clock.Dropped}");
             GetTree().Quit(0);
         }

@@ -15,7 +15,8 @@ namespace Kunio.Client.Boot;
 ///
 /// Headless smoke test: <c>godot --headless --path godot -- --smoke-rom &lt;path&gt;</c> validates the
 /// ROM, renders one frame with the software PPU, checks <see cref="NesClock"/> and quits with exit code 0 (1 on
-/// failure). With <c>--smoke-capture &lt;file.start.txt&gt;</c> it then runs the match scene for 3 seconds.
+/// failure). With <c>--smoke-capture &lt;file.start.txt&gt;</c> it then runs the match scene for 3 seconds (or
+/// <c>--smoke-seconds &lt;n&gt;</c>); with Godot's <c>--write-movie</c> that run is recorded.
 /// </summary>
 public partial class RomPicker : Control
 {
@@ -142,7 +143,9 @@ public partial class RomPicker : Control
                 // Match scene from a capture for 3 s; MatchRunner prints KUNIO SMOKE MATCH and quits.
                 KunioSession.Rom = rom;
                 KunioSession.StartState = ReadCapture(capture);
-                KunioSession.SmokeMatchSeconds = 3;
+                int seconds = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-seconds");
+                KunioSession.SmokeMatchSeconds = seconds >= 0 && seconds + 1 < OS.GetCmdlineUserArgs().Length
+                    && double.TryParse(OS.GetCmdlineUserArgs()[seconds + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double s) && s > 0 ? s : 3;
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://Scenes/Match.tscn");
                 return;
             }

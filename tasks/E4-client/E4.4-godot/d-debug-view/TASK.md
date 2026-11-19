@@ -1,10 +1,10 @@
 ---
 id: E4.4.d
 title: Debug frame source: players, ball and camera drawn from RAM
-status: todo
+status: done
 estimate: 45m
 depends: E4.4.c
-scope: godot/Scripts/Debug/; godot/Scripts/Loop/MatchRunner.cs; tasks/E4-client/E4.4-godot/d-debug-view/
+scope: godot/Scripts/Debug/; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Boot/RomPicker.cs; godot/Scenes/Match.tscn; tasks/E4-client/E4.4-godot/d-debug-view/
 owner:
 assignee: claude
 needs: 
@@ -47,6 +47,6 @@ Expected: `KUNIO SMOKE OK ...` and exit code 0.
 Then by hand: start from a capture; players and ball move plausibly. Describe in `NOTES.md`.
 
 ## Done when
-- [ ] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning.
-- [ ] `status: done`, `owner:` empty, committed as `E4.4.d: <summary>`.
+- [x] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning.
+- [x] `status: done`, `owner:` empty, committed as `E4.4.d: <summary>`.
