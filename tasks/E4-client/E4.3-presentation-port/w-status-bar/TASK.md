@@ -1,7 +1,7 @@
 ---
 id: E4.3.w
 title: Status bar and frame-0 dispatch (07:E170, F0B4..F0CD)
-status: todo
+status: done
 estimate: 60m
 depends: E4.3.d, E4.3.t
 scope: src/Game.Presentation/Port/ClassicStatusBar.cs; tests/Game.Presentation.Tests/Port/StatusBarTests.cs; tasks/E4-client/E4.3-presentation-port/w-status-bar/
@@ -54,9 +54,9 @@ python scripts/tasks.py --check
 Expected: all tests pass, the ROM tests ran (not skipped) and printed their call counts.
 
 ## Done when
-- [ ] The ROM test ran (not skipped) and printed its call count; the count is in `NOTES.md`.
-- [ ] Every branch of the routine is covered by the test (the path set is asserted).
-- [ ] Hanging/unsupported inputs throw `NotSupportedException` and have their own test.
-- [ ] The whole `tests/Game.Presentation.Tests` project passes; `python scripts/tasks.py --check` shows no new warning.
-- [ ] `NOTES.md` lists files, confirmed findings (with ROM addresses), hypotheses, test results, handoff.
-- [ ] `status: done`, `owner:` empty, committed as `E4.3.w: <summary>`.
+- [x] The ROM test ran (not skipped) and printed its call count; the count is in `NOTES.md`.
+- [x] Every branch of the routine is covered by the test (the path set is asserted).
+- [x] Hanging/unsupported inputs throw `NotSupportedException` and have their own test.
+- [x] The whole `tests/Game.Presentation.Tests` project passes; `python scripts/tasks.py --check` shows no new warning.
+- [x] `NOTES.md` lists files, confirmed findings (with ROM addresses), hypotheses, test results, handoff.
+- [x] `status: done`, `owner:` empty, committed as `E4.3.w: <summary>`.
