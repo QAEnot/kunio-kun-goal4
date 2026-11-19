@@ -1,0 +1,70 @@
+using System;
+using Godot;
+
+namespace Kunio.Client.Input;
+
+/// <summary>
+/// Fills the four NES pad bytes from the keyboard and up to four joypads. <see cref="Read"/> is called once per logic
+/// step (the game polls every 3 frames, 50 ms): a press shorter than that can fall between two polls, as on the
+/// console. With <see cref="TapBuffer"/> (default off = like the NES) a button seen held in any <see cref="Sample"/>
+/// since the previous poll counts as held in the next one. Opposite directions (Up+Down, Left+Right) are passed
+/// through unchanged: the game code decides what they do.
+/// </summary>
+public sealed class PadReader
+{
+    public const float StickThreshold = 0.5f;
+
+    private readonly byte[] _latched = new byte[PadBindings.Pads];
+
+    public PadReader(PadBindings bindings) => Bindings = bindings ?? throw new ArgumentNullException(nameof(bindings));
+
+    public PadBindings Bindings { get; }
+
+    /// <summary>Counts short presses between polls (see the class summary). Default false.</summary>
+    public bool TapBuffer { get; set; }
+
+    /// <summary>Call every rendered frame: latches what is held for the tap buffer.</summary>
+    public void Sample()
+    {
+        if (!TapBuffer) return;
+        for (int pad = 0; pad < PadBindings.Pads; pad++) _latched[pad] |= Current(pad);
+    }
+
+    /// <summary>The pad bytes for this logic step (4 bytes), then clears the latches.</summary>
+    public void Read(Span<byte> pads)
+    {
+        if (pads.Length != PadBindings.Pads) throw new ArgumentException("Four pad bytes are required.", nameof(pads));
+        for (int pad = 0; pad < PadBindings.Pads; pad++)
+        {
+            pads[pad] = (byte)(Current(pad) | (TapBuffer ? _latched[pad] : 0));
+            _latched[pad] = 0;
+        }
+    }
+
+    /// <summary>The bits held right now on <paramref name="pad"/> (keyboard OR its joypad).</summary>
+    public byte Current(int pad)
+    {
+        byte bits = 0;
+        for (int i = 0; i < 8; i++)
+        {
+            Key key = Bindings.Keys[pad, i];
+            if (key != Key.None && Godot.Input.IsPhysicalKeyPressed(key)) bits |= PadBits.All[i].Bit;
+        }
+        int slot = Bindings.Joypad[pad];
+        Godot.Collections.Array<int> connected = Godot.Input.GetConnectedJoypads();
+        if (slot >= 0 && slot < connected.Count)
+        {
+            int device = connected[slot];
+            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.A)) bits |= PadBits.A;
+            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.B) || Godot.Input.IsJoyButtonPressed(device, JoyButton.X)) bits |= PadBits.B;
+            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.Back)) bits |= PadBits.Select;
+            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.Start)) bits |= PadBits.Start;
+            float x = Godot.Input.GetJoyAxis(device, JoyAxis.LeftX), y = Godot.Input.GetJoyAxis(device, JoyAxis.LeftY);
+            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadUp) || y <= -StickThreshold) bits |= PadBits.Up;
+            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadDown) || y >= StickThreshold) bits |= PadBits.Down;
+            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadLeft) || x <= -StickThreshold) bits |= PadBits.Left;
+            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadRight) || x >= StickThreshold) bits |= PadBits.Right;
+        }
+        return bits;
+    }
+}
