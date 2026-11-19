@@ -1,0 +1,194 @@
+using System;
+using Kunio.Game.Core;
+
+namespace Kunio.Game.Presentation.Port
+{
+    public static class ClassicSpriteOam
+    {
+        private static byte Read(Span<byte> ram, ClassicPrgRom rom, int address) =>
+            ClassicCpuSpace.Read(ram, rom, address, 4);
+
+        private static byte Indirect(Span<byte> ram, ClassicPrgRom rom, int pointer, int y) =>
+            Read(ram, rom, (ram[pointer] | ram[pointer + 1] << 8) + y);
+
+        /// <summary>04:8031: build OAM from the sprite list, animation tables and weather reservation.</summary>
+        public static void Run(Span<byte> ram, ClassicPrgRom rom)
+        {
+            ClassicRam.Validate(ram);
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            if (ram[0x5C] >= 0x80) return; // 8031-8035
+            ram[0x5E3] = 0x40; // 8036-8038
+            int x = 0xFC, y = 0, a = 0, t = 0;
+            bool carry = false, negative = false;
+            if (ram[0xF4] == 0) goto Clear; // 803D-8041
+
+        NextObject:
+            ram[0xF4]--; // 8044
+            if (ram[0xF4] >= 0x80) goto Clear; // 8046-8048
+            y = ram[0xA1 + ram[0xF4]] & 0x1F; // 804B-8052
+            ram[0x1C] = ram[0x3AF + y]; // 8053-8056
+            ram[0x1D] = ram[0x3C2 + y]; // 8058-805B
+            ram[0x1E] = ram[0x3D5 + y]; // 805D-8060
+            ram[0x25] = 0; // 8062-8064
+            a = ram[0xA1 + ram[0xF4]]; // 8066-8068
+            if (a >= 0x20) // 806B-806D
+            {
+                t = a & 0xE0; // 806F
+                if (t == 0x20) goto Shadow; // 8071-8075
+                if (t == 0x40) goto WideShadow; // 8078-807C
+                ram[0x25] = 0x20; // 807F-8081
+                a &= 0x1F; // 8083-8086
+            }
+            y = a; // 8088
+            t = ram[0x1E] - ram[0x1D]; // 8089-808C
+            ram[0x1F] = t < 0 ? (byte)((t & 0xFF) - 6) : (byte)0xFF; // 808E-8098
+            ram[0x20] = ram[0x74 + y]; // 809A-809D
+            ram[0x21] = (byte)((((ram[0x20] & 0x80) ^ 0x80) >> 1) | ram[0x25]); // 809F-80A6
+            ram[0x24] = Read(ram, rom, 0x83BC + y); // 80A8-80AB
+            ram[0x22] = ram[0x55C + y]; // 80AD-80B0
+            a = ram[0x61 + y]; // 80B2
+            if (a == 3) goto SingleSprite; // 80B5-80B9
+            y = (a << 1) & 0xFF; // 80BC-80BD
+            ram[0x3A] = Read(ram, rom, 0x83D8 + y); // 80BE-80C1
+            ram[0x3B] = Read(ram, rom, 0x83D9 + y); // 80C3-80C6
+            y = (ram[0x20] & 0x7F) << 1; // 80C8-80CD
+            ram[0x34] = Indirect(ram, rom, 0x3A, y); // 80CE-80D0
+            y = (y + 1) & 0xFF; // 80D2
+            ram[0x35] = Indirect(ram, rom, 0x3A, y); // 80D3-80D5
+            for (y = 1; y <= 8; y++) // 80D7-80FE
+                ram[0x2B + y] = Indirect(ram, rom, 0x34, y);
+            y = 0; // 8100
+            ram[0x2B] = Indirect(ram, rom, 0x34, y); // 8102-8104
+
+        Sprite:
+            a = Indirect(ram, rom, 0x32, y); // 8106
+            if (a >= ram[0x1F]) goto Advance; // 8108-8119
+            a = (a + ram[0x1D]) & 0xFF; // 810C-810D
+            if (a >= ram[0x56]) goto Advance; // 810F-8119
+            ram[0x200 + x] = (byte)a; // 8113
+            a = Indirect(ram, rom, 0x2C, y); // 811C
+            if (a < 6) // 811E-8122
+            {
+                ram[0x44] = (byte)y; // 8125
+                ram[0x36] = (byte)a; // 8127
+                a = ram[0x22]; // 8129
+                carry = (a & 0x80) != 0; a = (a << 1) & 0xFF; // 812B
+                a = ClassicCpuSpace.Adc(a, ram[0x22], ref carry); // 812C
+                carry = (a & 0x80) != 0; a = (a << 1) & 0xFF; // 812E
+                y = ClassicCpuSpace.Adc(a, ram[0x36], ref carry); // 812F-8131
+                a = Read(ram, rom, 0x82C6 + y); // 8132
+                y = ram[0x44]; // 8135
+            }
+            ram[0x201 + x] = (byte)a; // 813A
+            ram[0x202 + x] = (byte)((Indirect(ram, rom, 0x2E, y) ^ ram[0x21]) | ram[0x24]); // 813D-8143
+            a = Indirect(ram, rom, 0x30, y); // 8146-814F
+            if (ram[0x20] < 0x80) a = ((a ^ 0xFF) - 7) & 0xFF; // 8151-8154
+            negative = a >= 0x80; // 8156
+            a = (a + ram[0x1C]) & 0xFF; // 8158-8159 / 8166-8167
+            ram[0x203 + x] = (byte)a; // 815B / 8169
+            if (negative) // 815E-8164
+            {
+                if (a >= 0x80 && ram[0x1C] < 0x80) goto Advance;
+            }
+            else if (a < 0x80 && ram[0x1C] >= 0x80) goto Advance; // 816C-8170
+
+        Emit:
+            ram[0x5E3]--; // 8172
+            x = (x - 4) & 0xFF; // 8175-8178
+            if (x == 0xFC) goto Finish; // 8179-817D
+        Advance:
+            y = (y + 1) & 0xFF; // 8180
+            if (y != ram[0x2B]) goto Sprite; // 8181-8185
+            goto NextObject; // 8188
+
+        Clear:
+            if (ram[0x466] == 0) // 818B-818E
+            {
+                do
+                {
+                    ram[0x200 + x] = 0xF8; // 8190-8192
+                    x = (x - 4) & 0xFF; // 8195-8198
+                } while (x != 0xFC); // 8199-819B
+            }
+            else
+            {
+                do
+                {
+                    ram[0x200 + x] = 0xF8; // 81A0-81A2
+                    x = (x - 4) & 0xFF; // 81A5-81A8
+                } while (x != 0xFC && x >= 0x30); // 81A9-81B1
+            }
+        Finish:
+            if (ram[0xF4] == 0) return; // 81B4-81B6
+            if (ram[0xF4] >= 0x80) { ram[0xF4] = 0; return; } // 81B8-81BE
+            x = ram[0xF4]; // 81BF
+            ram[0x1C] = 0xFC; // 81C1-81C3
+            do
+            {
+                a = ram[0xA1 + x]; // 81C5
+                if (a >= 0x0E) // 81C8-81CA
+                {
+                    y = a & 0x1F; // 81CC-81CE
+                    ram[0x1F] = (byte)(y - 0x0E); // 81CF-81D2
+                    ram[0x1D] = ram[0x3AF + y]; // 81D4-81D7
+                    a = ram[0x3C2 + y]; // 81D9
+                    if (a >= 0xC0) // 81DC-81DE
+                    {
+                        ram[0x1E] = (byte)a; // 81E0
+                        y = ram[0x1C]; // 81E2
+                        ram[0x200 + y] = (byte)(ram[0x1E] + 0xF5); // 81E4-81E9
+                        ram[0x203 + y] = (byte)(ram[0x1D] + 0xFC); // 81EC-81F1
+                        ram[0x202 + y] = 1; // 81F4-81F6
+                        ram[0x44] = (byte)y; // 81F9
+                        a = Read(ram, rom, 0x83D3 + ram[0x1F]); // 81FB-81FD
+                        y = ram[0x44]; // 8200
+                        ram[0x201 + y] = (byte)a; // 8202
+                        ram[0x1C] = (byte)(ram[0x1C] - 4); // 8205-820A
+                    }
+                }
+                x--; // 820C
+            } while (x >= 0); // 820D
+            ram[0xF4] = 0xFF; // 820F-8211
+            goto Finish; // 8213
+
+        Shadow:
+            y = 0; ram[0x2B] = 1; // 8216-821A
+            a = (ram[0x1E] + 0xF8) & 0xFF; // 821C-821F
+            if (a >= ram[0x56]) goto NextObject; // 8221-8225
+            ram[0x200 + x] = (byte)a; // 8228
+            ram[0x201 + x] = 0xA1; // 822B-822D
+            ram[0x202 + x] = 1; // 8230-8232
+            ram[0x203 + x] = (byte)(ram[0x1C] + 0xFC); // 8235-823A
+            goto Emit; // 823D
+
+        WideShadow:
+            a = (ram[0x1E] + 0xF9) & 0xFF; // 8240-8243
+            if (a >= ram[0x56]) goto NextObject; // 8245-8249
+            ram[0x200 + x] = (byte)a; // 824C
+            ram[0x201 + x] = 0xB7; // 824F-8251
+            ram[0x202 + x] = 0; // 8254-8256
+            ram[0x203 + x] = (byte)(ram[0x1C] + 0xF8); // 8259-825E
+            ram[0x5E3]--; // 8261
+            x = (x - 4) & 0xFF; // 8264-8267
+            if (x == 0xFC) goto Finish; // 8268-826C
+            a = (ram[0x1E] + 0xF9) & 0xFF; // 826F-8272
+            if (a >= ram[0x56]) goto NextObject; // 8274-8278: cannot fail after identical first check
+            ram[0x200 + x] = (byte)a; // 827B
+            ram[0x201 + x] = 0xB7; // 827E-8280
+            ram[0x202 + x] = 0x40; // 8283-8285
+            ram[0x203 + x] = ram[0x1C]; // 8288-828A
+            y = 1; ram[0x2B] = 2; // 828D-8291
+            goto Emit; // 8293
+
+        SingleSprite:
+            y = ram[0x20] & 0x7F; // 8296-829A
+            ram[0x24] = (byte)((y & 1) + 1); // 829B-82A0
+            ram[0x200 + x] = (byte)(ram[0x1D] + 0xF5); // 82A2-82A7
+            ram[0x201 + x] = Read(ram, rom, 0x83CE + y); // 82AA-82AD
+            ram[0x202 + x] = ram[0x24]; // 82B0-82B2
+            ram[0x203 + x] = (byte)(ram[0x1C] + 0xFC); // 82B5-82BA
+            y = 0; ram[0x2B] = 1; // 82BD-82C1
+            goto Emit; // 82C3
+        }
+    }
+}
