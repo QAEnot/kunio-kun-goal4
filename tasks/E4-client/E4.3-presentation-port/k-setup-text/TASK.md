@@ -1,7 +1,7 @@
 ---
 id: E4.3.k
-title: Field setup name-table text (far $03 → 03:A995)
-status: todo
+title: Field setup name-table text (far $03 РІвЂ вЂ™ 03:A995)
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicSetupText.cs; tests/Game.Presentation.Tests/Port/SetupTextTests.cs; tasks/E4-client/E4.3-presentation-port/k-setup-text/
@@ -10,7 +10,7 @@ assignee: codex
 needs: rom
 ---
 
-# E4.3.k Field setup name-table text (far $03 → 03:A995)
+# E4.3.k Field setup name-table text (far $03 РІвЂ вЂ™ 03:A995)
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md`,
 `tasks/E4-client/E4.3-presentation-port/CONTEXT.md` (mandatory conventions and the test recipe) and
@@ -33,7 +33,7 @@ Files you create (and only these, plus `NOTES.md` in this folder):
 1. `ClassicSetupText.cs`: `public static void Run(Span<byte> ram, ClassicPrgRom rom, PpuBus bus)`; the internal
    subroutines become private methods named by address (`A9A9`, `Aadc`, `Ab01`). Bank 03 tables:
    `ClassicRomAddress.Source(3, ...)`.
-2. Test `SetupTextTests.MatchesRom`: entry `0xA995`, banks `6, 7` (source bank 03), ≥ 3000 cases, all branches.
+2. Test `SetupTextTests.MatchesRom`: entry `0xA995`, banks `6, 7` (source bank 03), РІвЂ°Тђ 3000 cases, all branches.
 
 ## Do not
 - Do not edit `PpuBus.cs`, `ClassicBanks.cs`, `PortTestKit.cs`, anything in `src/Game.Core/` or another
