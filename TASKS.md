@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 96 из 120 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 97 из 121 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -132,6 +132,7 @@
 | E4.3.u | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Screen loader driver (07:E828, E8BA, E941, EC8F..ECCB)](tasks/E4-client/E4.3-presentation-port/u-screen-loader/TASK.md) | ✅ | 60m | E4.3.l | → codex |
 | E4.3.w | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Status bar and frame-0 dispatch (07:E170, F0B4..F0CD)](tasks/E4-client/E4.3-presentation-port/w-status-bar/TASK.md) | ✅ | 60m | E4.3.d, E4.3.t | → claude |
 | E4.3.x | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite distortions in the presented match (CHR sprite banks, flicker)](tasks/E4-client/E4.3-presentation-port/x-sprite-distortions/TASK.md) | ✅ | 60m | E4.4.e | → claude |
+| E4.3.y | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Scoreboard and field border of the score screen (01:B55C, 01:B955)](tasks/E4-client/E4.3-presentation-port/y-scoreboard/TASK.md) | ✅ | 30m | E4.3.x, E1.9.a | → claude |
 | E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Godot client](tasks/E4-client/E4.4-godot/GROUP.md)** | ✅ |  |  |  |
 | E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-client/E4.4-godot/a-skeleton/TASK.md) | ✅ | 60m | E4.0 |  |
 | E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: 60.0988 Hz clock, logic step every $05E6 frames, frame on screen](tasks/E4-client/E4.4-godot/b-loop/TASK.md) | ✅ | 60m | E4.4.a | → claude |

@@ -32,6 +32,12 @@ namespace Kunio.Game.Core
         /// Core models only those effects (<see cref="ClassicScreenLoad"/>); the PPU writes are the presentation's.
         /// </summary>
         void ScreenLoad(Span<byte> ram, byte screen) { }
+
+        /// <summary>
+        /// A routine whose only output is PPU writes is entered (source bank and address, e.g. 01:B55C scoreboard);
+        /// called before Core applies its RAM effects. Core does not model the PPU writes.
+        /// </summary>
+        void PpuRoutine(Span<byte> ram, int sourceBank, ushort routine) { }
     }
 
     /// <summary>
@@ -107,6 +113,9 @@ namespace Kunio.Game.Core
 
         /// <summary>07:E828 entered: the sink only (the caller applies the RAM effects).</summary>
         internal static void ScreenLoad(Span<byte> ram, byte screen) => s_sink?.ScreenLoad(ram, screen);
+
+        /// <summary>A PPU-only routine entered: the sink only (the caller applies the RAM effects).</summary>
+        internal static void PpuRoutine(Span<byte> ram, int sourceBank, ushort routine) => s_sink?.PpuRoutine(ram, sourceBank, routine);
 
         /// <summary>A direct 07:EFAD call: the sink only (the caller applies the RAM effects).</summary>
         internal static void Upload(Span<byte> ram) => s_sink?.VramUpload(ram);

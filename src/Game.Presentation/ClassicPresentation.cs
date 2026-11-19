@@ -133,6 +133,10 @@ namespace Kunio.Game.Presentation
                 case 0xEE9A:                                                    // CFB2: sprite CHR banks R2..R5
                     _spriteBanksPending = true;
                     break;
+                case 0xFF10:                                                    // far $10 (02:B429) and far $05 (01:B8A1)
+                case 0xFF05:                                                    // both end with JSR EE9A (ClassicMatchStep.CallFar)
+                    _spriteBanksPending = true;
+                    break;
                 case 0xCA58:                                                    // CA4B: $A000 := 0 in CA1F, before CA58
                     Bus.Write(0xA000, 0);
                     break;
@@ -199,6 +203,18 @@ namespace Kunio.Game.Presentation
 
         /// <summary>Full-screen loads (07:E828) drawn so far.</summary>
         public int ScreenLoads { get; private set; }
+
+        /// <summary>PPU-only routines inside Core's ports: 01:B55C (scoreboard) and 01:B955 (border) of far $05, drawn by
+        /// <see cref="ClassicScoreBoard"/> on a copy of the RAM (Core applies the RAM effects right after).</summary>
+        public void PpuRoutine(Span<byte> ram, int sourceBank, ushort routine)
+        {
+            ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("PPU routine outside Step.");
+            ApplySpriteBanks(ram);
+            ram.CopyTo(_scratch);
+            if (sourceBank == 1 && routine == 0xB55C) ClassicScoreBoard.Scores(_scratch, rom, Bus);
+            else if (sourceBank == 1 && routine == 0xB955) ClassicScoreBoard.Border(_scratch, rom, Bus);
+            else throw new NotSupportedException($"PPU routine {sourceBank:X2}:{routine:X4} has no presentation port.");
+        }
 
         public void VramUpload(Span<byte> ram)
         {

@@ -31,7 +31,9 @@ namespace Kunio.Game.Core
             ClassicScreenLoad.WaitForNmi(ram);                                  // ECA9
             ram[0x4C] &= 0x7F;                                                  // EE71
             ram[0x4D] &= 0xE7;                                                  // ECC1
+            ClassicNmi.PpuRoutine(ram, 1, 0xB55C);
             Scores(ram, rom);
+            ClassicNmi.PpuRoutine(ram, 1, 0xB955);
             Border(ram, rom);
             if (ram[0x630] >= 0x80)
             {
