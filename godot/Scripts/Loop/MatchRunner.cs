@@ -41,13 +41,13 @@ public partial class MatchRunner : Node
         _image = Image.CreateEmpty(Width, Height, false, Image.Format.Rgb8);
         _texture = ImageTexture.CreateFromImage(_image);
         screen.Texture = _texture;
-        if (KunioSession.Rom is null || KunioSession.StartState is null)
+        if (KunioSession.Prg is null || KunioSession.StartState is null)
         {
-            Stop("No ROM or start state: start the match from the boot screen.");
+            Stop("No game data or start state: start the match from the boot screen.");
             return;
         }
         _reader = new PadReader(PadBindings.Load());
-        _match = new ClassicMatch(KunioSession.Rom.Prg, KunioSession.StartState);
+        _match = new ClassicMatch(KunioSession.Prg, KunioSession.StartState);
         if (KunioSession.SmokeInput)
         {
             // Synthetic Right on pad 0's default key: the same path as a real key press (event -> PadReader -> Core).
