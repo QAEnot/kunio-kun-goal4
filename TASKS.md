@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 69 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 16.
+Готово 70 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 15.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -132,9 +132,9 @@
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ☐ ▶ | 60m |  | → claude |
 | E6 | **[12 human players (extended mode)](tasks/E6-twelve-players/GROUP.md)** | ⏸ |  |  |  |
 | E6.a | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and design: one human per player](tasks/E6-twelve-players/a-control-design/TASK.md) | ⏸ | 60m | E5.a |  |
-| E7 | **[Content packs and mods (teams, players, shots, graphics, music)](tasks/E7-content-mods/GROUP.md)** | ◐ |  |  |  |
+| E7 | **[Content packs and mods (teams, players, shots, graphics, music)](tasks/E7-content-mods/GROUP.md)** | ✅ |  |  |  |
 | E7.a | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack format specification](tasks/E7-content-mods/a-pack-format/TASK.md) | ✅ | 60m |  | → claude |
-| E7.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack loader and validator](tasks/E7-content-mods/b-pack-loader/TASK.md) | ☐ ▶ | 60m | E7.a, E8.b | → claude |
+| E7.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack loader and validator](tasks/E7-content-mods/b-pack-loader/TASK.md) | ✅ | 60m | E7.a, E8.b | → claude |
 | E7.c | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: team and player characteristics in the ROM, JSON schema](tasks/E7-content-mods/c-team-data-survey/TASK.md) | ⏸ | 60m | E8.a |  |
 | E7.d | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: special shots as data (trajectory description)](tasks/E7-content-mods/d-shot-survey/TASK.md) | ⏸ | 60m | E7.c |  |
 | E7.e | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: NSF music playback for packs](tasks/E7-content-mods/e-nsf/TASK.md) | ⏸ | 45m | E4.6.b |  |
