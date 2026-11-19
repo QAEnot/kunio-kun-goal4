@@ -1,7 +1,6 @@
 using System;
-using Kunio.Game.Core;
 
-namespace Kunio.Game.Presentation.Port
+namespace Kunio.Game.Core
 {
     public static class ClassicWeatherC
     {

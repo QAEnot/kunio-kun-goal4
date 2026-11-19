@@ -23,7 +23,6 @@ public sealed class ClassicPresentationTests(ITestOutputHelper output)
         var runs = new[] { 12345u, 1u, 42u }.Select(seed => (Path: captures[0], Seed: seed)).ToArray();
         var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
         var differing = new SortedSet<int>();
-        var gap = new SortedSet<string>(StringComparer.Ordinal);
         var foreign = new SortedDictionary<int, string>();     // simulation bytes that differed (first occurrence)
         foreach ((string path, uint seed) in runs)
         {
@@ -46,13 +45,6 @@ public sealed class ClassicPresentationTests(ITestOutputHelper output)
                     if (a >= 0x1C0 && a < 0x200) continue;                    // stack page: not state
                     if (expected[a] == ram[a]) continue;
                     differing.Add(a);
-                    if (ClassicPresentation.KnownCoreGap(a))
-                    {
-                        // The NMI's weather initialisation clears bit 7 of the selector; Core keeps it.
-                        Assert.True(ram[a] == (expected[a] & 0x7F), $"step {step}: ${a:X4} headless {expected[a]:X2} presentation {ram[a]:X2}");
-                        gap.Add($"${a:X4} {expected[a]:X2}->{ram[a]:X2}");
-                        continue;
-                    }
                     if (!ClassicPresentation.PresentationOwned(a) && !foreign.ContainsKey(a)) foreign[a] = ($"{Path.GetFileName(path)} step {step} ($58={ram[0x58]:X2} $59={ram[0x59]:X2}): ${a:X4} headless {expected[a]:X2} presentation {ram[a]:X2}");
                 }
                 screens.Add($"{ram[0x58]}/{ram[0x59]:X}");
@@ -68,7 +60,6 @@ public sealed class ClassicPresentationTests(ITestOutputHelper output)
             Assert.True(presentation.ScreenLoads > 0, "the goal cut-scene screens were drawn (07:E828 through the sink)");
         }
         Assert.True(foreign.Count == 0, "Simulation bytes differ:" + Environment.NewLine + string.Join(Environment.NewLine, foreign.Values));
-        output.WriteLine("Known Core gap (NMI weather init): " + string.Join(", ", gap));
         output.WriteLine("Presentation-owned bytes that differed: " + string.Join(" ", differing.Select(a => $"${a:X4}")));
     }
 

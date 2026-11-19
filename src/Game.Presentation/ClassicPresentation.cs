@@ -20,11 +20,9 @@ namespace Kunio.Game.Presentation
     /// </summary>
     public sealed class ClassicPresentation : IClassicStepHost, IClassicFrameSink
     {
-        private const int SoundStart = 0x700;
         private readonly ClassicHeadlessHost _headless = new ClassicHeadlessHost();
         private readonly ScanlineRenderer _renderer;
         private readonly PpuFrame _frame = new PpuFrame();
-        private readonly byte[] _sound = new byte[0x100];
         private readonly byte[] _scratch = new byte[ClassicRam.Size];
         private readonly ScanlineRenderer.DotHook _splitHook;
         private ClassicPrgRom? _rom;
@@ -85,7 +83,7 @@ namespace Kunio.Game.Presentation
         /// <c>$51</c>, <c>$55</c>, <c>$F6</c>), leaf scratch (<c>$1C-$3C</c>, <c>$44</c>, <c>$A1-$B0</c>; unnamed in the source listing), weather and
         /// field-column buffers <c>$0100-$016B</c>, the OAM buffer <c>$0200-$02FF</c>, HUD and CHR bank buffers
         /// <c>$058D-$05BD</c>, sprite limit / footprints / goal and status-bar flags <c>$05E3-$05FA</c>, the VRAM queues
-        /// <c>$0690-$06FF</c>. Not in this set: <see cref="KnownCoreGap"/>.
+        /// <c>$0690-$06FF</c>.
         /// </summary>
         public static bool PresentationOwned(int address) =>
             address == 0x0C || address == 0x0D || address == 0x4C || address == 0x4E || address == 0x51 || address == 0x55
@@ -94,13 +92,6 @@ namespace Kunio.Game.Presentation
             || (address >= 0x100 && address <= 0x16B) || (address >= 0x200 && address <= 0x2FF)
             || (address >= 0x58D && address <= 0x5BD) || (address >= 0x5E3 && address <= 0x5FA)
             || (address >= 0x690 && address <= 0x6FF);
-
-        /// <summary>
-        /// Simulation bytes that the real NMI changes and Core does not model yet: the weather selector <c>$0466</c>
-        /// (the weather routines of the full NMI clear its bit 7 on initialisation, 07:D9D2, D8C0, ...), which the ball
-        /// collision (06:B2C4) and the tornado pull (B396) read. Follow-up task: Core runs the NMI's weather routines.
-        /// </summary>
-        public static bool KnownCoreGap(int address) => address == 0x466;
 
         /// <summary>Sets <see cref="InterruptDisable"/> for a state saved at a step boundary: clear on a match screen
         /// between the kickoff setup and the next screen change (<c>$58</c> = 0, <c>$59</c> ∈ 1..4, 6), set otherwise
@@ -180,9 +171,7 @@ namespace Kunio.Game.Presentation
                 WaitNmi(ram);
                 return;
             }
-            ram.Slice(SoundStart, 0x100).CopyTo(_sound);
-            ClassicNmiFrame.Run(ram, rom, Bus, null, 6);
-            _sound.CopyTo(ram.Slice(SoundStart, 0x100));                       // Core runs the sound driver for this NMI
+            ClassicNmiFrame.Run(ram, rom, Bus, null, 6, coreEffects: false);   // Core runs weather and sound for this NMI
             _split = flag == 0xC0 && !InterruptDisable ? ClassicHudSplit.Run(ram, 6) : null;
             if (_split != null) SplitIrqs++;
             Render(ram);

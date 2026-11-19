@@ -41,7 +41,7 @@ namespace Kunio.Game.Core
     /// recorded NMI effects), the sound driver does not run. The sink, when one is passed to the scope,
     /// is called once per NMI and once per direct 07:EFAD call, in the original order:
     /// <list type="bullet">
-    /// <item><see cref="Frame"/>: an NMI wait (sink, then the sound driver);</item>
+    /// <item><see cref="Frame"/>: an NMI wait (sink, then the full frame's weather, then the sound driver);</item>
     /// <item><see cref="FlushWait"/>: an NMI wait that Core models by the queue flush only (sink, then the flush's
     /// RAM effects; no sound driver: existing behaviour of 05:930D and 05:ACFC);</item>
     /// <item><see cref="FlushFrame"/>: an NMI wait whose queue flush and sound frame are both modelled (07:D187);</item>
@@ -70,6 +70,7 @@ namespace Kunio.Game.Core
         internal static void Frame(Span<byte> ram)
         {
             s_sink?.Nmi(ram);
+            if (s_rom != null) Weather(ram, s_rom);
             Sound(ram);
         }
 
@@ -78,6 +79,7 @@ namespace Kunio.Game.Core
         {
             s_sink?.Nmi(ram);
             ClassicVramFlush.Effects(ram);
+            if (s_rom != null) Weather(ram, s_rom);
         }
 
         /// <summary>An NMI wait whose queue flush and sound frame are modelled (07:D187).</summary>
@@ -85,6 +87,7 @@ namespace Kunio.Game.Core
         {
             s_sink?.Nmi(ram);
             ClassicVramFlush.Effects(ram);
+            if (s_rom != null) Weather(ram, s_rom);
             Sound(ram);
         }
 
@@ -94,6 +97,7 @@ namespace Kunio.Game.Core
             for (int i = 0; i < frames; i++)
             {
                 s_sink?.Nmi(ram);
+                Weather(ram, rom);
                 ClassicSoundDriver.Update(ram, rom, apu);
             }
         }
@@ -106,6 +110,21 @@ namespace Kunio.Game.Core
 
         /// <summary>A direct 07:EFAD call: the sink only (the caller applies the RAM effects).</summary>
         internal static void Upload(Span<byte> ram) => s_sink?.VramUpload(ram);
+
+        /// <summary>
+        /// The weather routines of the full NMI (07:FC3D, taken when <c>$4F</c> has bits 7 and 6 set): D993, D891, DB78,
+        /// DA81, DCB1 at FCAF..FCBB, before the sound driver (FCBE). RAM only; the simulation reads their effects
+        /// (the selector <c>$0466</c>: ball collision 06:B2C4, tornado pull 06:B396). E1.9.a.
+        /// </summary>
+        internal static void Weather(Span<byte> ram, ClassicPrgRom rom)
+        {
+            if ((ram[0x4F] & 0xC0) != 0xC0) return;                            // FBBB-FBC8: FBDF has no weather
+            ClassicWeatherA.D993(ram, rom);
+            ClassicWeatherA.D891(ram, rom);
+            ClassicWeatherB.DB78(ram, rom);
+            ClassicWeatherC.DA81(ram);
+            ClassicWeatherD.DCB1(ram, rom);
+        }
 
         private static void Sound(Span<byte> ram)
         {
