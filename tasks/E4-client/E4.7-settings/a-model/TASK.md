@@ -1,10 +1,10 @@
 ---
 id: E4.7.a
 title: Client settings model and storage
-status: todo
+status: done
 estimate: 45m
 depends: E4.4.b
-scope: godot/Scripts/Settings/; tasks/E4-client/E4.7-settings/a-model/
+scope: godot/Scripts/Settings/; godot/Scripts/Boot/RomPicker.cs; tasks/E4-client/E4.7-settings/a-model/
 owner:
 assignee: claude
 needs: 
@@ -48,6 +48,6 @@ Expected: `KUNIO SMOKE OK ...` and exit code 0.
 Expected additionally: `KUNIO SMOKE SETTINGS ok`.
 
 ## Done when
-- [ ] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning.
-- [ ] `status: done`, `owner:` empty, committed as `E4.7.a: <summary>`.
+- [x] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning.
+- [x] `status: done`, `owner:` empty, committed as `E4.7.a: <summary>`.
