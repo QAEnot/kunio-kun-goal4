@@ -1,7 +1,7 @@
 ---
 id: E4.3.u
 title: Screen loader driver (07:E828, E8BA, E941, EC8F..ECCB)
-status: todo
+status: done
 estimate: 60m
 depends: E4.3.l
 scope: src/Game.Presentation/Port/ClassicScreenLoaderPpu.cs; tests/Game.Presentation.Tests/Port/ScreenLoaderPpuTests.cs; tasks/E4-client/E4.3-presentation-port/u-screen-loader/
