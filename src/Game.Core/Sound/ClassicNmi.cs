@@ -26,6 +26,12 @@ namespace Kunio.Game.Core
         /// rendering off): VRAM writes without a frame.
         /// </summary>
         void VramUpload(Span<byte> ram);
+
+        /// <summary>
+        /// 07:E828 (full-screen loader) is entered with screen <paramref name="screen"/>; called before its RAM effects.
+        /// Core models only those effects (<see cref="ClassicScreenLoad"/>); the PPU writes are the presentation's.
+        /// </summary>
+        void ScreenLoad(Span<byte> ram, byte screen) { }
     }
 
     /// <summary>
@@ -94,6 +100,9 @@ namespace Kunio.Game.Core
 
         /// <summary>A wait-kind NMI (07:ECA9 → 07:FBCB): the sink only (the caller applies the RAM effects).</summary>
         internal static void WaitVariant(Span<byte> ram) => s_sink?.WaitNmi(ram);
+
+        /// <summary>07:E828 entered: the sink only (the caller applies the RAM effects).</summary>
+        internal static void ScreenLoad(Span<byte> ram, byte screen) => s_sink?.ScreenLoad(ram, screen);
 
         /// <summary>A direct 07:EFAD call: the sink only (the caller applies the RAM effects).</summary>
         internal static void Upload(Span<byte> ram) => s_sink?.VramUpload(ram);

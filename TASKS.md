@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 92 из 105 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
+Готово 93 из 105 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -116,19 +116,19 @@
 | E4.3.t | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Goal display of frame 0 (07:F166)](tasks/E4-client/E4.3-presentation-port/t-goal-display/TASK.md) | ✅ | 60m |  | → claude |
 | E4.3.u | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Screen loader driver (07:E828, E8BA, E941, EC8F..ECCB)](tasks/E4-client/E4.3-presentation-port/u-screen-loader/TASK.md) | ✅ | 60m | E4.3.l | → codex |
 | E4.3.w | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Status bar and frame-0 dispatch (07:E170, F0B4..F0CD)](tasks/E4-client/E4.3-presentation-port/w-status-bar/TASK.md) | ✅ | 60m | E4.3.d, E4.3.t | → claude |
-| E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Godot client](tasks/E4-client/E4.4-godot/GROUP.md)** | ◐ |  |  |  |
+| E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Godot client](tasks/E4-client/E4.4-godot/GROUP.md)** | ✅ |  |  |  |
 | E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-client/E4.4-godot/a-skeleton/TASK.md) | ✅ | 60m | E4.0 |  |
 | E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: 60.0988 Hz clock, logic step every $05E6 frames, frame on screen](tasks/E4-client/E4.4-godot/b-loop/TASK.md) | ✅ | 60m | E4.4.a | → claude |
 | E4.4.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Pads: keyboard and 4 gamepads to the four NES pad bytes](tasks/E4-client/E4.4-godot/c-input/TASK.md) | ✅ | 60m | E4.4.b | → claude |
 | E4.4.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Debug frame source: players, ball and camera drawn from RAM](tasks/E4-client/E4.4-godot/d-debug-view/TASK.md) | ✅ | 45m | E4.4.c | → claude |
-| E4.4.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NES palette (64 colours) and the PPU frame source](tasks/E4-client/E4.4-godot/e-palette/TASK.md) | ☐ | 45m | E4.6.c, E4.3.n | → claude |
+| E4.4.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NES palette (64 colours) and the PPU frame source](tasks/E4-client/E4.4-godot/e-palette/TASK.md) | ✅ | 45m | E4.3.n | → claude |
 | E4.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Audio (APU synthesis and output)](tasks/E4-client/E4.6-audio/GROUP.md)** | ☐ |  |  |  |
 | E4.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[APU synthesis I: project, frame counter, pulse channels](tasks/E4-client/E4.6-audio/a-apu-pulse/TASK.md) | ☐ ▶ | 60m |  | → claude |
 | E4.6.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[APU synthesis II: triangle, noise, DMC and the mixer](tasks/E4-client/E4.6-audio/b-apu-rest/TASK.md) | ☐ | 60m | E4.6.a | → claude |
-| E4.6.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Godot audio output: ApuSynth to an AudioStreamGenerator](tasks/E4-client/E4.6-audio/c-godot-output/TASK.md) | ☐ | 45m | E4.6.b, E4.4.d | → claude |
+| E4.6.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Godot audio output: ApuSynth to an AudioStreamGenerator](tasks/E4-client/E4.6-audio/c-godot-output/TASK.md) | ☐ | 45m | E4.6.b, E4.4.d, E4.4.e | → claude |
 | E4.7 | &nbsp;&nbsp;&nbsp;&nbsp;**[Client settings (video, audio, controls)](tasks/E4-client/E4.7-settings/GROUP.md)** | ◐ |  |  |  |
 | E4.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Client settings model and storage](tasks/E4-client/E4.7-settings/a-model/TASK.md) | ✅ | 45m | E4.4.b | → claude |
-| E4.7.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Apply video settings (window, scaling, aspect, filter, VSync, FPS, flicker)](tasks/E4-client/E4.7-settings/b-apply/TASK.md) | ☐ | 60m | E4.7.a, E4.4.e | → claude |
+| E4.7.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Apply video settings (window, scaling, aspect, filter, VSync, FPS, flicker)](tasks/E4-client/E4.7-settings/b-apply/TASK.md) | ☐ | 60m | E4.7.a, E4.4.e, E4.6.c | → claude |
 | E4.7.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Options screen (video, audio, controls)](tasks/E4-client/E4.7-settings/c-screen/TASK.md) | ☐ | 60m | E4.7.b, E4.4.c, E4.6.c, E8.d | → claude |
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ✅ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |

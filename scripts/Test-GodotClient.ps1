@@ -1,11 +1,15 @@
 param(
     [string]$Rom = 'research/roms/Kunio-kun no Nekketsu Soccer League (Japan).nes',
     [string]$Pack = '',
-    [string]$Capture = ''
+    [string]$Capture = '',
+    [int]$Skip = 450
 )
 # Builds the Godot client and runs its headless smoke test (RomPicker): the game data loads (the content pack with
 # -Pack, else the ROM), the software PPU renders a frame, the clock and the settings store self-check. With -Capture
-# <file.start.txt> the match scene then runs 3 s from that capture (and the input check). Exit code 0 = pass.
+# <file.start.txt> the match scene then runs 3 s from that capture (and the input check), after -Skip logic steps run
+# without display with the test input generator (default 450: past the first kickoff setup, which draws the field
+# and fades the palette in; a capture state has no VRAM or palette).
+# With a pack palette the last frame must show a picture (> 10000 non-black pixels, >= 8 colours). Exit 0 = pass.
 # Works in the main checkout and in a worktree (tools are taken from the main checkout).
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Use-Godot.ps1')
@@ -20,7 +24,7 @@ else {
     if (-not (Test-Path -LiteralPath $romFile)) { . (Join-Path $PSScriptRoot 'Get-MainCheckout.ps1'); $romFile = Join-Path $KunioMainCheckout $Rom }
     $source = @('--smoke-rom', (Resolve-Path -LiteralPath $romFile).Path)
 }
-if ($Capture -ne '') { $source += @('--smoke-capture', (Resolve-Path -LiteralPath $Capture).Path, '--smoke-input') }
+if ($Capture -ne '') { $source += @('--smoke-capture', (Resolve-Path -LiteralPath $Capture).Path, '--smoke-input', '--smoke-skip', "$Skip") }
 & dotnet build (Join-Path $KunioGodotProject 'Kunio.Client.csproj') --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Client build failed.' }
 # The first headless run imports the project (creates godot/.godot); it is harmless to repeat. A fresh worktree's
@@ -31,3 +35,8 @@ if (-not $import.WaitForExit(180000)) { $import.Kill(); Write-Warning 'Godot imp
 $output = & $KunioGodot --headless --path $KunioGodotProject -- @source 2>&1
 $output | Where-Object { $_ -match 'KUNIO SMOKE' } | Write-Output
 if ($LASTEXITCODE -ne 0) { throw "Godot smoke test failed (exit $LASTEXITCODE)." }
+$ppu = $output | Where-Object { $_ -match 'KUNIO SMOKE PPU nonblack=(\d+) colours=(\d+)' } | Select-Object -Last 1
+if ($Capture -ne '' -and $ppu -and $Skip -gt 0) {
+    $null = "$ppu" -match 'nonblack=(\d+) colours=(\d+)'
+    if ([int]$Matches[1] -le 10000 -or [int]$Matches[2] -lt 8) { throw "The match frame shows no picture: $ppu" }
+}

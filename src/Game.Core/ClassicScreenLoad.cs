@@ -27,6 +27,7 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
+            ClassicNmi.ScreenLoad(ram, screen);
             int record = ((screen << 3) + Bank07(rom, 0xEA18) + (Bank07(rom, 0xEA19) << 8)) & 0xFFFF;
             ram[0x2C] = (byte)record;
             ram[0x2D] = (byte)(record >> 8);

@@ -33,6 +33,18 @@ public static class KunioSession
     /// <summary>Headless smoke run of the match scene (<c>--smoke-capture</c>): seconds to run, then quit; 0 = normal.</summary>
     public static double SmokeMatchSeconds { get; internal set; }
 
+    /// <summary>Headless smoke (<c>--smoke-skip &lt;n&gt;</c>): logic steps run before the clock starts (fast-forward, frames dropped).</summary>
+    public static int SmokeSkipSteps { get; internal set; }
+
+    /// <summary>Recording / smoke (<c>--smoke-autoplay</c>): pads 1 and 2 are driven by <c>AutoPads</c> instead of the keyboard.</summary>
+    public static bool SmokeAutoplay { get; internal set; }
+
+    /// <summary>The CHR the picture is drawn from: the pack's presentation CHR or the ROM's.</summary>
+    public static byte[]? Chr => Content?.PresentationChr ?? Rom?.Prg.Chr.ToArray();
+
+    /// <summary>The display palette (192 bytes) of the content set; null with a ROM or a pack without one.</summary>
+    public static byte[]? Palette => Content?.SystemPalette;
+
     /// <summary>Headless smoke (<c>--smoke-input</c>): hold Right on pad 0 by a synthetic key event and check the player moves.</summary>
     public static bool SmokeInput { get; internal set; }
 

@@ -25,6 +25,7 @@ namespace Kunio.Game.Presentation
         private readonly ScanlineRenderer _renderer;
         private readonly PpuFrame _frame = new PpuFrame();
         private readonly byte[] _sound = new byte[0x100];
+        private readonly byte[] _scratch = new byte[ClassicRam.Size];
         private readonly ScanlineRenderer.DotHook _splitHook;
         private ClassicPrgRom? _rom;
         private Action<PpuFrame>? _output;
@@ -173,6 +174,19 @@ namespace Kunio.Game.Presentation
             _split = null;
             Render(ram);
         }
+
+        /// <summary>07:E828: the verified loader port (E4.3.u) runs on a copy of the RAM for its PPU and mapper writes;
+        /// Core applies the RAM effects itself right after.</summary>
+        public void ScreenLoad(Span<byte> ram, byte screen)
+        {
+            ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("Screen load outside Step.");
+            ram.CopyTo(_scratch);
+            ClassicScreenLoaderPpu.Run(_scratch, rom, Bus, screen);
+            ScreenLoads++;
+        }
+
+        /// <summary>Full-screen loads (07:E828) drawn so far.</summary>
+        public int ScreenLoads { get; private set; }
 
         public void VramUpload(Span<byte> ram)
         {

@@ -65,6 +65,28 @@ public sealed class PackBuilderTests(ITestOutputHelper output) : IDisposable
         output.WriteLine($"pack: {string.Join(", ", files.Select(f => $"{f.Path} {f.Size} B"))}; gameplay hash {pack.GameplayHash}");
     }
 
+    /// <summary>The optional system palette lands in palette/nes.pal, loads back, joins the presentation hash and
+    /// leaves the gameplay hash unchanged; a wrong size is refused.</summary>
+    [SkippableFact]
+    public void PaletteIsAddedAsDisplayData()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        ClassicRomImage image = ClassicRomImage.Load(LocalAssets.RomPath);
+        string inventory = File.ReadAllText(Path.Combine(LocalAssets.RepositoryRoot, "data", "rom-ranges.json"));
+        byte[] palette = Enumerable.Range(0, 192).Select(i => (byte)(i * 7)).ToArray();   // test bytes, not a real palette
+        ClassicPackBuilder.Build(image, inventory, _dir, palette);
+        ResolvedContent with = ContentPack.LoadSet(_dir);
+        Assert.Equal(palette, with.SystemPalette);
+        Directory.Delete(_dir, true);
+        ClassicPackBuilder.Build(image, inventory, _dir);
+        ResolvedContent without = ContentPack.LoadSet(_dir);
+        Assert.Null(without.SystemPalette);
+        Assert.Equal(without.GameplayHash, with.GameplayHash);
+        Assert.NotEqual(without.PresentationHash, with.PresentationHash);
+        Directory.Delete(_dir, true);
+        Assert.Throws<FormatException>(() => ClassicPackBuilder.Build(image, inventory, _dir, new byte[191]));
+    }
+
     [SkippableFact]
     public void BuilderRefusesANonEmptyFolder()
     {
