@@ -1,7 +1,7 @@
 ---
 id: E4.3.d
 title: Field tile columns of frame 0 (07:F0CE..F160)
-status: todo
+status: done
 estimate: 45m
 depends: 
 scope: src/Game.Presentation/Port/ClassicFieldColumns.cs; tests/Game.Presentation.Tests/Port/FieldColumnsTests.cs; tasks/E4-client/E4.3-presentation-port/d-field-columns/
@@ -51,9 +51,9 @@ python scripts/tasks.py --check
 Expected: all tests pass, the ROM tests ran (not skipped) and printed their call counts.
 
 ## Done when
-- [ ] The ROM test ran (not skipped) and printed its call count; the count is in `NOTES.md`.
-- [ ] Every branch of the routine is covered by the test (the path set is asserted).
-- [ ] Hanging/unsupported inputs throw `NotSupportedException` and have their own test.
-- [ ] The whole `tests/Game.Presentation.Tests` project passes; `python scripts/tasks.py --check` shows no new warning.
-- [ ] `NOTES.md` lists files, confirmed findings (with ROM addresses), hypotheses, test results, handoff.
-- [ ] `status: done`, `owner:` empty, committed as `E4.3.d: <summary>`.
+- [x] The ROM test ran (not skipped) and printed its call count; the count is in `NOTES.md`.
+- [x] Every branch of the routine is covered by the test (the path set is asserted).
+- [x] Hanging/unsupported inputs throw `NotSupportedException` and have their own test.
+- [x] The whole `tests/Game.Presentation.Tests` project passes; `python scripts/tasks.py --check` shows no new warning.
+- [x] `NOTES.md` lists files, confirmed findings (with ROM addresses), hypotheses, test results, handoff.
+- [x] `status: done`, `owner:` empty, committed as `E4.3.d: <summary>`.
