@@ -3,7 +3,7 @@ id: E3.3.f
 title: Build a match state from verified startup components
 status: todo
 estimate: 60m
-depends: E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.g
+depends: E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.e.1, E3.3.e.2, E3.3.g
 scope: src/Game.Core/ClassicMatch.cs; src/Game.Core/Start/ClassicStartStateBuilder.cs; tests/Game.Core.Tests/Start/ClassicStartStateBuilderTests.cs; tasks/E3-match-start/E3.3-init-port/f-state-builder/
 owner:
 needs: rom
