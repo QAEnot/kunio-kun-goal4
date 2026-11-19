@@ -1,7 +1,7 @@
 ---
 id: E4.3.i
 title: Graphics streaming into the queues (07:DE47, E15B)
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: src/Game.Presentation/Port/ClassicGraphicsStream.cs; tests/Game.Presentation.Tests/Port/GraphicsStreamTests.cs; tasks/E4-client/E4.3-presentation-port/i-graphics-stream/
@@ -17,7 +17,7 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 `research/notes/PRESENTATION.md`.
 
 ## Goal
-`ClassicGraphicsStream.Run` reproduces 07:DE47 with 07:E15B (≈ 400 instructions; uses EED3): it fills the upload queues while the camera scrolls.
+`ClassicGraphicsStream.Run` reproduces 07:DE47 with 07:E15B (РІвЂ°в‚¬ 400 instructions; uses EED3): it fills the upload queues while the camera scrolls.
 
 ## Context
 Skipped by the headless host today. If it does not fit in 60 minutes, follow tasks/README.md rule 8.
@@ -32,7 +32,7 @@ Files you create (and only these, plus `NOTES.md` in this folder):
 ## Steps
 1. `ClassicGraphicsStream.cs`: `public static void Run(Span<byte> ram, ClassicPrgRom rom, PpuBus bus)` (EED3 via
    `ClassicBanks.SwitchPrg`; ROM tables of the bank it maps: `ClassicRomAddress.Source(<bank>, ...)`).
-2. Test `GraphicsStreamTests.MatchesRom`: entry `0xDE47`, banks `12, 13`, ≥ 3000 cases, plus all `*.csv.start.txt`
+2. Test `GraphicsStreamTests.MatchesRom`: entry `0xDE47`, banks `12, 13`, РІвЂ°Тђ 3000 cases, plus all `*.csv.start.txt`
    capture states (see E4.3.g's card for loading them).
 
 ## Do not
