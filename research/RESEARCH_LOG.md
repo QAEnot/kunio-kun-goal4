@@ -1,5 +1,31 @@
 # Research log
 
+## 2026-11-18 - E3.3.b/c: initial environment and match reset
+
+- Added `ClassicStartEnvironment.Initialize` (05:B9C4..BA8D) and
+  `ClassicStartReset.Initialize` (05:BB47..BB79), with runtime-only ROM tables.
+  Field/background, ground, weather, wetness, scores, half/side counters,
+  puddle selector and initial rain parameter follow original operation order.
+- Confirmed BA60 reads the fixed ROM byte at $C005 without calling RNG.
+  Ground 2 clears rain and skips wetness randomization. Reset regenerates
+  environment only when the mode high nibble is zero or has bit 7 set;
+  other modes preserve it. Every reset advances RNG to select $0603.
+- Focused Release tests: 5/5 passed. New differential tests matched 24,000
+  environment calls and 25,856 reset calls (including 1,280 repeated calls),
+  zero rejected, comparing all non-stack RAM and scratch. Reset covers all
+  256 mode bytes with bounded rain inputs 0..4; arbitrary rain nibbles are
+  not claimed as legal menu options. Existing defaults contribute another
+  24,512 comparisons. No full-match startup schedule is fabricated.
+- Task cards and NOTES are complete; TASKS.md regenerated. E3 remains in
+  progress: final transition (d), inherited-state profile (e), terminal menu
+  tail (g), options API and state builder remain before menu-to-kickoff
+  acceptance and server entry. Recommended next task: E3.3.d.
+- Integration checks observed before the session interruption: Content 23 passed,
+  Oracle 82 passed / 1 skipped, Python 51 passed, task graph and whitespace
+  checks passed, ROM SHA-256 unchanged. The full Core regression process
+  result was not recovered after interruption; only the focused 5/5 startup
+  result is claimed here.
+
 ## 2026-11-18 - E2 complete: deterministic full matches and allocation-free steps
 
 - Completed E2.3.1: the animation end-handler API takes object index and ROM

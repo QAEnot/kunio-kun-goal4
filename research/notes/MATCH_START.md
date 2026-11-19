@@ -169,3 +169,20 @@ it does not prove every option combination or all 16 team families reachable.
 Unresolved: exact canonical inherited-state profile for a ROM-independent menu
 skip, seed correspondence across different menu paths, and additional mode-specific
 startup branches. These are explicit follow-ups, not assumed gameplay formulas.
+
+
+## Implementation checkpoint - E3.3.b/c (2026-11-18)
+
+`ClassicStartEnvironment.Initialize` ports 05:B9C4..BA8D, including the
+literal fixed-ROM read at BA60 and the ground-2 rain/wetness branch.
+`ClassicStartReset.Initialize` ports 05:BB47..BB79 and composes environment
+selection only on the original mode branch. It always derives $0603 from
+the runtime BB7A table with a fresh RNG sign. Neither routine defines the
+number or timing of menu calls.
+
+New ROM differential acceptance: 24,000 environment calls and 25,856 reset
+calls, including 1,280 repeated resets; no rejected cases or RAM mismatches.
+All non-stack RAM and scratch are compared. Reset input coverage includes
+all mode bytes, rain 0..4 and seeded randomized RAM/registers. Full startup
+still requires E3.3.d/e/g, E3.2 and the E3.3.f builder, then E3.4 acceptance.
+See task NOTES for exact scope and validation.
