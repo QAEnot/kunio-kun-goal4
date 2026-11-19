@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 89 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
+Готово 90 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -93,7 +93,7 @@
 | E4.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Mid-frame raster events and the HUD split scanline](tasks/E4-client/E4.2-software-ppu/d-hud-split/TASK.md) | ✅ | 60m | E4.2.c |  |
 | E4.3 | &nbsp;&nbsp;&nbsp;&nbsp;**[Port the presentation code (frame code of the original)](tasks/E4-client/E4.3-presentation-port/GROUP.md)** | ◐ |  | E4.1 |  |
 | E4.3.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[CPU-side PPU/MMC3 register interface for ported code](tasks/E4-client/E4.3-presentation-port/a-ppu-bus/TASK.md) | ✅ | 45m | E4.2.a |  |
-| E4.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NMI frame composition (07:FBBB, FBDF, FC3D, FCC1..FCD8)](tasks/E4-client/E4.3-presentation-port/b-nmi-frame/TASK.md) | ☐ | 60m | E4.3.p, E4.3.e, E4.3.f, E4.3.r, E4.3.s | → claude |
+| E4.3.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NMI frame composition (07:FBBB, FBDF, FC3D, FCC1..FCD8)](tasks/E4-client/E4.3-presentation-port/b-nmi-frame/TASK.md) | ☐ ▶ | 60m | E4.3.p, E4.3.e, E4.3.f, E4.3.r, E4.3.s | → claude |
 | E4.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM upload queues and HUD rows (07:EFE5, D61A/D6CF, F340)](tasks/E4-client/E4.3-presentation-port/c-vram-queues/TASK.md) | ✅ | 60m |  | → claude |
 | E4.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field tile columns of frame 0 (07:F0CE..F160)](tasks/E4-client/E4.3-presentation-port/d-field-columns/TASK.md) | ✅ | 45m |  | → claude |
 | E4.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles I (07:D993, 07:D891)](tasks/E4-client/E4.3-presentation-port/e-weather-a/TASK.md) | ✅ | 60m |  | → codex |
@@ -107,7 +107,7 @@
 | E4.3.m | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core: per-NMI frame hook for the presentation](tasks/E4-client/E4.3-presentation-port/m-frame-hook/TASK.md) | ✅ | 45m |  | → claude |
 | E4.3.n | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[ClassicPresentation: run a match and produce a frame per NMI](tasks/E4-client/E4.3-presentation-port/n-presentation-host/TASK.md) | ☐ | 60m | E4.3.b, E4.3.o, E4.3.g, E4.3.h, E4.3.i, E4.3.j, E4.3.k, E4.3.u, E4.3.m | → claude |
 | E4.3.o | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[HUD split IRQ handler as a raster schedule (07:FCD9)](tasks/E4-client/E4.3-presentation-port/o-hud-split/TASK.md) | ✅ | 60m |  | → claude |
-| E4.3.p | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM work dispatcher of the NMI (07:EFAD..EFE2)](tasks/E4-client/E4.3-presentation-port/p-vram-dispatch/TASK.md) | ☐ ▶ | 45m | E4.3.c, E4.3.w, E4.3.q | → claude |
+| E4.3.p | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[VRAM work dispatcher of the NMI (07:EFAD..EFE2)](tasks/E4-client/E4.3-presentation-port/p-vram-dispatch/TASK.md) | ✅ | 45m | E4.3.c, E4.3.w, E4.3.q | → claude |
 | E4.3.q | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu footprints / far $04 (01:B0B9)](tasks/E4-client/E4.3-presentation-port/q-footprints/TASK.md) | ✅ | 60m |  | → claude |
 | E4.3.r | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles III (07:DA81)](tasks/E4-client/E4.3-presentation-port/r-weather-c/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.s | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles IV (07:DCB1)](tasks/E4-client/E4.3-presentation-port/s-weather-d/TASK.md) | ✅ | 60m |  | → codex |
