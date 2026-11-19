@@ -1,10 +1,10 @@
 ---
 id: E4.3.m
 title: Core: per-NMI frame hook for the presentation
-status: todo
+status: done
 estimate: 45m
 depends: 
-scope: src/Game.Core/Sound/ClassicNmi.cs; src/Game.Core/ClassicMatchStep.cs; src/Game.Core/Screens/ClassicVramFlush.cs; tests/Game.Core.Tests/FrameHookTests.cs; tasks/E4-client/E4.3-presentation-port/m-frame-hook/
+scope: src/Game.Core/Sound/ClassicNmi.cs; src/Game.Core/ClassicMatchStep.cs; src/Game.Core/Screens/ClassicVramFlush.cs; tests/Game.Core.Tests/FrameHookTests.cs; src/Game.Core/ClassicScreenLoad.cs; src/Game.Core/ClassicHalfTimeMenu.cs; src/Game.Core/Screens/HalfTime/ClassicMenuScreen0D.cs; src/Game.Core/Screens/Results/ClassicResultsScreen.cs; tasks/E4-client/E4.3-presentation-port/m-frame-hook/
 owner:
 assignee: claude
 needs: 

@@ -20,7 +20,7 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 `ClassicPresentation` runs Core logic steps and produces one rendered `PpuFrame` per NMI, exactly as the console: presentation leaves run inside the step, the NMI port runs every frame, the HUD split is applied when the IRQ is enabled.
 
 ## Context
-Pieces: `IClassicStepHost` (Core) is called before every leaf; `ClassicHeadlessHost.IsPresentation` lists the presentation leaves; `ClassicMatchStep.Run(..., sink)` (E4.3.m) reports each NMI; `ClassicNmiFrame` (E4.3.b), `ClassicHudSplit` (E4.3.o) and the leaf ports; `ScanlineRenderer` with a `DotHook`. The CPU's I flag: `CLI` at 07:C469 and 07:D01D, `SEI` at 07:C73F and reset (PRESENTATION.md); track it from the leaves/branches Core reports and document how.
+Pieces: `IClassicStepHost` (Core) is called before every leaf; `ClassicHeadlessHost.IsPresentation` lists the presentation leaves; `ClassicMatchStep.Run(ram, rom, host, apu, sink)` with an `IClassicFrameSink` (E4.3.m) reports each full NMI (`Nmi`), each wait-kind NMI of 07:ECA9 (`WaitNmi`: a frame without NMI work) and each direct 07:EFAD call (`VramUpload`: VRAM writes without a frame), always before their RAM effects; `ClassicNmiFrame` (E4.3.b), `ClassicHudSplit` (E4.3.o) and the leaf ports; `ScanlineRenderer` with a `DotHook`. The CPU's I flag: `CLI` at 07:C469 and 07:D01D, `SEI` at 07:C73F and reset (PRESENTATION.md); track it from the leaves/branches Core reports and document how.
 
 Files you create (and only these, plus `NOTES.md` in this folder):
 - `src/Game.Presentation/ClassicPresentation.cs`
@@ -37,8 +37,11 @@ Files you create (and only these, plus `NOTES.md` in this folder):
    (far `$01` → `ClassicSpriteOam`, far `$11` → `ClassicSpriteFlicker`, far `$03` → `ClassicSetupText` with
    `ClassicCpuSpace.FarCallEffects`, `DE0B`, `DE47`, `F3A5`, `E3D9`); other unported leaves throw as the headless host does.
 2. `public void Step(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> pads, Action<PpuFrame> frame)`: runs
-   `ClassicMatchStep.Run(ram, rom, this, apu, sink)`; the sink runs `ClassicNmiFrame.Run` on the RAM, then renders a frame
-   (with the `ClassicHudSplit` schedule via the `DotHook` when the I flag is clear) and calls `frame`.
+   `ClassicMatchStep.Run(ram, rom, this, apu, sink)` with a sink that: on `Nmi` runs `ClassicNmiFrame.Run` on the RAM and
+   renders a frame (with the `ClassicHudSplit` schedule via the `DotHook` when the I flag is clear); on `WaitNmi` renders a
+   frame from the current PPU state without NMI work; on `VramUpload` runs `ClassicVramDispatch.Run` (no frame). Note:
+   `ClassicNmiFrame` also runs the sound driver; Core already runs it for these NMIs, so pass `apu: null` there or skip it
+   (decide and test that the sound RAM `$0700..$07FF` is not advanced twice).
 3. Tests: (a) a headless match (seed 12345, as `HeadlessMatchRunTests`) runs 3000 steps through `ClassicPresentation`
    without exceptions and with the same RAM hash as the plain headless run for every byte the simulation owns (document the
    presentation-owned bytes you exclude: OAM buffer, queues, particles, `$51`, `$55`, NMI scratch); (b) with the PPU dumps

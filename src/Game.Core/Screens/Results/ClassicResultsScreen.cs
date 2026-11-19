@@ -407,8 +407,7 @@ namespace Kunio.Game.Core
             ClassicSpritePalette.BuildBuffer(ram, rom);
             ram[0x692] = 0;
             ram[0x6D9] = 0x3F;
-            ClassicVramFlush.Run(ram);                                          // the NMI's VRAM update
-            ClassicNmi.Frame(ram);
+            ClassicNmi.FlushFrame(ram);                                         // one NMI: its VRAM update and sound frame
             ram[0x5B5] = 0;
             if (ram[0x5B3] != 0)
             {

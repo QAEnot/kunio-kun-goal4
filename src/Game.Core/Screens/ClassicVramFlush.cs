@@ -14,6 +14,13 @@ namespace Kunio.Game.Core
         public static void Run(Span<byte> ram)
         {
             ClassicRam.Validate(ram);
+            ClassicNmi.Upload(ram);
+            Effects(ram);
+        }
+
+        /// <summary>The RAM effects only (also used by the NMI waits that Core models as the flush, see <see cref="ClassicNmi"/>).</summary>
+        internal static void Effects(Span<byte> ram)
+        {
             if (ram[0x58] == 0 && ram[0x59] != 0)
             {
                 int s = ram[0x59];
