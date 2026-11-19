@@ -1,10 +1,11 @@
 ---
 id: E4.4
-title: Unity project
-depends: 
+title: Godot client
+depends:
 ---
 
-# E4.4 Unity project
+# E4.4 Godot client
 
-`unity/` (ignored build folders are already in `.gitignore`). Unity consumes Game.Core and
-Game.Presentation as netstandard2.1 assemblies built by a script, never as copied sources.
+`godot/` (Godot 4.7.2 .NET, net8.0, ProjectReference to `src/`). Read `godot/README.md`. Scripts are grouped by
+area in `godot/Scripts/<Area>/`; scenes in `godot/Scenes/`. Every leaf keeps `./scripts/Test-GodotClient.ps1`
+passing and extends its smoke mode when it adds something testable headless.

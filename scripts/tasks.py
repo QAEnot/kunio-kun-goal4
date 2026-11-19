@@ -146,7 +146,8 @@ def check(by_id, items):
                 warnings.append(f"{i['id']}: estimate {est}m > 60m, split it")
             if not scopes(i) and i.get("status") not in ("done", "deferred"):
                 warnings.append(f"{i['id']}: no write scope")
-            if i.get("status", "todo") in ("todo", "blocked") and i.get("format") != "legacy":
+            split = i.get("status") == "blocked" and any(c["leaf"] for c in children(items, i["id"]))
+            if i.get("status", "todo") in ("todo", "blocked") and not split:
                 text = i["path"].read_text(encoding="utf-8")
                 missing = [h for h in CARD_SECTIONS if not re.search(r"^" + re.escape(h) + r"\s*$", text, re.M)]
                 if missing:

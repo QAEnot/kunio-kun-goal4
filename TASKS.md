@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 60 из 90 листовых задач (отложенные не считаются). Свободны и готовы к старту: 21.
+Готово 60 из 97 листовых задач (отложенные не считаются). Свободны и готовы к старту: 19.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -75,13 +75,13 @@
 | E3.3.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port match reset and initial rain parameter](tasks/E3-match-start/E3.3-init-port/c-match-reset/TASK.md) | ✅ | 45m | E3.3.b |  |
 | E3.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Compose the verified final gameplay transition](tasks/E3-match-start/E3.3-init-port/d-final-transition/TASK.md) | ✅ | 60m |  |  |
 | E3.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Resolve inherited startup state and seed profile](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/TASK.md) | ⛔ | 60m | E3.3.e.1, E3.3.e.2 |  |
-| E3.3.e.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Inventory and split missing native startup menu paths](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/TASK.md) | ☐ | 60m |  |  |
-| E3.3.e.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Accept inherited startup profile after native menu ports](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/b-profile-acceptance/TASK.md) | ☐ | 60m | E3.3.e.1 |  |
-| E3.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Build a match state from verified startup components](tasks/E3-match-start/E3.3-init-port/f-state-builder/TASK.md) | ☐ | 60m | E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.e.1, E3.3.e.2, E3.3.g |  |
+| E3.3.e.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Inventory and split the native menu path from power-on to the first kickoff](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/TASK.md) | ☐ | 60m |  |  |
+| E3.3.e.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Accept the inherited startup profile after the native menu ports](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/b-profile-acceptance/TASK.md) | ☐ | 60m | E3.3.e.1 |  |
+| E3.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Build the first-kickoff-entry state from verified startup components](tasks/E3-match-start/E3.3-init-port/f-state-builder/TASK.md) | ☐ | 60m | E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.e.1, E3.3.e.2, E3.3.g, E3.4 |  |
 | E3.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port terminal menu side effects before kickoff entry](tasks/E3-match-start/E3.3-init-port/g-menu-tail/TASK.md) | ✅ | 60m |  |  |
-| E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Capture power-on to first kickoff in Mesen](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ☐ ▶ | 60m | E3.1.a |  |
-| E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ☐ ▶ | 45m | E3.2 |  |
-| E4 | **[Offline Unity client (4 local pads)](tasks/E4-client/GROUP.md)** | ◐ |  |  |  |
+| E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Reference captures from power-on to the first kickoff entry (Mesen)](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ☐ ▶ | 60m | E3.1.a |  |
+| E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ☐ | 45m | E3.3.f |  |
+| E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ◐ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |
 | E4.2 | &nbsp;&nbsp;&nbsp;&nbsp;**[Software NES PPU renderer](tasks/E4-client/E4.2-software-ppu/GROUP.md)** | ✅ |  | E4.0 |  |
@@ -112,13 +112,20 @@
 | E4.3.t | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Goal display of frame 0 (07:F166)](tasks/E4-client/E4.3-presentation-port/t-goal-display/TASK.md) | ☐ ▶ | 60m |  |  |
 | E4.3.u | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Screen loader driver (07:E828, E8BA, E941, EC8F..ECCB)](tasks/E4-client/E4.3-presentation-port/u-screen-loader/TASK.md) | ☐ | 60m | E4.3.l |  |
 | E4.3.w | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Status bar and frame-0 dispatch (07:E170, F0B4..F0CD)](tasks/E4-client/E4.3-presentation-port/w-status-bar/TASK.md) | ☐ | 60m | E4.3.d, E4.3.t |  |
-| E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Unity project](tasks/E4-client/E4.4-godot/GROUP.md)** | ◐ |  |  |  |
+| E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Godot client](tasks/E4-client/E4.4-godot/GROUP.md)** | ◐ |  |  |  |
 | E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-client/E4.4-godot/a-skeleton/TASK.md) | ✅ | 60m | E4.0 |  |
-| E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: NMI per frame, logic step every $05E6 frames](tasks/E4-client/E4.4-godot/b-loop/TASK.md) | ☐ ▶ | 60m | E4.4.a, E4.2.a |  |
-| E4.4.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Input: keyboard and gamepads to 4 NES pads](tasks/E4-client/E4.4-godot/c-input/TASK.md) | ☐ ▶ | 45m | E4.4.a |  |
-| E4.4.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Debug view from Core RAM (before the PPU path)](tasks/E4-client/E4.4-godot/d-debug-view/TASK.md) | ☐ ▶ | 45m | E4.4.a |  |
-| E4.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Audio (sound driver and APU)](tasks/E4-client/E4.6-audio/GROUP.md)** | ⏸ |  |  |  |
-| E4.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey the sound driver (bank 00) and plan the APU](tasks/E4-client/E4.6-audio/a-survey/TASK.md) | ⏸ | 60m |  |  |
+| E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: 60.0988 Hz clock, logic step every $05E6 frames, frame on screen](tasks/E4-client/E4.4-godot/b-loop/TASK.md) | ☐ ▶ | 60m | E4.4.a |  |
+| E4.4.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Pads: keyboard and 4 gamepads to the four NES pad bytes](tasks/E4-client/E4.4-godot/c-input/TASK.md) | ☐ | 60m | E4.4.b |  |
+| E4.4.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Debug frame source: players, ball and camera drawn from RAM](tasks/E4-client/E4.4-godot/d-debug-view/TASK.md) | ☐ | 45m | E4.4.c |  |
+| E4.4.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NES palette (64 colours) and the PPU frame source](tasks/E4-client/E4.4-godot/e-palette/TASK.md) | ☐ | 45m | E4.6.c, E4.3.n |  |
+| E4.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Audio (APU synthesis and output)](tasks/E4-client/E4.6-audio/GROUP.md)** | ☐ |  |  |  |
+| E4.6.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[APU synthesis I: project, frame counter, pulse channels](tasks/E4-client/E4.6-audio/a-apu-pulse/TASK.md) | ☐ ▶ | 60m |  |  |
+| E4.6.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[APU synthesis II: triangle, noise, DMC and the mixer](tasks/E4-client/E4.6-audio/b-apu-rest/TASK.md) | ☐ | 60m | E4.6.a |  |
+| E4.6.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Godot audio output: ApuSynth to an AudioStreamGenerator](tasks/E4-client/E4.6-audio/c-godot-output/TASK.md) | ☐ | 45m | E4.6.b, E4.4.d |  |
+| E4.7 | &nbsp;&nbsp;&nbsp;&nbsp;**[Client settings (video, audio, controls)](tasks/E4-client/E4.7-settings/GROUP.md)** | ☐ |  |  |  |
+| E4.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Client settings model and storage](tasks/E4-client/E4.7-settings/a-model/TASK.md) | ☐ | 45m | E4.4.b |  |
+| E4.7.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Apply video settings (window, scaling, aspect, filter, VSync, FPS, flicker)](tasks/E4-client/E4.7-settings/b-apply/TASK.md) | ☐ | 60m | E4.7.a, E4.4.e |  |
+| E4.7.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Options screen (video, audio, controls)](tasks/E4-client/E4.7-settings/c-screen/TASK.md) | ☐ | 60m | E4.7.b, E4.4.c, E4.6.c |  |
 | E5 | **[Netplay (deferred)](tasks/E5-netplay/GROUP.md)** | ⏸ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Plan netplay (lockstep vs server authority, rollback)](tasks/E5-netplay/a-plan/TASK.md) | ⏸ | 60m |  |  |
 | E6 | **[12 human players (deferred)](tasks/E6-twelve-players/GROUP.md)** | ⏸ |  |  |  |
