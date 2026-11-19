@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 77 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 12.
+Готово 79 из 104 листовых задач (отложенные не считаются). Свободны и готовы к старту: 10.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -98,7 +98,7 @@
 | E4.3.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field tile columns of frame 0 (07:F0CE..F160)](tasks/E4-client/E4.3-presentation-port/d-field-columns/TASK.md) | ✅ | 45m |  | → claude |
 | E4.3.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles I (07:D993, 07:D891)](tasks/E4-client/E4.3-presentation-port/e-weather-a/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Weather particles II (07:DB78)](tasks/E4-client/E4.3-presentation-port/f-weather-b/TASK.md) | ✅ | 60m |  | → codex |
-| E4.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Objects to OAM (far $01 → 04:8031)](tasks/E4-client/E4.3-presentation-port/g-sprites-oam/TASK.md) | ☐ ▶ | 60m |  | → codex |
+| E4.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Objects to OAM (far $01 РІвЂ вЂ™ 04:8031)](tasks/E4-client/E4.3-presentation-port/g-sprites-oam/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sprite flicker, background bank, HUD buffer (far $11, 07:DE0B, 07:F3A5)](tasks/E4-client/E4.3-presentation-port/h-sprite-misc/TASK.md) | ✅ | 60m |  | → codex |
 | E4.3.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Graphics streaming into the queues (07:DE47, E15B)](tasks/E4-client/E4.3-presentation-port/i-graphics-stream/TASK.md) | ☐ ▶ | 60m |  | → codex |
 | E4.3.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Field name tables after a screen change (07:E3D9, E481..E5A1)](tasks/E4-client/E4.3-presentation-port/j-name-tables/TASK.md) | ☐ ▶ | 60m |  | → codex |
@@ -117,7 +117,7 @@
 | E4.4 | &nbsp;&nbsp;&nbsp;&nbsp;**[Godot client](tasks/E4-client/E4.4-godot/GROUP.md)** | ◐ |  |  |  |
 | E4.4.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Unity project skeleton and ROM loading](tasks/E4-client/E4.4-godot/a-skeleton/TASK.md) | ✅ | 60m | E4.0 |  |
 | E4.4.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Frame loop: 60.0988 Hz clock, logic step every $05E6 frames, frame on screen](tasks/E4-client/E4.4-godot/b-loop/TASK.md) | ✅ | 60m | E4.4.a | → claude |
-| E4.4.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Pads: keyboard and 4 gamepads to the four NES pad bytes](tasks/E4-client/E4.4-godot/c-input/TASK.md) | ☐ ▶ | 60m | E4.4.b | → claude |
+| E4.4.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Pads: keyboard and 4 gamepads to the four NES pad bytes](tasks/E4-client/E4.4-godot/c-input/TASK.md) | ✅ | 60m | E4.4.b | → claude |
 | E4.4.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Debug frame source: players, ball and camera drawn from RAM](tasks/E4-client/E4.4-godot/d-debug-view/TASK.md) | ✅ | 45m | E4.4.c | → claude |
 | E4.4.e | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[NES palette (64 colours) and the PPU frame source](tasks/E4-client/E4.4-godot/e-palette/TASK.md) | ☐ | 45m | E4.6.c, E4.3.n | → claude |
 | E4.6 | &nbsp;&nbsp;&nbsp;&nbsp;**[Audio (APU synthesis and output)](tasks/E4-client/E4.6-audio/GROUP.md)** | ☐ |  |  |  |
