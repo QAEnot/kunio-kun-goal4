@@ -1,5 +1,39 @@
 # Research log
 
+## 2026-11-19 - E3 transition, menu tail, API and inherited-state blocker
+
+Completed E3.3.d/g: ClassicStartTransition.Run (05:929B..92AD) and
+ClassicStartMenuTail.Run (05:90A9..90C6). Each matched 12,000 complete ROM
+calls on generated valid RAM, zero rejected. Full non-stack RAM and scratch
+are compared. The transition preserves initial condition updates and wrapper
+writes; the tail preserves cursor, figure animation, order and visibility.
+Kickoff setup is deliberately left to the next screen0/sub0 step.
+
+Completed the staged E3.2 API: immutable validated ClassicMatchOptions and
+ClassicMatchEnvironment, with bounds checked against eight actual ROM cursor
+graphs. NewMatch explicitly rejects initialization until E3.3.e/f is verified,
+as allowed by the E3.2 card. This is not a working match factory.
+
+E3.3.e expanded into native-path survey and profile-acceptance children.
+Pinned, read-only Mesen probes observed every inherited byte's last writer,
+616 RNG calls from the confirmed reset seed, and 607 menu steps. Full $0300
+write history confirms three title clears via 02:AE49 (frames16/214/277),
+another at 02:AC4B, and the main-loop INC; naive step-count initialization
+would be wrong. Two new runner-verified probes matched the same full endpoint
+and reconstructed 3,802 writes at 17 boundaries. There is no RAM intervention.
+
+Blocker: native title/boot and pre-confirmation menu paths are not ported.
+Their animation, pad, counter, music and RNG scheduling cannot be replaced
+with snapshot constants or unexplained zeros. E3.3.e remains blocked; E3.3.f,
+E3.4 factory comparison and E3.5 play acceptance remain open. E3 is not complete.
+
+Validation before staged API addition: Release full solution 539 passed /
+4 skipped (Core401/3, Oracle82/1, Content23, Presentation33; Net has no tests).
+Current focused startup/API 17/17 passed; Python51 passed. Task graph and
+whitespace checks passed; original ROM SHA-256 is unchanged. Private traces
+are retained in main and .worktrees/E3-completion/research/traces/start-survey/.
+See E3.3.e/NOTES.md for reproduction and precise remaining work.
+
 ## 2026-11-18 - E3.3.b/c: initial environment and match reset
 
 - Added `ClassicStartEnvironment.Initialize` (05:B9C4..BA8D) and

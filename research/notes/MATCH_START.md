@@ -186,3 +186,21 @@ All non-stack RAM and scratch are compared. Reset input coverage includes
 all mode bytes, rain 0..4 and seeded randomized RAM/registers. Full startup
 still requires E3.3.d/e/g, E3.2 and the E3.3.f builder, then E3.4 acceptance.
 See task NOTES for exact scope and validation.
+
+
+## Implementation checkpoint - E3.2 / E3.3.d/e/g (2026-11-19)
+
+The normal 929B transition and 90A9 terminal display now have separate Core
+entry points and full-call differential tests (12,000 each, no rejects).
+ClassicMatchOptions validates menu-domain inputs; NewMatch remains explicitly
+guarded until the inherited profile and builder are verified.
+
+New read-only pinned power-on probes validate 2,048 last-write origins and
+reconstruct RNG from reset seed with 616 calls. They observe 607 menu steps.
+The $0300 counter additionally receives clears from 02:AE49 and 02:AC4B;
+its value cannot be inferred from step count alone. Native title and initial
+menus remain missing, so these observations are not a complete production
+initialization profile or justification for copying a private RAM endpoint.
+E3.3.e is split into native-path inventory and profile acceptance; E3.3.f
+now explicitly waits for both. E3.4 multi-option factory acceptance and E3.5
+server play remain open. See the task NOTES for exact private evidence.
