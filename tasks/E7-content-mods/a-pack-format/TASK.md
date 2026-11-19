@@ -1,7 +1,7 @@
 ---
 id: E7.a
 title: Content pack format specification
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: docs/CONTENT_PACKS.md; tasks/E7-content-mods/a-pack-format/
@@ -41,6 +41,6 @@ git diff --check
 And a self-review: every file kind in requirement 6 is covered.
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E7.a: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E7.a: <summary>`.

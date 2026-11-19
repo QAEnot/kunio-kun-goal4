@@ -1,0 +1,310 @@
+# Content packs (format 1)
+
+Status: specification (task E7.a, 2026-11-19). Implemented by E7.b (loader), E8.c (classic pack builder),
+E8.d (client), E7.c–f (teams, shots, music, graphics). Sections marked **pending** are filled by the task named.
+
+A content pack is a folder (or a zip of that folder) with a `manifest.json` and data files. The game runs from
+exactly one **base** pack (the classic pack, built from the player's or developer's ROM by E8.c) plus zero or more
+**mods** applied on top in a fixed order. Nothing in a pack is code that the game executes natively; the only
+6502 code is inside `.nsf` music, which runs in the audio emulator (E7.e).
+
+Words: *must*, *must not*, *should* as in RFC 2119. Offsets are hexadecimal strings `"0x1C000"`; sizes are decimal
+numbers. All text files are UTF-8 without BOM; JSON follows RFC 8259 (no comments, no trailing commas).
+
+## 1. Layout
+
+```
+classic/                         (base pack, built by E8.c; never committed to git)
+  manifest.json
+  rom/prg.bin                    PRG byte ranges, concatenated in index order
+  rom/prg.index.json             where each range of prg.bin goes in PRG
+  rom/chr.bin                    the whole 128 KiB CHR ROM (tiles; also the screen streams Core reads)
+  palette/nes.pal                64 × RGB system palette for display (192 bytes)
+  music/                         optional in the classic pack (E7.e): songs as .nsf
+  LICENSE.txt                    distribution note (non-commercial, fan use)
+
+my-team-mod/                     (a mod)
+  manifest.json
+  teams/nekketsu.team.json       typed data (E7.c)
+  shots/tiger.shot.json          typed data (E7.d)
+  graphics/players-a.png         indexed PNG replacing CHR banks (E7.f)
+  music/title.nsf                replaces one song (E7.e)
+  patches/fix-cursor.patch.json  raw byte patch inside the classic ranges
+```
+
+Path rules (every path in the manifest): relative, `/` as separator, no `..`, no leading `/`, no drive letter, no
+backslash, case-sensitive, at most 200 characters, characters `[A-Za-z0-9._/-]` only. The loader rejects any other
+path. Unknown files in the folder are ignored (not hashed, not loaded).
+
+**Zip form.** A pack may be distributed as `<id>.kpack`: a zip archive whose root contains `manifest.json` (no
+enclosing folder). Entries use the path rules above; compression *store* or *deflate* only; no encryption; the
+loader rejects duplicate entry names, entries outside the path rules ("zip slip"), more than 4096 entries, and
+more than 64 MiB uncompressed in total. Folder and zip forms of the same pack have the same pack hash (§6).
+
+## 2. manifest.json
+
+Example (`<...>` are placeholders):
+
+```json
+{
+  "format": 1,
+  "id": "classic",
+  "name": "Nekketsu Soccer League (classic)",
+  "version": "1.0.0",
+  "kind": "base",
+  "provides": { "core": "classic-1" },
+  "requires": [],
+  "source": { "romSha256": "<sha-256 of the iNES file>", "builder": "Kunio.PackBuilder 1.0.0" },
+  "files": [
+    { "path": "rom/prg.bin", "kind": "prg-ranges", "index": "rom/prg.index.json", "sha256": "<hex>", "size": <bytes> },
+    { "path": "rom/prg.index.json", "kind": "prg-index", "sha256": "<hex>", "size": <bytes> },
+    { "path": "rom/chr.bin", "kind": "chr", "sha256": "<hex>", "size": 131072 },
+    { "path": "palette/nes.pal", "kind": "system-palette", "sha256": "<hex>", "size": 192 }
+  ]
+}
+```
+
+| Field | Type | Rules |
+|---|---|---|
+| `format` | integer | Must be `1`. A loader rejects any other value (§8, `UnsupportedFormat`). |
+| `id` | string | `^[a-z0-9][a-z0-9-]{0,47}$`. Unique among the loaded packs. |
+| `name` | string | 1..80 characters, display only. |
+| `version` | string | Semantic version `MAJOR.MINOR.PATCH` (no pre-release tags in format 1). |
+| `kind` | string | `"base"` or `"mod"`. |
+| `provides` | object | Base packs only: `{"core": "classic-1"}` names the Core data layout the pack fits (the Classic Core of this repository reading ROM-layout tables). Mods must not have it. |
+| `requires` | array | Mods: at least one entry `{"id": "<pack id>", "version": "<range>"}`; range syntax `">=1.0.0 <2.0.0"` (space-separated comparators `=`, `>=`, `>`, `<=`, `<`). Base packs: empty. |
+| `source` | object | Base packs built from a ROM: `romSha256` (must equal `ClassicRomImage.ExpectedSha256`) and `builder`. Optional for mods. |
+| `files` | array | Every file the pack uses, each with `path`, `kind` (§3), `sha256` (lowercase hex of the file bytes), `size` (bytes). Kind-specific fields as in §3. Order is significant inside one pack (§5). |
+| `description`, `authors`, `homepage` | optional | Display only; not hashed (§6). |
+
+Unknown top-level fields: rejected (`UnknownField`), so typos fail loudly; future fields come with a new `format`.
+
+## 3. File kinds
+
+| Kind | Pack | Gameplay | Content | Defined by |
+|---|---|---|---|---|
+| `prg-ranges` + `prg-index` | base | yes | PRG bytes the code reads | this spec, §3.1 |
+| `chr` | base | yes¹ | whole CHR ROM | this spec, §3.2 |
+| `system-palette` | base, mod | no | display RGB of the 64 NES colours | this spec, §3.3 |
+| `patch` | mod | yes | raw bytes over classic ranges | this spec, §3.4 |
+| `team`, `player` | mod | yes | team and player characteristics (JSON) | E7.c, §3.5 |
+| `shot` | mod | yes | special-shot trajectories (JSON) | E7.d, §3.6 |
+| `graphics` | mod | no² | indexed PNG replacing CHR tiles, palette swaps | E7.f, §3.7 |
+| `music` | base, mod | no | songs as `.nsf` | E7.e, §3.8 |
+| `sfx` | mod | no | sound effect replacement | E7.e, §3.8 |
+
+¹ CHR holds the compressed screen streams that Core reads (screen loader 07:E8E6), so the CHR bytes are part of the
+gameplay hash. ² Graphics mods that touch the CHR banks holding screen streams are rejected (§3.7).
+
+"Gameplay: yes" means the file changes the simulation and goes into the gameplay hash (§6).
+
+### 3.1 PRG ranges
+
+`rom/prg.index.json`:
+
+```json
+{ "ranges": [ { "start": "0x00000", "length": 16, "offset": 0 }, { "start": "0x00386", "length": 1, "offset": 16 } ] }
+```
+
+- `start`: PRG offset (iNES file offset − 16), `length` ≥ 1, `offset`: position in `prg.bin`.
+- Ranges are sorted by `start`, do not overlap, and lie inside 0..0x1FFFF; `offset`s are consecutive
+  (`offset[i+1] = offset[i] + length[i]`) and the last range ends at the size of `prg.bin`.
+- The classic pack's ranges are exactly those of `data/rom-ranges.json` (E8.a/E8.b), merged where adjacent.
+- The `prg-ranges` file entry names its index with `"index": "<path>"`.
+- The loader builds `ClassicPrgRom.FromRanges` from these ranges plus the CHR (§3.2). Any read outside them throws
+  `ClassicDataMissingException` at run time (E8.b), which the client reports (E8.d).
+
+### 3.2 CHR
+
+`rom/chr.bin`: exactly 131 072 bytes, the CHR ROM in MMC3 1 KiB bank order. The classic pack ships it whole: the
+renderer needs every tile, and Core reads screen streams from it. The loader passes it to `FromRanges` as one CHR
+range `0x00000` + 131 072.
+
+### 3.3 System palette
+
+`palette/nes.pal`: 192 bytes, 64 entries × (R, G, B), the colours the client shows for NES colour indices
+`$00..$3F` (no emphasis variants in format 1). Display only; a later pack in load order replaces it whole. The
+classic value comes from the developer's Mesen palette export (E4.4.e).
+
+### 3.4 Raw patches
+
+A `patch` file is JSON:
+
+```json
+{ "patches": [ { "target": "prg", "start": "0x16C77", "bytes": "05 06 09 06", "note": "cursor table, menu 0D" } ] }
+```
+
+- `target`: `"prg"` or `"chr"`; `bytes`: space-separated hex pairs, 1..4096 bytes per entry.
+- Every patched byte must already exist in the base pack (inside a PRG range or the CHR): a patch never adds new
+  readable bytes, so the sparse-ROM guarantees of E8.b still hold. Violation: `PatchOutsideBase`.
+- A patch is the low-level escape hatch. Typed files (§3.5–3.6) are preferred because they are validated.
+
+### 3.5 Teams and players — **pending E7.c**
+
+`teams/<name>.team.json` (kind `team`) and optionally `players/<name>.player.json` (kind `player`). Each file
+targets one classic slot and is compiled by the loader into bytes in the ROM table layout (JSON → bytes), then
+applied like a patch. Placeholder schema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "team (format 1, placeholder)",
+  "type": "object",
+  "required": ["slot"],
+  "properties": {
+    "slot": { "type": "integer", "minimum": 0, "description": "classic team index (range defined by E7.c)" },
+    "name": { "type": "string", "description": "encoding and length limits defined by E7.c" },
+    "palette": { "description": "defined by E7.c" },
+    "players": { "type": "array", "description": "per-player stats; fields defined by E7.c" }
+  },
+  "additionalProperties": false
+}
+```
+
+Rule fixed now: every field maps 1:1 to bytes of classic tables (no new mechanics in format 1); values outside
+the byte range or the classic domain are `InvalidValue` errors, never clamped.
+
+### 3.6 Special shots — **pending E7.d**
+
+`shots/<name>.shot.json` (kind `shot`) describes a special-shot trajectory in the language E7.d defines, bound to a
+classic shot slot. Placeholder:
+
+```json
+{
+  "title": "shot (format 1, placeholder)",
+  "type": "object",
+  "required": ["slot", "phases"],
+  "properties": {
+    "slot": { "type": "integer", "description": "classic special-shot id (defined by E7.d)" },
+    "phases": { "type": "array", "description": "trajectory phases; language defined by E7.d" }
+  },
+  "additionalProperties": false
+}
+```
+
+Rule fixed now: a shot file is accepted only if the language can express it bit-exactly in the Core's integer
+arithmetic; shots that need a native handler are not moddable in format 1.
+
+### 3.7 Graphics — **pending E7.f**
+
+`graphics/<name>.png` (kind `graphics`) with fields `"chrBank": <first 1 KiB bank>` and `"banks": <count>`: an
+indexed PNG (≤ 4 colours per 8×8 tile, 128 px wide, 64 rows per 1 KiB bank) converted to CHR tiles and replacing
+those banks. Rules fixed now:
+- the result stays in CHR layout (the renderer is unchanged);
+- a graphics file must not change CHR bytes that Core reads (the screen-stream ranges listed as `chr` in
+  `data/rom-ranges.json`): `GraphicsTouchesGameplayChr`. Replacing whole screens is a `patch`/`chr` gameplay
+  change, not a graphics change;
+- palette swaps (team colours) are typed data of §3.5, because the palettes live in PRG tables;
+- **field graphics** (grass, lines, goals, crowd tiles) are graphics files; the **field layout** (the terrain and
+  collision maps `ClassicTerrain` and the movement code read from PRG) is gameplay data and changes only through
+  a typed kind defined later (E7.f leaves a `field` survey) or a `patch`.
+
+### 3.8 Music and sound effects — **pending E7.e**
+
+`music/<name>.nsf` (kind `music`) with field `"song": <classic song id>` and optional `"track": <NSF track, 1-based>`
+replaces what the client plays for that song id. The classic sound driver keeps running in Core (its RAM state is
+part of the simulation); a music file changes only the audio output, so it is not in the gameplay hash. `sfx`
+entries replace sound effects the same way (format defined by E7.e). NSF limits (header version, size ≤ 1 MiB,
+bank switching, expansion chips not allowed in format 1) are defined by E7.e.
+
+## 4. Loading
+
+1. Read every pack's `manifest.json`; validate fields (§2) and paths (§1).
+2. Choose packs: exactly one `base` (default `classic`), then the mods in the order of the player's settings list
+   (top first). Every mod's `requires` must be satisfied by a pack earlier in the order; otherwise `MissingRequirement`.
+3. For each pack in order, check each listed file: present, `size` and `sha256` equal (`FileMissing`, `HashMismatch`).
+4. Build the base state: PRG ranges + CHR + system palette (+ classic music, if present).
+5. Apply each mod's files in manifest order: typed data and patches write bytes (§3.4–3.6); graphics replace CHR banks
+   in the presentation copy; palette and music replace display/audio assets.
+6. Build `ClassicPrgRom.FromRanges` from the final PRG bytes and CHR; give presentation its CHR copy, palette, music.
+7. Compute the pack hashes (§6).
+
+## 5. Override rules
+
+- Later wins. A byte written by several mods takes the value of the last one in load order; inside one pack the
+  manifest's `files` order decides. Typed files and patches are both byte writes, so they follow the same rule.
+- The loader reports every byte written by more than one pack as a warning (`OverrideConflict`, with the pack
+  ids and the range); it is not an error, because deliberate layering is allowed.
+- Whole-file kinds (`system-palette`, a `music` song id, a `graphics` bank) are replaced whole by the last pack.
+- Mods cannot remove base data.
+
+## 6. Hashes
+
+Two SHA-256 hashes describe the loaded set. Both are computed over the **resolved content** (after §5), so the
+folder and zip forms, file names and manifest wording do not matter.
+
+**Gameplay hash** (lobby check, netplay, replays): SHA-256 of
+
+```
+"KNPK-GAMEPLAY-1\n"
+for each PRG range of the final state, sorted by start:  "prg " + start (5 hex digits, uppercase) + " " + length (decimal) + "\n" + bytes
+"chr 131072\n" + the 131 072 final CHR bytes (gameplay CHR: base + patches, without graphics replacements)
+```
+
+Every peer must present the same gameplay hash; the server refuses a client whose hash differs
+(E5 protocol). Replays store it next to the ROM SHA-256 (`ClassicReplay` will gain the field when packs are
+used).
+
+**Presentation hash** (display only): SHA-256 of `"KNPK-PRESENT-1\n"`, then for every presentation asset in a
+fixed order (system palette; final presentation CHR; music by song id ascending; sfx by id ascending) a line
+`<kind> <id> <length>\n` followed by its bytes. Peers may differ; the lobby shows a notice, not an error.
+
+**Pack list** (display, diagnostics): `id@version` of every loaded pack in load order, e.g.
+`classic@1.0.0, my-team-mod@0.3.1`.
+
+## 7. Validation and limits
+
+- Manifest ≤ 1 MiB; file count ≤ 4096; total pack size ≤ 64 MiB; one JSON data file ≤ 4 MiB.
+- PRG ranges inside 0..0x1FFFF; `chr.bin` exactly 131 072 bytes; `nes.pal` exactly 192 bytes.
+- JSON depth ≤ 64; numbers in typed files are integers unless the schema says otherwise.
+- All checks run before anything is applied; a failed pack leaves no partial state.
+
+## 8. Errors
+
+The loader stops at the first error of a pack and reports `code`, pack id, file path and detail (JSON pointer or
+offset). Codes:
+
+| Code | When |
+|---|---|
+| `ManifestMissing`, `ManifestInvalid` | no `manifest.json`, or it is not valid JSON / misses a required field |
+| `UnsupportedFormat` | `format` ≠ 1 |
+| `UnknownField` | a field not defined by this format |
+| `InvalidPath` | a path breaks §1 rules (also zip entries) |
+| `DuplicateId` | two loaded packs share an `id` |
+| `BaseMissing`, `SeveralBases` | no base pack, or more than one |
+| `MissingRequirement` | a mod's `requires` is not met by an earlier pack |
+| `FileMissing`, `SizeMismatch`, `HashMismatch` | a listed file is absent or differs from its entry |
+| `RangeInvalid` | PRG index unsorted, overlapping, out of range, or inconsistent with `prg.bin` |
+| `RomMismatch` | a base pack's `source.romSha256` is not the supported ROM |
+| `PatchOutsideBase` | a patch or typed file writes a byte the base does not hold |
+| `InvalidValue` | a typed field outside its domain (E7.c/E7.d) |
+| `GraphicsTouchesGameplayChr` | a graphics file changes CHR bytes Core reads |
+| `LimitExceeded` | a size or count limit of §7 |
+| `OverrideConflict` (warning) | bytes written by more than one pack |
+
+At run time (not load time) a read outside the loaded ranges throws `ClassicDataMissingException` (E8.b).
+
+## 9. Distribution
+
+The classic pack is built locally from a verified ROM (E8.c) and distributed separately from the repository,
+non-commercially, among fans (developer's decision, 2026-11-19). It must never be committed to git. Mods should
+contain only their own work; a `patch` that copies large parts of the ROM is discouraged.
+
+## 10. Open questions
+
+For E7.c (teams/players): which tables define a team and a player (stats, abilities, names, palettes, formations,
+AI parameters); the text encoding of names; the slot ranges; whether teams can be added in format 1 or only
+replaced (current answer: only replaced, because slots are fixed by the classic tables).
+
+For E7.d (shots): the trajectory language; which classic shots are expressible; how a shot binds to a player
+(slot in the team data or in the shot file).
+
+For E7.e (music): NSF version and limits; how the classic song ids map to NSF tracks for the classic pack
+(export the classic songs to NSF, or keep the classic driver's output as the default and NSF only for mods);
+sfx format.
+
+For E7.f (graphics): sheet layout (one PNG per bank or per sheet), how palettes for the PNG preview are chosen,
+whether sprite and background banks have separate kinds.
+
+For the developer: whether netplay lobbies may allow gameplay mods at all in M2 (the hash check supports both), and
+the default mod order UI. For E5: where the gameplay hash goes in the handshake.
