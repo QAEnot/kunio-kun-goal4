@@ -20,3 +20,14 @@ Milestone M2. Decided architecture (research 2026-11-19, docs/EXECUTION_PLAN.md)
 - UDP via LiteNetLib (MIT). Every packet carries the unacknowledged inputs (redundancy instead of retransmits).
   State hashes on confirmed steps; on desync the server sends the state.
 - Every peer must load the same content pack (pack hash compared in the lobby).
+
+## Leaves (E5.a, 2026-11-19; specification `docs/NETPLAY.md`)
+
+All implementation leaves are `deferred` until milestone M1 is done. Order and dependencies:
+
+```
+E5.b transport ─ E5.c messages ─┬─ E5.d auth ──┐
+                                ├─ E5.e lobby ─┴─ E5.f server core ─┬─ E5.l dedicated server
+                                └─ E5.g rollback ─ E5.h timing ─────┴─ E5.i simulation (acceptance)
+E5.i ─ E5.j resync ─ E5.k reconnect ─ E5.m Godot host/join ─ E5.n audio under rollback (+ E4.6.c)
+```
