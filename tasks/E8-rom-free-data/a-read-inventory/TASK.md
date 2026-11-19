@@ -1,10 +1,10 @@
 ---
 id: E8.a
 title: Inventory of every ROM byte the game code reads
-status: todo
+status: done
 estimate: 60m
 depends: 
-scope: src/Game.Core/ClassicPrgRom.cs; tests/Game.Core.Tests/RomReadInventoryTests.cs; research/notes/ROM_DATA.md; data/rom-ranges.json; tasks/E8-rom-free-data/a-read-inventory/
+scope: src/Game.Core/ClassicPrgRom.cs; src/Game.Core/AssemblyInfo.cs; tests/Game.Core.Tests/RomReadInventoryTests.cs; tests/Game.Core.Tests/RomReadCollector.cs; tests/Game.Presentation.Tests/Game.Presentation.Tests.csproj; research/tools/rom_inventory.py; research/notes/ROM_DATA.md; data/rom-ranges.json; tasks/E8-rom-free-data/a-read-inventory/
 owner:
 assignee: claude
 needs: rom
@@ -58,7 +58,7 @@ python scripts/tasks.py --check
 Expected: the whole solution passes with the same counts as before plus your new tests.
 
 ## Done when
-- [ ] Generated and static ranges merged; totals in `ROM_DATA.md`.
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E8.a: <summary>`.
+- [x] Generated and static ranges merged; totals in `ROM_DATA.md`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E8.a: <summary>`.
