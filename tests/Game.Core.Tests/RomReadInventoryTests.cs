@@ -64,9 +64,10 @@ public class RomReadInventoryTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Inventory scenarios beyond the regular tests (opt-in): (a) 30 headless matches (first three start captures,
-    /// ten seeds each, pads 1 and 2) up to the results screen's idle sub-screen or the Core frontier (a routine not
-    /// ported yet; at least half must finish); (c) every sound id $01..$50 with
+    /// Inventory scenarios beyond the regular tests (opt-in): (a) 200 headless matches (first start capture, seeds
+    /// 100..299, pads 1 and 2; the start captures share their first logic-step state, so seeds make the matches
+    /// distinct) up to the results screen's idle sub-screen or the Core frontier (a routine not ported yet; at least
+    /// half must finish). Seeds 1000.. are reserved for <c>SparseRomTests</c>, which checks the inventory; (c) every sound id $01..$50 with
     /// 600 driver frames; (b') every record of the screen loader 07:E828.
     /// </summary>
     [SkippableFact]
@@ -75,9 +76,9 @@ public class RomReadInventoryTests(ITestOutputHelper output)
         Skip.If(!Enabled, "Set KUNIO_ROM_INVENTORY=1 to collect the ROM read inventory (writes artifacts/rom-ranges.generated.json).");
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
-        string[] paths = HeadlessMatchRunTests.StartCaptures().OrderBy(p => p, StringComparer.Ordinal).Take(3).ToArray();
+        string[] paths = HeadlessMatchRunTests.StartCaptures().OrderBy(p => p, StringComparer.Ordinal).Take(1).ToArray();
         Skip.If(paths.Length == 0, "No private A5 captures with start snapshots.");
-        var runs = paths.SelectMany(p => Enumerable.Range(0, 10).Select(i => (Path: p, Seed: (uint)(12345 + i * 7919)))).ToArray();
+        var runs = Enumerable.Range(100, 200).Select(seed => (Path: paths[0], Seed: (uint)seed)).ToArray();
         var finished = new ConcurrentBag<string>();
         Parallel.ForEach(runs, run =>
         {

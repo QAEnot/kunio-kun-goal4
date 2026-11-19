@@ -1,10 +1,10 @@
 ---
 id: E8.b
 title: ClassicPrgRom built from byte ranges (no full ROM needed)
-status: todo
+status: done
 estimate: 60m
 depends: E8.a
-scope: src/Game.Core/ClassicPrgRom.cs; src/Game.Core/ClassicDataMissingException.cs; tests/Game.Core.Tests/SparseRomTests.cs; tasks/E8-rom-free-data/b-sparse-rom/
+scope: src/Game.Core/ClassicPrgRom.cs; src/Game.Core/ClassicDataMissingException.cs; tests/Game.Core.Tests/SparseRomTests.cs; tests/Game.Core.Tests/RomReadInventoryTests.cs; research/tools/rom_inventory.py; data/rom-ranges.json; research/notes/ROM_DATA.md; tasks/E8-rom-free-data/b-sparse-rom/
 owner:
 assignee: claude
 needs: rom
@@ -45,7 +45,7 @@ python scripts/tasks.py --check
 Expected: the whole solution passes with the same counts as before plus your new tests.
 
 ## Done when
-- [ ] Hashes equal for 10 matches; performance numbers in `NOTES.md`.
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E8.b: <summary>`.
+- [x] Hashes equal for 10 matches; performance numbers in `NOTES.md`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E8.b: <summary>`.

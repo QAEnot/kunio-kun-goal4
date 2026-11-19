@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Kunio.Game.Core
 {
@@ -115,6 +116,10 @@ namespace Kunio.Game.Core
         private readonly ReadOnlyMemory<byte> _prg;
         private readonly ReadOnlyMemory<byte> _chr;
 
+        // Sparse mode (E8.b, FromRanges): one bit per byte that the content pack holds; null for a full ROM.
+        private readonly ulong[]? _prgPresent;
+        private readonly ulong[]? _chrPresent;
+
         public ClassicPrgRom(ReadOnlyMemory<byte> prg) : this(prg, ReadOnlyMemory<byte>.Empty) { }
 
         /// <summary>
@@ -131,6 +136,60 @@ namespace Kunio.Game.Core
             _chr = chr;
         }
 
+        private ClassicPrgRom(byte[] prg, byte[] chr, ulong[] prgPresent, ulong[] chrPresent, bool hasChr)
+        {
+            _prg = prg;
+            _chr = hasChr ? chr : ReadOnlyMemory<byte>.Empty;
+            _prgPresent = prgPresent;
+            _chrPresent = chrPresent;
+        }
+
+        /// <summary>Range kind for <see cref="FromRanges"/>: PRG ROM (offset = iNES file offset minus 16).</summary>
+        public const int RangePrg = 0;
+
+        /// <summary>Range kind for <see cref="FromRanges"/>: CHR ROM.</summary>
+        public const int RangeChr = 1;
+
+        /// <summary>
+        /// A sparse ROM that holds only the given byte ranges (the classic content pack, epic E8): kind
+        /// <see cref="RangePrg"/> or <see cref="RangeChr"/>, start offset, bytes. Reading any other byte throws
+        /// <see cref="ClassicDataMissingException"/>; the whole-span accessors <see cref="Bytes"/> and <see cref="Chr"/>
+        /// are full-ROM only (no game code uses them, E8.a). Overlapping ranges must agree byte for byte.
+        /// </summary>
+        public static ClassicPrgRom FromRanges(IEnumerable<(int Kind, int Start, byte[] Bytes)> ranges)
+        {
+            if (ranges is null) throw new ArgumentNullException(nameof(ranges));
+            var prg = new byte[Size];
+            var chr = new byte[ChrSize];
+            var prgPresent = new ulong[Size / 64];
+            var chrPresent = new ulong[ChrSize / 64];
+            bool hasChr = false;
+            foreach ((int kind, int start, byte[] bytes) in ranges)
+            {
+                if (bytes is null) throw new ArgumentException("A range has no bytes.", nameof(ranges));
+                byte[] target;
+                ulong[] present;
+                if (kind == RangePrg) { target = prg; present = prgPresent; }
+                else if (kind == RangeChr) { target = chr; present = chrPresent; hasChr |= bytes.Length > 0; }
+                else throw new ArgumentException($"Unknown range kind {kind}.", nameof(ranges));
+                if (start < 0 || bytes.Length > target.Length - start)
+                    throw new ArgumentException($"Range 0x{start:X5}+{bytes.Length} lies outside the {(kind == RangePrg ? "PRG" : "CHR")} ROM.", nameof(ranges));
+                for (int i = 0; i < bytes.Length; i++)
+                {
+                    int o = start + i;
+                    ulong bit = 1UL << (o & 63);
+                    if ((present[o >> 6] & bit) != 0 && target[o] != bytes[i])
+                        throw new ArgumentException($"Ranges disagree at {(kind == RangePrg ? "PRG" : "CHR")} 0x{o:X5}.", nameof(ranges));
+                    target[o] = bytes[i];
+                    present[o >> 6] |= bit;
+                }
+            }
+            return new ClassicPrgRom(prg, chr, prgPresent, chrPresent, hasChr);
+        }
+
+        /// <summary>True when built by <see cref="FromRanges"/> (only some bytes present).</summary>
+        public bool IsSparse => _prgPresent != null;
+
         public bool HasChr => _chr.Length != 0;
 
         /// <summary>The whole CHR ROM (empty when constructed without it), e.g. for the software PPU.</summary>
@@ -139,6 +198,7 @@ namespace Kunio.Game.Core
             get
             {
                 ReadObserver?.Invoke(ReadWholeChr, 0);
+                if (_chrPresent != null) throw new NotSupportedException("The whole CHR ROM is not available from a sparse ROM (content pack); read through ReadChr.");
                 return _chr;
             }
         }
@@ -149,6 +209,8 @@ namespace Kunio.Game.Core
             if (!HasChr) throw new InvalidOperationException("This path reads CHR ROM; construct ClassicPrgRom with the CHR data.");
             int index = ((bank & 0x7F) << 10) | (offset & 0x3FF);
             ReadObserver?.Invoke(ReadChrByte, index);
+            if (_chrPresent != null && (_chrPresent[index >> 6] & (1UL << (index & 63))) == 0)
+                throw new ClassicDataMissingException("chr", index);
             return _chr.Span[index];
         }
 
@@ -157,6 +219,7 @@ namespace Kunio.Game.Core
             get
             {
                 ReadObserver?.Invoke(ReadWholePrg, 0);
+                if (_prgPresent != null) throw new NotSupportedException("The whole PRG ROM is not available from a sparse ROM (content pack); read through ReadByte/Slice.");
                 return _prg.Span;
             }
         }
@@ -165,6 +228,8 @@ namespace Kunio.Game.Core
         {
             int offset = address.PrgOffset;
             ReadObserver?.Invoke(ReadPrg, offset);
+            if (_prgPresent != null && (_prgPresent[offset >> 6] & (1UL << (offset & 63))) == 0)
+                throw new ClassicDataMissingException("prg", offset);
             return _prg.Span[offset];
         }
 
@@ -179,6 +244,9 @@ namespace Kunio.Game.Core
             Action<int, int>? observer = ReadObserver;
             if (observer != null)
                 for (int i = 0; i < length; i++) observer(ReadPrg, start.PrgOffset + i);
+            if (_prgPresent != null)
+                for (int o = start.PrgOffset; o < start.PrgOffset + length; o++)
+                    if ((_prgPresent[o >> 6] & (1UL << (o & 63))) == 0) throw new ClassicDataMissingException("prg", o);
             return _prg.Span.Slice(start.PrgOffset, length);
         }
     }
