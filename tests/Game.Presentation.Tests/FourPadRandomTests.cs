@@ -8,7 +8,7 @@ namespace Kunio.Game.Presentation.Tests;
 /// <summary>
 /// E4.10: random bytes on all four pads (pad 3 Select included) from power-on never hang a step. Until E4.10 the pad 3
 /// freeze (07:CEA0) looped forever inside one step (found at step 14 of this input). Every step must finish within
-/// the watchdog; the freeze must be entered and left at least once.
+/// the watchdog and Core must not stop (E4.12: Start in the attract demo); the freeze must be entered and left.
 /// </summary>
 public sealed class FourPadRandomTests(ITestOutputHelper output)
 {
@@ -29,7 +29,7 @@ public sealed class FourPadRandomTests(ITestOutputHelper output)
             bool wasFrozen = false;
             for (; steps < 2000; steps++)
             {
-                for (int k = 0; k < 4; k++) pads[k] = (byte)(random.Next(8) == 0 ? random.Next(256) & 0xEF : 0);   // no Start: E4.12
+                for (int k = 0; k < 4; k++) pads[k] = (byte)(random.Next(8) == 0 ? random.Next(256) : 0);         // every bit, Start too (E4.12)
                 try { p.Step(ram, rom, pads, null); }
                 catch (NotSupportedException e) { stopped = $"step {steps}: {e.Message}"; return; }
                 if (p.StepState.Pad3Freeze) { frozenSteps++; if (!wasFrozen) freezes++; }
