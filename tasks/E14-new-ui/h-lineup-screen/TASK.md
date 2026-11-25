@@ -1,0 +1,39 @@
+---
+id: E14.h
+title: Line-up screen: formation, captain, substitutions with player stats
+status: todo
+estimate: 60m
+depends: E14.c, E12.e, E13.g
+scope: godot/Scripts/Ui/LineupScreen.cs; godot/Scenes/Ui/LineupScreen.tscn; E14-new-ui/h-lineup-screen/
+owner:
+assignee: claude
+needs: rom
+---
+
+# E14.h Line-up screen: formation, captain, substitutions with player stats
+
+Before you start: read `tasks/README.md` ("Working on a task", "Universal rules") and `AGENTS.md`.
+
+## Goal
+The formation and substitution screen as on the developer's screenshots (2026-11-25): formations 2-1-2, 1-2-2, 2-2-1 on a field with faces and positions, the captain mark, and a substitution list showing each player's number, name, stats and condition icon. It is reachable before a game and at half time.
+
+## Context
+The developer asked for the stats display on the tactics/formation screen. Values and sources from E12.e; the rules of formation and substitution stay the engine's (Core half-time code, or the T358 version if it differs).
+
+## Read first
+- `research/notes/T358-LINEUP.md`; the screenshots.
+
+## Steps
+1. Screen with the UI kit; values from RAM/ROM through a presentation helper; changes applied through Core.
+2. Smoke: change formation and make one substitution with synthetic input; the match uses them.
+
+## Do not
+- No stats computed in the UI: read them.
+
+## Verify
+`./scripts/Test-GodotClient.ps1 -Play -Skip 3000 -Autoplay` passes.
+
+## Done when
+- [ ] Screen works before the game and at half time; stats shown as on the screenshots.
+- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [ ] `status: done`, owner cleared, committed with `E14.h: …`.

@@ -1,0 +1,39 @@
+---
+id: E12.e
+title: T358 line-up screen: formations, captain, substitutions, player stats shown
+status: todo
+estimate: 60m
+depends: E12.b
+scope: research/notes/T358-LINEUP.md; E12-t358-research/e-lineup-stats/
+owner:
+assignee: claude
+needs: rom
+---
+
+# E12.e T358 line-up screen: formations, captain, substitutions, player stats shown
+
+Before you start: read `tasks/README.md` ("Working on a task", "Universal rules") and `AGENTS.md`.
+
+## Goal
+Documented: the T358 screen "Change formation? / Make substitutions?" (developer's screenshots of 2026-11-25): formations 2-1-2, 1-2-2, 2-2-1, the positions (GK/DF/MF/FW) with faces, the captain mark with its pad number, and for each player the number, name, two numbers, a letter grade and a condition icon (star, heart, ?, ×). What each value is in RAM/ROM.
+
+## Context
+The original has formation and substitution menus at half time (Core: half-time screens). T358 shows the player stats on that screen; the developer wants them shown (E14.h).
+
+## Read first
+- `src/Game.Core/Screens/HalfTime/` (original formation/substitution screens); `research/notes/T358.md`.
+
+## Steps
+1. Trace the screen in T358 with formation and substitution changes.
+2. Identify each value: the two numbers, the letter, the icon (condition?); their RAM/ROM sources and how they change during a match.
+
+## Do not
+- Do not port yet.
+
+## Verify
+Note complete with a value table.
+
+## Done when
+- [ ] Every value on the screen explained with its source.
+- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [ ] `status: done`, owner cleared, committed with `E12.e: …`.

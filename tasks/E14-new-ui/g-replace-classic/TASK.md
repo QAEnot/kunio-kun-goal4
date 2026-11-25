@@ -3,7 +3,7 @@ id: E14.g
 title: Replace the original menus in the client; keep them in Core for tests
 status: todo
 estimate: 60m
-depends: E14.e, E14.f, E13.e
+depends: E14.e, E14.f, E14.h, E13.e
 scope: godot/Scripts/Boot/; godot/Scenes/Boot.tscn; scripts/Test-GodotClient.ps1; E14-new-ui/g-replace-classic/
 owner:
 assignee: claude

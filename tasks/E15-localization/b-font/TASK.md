@@ -18,14 +18,14 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 An 8×8 pixel font (the game's style) with Latin, Cyrillic, digits and the symbols of the screens, delivered in the content pack.
 
 ## Context
-The T358 font is in the hack (private): it may be used only like the classic pack, built locally from the developer's ROM and never committed. Otherwise draw our own font. Decide with the developer.
+Developer, 2026-11-25: the font is taken from T358. Like the classic pack, it is extracted locally from the developer's T358 ROM by the pack builder and never committed.
 
 ## Read first
 - E12.a notes (where T358 keeps its font).
 
 ## Steps
-1. Ask the developer: our own font or one built locally from T358.
-2. Implement the chosen source and the pack format (`font/`), with a glyph coverage test.
+1. Find the T358 font tiles (E12.a/b) and the character → tile mapping of its Russian text.
+2. Pack builder step: extract the font from the T358 ROM into the local pack (`font/`), with the ROM's hash checked; a glyph coverage test (Latin, Cyrillic, digits, the screens' symbols).
 
 ## Do not
 - Do not commit glyphs taken from a ROM.

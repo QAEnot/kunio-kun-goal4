@@ -24,8 +24,10 @@ Developer: "Autoban blocks some number of the same national teams for both teams
 - E12.b notes on the team screen.
 
 ## Steps
-1. Model: pool, `Ban(n)` (rule from T358: random or fixed, see E12.b), `Pick(side, team)`, `FinishGame(score)`; deterministic with a seed.
-2. Tests for every rule; empty pool handling (ask the developer if T358 does not answer it).
+1. Model: pool, `Ban()`, `Pick(side, team)`, `FinishGame(score)`; deterministic with a seed (netplay).
+2. Pool (developer, 2026-11-25): all 12 national teams of the original campaign plus Japan, Japan split into Japan 1 and Japan 2 (E13.g). The developer expects the pool never to run out; confirm the count from the ROM's team table and record it.
+3. Autoban (developer, 2026-11-25): 3 teams, chosen at random from the pool, blocked for both sides.
+4. Tests for every rule.
 
 ## Do not
 - No UI here.
