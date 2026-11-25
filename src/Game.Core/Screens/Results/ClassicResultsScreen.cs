@@ -152,7 +152,7 @@ namespace Kunio.Game.Core
             ram[0x5B9] = Record(ram, rom, ++y);
             ram[0x5BA] = 0x20;
             ram[0x5BB] = Record(ram, rom, ++y);
-            ram[0x4E] = 5;                                                      // C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // C00B -> EE9A
             ram[0x5B0] = Record(ram, rom, ++y);
             ram[0x5B1] = Record(ram, rom, ++y);
             for (int x = 0; ; )
@@ -222,7 +222,7 @@ namespace Kunio.Game.Core
             ram[0x359] = 0x56;
             ram[0x5AE] = 0x1D; ram[0x5AF] = 0x1F; ram[0x5B0] = 0x21;
             ram[0x5B8] = 0x70; ram[0x5B9] = 0x71;
-            ram[0x4E] = 5;                                                      // C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // C00B -> EE9A
             ClassicFade.StartIn(ram);
             ram[0x5B3] = 4;
             ram[0x59]++;
@@ -292,7 +292,7 @@ namespace Kunio.Game.Core
             ram[0x5AF] = ram[0x5B0] = ram[0x5B1] = 4;
             ram[0x61] = ram[0x62] = ram[0x6D] = 4;
             ram[0x5B8] = 0x2C; ram[0x5B9] = 0x2D; ram[0x5BA] = 0x2E; ram[0x5BB] = 0x2F;
-            ram[0x4E] = 5;                                                      // C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // C00B -> EE9A
             ram[0x568] = 0;
             ram[0x569] = ram[0x56A] = ram[0x56B] = 0xFF;
             ram[0x55C] = Rd(ram, rom, 0xB511 + ram[0x532]);

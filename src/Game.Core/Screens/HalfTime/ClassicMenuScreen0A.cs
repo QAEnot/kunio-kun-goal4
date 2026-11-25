@@ -45,7 +45,7 @@ namespace Kunio.Game.Core
         {
             ram[0x52C] = 0;
             ClassicKickoffSetup.Faces(ram, rom);                                // BD38
-            ram[0x4E] = 5;                                                      // C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // C00B -> EE9A
             ram[0x55C] = ram[0x5D1];
             ram[0x5CA] = 0xFF;
             ram[0x74] = ram[0x61] = 0;                                          // A2F7

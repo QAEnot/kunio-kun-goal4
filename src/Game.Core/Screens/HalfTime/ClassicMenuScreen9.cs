@@ -39,6 +39,7 @@ namespace Kunio.Game.Core
         // 8953
         internal static void Draw(Span<byte> ram, ClassicPrgRom rom)
         {
+            ClassicNmi.PpuRoutine(ram, 5, 0x8953);                              // marks and numbers: direct PPU writes
             RenderingOff(ram);
             for (int x = 0; x < 0x0C; x++)
             {
@@ -55,6 +56,7 @@ namespace Kunio.Game.Core
         /// <summary>05:8947: 8953 without the marks (JMP 899E).</summary>
         internal static void DrawResults(Span<byte> ram, ClassicPrgRom rom)
         {
+            ClassicNmi.PpuRoutine(ram, 5, 0x8947);                              // numbers: direct PPU writes
             RenderingOff(ram);
             Results(ram, rom);
         }

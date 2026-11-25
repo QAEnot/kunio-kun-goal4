@@ -116,7 +116,7 @@ namespace Kunio.Game.Core
             ClassicMenu1Helpers.Objects(ram, rom);                              // 8C30 JSR 8041
             ClassicCpuSpace.FarCallEffects(ram, rom, 0x14);                     // 8C33 JSR 8014
             ClassicSpriteVisibility.Update(ram);
-            ram[0x4E] = 5;                                                      // 8C36 C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // 8C36 C00B -> EE9A
             ram[0x5B9] = ram[0x66];                                             // 8C39..8C42
             ram[0x5BA] = ram[0x67];
             ClassicKickoffSetup.Faces(ram, rom);                                // 8C45 JSR BD38
@@ -144,7 +144,7 @@ namespace Kunio.Game.Core
             ram[0x5BB] = 0x09;
             ClassicKickoffSetup.Faces(ram, rom);                                // 8AFB JSR BD38
             ClassicKickoffSetup.Palettes(ram, rom);                             // 8AFE JSR BDB0
-            ram[0x4E] = 5;                                                      // 8B01 C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // 8B01 C00B -> EE9A
             for (int x = 0; x < 2; x++)                                         // 8B04..8B45
             {
                 ram[0x61 + x] = ram[0x327 + x] = ram[0x360 + x] = ram[0x386 + x] = ram[0x399 + x] = 0;

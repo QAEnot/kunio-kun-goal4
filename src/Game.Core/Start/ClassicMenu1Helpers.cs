@@ -37,7 +37,7 @@ namespace Kunio.Game.Core
             ram[0x5B9] = 0x27;
             ram[0x5BA] = 0x20;
             ram[0x5BB] = 0x09;
-            ram[0x4E] = 5;                                                      // 83B7 JSR EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // 83B7 JSR EE9A
             ClassicSoundEffects.Request(ram, 0x02, rom);                        // 83BA JSR C2E4
             for (int x = 9; x >= 0; x--) ram[0x46E + x] = 0;                    // 83BF..83C7 password
         }

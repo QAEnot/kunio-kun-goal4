@@ -124,7 +124,7 @@ namespace Kunio.Game.Core
             ram[0x5B8] = 0x26;                                                  // B30B..B311
             ram[0x5B9] = 0x27;
             ram[0x5BB] = 0x2F;                                                  // B314..B316
-            ram[0x4E] = 5;                                                      // B319 C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // B319 C00B -> EE9A
             ram[0x320] = 0xC8;                                                  // B31C..B323
             ram[0x359] = 0xA0;
             ClassicMenuScreen9.DrawResults(ram, rom);                           // B326 JSR 8947

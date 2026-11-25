@@ -128,7 +128,7 @@ namespace Kunio.Game.Core
             ram[0x55C] = 0;
             ram[0x5AE] = ram[0x5AF] = 1;
             ram[0x5B8] = 0x34; ram[0x5B9] = 0x35; ram[0x5BA] = 0x36; ram[0x5BB] = 0x37;
-            ram[0x4E] = 5;                                                      // C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // C00B -> EE9A
             ram[0x314] = 0x28;
             ram[0x34D] = 0xB8;
             ClassicSoundEffects.Request(ram, 0x00, rom);
