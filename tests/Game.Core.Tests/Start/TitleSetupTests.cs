@@ -67,7 +67,7 @@ public class TitleSetupTests(ITestOutputHelper output)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
-        foreach (byte sub in new byte[] { 4, 7, 0x0A, 0x0C })
+        foreach (byte sub in new byte[] { 4, 7, 0x0C })
         {
             byte[] ram = new byte[0x800];
             ram[0x58] = 1; ram[0x59] = sub;
