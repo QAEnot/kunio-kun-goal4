@@ -1,7 +1,7 @@
 ---
 id: E3.3.e.1.h
 title: Menu sub-screen 2 helpers (05:8731, 87DC)
-status: todo
+status: done
 estimate: 60m
 depends: E3.3.e.1.a
 scope: src/Game.Core/Start/ClassicMenu2Helpers.cs; tests/Game.Core.Tests/Start/Menu2HelpersTests.cs; tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/h-menu2-helpers/
@@ -55,6 +55,6 @@ python scripts/tasks.py --check
 Expected: all pass; the ROM tests ran (not skipped) and printed their call counts.
 
 ## Done when
-- [ ] Every routine above ported and differential-tested (call counts in `NOTES.md`), all branches covered.
-- [ ] `NOTES.md` written (files, confirmed findings with ROM addresses, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E3.3.e.1.h: …`.
+- [x] Every routine above ported and differential-tested (call counts in `NOTES.md`), all branches covered.
+- [x] `NOTES.md` written (files, confirmed findings with ROM addresses, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E3.3.e.1.h: …`.
