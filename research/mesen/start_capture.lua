@@ -1,7 +1,9 @@
 -- E3.4: power-on to the first match step (07:C478 with $58 = 0, $59 = 0) with a scripted menu route
 -- (start_scenarios.lua). Mesen 2.1.1 / 137ae7ce only, headless --testRunner. RAM and ROM are only read.
--- KUNIO_START = {scenario=..., scenarios=<path of start_scenarios.lua>, output=<path without extension>}
+-- KUNIO_START = {scenario=..., scenarios=<path of start_scenarios.lua>, output=<path without extension>, screens=<n>}
 -- Writes <output>.start.txt (kunio-capture-start/1 plus poweron_ram=, steps=, scenario=) and <output>.meta.txt.
+-- With screens = n > 0 also <output>.screens.txt: "loop <frame>" at the first 07:C478, then at the end of every n-th
+-- frame (endFrame, scanline 240) "screen <frame> <$58> <$59> <256x240 RGB hex from Mesen's palette>".
 local config = assert(KUNIO_START, "Missing KUNIO_START configuration")
 dofile(config.scenarios)
 local actions = {}
@@ -45,6 +47,9 @@ local function inject()
         emu.setInput(input, 0, p)
     end
 end
+local screens = nil
+if (config.screens or 0) > 0 then screens = assert(io.open(config.output .. ".screens.txt", "w")) end
+local loopSeen = false
 local meta = assert(io.open(config.output .. ".meta.txt", "w"))
 meta:write("scenario=" .. config.scenario .. "\n")
 local function finish(reason)
@@ -52,6 +57,7 @@ local function finish(reason)
     done = true
     meta:write("steps=" .. steps .. "\nstop_reason=" .. reason .. "\n")
     meta:close()
+    if screens then screens:write("end\n"); screens:close(); screens = nil end
     emu.stop(0)
 end
 local function snapshot(address)
@@ -79,6 +85,7 @@ first = emu.addMemoryCallback(function()
 end, emu.callbackType.exec, 0, 0xFFFF, emu.cpuType.nes)
 emu.addMemoryCallback(function(address)
     if done then return end
+    if screens and not loopSeen then loopSeen = true; screens:write("loop " .. tostring(emu.getState()["ppu.frameCount"]) .. "\n") end
     if read(0x58) == 0 and read(0x59) == 0 then
         snapshot(address)
         finish("first_match_step")
@@ -90,3 +97,14 @@ emu.addMemoryCallback(function(address)
 end, emu.callbackType.exec, 0xC478, 0xC478, emu.cpuType.nes)
 emu.addEventCallback(inject, emu.eventType.inputPolled)
 emu.addMemoryCallback(inject, emu.callbackType.exec, 0xEE06, 0xEE06, emu.cpuType.nes)
+if screens then
+    emu.addEventCallback(function()
+        if done or not screens then return end
+        local frame = emu.getState()["ppu.frameCount"]
+        if frame % config.screens ~= 0 then return end
+        local buffer = emu.getScreenBuffer()
+        local t = {}
+        for i = 1, #buffer do t[i] = string.format("%06X", buffer[i] & 0xFFFFFF) end
+        screens:write(string.format("screen %d %02X %02X %s\n", frame, read(0x58), read(0x59), table.concat(t)))
+    end, emu.eventType.endFrame)
+end

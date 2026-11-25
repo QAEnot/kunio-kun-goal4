@@ -113,6 +113,15 @@ namespace Kunio.Game.Presentation
             InterruptDisable = !(ram[0x58] == 0 && ((sub >= 1 && sub <= 4) || sub == 6));
         }
 
+        /// <summary>Power-on (<see cref="ClassicPowerOn"/>) with its NMIs drawn, so the first palette upload (07:D036) reaches
+        /// the PPU; <paramref name="frame"/> receives those frames. RAM as <see cref="ClassicPowerOn.Run(Span{byte}, ClassicPrgRom)"/>.</summary>
+        public void PowerOn(Span<byte> ram, ClassicPrgRom rom, Action<PpuFrame>? frame)
+        {
+            _rom = rom ?? throw new ArgumentNullException(nameof(rom));
+            _output = frame;
+            ClassicPowerOn.Run(ram, rom, this);
+        }
+
         /// <summary>Runs one logic step; <paramref name="frame"/> receives each frame (the same object every time).</summary>
         public void Step(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> pads, Action<PpuFrame>? frame, ClassicApu? apu = null)
         {
