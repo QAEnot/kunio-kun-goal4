@@ -15,14 +15,15 @@ namespace Kunio.Game.Core
         public const int StateSize = 0x800;
 
         /// <summary>
-        /// Creates the first kickoff-entry state from menu inputs. Requires a
-        /// verified inherited-state profile; captured RAM is never substituted.
+        /// Creates the state of the first match step ($58 = $59 = 0 at 07:C478, before kickoff setup) for menu inputs:
+        /// the native power-on and menu path driven by a route generated from the options
+        /// (<see cref="ClassicStartBuilder"/>). Unsupported option sets throw <see cref="NotSupportedException"/>.
         /// </summary>
         public static ClassicMatch NewMatch(ClassicPrgRom rom, ClassicMatchOptions options)
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (options is null) throw new ArgumentNullException(nameof(options));
-            throw new NotSupportedException("NewMatch requires the verified startup profile and state builder (E3.3.e/f). No captured or zero-filled RAM fallback is available.");
+            return new ClassicMatch(rom, ClassicStartBuilder.Build(rom, options));
         }
 
         private readonly ClassicPrgRom _rom;

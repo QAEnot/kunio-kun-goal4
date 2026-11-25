@@ -45,12 +45,12 @@ public class ClassicMatchOptionsTests
     }
 
     [Fact]
-    public void RawZeroSeedIsPreservedAndNewMatchFailsExplicitlyUntilProfileExists()
+    public void RawZeroSeedIsPreservedAndRejectedByNewMatch()
     {
         var options = new ClassicMatchOptions(0, 15, 0x81, 4, 0);
         Assert.Equal(0, options.Seed);
         var rom = new ClassicPrgRom(new byte[ClassicPrgRom.Size]);
-        Assert.Throws<NotSupportedException>(() => ClassicMatch.NewMatch(rom, options));
+        Assert.Throws<NotSupportedException>(() => ClassicMatch.NewMatch(rom, options));      // $0000 lacks the $25 bits of 07:FDFF..FE04
         Assert.Throws<ArgumentNullException>(() => ClassicMatch.NewMatch(null!, options));
         Assert.Throws<ArgumentNullException>(() => ClassicMatch.NewMatch(rom, null!));
     }

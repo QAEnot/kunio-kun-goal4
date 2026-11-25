@@ -1,11 +1,11 @@
 ---
 id: E3.3.f
 title: Build the first-kickoff-entry state from verified startup components
-status: todo
+status: done
 estimate: 60m
 depends: E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.e.1, E3.3.e.2, E3.3.g, E3.4
 scope: src/Game.Core/Start/ClassicStartBuilder.cs; src/Game.Core/ClassicMatch.cs; tests/Game.Core.Tests/Start/; tasks/E3-match-start/E3.3-init-port/f-state-builder/
-owner: 
+owner:
 assignee: claude
 needs: rom
 ---
@@ -49,8 +49,8 @@ git diff --check
 ```
 
 ## Done when
-- [ ] `NewMatchMatchesCapturedStarts` passes for every captured option set (numbers in `NOTES.md`).
-- [ ] `NOTES.md`: evidence (ROM addresses, capture names), changed files, supported and unsupported paths, test
+- [x] `NewMatchMatchesCapturedStarts` passes for every captured option set (numbers in `NOTES.md`).
+- [x] `NOTES.md`: evidence (ROM addresses, capture names), changed files, supported and unsupported paths, test
       commands with results (numbers), follow-ups.
-- [ ] Private ROM, snapshots and traces stay git-ignored; nothing from them is committed.
-- [ ] `status: done`, `owner:` empty, committed as `E3.3.f: <summary>` after the checks pass.
+- [x] Private ROM, snapshots and traces stay git-ignored; nothing from them is committed.
+- [x] `status: done`, `owner:` empty, committed as `E3.3.f: <summary>` after the checks pass.
