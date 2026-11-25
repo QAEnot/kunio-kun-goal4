@@ -48,16 +48,108 @@ public class TitleMenuEntryTests(ITestOutputHelper output)
         Assert.Empty(required.Except(paths));
     }
 
+    /// <summary>E3.3.e.1.p: sub-screen 7 (after the demo) through far $18. Images: Core's sub 5 setup (AC43 after the
+    /// demo: $058B = $40, $9E = RNG &amp; 3) and sub 6 frames until sub 7, then sub-7 frames with neutral pads up to a randomly chosen script
+    /// state (or 0..29 frames)
+    /// (the scripts play the kick); in a third of the cases a pad byte for the compared frame (Start/Select leave for
+    /// the menus). All four scripts and every script state are reached.</summary>
     [SkippableFact]
-    public void SubScreen7IsNotPortedHere()
+    public void SubScreen7MatchesRom()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var runner = new SubroutineRunner(LocalAssets.Rom!) { Ppu = true, NmiOnWaitLoop = true, NmiAt = Waits, InstructionLimit = 3_000_000 };
+        var random = new Random(0xAEF7);
+        var paths = new SortedSet<string>();
+        for (int i = 0; i < Cases; i++)
+        {
+            byte[] ram = Image7(random, prg);
+            paths.Add($"script {ram[0x9E]} state {ram[0x95]}");
+            byte[] expected = (byte[])ram.Clone(), actual = (byte[])ram.Clone();
+            string context = $"title sub 7 case {i} ($9E={ram[0x9E]} $95={ram[0x95]} $97={ram[0x97]} $08={ram[0x08]:X2})";
+            runner.InitialPpuControl = ram[0x4C];
+            SubroutineResult result = runner.Call(0xC344, expected, new CpuRegisters(0x18, 0, 0), 0, 12, 13);
+            Assert.False(result.UnknownRead, $"{context}: unknown read {runner.LastUnknownSources}");
+            Step(actual, prg, ram);
+            ClassicActionMotionTests.AssertRam(expected, actual, context + $" NMIs={runner.LastNmiCount}");
+            if (expected[0x58] == 2) paths.Add("start → menus");
+            if (expected[0x59] == 4) paths.Add("timer → demo");
+        }
+        output.WriteLine($"02:ACBD sub 7: {Cases} ROM calls match; paths {string.Join(", ", paths)}.");
+        var required = new List<string> { "start → menus" };
+        for (int s = 0; s < 7; s++) { required.Add($"script 0 state {s}"); required.Add($"script 1 state {s}"); }
+        for (int s = 0; s < 5; s++) required.Add($"script 2 state {s}");
+        for (int s = 0; s < 3; s++) required.Add($"script 3 state {s}");
+        Assert.Empty(required.Except(paths));
+    }
+
+    /// <summary>Neutral pads from power-on through the first demo, the title's subs 5, 6, 7 (the kick script) and its
+    /// timeout into the second demo; every main-loop step compared with the ROM (<see cref="MainLoopOracle"/>).</summary>
+    [SkippableFact]
+    public void NeutralLoopToTheSecondDemoMatchesRom()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        int demos = 0;
+        bool inDemo = false, sub7 = false;
+        var r = MainLoopOracle.Run(prg, new Random(0xAEF7), _ => 0, ram =>
+        {
+            bool demo = ram[0x58] == 0 && ram[0x58B] >= 0x80;
+            if (demo && !inDemo) demos++;
+            inDemo = demo;
+            sub7 |= ram[0x58] == 1 && ram[0x59] == 7;
+            return demos == 2;
+        }, 8000, "neutral loop");
+        output.WriteLine($"neutral loop: {r.Steps} steps, {r.Frames} frames to the second demo; screens {string.Join(" ", r.Screens)}.");
+        Assert.Equal(2, demos);
+        Assert.True(sub7, "sub-screen 7 not reached");
+    }
+
+    [SkippableFact]
+    public void UnreachableScriptStatesThrow()
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
         byte[] ram = new byte[0x800];
-        ram[0x58] = 1; ram[0x59] = 7;
-        Assert.Throws<NotSupportedException>(() => ClassicTitleSetup.Step(ram, prg));
-        ram[0x59] = 0x0A; ram[0x95] = 3;
-        Assert.Throws<NotSupportedException>(() => ClassicTitleMenuEntry.KickScript(ram, prg));
+        ram[0x58] = 1; ram[0x59] = 0x0A; ram[0x95] = 3;
+        Assert.Throws<NotSupportedException>(() => ClassicTitleMenuEntry.KickScript(ram, prg));   // 02:AD11 has three entries
+        ram[0x59] = 7; ram[0x9E] = 4; ram[0x95] = 0;
+        Assert.Throws<NotSupportedException>(() => ClassicTitleMenuEntry.KickScript(ram, prg));   // 02:AEFC has four
+        ram[0x9E] = 3; ram[0x95] = 3;
+        Assert.Throws<NotSupportedException>(() => ClassicTitleMenuEntry.KickScript(ram, prg));   // 02:AFF9 has three
+    }
+
+    private static byte[] Image7(Random random, ClassicPrgRom prg)
+    {
+        byte[] ram = new byte[0x800];
+        random.NextBytes(ram);
+        ram[0x58] = 1;
+        ram[0x4F] = 0x80;
+        ram[0x4C] |= 0x80;
+        ram[0x693] = ram[0x6B6] = ram[0x6D9] = 0xFF;
+        ram[0x690] = ram[0x691] = ram[0x692] = 0;
+        ram[0xF4] = 0;
+        ClassicSoundDriver.Request(ram, prg, 0);
+        ram[0x59] = 0x05;
+        ram[0x08] = 0;
+        Step(ram, prg, ram);                                                    // AC43 (sub 5)
+        for (int f = 0; f < 200 && ram[0x59] == 0x06; f++) { ram[0x08] = 0; Frame(ram, prg); }
+        Assert.Equal(0x07, ram[0x59]);
+        // States 4..6 of scripts 0/1 follow the eighth kick ($97 >= 8, AF3C); the demo timer runs out before that in
+        // these runs, so in a third of the cases the kick count starts at 6..9 (a perturbation, not a game state).
+        if (ram[0x9E] <= 1 && random.Next(3) == 0) ram[0x97] = (byte)random.Next(6, 10);
+        int count = ram[0x9E] <= 1 ? 7 : ram[0x9E] == 2 ? 5 : 3;
+        int target = random.Next(count);                                        // run to a chosen script state (rare ones need
+        int frames = random.Next(4) == 0 ? random.Next(30) : 4000;              // eight kicks first), or a few frames
+        for (int f = 0; f < frames && ram[0x59] == 0x07 && !(frames == 4000 && ram[0x95] == target && random.Next(3) == 0); f++)
+        {
+            byte[] saved = (byte[])ram.Clone();
+            ram[0x08] = 0;
+            Frame(ram, prg);
+            if (ram[0x59] != 0x07) { saved.CopyTo(ram, 0); break; }            // the demo timer ran out
+        }
+        ram[0x08] = (byte)(random.Next(3) == 0 ? random.Next(256) : 0);
+        return ram;
     }
 
     private static IEnumerable<string> Paths(byte[] ram)
