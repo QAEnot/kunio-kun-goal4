@@ -1,7 +1,7 @@
 ---
 id: E3.3.e.1.k
 title: Menu sub-screen 5 (05:8ABE, $59 = 5 / $85)
-status: todo
+status: done
 estimate: 60m
 depends: E3.3.e.1.a
 scope: src/Game.Core/Start/ClassicMenuScreen5.cs; tests/Game.Core.Tests/Start/MenuScreen5Tests.cs; tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/k-menu5/
@@ -56,6 +56,6 @@ python scripts/tasks.py --check
 Expected: all pass; the ROM tests ran (not skipped) and printed their call counts.
 
 ## Done when
-- [ ] Every routine above ported and differential-tested (call counts in `NOTES.md`), all branches covered.
-- [ ] `NOTES.md` written (files, confirmed findings with ROM addresses, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E3.3.e.1.k: …`.
+- [x] Every routine above ported and differential-tested (call counts in `NOTES.md`), all branches covered.
+- [x] `NOTES.md` written (files, confirmed findings with ROM addresses, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E3.3.e.1.k: …`.
