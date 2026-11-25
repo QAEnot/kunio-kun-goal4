@@ -50,6 +50,7 @@ namespace Kunio.Game.Core
             ClassicNmi.SpriteBanks(ram);                                        // C00B -> EE9A
             ram[0x314] = 0x28;
             ram[0x34D] = 0xB8;
+            ClassicNmi.Apu?.Store(0x4015, 0x0F);                                // C011 -> ECA9: ECBA..ECBC (E4.11)
             ram[0x4C] &= 0x7F;                                                  // C011 -> ECA9
             ram[0x4C] &= 0x7F;                                                  // C017 -> EE71
             ram[0x4D] &= 0xE7;                                                  // C01D -> ECC1

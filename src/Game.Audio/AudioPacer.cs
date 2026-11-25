@@ -7,7 +7,9 @@ namespace Kunio.Game.Audio
     /// (dynamic rate control). The game produces frames by its own clock (60.0988 Hz, measured with the system timer,
     /// in bursts of whatever frames a host frame finds due) while the sound device consumes by its clock in chunks;
     /// the two drift apart and the fill jitters. A frame renders <c>sampleRate / frameRate × (1 + adjust)</c> samples,
-    /// where adjust (at most ±<see cref="MaxAdjust"/>) follows the smoothed fill's distance from the target. Because
+    /// where adjust (at most ±<see cref="MaxAdjust"/>) follows the smoothed fill's distance from the target; a buffer
+    /// more than 1.5 × the target full (a burst after loading or a stall) is drained faster, by up to a further
+    /// <see cref="FastDrain"/> (E4.11: the start-up excess of ~100 ms took 10-15 s to go). Because
     /// <see cref="ApuSynth"/> advances by CPU cycles per sample, a longer frame is a slightly longer frame of APU time,
     /// not a change of pitch.
     /// Engine-free (the Godot player feeds it the fill it reads before each push).
@@ -15,6 +17,8 @@ namespace Kunio.Game.Audio
     public sealed class AudioPacer
     {
         public const double MaxAdjust = 0.01;
+        /// <summary>Extra shortening at twice the target and beyond (the frame is at most 5 % shorter).</summary>
+        public const double FastDrain = 0.04;
         /// <summary>Weight of a new fill reading in the smoothed fill (readings jitter by device chunks and bursts).</summary>
         public const double Smoothing = 0.02;
 
@@ -43,7 +47,9 @@ namespace Kunio.Game.Audio
         public int NextFrame(int buffered)
         {
             _fill = double.IsNaN(_fill) ? buffered : _fill + (buffered - _fill) * Smoothing;
-            Adjust = Math.Max(-MaxAdjust, Math.Min(MaxAdjust, MaxAdjust * (TargetSamples - _fill) / TargetSamples));
+            double error = (TargetSamples - _fill) / TargetSamples;           // +1 empty, -1 at twice the target
+            Adjust = Math.Max(-MaxAdjust, Math.Min(MaxAdjust, MaxAdjust * error));
+            if (error < -0.5) Adjust -= Math.Min(FastDrain, FastDrain * 2 * (-error - 0.5));
             _carry += _nominal * (1 + Adjust);
             int n = (int)_carry;
             _carry -= n;

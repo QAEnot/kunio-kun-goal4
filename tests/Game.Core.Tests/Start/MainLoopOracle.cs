@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Kunio.Nes.Oracle;
 using Xunit.Abstractions;
 
@@ -34,9 +35,21 @@ internal static class MainLoopOracle
     /// <summary>From the power-on RAM <paramref name="power"/> (before 07:FD8F); <paramref name="pads"/>(RAM at
     /// 07:C478, frame) gives pads 1 and 2 of each step.</summary>
     internal static Result Run(ClassicPrgRom prg, byte[] power, Func<byte[], long, (byte, byte)> pads, Func<byte[], bool> stop, int stepLimit, string name)
+        => Run(prg, power, pads, stop, stepLimit, name, null);
+
+    /// <summary>With <paramref name="apuWrites"/>: also the APU writes of every step's main code ($4000..$4017 without
+    /// OAM DMA and the pad strobe; not the NMI sound driver) must equal the ROM's in order; it receives the number of
+    /// writes compared (E4.11).</summary>
+    internal static Result Run(ClassicPrgRom prg, byte[] power, Func<byte[], long, (byte, byte)> pads, Func<byte[], bool> stop, int stepLimit, string name, StrongBox<long>? apuWrites)
     {
         byte[] rom = (byte[])power.Clone();
         ClassicPowerOn.Run(rom, prg);
+        var apu = new ClassicApu();
+        var coreWrites = new List<string>();
+        // Main code only (sound requests, 07:ECA9, power-on). The NMI sound driver is not compared here: Core places a
+        // step's NMIs after its main code and this oracle copies the driver RAM ($07xx) from the ROM every step, so
+        // a frame that falls into the neighbouring step would be replayed (the driver itself: ClassicSoundDriverTests).
+        apu.Write = (a, v) => { if (!Environment.StackTrace.Contains("Update8183")) coreWrites.Add($"{a:X4}={v:X2}"); };
         byte[] core = (byte[])rom.Clone();
         var runner = new SubroutineRunner(LocalAssets.Rom!) { Ppu = true, NmiAt = Waits, NmiAtCode = SubroutineRunner.BankedWaits(LocalAssets.Rom!), StopAt = 0xC4D8, InstructionLimit = 5_000_000 };
         var screens = new SortedSet<string>();
@@ -61,9 +74,19 @@ internal static class MainLoopOracle
             Assert.False(result.UnknownRead, $"{context}: unknown read {runner.LastUnknownSources}");
             frame += runner.LastNmiCount;
             var host = new OracleHost(p, p2);
-            try { ClassicMatchStep.Run(core, prg, host); }
+            coreWrites.Clear();
+            try { ClassicMatchStep.Run(core, prg, host, apuWrites != null ? apu : null); }
             catch (NotSupportedException e) { Assert.Fail($"{context}: Core: {e.Message}"); }
             presentation += host.Calls;
+            if (apuWrites != null)
+            {
+                string[] expected = result.Writes.Where((w, i) => !runner.LastWriteInNmi[i])
+                    .Where(w => w.Address >= 0x4000 && w.Address <= 0x4017 && w.Address != 0x4014 && w.Address != 0x4016)
+                    .Select(w => $"{w.Address:X4}={w.Value:X2}").ToArray();
+                if (!expected.SequenceEqual(coreWrites))
+                    Assert.Fail($"{context}: main-code APU writes ROM [{string.Join(" ", expected)}] Core [{string.Join(" ", coreWrites)}]");
+                apuWrites.Value += expected.Length;
+            }
             for (int a = 0; a < 0x800; a++)
             {
                 if (IsInterruptDomain(a)) { core[a] = rom[a]; continue; }

@@ -61,6 +61,12 @@ public sealed class SubroutineRunner
     /// <summary>NMIs raised by <see cref="NmiOnWaitLoop"/> in the last call.</summary>
     public int LastNmiCount { get; private set; }
 
+    /// <summary>Per entry of the last call's <see cref="SubroutineResult.Writes"/>: true when an NMI handler made it
+    /// (from the NMI entry until the stack pointer is back at its level before the NMI: an RTI, or an exit that pulls
+    /// the interrupt frame itself such as 07:FBCB).</summary>
+    public IReadOnlyList<bool> LastWriteInNmi => _writeInNmi;
+    private readonly List<bool> _writeInNmi = new();
+
     /// <param name="entry">CPU address of the subroutine.</param>
     /// <param name="ram">2048-byte RAM image; updated in place with the result.</param>
     /// <param name="registers">Registers on entry.</param>
@@ -87,6 +93,8 @@ public sealed class SubroutineRunner
         if (Ppu) bus.Ppu = new MiniPpu(_rom.Chr);
         if (InitialPpuControl is byte control) bus.Ppu?.Write(0x2000, control);
         LastNmiCount = 0;
+        _writeInNmi.Clear();
+        var nmiStack = new Stack<byte>();
         bus.LoadRam(ram);
         bus.Mapper.SetState(bankSelect, r6, r7);
 
@@ -126,6 +134,8 @@ public sealed class SubroutineRunner
 
             if (NmiOnWaitLoop && bus.Ppu is { NmiEnabled: true } && IsBranchToSelf(bus, cpu.PC))
             {
+                MarkWrites(bus, nmiStack.Count);
+                nmiStack.Push(cpu.S);
                 cpu.Nmi();
                 LastNmiCount++;
                 continue;
@@ -133,6 +143,8 @@ public sealed class SubroutineRunner
 
             if (NmiAt is not null && !afterRti && bus.Ppu is { NmiEnabled: true } && NmiAt.Contains(cpu.PC) && WaitMapped(bus, cpu.PC))
             {
+                MarkWrites(bus, nmiStack.Count);
+                nmiStack.Push(cpu.S);
                 cpu.Nmi();
                 LastNmiCount++;
                 continue;
@@ -140,7 +152,9 @@ public sealed class SubroutineRunner
 
             afterRti = bus.Mapper.TryRead(cpu.PC, out byte opcode) && opcode == 0x40;
             cpu.Step();
+            if (nmiStack.Count > 0 && cpu.S >= nmiStack.Peek()) { MarkWrites(bus, nmiStack.Count); nmiStack.Pop(); }
         }
+        MarkWrites(bus, nmiStack.Count);
 
         bus.Ram.CopyTo(ram);
         if (bus.Ppu is not null) LastPpu = bus.Ppu;
@@ -150,6 +164,11 @@ public sealed class SubroutineRunner
             executed,
             bus.UnknownRead,
             bus.Writes.ToArray());
+    }
+
+    private void MarkWrites(NesBus bus, int nmiDepth)
+    {
+        while (_writeInNmi.Count < bus.Writes.Count) _writeInNmi.Add(nmiDepth > 0);
     }
 
     /// <summary>The main-loop waits of the game that lie in switchable banks, for <see cref="NmiAtCode"/>: 02:AE41

@@ -19,8 +19,9 @@ public partial class ApuPlayer : Node
 {
     public const int MixRate = 48000;
     public const double NesFrameRate = 1_789_773.0 / 29_780.5;               // NTSC: 60.0988 frames per second
-    /// <summary>Target fill: 50 ms (E4.9; a host frame can bring several console frames at once).</summary>
-    public const int TargetSamples = 2400;
+    /// <summary>Target fill: 40 ms (E4.9 had 50 ms; E4.11 lowered it, the sound of a press came late). A host frame
+    /// can bring several console frames at once; the measured fill swings about ±15 ms around the target.</summary>
+    public const int TargetSamples = 1920;
     /// <summary>A fill below this (5 ms) before a push counts as a stall: silence up to the target goes first.</summary>
     public const int StallSamples = 240;
 
