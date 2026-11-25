@@ -37,6 +37,9 @@ public sealed class SubroutineRunner
     /// </summary>
     public IReadOnlySet<ushort>? NmiAt { get; set; }
 
+    /// <summary>Source for $4016/$4017 reads (controller ports), as <see cref="NesBus.InputPort"/>; null = unknown.</summary>
+    public Func<ushort, byte?>? InputPort { get; set; }
+
     /// <summary>PPUCTRL ($2000) written to the PPU model before the call (the game's value, e.g. its shadow $4C, so
     /// NMIs are enabled in code that waits without writing $2000 first). Requires <see cref="Ppu"/>.</summary>
     public byte? InitialPpuControl { get; set; }
@@ -73,7 +76,7 @@ public sealed class SubroutineRunner
 
     public SubroutineResult Call(ushort entry, byte[] ram, CpuRegisters registers, int bankSelect, int r6, int r7)
     {
-        var bus = new NesBus(_rom) { RecordWrites = true };
+        var bus = new NesBus(_rom) { RecordWrites = true, InputPort = InputPort };
         if (Ppu) bus.Ppu = new MiniPpu(_rom.Chr);
         if (InitialPpuControl is byte control) bus.Ppu?.Write(0x2000, control);
         LastNmiCount = 0;

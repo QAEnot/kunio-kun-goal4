@@ -37,7 +37,7 @@ namespace Kunio.Game.Core
 
         /// <summary>True when <see cref="Step"/> covers the current menu sub-screen.</summary>
         public static bool Handles(ReadOnlySpan<byte> ram) =>
-            (ram[0x59] & 0x7F) == 0x04 ||
+            ClassicStartScreens.HandlesMenu(ram) || (ram[0x59] & 0x7F) == 0x04 ||
             (ram[0x59] & 0x7F) == 0x07 || (ram[0x59] & 0x7F) == 0x08 || (ram[0x59] & 0x7F) == 0x09 || (ram[0x59] & 0x7F) == 0x0A || (ram[0x59] & 0x7F) == 0x0B || (ram[0x59] & 0x7F) == 0x0F || (ram[0x59] & 0x7F) == 0x0D;
 
         /// <summary>far $12 = 05:8055. The far-call wrapper's RAM effects are applied by the caller first.</summary>
@@ -46,6 +46,7 @@ namespace Kunio.Game.Core
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             Dispatch(ram, rom, 0x805A, ram[0x59]);                              // 8055 JSR EC8F
+            if (ClassicStartScreens.HandlesMenu(ram)) { ClassicStartScreens.Menu(ram, rom); return; }   // E3.3.e.1.o
             if ((ram[0x59] & 0x7F) == 0x07) { ClassicMenuScreen7.Step(ram, rom); return; }   // 80AF -> 97F5
             if ((ram[0x59] & 0x7F) == 0x08) { ClassicMenuScreen8.Step(ram, rom); return; }   // 80B5 -> A0E0
             if ((ram[0x59] & 0x7F) == 0x09) { ClassicMenuScreen9.Step(ram, rom); return; }   // 80BB -> 8893

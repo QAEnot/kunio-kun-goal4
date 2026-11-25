@@ -66,7 +66,11 @@ namespace Kunio.Game.Core
             switch (ram[0x58])
             {
                 case 0: MatchScreen(ram, rom, host); break;
-                case 1: External(ram, host, 0xC25D); break;
+                case 1:
+                    if (!ClassicStartScreens.HandlesTitle(ram)) { External(ram, host, 0xC25D); break; }
+                    host.Leaf(0xC25D, 0, true);                                 // LDA #$18 / JMP C344
+                    ClassicStartScreens.Title(ram, rom);
+                    break;
                 case 2:
                     if (!ClassicHalfTimeMenu.Handles(ram)) { External(ram, host, 0xC2DA); break; }
                     host.Leaf(0xC2DA, 0, true);                                 // LDA #$12 / JMP C344
