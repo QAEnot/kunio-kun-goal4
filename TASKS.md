@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 100 из 122 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
+Готово 101 из 122 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -172,11 +172,11 @@
 | E7.e | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: NSF music playback for packs](tasks/E7-content-mods/e-nsf/TASK.md) | ⏸ | 45m | E4.6.b |  |
 | E7.f | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: editable graphics (CHR ↔ indexed PNG, palettes)](tasks/E7-content-mods/f-graphics/TASK.md) | ⏸ | 45m | E7.a |  |
 | E7.g | &nbsp;&nbsp;&nbsp;&nbsp;[Template for custom team sprites, and the choice of sprite system for mods](tasks/E7-content-mods/g-sprite-template/TASK.md) | ⏸ | 60m | E4.3.x, E7.f | → claude |
-| E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ◐ |  |  |  |
+| E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ✅ |  |  |  |
 | E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ✅ | 60m |  | → claude |
 | E8.b | &nbsp;&nbsp;&nbsp;&nbsp;[ClassicPrgRom built from byte ranges (no full ROM needed)](tasks/E8-rom-free-data/b-sparse-rom/TASK.md) | ✅ | 60m | E8.a | → claude |
 | E8.c | &nbsp;&nbsp;&nbsp;&nbsp;[Pack builder tool: classic content pack from the developer's ROM](tasks/E8-rom-free-data/c-pack-builder/TASK.md) | ✅ | 60m | E8.b, E7.a, E7.b | → claude |
 | E8.d | &nbsp;&nbsp;&nbsp;&nbsp;[Godot client starts from the content pack (ROM only as a developer option)](tasks/E8-rom-free-data/d-client-pack/TASK.md) | ✅ | 60m | E8.c, E7.b, E4.4.b, E4.7.a | → claude |
-| E8.e | &nbsp;&nbsp;&nbsp;&nbsp;[DMC sample bytes in the classic pack](tasks/E8-classic-pack/e-dmc-samples/TASK.md) | ☐ ▶ | 45m | E4.6.c | → claude |
+| E8.e | &nbsp;&nbsp;&nbsp;&nbsp;[DMC sample bytes in the classic pack](tasks/E8-classic-pack/e-dmc-samples/TASK.md) | ✅ | 45m | E4.6.c | → claude |
 | E9 | **[Typed match state over the RAM image](tasks/E9-typed-state/GROUP.md)** | ⏸ |  |  |  |
 | E9.a | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and design: typed state with a RAM adapter](tasks/E9-typed-state/a-design/TASK.md) | ⏸ | 60m |  |  |
