@@ -30,6 +30,13 @@ public sealed class SubroutineRunner
     /// </summary>
     public bool NmiOnWaitLoop { get; set; }
 
+    /// <summary>
+    /// Raise an NMI when the CPU reaches one of these addresses with PPUCTRL bit 7 set, once per arrival (not again
+    /// right after the handler's RTI returns there): for wait loops that are not a branch to itself, such as
+    /// 07:D191 (<c>CMP $06D9 / BEQ</c>). Requires <see cref="Ppu"/>.
+    /// </summary>
+    public IReadOnlySet<ushort>? NmiAt { get; set; }
+
     /// <summary>When set, the call ends as soon as the CPU reaches this address (before executing it);
     /// <see cref="LastStopped"/> tells whether that happened.</summary>
     public ushort? StopAt { get; set; }
@@ -87,6 +94,7 @@ public sealed class SubroutineRunner
         cpu.PC = entry;
 
         long executed = 0;
+        bool afterRti = false;
         LastStopped = false;
         while (!(cpu.PC == ReturnSentinel && cpu.S == unchecked((byte)(entryS + 2))))
         {
@@ -108,6 +116,14 @@ public sealed class SubroutineRunner
                 continue;
             }
 
+            if (NmiAt is not null && !afterRti && bus.Ppu is { NmiEnabled: true } && NmiAt.Contains(cpu.PC))
+            {
+                cpu.Nmi();
+                LastNmiCount++;
+                continue;
+            }
+
+            afterRti = bus.Mapper.TryRead(cpu.PC, out byte opcode) && opcode == 0x40;
             cpu.Step();
         }
 
