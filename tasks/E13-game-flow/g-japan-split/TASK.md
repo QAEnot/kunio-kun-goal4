@@ -22,7 +22,7 @@ The original Japanese team has 12 players; the other national teams have 6.
 - Japan 1: 1 Kunio, 2 Yoritsune, 3 Saji, 4 Horibata, 5 Iwakabe, 6 Genei.
 - Japan 2: 7 Ugajin, 8 Onitake, 9 Kumon, 10 Kaizuki, 11 Tsunzo, 12 Carlos.
 
-The "1©"/"2©" mark on the screenshots probably names the human (1P/2P) who controls the captain; confirm in E12.e.
+Captains (developer, 2026-11-25): "1©" marks player 1, the captain of team 1, and "2©" marks player 2, the captain of team 2. Each Japan has its own captain slot like any other team.
 
 ## Read first
 - `research/notes/T358-LINEUP.md` (E12.e) and E12.b (how T358 builds a Japan 2 team).

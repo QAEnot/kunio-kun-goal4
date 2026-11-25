@@ -15,7 +15,7 @@ needs: rom
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules") and `AGENTS.md`.
 
 ## Goal
-Documented: the T358 screen "Change formation? / Make substitutions?" (developer's screenshots of 2026-11-25): formations 2-1-2, 1-2-2, 2-2-1, the positions (GK/DF/MF/FW) with faces, the captain mark with its pad number, and for each player the number, name, two numbers, a letter grade and a condition icon (star, heart, ?, ×). What each value is in RAM/ROM.
+Documented: the T358 screen "Change formation? / Make substitutions?" (developer's screenshots of 2026-11-25): formations 2-1-2, 1-2-2, 2-2-1, the positions (GK/DF/MF/FW) with faces, the captain mark ("1©" = player 1, captain of team 1; "2©" = player 2, captain of team 2: developer, 2026-11-25), and for each player the number, name, two numbers, a letter grade and a condition icon (star, heart, ?, ×). What each value is in RAM/ROM.
 
 ## Context
 The original has formation and substitution menus at half time (Core: half-time screens). T358 shows the player stats on that screen; the developer wants them shown (E14.h).

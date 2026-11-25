@@ -20,6 +20,13 @@ The formation and substitution screen as on the developer's screenshots (2026-11
 ## Context
 The developer asked for the stats display on the tactics/formation screen. Values and sources from E12.e; the rules of formation and substitution stay the engine's (Core half-time code, or the T358 version if it differs).
 
+Captains (developer, 2026-11-25):
+- "1©" is player 1, the captain of team 1. Player 1 drives the whole game (menus, flow), except the areas that
+  belong to the other players.
+- "2©" is player 2, the captain of team 2. Besides playing, player 2 sets team 2's tactics, formation and the other
+  data on team 2's screen.
+So each team's line-up/tactics screen is driven by its captain's pad.
+
 ## Read first
 - `research/notes/T358-LINEUP.md`; the screenshots.
 
