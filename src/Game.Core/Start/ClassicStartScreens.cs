@@ -6,12 +6,12 @@ namespace Kunio.Game.Core
     /// The title and the start menus in the main loop — E3.3.e.1.o: screen 1 (07:C25D → far $18 → 02:AA6B, table
     /// 02:AA70) and the far $12 sub-screens of screen 2 that lead to a match (05:8055, table 05:805A): 0 (8083,
     /// <c>$59</c> := 1), 1 (8338), 2 (871A), 3 (8DBC), 5 (8ABE), 6 (9357), C (A778, shared with D) and E (B2B2).
-    /// Not covered: title sub-screens 4 (the attract demo) and 7 (after it).
+    /// Not covered: title sub-screen 7 (after the attract demo).
     /// </summary>
     public static class ClassicStartScreens
     {
         /// <summary>True when <see cref="Title"/> covers the current title sub-screen ($58 = 1).</summary>
-        public static bool HandlesTitle(ReadOnlySpan<byte> ram) => ram[0x59] <= 0x0B && ram[0x59] != 0x04 && ram[0x59] != 0x07;
+        public static bool HandlesTitle(ReadOnlySpan<byte> ram) => ram[0x59] <= 0x0B && ram[0x59] != 0x07;
 
         /// <summary>True when <see cref="Menu"/> covers the current far $12 sub-screen ($59 &amp; $7F).</summary>
         public static bool HandlesMenu(ReadOnlySpan<byte> ram)

@@ -91,7 +91,7 @@ namespace Kunio.Game.Core
         /// <summary>07:C506.</summary>
         private static void MatchScreen(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
         {
-            if (ram[0x58B] >= 0x80) throw new NotSupportedException("Demo mode (07:C4DB) is not modelled.");
+            if (ram[0x58B] >= 0x80 && ClassicTitleAttract.Gate(ram, rom)) return;     // C506..C50B: JSR C4DB (demo gate)
             IndirectTarget(ram, rom, 0xC51F, ram[0x59]);
             switch (ram[0x59])
             {
