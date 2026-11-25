@@ -12,7 +12,7 @@ namespace Kunio.Game.Core.Tests;
 /// </summary>
 internal static class MainLoopOracle
 {
-    private static readonly HashSet<ushort> Waits = new() { 0xC4C5, 0xECBF, 0xD068, 0xAE41, 0xD191, 0xD1A2 };
+    private static readonly HashSet<ushort> Waits = new() { 0xC4C5, 0xECBF, 0xD068, 0xAE41, 0xD191, 0xD1A2, 0x930D, 0xACFC };   // 930D/ACFC: menus 4 and D wait for the NMI to take a VRAM queue
 
     internal static bool IsInterruptDomain(int a) =>
         a is <= 0x03 or 0x0C or 0x0D or 0xF6 or 0x4C or 0x4E or 0x51 or 0x52 or 0x55 or 0x466 or 0x5AB or 0x5F0 or 0x5F5 or 0x5F7 or 0x5F8 or 0x5F9 or 0x5FA ||
@@ -26,8 +26,16 @@ internal static class MainLoopOracle
     /// <paramref name="stop"/>(ROM RAM) or <paramref name="stepLimit"/>.</summary>
     internal static Result Run(ClassicPrgRom prg, Random random, Func<long, byte> pad, Func<byte[], bool> stop, int stepLimit, string name)
     {
-        byte[] rom = new byte[0x800];
-        random.NextBytes(rom);
+        byte[] power = new byte[0x800];
+        random.NextBytes(power);
+        return Run(prg, power, (_, frame) => (pad(frame), (byte)0), stop, stepLimit, name);
+    }
+
+    /// <summary>From the power-on RAM <paramref name="power"/> (before 07:FD8F); <paramref name="pads"/>(RAM at
+    /// 07:C478, frame) gives pads 1 and 2 of each step.</summary>
+    internal static Result Run(ClassicPrgRom prg, byte[] power, Func<byte[], long, (byte, byte)> pads, Func<byte[], bool> stop, int stepLimit, string name)
+    {
+        byte[] rom = (byte[])power.Clone();
         ClassicPowerOn.Run(rom, prg);
         byte[] core = (byte[])rom.Clone();
         var runner = new SubroutineRunner(LocalAssets.Rom!) { Ppu = true, NmiAt = Waits, StopAt = 0xC4D8, InstructionLimit = 5_000_000 };
@@ -37,12 +45,12 @@ internal static class MainLoopOracle
         for (; step < stepLimit && !stop(rom); step++)
         {
             screens.Add($"{rom[0x58]:X2}/{rom[0x59] & 0x7F:X2}");
-            byte p = pad(frame);
+            (byte p, byte p2) = pads(rom, frame);
             int reads = 0;
             runner.InputPort = port =>
             {
                 int bit = 7 - (reads++ / 2 % 8);                                // EE12..EE25: $4016 then $4017, 8 times
-                return port == 0x4016 ? (byte)((p >> bit) & 1) : (byte)0;
+                return (byte)(((port == 0x4016 ? p : p2) >> bit) & 1);
             };
             runner.InitialPpuControl = rom[0x4C];
             string context = $"{name} step {step} frame {frame} screen {rom[0x58]:X2}/{rom[0x59]:X2} state {rom[0x5C9]} pad {p:X2}";
@@ -52,7 +60,7 @@ internal static class MainLoopOracle
             Assert.True(runner.LastStopped, $"{context}: did not reach C4D8");
             Assert.False(result.UnknownRead, $"{context}: unknown read {runner.LastUnknownSources}");
             frame += runner.LastNmiCount;
-            var host = new OracleHost(p);
+            var host = new OracleHost(p, p2);
             try { ClassicMatchStep.Run(core, prg, host); }
             catch (NotSupportedException e) { Assert.Fail($"{context}: Core: {e.Message}"); }
             presentation += host.Calls;
@@ -67,9 +75,15 @@ internal static class MainLoopOracle
 
     /// <summary>Headless host whose presentation leaves run in the ROM on Core's RAM (RAM effects only; their PPU
     /// reads are unknown to the oracle and ignored).</summary>
-    private sealed class OracleHost(byte pad) : IClassicStepHost
+    internal sealed class OracleHost(byte pad, byte pad2) : IClassicStepHost
     {
         public int Calls { get; private set; }
+
+        /// <summary>RAM addresses the presentation leaves wrote (all calls of this host).</summary>
+        public HashSet<int> Written { get; } = new();
+
+        public byte Pad1 { get; set; } = pad;
+        public byte Pad2 { get; set; } = pad2;
 
         public void Leaf(ushort routine, int x, bool ported) { }
 
@@ -81,10 +95,10 @@ internal static class MainLoopOracle
             var runner = new SubroutineRunner(LocalAssets.Rom!) { Ppu = true, InstructionLimit = 2_000_000 };
             if (routine >= 0xFF00) runner.Call(0xC344, image, new CpuRegisters((byte)(routine & 0xFF), (byte)x, 0), 0, 12, 13);
             else runner.Call(routine, image, new CpuRegisters(a, (byte)x, 0), 0, 12, 13);
-            for (int i = 0; i < 0x800; i++) if (i is < 0x100 or >= 0x200) ram[i] = image[i];
+            for (int i = 0; i < 0x800; i++) if (i is < 0x100 or >= 0x200) { if (ram[i] != image[i]) Written.Add(i); ram[i] = image[i]; }
             Calls++;
         }
 
-        public void ReadPads(Span<byte> pads) { pads.Clear(); pads[0] = pad; }
+        public void ReadPads(Span<byte> pads) { pads.Clear(); pads[0] = Pad1; pads[1] = Pad2; }
     }
 }

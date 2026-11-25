@@ -1,11 +1,11 @@
 ---
 id: E3.4
 title: Reference captures from power-on to the first kickoff entry (Mesen)
-status: todo
+status: done
 estimate: 60m
 depends: E3.1.a
 scope: research/mesen/start_capture.lua; research/mesen/start_scenarios.lua; scripts/Invoke-StartCapture.ps1; tests/Game.Core.Tests/Start/StartCaptureTests.cs; tasks/E3-match-start/E3.4-start-capture/
-owner: 
+owner:
 assignee: claude
 needs: rom, mesen
 ---
@@ -60,9 +60,9 @@ git diff --check
 ```
 
 ## Done when
-- [ ] Four or more scenarios captured, each twice with identical results (hashes in `NOTES.md`).
-- [ ] The test runs (skipped with the `NewMatch` message until E3.3.f).
-- [ ] `NOTES.md`: evidence (ROM addresses, capture names), changed files, supported and unsupported paths, test
+- [x] Four or more scenarios captured, each twice with identical results (hashes in `NOTES.md`).
+- [x] The test runs (skipped with the `NewMatch` message until E3.3.f).
+- [x] `NOTES.md`: evidence (ROM addresses, capture names), changed files, supported and unsupported paths, test
       commands with results (numbers), follow-ups.
-- [ ] Private ROM, snapshots and traces stay git-ignored; nothing from them is committed.
-- [ ] `status: done`, `owner:` empty, committed as `E3.4: <summary>` after the checks pass.
+- [x] Private ROM, snapshots and traces stay git-ignored; nothing from them is committed.
+- [x] `status: done`, `owner:` empty, committed as `E3.4: <summary>` after the checks pass.
