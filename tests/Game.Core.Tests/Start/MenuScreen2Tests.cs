@@ -93,15 +93,19 @@ public class MenuScreen2Tests(ITestOutputHelper output)
         new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr).ReadByte(ClassicRomAddress.Source(5, (ushort)address));
 
     // Far $12 as the main loop calls it: the wrapper's effects, 8055's dispatch (05:805A), then the sub-screen.
-    private static void Step(byte[] ram, ClassicPrgRom prg, byte[] before)
+    internal static void Step(byte[] ram, ClassicPrgRom prg, byte[] before)
     {
         ram[0xF6] = prg.ReadByte(ClassicRomAddress.Source(7, 0xC371 + 0x12 * 2));
         ram[0x4E] = 6;
         using (ClassicNmi.Enter(prg, null, true))
         {
             ClassicHalfTimeMenu.Dispatch(ram, prg, 0x805A, ram[0x59]);
-            if ((ram[0x59] & 0x7F) == 1) ClassicMenuScreen1.Step(ram, prg);
-            else ClassicMenuScreen2.Step(ram, prg);
+            switch (ram[0x59] & 0x7F)
+            {
+                case 1: ClassicMenuScreen1.Step(ram, prg); break;
+                case 2: ClassicMenuScreen2.Step(ram, prg); break;
+                default: ClassicMenuScreen3.Step(ram, prg); break;
+            }
         }
         ram[0x4E] = 6;
         ram[0xF7] = before[0xF7];
@@ -118,21 +122,21 @@ public class MenuScreen2Tests(ITestOutputHelper output)
     }
 
     // Between steps of the main loop: queues flushed and the sprite list reset (07:C28A), $0300 advanced (C486).
-    private static void EndOfFrame(byte[] ram)
+    internal static void EndOfFrame(byte[] ram)
     {
         ram[0x693] = ram[0x6B6] = ram[0x6D9] = 0xFF;
         ram[0xF4] = 0;
         ram[0x300]++;
     }
 
-    private static void MenuFrame(byte[] ram, ClassicPrgRom prg, byte pad)
+    internal static void MenuFrame(byte[] ram, ClassicPrgRom prg, byte pad)
     {
         ram[0x08] = pad;
         Step(ram, prg, ram);
         EndOfFrame(ram);
     }
 
-    private static byte WalkPad(Random random) => random.Next(16) switch
+    internal static byte WalkPad(Random random) => random.Next(16) switch
     {
         < 7 => 0,
         < 9 => 0x80,                                                            // A
@@ -143,6 +147,15 @@ public class MenuScreen2Tests(ITestOutputHelper output)
     };
 
     private static byte[]? Image(Random random, ClassicPrgRom prg, SubroutineRunner runner)
+    {
+        byte[]? ram = Route(random, prg, runner);
+        if (ram is null) return null;
+        Walk(random, prg, ram);
+        ram[0x08] = random.Next(5) == 0 ? (byte)0x10 : WalkPad(random);
+        return ram;
+    }
+
+    private static byte[]? Route(Random random, ClassicPrgRom prg, SubroutineRunner runner)
     {
         byte[] ram = new byte[0x800];
         random.NextBytes(ram);
@@ -181,6 +194,15 @@ public class MenuScreen2Tests(ITestOutputHelper output)
             EndOfFrame(ram);
         }
         if (ram[0x58] != 2 || ram[0x59] != 2) return null;
+        return ram;
+    }
+
+    /// <summary>The route from power-on to menu 2's first call ($58 = 2, $59 = 2), or null when sub E went elsewhere.</summary>
+    internal static byte[]? ToMenu2(Random random, ClassicPrgRom prg, SubroutineRunner runner) => Route(random, prg, runner);
+
+    // 0..60 Core frames of menu 2 with random pads (a frame that takes a team and leaves is replaced by an empty one).
+    private static void Walk(Random random, ClassicPrgRom prg, byte[] ram)
+    {
         int frames = random.Next(8) == 0 ? 0 : random.Next(1, 61);
         for (int f = 0; f < frames; f++)
         {
@@ -188,7 +210,5 @@ public class MenuScreen2Tests(ITestOutputHelper output)
             MenuFrame(ram, prg, f == 0 ? (byte)0 : WalkPad(random));
             if (ram[0x59] != 0x82) { saved.CopyTo(ram, 0); MenuFrame(ram, prg, 0); }   // took a team and left
         }
-        ram[0x08] = random.Next(5) == 0 ? (byte)0x10 : WalkPad(random);
-        return ram;
     }
 }
