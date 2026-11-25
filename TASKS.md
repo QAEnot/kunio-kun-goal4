@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 116 из 123 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 117 из 124 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -95,7 +95,7 @@
 | E3.3.e.1.m | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen 6 handler (05:9357, $59 = 6 / $86)](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/m-menu6/TASK.md) | ✅ | 60m | E3.3.e.1.l | → claude |
 | E3.3.e.1.n | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen E (05:B2B2, $59 = $0E)](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/n-menuE/TASK.md) | ✅ | 60m | E3.3.e.1.a | → claude |
 | E3.3.e.1.o | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Native title and menus in the main loop (screen 1 → far $18, screen 2 subs 0..3, 5, 6, C, E)](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/o-integration/TASK.md) | ✅ | 60m | E3.3.e.1.b, E3.3.e.1.c, E3.3.e.1.d, E3.3.e.1.g, E3.3.e.1.i, E3.3.e.1.j, E3.3.e.1.k, E3.3.e.1.m, E3.3.e.1.n | → claude |
-| E3.3.e.1.p | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Title sub-screen 7 after the attract demo (02:ACF8 → AEF7 kick scripts)](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/p-title-demo-kick/TASK.md) | ⏸ | 60m | E3.3.e.1.d, E3.3.e.1.e | → claude |
+| E3.3.e.1.p | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Title sub-screen 7 after the attract demo (02:ACF8 → AEF7 kick scripts)](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/p-title-demo-kick/TASK.md) | ✅ | 60m | E3.3.e.1.d, E3.3.e.1.e | → claude |
 | E3.3.e.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Accept the inherited startup profile after the native menu ports](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/b-profile-acceptance/TASK.md) | ☐ ▶ | 60m | E3.3.e.1, E3.3.e.1.o | → claude |
 | E3.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Build the first-kickoff-entry state from verified startup components](tasks/E3-match-start/E3.3-init-port/f-state-builder/TASK.md) | ☐ | 60m | E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.e.1, E3.3.e.2, E3.3.g, E3.4 | → claude |
 | E3.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port terminal menu side effects before kickoff entry](tasks/E3-match-start/E3.3-init-port/g-menu-tail/TASK.md) | ✅ | 60m |  |  |
