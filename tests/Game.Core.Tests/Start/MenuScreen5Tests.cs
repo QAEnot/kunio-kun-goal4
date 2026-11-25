@@ -125,6 +125,7 @@ internal static class StartRoute
                 case 2: ClassicMenuScreen2.Step(ram, prg); break;
                 case 3: ClassicMenuScreen3.Step(ram, prg); break;
                 case 5: ClassicMenuScreen5.Step(ram, prg); break;
+                case 6: ClassicMenuScreen6.Step(ram, prg); break;
                 case 0x0E: ClassicMenuScreen0E.Step(ram, prg); break;
                 default: throw new NotSupportedException($"sub-screen {ram[0x59]:X2}");
             }
