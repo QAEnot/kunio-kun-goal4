@@ -6,18 +6,16 @@ namespace Kunio.Game.Core
     /// Title sub-screen A (02:ACBD after Start): the "push start" text, the scripted kick ($95 states 02:AD17, AD28,
     /// AD3B), input routing, the kick animation and sprites; Start/Select opens the menus (screen 2, sub-screen 0,
     /// sound $33), the demo timer goes to the attract demo (sub-screen 4) — E3.3.e.1.d.
-    /// <para>Sub-screen 7 (the same handler after the attract demo) runs the demo's kick script 02:AEF7 instead of
-    /// AD17..AD3B; it is a separate leaf (E3.3.e.1.p) and throws here.</para>
+    /// <para>Sub-screen 7 (the same handler after the attract demo) runs the demo's kick scripts 02:AEF7 instead of
+    /// AD17..AD3B and keeps the demo timer running (E3.3.e.1.p).</para>
     /// </summary>
     public static class ClassicTitleMenuEntry
     {
-        /// <summary>02:ACBD for sub-screen A.</summary>
+        /// <summary>02:ACBD for sub-screens A and 7.</summary>
         public static void Run(Span<byte> ram, ClassicPrgRom rom)
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            if (ram[0x59] < 0x08)
-                throw new NotSupportedException("Title sub-screen 7 (02:ACF8 → AEF7, the attract demo's kick script) is not ported (E3.3.e.1.p).");
             PushStartText(ram, rom);                                            // ACBD JSR AE9B
             KickScript(ram, rom);                                               // ACC0 JSR ACF8
             ClassicCpuSpace.FarCallEffects(ram, rom, 0x17);                     // ACC3 JSR AA20 (far $17 = 04:B4B2)
@@ -63,6 +61,12 @@ namespace Kunio.Game.Core
         /// 02:AD11; EC8F leaves the handler address in $0C/$0D).</summary>
         internal static void KickScript(Span<byte> ram, ClassicPrgRom rom)
         {
+            if (ram[0x59] < 0x08)                                               // ACF8..ACFC: sub-screen 7
+            {
+                ram[0x08] &= 0x30;                                              // ACFE..AD02
+                DemoKick(ram, rom);                                             // AD04 JMP AEF7
+                return;
+            }
             ram[0x589] = 0x80;                                                  // AD07..AD09
             int state = ram[0x95];
             if (state > 2)
@@ -119,6 +123,131 @@ namespace Kunio.Game.Core
             ram[0x43A] = 0x02;                                                  // AD81
             ram[0x448] = 0x80;                                                  // AD86
             ram[0x465] = 0x06;                                                  // AD8B
+        }
+
+        /// <summary>02:AEF7: the kick script $9E (02:AEFC: 0/1 AF04, 2 AF96, 3 AFF4), each stepped by $95 through
+        /// 07:EC8F (the inner handler's address stays in $0C/$0D).</summary>
+        internal static void DemoKick(Span<byte> ram, ClassicPrgRom rom)
+        {
+            int script = ram[0x9E];
+            if (script > 3) throw new NotSupportedException($"02:AEF7 script ${script:X2} is past the table 02:AEFC (four entries).");
+            int state = ram[0x95];
+            int table = script <= 1 ? 0xAF09 : script == 2 ? 0xAF9B : 0xAFF9;
+            int count = script <= 1 ? 7 : script == 2 ? 5 : 3;
+            if (state >= count) throw new NotSupportedException($"02:AEF7 script {script} state ${state:X2} is past its table 02:{table:X4}.");
+            int entry = table + ((state << 1) & 0xFF);                          // AEF9 / AF06 / AF98 / AFF6 JSR EC8F
+            ram[0x0C] = Bank02(rom, entry);
+            ram[0x0D] = Bank02(rom, entry + 1);
+            if (script <= 1) Script0(ram, rom, state);
+            else if (script == 2) Script2(ram, state);
+            else Script3(ram, state);
+        }
+
+        // AF04 (scripts 0 and 1)
+        private static void Script0(Span<byte> ram, ClassicPrgRom rom, int state)
+        {
+            switch (state)
+            {
+                case 0:                                                         // AF17: player 0 right of $82
+                    if (ram[0x327] != 0 || ram[0x314] < 0x82) return;
+                    ram[0x459] = 0x01;
+                    ram[0x95]++;                                                // AF28
+                    return;
+                case 1:                                                         // AF2B
+                    ram[0x459] = 0x0E;
+                    ram[0x95]++;
+                    return;
+                case 2:                                                         // AF32: the next target height and ball speed
+                    NesRandom.Next(ram);                                        // AF32 JSR C005
+                    if (ram[0x392] < 0x40) return;                              // AF35..AF3A
+                    if (ram[0x97] >= 0x08) ram[0x95]++;                         // AF3C..AF42
+                    int y = (NesRandom.Next(ram) & 0x03) << 1;                  // AF44..AF4A
+                    if (ram[0x97] == 0) y += 2;                                 // AF4B..AF50
+                    ram[0x96] = Bank02(rom, 0xAF60 + y);                        // AF51..AF59
+                    ram[0x4A3] = Bank02(rom, 0xAF61 + y);
+                    ram[0x97]++;                                                // AF5C
+                    if (ram[0x97] != 0) ram[0x95]++;                            // AF5E BNE AF28
+                    return;
+                case 3:                                                         // AF6A: A once the ball is below $96
+                    if (ram[0x392] >= ram[0x96]) return;
+                    Press(ram, 0x80);                                           // AD9A
+                    ram[0x95] = 0x02;
+                    return;
+                case 4:                                                         // AF7B: B once the ball is below $96
+                    if (ram[0x392] >= ram[0x96]) return;
+                    Press(ram, 0x40);
+                    ram[0x95]++;
+                    return;
+                case 5:                                                         // AF8A: ball on the second screen
+                    if (ram[0x333] == 0) return;
+                    ram[0x459] = 0x21;
+                    ram[0x95]++;
+                    return;
+                default: return;                                                // AF2A
+            }
+        }
+
+        // AF96 (script 2)
+        private static void Script2(Span<byte> ram, int state)
+        {
+            switch (state)
+            {
+                case 0:                                                         // AFA5: A+B at X $50
+                    if (ram[0x327] != 0 || ram[0x314] < 0x50) return;
+                    Press(ram, 0xC0);
+                    ram[0x95]++;                                                // AFB6
+                    return;
+                case 1:                                                         // AFB9
+                    if (ram[0x459] != 0x81) return;
+                    ram[0x459] = 0x21;
+                    ram[0x95]++;
+                    return;
+                case 2:                                                         // AFC7: two runs to the right edge
+                    if (ram[0x97] >= 0x02) { ram[0x95] = 0x04; return; }        // AFDD
+                    if (ram[0x314] < 0xE0) return;
+                    ram[0x4A3] = 0x80;
+                    ram[0x97]++;
+                    if (ram[0x97] != 0) ram[0x95]++;                            // AFDB BNE AFB6
+                    return;
+                case 3:                                                         // AFE2: back at the left edge
+                    if (ram[0x314] >= 0x20) return;
+                    ram[0x4A3] = 0x00;
+                    ram[0x95] = 0x02;
+                    return;
+                default: return;                                                // AFB8
+            }
+        }
+
+        // AFF4 (script 3)
+        private static void Script3(Span<byte> ram, int state)
+        {
+            switch (state)
+            {
+                case 0:                                                         // AFFF: hold right until the ball is at $F0
+                    ram[0x04] = 0x01;
+                    if (ram[0x320] < 0xF0) return;
+                    ram[0x43A] = 0x02;                                          // B00A..B011
+                    ram[0x402] = 0xFE;
+                    ram[0x95]++;                                                // B014
+                    return;
+                case 1:                                                         // B017
+                    ram[0x04] = 0x01;
+                    if (ram[0x327] == 0 || ram[0x314] < 0x60) return;
+                    ram[0x4A3] = 0x80;
+                    ram[0x95]++;                                                // B02C BNE B014
+                    return;
+                default:                                                        // B02E: hold left
+                    ram[0x04] = 0x02;
+                    return;
+            }
+        }
+
+        // AD9A: a scripted button press: $08 |= A, $04 = $08.
+        private static void Press(Span<byte> ram, byte buttons)
+        {
+            ram[0x1C] = buttons;
+            ram[0x08] |= buttons;
+            ram[0x04] = ram[0x08];
         }
 
         private static byte Bank02(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(2, (ushort)address));

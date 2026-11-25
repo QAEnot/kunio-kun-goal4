@@ -1,7 +1,7 @@
 ---
 id: E3.3.e.1.p
 title: Title sub-screen 7 after the attract demo (02:ACF8 → AEF7 kick scripts)
-status: deferred
+status: done
 estimate: 60m
 depends: E3.3.e.1.d, E3.3.e.1.e
 scope: src/Game.Core/Start/ClassicTitleMenuEntry.cs; tests/Game.Core.Tests/Start/TitleMenuEntryTests.cs; tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/p-title-demo-kick/
@@ -47,5 +47,5 @@ python scripts/tasks.py --check
 ```
 
 ## Done when
-- [ ] Sub 7 ported and differential-tested (call counts in `NOTES.md`), all script states covered.
-- [ ] `NOTES.md` written; `status: done`, owner cleared, committed with `E3.3.e.1.p: …`.
+- [x] Sub 7 ported and differential-tested (call counts in `NOTES.md`), all script states covered.
+- [x] `NOTES.md` written; `status: done`, owner cleared, committed with `E3.3.e.1.p: …`.
