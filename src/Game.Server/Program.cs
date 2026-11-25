@@ -4,7 +4,9 @@ using Kunio.Game.Core;
 // Dedicated server entry point. Networking is implemented in phase 6 (docs/EXECUTION_PLAN.md);
 // for now the server runs matches headless from replays to check determinism.
 if (args.Length == 3 && args[0] == "replay") return Replay(args[1], args[2]);
+if (args.Length >= 1 && args[0] == "play") return Kunio.Game.Server.ServerPlay.Execute(args[1..], Console.Out, Console.Error);
 Console.Error.WriteLine("Usage: Kunio.Game.Server replay <rom.nes> <replay.knrp>");
+Console.Error.WriteLine("       Kunio.Game.Server play <rom.nes> --team0 N --team1 N --mode M --humans H --seed S [--steps N] --out match.knrp");
 return 2;
 
 static int Replay(string romPath, string replayPath)

@@ -1,11 +1,11 @@
 ---
 id: E3.5
 title: Server command: play a headless match from options
-status: todo
+status: done
 estimate: 45m
 depends: E3.3.f
 scope: src/Game.Server/Program.cs; tests/Game.Core.Tests/ServerPlayTests.cs; tasks/E3-match-start/E3.5-server-play/
-owner: 
+owner:
 assignee: claude
 needs: rom
 ---
@@ -49,7 +49,7 @@ git diff --check
 ```
 
 ## Done when
-- [ ] `NOTES.md`: evidence (ROM addresses, capture names), changed files, supported and unsupported paths, test
+- [x] `NOTES.md`: evidence (ROM addresses, capture names), changed files, supported and unsupported paths, test
       commands with results (numbers), follow-ups.
-- [ ] Private ROM, snapshots and traces stay git-ignored; nothing from them is committed.
-- [ ] `status: done`, `owner:` empty, committed as `E3.5: <summary>` after the checks pass.
+- [x] Private ROM, snapshots and traces stay git-ignored; nothing from them is committed.
+- [x] `status: done`, `owner:` empty, committed as `E3.5: <summary>` after the checks pass.
