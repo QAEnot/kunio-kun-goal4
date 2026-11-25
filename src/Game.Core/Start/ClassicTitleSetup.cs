@@ -17,14 +17,14 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicTitleSetup
     {
-        /// <summary>02:AA6B for the ported sub-screens: <c>$59</c> = 0, 1, 2, 3, $0B, 5, 6, 8, 9
+        /// <summary>02:AA6B for the ported sub-screens: <c>$59</c> = 0, 1, 2, 3, 4 (<see cref="ClassicTitleAttract"/>), $0B, 5, 6, 8, 9
         /// (<see cref="ClassicTitleExit"/>) and $0A (<see cref="ClassicTitleMenuEntry"/>; 7 throws there). 07:EC8F leaves the handler address (02:AA70[$59]) in $0C/$0D.</summary>
         public static void Step(Span<byte> ram, ClassicPrgRom rom)
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             int sub = ram[0x59];
-            if (sub <= 0x03 || (sub >= 0x05 && sub <= 0x0B))
+            if (sub <= 0x0B)
             {
                 int entry = (0xAA70 + sub * 2) & 0xFFFF;                        // AA6B LDA $59 / JSR EC8F, table AA70
                 ram[0x0C] = Bank02(rom, entry);
@@ -37,6 +37,7 @@ namespace Kunio.Game.Core
                 case 0x02: Sub2(ram, rom); break;
                 case 0x03: Sub3(ram, rom); break;
                 case 0x0B: SubB(ram, rom); break;
+                case 0x04: ClassicTitleAttract.Setup(ram, rom); break;            // ABFE
                 case 0x05: case 0x08: ClassicTitleExit.Setup(ram, rom); break;   // AC43
                 case 0x06: case 0x09: ClassicTitleExit.Run(ram, rom); break;     // ACA9
                 case 0x07: case 0x0A: ClassicTitleMenuEntry.Run(ram, rom); break; // ACBD
