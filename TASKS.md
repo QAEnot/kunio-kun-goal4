@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 129 из 161 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 130 из 161 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -61,7 +61,7 @@
 | E10 | **[Weak PCs, release builds and installer](tasks/E10-release/GROUP.md)** | ⏸ |  |  |  |
 | E10.a | &nbsp;&nbsp;&nbsp;&nbsp;[Performance budget, reference machine and release plan](tasks/E10-release/a-budget/TASK.md) | ⏸ | 45m |  |  |
 | E11 | **[Modern view: 16:9 widescreen, no sprite flicker or limits](tasks/E11-modern-view/GROUP.md)** | ☐ |  |  |  |
-| E11.a | &nbsp;&nbsp;&nbsp;&nbsp;[Research: field background streaming, OAM builder, camera limits](tasks/E11-modern-view/a-research/TASK.md) | ☐ | 60m | E4.12 | → claude |
+| E11.a | &nbsp;&nbsp;&nbsp;&nbsp;[Research: field background streaming, OAM builder, camera limits](tasks/E11-modern-view/a-research/TASK.md) | ☐ ▶ | 60m | E4.12 | → claude |
 | E11.b | &nbsp;&nbsp;&nbsp;&nbsp;[Whole-field background layer for any view width](tasks/E11-modern-view/b-wide-background/TASK.md) | ☐ | 60m | E11.a | → claude |
 | E11.c | &nbsp;&nbsp;&nbsp;&nbsp;[All objects drawn every frame: no OAM limit, no rotation, no 8-per-line limit](tasks/E11-modern-view/c-all-sprites/TASK.md) | ☐ | 60m | E11.a | → claude |
 | E11.d | &nbsp;&nbsp;&nbsp;&nbsp;[Widescreen view: 16:9 canvas, field on top, HUD area at the bottom](tasks/E11-modern-view/d-widescreen-view/TASK.md) | ☐ | 60m | E11.b, E11.c | → claude |
@@ -139,7 +139,7 @@
 | E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Reference captures from power-on to the first kickoff entry (Mesen)](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ✅ | 60m | E3.1.a | → claude |
 | E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ✅ | 45m | E3.3.f | → claude |
 | E3.6 | &nbsp;&nbsp;&nbsp;&nbsp;[Start, half-time and results screens drawn like the ROM and Mesen](tasks/E3-match-start/E3.6-screens-check/TASK.md) | ✅ | 60m | E3.3.f | → claude |
-| E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ◐ |  |  |  |
+| E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ✅ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |
 | E4.2 | &nbsp;&nbsp;&nbsp;&nbsp;**[Software NES PPU renderer](tasks/E4-client/E4.2-software-ppu/GROUP.md)** | ✅ |  | E4.0 |  |
@@ -190,7 +190,7 @@
 | E4.9 | &nbsp;&nbsp;&nbsp;&nbsp;[Smooth real-time audio output (choppy sound, freeze when pausing repeatedly)](tasks/E4-client/E4.9-audio-smooth/TASK.md) | ✅ | 60m | E4.6.c, E4.8 | → claude |
 | E4.10 | &nbsp;&nbsp;&nbsp;&nbsp;[Pad 3 Select freeze (07:CEA0) hangs Core forever; make it a multi-step freeze](tasks/E4-client/E4.10-pad3-freeze/TASK.md) | ✅ | 60m | E4.9 | → claude |
 | E4.11 | &nbsp;&nbsp;&nbsp;&nbsp;[Sound requests' APU writes reach the synth (stuck notes on pause and screen changes); audio latency 40 ms](tasks/E4-client/E4.11-sound-requests/TASK.md) | ✅ | 60m | E4.9 | → claude |
-| E4.12 | &nbsp;&nbsp;&nbsp;&nbsp;[Start during the attract demo stops Core (terrain pointer into PPU registers on screen 01/0A)](tasks/E4-client/E4.12-demo-start-terrain/TASK.md) | ☐ ▶ | 60m | E4.10, E4.11 | → claude |
+| E4.12 | &nbsp;&nbsp;&nbsp;&nbsp;[Start during the attract demo stops Core (terrain pointer into PPU registers on screen 01/0A)](tasks/E4-client/E4.12-demo-start-terrain/TASK.md) | ✅ | 60m | E4.10, E4.11 | → claude |
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ✅ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ⏸ | 60m | E5.a |  |
