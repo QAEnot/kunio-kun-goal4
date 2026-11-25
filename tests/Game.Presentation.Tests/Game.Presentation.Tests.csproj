@@ -26,6 +26,7 @@
   <ItemGroup>
     <!-- E8.a ROM read inventory (opt-in, KUNIO_ROM_INVENTORY=1) -->
     <Compile Include="..\Game.Core.Tests\RomReadCollector.cs" Link="RomReadCollector.cs" />
+    <Compile Include="..\Game.Core.Tests\Start\StartRoutes.cs" Link="StartRoutes.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -6,6 +6,9 @@
 -- sub (($59) & $7F, -1 = any) and state ($05C9, -1 = any) match, press p1/p2 (and drop it when it has no `till`);
 -- if they do not match, press nothing.
 -- Buttons: a, b, select, start, up, down, left, right (comma separated).
+-- Menu 1 entries as the screen shows them (rendered, tests/Game.Presentation.Tests/StartScreenshots.cs): 0 league
+-- (ねっけつ りーぐ, $57 bit 7), 1 versus (たいせん ぷれい 2P-4P, bit 6), 2 PK shoot-out (PKせん ぷれい, bit 5); "rain" is a
+-- PK-mode route whose options menu sets $0494 = 2.
 START_SCENARIOS = {
   ["default"] = {
     {screen=1, sub=-1, state=-1, p1="start", till=0x58, value=2},
