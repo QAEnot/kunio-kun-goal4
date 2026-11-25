@@ -25,10 +25,13 @@ public static class KunioSession
     public static string? SourceName { get; internal set; }
 
     /// <summary>
-    /// Development only (debug builds): the 2048-byte RAM of a Mesen capture start state to run the match from, until
-    /// matches start from the menus (epic E3).
+    /// Development only (debug builds): the 2048-byte RAM of a Mesen capture start state to run the match from (the
+    /// normal start is <see cref="PowerOn"/>, the "Play" button).
     /// </summary>
     public static byte[]? StartState { get; internal set; }
+
+    /// <summary>Start the game from power-on (title, demo, menus, then the match; E4.8) instead of <see cref="StartState"/>.</summary>
+    public static bool PowerOn { get; internal set; }
 
     /// <summary>Headless smoke run of the match scene (<c>--smoke-capture</c>): seconds to run, then quit; 0 = normal.</summary>
     public static double SmokeMatchSeconds { get; internal set; }

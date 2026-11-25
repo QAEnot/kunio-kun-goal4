@@ -37,6 +37,24 @@ public sealed class PpuFrameSource
         _apu.Write = (address, value) => _writeTarget.Add(address << 8 | value);
     }
 
+    /// <summary>
+    /// The game from power-on (E4.8): RAM zero, then the reset handler and runtime setup (<see cref="ClassicPowerOn"/>)
+    /// with their NMIs drawn by the presentation (the first palette upload) and dropped; the first <see cref="Step"/> is
+    /// the first main-loop pass, on the title screen. The same setup as MesenStartScreensTests (pixel-identical with
+    /// Mesen along three menu routes).
+    /// </summary>
+    public static PpuFrameSource PowerOn(ClassicPrgRom rom, byte[] chr) => new(rom, chr);
+
+    private PpuFrameSource(ClassicPrgRom rom, byte[] chr)
+    {
+        _rom = rom ?? throw new ArgumentNullException(nameof(rom));
+        _ram = new byte[ClassicMatch.StateSize];
+        _presentation = new ClassicPresentation(chr);
+        _presentation.PowerOn(_ram, rom, null);
+        _writeTarget = _carry;
+        _apu.Write = (address, value) => _writeTarget.Add(address << 8 | value);
+    }
+
     public ReadOnlySpan<byte> Ram => _ram;
 
     /// <summary>The PPU state of the presentation (client video options such as <c>SpriteLimit</c>, E4.7.b).</summary>

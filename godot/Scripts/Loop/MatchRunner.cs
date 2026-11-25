@@ -49,15 +49,15 @@ public partial class MatchRunner : Node
         _texture = ImageTexture.CreateFromImage(_image);
         screen.Texture = _texture;
         byte[]? chr = KunioSession.Chr;
-        if (KunioSession.Prg is null || KunioSession.StartState is null || chr is null)
+        if (KunioSession.Prg is null || chr is null || (!KunioSession.PowerOn && KunioSession.StartState is null))
         {
-            Stop("No game data or start state: start the match from the boot screen.");
+            Stop("No game data or start state: start the game from the boot screen.");
             return;
         }
         ClientSettings settings = new SettingsStore().Load();
         VideoApplier.Attach(settings, screen);                                  // E4.7.b
         _reader = new PadReader(PadBindings.Load()) { TapBuffer = settings.TapBuffer };
-        _match = new PpuFrameSource(KunioSession.Prg, chr, KunioSession.StartState);
+        _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg, chr) : new PpuFrameSource(KunioSession.Prg, chr, KunioSession.StartState!);
         _match.Ppu.SpriteLimit = settings.SpriteLimit;
         if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
         _audio = new ApuPlayer { Name = "Audio" };
@@ -163,7 +163,7 @@ public partial class MatchRunner : Node
         }
         GD.Print($"KUNIO SMOKE AUDIO END frames={_audio!.Frames} samples={_audio.Samples} dropped={_audio.DroppedFrames} refills={_audio.Refills} " +
             $"underruns={_audio.Underruns} dmc_missing={_audio.DmcMissing}");
-        GD.Print($"KUNIO SMOKE MATCH steps={steps} seconds={seconds:F2} rate={steps / seconds:F1}/s dropped={_clock.Dropped}");
+        GD.Print($"KUNIO SMOKE MATCH steps={steps} seconds={seconds:F2} rate={steps / seconds:F1}/s dropped={_clock.Dropped} screen={match.Ram[0x58]:X2}/{match.Ram[0x59]:X2}");
         GetTree().Quit(0);
     }
 
