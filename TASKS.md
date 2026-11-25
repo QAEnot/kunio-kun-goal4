@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 122 из 124 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 123 из 124 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -146,8 +146,8 @@
 | E4.6.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Godot audio output: ApuSynth to an AudioStreamGenerator](tasks/E4-client/E4.6-audio/c-godot-output/TASK.md) | ✅ | 45m | E4.6.b, E4.4.d, E4.4.e | → claude |
 | E4.7 | &nbsp;&nbsp;&nbsp;&nbsp;**[Client settings (video, audio, controls)](tasks/E4-client/E4.7-settings/GROUP.md)** | ◐ |  |  |  |
 | E4.7.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Client settings model and storage](tasks/E4-client/E4.7-settings/a-model/TASK.md) | ✅ | 45m | E4.4.b | → claude |
-| E4.7.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Apply video settings (window, scaling, aspect, filter, VSync, FPS, flicker)](tasks/E4-client/E4.7-settings/b-apply/TASK.md) | ☐ ▶ | 60m | E4.7.a, E4.4.e, E4.6.c | → claude |
-| E4.7.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Options screen (video, audio, controls)](tasks/E4-client/E4.7-settings/c-screen/TASK.md) | ☐ | 60m | E4.7.b, E4.4.c, E4.6.c, E8.d | → claude |
+| E4.7.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Apply video settings (window, scaling, aspect, filter, VSync, FPS, flicker)](tasks/E4-client/E4.7-settings/b-apply/TASK.md) | ✅ | 60m | E4.7.a, E4.4.e, E4.6.c | → claude |
+| E4.7.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Options screen (video, audio, controls)](tasks/E4-client/E4.7-settings/c-screen/TASK.md) | ☐ ▶ | 60m | E4.7.b, E4.4.c, E4.6.c, E8.d | → claude |
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ✅ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ⏸ | 60m | E5.a |  |
