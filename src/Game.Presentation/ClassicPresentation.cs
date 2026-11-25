@@ -122,6 +122,9 @@ namespace Kunio.Game.Presentation
             ClassicPowerOn.Run(ram, rom, this, apu);
         }
 
+        /// <summary>What the steps leave besides RAM (the pad 3 freeze, E4.10).</summary>
+        public ClassicStepState StepState { get; } = new ClassicStepState();
+
         /// <summary>Runs one logic step; <paramref name="frame"/> receives each frame (the same object every time).</summary>
         public void Step(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> pads, Action<PpuFrame>? frame, ClassicApu? apu = null)
         {
@@ -129,7 +132,7 @@ namespace Kunio.Game.Presentation
             _rom = rom ?? throw new ArgumentNullException(nameof(rom));
             _output = frame;
             pads.CopyTo(_headless.Pads);
-            ClassicMatchStep.Run(ram, rom, this, apu, this);
+            ClassicMatchStep.Run(ram, rom, this, apu, this, StepState);
         }
 
         // IClassicStepHost

@@ -47,7 +47,7 @@ public static class ServerPlay
             error.WriteLine($"Unsupported options: {e.Message}");
             return new Result(1, 0, 0, 0, 0, false);
         }
-        byte[] start = match.SaveState();
+        byte[] start = match.Ram.ToArray();                                     // a replay starts from RAM (a new match is not frozen)
         var pads = new List<byte[]>();
         var input = new SeededPads(options.Seed, Enumerable.Range(0, Math.Min(humans, 4)).ToArray());
         var screens = new List<string>();

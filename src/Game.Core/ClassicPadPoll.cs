@@ -10,12 +10,25 @@ namespace Kunio.Game.Core
     /// $0C/$0D (copied to $0A/$0B). Then for each pad: hold $04+i = raw, press $08+i = raw
     /// &amp; ~previous hold. $0C/$0D keep the raw pads 3/4.</item>
     /// <item><c>07:CEA0</c>: while pad 3 has a new Select press ($0A bit 5) the game freezes and
-    /// re-polls once per frame until another pad 3 Select press, then clears $51.</item>
+    /// re-polls once per frame until another pad 3 Select press, then clears $51. A host gives one set of pads per
+    /// step, so the freeze spans steps: <see cref="FreezeFrame"/> is one pass of the loop and
+    /// <see cref="ClassicStepState.Pad3Freeze"/> carries "inside the loop" to the next step (E4.10).</item>
     /// </list>
     /// A pad byte is the 8 bits in read order: A, B, Select, Start, Up, Down, Left, Right (bit 7..0).
     /// The host supplies one stable value per poll, so the agreement loop ends after its first
     /// comparison; the bytes it pushes are on the stack page and are not modelled.
     /// </summary>
+    /// <summary>
+    /// What a logic step leaves besides RAM. On the console the pad 3 freeze (07:CEA0) is a CPU position inside a loop
+    /// rather than a RAM value, so a step that ends inside it says so here. Part of a match snapshot
+    /// (<see cref="ClassicMatch.SaveState"/>).
+    /// </summary>
+    public sealed class ClassicStepState
+    {
+        /// <summary>The next step continues the 07:CEA0 loop instead of starting at 07:C478.</summary>
+        public bool Pad3Freeze { get; set; }
+    }
+
     public static class ClassicPadPoll
     {
         public const int PadCount = 4;
@@ -36,19 +49,32 @@ namespace Kunio.Game.Core
             }
         }
 
-        /// <summary>07:CEA0. The host supplies the pads once per frozen frame.</summary>
+        /// <summary>07:CEA0 as one loop: for hosts whose <see cref="IClassicStepHost.ReadPads"/> returns the next frame's
+        /// pads on every call (tests). Every pass is <see cref="FreezeFrame"/>.</summary>
         public static void DebugFreeze(Span<byte> ram, IClassicStepHost host)
         {
             ClassicRam.Validate(ram);
             if (host is null) throw new ArgumentNullException(nameof(host));
             if ((ram[0x0A] & 0x20) == 0) return;
+            while (!FreezeFrame(ram, host)) { }
+        }
+
+        /// <summary>
+        /// One pass of the 07:CEA0 loop: CEA6..CEAC wait for the NMI (one frame: the frame sink, weather and sound driver
+        /// as at any wait), CEAE polls the pads (07:EDCD), CEB1..CEB5 test pad 3's new Select press. Returns true when it
+        /// is there; then CEB7..CEB9 clear $51 and the step goes on at 07:C482.
+        /// </summary>
+        public static bool FreezeFrame(Span<byte> ram, IClassicStepHost host)
+        {
+            ClassicRam.Validate(ram);
+            if (host is null) throw new ArgumentNullException(nameof(host));
+            ClassicNmi.Frame(ram);
             Span<byte> pads = stackalloc byte[PadCount];
-            do
-            {
-                host.ReadPads(pads);
-                Poll(ram, pads);
-            } while ((ram[0x0A] & 0x20) == 0);
+            host.ReadPads(pads);
+            Poll(ram, pads);
+            if ((ram[0x0A] & 0x20) == 0) return false;
             ram[0x51] = 0;
+            return true;
         }
     }
 }

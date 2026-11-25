@@ -992,3 +992,12 @@ Also missing:
 - the `$4015 := $0F` of 07:ECA9 (ECBA..ECBC; it stops a DMC sample) at every screen wait and its inlined copies in the half-time screens.
 
 All of these are now stored to the step's APU. New check ApuWritesOracleTests: each step's main-code APU writes equal the ROM's along two routes into the match with Start presses (286 writes, 34 pauses). The client's audio target went from 50 to 40 ms, with a fast drain of start-up excess. Found: Start during the attract demo makes the game read a PPU register as terrain data (screen 01/0A); Core stops there (E4.12). Notes: tasks/E4-client/E4.11-sound-requests/NOTES.md.
+
+
+## 2026-11-25 - E4.10: pad 3 freeze across steps
+
+07:CEA0 (a new pad 3 Select press freezes the game until the next one) looped forever inside one Core step, because a host gives one set of pads per step. It was found with random 4-pad input, which hung on the title screen.
+
+On the console the freeze is a CPU position inside the loop: each pass waits for one NMI and polls the pads. Core now carries it as `ClassicStepState.Pad3Freeze`: a frozen step is one frame, and the resuming step goes on at C482. The match snapshot is 0x801 bytes (RAM + flag); the hash covers the flag only while frozen.
+
+Checked against the ROM: freeze and resume after 2, 4 and 9 frames give equal RAM and NMI counts (5/7/12). 2000 random 4-pad steps run without a hang (57 freezes). Notes: tasks/E4-client/E4.10-pad3-freeze/NOTES.md.
