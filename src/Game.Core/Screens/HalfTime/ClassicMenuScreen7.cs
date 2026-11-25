@@ -337,7 +337,7 @@ namespace Kunio.Game.Core
         }
 
         // 9C05: horizontal scroll $F2/$F3 towards 256 in states 5+, back to 0 otherwise (4 px per step).
-        private static void Scroll(Span<byte> ram)
+        internal static void Scroll(Span<byte> ram)
         {
             if (ram[State] >= 5)
             {
