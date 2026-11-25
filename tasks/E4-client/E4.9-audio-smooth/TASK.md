@@ -1,10 +1,10 @@
 ---
 id: E4.9
 title: Smooth real-time audio output (choppy sound, freeze when pausing repeatedly)
-status: todo
+status: done
 estimate: 60m
 depends: E4.6.c, E4.8
-scope: godot/Scripts/Audio/ApuPlayer.cs; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Loop/NesClock.cs; scripts/Test-GodotClient.ps1; tests/Game.Audio.Tests/; research/RESEARCH_LOG.md; tasks/E4-client/E4.9-audio-smooth/
+scope: godot/Kunio.Client.csproj; src/Game.Audio/AudioPacer.cs; tasks/E4-client/E4.10-pad3-freeze/; godot/Scripts/Audio/ApuPlayer.cs; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Loop/NesClock.cs; scripts/Test-GodotClient.ps1; tests/Game.Audio.Tests/; research/RESEARCH_LOG.md; tasks/E4-client/E4.9-audio-smooth/
 owner:
 assignee: claude
 needs: rom
@@ -73,7 +73,7 @@ Hypotheses, none checked:
 - Developer listens: no choppiness; pause spam gives no stuck sound, or one identical to Mesen.
 
 ## Done when
-- [ ] Real-time numbers before and after are in `NOTES.md`.
-- [ ] Pause-freeze cause is documented, with Mesen evidence.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E4.9: …`.
+- [x] Real-time numbers before and after are in `NOTES.md`.
+- [x] Pause-freeze cause is documented, with Mesen evidence.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E4.9: …`.

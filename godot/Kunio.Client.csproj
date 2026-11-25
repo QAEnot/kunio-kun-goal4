@@ -6,11 +6,15 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>Kunio.Client</RootNamespace>
     <Nullable>enable</Nullable>
+    <!-- E4.9: the editor (F5) builds Debug, which ran a logic step with its three frames in ~30 ms instead of ~4 ms
+         and made picture and sound stutter. The client is always optimized, and the game libraries are always built
+         Release (Godot's ExportDebug/ExportRelease configurations do not exist in them). -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\src\Game.Core\Game.Core.csproj" />
-    <ProjectReference Include="..\src\Game.Content\Game.Content.csproj" />
-    <ProjectReference Include="..\src\Game.Presentation\Game.Presentation.csproj" />
-    <ProjectReference Include="..\src\Game.Audio\Game.Audio.csproj" />
+    <ProjectReference Include="..\src\Game.Core\Game.Core.csproj" AdditionalProperties="Configuration=Release" />
+    <ProjectReference Include="..\src\Game.Content\Game.Content.csproj" AdditionalProperties="Configuration=Release" />
+    <ProjectReference Include="..\src\Game.Presentation\Game.Presentation.csproj" AdditionalProperties="Configuration=Release" />
+    <ProjectReference Include="..\src\Game.Audio\Game.Audio.csproj" AdditionalProperties="Configuration=Release" />
   </ItemGroup>
 </Project>
