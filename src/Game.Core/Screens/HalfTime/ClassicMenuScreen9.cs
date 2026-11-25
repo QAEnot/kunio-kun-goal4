@@ -39,9 +39,7 @@ namespace Kunio.Game.Core
         // 8953
         internal static void Draw(Span<byte> ram, ClassicPrgRom rom)
         {
-            ram[0x4C] &= 0x7F;                                                  // C011 -> ECA9
-            ram[0x4C] &= 0x7F;                                                  // C017 -> EE71
-            ram[0x4D] &= 0xE7;                                                  // C01D -> ECC1
+            RenderingOff(ram);
             for (int x = 0; x < 0x0C; x++)
             {
                 int y = ClassicHalfTimeMenu.Bank05(rom, 0x89FA + x * 2);
@@ -51,6 +49,26 @@ namespace Kunio.Game.Core
                 ram[0x1D] = (byte)n;
                 for (int i = 0; i < n; i++) ram[0x1C] <<= 1;                    // tiles $16/$17 by bit 7, ASL $1C
             }
+            Results(ram, rom);
+        }
+
+        /// <summary>05:8947: 8953 without the marks (JMP 899E).</summary>
+        internal static void DrawResults(Span<byte> ram, ClassicPrgRom rom)
+        {
+            RenderingOff(ram);
+            Results(ram, rom);
+        }
+
+        private static void RenderingOff(Span<byte> ram)
+        {
+            ram[0x4C] &= 0x7F;                                                  // C011 -> ECA9
+            ram[0x4C] &= 0x7F;                                                  // C017 -> EE71
+            ram[0x4D] &= 0xE7;                                                  // C01D -> ECC1
+        }
+
+        // 899E..89E0: the three numbers, the password (B8A5, 8A6D, 8A79), EFAD, rendering on.
+        private static void Results(Span<byte> ram, ClassicPrgRom rom)
+        {
             Number(ram, ram[0x558]);                                            // 8A11, 8A34
             Number(ram, ram[0x557]);
             Number(ram, ram[0x555]);
