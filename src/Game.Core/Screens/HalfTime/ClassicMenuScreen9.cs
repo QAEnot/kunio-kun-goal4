@@ -37,7 +37,7 @@ namespace Kunio.Game.Core
         }
 
         // 8953
-        private static void Draw(Span<byte> ram, ClassicPrgRom rom)
+        internal static void Draw(Span<byte> ram, ClassicPrgRom rom)
         {
             ram[0x4C] &= 0x7F;                                                  // C011 -> ECA9
             ram[0x4C] &= 0x7F;                                                  // C017 -> EE71
@@ -56,13 +56,8 @@ namespace Kunio.Game.Core
             Number(ram, ram[0x555]);
             Code(ram, rom);                                                     // B8A5
             for (int y = 9; y >= 0; y--) ram[0x46E + y] = ram[0x2C + y];         // 8A6D
-            int o = 0, s = 0;                                                   // 8A79
-            foreach (int end in new[] { 3, 6, 10 })
-            {
-                while (s < end) ram[0x696 + o++] = (byte)(ram[0x46E + s++] | 0x80);
-                if (end != 10) ram[0x696 + o++] = 0xFF;
-            }
-            ram[0x695] = 0x0C; ram[0x694] = 0x6B; ram[0x693] = 0x23;
+            ClassicMenuScreen1.PasswordText(ram);                               // 8A79 (leaves $1C = $0A)
+            ram[0x695] = 0x0C; ram[0x694] = 0x6B; ram[0x693] = 0x23;            // 89C8..89D4
             ClassicVramFlush.Run(ram);                                          // C06B -> EFAD
             ram[0x4D] |= 0x18;                                                  // C01A -> ECCB
             ram[0x4C] |= 0x80;                                                  // C014 -> EE65
