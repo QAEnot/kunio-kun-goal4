@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 128 из 161 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 129 из 161 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -188,9 +188,9 @@
 | E4.7.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Options screen (video, audio, controls)](tasks/E4-client/E4.7-settings/c-screen/TASK.md) | ✅ | 60m | E4.7.b, E4.4.c, E4.6.c, E8.d | → claude |
 | E4.8 | &nbsp;&nbsp;&nbsp;&nbsp;[Play from power-on in the client (title, menus, match) and the two Core gaps it hit](tasks/E4-client/E4.8-play/TASK.md) | ✅ | 45m | E4.7.c, E3.6 | → claude |
 | E4.9 | &nbsp;&nbsp;&nbsp;&nbsp;[Smooth real-time audio output (choppy sound, freeze when pausing repeatedly)](tasks/E4-client/E4.9-audio-smooth/TASK.md) | ✅ | 60m | E4.6.c, E4.8 | → claude |
-| E4.10 | &nbsp;&nbsp;&nbsp;&nbsp;[Pad 3 Select freeze (07:CEA0) hangs Core forever; make it a multi-step freeze](tasks/E4-client/E4.10-pad3-freeze/TASK.md) | ☐ ▶ | 60m | E4.9 | → claude |
+| E4.10 | &nbsp;&nbsp;&nbsp;&nbsp;[Pad 3 Select freeze (07:CEA0) hangs Core forever; make it a multi-step freeze](tasks/E4-client/E4.10-pad3-freeze/TASK.md) | ✅ | 60m | E4.9 | → claude |
 | E4.11 | &nbsp;&nbsp;&nbsp;&nbsp;[Sound requests' APU writes reach the synth (stuck notes on pause and screen changes); audio latency 40 ms](tasks/E4-client/E4.11-sound-requests/TASK.md) | ✅ | 60m | E4.9 | → claude |
-| E4.12 | &nbsp;&nbsp;&nbsp;&nbsp;[Start during the attract demo stops Core (terrain pointer into PPU registers on screen 01/0A)](tasks/E4-client/E4.12-demo-start-terrain/TASK.md) | ☐ | 60m | E4.10, E4.11 | → claude |
+| E4.12 | &nbsp;&nbsp;&nbsp;&nbsp;[Start during the attract demo stops Core (terrain pointer into PPU registers on screen 01/0A)](tasks/E4-client/E4.12-demo-start-terrain/TASK.md) | ☐ ▶ | 60m | E4.10, E4.11 | → claude |
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ✅ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ⏸ | 60m | E5.a |  |
