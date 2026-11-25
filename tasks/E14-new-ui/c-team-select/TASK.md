@@ -1,0 +1,39 @@
+---
+id: E14.c
+title: Team select: autoban, two scrolling lists, series score, used teams
+status: todo
+estimate: 60m
+depends: E14.b, E13.c
+scope: godot/Scripts/Ui/TeamSelect.cs; godot/Scenes/Ui/TeamSelect.tscn; E14-new-ui/c-team-select/
+owner:
+assignee: claude
+needs: rom
+---
+
+# E14.c Team select: autoban, two scrolling lists, series score, used teams
+
+Before you start: read `tasks/README.md` ("Working on a task", "Universal rules") and `AGENTS.md`.
+
+## Goal
+Team select as on `fZknLew5Uy`/`Nu6Io5fpAs`: header (mode, n vs n), autoban question, then each side scrolls its national team list; the series score; the team sprites at the bottom; used and banned teams cannot be chosen.
+
+## Context
+Rules in `Series` (E13.c). Team names come from the string tables (E15).
+
+## Read first
+- E13.c; screenshots.
+
+## Steps
+1. Two independent cursors (pads of each team); the Teams/Statistics tabs as on `Nu6Io5fpAs` (statistics content from E12.b).
+2. Smoke with synthetic input.
+
+## Do not
+- No rules in the UI: call `Series`.
+
+## Verify
+`./scripts/Test-GodotClient.ps1 -Play -Skip 3000 -Autoplay` passes.
+
+## Done when
+- [ ] Team select works with autoban and series.
+- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [ ] `status: done`, owner cleared, committed with `E14.c: …`.

@@ -1,0 +1,40 @@
+---
+id: E12.c
+title: T358 penalty shootout: rules, kicker order, sudden death, PK modes
+status: todo
+estimate: 60m
+depends: E12.b
+scope: research/notes/T358-PENALTIES.md; E12-t358-research/c-penalties/
+owner:
+assignee: claude
+needs: rom
+---
+
+# E12.c T358 penalty shootout: rules, kicker order, sudden death, PK modes
+
+Before you start: read `tasks/README.md` ("Working on a task", "Universal rules") and `AGENTS.md`.
+
+## Goal
+The penalty code of T358 is documented: start condition, attempts (6 each), kicker order with bots replaced by humans, sudden death (+1 each until unequal), the tournament and training variants (timer, bot opponent and difficulty), and the RAM it uses.
+
+## Context
+Developer's rules (2026-11-25) are the specification; T358 is the evidence of how the engine does it (animations, positions, keeper control).
+
+## Read first
+- `research/notes/T358.md`.
+
+## Steps
+1. Trace a minibattle that ends tied after overtime, the PK tournament and PK training.
+2. Find the shootout state machine and its RAM; list where it calls original routines.
+3. Compare with the developer's rules; list differences as questions.
+
+## Do not
+- Do not port yet.
+
+## Verify
+Note complete; differences from the developer's rules listed.
+
+## Done when
+- [ ] Rules and RAM documented with trace evidence.
+- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [ ] `status: done`, owner cleared, committed with `E12.c: …`.

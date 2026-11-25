@@ -4,7 +4,7 @@ title: Pad 3 Select freeze (07:CEA0) hangs Core forever; make it a multi-step fr
 status: todo
 estimate: 60m
 depends: E4.9
-scope: src/Game.Core/ClassicPadPoll.cs; src/Game.Core/ClassicMatchStep.cs; src/Game.Presentation/ClassicPresentation.cs; tests/Game.Core.Tests/ClassicPadPollTests.cs; tests/Game.Core.Tests/Start/; research/RESEARCH_LOG.md; tasks/E4-client/E4.10-pad3-freeze/
+scope: src/Game.Core/ClassicPadPoll.cs; src/Game.Core/ClassicMatchStep.cs; src/Game.Presentation/ClassicPresentation.cs; tests/Game.Core.Tests/ClassicPadPollTests.cs; tests/Game.Core.Tests/Start/Pad3FreezeTests.cs; research/RESEARCH_LOG.md; tasks/E4-client/E4.10-pad3-freeze/
 owner:
 assignee: claude
 needs: rom

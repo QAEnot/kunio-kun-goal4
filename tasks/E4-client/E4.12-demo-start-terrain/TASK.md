@@ -3,8 +3,8 @@ id: E4.12
 title: Start during the attract demo stops Core (terrain pointer into PPU registers on screen 01/0A)
 status: todo
 estimate: 60m
-depends: E4.11
-scope: src/Game.Core/ClassicTerrain.cs; tests/Game.Core.Tests/; research/mesen/; research/RESEARCH_LOG.md; tasks/E4-client/E4.12-demo-start-terrain/
+depends: E4.10, E4.11
+scope: src/Game.Core/ClassicTerrain.cs; tests/Game.Core.Tests/Start/DemoStartTests.cs; research/mesen/demo_start.lua; research/RESEARCH_LOG.md; tasks/E4-client/E4.12-demo-start-terrain/
 owner:
 assignee: claude
 needs: rom
@@ -48,6 +48,13 @@ status, and the game goes on. A player reaches this with one natural press: Star
 
 ## Do not
 - Do not swallow the exception in the client.
+
+## Verify
+```
+export DOTNET_ROOT=$(git worktree list --porcelain | head -1 | cut -d" " -f2)/.tools/dotnet
+$DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
+```
+Expected: `DemoStartTests` runs the reproduction to the title against the ROM oracle; all pass.
 
 ## Done when
 - [ ] Start on the demo returns to the title in Core, equal to the ROM; evidence from Mesen in `NOTES.md`.

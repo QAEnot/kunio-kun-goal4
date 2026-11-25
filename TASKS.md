@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 128 из 130 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 128 из 158 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -60,6 +60,40 @@
 | E1.9.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core runs the full NMI's weather routines](tasks/E1-core-match/E1.9-nmi-weather/a-weather-in-core/TASK.md) | ✅ | 60m | E4.3.n, E4.3.x | → claude |
 | E10 | **[Weak PCs, release builds and installer](tasks/E10-release/GROUP.md)** | ⏸ |  |  |  |
 | E10.a | &nbsp;&nbsp;&nbsp;&nbsp;[Performance budget, reference machine and release plan](tasks/E10-release/a-budget/TASK.md) | ⏸ | 45m |  |  |
+| E11 | **[Modern view: 16:9 widescreen, no sprite flicker or limits](tasks/E11-modern-view/GROUP.md)** | ☐ |  |  |  |
+| E11.a | &nbsp;&nbsp;&nbsp;&nbsp;[Research: field background streaming, OAM builder, camera limits](tasks/E11-modern-view/a-research/TASK.md) | ☐ | 60m | E4.12 | → claude |
+| E11.b | &nbsp;&nbsp;&nbsp;&nbsp;[Whole-field background layer for any view width](tasks/E11-modern-view/b-wide-background/TASK.md) | ☐ | 60m | E11.a | → claude |
+| E11.c | &nbsp;&nbsp;&nbsp;&nbsp;[All objects drawn every frame: no OAM limit, no rotation, no 8-per-line limit](tasks/E11-modern-view/c-all-sprites/TASK.md) | ☐ | 60m | E11.a | → claude |
+| E11.d | &nbsp;&nbsp;&nbsp;&nbsp;[Widescreen view: 16:9 canvas, field on top, HUD area at the bottom](tasks/E11-modern-view/d-widescreen-view/TASK.md) | ☐ | 60m | E11.b, E11.c | → claude |
+| E11.e | &nbsp;&nbsp;&nbsp;&nbsp;[Client: aspect setting (4:3 classic / 16:9) and the modern view on screen](tasks/E11-modern-view/e-client-toggle/TASK.md) | ☐ | 60m | E11.d | → claude |
+| E11.f | &nbsp;&nbsp;&nbsp;&nbsp;[No frame drops: frame-time budget under the heaviest scenes](tasks/E11-modern-view/f-performance/TASK.md) | ☐ | 60m | E11.e | → claude |
+| E12 | **[T358 ROM hack as the reference for the new modes](tasks/E12-t358-research/GROUP.md)** | ☐ |  |  |  |
+| E12.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 ROM: real mapper, bank layout, relation to Goal 3 and the Japanese original](tasks/E12-t358-research/a-rom-format/TASK.md) | ☐ ▶ | 60m |  | → claude |
+| E12.b | &nbsp;&nbsp;&nbsp;&nbsp;[T358 screens and settings: RAM of the menus and how they set up a match](tasks/E12-t358-research/b-screens-ram/TASK.md) | ☐ | 60m | E12.a | → claude |
+| E12.c | &nbsp;&nbsp;&nbsp;&nbsp;[T358 penalty shootout: rules, kicker order, sudden death, PK modes](tasks/E12-t358-research/c-penalties/TASK.md) | ☐ | 60m | E12.b | → claude |
+| E12.d | &nbsp;&nbsp;&nbsp;&nbsp;[T358 overtime, pause owner and countdown, HUD data (minimap, weather meters)](tasks/E12-t358-research/d-overtime-pause-hud/TASK.md) | ☐ | 60m | E12.b | → claude |
+| E13 | **[New game flow: match setup, series, overtime, penalties, pause](tasks/E13-game-flow/GROUP.md)** | ☐ |  |  |  |
+| E13.a | &nbsp;&nbsp;&nbsp;&nbsp;[MatchConfig: the settings of a match, serializable](tasks/E13-game-flow/a-match-config/TASK.md) | ☐ | 60m | E12.b | → claude |
+| E13.b | &nbsp;&nbsp;&nbsp;&nbsp;[Start a match from MatchConfig without the original menus](tasks/E13-game-flow/b-start-from-config/TASK.md) | ☐ | 60m | E13.a | → claude |
+| E13.c | &nbsp;&nbsp;&nbsp;&nbsp;[Series and autoban: team pool, used teams, series score](tasks/E13-game-flow/c-series-autoban/TASK.md) | ☐ | 60m | E13.a | → claude |
+| E13.d | &nbsp;&nbsp;&nbsp;&nbsp;[Overtime: two extra halves when the score is level](tasks/E13-game-flow/d-overtime/TASK.md) | ☐ | 60m | E13.b, E12.d | → claude |
+| E13.e | &nbsp;&nbsp;&nbsp;&nbsp;[Penalty shootout and the two PK modes](tasks/E13-game-flow/e-penalties/TASK.md) | ☐ | 60m | E13.d, E12.c | → claude |
+| E13.f | &nbsp;&nbsp;&nbsp;&nbsp;[Pause: who paused, 5-second countdown after resume](tasks/E13-game-flow/f-pause/TASK.md) | ☐ | 60m | E13.b, E12.d | → claude |
+| E14 | **[New interface: menus, team select, settings, weather, match HUD](tasks/E14-new-ui/GROUP.md)** | ☐ |  |  |  |
+| E14.a | &nbsp;&nbsp;&nbsp;&nbsp;[UI kit: pixel text (RU/EN), option rows, pad navigation, NES-style screens](tasks/E14-new-ui/a-ui-kit/TASK.md) | ☐ | 60m | E15.a | → claude |
+| E14.b | &nbsp;&nbsp;&nbsp;&nbsp;[Main menu: players per team, CPU, modes, overtime/penalties, SELECT switch, host](tasks/E14-new-ui/b-main-menu/TASK.md) | ☐ | 60m | E14.a, E13.a | → claude |
+| E14.c | &nbsp;&nbsp;&nbsp;&nbsp;[Team select: autoban, two scrolling lists, series score, used teams](tasks/E14-new-ui/c-team-select/TASK.md) | ☐ | 60m | E14.b, E13.c | → claude |
+| E14.d | &nbsp;&nbsp;&nbsp;&nbsp;[Match settings screen: half time, bot speed, start humidity](tasks/E14-new-ui/d-match-settings/TASK.md) | ☐ | 60m | E14.c | → claude |
+| E14.e | &nbsp;&nbsp;&nbsp;&nbsp;[Weather screen: rain, wind, ground, lightning, tornado](tasks/E14-new-ui/e-weather/TASK.md) | ☐ | 60m | E14.d | → claude |
+| E14.f | &nbsp;&nbsp;&nbsp;&nbsp;[Match HUD: time, half, scores, minimap, wind and weather meters, pause owner](tasks/E14-new-ui/f-match-hud/TASK.md) | ☐ | 60m | E11.f, E13.f, E12.d | → claude |
+| E14.g | &nbsp;&nbsp;&nbsp;&nbsp;[Replace the original menus in the client; keep them in Core for tests](tasks/E14-new-ui/g-replace-classic/TASK.md) | ☐ | 60m | E14.e, E14.f, E13.e | → claude |
+| E15 | **[Russian and English](tasks/E15-localization/GROUP.md)** | ☐ |  |  |  |
+| E15.a | &nbsp;&nbsp;&nbsp;&nbsp;[String tables and the language setting](tasks/E15-localization/a-strings/TASK.md) | ☐ | 60m | E12.a, E11.e | → claude |
+| E15.b | &nbsp;&nbsp;&nbsp;&nbsp;[Pixel font with Latin and Cyrillic](tasks/E15-localization/b-font/TASK.md) | ☐ | 60m | E15.a | → claude |
+| E15.c | &nbsp;&nbsp;&nbsp;&nbsp;[Translate all texts: menus, teams, match messages, results](tasks/E15-localization/c-translate/TASK.md) | ☐ | 60m | E15.b, E14.g | → claude |
+| E16 | **[Player colours: 7-8 colours per kit, foundation for customization](tasks/E16-player-palettes/GROUP.md)** | ☐ |  |  |  |
+| E16.a | &nbsp;&nbsp;&nbsp;&nbsp;[Kit colour model and per-object RGB palettes in the modern view](tasks/E16-player-palettes/a-kit-model/TASK.md) | ☐ | 60m | E11.c | → claude |
+| E16.b | &nbsp;&nbsp;&nbsp;&nbsp;[Sprite art with more than 3 colours: format and renderer support](tasks/E16-player-palettes/b-art-format/TASK.md) | ☐ | 60m | E16.a, E15.b, E14.f | → claude |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |
 | E2.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Mode and option captures](tasks/E2-coverage/E2.1-mode-captures/GROUP.md)** | ✅ |  |  |  |
 | E2.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Capture plan for modes, weather and teams](tasks/E2-coverage/E2.1-mode-captures/a-plan/TASK.md) | ✅ | 45m | E3.1.b |  |
@@ -153,7 +187,7 @@
 | E4.9 | &nbsp;&nbsp;&nbsp;&nbsp;[Smooth real-time audio output (choppy sound, freeze when pausing repeatedly)](tasks/E4-client/E4.9-audio-smooth/TASK.md) | ✅ | 60m | E4.6.c, E4.8 | → claude |
 | E4.10 | &nbsp;&nbsp;&nbsp;&nbsp;[Pad 3 Select freeze (07:CEA0) hangs Core forever; make it a multi-step freeze](tasks/E4-client/E4.10-pad3-freeze/TASK.md) | ☐ ▶ | 60m | E4.9 | → claude |
 | E4.11 | &nbsp;&nbsp;&nbsp;&nbsp;[Sound requests' APU writes reach the synth (stuck notes on pause and screen changes); audio latency 40 ms](tasks/E4-client/E4.11-sound-requests/TASK.md) | ✅ | 60m | E4.9 | → claude |
-| E4.12 | &nbsp;&nbsp;&nbsp;&nbsp;[Start during the attract demo stops Core (terrain pointer into PPU registers on screen 01/0A)](tasks/E4-client/E4.12-demo-start-terrain/TASK.md) | ☐ ▶ | 60m | E4.11 | → claude |
+| E4.12 | &nbsp;&nbsp;&nbsp;&nbsp;[Start during the attract demo stops Core (terrain pointer into PPU registers on screen 01/0A)](tasks/E4-client/E4.12-demo-start-terrain/TASK.md) | ☐ | 60m | E4.10, E4.11 | → claude |
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ✅ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ⏸ | 60m | E5.a |  |
