@@ -19,7 +19,7 @@ The split follows code areas, so the two agents never write the same files.
 | Agent | Area | Tasks |
 |---|---|---|
 | claude | Central NMI chain and the Core frame hook | E4.3.m, c, d, t, w, p, o, b, n; q (moved from codex, 2026-11-19) |
-| claude | Godot client, audio synthesis and output, settings | E4.4.b, c, d, e; E4.6.a, b (moved from codex, 2026-11-19), c; E4.7.a, b, c; E4.8; E4.9 |
+| claude | Godot client, audio synthesis and output, settings | E4.4.b, c, d, e; E4.6.a, b (moved from codex, 2026-11-19), c; E4.7.a, b, c; E4.8; E4.9; E4.10 |
 | claude | ROM-free data, content packs, netplay spec | E8.a, b, c, d; E7.a, b; E5.a |
 | claude | Match start and menus (moved from codex, 2026-11-19, developer's decision) | E3.3.e.1, E3.3.e.2, E3.3.f, E3.4, E3.5 |
 | codex | No open tasks (2026-11-19). New, separate tasks will be prepared for it later. | — |
