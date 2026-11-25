@@ -28,6 +28,7 @@ public partial class RomPicker : Control
     private Label _message = null!;
     private FileDialog _dialog = null!;
     private Button _capture = null!;
+    private Button _play = null!;
 
     public override void _Ready()
     {
@@ -43,6 +44,8 @@ public partial class RomPicker : Control
         _path = GetNode<LineEdit>("%Path");
         _message = GetNode<Label>("%Message");
         _dialog = GetNode<FileDialog>("%Dialog");
+        _play = GetNode<Button>("%Play");
+        _play.Pressed += Play;                                                  // E4.8
         GetNode<Button>("%Options").Pressed += () => GetTree().ChangeSceneToFile(OptionsScreen.ScenePath);   // E4.7.c
         GetNode<Button>("%Browse").Pressed += () => _dialog.PopupCentered(new Vector2I(900, 600));
         GetNode<Button>("%Load").Pressed += () => Load(_path.Text);
@@ -90,6 +93,7 @@ public partial class RomPicker : Control
             KunioSession.UsePack(ContentPack.LoadSet(path));
             Show($"Content pack {KunioSession.Content!.PackList} loaded (gameplay hash {KunioSession.Content.GameplayHash[..16]}…). No ROM needed.", ok: true);
             _capture.Disabled = false;
+            _play.Disabled = false;
         }
         catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException)
         {
@@ -110,6 +114,7 @@ public partial class RomPicker : Control
             config.Save(SettingsPath);
             Show($"Developer option: running from the ROM (SHA-256 {rom.Sha256[..16]}…) instead of the pack.", ok: true);
             _capture.Disabled = false;
+            _play.Disabled = false;
         }
         catch (ClassicRomException e)
         {
@@ -121,6 +126,15 @@ public partial class RomPicker : Control
         }
     }
 
+    /// <summary>E4.8: the game from power-on (title, demo, menus, match) on the loaded pack or ROM.</summary>
+    private void Play()
+    {
+        if (KunioSession.Prg is null) return;
+        KunioSession.PowerOn = true;
+        KunioSession.StartState = null;
+        GetTree().ChangeSceneToFile("res://Scenes/Match.tscn");
+    }
+
     /// <summary>Reads the <c>ram=</c> line (exactly 4096 hex digits) of a capture start file and opens the match.</summary>
     private void StartFromCapture(string path)
     {
@@ -128,6 +142,7 @@ public partial class RomPicker : Control
         try
         {
             KunioSession.StartState = ReadCapture(path);
+            KunioSession.PowerOn = false;
             GetTree().ChangeSceneToFile("res://Scenes/Match.tscn");
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
@@ -261,10 +276,12 @@ public partial class RomPicker : Control
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";
             GD.Print($"KUNIO SMOKE OK: {source}, frame {frame.Pixels.Length} pixels, .NET {System.Environment.Version}.");
-            if (capture != null)
+            bool play = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-play") >= 0;
+            if (capture != null || play)
             {
                 // Match scene from a capture for 3 s; MatchRunner prints KUNIO SMOKE MATCH and quits.
-                KunioSession.StartState = ReadCapture(capture);
+                if (play) KunioSession.PowerOn = true;                          // E4.8: from power-on (title)
+                else KunioSession.StartState = ReadCapture(capture!);
                 int seconds = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-seconds");
                 KunioSession.SmokeInput = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-input") >= 0;
                 KunioSession.SmokeAutoplay = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-autoplay") >= 0;

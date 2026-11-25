@@ -2,7 +2,9 @@ param(
     [string]$Rom = 'research/roms/Kunio-kun no Nekketsu Soccer League (Japan).nes',
     [string]$Pack = '',
     [string]$Capture = '',
-    [int]$Skip = 450
+    [int]$Skip = 450,
+    [switch]$Play,             # E4.8: the game from power-on (title) instead of a capture; -Skip steps first, with -Autoplay random pads
+    [switch]$Autoplay
 )
 # Builds the Godot client and runs its headless smoke test (RomPicker): the game data loads (the content pack with
 # -Pack, else the ROM), the software PPU renders a frame, the clock and the settings store self-check. With -Capture
@@ -25,6 +27,7 @@ else {
     $source = @('--smoke-rom', (Resolve-Path -LiteralPath $romFile).Path)
 }
 if ($Capture -ne '') { $source += @('--smoke-capture', (Resolve-Path -LiteralPath $Capture).Path, '--smoke-input', '--smoke-skip', "$Skip") }
+elseif ($Play) { $source += @('--smoke-play', '--smoke-skip', "$Skip"); if ($Autoplay) { $source += '--smoke-autoplay' } }
 & dotnet build (Join-Path $KunioGodotProject 'Kunio.Client.csproj') --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Client build failed.' }
 # The first headless run imports the project (creates godot/.godot); it is harmless to repeat. A fresh worktree's
@@ -36,7 +39,8 @@ $output = & $KunioGodot --headless --path $KunioGodotProject -- @source 2>&1
 $output | Where-Object { $_ -match 'KUNIO SMOKE' } | Write-Output
 if ($LASTEXITCODE -ne 0) { throw "Godot smoke test failed (exit $LASTEXITCODE)." }
 $ppu = $output | Where-Object { $_ -match 'KUNIO SMOKE PPU nonblack=(\d+) colours=(\d+)' } | Select-Object -Last 1
-if ($Capture -ne '' -and $ppu -and $Skip -gt 0) {
+if (($Capture -ne '' -or $Play) -and $ppu -and $Skip -gt 0) {
     $null = "$ppu" -match 'nonblack=(\d+) colours=(\d+)'
-    if ([int]$Matches[1] -le 10000 -or [int]$Matches[2] -lt 8) { throw "The match frame shows no picture: $ppu" }
+    $minColours = if ($Play) { 4 } else { 8 }                 # title and menus use fewer colours than a match frame
+    if ([int]$Matches[1] -le 10000 -or [int]$Matches[2] -lt $minColours) { throw "The match frame shows no picture: $ppu" }
 }

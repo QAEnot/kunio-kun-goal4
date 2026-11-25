@@ -294,7 +294,7 @@ namespace Kunio.Game.Core
             CallFar(ram, rom, host, 0x17);
             if ((ram[0x5C] & 0x20) != 0)
             {
-                External(ram, host, 0xC87B);
+                host.Leaf(0xC87B, 0, true); KickoffDelay(ram);               // C5B9 JSR C87B
                 if ((ram[0x5C] & 0x20) != 0) return;
             }
             else if ((ram[0x492] & 0x40) != 0) return;
@@ -310,6 +310,69 @@ namespace Kunio.Game.Core
             ram[0x5F9] = 0;
             for (int i = 0; i < 0x20; i++) ram[0x696 + i] = ram[0x6B9 + i] = 0x0F;
             for (int i = 6; i < 0x0B; i++) ram[0x696 + i] = ram[0x6B9 + i] = 0xFA;
+        }
+
+        /// <summary>
+        /// 07:CB5F..CBC6, the paused tail of 07:C615 (E4.8). In league mode (<c>$57</c> bit 7) the presses of pad 1
+        /// (<c>$08</c>) are matched against the 15-entry code 07:CBC7 (<c>$06FD</c> = position; a wrong non-empty press
+        /// restarts it; the 15th right press requests sound $38). With the code complete (CB92): the score tiles
+        /// <c>$05A5..$05AA</c> := $9F $80 $B3 $AC $D0 $BC and <c>$04F1..$04FB</c> (every second byte) := $FF, and the step
+        /// ends. Otherwise C647: with <c>$0300</c> bit 0 clear the score tiles show the score (CB07), else they are blank
+        /// ($0F).
+        /// </summary>
+        internal static void Pause(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
+        {
+            if (ram[0x57] >= 0x80)                                              // CB5F..CB62
+            {
+                int y = ram[0x6FD];
+                if (y == 0x0F)                                                  // CB64..CB69 -> CB92
+                {
+                    ram[0x5AA] = 0xBC; ram[0x5A9] = 0xD0; ram[0x5A8] = 0xAC; ram[0x5A7] = 0xB3;
+                    ram[0x5A6] = 0x80; ram[0x5A5] = 0x9F;
+                    for (int i = 0x4F1; i <= 0x4FB; i += 2) ram[i] = 0xFF;      // CBB0..CBC1
+                    return;                                                     // CBC4 JMP C698
+                }
+                if (ram[0x08] == ClassicHalfTimeMenu.Read(ram, rom, 0xCBC7 + y))  // CB6B..CB71
+                {
+                    ram[0x6FD]++;                                               // CB73
+                    if (ram[0x6FD] == 0x0F) Sound(ram, rom, host, 0x38);        // CB76..CB7F
+                }
+                else if (ram[0x08] != 0) ram[0x6FD] = 0;                        // CB85..CB8C
+            }
+            if ((ram[0x300] & 1) == 0) ScoreTiles(ram);                         // C647..C64E JSR CB07
+            else for (int a = 0x5A5; a <= 0x5AA; a++) ram[a] = 0x0F;            // C654..C665
+        }
+
+        // 07:CB07: $05AA/$05A9 = team 0's score (tens + $80, or $FF for no tens; units + $80), $05A8/$05A7 = $EE/$EF,
+        // $05A6/$05A5 = team 1's score (tens + $80 then units + $80, or units + $80 then $FF).
+        private static void ScoreTiles(Span<byte> ram)
+        {
+            int tens = ram[0x52E] >> 4;
+            ram[0x5AA] = (byte)(tens == 0 ? 0xFF : tens + 0x80);
+            ram[0x5A9] = (byte)((ram[0x52E] & 0x0F) + 0x80);
+            ram[0x5A8] = 0xEE;
+            ram[0x5A7] = 0xEF;
+            byte units = (byte)((ram[0x52F] & 0x0F) + 0x80);                    // CB56
+            if ((ram[0x52F] & 0xF0) != 0) { ram[0x5A6] = (byte)((ram[0x52F] >> 4) + 0x80); ram[0x5A5] = units; }
+            else { ram[0x5A6] = units; ram[0x5A5] = 0xFF; }
+        }
+
+        /// <summary>
+        /// 07:C87B (E4.8): with <c>$5C</c> bit 5 set, <c>$05E2</c> counts the steps while the ball state <c>$0492</c> has
+        /// neither bit 7 nor bit 6; when it reaches $80, or as soon as one of those bits is set, bit 5 of <c>$5C</c>,
+        /// <c>$055B</c> and <c>$05E2</c> are cleared.
+        /// </summary>
+        internal static void KickoffDelay(Span<byte> ram)
+        {
+            if ((ram[0x5C] & 0x20) == 0) return;                                // C87B..C87F
+            if ((ram[0x492] & 0xC0) == 0)                                       // C881..C886
+            {
+                ram[0x5E2]++;                                                   // C888
+                if (ram[0x5E2] < 0x80) return;                                  // C88B BPL
+            }
+            ram[0x5C] &= 0xDF;                                                  // C88D..C891
+            ram[0x55B] = 0;                                                     // C893..C895
+            ram[0x5E2] = 0;                                                     // C898
         }
 
         /// <summary>07:C615: Start toggles pause; otherwise the full play step.</summary>
@@ -330,7 +393,7 @@ namespace Kunio.Game.Core
             {
                 External(ram, host, 0xDE47);
                 host.Leaf(0xCAEE, 0, true); ClassicCamera.Apply(ram);
-                External(ram, host, 0xCB5F);
+                host.Leaf(0xCB5F, 0, true); Pause(ram, rom, host);            // C644 JMP CB5F
                 return;
             }
             External(ram, host, 0xDE0B);
