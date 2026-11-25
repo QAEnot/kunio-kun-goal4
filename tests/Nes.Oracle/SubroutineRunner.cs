@@ -37,6 +37,13 @@ public sealed class SubroutineRunner
     /// </summary>
     public IReadOnlySet<ushort>? NmiAt { get; set; }
 
+    /// <summary>
+    /// Code of the waits in <see cref="NmiAt"/> that lie in a switchable bank ($8000-$BFFF): when an address has an entry,
+    /// the NMI is raised there only if the bytes the CPU sees at it equal the entry (the wait's bank is mapped). Without
+    /// it a wait such as 02:AE41 would also fire when bank 06 code passes $AE41.
+    /// </summary>
+    public IReadOnlyDictionary<ushort, byte[]>? NmiAtCode { get; set; }
+
     /// <summary>Source for $4016/$4017 reads (controller ports), as <see cref="NesBus.InputPort"/>; null = unknown.</summary>
     public Func<ushort, byte?>? InputPort { get; set; }
 
@@ -124,7 +131,7 @@ public sealed class SubroutineRunner
                 continue;
             }
 
-            if (NmiAt is not null && !afterRti && bus.Ppu is { NmiEnabled: true } && NmiAt.Contains(cpu.PC))
+            if (NmiAt is not null && !afterRti && bus.Ppu is { NmiEnabled: true } && NmiAt.Contains(cpu.PC) && WaitMapped(bus, cpu.PC))
             {
                 cpu.Nmi();
                 LastNmiCount++;
@@ -143,6 +150,23 @@ public sealed class SubroutineRunner
             executed,
             bus.UnknownRead,
             bus.Writes.ToArray());
+    }
+
+    /// <summary>The main-loop waits of the game that lie in switchable banks, for <see cref="NmiAtCode"/>: 02:AE41
+    /// (AE3D, <c>CMP $51 / BEQ</c>), 05:930D and 05:ACFC (menus 4 and $0D wait for the VRAM queue); 4 bytes each.</summary>
+    public static IReadOnlyDictionary<ushort, byte[]> BankedWaits(NesRomImage rom)
+    {
+        ArgumentNullException.ThrowIfNull(rom);
+        byte[] Code(int sourceBank, ushort address) => rom.Prg.AsSpan(sourceBank * 0x4000 + (address - 0x8000), 4).ToArray();
+        return new Dictionary<ushort, byte[]> { [0xAE41] = Code(2, 0xAE41), [0x930D] = Code(5, 0x930D), [0xACFC] = Code(5, 0xACFC) };
+    }
+
+    private bool WaitMapped(NesBus bus, ushort pc)
+    {
+        if (NmiAtCode is null || !NmiAtCode.TryGetValue(pc, out byte[]? code)) return true;
+        for (int i = 0; i < code.Length; i++)
+            if (!bus.Mapper.TryRead((ushort)(pc + i), out byte b) || b != code[i]) return false;
+        return true;
     }
 }
 

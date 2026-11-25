@@ -38,7 +38,7 @@ internal static class MainLoopOracle
         byte[] rom = (byte[])power.Clone();
         ClassicPowerOn.Run(rom, prg);
         byte[] core = (byte[])rom.Clone();
-        var runner = new SubroutineRunner(LocalAssets.Rom!) { Ppu = true, NmiAt = Waits, StopAt = 0xC4D8, InstructionLimit = 5_000_000 };
+        var runner = new SubroutineRunner(LocalAssets.Rom!) { Ppu = true, NmiAt = Waits, NmiAtCode = SubroutineRunner.BankedWaits(LocalAssets.Rom!), StopAt = 0xC4D8, InstructionLimit = 5_000_000 };
         var screens = new SortedSet<string>();
         long frame = 0;
         int step = 0, presentation = 0;

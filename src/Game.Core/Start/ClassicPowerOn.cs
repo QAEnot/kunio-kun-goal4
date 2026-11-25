@@ -21,8 +21,14 @@ namespace Kunio.Game.Core
     public static class ClassicPowerOn
     {
         /// <summary>Reset handler and runtime setup: FD8F..FE0D, then C3D4..C477.</summary>
-        public static void Run(Span<byte> ram, ClassicPrgRom rom)
+        public static void Run(Span<byte> ram, ClassicPrgRom rom) => Run(ram, rom, null);
+
+        /// <summary>As <see cref="Run(Span{byte}, ClassicPrgRom)"/>, with the NMIs of the power-on (the waits in EF64 and
+        /// D036/D187, which take the first palette) reported to <paramref name="sink"/> for the picture. The RAM result is
+        /// the same: the sound driver does not run (none of these NMIs reaches it before C478 in Core's model).</summary>
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicFrameSink? sink)
         {
+            using var nmi = ClassicNmi.Enter(rom, null, false, sink);
             Reset(ram, rom);
             RuntimeSetup(ram, rom);
         }
