@@ -25,9 +25,10 @@ E13 builds the same match setup natively. The original engine's variables (weath
 - `research/notes/T358.md` (E12.a).
 
 ## Steps
-1. Record Mesen traces through each screen with every option changed once (Lua like `research/mesen/start_capture.lua`).
-2. Diff the RAM at the first match step against the defaults; name each byte.
-3. Write the table setting → RAM byte(s) → values into `T358.md`.
+1. Ask the developer the concrete questions of this card (list them in `NOTES.md` with the answers); for what they answer, use the answer plus the original ROM and skip the hack.
+2. Record Mesen traces through each screen with every option changed once (Lua like `research/mesen/start_capture.lua`).
+3. Diff the RAM at the first match step against the defaults; name each byte.
+4. Write the table setting → RAM byte(s) → values into `T358.md`.
 
 ## Do not
 - Do not start porting; this is the evidence.

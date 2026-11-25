@@ -24,8 +24,9 @@ E13.d/f and E14.f port these. The screenshot `gbCl9D9pjH` shows the HUD.
 - `research/notes/T358.md`.
 
 ## Steps
-1. Trace a tied match into overtime; a pause by pad 2; a minute of play with weather.
-2. Locate the HUD drawing code and its RAM inputs; the minimap scale.
+1. Ask the developer the concrete questions of this card (list them in `NOTES.md` with the answers); for what they answer, use the answer plus the original ROM and skip the hack.
+2. Trace a tied match into overtime; a pause by pad 2; a minute of play with weather.
+3. Locate the HUD drawing code and its RAM inputs; the minimap scale.
 
 ## Do not
 - Do not port yet.

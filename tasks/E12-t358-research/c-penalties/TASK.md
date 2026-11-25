@@ -24,9 +24,10 @@ Developer's rules (2026-11-25) are the specification; T358 is the evidence of ho
 - `research/notes/T358.md`.
 
 ## Steps
-1. Trace a minibattle that ends tied after overtime, the PK tournament and PK training.
-2. Find the shootout state machine and its RAM; list where it calls original routines.
-3. Compare with the developer's rules; list differences as questions.
+1. Ask the developer the concrete questions of this card (list them in `NOTES.md` with the answers); for what they answer, use the answer plus the original ROM and skip the hack.
+2. Trace a minibattle that ends tied after overtime, the PK tournament and PK training.
+3. Find the shootout state machine and its RAM; list where it calls original routines.
+4. Compare with the developer's rules; list differences as questions.
 
 ## Do not
 - Do not port yet.

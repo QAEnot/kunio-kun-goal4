@@ -24,8 +24,9 @@ The original has formation and substitution menus at half time (Core: half-time 
 - `src/Game.Core/Screens/HalfTime/` (original formation/substitution screens); `research/notes/T358.md`.
 
 ## Steps
-1. Trace the screen in T358 with formation and substitution changes.
-2. Identify each value: the two numbers, the letter, the icon (condition?); their RAM/ROM sources and how they change during a match.
+1. Ask the developer the concrete questions of this card (list them in `NOTES.md` with the answers); for what they answer, use the answer plus the original ROM and skip the hack.
+2. Trace the screen in T358 with formation and substitution changes.
+3. Identify each value: the two numbers, the letter, the icon (condition?); their RAM/ROM sources and how they change during a match.
 
 ## Do not
 - Do not port yet.
