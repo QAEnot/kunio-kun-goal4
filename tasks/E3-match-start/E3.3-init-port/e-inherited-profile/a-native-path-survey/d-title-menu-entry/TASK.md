@@ -1,10 +1,10 @@
 ---
 id: E3.3.e.1.d
 title: Title sub-screen A (02:ACBD): transition into the menus
-status: todo
+status: done
 estimate: 60m
 depends: E3.3.e.1.c
-scope: src/Game.Core/Start/ClassicTitleMenuEntry.cs; tests/Game.Core.Tests/Start/TitleMenuEntryTests.cs; tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/d-title-menu-entry/
+scope: src/Game.Core/Start/ClassicTitleMenuEntry.cs; tests/Game.Core.Tests/Start/TitleMenuEntryTests.cs; src/Game.Core/Start/ClassicTitleSetup.cs; tests/Game.Core.Tests/Start/TitleSetupTests.cs; tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/p-title-demo-kick/; tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/d-title-menu-entry/
 owner:
 assignee: claude
 needs: rom
@@ -56,6 +56,6 @@ python scripts/tasks.py --check
 Expected: all pass; the ROM tests ran (not skipped) and printed their call counts.
 
 ## Done when
-- [ ] Every routine above ported and differential-tested (call counts in `NOTES.md`), all branches covered.
-- [ ] `NOTES.md` written (files, confirmed findings with ROM addresses, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E3.3.e.1.d: …`.
+- [x] Every routine above ported and differential-tested (call counts in `NOTES.md`), all branches covered.
+- [x] `NOTES.md` written (files, confirmed findings with ROM addresses, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E3.3.e.1.d: …`.
