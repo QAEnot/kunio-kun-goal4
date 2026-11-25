@@ -58,7 +58,7 @@ namespace Kunio.Game.Core
                 ram[0x34D + x] = Bank02(rom, 0xB52F + y);
                 ram[0x360 + x] = Bank02(rom, 0xB530 + y);
             }
-            ram[0x4E] = 5;                                                     // EE9A: last MMC3 register select (CHR $5B8..$5BB)
+            ClassicNmi.SpriteBanks(ram);                                       // EE9A: last MMC3 register select (CHR $5B8..$5BB)
         }
 
         /// <summary>

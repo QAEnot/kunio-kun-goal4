@@ -117,6 +117,14 @@ namespace Kunio.Game.Core
         /// <summary>A PPU-only routine entered: the sink only (the caller applies the RAM effects).</summary>
         internal static void PpuRoutine(Span<byte> ram, int sourceBank, ushort routine) => s_sink?.PpuRoutine(ram, sourceBank, routine);
 
+        /// <summary>07:EE9A (MMC3 R2..R5 := <c>$05B8..$05BB</c>, sprite CHR banks) called by ported screen code: the sink
+        /// (<c>PpuRoutine(ram, 7, 0xEE9A)</c>), then the only RAM effect, the bank-select shadow <c>$4E</c> = 5.</summary>
+        internal static void SpriteBanks(Span<byte> ram)
+        {
+            s_sink?.PpuRoutine(ram, 7, 0xEE9A);
+            ram[0x4E] = 5;
+        }
+
         /// <summary>A direct 07:EFAD call: the sink only (the caller applies the RAM effects).</summary>
         internal static void Upload(Span<byte> ram) => s_sink?.VramUpload(ram);
 

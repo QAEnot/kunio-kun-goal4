@@ -47,7 +47,7 @@ namespace Kunio.Game.Core
             ram[0x5AE] = ram[0x5AF] = 1;
             ram[0x5B8] = 0x26;
             ram[0x5B9] = 0x27;
-            ram[0x4E] = 5;                                                      // C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // C00B -> EE9A
             ram[0x314] = 0x28;
             ram[0x34D] = 0xB8;
             ram[0x4C] &= 0x7F;                                                  // C011 -> ECA9
@@ -119,7 +119,7 @@ namespace Kunio.Game.Core
             ram[0x2D] = Rd(ram, rom, 0xBFA3 + y);
             ram[0x2E] = 0xAA; ram[0x2F] = 0x20; ram[0x30] = 0x0E; ram[0x31] = 0x02;
             Copy(ram, rom);                                                    // BE34
-            ram[0x4E] = 5;                                                      // C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // C00B -> EE9A
         }
 
         // BF2A: 3 rows x 18 bytes from 05:BF55[$0603 bits 5..7] to $2127.
@@ -130,7 +130,7 @@ namespace Kunio.Game.Core
             ram[0x2D] = Rd(ram, rom, 0xBF56 + y);
             ram[0x2E] = 0x27; ram[0x2F] = 0x21; ram[0x30] = 0x12; ram[0x31] = 0x03;
             Copy(ram, rom);
-            ram[0x4E] = 5;
+            ClassicNmi.SpriteBanks(ram);                                        // BF51 C00B -> EE9A
         }
 
         /// <summary>05:BE34: maps CHR banks $74/$75 at PPU $0000 (MMC3 R0 := $74, R1 := $75), then copies
@@ -138,6 +138,7 @@ namespace Kunio.Game.Core
         /// through $0696 to the name table ($2E/$2F, rows $20 apart).</summary>
         internal static void Copy(Span<byte> ram, ClassicPrgRom rom)
         {
+            ClassicNmi.PpuRoutine(ram, 5, 0xBE34);                              // PPU and mapper writes: presentation
             int x = 0;
             do
             {

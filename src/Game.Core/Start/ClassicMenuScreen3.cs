@@ -70,7 +70,7 @@ namespace Kunio.Game.Core
         internal static void Setup(Span<byte> ram, ClassicPrgRom rom)
         {
             ram[0x5B8] = 0x28; ram[0x5B9] = 0x29; ram[0x5BA] = 0x2A; ram[0x5BB] = 0x2B;   // 8DD0..8DDE
-            ram[0x4E] = 5;                                                      // 8DE1 C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // 8DE1 C00B -> EE9A
             ram[0x55D] = ram[0x55F] = 0;                                        // 8DE4..8DE9
             ram[0x5D2] = 0x38;                                                  // 8DEC..8DEE
             Figures(ram, rom);                                                  // 8DF1 JSR 8E3C
@@ -143,7 +143,7 @@ namespace Kunio.Game.Core
                 ClassicMenuScreen8.Copy(ram, rom);                              // BE34
             }
             ram[0x2B] = 0xFF;                                                   // DEC $2B / BPL
-            ram[0x4E] = 5;                                                      // BED2 C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // BED2 C00B -> EE9A
         }
 
         // BEFA: 2 rows of 24 bytes from CHR 05:BF20[$0529] to $2044; then EE9A.
@@ -154,7 +154,7 @@ namespace Kunio.Game.Core
             ram[0x2D] = ReadIndexed(ram, rom, 0xBF21, y);
             ram[0x2E] = 0x44; ram[0x2F] = 0x20; ram[0x30] = 0x18; ram[0x31] = 0x02;
             ClassicMenuScreen8.Copy(ram, rom);                                  // BE34
-            ram[0x4E] = 5;                                                      // BF1C C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // BF1C C00B -> EE9A
         }
 
         // 8EFF: 05:8F05[movement & $7F]: 0 nothing, 1 follow (8F10), 2..4 walk (8F40).

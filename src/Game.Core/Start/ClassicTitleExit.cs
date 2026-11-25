@@ -26,7 +26,7 @@ namespace Kunio.Game.Core
             ram[0x5BB] = 0x09;
             ram[0x5B9] = 0x1F;
             ram[0x5BA] = 0x20;
-            ram[0x4E] = 5;                                                      // AC77 JSR EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // AC77 JSR EE9A
             ram[0x5AE] = ram[0x5AF] = 0x01;                                     // AC7A..AC7F
             ram[0x5E6] = 0x03;                                                  // AC82 frames per step
             ram[0x569]--;                                                       // AC87..AC90

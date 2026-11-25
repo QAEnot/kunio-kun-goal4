@@ -56,7 +56,7 @@ namespace Kunio.Game.Core
         private static void Setup(Span<byte> ram, ClassicPrgRom rom)
         {
             ram[0x5BB] = 0x2F;
-            ram[0x4E] = 5;                                                      // C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // C00B -> EE9A
             ram[0x6D] = 4;
             ram[0x80] = ram[0x5AE] = 7;
             ram[0x320] = 0xC8;

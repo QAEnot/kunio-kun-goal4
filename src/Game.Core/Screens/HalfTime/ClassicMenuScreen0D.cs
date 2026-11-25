@@ -366,7 +366,7 @@ namespace Kunio.Game.Core
             ram[0x5AE] = ram[0x5AF] = ram[0x5B0] = ram[0x5B1] = 1;
             ram[0x55D] = ram[0x532];
             ram[0x5B8] = 0x26; ram[0x5B9] = 0x27; ram[0x5BB] = 0x11;
-            ram[0x4E] = 5;                                                      // C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // C00B -> EE9A
             for (int x = 0; x < 2; x++)
             {
                 ram[0x315 + x] = ClassicHalfTimeMenu.Bank05(rom, 0xA84A + x * 2);

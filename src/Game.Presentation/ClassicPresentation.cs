@@ -32,6 +32,7 @@ namespace Kunio.Game.Presentation
         private bool _cliAfterFieldSetup;
         private bool _mirroringAfterFieldSetup;
         private bool _spriteBanksPending;
+        private bool _backgroundBanksPending;
 
         /// <summary>Sprite CHR bank updates (07:EE9A) applied so far.</summary>
         public int SpriteBankUpdates { get; private set; }
@@ -39,13 +40,23 @@ namespace Kunio.Game.Presentation
         // 07:EE9A writes R2..R5 := $05B8..$05BB. Core reports it as a leaf without RAM, so the writes happen at the next
         // callback that has the RAM; in the field setup that is E3D9, and CF93 does not change $05B8..$05BB between
         // (CFB2 JSR EE9A, then only $05AC/$05AD/$05BC/$05BD). The bank-select shadow $4E is Core's and is not touched.
+        // CF93 then sets $05BC/$05BD and calls 07:EE7D (R0/R1 := $05BC/$05BD, CFD4), reported the same way; the next
+        // callback with the RAM is the ECA9 wait (CFDB), and nothing between changes $05BC/$05BD.
         private void ApplySpriteBanks(Span<byte> ram)
         {
-            if (!_spriteBanksPending) return;
-            _spriteBanksPending = false;
-            for (int r = 2; r < 6; r++) { Bus.Write(0x8000, (byte)r); Bus.Write(0x8001, ram[0x5B8 + r - 2]); }
-            Bus.Write(0x8000, ram[0x4E]);
-            SpriteBankUpdates++;
+            if (_spriteBanksPending)
+            {
+                _spriteBanksPending = false;
+                for (int r = 2; r < 6; r++) { Bus.Write(0x8000, (byte)r); Bus.Write(0x8001, ram[0x5B8 + r - 2]); }
+                Bus.Write(0x8000, ram[0x4E]);
+                SpriteBankUpdates++;
+            }
+            if (_backgroundBanksPending)
+            {
+                _backgroundBanksPending = false;
+                for (int r = 0; r < 2; r++) { Bus.Write(0x8000, (byte)r); Bus.Write(0x8001, ram[0x5BC + r]); }
+                Bus.Write(0x8000, ram[0x4E]);
+            }
         }
 
         public ClassicPresentation(byte[] chr) : this(new PpuState(chr)) { }
@@ -125,6 +136,7 @@ namespace Kunio.Game.Presentation
                 case 0xEE7D when _mirroringAfterFieldSetup:                     // CFC2: $A000 := 1 just before EE7D
                     Bus.Write(0xA000, 1);
                     _mirroringAfterFieldSetup = false;
+                    _backgroundBanksPending = true;
                     break;
                 case 0xDE0B when _cliAfterFieldSetup:                           // D01D CLI, then C544 JSR DE0B
                     InterruptDisable = false;
@@ -209,10 +221,19 @@ namespace Kunio.Game.Presentation
         public void PpuRoutine(Span<byte> ram, int sourceBank, ushort routine)
         {
             ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("PPU routine outside Step.");
+            if (sourceBank == 7 && routine == 0xEE9A)                           // ported screens: EE9A at its place
+            {
+                _spriteBanksPending = true;
+                ApplySpriteBanks(ram);
+                Bus.Write(0x8000, 5);                                           // EE9A leaves R5 selected
+                return;
+            }
             ApplySpriteBanks(ram);
             ram.CopyTo(_scratch);
             if (sourceBank == 1 && routine == 0xB55C) ClassicScoreBoard.Scores(_scratch, rom, Bus);
             else if (sourceBank == 1 && routine == 0xB955) ClassicScoreBoard.Border(_scratch, rom, Bus);
+            else if (sourceBank == 5 && routine == 0xBE34) ClassicChrTextCopy.Run(_scratch, Bus);
+            else if (sourceBank == 5 && (routine == 0x8953 || routine == 0x8947)) ClassicResultsMarks.Run(_scratch, rom, Bus, routine == 0x8953);
             else throw new NotSupportedException($"PPU routine {sourceBank:X2}:{routine:X4} has no presentation port.");
         }
 

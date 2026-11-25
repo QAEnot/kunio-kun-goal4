@@ -65,7 +65,7 @@ namespace Kunio.Game.Core
             ram[0x5B0] = 0x21;
             ram[0x5B8] = 0x70;                                                  // AAC2..AAC8 sprite banks
             ram[0x5B9] = 0x71;
-            ram[0x4E] = 5;                                                      // AACB JSR EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // AACB JSR EE9A
             ClassicFade.StartIn(ram);                                           // AACE JSR D04F
             ram[0x5B3] = 0x04;                                                  // AAD1
             ram[0x59]++;                                                        // AAD6
@@ -108,7 +108,7 @@ namespace Kunio.Game.Core
             ClearMemory(ram, rom);                                              // AB7B JSR AE49
             ClassicScreenLoad.Load(ram, rom, 0x0E);                             // AB7E JSR E828
             ram[0x5B8] = 0x59;                                                  // AB83
-            ram[0x4E] = 5;                                                      // AB88 JSR EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // AB88 JSR EE9A
             ram[0x6D] = 0x09;                                                   // AB8B
             ram[0x93]++;                                                        // AB90
             ram[0x94]--;                                                        // AB92

@@ -26,7 +26,7 @@ namespace Kunio.Game.Core
             ram[0x5AE] = ram[0x5AF] = ram[0x5B0] = ram[0x5B1] = 1;              // 93B1..93BC
             ram[0x5B8] = 0x26;                                                  // 93BF..93C5
             ram[0x5B9] = 0x27;
-            ram[0x4E] = 5;                                                      // 93C8 C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // 93C8 C00B -> EE9A
             byte saved = ram[State];                                            // 93CB..93CE PHA
             ClassicScreenLoad.WaitForNmi(ram);                                  // 93CF C011 -> ECA9
             ram[0x4C] &= 0x7F;                                                  // C017 -> EE71

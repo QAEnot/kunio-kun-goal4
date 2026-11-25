@@ -20,7 +20,7 @@ namespace Kunio.Game.Core
             ram[0x5AE] = ram[0x5AF] = 0x01;                                     // 8740..8745
             ram[0x5B8] = 0x26;                                                  // 8748..874E
             ram[0x5B9] = 0x27;
-            ram[0x4E] = 5;                                                      // 8751 C00B -> EE9A
+            ClassicNmi.SpriteBanks(ram);                                        // 8751 C00B -> EE9A
             ClassicMenuScreen9.Draw(ram, rom);                                  // 8754 JSR 8953
             ClassicSoundEffects.Request(ram, 0x0A, rom);                        // 8757..8759 C002 -> C2E4
         }
