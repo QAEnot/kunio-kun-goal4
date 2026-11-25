@@ -1001,3 +1001,17 @@ All of these are now stored to the step's APU. New check ApuWritesOracleTests: e
 On the console the freeze is a CPU position inside the loop: each pass waits for one NMI and polls the pads. Core now carries it as `ClassicStepState.Pad3Freeze`: a frozen step is one frame, and the resuming step goes on at C482. The match snapshot is 0x801 bytes (RAM + flag); the hash covers the flag only while frozen.
 
 Checked against the ROM: freeze and resume after 2, 4 and 9 frames give equal RAM and NMI counts (5/7/12). 2000 random 4-pad steps run without a hang (57 freezes). Notes: tasks/E4-client/E4.10-pad3-freeze/NOTES.md.
+
+
+## 2026-11-25 - E4.12: PPU open bus in a terrain read
+
+Start pressed during the attract demo leads to screen 01/0A. There, at step 1694, an object's terrain sample (07:E77E `LDA ($2C),Y`) reads $2CB6, a mirror of the write-only $2006. Core stopped there.
+
+Mesen, run with the same input, takes the same path and returns $88: the last PPU write ($2000 = $4C, the NMI's final PPU access at FC34/FC9D). Core now models a main-code read of a write-only PPU register as `$4C`, and the oracle bus models the open bus as the last PPU write.
+
+Checked:
+- Core equals the ROM for 2601 steps of this input;
+- the RAM after step 1694 equals Mesen's;
+- random-state shot and roll tests now compare the formerly rejected open-bus cases.
+
+Not covered: a $2001 write or the HUD split IRQ between the NMI and the read, and latch decay. Notes: tasks/E4-client/E4.12-demo-start-terrain/NOTES.md.

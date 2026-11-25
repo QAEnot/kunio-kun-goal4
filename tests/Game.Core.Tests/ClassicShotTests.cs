@@ -29,6 +29,7 @@ public class ClassicShotTests(ITestOutputHelper output)
             byte[] ram = ShotState(random, i, prg);
             if ((ram[0x50F] & 0x7F) == 0) ordinary++; else supers++;
             byte[] expected = (byte[])ram.Clone(), actual = (byte[])ram.Clone();
+            runner.InitialPpuOpenBus = expected[0x4C];                          // Core's open-bus model (E4.12)
             SubroutineResult result = runner.Call(entry, expected, new CpuRegisters(0, 12, 0), 0, r6, r7);
             if (result.UnknownRead)
             {

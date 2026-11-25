@@ -71,7 +71,7 @@ internal static class MainLoopOracle
             try { result = runner.Call(0xC478, rom, new CpuRegisters(0, 0, 0), 0, 12, 13); }
             catch (InvalidOperationException e) { throw new InvalidOperationException($"{context}: {e.Message}", e); }
             Assert.True(runner.LastStopped, $"{context}: did not reach C4D8");
-            Assert.False(result.UnknownRead, $"{context}: unknown read {runner.LastUnknownSources}");
+            Assert.False(result.UnknownRead, $"{context}: unknown read {runner.LastUnknownSources} (PPU ${runner.LastUnknownPpuAddress:X4})");
             frame += runner.LastNmiCount;
             var host = new OracleHost(p, p2);
             coreWrites.Clear();

@@ -117,6 +117,7 @@ public class ClassicBallRollTests(ITestOutputHelper output)
             ram[0x94 + ram[0x4D6]] = (byte)(i % 5 == 0 ? random.Next(4) : 0);
             ram[0x46C + ram[0x4D6]] = (byte)(i % 3 == 0 ? random.Next(4) : 0);
             byte[] expected = (byte[])ram.Clone(), actual = (byte[])ram.Clone();
+            runner.InitialPpuOpenBus = expected[0x4C];                          // Core's open-bus model (E4.12)
             SubroutineResult result = runner.Call(0xAF94, expected, new CpuRegisters(0, 12, 0), 0, 8, 9);
             Assert.False(result.UnknownRead);
             try { ClassicBallCarry.AttachToOwner(actual, 12, prg); }
@@ -134,6 +135,7 @@ public class ClassicBallRollTests(ITestOutputHelper output)
     private static byte[]? Compare(SubroutineRunner runner, ClassicPrgRom prg, ushort entry, byte[] ram, byte x, byte a, byte y, string context, out bool rejected)
     {
         byte[] expected = (byte[])ram.Clone(), actual = (byte[])ram.Clone();
+        runner.InitialPpuOpenBus = expected[0x4C];                              // Core's open-bus model (E4.12)
         SubroutineResult result = runner.Call(entry, expected, new CpuRegisters(a, x, y), 0, 12, 13);
         rejected = result.UnknownRead;
         if (rejected)

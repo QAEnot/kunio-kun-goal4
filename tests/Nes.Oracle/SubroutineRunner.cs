@@ -51,6 +51,10 @@ public sealed class SubroutineRunner
     /// NMIs are enabled in code that waits without writing $2000 first). Requires <see cref="Ppu"/>.</summary>
     public byte? InitialPpuControl { get; set; }
 
+    /// <summary>The PPU open bus at the call (see <see cref="NesBus.PpuOpenBus"/>); with <see cref="InitialPpuControl"/>
+    /// it is that value (the $2000 write). Core's model of a main-code read is the <c>$4C</c> shadow (E4.12).</summary>
+    public byte? InitialPpuOpenBus { get; set; }
+
     /// <summary>When set, the call ends as soon as the CPU reaches this address (before executing it);
     /// <see cref="LastStopped"/> tells whether that happened.</summary>
     public ushort? StopAt { get; set; }
@@ -76,6 +80,9 @@ public sealed class SubroutineRunner
     /// <summary>Sources of unknown reads in the last <see cref="Call"/>.</summary>
     public UnknownSource LastUnknownSources { get; private set; }
 
+    /// <summary>The CPU address of the last unknown PPU register read of the last call (-1: none).</summary>
+    public int LastUnknownPpuAddress { get; private set; } = -1;
+
     /// <summary>The PPU model of the last call when <see cref="Ppu"/> is set.</summary>
     public MiniPpu? LastPpu { get; private set; }
 
@@ -91,7 +98,8 @@ public sealed class SubroutineRunner
     {
         var bus = new NesBus(_rom) { RecordWrites = true, InputPort = InputPort };
         if (Ppu) bus.Ppu = new MiniPpu(_rom.Chr);
-        if (InitialPpuControl is byte control) bus.Ppu?.Write(0x2000, control);
+        if (InitialPpuControl is byte control) { bus.Ppu?.Write(0x2000, control); bus.PpuOpenBus = control; }
+        if (InitialPpuOpenBus is byte openBus) bus.PpuOpenBus = openBus;
         LastNmiCount = 0;
         _writeInNmi.Clear();
         var nmiStack = new Stack<byte>();
@@ -159,6 +167,7 @@ public sealed class SubroutineRunner
         bus.Ram.CopyTo(ram);
         if (bus.Ppu is not null) LastPpu = bus.Ppu;
         LastUnknownSources = bus.UnknownSources;
+        LastUnknownPpuAddress = bus.LastUnknownPpuAddress;
         return new SubroutineResult(
             new CpuRegisters(cpu.A, cpu.X, cpu.Y, cpu.P, cpu.S),
             executed,

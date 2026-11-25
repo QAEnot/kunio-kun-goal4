@@ -1,10 +1,10 @@
 ---
 id: E4.12
 title: Start during the attract demo stops Core (terrain pointer into PPU registers on screen 01/0A)
-status: todo
+status: done
 estimate: 60m
 depends: E4.10, E4.11
-scope: src/Game.Core/ClassicTerrain.cs; tests/Game.Core.Tests/Start/DemoStartTests.cs; research/mesen/demo_start.lua; research/RESEARCH_LOG.md; tasks/E4-client/E4.12-demo-start-terrain/
+scope: src/Game.Core/ClassicTerrain.cs; tests/Nes.Oracle/NesBus.cs; tests/Nes.Oracle/SubroutineRunner.cs; tests/Game.Core.Tests/Start/MainLoopOracle.cs; tests/Game.Core.Tests/ClassicShotTests.cs; tests/Game.Core.Tests/ClassicBallRollTests.cs; tests/Game.Presentation.Tests/FourPadRandomTests.cs; tests/Game.Core.Tests/Start/DemoStartTests.cs; research/mesen/demo_start.lua; research/RESEARCH_LOG.md; tasks/E4-client/E4.12-demo-start-terrain/
 owner:
 assignee: claude
 needs: rom
@@ -57,5 +57,5 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 Expected: `DemoStartTests` runs the reproduction to the title against the ROM oracle; all pass.
 
 ## Done when
-- [ ] Start on the demo returns to the title in Core, equal to the ROM; evidence from Mesen in `NOTES.md`.
-- [ ] `status: done`, owner cleared, committed with `E4.12: …`.
+- [x] Start on the demo returns to the title in Core, equal to the ROM; evidence from Mesen in `NOTES.md`.
+- [x] `status: done`, owner cleared, committed with `E4.12: …`.

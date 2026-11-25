@@ -117,6 +117,16 @@ namespace Kunio.Game.Core
             ram[0x399 + x] = unchecked((byte)(ram[0x399 + x] + (height >> 8)));
         }
 
+        /// <summary>
+        /// A main-code read of a write-only PPU register returns the PPU open bus, the last value written to a PPU
+        /// register (E4.12). The NMI's last PPU access is <c>STA $2000</c> of the <c>$4C</c> shadow (07:FC34 / FC9D;
+        /// the wait kind writes <c>$4C &amp; $7F</c> at FBD1 and stores it in $4C), and main code writes $2000 only
+        /// together with $4C; so the value is <c>$4C</c>. Evidence: the terrain sample 07:E77E after Start in the
+        /// attract demo reads $2CB6 = $88 = $4C in Mesen (research/traces/demo, private). Not covered: a $2001 write
+        /// ($4D) or the HUD split IRQ's writes between the NMI and the read, and the latch decay.
+        /// </summary>
+        private static byte PpuOpenBus(Span<byte> ram) => ram[0x4C];
+
         private static byte Fixed(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(7, (ushort)address));
         private static int Word(Span<byte> ram, int address) => ram[address] | ram[address + 1] << 8;
         private static byte Read(Span<byte> ram, ClassicPrgRom rom, int address, int bank)
@@ -124,7 +134,8 @@ namespace Kunio.Game.Core
             address &= 0xFFFF;
             if (address < 0x2000) return ram[address & 0x7FF];
             if (address >= 0xC000) return Fixed(rom, address);
-            if (address < 0x8000) throw new NotSupportedException("Terrain pointer addresses unmodelled I/O/PRG RAM.");
+            if (address < 0x4000 && ((1 << (address & 7)) & 0x6B) != 0) return PpuOpenBus(ram);   // $2000/1/3/5/6: write-only
+            if (address < 0x8000) throw new NotSupportedException($"Terrain pointer addresses unmodelled I/O/PRG RAM (${address:X4}).");
             return rom.ReadByte(ClassicRomAddress.Physical(((bank * 2) & 15) + ((address - 0x8000) >> 13), (ushort)address));
         }
     }

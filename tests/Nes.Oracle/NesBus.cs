@@ -51,6 +51,16 @@ public sealed class NesBus : ICpuBus
     /// <summary>Accumulated sources of unknown reads; cleared by the caller together with <see cref="UnknownRead"/>.</summary>
     public UnknownSource UnknownSources { get; set; }
 
+    /// <summary>
+    /// The PPU open bus (I/O latch): the last value written to a PPU register, returned by reads of the write-only
+    /// registers. -1: unknown (no write yet; such reads are unknown). Decay and the refill by $2002/$2004/$2007 reads
+    /// are not modelled. Mesen agrees for 07:E77E reading $2CB6 after the NMI's <c>STA $2000</c> (E4.12).
+    /// </summary>
+    public int PpuOpenBus { get; set; } = -1;
+
+    /// <summary>The CPU address of the last PPU register read whose value is unknown (-1: none).</summary>
+    public int LastUnknownPpuAddress { get; set; } = -1;
+
     private void Unknown(UnknownSource source)
     {
         UnknownRead = true;
@@ -119,7 +129,10 @@ public sealed class NesBus : ICpuBus
 
         if (address < 0x4000)
         {
+            // $2000/$2001/$2003/$2005/$2006 are write-only: the CPU reads the PPU open bus (E4.12).
+            if (((1 << (address & 7)) & 0x6B) != 0 && PpuOpenBus >= 0) return (byte)PpuOpenBus;
             if (Ppu is not null && Ppu.TryRead(address, Mapper, out byte ppuValue)) return ppuValue;
+            LastUnknownPpuAddress = address;
             Unknown(UnknownSource.Ppu); // PPU registers are not emulated (or the value is not known).
             return 0;
         }
@@ -168,6 +181,7 @@ public sealed class NesBus : ICpuBus
         }
         else if (address < 0x4000)
         {
+            PpuOpenBus = value;
             Ppu?.Write(address, value);
         }
         else if (address == 0x4014)
