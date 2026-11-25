@@ -1,11 +1,11 @@
 ---
 id: E3.3.e.2
 title: Accept the inherited startup profile after the native menu ports
-status: todo
+status: done
 estimate: 60m
 depends: E3.3.e.1, E3.3.e.1.o
 scope: tasks/E3-match-start/E3.3-init-port/e-inherited-profile/b-profile-acceptance/; tests/Game.Core.Tests/Start/StartProfileTests.cs
-owner: 
+owner:
 assignee: claude
 needs: rom, mesen
 ---
@@ -49,8 +49,8 @@ git diff --check
 ```
 
 ## Done when
-- [ ] Every inherited non-stack byte classified; exclusions justified one by one.
-- [ ] `NOTES.md`: evidence (ROM addresses, capture names), changed files, supported and unsupported paths, test
+- [x] Every inherited non-stack byte classified; exclusions justified one by one.
+- [x] `NOTES.md`: evidence (ROM addresses, capture names), changed files, supported and unsupported paths, test
       commands with results (numbers), follow-ups.
-- [ ] Private ROM, snapshots and traces stay git-ignored; nothing from them is committed.
-- [ ] `status: done`, `owner:` empty, committed as `E3.3.e.2: <summary>` after the checks pass.
+- [x] Private ROM, snapshots and traces stay git-ignored; nothing from them is committed.
+- [x] `status: done`, `owner:` empty, committed as `E3.3.e.2: <summary>` after the checks pass.
