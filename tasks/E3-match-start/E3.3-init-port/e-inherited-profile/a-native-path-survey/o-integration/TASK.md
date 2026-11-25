@@ -1,7 +1,7 @@
 ---
 id: E3.3.e.1.o
 title: Native title and menus in the main loop (screen 1 → far $18, screen 2 subs 0..3, 5, 6, C, E)
-status: todo
+status: done
 estimate: 60m
 depends: E3.3.e.1.b, E3.3.e.1.c, E3.3.e.1.d, E3.3.e.1.g, E3.3.e.1.i, E3.3.e.1.j, E3.3.e.1.k, E3.3.e.1.m, E3.3.e.1.n
 scope: src/Game.Core/ClassicMatchStep.cs; src/Game.Core/ClassicHalfTimeMenu.cs; src/Game.Core/Start/ClassicStartScreens.cs; tests/Game.Core.Tests/Start/StartScreensTests.cs; tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/o-integration/
@@ -56,6 +56,6 @@ python scripts/tasks.py --check
 Expected: all pass; the ROM tests ran (not skipped) and printed their call counts.
 
 ## Done when
-- [ ] Every routine above ported and differential-tested (call counts in `NOTES.md`), all branches covered.
-- [ ] `NOTES.md` written (files, confirmed findings with ROM addresses, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E3.3.e.1.o: …`.
+- [x] Every routine above ported and differential-tested (call counts in `NOTES.md`), all branches covered.
+- [x] `NOTES.md` written (files, confirmed findings with ROM addresses, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E3.3.e.1.o: …`.
