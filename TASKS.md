@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 108 из 122 листовых задач (отложенные не считаются). Свободны и готовы к старту: 7.
+Готово 109 из 122 листовых задач (отложенные не считаются). Свободны и готовы к старту: 6.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -88,7 +88,7 @@
 | E3.3.e.1.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen 1 helpers (05:8355, 8593, 860C, 863A, 8673, 868F, B913, B9AF, B9BD)](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/f-menu1-helpers/TASK.md) | ✅ | 60m | E3.3.e.1.a | → claude |
 | E3.3.e.1.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen 1 handler (05:8338, $59 = 1 / $81)](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/g-menu1/TASK.md) | ✅ | 60m | E3.3.e.1.f | → claude |
 | E3.3.e.1.h | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen 2 helpers (05:8731, 87DC)](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/h-menu2-helpers/TASK.md) | ✅ | 60m | E3.3.e.1.a | → claude |
-| E3.3.e.1.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen 2 handler (05:871A, $59 = 2 / $82)](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/i-menu2/TASK.md) | ☐ ▶ | 60m | E3.3.e.1.h | → claude |
+| E3.3.e.1.i | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen 2 handler (05:871A, $59 = 2 / $82)](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/i-menu2/TASK.md) | ✅ | 60m | E3.3.e.1.h | → claude |
 | E3.3.e.1.j | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen 3 (05:8DBC, $59 = 3 / $83)](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/j-menu3/TASK.md) | ☐ ▶ | 60m | E3.3.e.1.a | → claude |
 | E3.3.e.1.k | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen 5 (05:8ABE, $59 = 5 / $85)](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/k-menu5/TASK.md) | ☐ ▶ | 60m | E3.3.e.1.a | → claude |
 | E3.3.e.1.l | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Menu sub-screen 6 helpers (05:9396, 94C2)](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/a-native-path-survey/l-menu6-helpers/TASK.md) | ☐ ▶ | 60m | E3.3.e.1.a | → claude |
