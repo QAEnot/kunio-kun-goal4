@@ -1,7 +1,7 @@
 ---
 id: E3.3.e
 title: Resolve inherited startup state and seed profile
-status: blocked
+status: done
 estimate: 60m
 depends: E3.3.e.1, E3.3.e.2
 scope: tasks/E3-match-start/E3.3-init-port/e-inherited-profile/

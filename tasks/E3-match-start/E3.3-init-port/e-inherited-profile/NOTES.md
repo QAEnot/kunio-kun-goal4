@@ -72,3 +72,12 @@ Reproduce:
 ./tasks/E3-match-start/E3.3-init-port/e-inherited-profile/Invoke-InheritanceProbe.ps1 -Stem fresh-counter -Kind counter
 python tasks/E3-match-start/E3.3-init-port/e-inherited-profile/verify_inheritance.py --stem fresh-origins --counter-stem fresh-counter
 ```
+
+## Resolution (2026-11-25)
+- E3.3.e.1 and all its leaves (a..p) ported the native path from power-on through the title (incl. the attract demo)
+  and the start menus; E3.3.e.1.o runs it in the main loop equal to the ROM step by step (default route: 638 steps,
+  851 frames — the probe's frame).
+- E3.4 captured four menu routes in Mesen; E3.3.e.2 classified every boundary byte (power-on RAM: 35 untouched
+  zero-page bytes; RNG; presentation-only; ROM-derived). See b-profile-acceptance/NOTES.md.
+- The production builder (E3.3.f) can derive the boundary from inputs: power-on RAM, RNG state after power-on, menu
+  route.
