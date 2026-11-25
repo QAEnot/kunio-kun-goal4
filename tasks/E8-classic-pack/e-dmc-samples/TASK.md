@@ -1,10 +1,10 @@
 ---
 id: E8.e
 title: DMC sample bytes in the classic pack
-status: todo
+status: done
 estimate: 45m
 depends: E4.6.c
-scope: src/Game.Content/Packs/; tools/Kunio.PackBuilder/; tests/Game.Content.Tests/; tasks/E8-classic-pack/e-dmc-samples/
+scope: src/Game.Content/Packs/; tools/Kunio.PackBuilder/; tests/Game.Content.Tests/; docs/CONTENT_PACKS.md; godot/Scripts/Audio/ApuPlayer.cs; godot/Scripts/Loop/MatchRunner.cs; tasks/E8-classic-pack/e-dmc-samples/
 owner:
 assignee: claude
 needs: rom
@@ -46,6 +46,6 @@ not by Core, so they are missing: E4.6.c measured `dmc_missing=811` reads in the
 Expected: `KUNIO SMOKE AUDIO ... dmc_missing=0`.
 
 ## Done when
-- [ ] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning.
-- [ ] `status: done`, `owner:` empty, committed as `E8.e: <summary>`.
+- [x] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning.
+- [x] `status: done`, `owner:` empty, committed as `E8.e: <summary>`.

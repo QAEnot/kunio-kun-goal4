@@ -29,6 +29,10 @@ public sealed class PackBuilderTests(ITestOutputHelper output) : IDisposable
         Assert.Empty(pack.Warnings);
         int prgBytes = ClassicPackBuilder.ReadPrgRanges(inventory).Sum(r => r.Length);
         Assert.Equal(prgBytes, files.Single(f => f.Kind == "prg-ranges").Size);
+        // E8.e: the DMC samples are in the pack, byte-equal to the ROM, and outside the sparse ROM Core reads.
+        Assert.Equal(385, files.Single(f => f.Kind == "dmc-samples").Size);
+        for (int o = 0x1FE40; o < 0x1FE40 + 385; o++)
+            Assert.True(pack.TryReadSample(o, out byte v) && v == image.Prg.ReadByte(ClassicRomAddress.Physical(15, (ushort)(0xE000 | (o & 0x1FFF)))), $"DMC byte 0x{o:X5}");
 
         string capture = LocalAssets.TraceFiles().Where(p => Path.GetFileName(p).StartsWith("a5-", StringComparison.Ordinal) && File.Exists(CaptureStart.PathFor(p)))
             .OrderBy(p => p, StringComparer.Ordinal).FirstOrDefault() ?? "";

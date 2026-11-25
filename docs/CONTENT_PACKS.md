@@ -59,7 +59,9 @@ Example (`<...>` are placeholders):
     { "path": "rom/prg.bin", "kind": "prg-ranges", "index": "rom/prg.index.json", "sha256": "<hex>", "size": <bytes> },
     { "path": "rom/prg.index.json", "kind": "prg-index", "sha256": "<hex>", "size": <bytes> },
     { "path": "rom/chr.bin", "kind": "chr", "sha256": "<hex>", "size": 131072 },
-    { "path": "palette/nes.pal", "kind": "system-palette", "sha256": "<hex>", "size": 192 }
+    { "path": "palette/nes.pal", "kind": "system-palette", "sha256": "<hex>", "size": 192 },
+    { "path": "audio/dmc.bin", "kind": "dmc-samples", "index": "audio/dmc.index.json", "sha256": "<hex>", "size": <bytes> },
+    { "path": "audio/dmc.index.json", "kind": "dmc-index", "sha256": "<hex>", "size": <bytes> }
   ]
 }
 ```
@@ -86,6 +88,7 @@ Unknown top-level fields: rejected (`UnknownField`), so typos fail loudly; futur
 | `prg-ranges` + `prg-index` | base | yes | PRG bytes the code reads | this spec, §3.1 |
 | `chr` | base | yes¹ | whole CHR ROM | this spec, §3.2 |
 | `system-palette` | base, mod | no | display RGB of the 64 NES colours | this spec, §3.3 |
+| `dmc-samples` + `dmc-index` | base | no | PRG bytes the APU plays as DMC samples | this spec, §3.9 (E8.e) |
 | `patch` | mod | yes | raw bytes over classic ranges | this spec, §3.4 |
 | `team`, `player` | mod | yes | team and player characteristics (JSON) | E7.c, §3.5 |
 | `shot` | mod | yes | special-shot trajectories (JSON) | E7.d, §3.6 |
@@ -207,6 +210,16 @@ part of the simulation); a music file changes only the audio output, so it is no
 entries replace sound effects the same way (format defined by E7.e). NSF limits (header version, size ≤ 1 MiB,
 bank switching, expansion chips not allowed in format 1) are defined by E7.e.
 
+### 3.9 DMC samples (E8.e)
+
+`audio/dmc.bin` + `audio/dmc.index.json`: the PRG bytes the APU's DMC channel fetches, in the format of §3.1 (index
+`{"ranges":[{"start","length","offset"}]}`, PRG offsets). Core never reads them (the APU does), so the read inventory
+of §3.1 does not contain them. The classic pack builder finds them by running the ported sound driver over every
+sound id ($01..$50 of the pointer table 00:89FD) and collecting the `$4012/$4013` pairs written: the classic pack holds
+two samples, `$FE40` (129 bytes) and `$FEC0` (257 bytes), i.e. PRG `0x1FE40` + 385. The bytes stay outside the
+sparse ROM Core reads (they are not gameplay data and not in the gameplay hash); the client reads a DMC fetch from
+them first and from the PRG ranges otherwise. Base packs only; at most one file.
+
 ## 4. Loading
 
 1. Read every pack's `manifest.json`; validate fields (§2) and paths (§1).
@@ -247,7 +260,7 @@ present the same gameplay hash; the server refuses a client whose hash differs
 used).
 
 **Presentation hash** (display only): SHA-256 of `"KNPK-PRESENT-1\n"`, then for every presentation asset in a
-fixed order (system palette; final presentation CHR; music by song id ascending; sfx by id ascending) a line
+fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending) a line
 `<kind> <id> <length>\n` followed by its bytes. Peers may differ; the lobby shows a notice, not an error.
 
 **Pack list** (display, diagnostics): `id@version` of every loaded pack in load order, e.g.

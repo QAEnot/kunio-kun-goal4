@@ -25,9 +25,10 @@ namespace Kunio.Game.Content.Packs
         public const int PaletteBytes = 192;
         public const int MaxJsonBytes = 4 * 1024 * 1024;
 
-        private ContentPack(PackManifest manifest, string location, IReadOnlyList<PrgRange> prg, byte[]? chr, byte[]? palette, IReadOnlyList<PackPatch> patches)
+        private ContentPack(PackManifest manifest, string location, IReadOnlyList<PrgRange> prg, byte[]? chr, byte[]? palette, IReadOnlyList<PackPatch> patches,
+            IReadOnlyList<PrgRange> dmc)
         {
-            Manifest = manifest; Location = location; PrgRanges = prg; Chr = chr; SystemPalette = palette; Patches = patches;
+            Manifest = manifest; Location = location; PrgRanges = prg; Chr = chr; SystemPalette = palette; Patches = patches; DmcSamples = dmc;
         }
 
         public PackManifest Manifest { get; }
@@ -39,6 +40,8 @@ namespace Kunio.Game.Content.Packs
         public byte[]? SystemPalette { get; }
         /// <summary>Mods: byte writes in manifest order.</summary>
         public IReadOnlyList<PackPatch> Patches { get; }
+        /// <summary>Base packs: PRG bytes the APU plays as DMC samples (§3.9, E8.e); not read by Core.</summary>
+        public IReadOnlyList<PrgRange> DmcSamples { get; }
 
         /// <summary>Loads a pack folder or a <c>.kpack</c> zip and verifies it.</summary>
         public static ContentPack Load(string path) => Load(PackFiles.Open(path));
@@ -65,6 +68,7 @@ namespace Kunio.Game.Content.Packs
             }
 
             var prg = new List<PrgRange>();
+            var dmc = new List<PrgRange>();
             byte[]? chr = null, palette = null;
             var patches = new List<PackPatch>();
             foreach (PackFileEntry e in m.Files)
@@ -80,7 +84,15 @@ namespace Kunio.Game.Content.Packs
                         prg.AddRange(ParseRanges(m.Id, e.Index!, data[e.Index!], bytes));
                         break;
                     case "prg-index":
+                    case "dmc-index":
                         BaseOnly(m, e);
+                        break;
+                    case "dmc-samples":
+                        BaseOnly(m, e);
+                        if (dmc.Count > 0) throw new PackValidationException(PackError.RangeInvalid, m.Id, e.Path, "a pack has one dmc-samples file");
+                        PackFileEntry? dmcIndex = m.Files.FirstOrDefault(f => f.Path == e.Index);
+                        if (dmcIndex == null || dmcIndex.Kind != "dmc-index") throw new PackValidationException(PackError.FileMissing, m.Id, e.Index, "the dmc-samples index must be listed with kind dmc-index");
+                        dmc.AddRange(ParseRanges(m.Id, e.Index!, data[e.Index!], bytes));
                         break;
                     case "chr":
                         BaseOnly(m, e);
@@ -101,7 +113,7 @@ namespace Kunio.Game.Content.Packs
             }
             if (m.IsBase && prg.Count == 0) throw new PackValidationException(PackError.FileMissing, m.Id, null, "a base pack needs a prg-ranges file");
             if (m.IsBase && chr == null) throw new PackValidationException(PackError.FileMissing, m.Id, null, "a base pack needs a chr file");
-            return new ContentPack(m, files.Location, prg, chr, palette, patches);
+            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc);
         }
 
         /// <summary>
@@ -170,9 +182,9 @@ namespace Kunio.Game.Content.Packs
             ClassicPrgRom rom = ClassicPrgRom.FromRanges(ranges);
 
             string gameplay = GameplayHash(prg, present, chr);
-            string presentation = PresentationHash(palette, chr);
+            string presentation = PresentationHash(palette, chr, basePack.DmcSamples);
             string list = string.Join(", ", order.Select(p => $"{p.Manifest.Id}@{p.Manifest.Version}"));
-            return new ResolvedContent(rom, chr, palette, gameplay, presentation, list, warnings);
+            return new ResolvedContent(rom, chr, palette, gameplay, presentation, list, warnings, basePack.DmcSamples);
         }
 
         /// <summary>Loads a base pack and mods by path and resolves them in this order.</summary>
@@ -195,7 +207,10 @@ namespace Kunio.Game.Content.Packs
         }
 
         /// <summary>§6 presentation hash: system palette and presentation CHR (music/sfx join with E7.e).</summary>
-        public static string PresentationHash(byte[]? palette, byte[] chr)
+        public static string PresentationHash(byte[]? palette, byte[] chr) => PresentationHash(palette, chr, Array.Empty<PrgRange>());
+
+        /// <summary>§6 presentation hash with the DMC sample ranges (§3.9) after the CHR.</summary>
+        public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc)
         {
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             sha.AppendData(Encoding.ASCII.GetBytes("KNPK-PRESENT-1\n"));
@@ -206,6 +221,11 @@ namespace Kunio.Game.Content.Packs
             }
             sha.AppendData(Encoding.ASCII.GetBytes($"chr 0 {chr.Length.ToString(CultureInfo.InvariantCulture)}\n"));
             sha.AppendData(chr);
+            foreach (PrgRange r in dmc.OrderBy(d => d.Start))
+            {
+                sha.AppendData(Encoding.ASCII.GetBytes($"dmc-samples {r.Start:X5} {r.Bytes.Length.ToString(CultureInfo.InvariantCulture)}\n"));
+                sha.AppendData(r.Bytes);
+            }
             return Hex(sha.GetHashAndReset());
         }
 
@@ -333,10 +353,25 @@ namespace Kunio.Game.Content.Packs
     /// <summary>The loaded set after §5: the sparse ROM Core runs on, presentation assets and the §6 hashes.</summary>
     public sealed class ResolvedContent
     {
-        internal ResolvedContent(ClassicPrgRom rom, byte[] chr, byte[]? palette, string gameplayHash, string presentationHash, string packList, IReadOnlyList<PackWarning> warnings)
+        internal ResolvedContent(ClassicPrgRom rom, byte[] chr, byte[]? palette, string gameplayHash, string presentationHash, string packList, IReadOnlyList<PackWarning> warnings,
+            IReadOnlyList<PrgRange> dmc)
         {
             Rom = rom; PresentationChr = chr; SystemPalette = palette; GameplayHash = gameplayHash;
-            PresentationHash = presentationHash; PackList = packList; Warnings = warnings;
+            PresentationHash = presentationHash; PackList = packList; Warnings = warnings; DmcSamples = dmc;
+        }
+
+        /// <summary>DMC sample bytes of the base pack (§3.9): PRG offset ranges the APU plays, not read by Core.</summary>
+        public IReadOnlyList<PrgRange> DmcSamples { get; }
+
+        /// <summary>A DMC fetch at a PRG offset: true with the byte when the samples hold it.</summary>
+        public bool TryReadSample(int prgOffset, out byte value)
+        {
+            foreach (PrgRange r in DmcSamples)
+            {
+                if (prgOffset >= r.Start && prgOffset < r.Start + r.Bytes.Length) { value = r.Bytes[prgOffset - r.Start]; return true; }
+            }
+            value = 0;
+            return false;
         }
 
         /// <summary>Sparse ROM for Core (<see cref="ClassicPrgRom.FromRanges"/>).</summary>
