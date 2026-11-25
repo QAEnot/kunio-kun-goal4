@@ -55,9 +55,11 @@ namespace Kunio.Game.Core
             ram[0x4C] |= 0x80;                                                  // EE65
         }
 
-        /// <summary>07:ECA9 including the NMI exit at 07:FBCB ($4F = 0 is restored from the stack).</summary>
+        /// <summary>07:ECA9 including the NMI exit at 07:FBCB ($4F = 0 is restored from the stack). ECBA..ECBC write
+        /// $4015 := $0F before the wait (stops a playing DMC sample; E4.11).</summary>
         internal static void WaitForNmi(Span<byte> ram)
         {
+            ClassicNmi.Apu?.Store(0x4015, 0x0F);                                // ECBA..ECBC
             ClassicNmi.WaitVariant(ram);
             ram[0x4C] &= 0x7F;
         }

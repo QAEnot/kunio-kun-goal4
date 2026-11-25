@@ -569,7 +569,8 @@ namespace Kunio.Game.Core
             host.Leaf(routine, 0, true);
             switch (routine)
             {
-                case 0xECA9: case 0xEE71: ram[0x4C] &= 0x7F; break;
+                case 0xECA9: ClassicNmi.Apu?.Store(0x4015, 0x0F); ram[0x4C] &= 0x7F; break;   // ECBA..ECBC: $4015 := $0F
+                case 0xEE71: ram[0x4C] &= 0x7F; break;
                 case 0xECC1: ram[0x4D] &= 0xE7; break;
                 case 0xECCB: ram[0x4D] |= 0x18; break;
                 case 0xEE65: ram[0x4C] |= 0x80; break;

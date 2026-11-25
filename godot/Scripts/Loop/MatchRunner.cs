@@ -95,6 +95,7 @@ public partial class MatchRunner : Node
         if (_match is null || _stopped is not null) return;
         // Godot's frame delta: the measured frame time when playing, exactly 1/fps in Movie Maker mode (--write-movie).
         long micros = (long)(delta * 1_000_000);
+        ulong t0 = Time.GetTicksUsec();
         _elapsedUsec += micros;
         int frames = _clock.Advance(micros);
         _reader.Sample();
@@ -131,6 +132,10 @@ public partial class MatchRunner : Node
             _image!.SetData(Width, Height, false, Image.Format.Rgb8, _rgb);
             _texture!.Update(_image);
         }
+        ulong work = Time.GetTicksUsec() - t0;
+        // --audio-log also reports host frames that took long (work) or came late (delta): E4.11.
+        if (_audio!.Log && (work > 8000 || micros > 25000))
+            GD.Print($"KUNIO HITCH t={_elapsedUsec / 1000} delta={micros / 1000.0:F1} work={work / 1000.0:F1} frames={frames} steps={_match.Steps - stepsBefore} queued={_match.Queued} screen={_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} pause={_match.Ram[0x5C] >> 7}");
         string text = $"step {_match.Steps}  screen {_match.Ram[0x58]}/{_match.Ram[0x59]:X2}  dropped frames {_clock.Dropped}" +
             $"  audio drops {_audio!.DroppedFrames}/{_audio.Underruns}" +
             (_palette == null ? "  (debug view: no palette in the content pack)" : "");

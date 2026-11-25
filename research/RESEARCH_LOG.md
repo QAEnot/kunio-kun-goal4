@@ -981,3 +981,14 @@ The fixes:
 After the fixes: 0 drops, 0 refills and 0 skips after the first second.
 
 Found: 07:CEA0 (the pad 3 Select freeze) hangs Core within one step (card E4.10). Notes: tasks/E4-client/E4.9-audio-smooth/NOTES.md.
+
+
+## 2026-11-25 - E4.11: sound requests' APU writes
+
+Confirmed against the ROM: the APU writes of the main code's sound requests (07:C2E4 → 00:8006) never reached the APU in Core. Request 0 writes `$4015 := 0` and then `$0F`, which stops every channel; without it, pause and screen loads left the last notes sounding.
+
+Also missing:
+- the power-on `$4017 := $40` and `$4015 := $0F` (07:FDC2..FDCB);
+- the `$4015 := $0F` of 07:ECA9 (ECBA..ECBC; it stops a DMC sample) at every screen wait and its inlined copies in the half-time screens.
+
+All of these are now stored to the step's APU. New check ApuWritesOracleTests: each step's main-code APU writes equal the ROM's along two routes into the match with Start presses (286 writes, 34 pauses). The client's audio target went from 50 to 40 ms, with a fast drain of start-up excess. Found: Start during the attract demo makes the game read a PPU register as terrain data (screen 01/0A); Core stops there (E4.12). Notes: tasks/E4-client/E4.11-sound-requests/NOTES.md.

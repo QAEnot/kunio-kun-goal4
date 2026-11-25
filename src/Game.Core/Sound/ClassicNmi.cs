@@ -61,6 +61,10 @@ namespace Kunio.Game.Core
         [ThreadStatic] private static ClassicApu? s_apu;
         [ThreadStatic] private static IClassicFrameSink? s_sink;
 
+        /// <summary>The APU of the current step (null outside a step or without sound output): the main code's sound
+        /// requests (07:C2E4 -> 00:8006) write to it too (E4.11).</summary>
+        internal static ClassicApu? Apu => s_apu;
+
         internal static Scope Enter(ClassicPrgRom rom, ClassicApu? apu, bool enabled) => Enter(rom, apu, enabled, null);
 
         internal static Scope Enter(ClassicPrgRom rom, ClassicApu? apu, bool enabled, IClassicFrameSink? sink)

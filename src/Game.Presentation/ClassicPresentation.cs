@@ -115,11 +115,11 @@ namespace Kunio.Game.Presentation
 
         /// <summary>Power-on (<see cref="ClassicPowerOn"/>) with its NMIs drawn, so the first palette upload (07:D036) reaches
         /// the PPU; <paramref name="frame"/> receives those frames. RAM as <see cref="ClassicPowerOn.Run(Span{byte}, ClassicPrgRom)"/>.</summary>
-        public void PowerOn(Span<byte> ram, ClassicPrgRom rom, Action<PpuFrame>? frame)
+        public void PowerOn(Span<byte> ram, ClassicPrgRom rom, Action<PpuFrame>? frame, ClassicApu? apu = null)
         {
             _rom = rom ?? throw new ArgumentNullException(nameof(rom));
             _output = frame;
-            ClassicPowerOn.Run(ram, rom, this);
+            ClassicPowerOn.Run(ram, rom, this, apu);
         }
 
         /// <summary>Runs one logic step; <paramref name="frame"/> receives each frame (the same object every time).</summary>

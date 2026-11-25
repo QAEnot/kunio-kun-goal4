@@ -35,6 +35,10 @@ public sealed class PpuFrameSource
         _presentation.InterruptsFromState(_ram);
         _writeTarget = _carry;
         _apu.Write = (address, value) => _writeTarget.Add(address << 8 | value);
+        // A capture has no APU state: start from the power-on writes (07:FDC2..FDCB). Assumption: the driver's last
+        // $4015 write before the capture was $0F (every request ends with it, 00:809E), which is what the console has.
+        _carry.Add(0x4017 << 8 | 0x40);
+        _carry.Add(0x4015 << 8 | 0x0F);
     }
 
     /// <summary>
@@ -50,9 +54,9 @@ public sealed class PpuFrameSource
         _rom = rom ?? throw new ArgumentNullException(nameof(rom));
         _ram = new byte[ClassicMatch.StateSize];
         _presentation = new ClassicPresentation(chr);
-        _presentation.PowerOn(_ram, rom, null);
         _writeTarget = _carry;
         _apu.Write = (address, value) => _writeTarget.Add(address << 8 | value);
+        _presentation.PowerOn(_ram, rom, null, _apu);                       // its APU writes go to the first frame (E4.11)
     }
 
     public ReadOnlySpan<byte> Ram => _ram;

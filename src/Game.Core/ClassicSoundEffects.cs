@@ -4,7 +4,9 @@ namespace Kunio.Game.Core
 {
     /// <summary>
     /// 07:C2E4: the request gate ($058B), $1B/$07FF := sound, then the driver entry 00:8006
-    /// (<see cref="ClassicSoundDriver.Request"/>). The APU writes of the request are not kept here.
+    /// (<see cref="ClassicSoundDriver.Request"/>). The request's own APU writes (e.g. $4015 := 0 then $0F of request 0,
+    /// which silences every channel) go to the step's APU (<c>ClassicNmi.Apu</c>); until E4.11 they were dropped, and a
+    /// stopped tune kept its last notes sounding (pause, screen changes).
     /// </summary>
     public static class ClassicSoundEffects
     {
@@ -14,7 +16,7 @@ namespace Kunio.Game.Core
             if ((ram[0x58B] & 0x40) != 0 || (ram[0x58B] >= 0x80 && sound < 0x20)) return;
             ram[0x1B] = ram[0x7FF] = sound;
             ram[0x4E] = 6; // bank switch/restore shadow; caller is source bank 06
-            ClassicSoundDriver.Request(ram, rom, sound);                    // 00:8006
+            ClassicSoundDriver.Request(ram, rom, sound, ClassicNmi.Apu);    // 00:8006
         }
     }
 }

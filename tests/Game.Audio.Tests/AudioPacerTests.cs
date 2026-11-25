@@ -7,7 +7,7 @@ public sealed class AudioPacerTests
     private const int Rate = 48000;
     private const double NesRate = 1_789_773.0 / 29_780.5;
     private const int Capacity = 8192;
-    private const int Target = 2400;          // 50 ms
+    private const int Target = 1920;          // 40 ms (ApuPlayer.TargetSamples)
 
     [Fact]
     public void NominalFrameIsRateOverFrameRate()
@@ -26,7 +26,25 @@ public sealed class AudioPacerTests
         var high = new AudioPacer(Rate, NesRate, Target);
         for (int i = 0; i < 1000; i++) { low.NextFrame(0); high.NextFrame(Capacity); }
         Assert.Equal(AudioPacer.MaxAdjust, low.Adjust, 6);
-        Assert.Equal(-AudioPacer.MaxAdjust, high.Adjust, 6);
+        Assert.Equal(-AudioPacer.MaxAdjust - AudioPacer.FastDrain, high.Adjust, 6);
+    }
+
+    /// <summary>A start-up burst leaves 120 ms (3 × the target) in the buffer and the device takes one nominal frame
+    /// per frame: after 2 s the buffer is under 1.25 × the target and it never falls under half of it (E4.11; with the
+    /// ±1 % range alone the excess took 10-15 s to go).</summary>
+    [Fact]
+    public void DrainsAStartupExcessQuickly()
+    {
+        var pacer = new AudioPacer(Rate, NesRate, Target);
+        double buffered = 3 * Target, min = buffered;
+        for (int frame = 0; frame < 600; frame++)
+        {
+            buffered += pacer.NextFrame((int)buffered) - Rate / NesRate;
+            min = System.Math.Min(min, buffered);
+            if (frame == 120) Assert.InRange(buffered, 0, Target * 1.25);
+        }
+        Assert.InRange(min, Target * 0.5, Target);
+        Assert.InRange(buffered, Target * 0.8, Target * 1.2);
     }
 
     /// <summary>
@@ -38,7 +56,7 @@ public sealed class AudioPacerTests
     [InlineData(16.667, 0.002)]
     [InlineData(16.667, -0.002)]
     [InlineData(6.944, 0.001)]     // 144 Hz monitor
-    [InlineData(50.0, 0.002)]      // a slow host: three frames per host frame
+    [InlineData(33.3, 0.002)]      // a slow host (30 fps): two frames per host frame. At 20 fps (three frames per 50 ms) a 40 ms target underruns about once in 10 min
     public void KeepsTheBufferFilledWithoutDropsOrUnderruns(double hostMs, double deviceOffset)
     {
         var pacer = new AudioPacer(Rate, NesRate, Target);

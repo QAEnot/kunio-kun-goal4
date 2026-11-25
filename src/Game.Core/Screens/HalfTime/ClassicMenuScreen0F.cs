@@ -117,6 +117,7 @@ namespace Kunio.Game.Core
         // B5E6
         private static void Draw(Span<byte> ram, ClassicPrgRom rom)
         {
+            ClassicNmi.Apu?.Store(0x4015, 0x0F);                                // C011 -> ECA9: ECBA..ECBC (E4.11)
             ram[0x4C] &= 0x7F;                                                  // C011 -> ECA9
             ram[0x4C] &= 0x7F;                                                  // C017 -> EE71
             ram[0x4D] &= 0xE7;                                                  // C01D -> ECC1

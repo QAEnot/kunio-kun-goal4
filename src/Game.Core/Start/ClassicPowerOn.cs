@@ -26,9 +26,13 @@ namespace Kunio.Game.Core
         /// <summary>As <see cref="Run(Span{byte}, ClassicPrgRom)"/>, with the NMIs of the power-on (the waits in EF64 and
         /// D036/D187, which take the first palette) reported to <paramref name="sink"/> for the picture. The RAM result is
         /// the same: the sound driver does not run (none of these NMIs reaches it before C478 in Core's model).</summary>
-        public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicFrameSink? sink)
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicFrameSink? sink) => Run(ram, rom, sink, null);
+
+        /// <summary>As <see cref="Run(Span{byte}, ClassicPrgRom, IClassicFrameSink?)"/>; the APU writes of the power-on
+        /// (FDC2..FDCB: $4017 := $40, $4015 := $0F, which enables the four tone channels) go to <paramref name="apu"/>.</summary>
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicFrameSink? sink, ClassicApu? apu)
         {
-            using var nmi = ClassicNmi.Enter(rom, null, false, sink);
+            using var nmi = ClassicNmi.Enter(rom, apu, false, sink);
             Reset(ram, rom);
             RuntimeSetup(ram, rom);
         }
@@ -44,7 +48,9 @@ namespace Kunio.Game.Core
             ram[0xEC] = ram[0xED] = ram[0xEE] = ram[0xEF] = 0;                  // FDB1..FDB7 camera
             ram[0x48] = 0;                                                      // FDB9
             ram[0x47] = 0xFF;                                                   // FDBE
-            // FDC2..FDD8: $4017, $4015, PPU address writes (no RAM).
+            ClassicNmi.Apu?.Store(0x4017, 0x40);                                // FDC2..FDC4
+            ClassicNmi.Apu?.Store(0x4015, 0x0F);                                // FDC7..FDC9
+            // FDCC..FDD8: PPU address writes (no RAM).
             byte pad4F = ram[0x4F];
             ScreenOff(ram, rom);                                                // FDDA JSR EF64
             ram[0x4E] = 6;                                                      // FDDF JSR EED3 (bank 6 at $8000)
