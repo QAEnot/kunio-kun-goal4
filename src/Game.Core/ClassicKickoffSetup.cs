@@ -172,7 +172,7 @@ namespace Kunio.Game.Core
         }
 
         // 05:BDB0
-        private static void Palettes(Span<byte> ram, ClassicPrgRom rom)
+        internal static void Palettes(Span<byte> ram, ClassicPrgRom rom)
         {
             ram[0x5AE] = 1;
             ram[0x5AF] = Bank05(rom, 0xBDD6 + ((ram[0x52C] & 0x0F) << 1));
