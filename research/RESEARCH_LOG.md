@@ -966,3 +966,18 @@ The start path, the half-time menus and break, and the match end now pass a per-
 ## 2026-11-25 - E4.8: Play from power-on; pause and kickoff delay ported
 
 The client starts the game from power-on (boot screen "Play"). Two routines that a human player reaches were still external leaves, recorded as the Core frontier since E8: the paused tail of the play step 07:CB5F (league-mode code at 07:CBC7, 15 presses of pad 1 while paused: sound $38, score tiles $05A5..$05AA and $04F1..$04FB := $FF; otherwise the score tiles from 07:CB07 or blank by $0300 bit 0) and the kickoff delay 07:C87B. Both ported and checked with 4,000 ROM calls each. The pack's sparse ROM runs the start path, the presentation and four league matches identically to the full ROM (PackStartTests). Notes: tasks/E4-client/E4.8-play/NOTES.md.
+
+
+## 2026-11-25 - E4.9: smooth real-time audio; client built optimized
+
+The developer heard choppy sound. A real-time measurement (window, sound, 20 s) showed that about half of the audio frames were dropped and silence was inserted ~14 times a second. There were two causes:
+- **Debug build.** The client and game libraries were built Debug (editor F5), so a logic step with its three PPU frames took ~33 ms; the Release benchmark gives 4.2 ms.
+- **A hard 17-60 ms buffer window.**
+
+The fixes:
+- the client is now always built optimized, with the libraries in Release;
+- the audio uses dynamic rate control (`AudioPacer`: ±1 % samples per frame around a 50 ms fill; the APU time stretches, the pitch does not change).
+
+After the fixes: 0 drops, 0 refills and 0 skips after the first second.
+
+Found: 07:CEA0 (the pad 3 Select freeze) hangs Core within one step (card E4.10). Notes: tasks/E4-client/E4.9-audio-smooth/NOTES.md.

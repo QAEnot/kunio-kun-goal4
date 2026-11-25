@@ -9,30 +9,29 @@ namespace Kunio.Client.Audio;
 
 /// <summary>
 /// Plays the match sound: per console frame the APU writes of that frame go to <see cref="ApuSynth"/>, which renders
-/// 48000 / 60.0988 samples (the fraction is carried), and the samples are pushed into an
-/// <see cref="AudioStreamGenerator"/> (mix rate 48000, buffer 0.1 s). To keep the latency at or below
-/// <see cref="MaxLatencySeconds"/>, a frame whose samples would overfill that is dropped and counted
-/// (<see cref="DroppedFrames"/>); when the buffer would run dry, <see cref="PrefillSamples"/> of silence go first
-/// (<see cref="Refills"/>); the generator's own underruns are <see cref="Underruns"/>.
-/// Without Godot output (headless smoke) the synth still runs and counts samples.
+/// the number of samples <see cref="AudioPacer"/> picks (48000 / 60.0988 ± 1 %, fraction carried) so the
+/// <see cref="AudioStreamGenerator"/> (mix rate 48000, buffer 0.1 s) stays near <see cref="TargetSamples"/> (E4.9).
+/// When the buffer has nearly run dry (start, a stalled window) silence up to the target goes first
+/// (<see cref="Refills"/>); a frame that does not fit is dropped (<see cref="DroppedFrames"/>); the generator's own
+/// underruns are <see cref="Underruns"/>. Without Godot output (headless smoke) the synth still runs and counts samples.
 /// </summary>
 public partial class ApuPlayer : Node
 {
     public const int MixRate = 48000;
     public const double NesFrameRate = 1_789_773.0 / 29_780.5;               // NTSC: 60.0988 frames per second
-    public const double MaxLatencySeconds = 0.06;
-    /// <summary>Silence pushed when the buffer is about to run dry (start, stalls): two NES frames, ~33 ms, so the
-    /// fill hovers between that and the latency cap instead of at zero.</summary>
-    public const int PrefillSamples = 1600;
+    /// <summary>Target fill: 50 ms (E4.9; a host frame can bring several console frames at once).</summary>
+    public const int TargetSamples = 2400;
+    /// <summary>A fill below this (5 ms) before a push counts as a stall: silence up to the target goes first.</summary>
+    public const int StallSamples = 240;
 
     private ApuSynth _synth = null!;
+    private readonly AudioPacer _pacer = new(MixRate, NesFrameRate, TargetSamples);
     private ClassicPrgRom? _prg;
     private ResolvedContent? _content;
     private AudioStreamPlayer? _player;
     private AudioStreamGeneratorPlayback? _playback;
     private int _capacity;
     private float _gain = 0.8f;
-    private double _sampleCarry;
     private float[] _samples = new float[1024];
     private readonly Dictionary<int, Vector2[]> _stereo = new();
 
@@ -44,6 +43,11 @@ public partial class ApuPlayer : Node
     public long DmcMissing { get; private set; }
     public float Peak { get; private set; }
     public long Underruns => _playback != null ? _playback.GetSkips() : 0;
+
+    /// <summary>With <c>--audio-log</c>: once per second (60 frames) prints the fill range seen before each push.</summary>
+    public bool Log { get; set; }
+    private int _logMin = int.MaxValue, _logMax, _logFrames;
+    private long _logSum, _logRefills, _logDrops, _logSkips;
 
     /// <summary>Call before adding the node. <paramref name="content"/> is the loaded pack (null in ROM mode): its DMC
     /// samples are read first. <paramref name="volume"/> is the settings' master volume 0..100.</summary>
@@ -77,9 +81,23 @@ public partial class ApuPlayer : Node
     public void PushFrame(List<int> writes)
     {
         Apply(writes);
-        _sampleCarry += MixRate / NesFrameRate;
-        int n = (int)_sampleCarry;
-        _sampleCarry -= n;
+        // Headless (no output): the nominal frame length, as if the buffer sat at the target.
+        int available = _playback?.GetFramesAvailable() ?? _capacity;
+        int buffered = _playback != null ? _capacity - available : TargetSamples;
+        if (_playback != null && buffered < StallSamples)
+        {
+            int silenceLength = Math.Max(0, Math.Min(available, TargetSamples) - buffered - (int)(MixRate / NesFrameRate));
+            if (silenceLength > 0)
+            {
+                _playback.PushBuffer(new Vector2[silenceLength]);                   // rare: start and stalls
+                Refills++;
+                available -= silenceLength;
+                buffered += silenceLength;
+            }
+            _pacer.Reset(buffered);
+        }
+        if (Log && _playback != null) LogFill(buffered);
+        int n = _pacer.NextFrame(buffered);
         if (_samples.Length < n) _samples = new float[n];
         Span<float> span = _samples.AsSpan(0, n);
         _synth.Render(span);
@@ -88,18 +106,7 @@ public partial class ApuPlayer : Node
         for (int i = 0; i < n; i++) Peak = Math.Max(Peak, Math.Abs(span[i]));
         if (_playback == null) return;
 
-        int available = _playback.GetFramesAvailable();
-        int buffered = _capacity - available;
-        if (buffered < n && available >= PrefillSamples + n)
-        {
-            if (!_stereo.TryGetValue(-PrefillSamples, out Vector2[]? silence))
-                _stereo[-PrefillSamples] = silence = new Vector2[PrefillSamples];
-            _playback.PushBuffer(silence);
-            Refills++;
-            available -= PrefillSamples;
-            buffered += PrefillSamples;
-        }
-        if (available < n || buffered + n > MaxLatencySeconds * MixRate)
+        if (available < n)
         {
             DroppedFrames++;
             return;
@@ -111,6 +118,19 @@ public partial class ApuPlayer : Node
             stereo[i] = new Vector2(v, v);
         }
         _playback.PushBuffer(stereo);
+    }
+
+    private void LogFill(int buffered)
+    {
+        _logMin = Math.Min(_logMin, buffered);
+        _logMax = Math.Max(_logMax, buffered);
+        _logSum += buffered;
+        if (++_logFrames < 60) return;
+        long skips = Underruns;
+        GD.Print($"KUNIO AUDIO fill_ms min={_logMin / 48.0:F1} avg={_logSum / 48.0 / _logFrames:F1} max={_logMax / 48.0:F1} " +
+            $"adjust={_pacer.Adjust * 100:+0.00;-0.00}% refills+{Refills - _logRefills} drops+{DroppedFrames - _logDrops} skips+{skips - _logSkips}");
+        _logMin = int.MaxValue; _logMax = 0; _logFrames = 0; _logSum = 0;
+        _logRefills = Refills; _logDrops = DroppedFrames; _logSkips = skips;
     }
 
     /// <summary>DMC fetches: $C000-$FFFF is the fixed bank (PRG 0x1C000 + addr - 0xC000). $8000-$BFFF (only reached

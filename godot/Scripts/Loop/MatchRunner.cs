@@ -56,11 +56,12 @@ public partial class MatchRunner : Node
         }
         ClientSettings settings = new SettingsStore().Load();
         VideoApplier.Attach(settings, screen);                                  // E4.7.b
-        _reader = new PadReader(PadBindings.Load()) { TapBuffer = settings.TapBuffer };
+        // The input smoke presses the default Right key, so it must not depend on the player's own bindings (E4.9).
+        _reader = new PadReader(KunioSession.SmokeInput ? PadBindings.Defaults() : PadBindings.Load()) { TapBuffer = settings.TapBuffer };
         _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg, chr) : new PpuFrameSource(KunioSession.Prg, chr, KunioSession.StartState!);
         _match.Ppu.SpriteLimit = settings.SpriteLimit;
         if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
-        _audio = new ApuPlayer { Name = "Audio" };
+        _audio = new ApuPlayer { Name = "Audio", Log = Array.IndexOf(OS.GetCmdlineUserArgs(), "--audio-log") >= 0 };
         // Headless smoke runs have no audio device: the synth runs and counts, nothing is played.
         _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless");
         AddChild(_audio);
