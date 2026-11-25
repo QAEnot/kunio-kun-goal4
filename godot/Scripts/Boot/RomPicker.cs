@@ -31,6 +31,7 @@ public partial class RomPicker : Control
 
     public override void _Ready()
     {
+        VideoApplier.ApplyWindow(new SettingsStore().Load());                  // E4.7.b: window, VSync, FPS from the start
         string[] args = OS.GetCmdlineUserArgs();
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         if (Array.IndexOf(args, "--smoke-rom") >= 0 || Array.IndexOf(args, "--smoke-pack") >= 0)
@@ -208,6 +209,7 @@ public partial class RomPicker : Control
             GD.Print($"KUNIO SMOKE CLOCK frames={frames}");
             if (frames != 6010 || clock.Dropped != 0) throw new InvalidOperationException($"NesClock: {frames} frames, {clock.Dropped} dropped; expected 6010 and 0.");
             SettingsSmoke();
+            VideoApplier.Smoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";

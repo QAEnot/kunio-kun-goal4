@@ -38,6 +38,9 @@ public sealed class PpuFrameSource
     }
 
     public ReadOnlySpan<byte> Ram => _ram;
+
+    /// <summary>The PPU state of the presentation (client video options such as <c>SpriteLimit</c>, E4.7.b).</summary>
+    public PpuState Ppu => _presentation.State;
     public long Steps { get; private set; }
     public long Frames => _presentation.Frames;
     public int Queued => _frames.Count;
