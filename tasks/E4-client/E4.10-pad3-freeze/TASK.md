@@ -1,10 +1,10 @@
 ---
 id: E4.10
 title: Pad 3 Select freeze (07:CEA0) hangs Core forever; make it a multi-step freeze
-status: todo
+status: done
 estimate: 60m
 depends: E4.9
-scope: src/Game.Core/ClassicPadPoll.cs; src/Game.Core/ClassicMatchStep.cs; src/Game.Presentation/ClassicPresentation.cs; tests/Game.Core.Tests/ClassicPadPollTests.cs; tests/Game.Core.Tests/Start/Pad3FreezeTests.cs; research/RESEARCH_LOG.md; tasks/E4-client/E4.10-pad3-freeze/
+scope: src/Game.Core/ClassicPadPoll.cs; src/Game.Core/ClassicMatch.cs; src/Game.Server/ServerPlay.cs; tests/Game.Core.Tests/Start/MainLoopOracle.cs; tests/Game.Presentation.Tests/FourPadRandomTests.cs; src/Game.Core/ClassicMatchStep.cs; src/Game.Presentation/ClassicPresentation.cs; tests/Game.Core.Tests/ClassicPadPollTests.cs; tests/Game.Core.Tests/Start/Pad3FreezeTests.cs; research/RESEARCH_LOG.md; tasks/E4-client/E4.10-pad3-freeze/
 owner:
 assignee: claude
 needs: rom
@@ -60,6 +60,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 Expected: all pass, including the freeze oracle and the 4-pad random run.
 
 ## Done when
-- [ ] Freeze and resume match the ROM frame by frame; no input hangs a step.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E4.10: …`.
+- [x] Freeze and resume match the ROM frame by frame; no input hangs a step.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E4.10: …`.

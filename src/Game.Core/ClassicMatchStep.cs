@@ -48,12 +48,32 @@ namespace Kunio.Game.Core
         /// <param name="apu">Receives the APU register writes of the sound driver (optional).</param>
         /// <param name="sink">Told about every NMI and every direct 07:EFAD call of this step, in order (optional; see <see cref="ClassicNmi"/>).</param>
         public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, ClassicApu? apu, IClassicFrameSink? sink)
+            => Run(ram, rom, host, apu, sink, null);
+
+        /// <param name="state">What the step leaves besides RAM (the pad 3 freeze, E4.10). With a state, a step that
+        /// enters or continues the 07:CEA0 freeze is one frame of it and ends there unless pad 3's Select resumes the
+        /// game; without one the freeze loops inside this call (only for hosts that give new pads on every poll).</param>
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, ClassicApu? apu, IClassicFrameSink? sink, ClassicStepState? state)
         {
             ClassicRam.Validate(ram);
             using var nmi = ClassicNmi.Enter(rom, apu, host.Frames(ram) > 0, sink);
-            ram[0x51] = 0;
-            CallFar(ram, rom, host, 0x16);
-            host.Leaf(0xCEA0, 0, true); ClassicPadPoll.DebugFreeze(ram, host);
+            if (state is { Pad3Freeze: true })
+            {
+                if (!ClassicPadPoll.FreezeFrame(ram, host)) return;            // still frozen: this step was one frame
+                state.Pad3Freeze = false;
+            }
+            else
+            {
+                ram[0x51] = 0;
+                CallFar(ram, rom, host, 0x16);
+                host.Leaf(0xCEA0, 0, true);
+                if (state == null) ClassicPadPoll.DebugFreeze(ram, host);
+                else if ((ram[0x0A] & 0x20) != 0 && !ClassicPadPoll.FreezeFrame(ram, host))
+                {
+                    state.Pad3Freeze = true;                                    // the next steps continue the loop
+                    return;
+                }
+            }
             ram[0x5A] = ram[0x59];
             ram[0x300]++;
             CallFar(ram, rom, host, 0x01);

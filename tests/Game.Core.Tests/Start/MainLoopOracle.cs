@@ -13,7 +13,7 @@ namespace Kunio.Game.Core.Tests;
 /// </summary>
 internal static class MainLoopOracle
 {
-    private static readonly HashSet<ushort> Waits = new() { 0xC4C5, 0xECBF, 0xD068, 0xAE41, 0xD191, 0xD1A2, 0x930D, 0xACFC };   // 930D/ACFC: menus 4 and D wait for the NMI to take a VRAM queue
+    internal static readonly HashSet<ushort> Waits = new() { 0xC4C5, 0xECBF, 0xD068, 0xAE41, 0xD191, 0xD1A2, 0x930D, 0xACFC };   // 930D/ACFC: menus 4 and D wait for the NMI to take a VRAM queue
 
     internal static bool IsInterruptDomain(int a) =>
         a is <= 0x03 or 0x0C or 0x0D or 0xF6 or 0x4C or 0x4E or 0x51 or 0x52 or 0x55 or 0x466 or 0x5AB or 0x5F0 or 0x5F5 or 0x5F7 or 0x5F8 or 0x5F9 or 0x5FA ||
@@ -107,6 +107,7 @@ internal static class MainLoopOracle
 
         public byte Pad1 { get; set; } = pad;
         public byte Pad2 { get; set; } = pad2;
+        public byte Pad3 { get; set; }
 
         public void Leaf(ushort routine, int x, bool ported) { }
 
@@ -122,6 +123,6 @@ internal static class MainLoopOracle
             Calls++;
         }
 
-        public void ReadPads(Span<byte> pads) { pads.Clear(); pads[0] = Pad1; pads[1] = Pad2; }
+        public void ReadPads(Span<byte> pads) { pads.Clear(); pads[0] = Pad1; pads[1] = Pad2; pads[2] = Pad3; }
     }
 }

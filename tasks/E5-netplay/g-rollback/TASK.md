@@ -26,7 +26,7 @@ Engine-free; the Godot client (E5.m) drives it once per local step and renders `
 
 ## Steps
 1. `RollbackSession.cs`: `RollbackSession(ClassicPrgRom rom, byte[] start, int ownSlot, int delay)`; `AddLocalInput(byte pad)`; `OnConfirmed(int step, ReadOnlySpan<byte> slots12)`; `bool TryAdvance()` (false when holding); `ReadOnlySpan<byte> PresentRam`; counters `Rollbacks`, `ResimulatedSteps`.
-2. Ring of W + 1 snapshots; prediction = last known byte of the slot.
+2. Ring of W + 1 snapshots; prediction = last known byte of the slot. A snapshot is `ClassicMatch.SaveState()` (`SnapshotSize` = 0x801: RAM + the pad 3 freeze flag, E4.10), not the RAM alone.
 3. Tests (pure, no transport): `NoMispredictionNoRollback`, `CorrectionRollsBackAndMatchesTruth` (random inputs, confirmations late by 0..4 steps → after the last confirmation the present state equals an offline run with the true inputs, 2000 steps, ROM-skippable), `HoldsWhenWindowFull`.
 
 ## Do not
