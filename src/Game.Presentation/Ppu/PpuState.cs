@@ -90,6 +90,10 @@ namespace Kunio.Game.Presentation.Ppu
             if (PendingVDots != 0 && --PendingVDots == 0) V = PendingV;
         }
 
+        /// <summary>The hardware limit of eight sprites per scanline (on, the default, like the NES and Mesen); off draws
+        /// every sprite in range (client video option, E4.7.b: no flicker from the limit).</summary>
+        public bool SpriteLimit { get; set; } = true;
+
         /// <summary>MMC3 bank select ($8000); only bit 7 (CHR A12 inversion) affects the PPU.</summary>
         public byte BankSelect { get; set; }
 

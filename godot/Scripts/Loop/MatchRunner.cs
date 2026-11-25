@@ -54,12 +54,15 @@ public partial class MatchRunner : Node
             Stop("No game data or start state: start the match from the boot screen.");
             return;
         }
-        _reader = new PadReader(PadBindings.Load());
+        ClientSettings settings = new SettingsStore().Load();
+        VideoApplier.Attach(settings, screen);                                  // E4.7.b
+        _reader = new PadReader(PadBindings.Load()) { TapBuffer = settings.TapBuffer };
         _match = new PpuFrameSource(KunioSession.Prg, chr, KunioSession.StartState);
+        _match.Ppu.SpriteLimit = settings.SpriteLimit;
         if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
         _audio = new ApuPlayer { Name = "Audio" };
         // Headless smoke runs have no audio device: the synth runs and counts, nothing is played.
-        _audio.Init(KunioSession.Prg, KunioSession.Content, new SettingsStore().Load().MasterVolume, DisplayServer.GetName() != "headless");
+        _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless");
         AddChild(_audio);
         if (KunioSession.SmokeSkipSteps > 0)
         {

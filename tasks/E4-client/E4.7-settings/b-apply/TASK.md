@@ -1,10 +1,10 @@
 ---
 id: E4.7.b
 title: Apply video settings (window, scaling, aspect, filter, VSync, FPS, flicker)
-status: todo
+status: done
 estimate: 60m
 depends: E4.7.a, E4.4.e, E4.6.c
-scope: godot/Scripts/Settings/VideoApplier.cs; godot/Scripts/Loop/MatchRunner.cs; src/Game.Presentation/Ppu/SpriteRenderer.cs; src/Game.Presentation/Ppu/PpuState.cs; tests/Game.Presentation.Tests/Ppu/SpriteLimitTests.cs; tasks/E4-client/E4.7-settings/b-apply/
+scope: godot/Scripts/Settings/VideoApplier.cs; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Video/PpuFrameSource.cs; godot/Scripts/Boot/RomPicker.cs; src/Game.Presentation/Ppu/SpriteRenderer.cs; src/Game.Presentation/Ppu/PpuState.cs; tests/Game.Presentation.Tests/Ppu/SpriteLimitTests.cs; tasks/E4-client/E4.7-settings/b-apply/
 owner:
 assignee: claude
 needs: 
@@ -52,6 +52,6 @@ Expected: all pass, including `MesenFrameTests` (34 frames pixel-identical) and 
 Expected: `KUNIO SMOKE OK ...` and exit code 0.
 
 ## Done when
-- [ ] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning.
-- [ ] `status: done`, `owner:` empty, committed as `E4.7.b: <summary>`.
+- [x] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning.
+- [x] `status: done`, `owner:` empty, committed as `E4.7.b: <summary>`.

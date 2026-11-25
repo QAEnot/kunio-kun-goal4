@@ -6,7 +6,7 @@ namespace Kunio.Game.Presentation.Ppu
     /// Sprites of one scanline, composed over the background already in the frame. OAM entry
     /// (Y, tile, attributes, X): the sprite covers lines Y+1 .. Y+height (so nothing on line 0);
     /// only the first eight entries in OAM order that are in range are drawn (the hardware limit the
-    /// game's flicker relies on). Height 16 when PPUCTRL bit 5 is set (tile bit 0 selects the pattern
+    /// game's flicker relies on; <see cref="PpuState.SpriteLimit"/> off draws all of them). Height 16 when PPUCTRL bit 5 is set (tile bit 0 selects the pattern
     /// table, tile &amp; $FE is the top half), else 8 with the table from PPUCTRL bit 3. Attributes:
     /// bits 0-1 palette 4..7, bit 5 behind the background, bit 6 horizontal and bit 7 vertical flip.
     /// Among overlapping sprites the first opaque pixel in OAM order wins, and if that sprite is
@@ -44,7 +44,8 @@ namespace Kunio.Game.Presentation.Ppu
             byte[] oam = state.Oam;
             int count = 0;
             bool showLeft = (state.Mask & 0x04) != 0;
-            for (int i = 0; i < 64 && count < SpritesPerLine; i++)
+            int limit = state.SpriteLimit ? SpritesPerLine : 64;
+            for (int i = 0; i < 64 && count < limit; i++)
             {
                 int row = line - 1 - oam[i * 4];
                 if ((uint)row >= (uint)height) continue;
