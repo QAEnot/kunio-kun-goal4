@@ -37,6 +37,10 @@ public sealed class SubroutineRunner
     /// </summary>
     public IReadOnlySet<ushort>? NmiAt { get; set; }
 
+    /// <summary>PPUCTRL ($2000) written to the PPU model before the call (the game's value, e.g. its shadow $4C, so
+    /// NMIs are enabled in code that waits without writing $2000 first). Requires <see cref="Ppu"/>.</summary>
+    public byte? InitialPpuControl { get; set; }
+
     /// <summary>When set, the call ends as soon as the CPU reaches this address (before executing it);
     /// <see cref="LastStopped"/> tells whether that happened.</summary>
     public ushort? StopAt { get; set; }
@@ -71,6 +75,7 @@ public sealed class SubroutineRunner
     {
         var bus = new NesBus(_rom) { RecordWrites = true };
         if (Ppu) bus.Ppu = new MiniPpu(_rom.Chr);
+        if (InitialPpuControl is byte control) bus.Ppu?.Write(0x2000, control);
         LastNmiCount = 0;
         bus.LoadRam(ram);
         bus.Mapper.SetState(bankSelect, r6, r7);
