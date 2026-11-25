@@ -113,8 +113,9 @@ public class StartCaptureTests(ITestOutputHelper output)
         Assert.Empty(diff);
     }
 
-    /// <summary>The card's acceptance (E3.4 → E3.3.f): <see cref="ClassicMatch.NewMatch"/> against the captures;
-    /// skipped while it throws.</summary>
+    /// <summary>The card's acceptance (E3.4 → E3.3.f): <see cref="ClassicMatch.NewMatch"/> with the options of each
+    /// capture equals the capture outside the NMI domain, except the bytes the presentation leaves wrote along the
+    /// route (E3.3.e.2: not read by the match), same RAM as Core's ROM-presentation run otherwise.</summary>
     [SkippableTheory]
     [MemberData(nameof(Scenarios))]
     public void NewMatchMatchesCapturedStarts(string scenario)
@@ -122,18 +123,31 @@ public class StartCaptureTests(ITestOutputHelper output)
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         Skip.IfNot(File.Exists(CapturePath(scenario)), $"No private capture {CapturePath(scenario)}.");
         var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
-        var (start, _, _) = LoadCapture(scenario);
-        ClassicMatch match;
-        try { match = ClassicMatch.NewMatch(prg, OptionsFor(scenario, start.Ram)); }
-        catch (NotSupportedException e) { Skip.If(true, e.Message); return; }
-        var ram = match.Ram.ToArray();
-        var diff = Enumerable.Range(0, 0x800).Where(a => !MainLoopOracle.IsInterruptDomain(a) && ram[a] != start.Ram[a]).ToList();
+        var (start, power, _) = LoadCapture(scenario);
+        var options = OptionsFor(prg, power, start.Ram, scenario == "rain");
+        var ram = ClassicMatch.NewMatch(prg, options).Ram.ToArray();
+        byte[] full = StartProfileTests.Boundary(prg, power, scenario, null, true, out _);
+        byte[] headless = StartProfileTests.Boundary(prg, power, scenario, null, false, out _);
+        var presentation = Enumerable.Range(0, 0x800).Where(a => full[a] != headless[a]).ToHashSet();
+        var diff = Enumerable.Range(0, 0x800).Where(a => !MainLoopOracle.IsInterruptDomain(a) && !presentation.Contains(a) && ram[a] != start.Ram[a]).ToList();
+        output.WriteLine($"{scenario}: options teams {options.Team0}/{options.Team1} mode ${options.Mode:X2} players {options.HumanCount} RNG ${options.Seed:X4}" +
+            $"{(options.Environment is null ? "" : " with environment")}; {presentation.Count} presentation bytes excluded; differing {diff.Count}");
         Assert.True(diff.Count == 0, string.Join(" ", diff.Select(a => $"${a:X4}={start.Ram[a]:X2}/{ram[a]:X2}")));
     }
 
-    /// <summary>The options a scenario selects (read from the capture's menu bytes; the RNG seed is the capture's).</summary>
-    internal static ClassicMatchOptions OptionsFor(string scenario, byte[] ram) => new(
-        ram[0x52C] & 0x0F, ram[0x52D] & 0x0F, (byte)(ram[0x57] & 0xF7), Math.Max(1, (int)ram[0x5D]), (ushort)(ram[0x45] | ram[0x46] << 8));
+    /// <summary>The options a capture selected, read from its boundary RAM; the RNG state is the one after power-on from
+    /// the capture's power-on RAM; the environment (rows of the options menu) only where the route set it.</summary>
+    internal static ClassicMatchOptions OptionsFor(ClassicPrgRom prg, byte[] power, byte[] ram, bool environment)
+    {
+        byte[] boot = (byte[])power.Clone();
+        ClassicPowerOn.Run(boot, prg);
+        var env = environment
+            ? new ClassicMatchEnvironment(ram[0x529] & 3, ram[0x5FB] & 3, ram[0x5FB] & 0xF0, ram[0x494] & 0x0F, ram[0x494] >> 4,
+                ram[0x495] & 3, (ram[0x495] >> 2) & 3, (ram[0x495] >> 4) & 3)
+            : null;
+        return new ClassicMatchOptions(ram[0x52C] & 0x0F, ram[0x52D] & 0x0F, (byte)(ram[0x57] & 0xF7), ram[0x5D],
+            (ushort)(boot[0x45] | boot[0x46] << 8), env);
+    }
 
     internal static string Options(byte[] ram) =>
         $"at {ram[0x58]:X2}/{ram[0x59]:X2} state {ram[0x5C9]} cursors {ram[0x5CA]:X2}/{ram[0x5CB]:X2}; teams {ram[0x52C]:X2}/{ram[0x52D]:X2} mode $57={ram[0x57]:X2} humans $5D={ram[0x5D]} $054A={ram[0x54A]:X2} rain/wind $0494={ram[0x494]:X2} $0495={ram[0x495]:X2} ground $05FB={ram[0x5FB]:X2} region $0529={ram[0x529]} RNG {ram[0x45]:X2}{ram[0x46]:X2}";
