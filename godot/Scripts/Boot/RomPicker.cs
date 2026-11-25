@@ -43,6 +43,7 @@ public partial class RomPicker : Control
         _path = GetNode<LineEdit>("%Path");
         _message = GetNode<Label>("%Message");
         _dialog = GetNode<FileDialog>("%Dialog");
+        GetNode<Button>("%Options").Pressed += () => GetTree().ChangeSceneToFile(OptionsScreen.ScenePath);   // E4.7.c
         GetNode<Button>("%Browse").Pressed += () => _dialog.PopupCentered(new Vector2I(900, 600));
         GetNode<Button>("%Load").Pressed += () => Load(_path.Text);
         _dialog.FileSelected += file => { _path.Text = file; Load(file); };
@@ -164,6 +165,51 @@ public partial class RomPicker : Control
         GD.Print("KUNIO SMOKE SETTINGS ok");
     }
 
+    /// <summary>E4.7.c: the Options scene builds, every control changes its setting, and the rebind prompt assigns a key,
+    /// moves a key that was bound elsewhere, and cancels on Escape. In memory only (<c>Live</c> off): nothing is saved.</summary>
+    private void OptionsSmoke()
+    {
+        var options = GD.Load<PackedScene>(OptionsScreen.ScenePath).Instantiate<OptionsScreen>();
+        options.Live = false;
+        AddChild(options);
+        try
+        {
+            ClientSettings s = options.Settings;
+            options.WindowModeBox.Select(2); options.WindowModeBox.EmitSignal(OptionButton.SignalName.ItemSelected, 2L);
+            options.WidthBox.Value = 1280; options.HeightBox.Value = 960;
+            bool integer = !s.IntegerScaling; options.IntegerBox.ButtonPressed = integer;
+            options.AspectBox.Select(1); options.AspectBox.EmitSignal(OptionButton.SignalName.ItemSelected, 1L);
+            options.FilterBox.Select(1); options.FilterBox.EmitSignal(OptionButton.SignalName.ItemSelected, 1L);
+            bool vsync = !s.VSync; options.VSyncBox.ButtonPressed = vsync;
+            options.FpsBox.Select(3); options.FpsBox.EmitSignal(OptionButton.SignalName.ItemSelected, 3L);
+            bool limit = !s.SpriteLimit; options.SpriteLimitBox.ButtonPressed = limit;
+            options.VolumeSlider.Value = 35;
+            bool tap = !s.TapBuffer; options.TapBufferBox.ButtonPressed = tap;
+            bool video = s.WindowMode == WindowMode.Borderless && s.WindowWidth == 1280 && s.WindowHeight == 960 && s.IntegerScaling == integer
+                && s.Aspect == AspectMode.SquarePixels && s.Filter == ScreenFilter.Linear && s.VSync == vsync && s.FpsCap == 144
+                && s.SpriteLimit == limit && s.MasterVolume == 35 && s.TapBuffer == tap;
+
+            options.Bindings.Keys[0, 0] = Key.X;                                // pad 1 A = X, then X moved to pad 2 B
+            Key taken = Key.X;
+            options.BeginRebind(1, 1);
+            bool consumed = options.Rebind.Feed(new InputEventKey { PhysicalKeycode = taken, Keycode = taken, Pressed = true });
+            bool moved = consumed && !options.Rebind.Visible && options.Bindings.Keys[1, 1] == taken && options.Bindings.Keys[0, 0] == Key.None;
+            options.BeginRebind(2, 4);
+            Key before = options.Bindings.Keys[2, 4];
+            options.Rebind.Feed(new InputEventKey { PhysicalKeycode = Key.Escape, Keycode = Key.Escape, Pressed = true });
+            bool cancelled = !options.Rebind.Visible && options.Bindings.Keys[2, 4] == before;
+            options.BeginRebind(3, 7);
+            options.Rebind.Feed(new InputEventKey { PhysicalKeycode = Key.K, Keycode = Key.K, Pressed = false });   // a release: keep waiting
+            bool waiting = options.Rebind.Visible;
+            options.Rebind.Feed(new InputEventKey { PhysicalKeycode = Key.K, Keycode = Key.K, Pressed = true });
+            bool assigned = options.Bindings.Keys[3, 7] == Key.K;
+            if (!video || !moved || !cancelled || !waiting || !assigned)
+                throw new InvalidOperationException($"options: video={video} moved={moved} cancelled={cancelled} waiting={waiting} assigned={assigned}");
+            GD.Print("KUNIO SMOKE OPTIONS ok");
+        }
+        finally { RemoveChild(options); options.QueueFree(); }
+    }
+
     private static byte[] ReadCapture(string path)
     {
         foreach (string line in File.ReadLines(path))
@@ -210,6 +256,7 @@ public partial class RomPicker : Control
             if (frames != 6010 || clock.Dropped != 0) throw new InvalidOperationException($"NesClock: {frames} frames, {clock.Dropped} dropped; expected 6010 and 0.");
             SettingsSmoke();
             VideoApplier.Smoke();
+            OptionsSmoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";

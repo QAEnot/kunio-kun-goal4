@@ -1,7 +1,7 @@
 ---
 id: E4.7.c
 title: Options screen (video, audio, controls)
-status: todo
+status: done
 estimate: 60m
 depends: E4.7.b, E4.4.c, E4.6.c, E8.d
 scope: godot/Scenes/Options.tscn; godot/Scripts/Settings/OptionsScreen.cs; godot/Scripts/Input/RebindDialog.cs; godot/Scenes/Boot.tscn; godot/Scripts/Boot/RomPicker.cs; tasks/E4-client/E4.7-settings/c-screen/
@@ -45,6 +45,6 @@ Expected: `KUNIO SMOKE OK ...` and exit code 0.
 Then by hand: change each option, restart, the values persist. Describe in `NOTES.md`.
 
 ## Done when
-- [ ] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning.
-- [ ] `status: done`, `owner:` empty, committed as `E4.7.c: <summary>`.
+- [x] `NOTES.md` lists files, what was verified and how (numbers), what was NOT verified (e.g. not clicked through), handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning.
+- [x] `status: done`, `owner:` empty, committed as `E4.7.c: <summary>`.
