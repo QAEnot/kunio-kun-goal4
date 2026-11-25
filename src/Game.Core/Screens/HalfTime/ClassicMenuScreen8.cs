@@ -136,7 +136,7 @@ namespace Kunio.Game.Core
         /// <summary>05:BE34: maps CHR banks $74/$75 at PPU $0000 (MMC3 R0 := $74, R1 := $75), then copies
         /// $31 rows of $30 bytes from pattern memory ($2C/$2D, rows $30 apart: text stored in CHR ROM)
         /// through $0696 to the name table ($2E/$2F, rows $20 apart).</summary>
-        private static void Copy(Span<byte> ram, ClassicPrgRom rom)
+        internal static void Copy(Span<byte> ram, ClassicPrgRom rom)
         {
             int x = 0;
             do
