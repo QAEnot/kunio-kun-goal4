@@ -23,7 +23,7 @@ namespace Kunio.Game.Content.Packs
         /// but rejected by the loader with <see cref="PackError.KindNotSupported"/>.</summary>
         public static readonly IReadOnlyCollection<string> Kinds = new[]
         {
-            "prg-ranges", "prg-index", "chr", "system-palette", "patch", "team", "player", "shot", "graphics", "music", "sfx",
+            "prg-ranges", "prg-index", "chr", "system-palette", "dmc-samples", "dmc-index", "patch", "team", "player", "shot", "graphics", "music", "sfx",
         };
 
         private static readonly Regex IdPattern = new Regex("^[a-z0-9][a-z0-9-]{0,47}$", RegexOptions.CultureInvariant);
@@ -142,7 +142,7 @@ namespace Kunio.Game.Content.Packs
                         throw Invalid(PackError.ManifestInvalid, id, $"'{at}size' must be a non-negative integer");
                     string? index = e.TryGetProperty("index", out _) ? String(e, "index", id, at) : null;
                     if (index != null) PackFiles.CheckPath(id, index);
-                    if (fileKind == "prg-ranges" && index == null) throw Invalid(PackError.ManifestInvalid, id, $"'{at}index' is required for kind prg-ranges");
+                    if ((fileKind == "prg-ranges" || fileKind == "dmc-samples") && index == null) throw Invalid(PackError.ManifestInvalid, id, $"'{at}index' is required for kind {fileKind}");
                     entries.Add(new PackFileEntry(path, fileKind, sha, bytes, index));
                 }
                 return new PackManifest(id, name, version, isBase, core, requires, romSha, entries);

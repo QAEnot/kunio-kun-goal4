@@ -59,7 +59,7 @@ public partial class MatchRunner : Node
         if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
         _audio = new ApuPlayer { Name = "Audio" };
         // Headless smoke runs have no audio device: the synth runs and counts, nothing is played.
-        _audio.Init(KunioSession.Prg, new SettingsStore().Load().MasterVolume, DisplayServer.GetName() != "headless");
+        _audio.Init(KunioSession.Prg, KunioSession.Content, new SettingsStore().Load().MasterVolume, DisplayServer.GetName() != "headless");
         AddChild(_audio);
         if (KunioSession.SmokeSkipSteps > 0)
         {

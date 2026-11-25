@@ -13,7 +13,8 @@ namespace Kunio.Game.Content.Packs
     /// <summary>
     /// Builds the classic base pack (docs/CONTENT_PACKS.md, format 1) from a verified ROM and the inventory
     /// <c>data/rom-ranges.json</c> (E8.a/E8.b): <c>rom/prg.bin</c> + <c>rom/prg.index.json</c> (the PRG ranges, adjacent
-    /// ones merged), <c>rom/chr.bin</c> (the whole CHR ROM), <c>LICENSE.txt</c> and <c>manifest.json</c> with sizes and
+    /// ones merged), <c>rom/chr.bin</c> (the whole CHR ROM), <c>audio/dmc.bin</c> + <c>audio/dmc.index.json</c> (the DMC
+    /// samples, <see cref="ClassicDmcSamples"/>), <c>LICENSE.txt</c> and <c>manifest.json</c> with sizes and
     /// SHA-256. The output is ROM-derived: it is written only where the caller says (the tool refuses the repository,
     /// except <c>artifacts/</c>) and is never committed.
     /// </summary>
@@ -51,6 +52,21 @@ namespace Kunio.Game.Content.Packs
             return merged;
         }
 
+        /// <summary>The bytes of <paramref name="ranges"/> concatenated, and their index (format of rom/prg.index.json).</summary>
+        private static (byte[] Blob, string Index) Ranges(ReadOnlySpan<byte> prg, IReadOnlyList<(int Start, int Length)> ranges)
+        {
+            var blob = new MemoryStream();
+            var index = new StringBuilder("{\"ranges\":[\n");
+            for (int i = 0; i < ranges.Count; i++)
+            {
+                (int start, int length) = ranges[i];
+                index.Append(CultureInfo.InvariantCulture, $"  {{\"start\":\"0x{start:X5}\",\"length\":{length},\"offset\":{blob.Length}}}{(i + 1 < ranges.Count ? "," : "")}\n");
+                blob.Write(prg.Slice(start, length));
+            }
+            index.Append("]}\n");
+            return (blob.ToArray(), index.ToString());
+        }
+
         /// <summary>Writes the pack into <paramref name="outDir"/> (created; must be empty or absent). Returns the manifest's file list.</summary>
         public static IReadOnlyList<PackFileEntry> Build(ClassicRomImage rom, string inventoryJson, string outDir) =>
             Build(rom, inventoryJson, outDir, null);
@@ -68,22 +84,20 @@ namespace Kunio.Game.Content.Packs
 
             List<(int Start, int Length)> ranges = ReadPrgRanges(inventoryJson);
             ReadOnlySpan<byte> prg = rom.Prg.Bytes;
-            var blob = new MemoryStream();
-            var index = new StringBuilder("{\"ranges\":[\n");
-            for (int i = 0; i < ranges.Count; i++)
-            {
-                (int start, int length) = ranges[i];
-                index.Append(CultureInfo.InvariantCulture, $"  {{\"start\":\"0x{start:X5}\",\"length\":{length},\"offset\":{blob.Length}}}{(i + 1 < ranges.Count ? "," : "")}\n");
-                blob.Write(prg.Slice(start, length));
-            }
-            index.Append("]}\n");
+            (byte[] prgBlob, string prgIndex) = Ranges(prg, ranges);
+            // E8.e: the DMC samples the APU plays (not read by Core, so not in the inventory).
+            var samples = ClassicDmcSamples.Find(rom.Prg).Values.Select(v => v.Sample);
+            (byte[] dmcBlob, string dmcIndex) = Ranges(prg, ClassicDmcSamples.PrgRanges(samples));
 
             var files = new List<(string Path, string Kind, byte[] Bytes, string? Index)>
             {
-                ("rom/prg.bin", "prg-ranges", blob.ToArray(), "rom/prg.index.json"),
-                ("rom/prg.index.json", "prg-index", Encoding.UTF8.GetBytes(index.ToString()), null),
+                ("rom/prg.bin", "prg-ranges", prgBlob, "rom/prg.index.json"),
+                ("rom/prg.index.json", "prg-index", Encoding.UTF8.GetBytes(prgIndex), null),
                 ("rom/chr.bin", "chr", rom.Prg.Chr.ToArray(), null),
+                ("audio/dmc.bin", "dmc-samples", dmcBlob, "audio/dmc.index.json"),
+                ("audio/dmc.index.json", "dmc-index", Encoding.UTF8.GetBytes(dmcIndex), null),
             };
+            Directory.CreateDirectory(Path.Combine(outDir, "audio"));
             if (systemPalette != null)
             {
                 Directory.CreateDirectory(Path.Combine(outDir, "palette"));

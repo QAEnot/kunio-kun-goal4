@@ -244,4 +244,34 @@ public sealed class ContentPackTests : IDisposable
         File.WriteAllBytes(zip, new byte[] { 1, 2, 3 });
         Fails(() => ContentPack.Load(zip), PackError.ManifestInvalid);
     }
+
+    // E8.e: DMC samples are a base-pack file outside the gameplay hash; the presentation hash covers them.
+    [Fact]
+    public void DmcSamplesStayOutOfTheGameplayHash()
+    {
+        ResolvedContent plain = ContentPack.LoadSet(Base("plain").Write());
+        byte[] sample = { 0xAA, 0x55, 0x0F };
+        var index = new JsonObject { ["ranges"] = new JsonArray(new JsonObject { ["start"] = "0x1FE40", ["length"] = 3, ["offset"] = 0 }) };
+        string dir = Base("with-dmc")
+            .File("audio/dmc.index.json", "dmc-index", Encoding.UTF8.GetBytes(index.ToJsonString()))
+            .File("audio/dmc.bin", "dmc-samples", sample, e => e["index"] = "audio/dmc.index.json")
+            .Write();
+        ResolvedContent withDmc = ContentPack.LoadSet(dir);
+
+        Assert.Equal(plain.GameplayHash, withDmc.GameplayHash);
+        Assert.NotEqual(plain.PresentationHash, withDmc.PresentationHash);
+        Assert.True(withDmc.TryReadSample(0x1FE41, out byte b) && b == 0x55);
+        Assert.False(withDmc.TryReadSample(0x1FE43, out _));
+        Assert.False(plain.TryReadSample(0x1FE40, out _));
+        Assert.Throws<ClassicDataMissingException>(() => withDmc.Rom.ReadByte(ClassicRomAddress.Physical(15, 0xFE40)));  // not readable by Core
+
+        string modDir = Mod("dmc-mod")
+            .File("audio/dmc.index.json", "dmc-index", Encoding.UTF8.GetBytes(index.ToJsonString()))
+            .File("audio/dmc.bin", "dmc-samples", sample, e => e["index"] = "audio/dmc.index.json")
+            .Write();
+        Fails(() => ContentPack.Load(modDir), PackError.ManifestInvalid);
+
+        string noIndex = Base("dmc-no-index").File("audio/dmc.bin", "dmc-samples", sample, e => e["index"] = "audio/missing.json").Write();
+        Fails(() => ContentPack.Load(noIndex), PackError.FileMissing);
+    }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Kunio.Game.Audio;
+using Kunio.Game.Content.Packs;
 using Kunio.Game.Core;
 
 namespace Kunio.Client.Audio;
@@ -26,6 +27,7 @@ public partial class ApuPlayer : Node
 
     private ApuSynth _synth = null!;
     private ClassicPrgRom? _prg;
+    private ResolvedContent? _content;
     private AudioStreamPlayer? _player;
     private AudioStreamGeneratorPlayback? _playback;
     private int _capacity;
@@ -43,10 +45,12 @@ public partial class ApuPlayer : Node
     public float Peak { get; private set; }
     public long Underruns => _playback != null ? _playback.GetSkips() : 0;
 
-    /// <summary>Call before adding the node. <paramref name="volume"/> is the settings' master volume 0..100.</summary>
-    public void Init(ClassicPrgRom prg, int volume, bool godotOutput)
+    /// <summary>Call before adding the node. <paramref name="content"/> is the loaded pack (null in ROM mode): its DMC
+    /// samples are read first. <paramref name="volume"/> is the settings' master volume 0..100.</summary>
+    public void Init(ClassicPrgRom prg, ResolvedContent? content, int volume, bool godotOutput)
     {
         _prg = prg;
+        _content = content;
         _synth = new ApuSynth(MixRate, ReadDmc);
         _gain = Math.Clamp(volume, 0, 100) / 100f;
         if (!godotOutput) return;
@@ -110,11 +114,12 @@ public partial class ApuPlayer : Node
     }
 
     /// <summary>DMC fetches: $C000-$FFFF is the fixed bank (PRG 0x1C000 + addr - 0xC000). $8000-$BFFF (only reached
-    /// by a wrap) is switchable and not tracked here: it reads 0. A byte missing from the content pack reads 0 and is
-    /// counted.</summary>
+    /// by a wrap) is switchable and not tracked here: it reads 0. The pack's DMC samples (E8.e) come first, then the
+    /// PRG; a byte in neither reads 0 and is counted.</summary>
     private byte ReadDmc(int address)
     {
         if (_prg == null || address < 0xC000) return 0;
+        if (_content != null && _content.TryReadSample(0x1C000 + address - 0xC000, out byte sample)) return sample;
         try
         {
             return _prg.ReadByte(ClassicRomAddress.Physical(14 + ((address - 0xC000) >> 13), (ushort)address));
