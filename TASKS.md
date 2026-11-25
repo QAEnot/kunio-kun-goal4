@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 117 из 124 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 118 из 124 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -99,7 +99,7 @@
 | E3.3.e.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Accept the inherited startup profile after the native menu ports](tasks/E3-match-start/E3.3-init-port/e-inherited-profile/b-profile-acceptance/TASK.md) | ☐ ▶ | 60m | E3.3.e.1, E3.3.e.1.o | → claude |
 | E3.3.f | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Build the first-kickoff-entry state from verified startup components](tasks/E3-match-start/E3.3-init-port/f-state-builder/TASK.md) | ☐ | 60m | E3.2, E3.3.a, E3.3.c, E3.3.d, E3.3.e, E3.3.e.1, E3.3.e.2, E3.3.g, E3.4 | → claude |
 | E3.3.g | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Port terminal menu side effects before kickoff entry](tasks/E3-match-start/E3.3-init-port/g-menu-tail/TASK.md) | ✅ | 60m |  |  |
-| E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Reference captures from power-on to the first kickoff entry (Mesen)](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ☐ ▶ | 60m | E3.1.a | → claude |
+| E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Reference captures from power-on to the first kickoff entry (Mesen)](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ✅ | 60m | E3.1.a | → claude |
 | E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ☐ | 45m | E3.3.f | → claude |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ◐ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
