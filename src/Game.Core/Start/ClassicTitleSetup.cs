@@ -17,14 +17,14 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicTitleSetup
     {
-        /// <summary>02:AA6B for the ported sub-screens: <c>$59</c> = 0, 1, 2, 3, $0B. 07:EC8F leaves the handler
-        /// address (02:AA70[$59]) in $0C/$0D.</summary>
+        /// <summary>02:AA6B for the ported sub-screens: <c>$59</c> = 0, 1, 2, 3, $0B, and 5, 6, 8, 9
+        /// (<see cref="ClassicTitleExit"/>). 07:EC8F leaves the handler address (02:AA70[$59]) in $0C/$0D.</summary>
         public static void Step(Span<byte> ram, ClassicPrgRom rom)
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             int sub = ram[0x59];
-            if (sub == 0x00 || sub == 0x01 || sub == 0x02 || sub == 0x03 || sub == 0x0B)
+            if (sub <= 0x03 || sub == 0x05 || sub == 0x06 || sub == 0x08 || sub == 0x09 || sub == 0x0B)
             {
                 int entry = (0xAA70 + sub * 2) & 0xFFFF;                        // AA6B LDA $59 / JSR EC8F, table AA70
                 ram[0x0C] = Bank02(rom, entry);
@@ -37,6 +37,8 @@ namespace Kunio.Game.Core
                 case 0x02: Sub2(ram, rom); break;
                 case 0x03: Sub3(ram, rom); break;
                 case 0x0B: SubB(ram, rom); break;
+                case 0x05: case 0x08: ClassicTitleExit.Setup(ram, rom); break;   // AC43
+                case 0x06: case 0x09: ClassicTitleExit.Run(ram, rom); break;     // ACA9
                 default: throw new NotSupportedException($"Title sub-screen ${ram[0x59]:X2} (02:AA70) is not ported here.");
             }
         }
