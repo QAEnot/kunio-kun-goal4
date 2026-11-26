@@ -15,6 +15,22 @@ namespace Kunio.Game.Presentation.Port
     /// does not know where the beam is: writes while rendering are applied immediately, and the
     /// scanline at which they take effect is the caller's business (raster events, E4.2.d).
     /// </summary>
+    /// <summary>The writer of a name-table byte, for <see cref="PpuBus.Source"/>.</summary>
+    public enum NameTableSource
+    {
+        /// <summary>Anything else (VRAM queues, score board, setup text, screen loads).</summary>
+        Other = 0,
+
+        /// <summary>07:E3D9, the full upload of the field from its map.</summary>
+        FullUpload,
+
+        /// <summary>07:F0CE, the scroll columns and attributes built from the map by 07:DE47.</summary>
+        Stream,
+
+        /// <summary>07:F382, a footprint tile ($FF) from the queue $05E8/$05EC.</summary>
+        Footprint,
+    }
+
     public sealed class PpuBus
     {
         private readonly PpuState _state;
@@ -29,6 +45,16 @@ namespace Kunio.Game.Presentation.Port
         /// (address $4014, value = page). Tests compare this sequence with the ROM's bus writes.
         /// </summary>
         public Action<int, byte>? Observer { get; set; }
+
+        /// <summary>Which ported routine is writing the name tables now (set by the ports that matter to the field layer,
+        /// E11.b); <see cref="NameTableSource.Other"/> otherwise.</summary>
+        public NameTableSource Source { get; set; }
+
+        /// <summary>With <see cref="NameTableSource.Footprint"/>: the footprint queue slot being written.</summary>
+        public int SourceIndex { get; set; }
+
+        /// <summary>Called for every $2007 write to the name tables ($2000-$2FFF, address normalised to $2000-$2FFF).</summary>
+        public Action<int, byte>? NameTableWritten { get; set; }
 
         public byte OamAddress { get; private set; }
 
@@ -131,7 +157,9 @@ namespace Kunio.Game.Presentation.Port
                     break;
                 case 7:
                     s.ResolvePendingV();
-                    Store(s.V & 0x3FFF, value);
+                    int target = s.V & 0x3FFF;
+                    if (target >= 0x2000 && target < 0x3F00) NameTableWritten?.Invoke(0x2000 | (target & 0x0FFF), value);
+                    Store(target, value);
                     Increment();
                     break;
             }

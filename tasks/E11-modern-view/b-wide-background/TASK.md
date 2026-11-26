@@ -1,7 +1,7 @@
 ---
 id: E11.b
 title: Whole-field background layer for any view width
-status: todo
+status: done
 estimate: 60m
 depends: E11.g
 scope: src/Game.Presentation/Modern/FieldLayer.cs; tests/Game.Presentation.Tests/FieldLayerTests.cs; E11-modern-view/b-wide-background/
@@ -40,6 +40,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 Expected: `FieldLayerTests` compare thousands of frames, 0 differing pixels in the field area.
 
 ## Done when
-- [ ] Pixel-equal to the classic background inside the 256-pixel window.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E11.b: …`.
+- [x] Pixel-equal to the classic background inside the 256-pixel window.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E11.b: …`.

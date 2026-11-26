@@ -94,6 +94,9 @@ namespace Kunio.Game.Presentation.Ppu
         /// every sprite in range (client video option, E4.7.b: no flicker from the limit).</summary>
         public bool SpriteLimit { get; set; } = true;
 
+        /// <summary>Off hides every sprite (tests of the background alone, E11.b). On by default.</summary>
+        public bool ShowSprites { get; set; } = true;
+
         /// <summary>MMC3 bank select ($8000); only bit 7 (CHR A12 inversion) affects the PPU.</summary>
         public byte BankSelect { get; set; }
 

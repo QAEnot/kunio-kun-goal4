@@ -140,8 +140,10 @@ namespace Kunio.Game.Presentation.Port
             int count = ram[FootprintCount];                                    // F382
             if (count == 0) return;                                             // F385
             int x = (count - 1) & 0xFF;                                         // F387
+            bus.Source = NameTableSource.Footprint;
             while (true)
             {
+                bus.SourceIndex = x;
                 bus.Read(0x2002);                                               // F388
                 bus.Write(0x2006, ram[FootprintHi + x]);                        // F38B-F38E
                 bus.Write(0x2006, ram[FootprintLo + x]);                        // F391-F394
@@ -149,6 +151,7 @@ namespace Kunio.Game.Presentation.Port
                 x = (x - 1) & 0xFF;                                             // F39C DEX
                 if (x >= 0x80) break;                                           // F39D BPL
             }
+            bus.Source = NameTableSource.Other;
             ram[FootprintCount] = 0;                                            // F39F-F3A1
         }
     }
