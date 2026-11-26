@@ -42,8 +42,15 @@ public static class VideoApplier
         }
     }
 
+    /// <summary>The picture size for the settings: 416 × 234 in 16:9, 256 × 240 in 4:3 (E11.e).</summary>
+    public static (int Width, int Height) Picture(ClientSettings settings) =>
+        settings.Screen == ScreenFormat.Wide ? (WideWidth, WideHeight) : (NesWidth, NesHeight);
+
+    public const int WideWidth = 416, WideHeight = 234;
+
     /// <summary>Filter and layout of the NES picture in a full-window <see cref="TextureRect"/>; re-applied on resize
-    /// by <see cref="Attach"/>.</summary>
+    /// by <see cref="Attach"/>. The picture is the texture's size (<see cref="Picture"/> when there is none yet). 8:7
+    /// pixels apply only to the 256-wide picture: 16:9 has square pixels, so it is exactly 16:9.</summary>
     public static void ApplyScreen(ClientSettings settings, TextureRect screen)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -53,7 +60,9 @@ public static class VideoApplier
         screen.StretchMode = TextureRect.StretchModeEnum.Scale;
         screen.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
         Vector2 area = screen.GetViewportRect().Size;
-        (int x, int y, int w, int h) = Layout((int)area.X, (int)area.Y, settings.IntegerScaling, settings.Aspect == AspectMode.Nes8x7);
+        (int pw, int ph) = screen.Texture is { } t ? (t.GetWidth(), t.GetHeight()) : Picture(settings);
+        bool nes8x7 = settings.Aspect == AspectMode.Nes8x7 && pw == NesWidth;
+        (int x, int y, int w, int h) = Layout((int)area.X, (int)area.Y, settings.IntegerScaling, nes8x7, pw, ph);
         screen.Position = new Vector2(x, y);
         screen.Size = new Vector2(w, h);
     }
@@ -72,27 +81,31 @@ public static class VideoApplier
     /// the area; when even k = 1 does not fit, the fitted size. Otherwise the largest size with the picture's aspect
     /// (256:240, or 8:7 pixels: 2048:1680) that fits.
     /// </summary>
-    public static (int X, int Y, int Width, int Height) Layout(int width, int height, bool integer, bool nes8x7)
+    public static (int X, int Y, int Width, int Height) Layout(int width, int height, bool integer, bool nes8x7) =>
+        Layout(width, height, integer, nes8x7, NesWidth, NesHeight);
+
+    /// <summary><see cref="Layout(int, int, bool, bool)"/> for a <paramref name="pictureWidth"/> × <paramref name="pictureHeight"/> picture.</summary>
+    public static (int X, int Y, int Width, int Height) Layout(int width, int height, bool integer, bool nes8x7, int pictureWidth, int pictureHeight)
     {
         if (width <= 0 || height <= 0) return (0, 0, 0, 0);
         int w, h;
-        if (integer && width >= Wide(1, nes8x7) && height >= NesHeight)
+        if (integer && width >= Wide(1, nes8x7, pictureWidth) && height >= pictureHeight)
         {
-            int k = Math.Min(height / NesHeight, width / NesWidth);
-            while (k > 1 && Wide(k, nes8x7) > width) k--;
-            w = Wide(k, nes8x7);
-            h = NesHeight * k;
+            int k = Math.Min(height / pictureHeight, width / pictureWidth);
+            while (k > 1 && Wide(k, nes8x7, pictureWidth) > width) k--;
+            w = Wide(k, nes8x7, pictureWidth);
+            h = pictureHeight * k;
         }
         else
         {
-            double aspect = (nes8x7 ? NesWidth * 8.0 / 7.0 : NesWidth) / NesHeight;
+            double aspect = (nes8x7 ? pictureWidth * 8.0 / 7.0 : pictureWidth) / pictureHeight;
             if (width >= height * aspect) { h = height; w = (int)Math.Round(height * aspect); }
             else { w = width; h = (int)Math.Round(width / aspect); }
         }
         return ((width - w) / 2, (height - h) / 2, w, h);
     }
 
-    private static int Wide(int k, bool nes8x7) => nes8x7 ? (int)Math.Round(NesWidth * k * 8.0 / 7.0) : NesWidth * k;
+    private static int Wide(int k, bool nes8x7, int pictureWidth) => nes8x7 ? (int)Math.Round(pictureWidth * k * 8.0 / 7.0) : pictureWidth * k;
 
     /// <summary>Headless self-check of <see cref="Layout"/> for the smoke test; throws on a wrong rectangle.</summary>
     public static void Smoke()
@@ -102,6 +115,10 @@ public static class VideoApplier
         Expect(Layout(1920, 1080, true, true), (375, 60, 1170, 960));     // k = 4: round(1170.3)
         Expect(Layout(1920, 1080, false, true), (301, 0, 1317, 1080));    // 1080·(2048/1680) = 1316.6
         Expect(Layout(200, 200, true, false), (0, 6, 200, 188));          // smaller than k = 1: fitted
+        Expect(Layout(1920, 1080, true, false, WideWidth, WideHeight), (128, 72, 1664, 936));   // 16:9, k = 4
+        Expect(Layout(2560, 1440, true, false, WideWidth, WideHeight), (32, 18, 2496, 1404));   // k = 6
+        Expect(Layout(1920, 1080, false, false, WideWidth, WideHeight), (0, 0, 1920, 1080));    // fills a 16:9 screen
+        Expect(Layout(1024, 720, true, false, WideWidth, WideHeight), (96, 126, 832, 468));     // k = 2
         GD.Print("KUNIO SMOKE VIDEO ok");
     }
 

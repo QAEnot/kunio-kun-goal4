@@ -20,10 +20,10 @@ public sealed class NesPalette
         _rgb = (byte[])rgb.Clone();
     }
 
-    /// <summary>Converts 256×240 colour indices to RGB (row-major, 3 bytes per pixel).</summary>
+    /// <summary>Converts colour indices (any frame size) to RGB (row-major, 3 bytes per pixel).</summary>
     public void ToRgb(ReadOnlySpan<byte> indices, byte[] rgb)
     {
-        if (indices.Length != PpuFrame.Width * PpuFrame.Height) throw new ArgumentException("A frame is 256x240 indices.", nameof(indices));
+        if (indices.Length == 0) throw new ArgumentException("No pixels.", nameof(indices));
         if (rgb.Length < indices.Length * 3) throw new ArgumentException("The RGB buffer is too small.", nameof(rgb));
         for (int i = 0, o = 0; i < indices.Length; i++, o += 3)
         {
