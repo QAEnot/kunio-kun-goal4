@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 131 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 132 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -62,13 +62,13 @@
 | E10.a | &nbsp;&nbsp;&nbsp;&nbsp;[Performance budget, reference machine and release plan](tasks/E10-release/a-budget/TASK.md) | ⏸ | 45m |  |  |
 | E11 | **[Modern view: 16:9 widescreen, no sprite flicker or limits](tasks/E11-modern-view/GROUP.md)** | ◐ |  |  |  |
 | E11.a | &nbsp;&nbsp;&nbsp;&nbsp;[Research: field background streaming, OAM builder, camera limits](tasks/E11-modern-view/a-research/TASK.md) | ✅ | 60m | E4.12 | → claude |
-| E11.b | &nbsp;&nbsp;&nbsp;&nbsp;[Whole-field background layer for any view width](tasks/E11-modern-view/b-wide-background/TASK.md) | ☐ | 60m | E11.g | → claude |
-| E11.c | &nbsp;&nbsp;&nbsp;&nbsp;[All objects drawn every frame: no OAM limit, no rotation, no 8-per-line limit](tasks/E11-modern-view/c-all-sprites/TASK.md) | ☐ | 60m | E11.g | → claude |
+| E11.b | &nbsp;&nbsp;&nbsp;&nbsp;[Whole-field background layer for any view width](tasks/E11-modern-view/b-wide-background/TASK.md) | ☐ ▶ | 60m | E11.g | → claude |
+| E11.c | &nbsp;&nbsp;&nbsp;&nbsp;[All objects drawn every frame: no OAM limit, no rotation, no 8-per-line limit](tasks/E11-modern-view/c-all-sprites/TASK.md) | ☐ ▶ | 60m | E11.g | → claude |
 | E11.d | &nbsp;&nbsp;&nbsp;&nbsp;[Widescreen view: 16:9 canvas, field on top, HUD area at the bottom](tasks/E11-modern-view/d-widescreen-view/TASK.md) | ☐ | 60m | E11.b, E11.c, E11.h | → claude |
 | E11.e | &nbsp;&nbsp;&nbsp;&nbsp;[Client: aspect setting (4:3 classic / 16:9) and the modern view on screen](tasks/E11-modern-view/e-client-toggle/TASK.md) | ☐ | 60m | E11.d | → claude |
 | E11.f | &nbsp;&nbsp;&nbsp;&nbsp;[No frame drops: frame-time budget under the heaviest scenes](tasks/E11-modern-view/f-performance/TASK.md) | ☐ | 60m | E11.e | → claude |
-| E11.g | &nbsp;&nbsp;&nbsp;&nbsp;[Wide visibility rule in Core: objects in the 16:9 view count as visible](tasks/E11-modern-view/g-wide-visibility/TASK.md) | ☐ ▶ | 60m | E11.a | → claude |
-| E11.h | &nbsp;&nbsp;&nbsp;&nbsp;[Wide weather: rain, snow and lightning over the whole 16:9 view](tasks/E11-modern-view/h-wide-weather/TASK.md) | ☐ | 60m | E11.g | → claude |
+| E11.g | &nbsp;&nbsp;&nbsp;&nbsp;[Wide visibility rule in Core: objects in the 16:9 view count as visible](tasks/E11-modern-view/g-wide-visibility/TASK.md) | ✅ | 60m | E11.a | → claude |
+| E11.h | &nbsp;&nbsp;&nbsp;&nbsp;[Wide weather: rain, snow and lightning over the whole 16:9 view](tasks/E11-modern-view/h-wide-weather/TASK.md) | ☐ ▶ | 60m | E11.g | → claude |
 | E12 | **[T358 ROM hack as the reference for the new modes](tasks/E12-t358-research/GROUP.md)** | ☐ |  |  |  |
 | E12.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 ROM: real mapper, bank layout, relation to Goal 3 and the Japanese original](tasks/E12-t358-research/a-rom-format/TASK.md) | ☐ ▶ | 60m |  | → claude |
 | E12.b | &nbsp;&nbsp;&nbsp;&nbsp;[T358 screens and settings: RAM of the menus and how they set up a match](tasks/E12-t358-research/b-screens-ram/TASK.md) | ☐ | 60m | E12.a | → claude |
