@@ -90,9 +90,10 @@ public class StartScreenshots(ITestOutputHelper output)
         output.WriteLine($"title and demo: {frame} frames, demo from frame {demoStart}.");
     }
 
-    private static void Save(byte[] indices, byte[] palette, string path)
+    private static void Save(byte[] indices, byte[] palette, string path) => SavePng(indices, PpuFrame.Width, PpuFrame.Height, palette, path);
+
+    internal static void SavePng(byte[] indices, int w, int h, byte[] palette, string path)
     {
-        const int w = PpuFrame.Width, h = PpuFrame.Height;
         using var raw = new MemoryStream();
         for (int y = 0; y < h; y++)
         {
