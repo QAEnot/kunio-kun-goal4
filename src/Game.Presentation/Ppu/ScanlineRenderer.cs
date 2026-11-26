@@ -116,7 +116,7 @@ namespace Kunio.Game.Presentation.Ppu
             bool opaque = value != 0;
             frame.BackgroundOpaque[row + x] = opaque;
             byte colour = opaque ? s.PaletteColor((palette << 2) | value) : s.PaletteColor(0);
-            if (s.SpritesEnabled && (x >= 8 || (s.Mask & 0x04) != 0))
+            if (s.SpritesEnabled && s.ShowSprites && (x >= 8 || (s.Mask & 0x04) != 0))
             {
                 byte sprite = SpriteRenderer.Pixel(s, _sprites[x], opaque);
                 if (sprite != 0xFF) colour = sprite;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Kunio.Game.Core;
+using Kunio.Game.Presentation.Modern;
 using Kunio.Game.Presentation.Port;
 using Kunio.Game.Presentation.Ppu;
 
@@ -71,6 +72,66 @@ namespace Kunio.Game.Presentation
 
         public PpuState State { get; }
         public PpuBus Bus { get; }
+
+        private FieldLayer? _field;
+
+        /// <summary>The whole-field background (E11.b), kept up to date from the field map and the name-table writes when
+        /// set; null (the default) skips it. Each frame of the match screen renders its view into <see cref="FieldPixels"/>.</summary>
+        public FieldLayer? Field
+        {
+            get => _field;
+            set
+            {
+                _field = value;
+                if (value == null) { Bus.NameTableWritten = null; return; }
+                value.SetFootprintPages(StepState.FootprintPages);
+                Bus.NameTableWritten = (address, data) => value.Write(address, data, Bus.Source, Bus.SourceIndex);
+            }
+        }
+
+        /// <summary>Height of the field area above the HUD split (line 184).</summary>
+        public const int FieldLines = 184;
+
+        /// <summary>The field view of the last frame (<see cref="FieldViewWidth"/> × <see cref="FieldLines"/> colours), when
+        /// <see cref="FieldViewRendered"/>.</summary>
+        public byte[] FieldPixels { get; private set; } = Array.Empty<byte>();
+
+        /// <summary>Non-zero colour indices of <see cref="FieldPixels"/> (sprite priority behind the background).</summary>
+        public bool[] FieldOpaque { get; private set; } = Array.Empty<bool>();
+
+        /// <summary>Width of the field view: 256 under <see cref="ClassicViewRule.Classic"/>, <see cref="WideView.Width"/> under Wide.</summary>
+        public int FieldViewWidth => StepState.ViewRule == ClassicViewRule.Wide ? WideView.Width : 256;
+
+        /// <summary>Field X and Y of the last rendered view.</summary>
+        public int FieldViewX { get; private set; }
+        public int FieldViewY { get; private set; }
+
+        /// <summary>True when the last frame rendered a field view (match screen, field loaded).</summary>
+        public bool FieldViewRendered { get; private set; }
+
+        private void FieldCamera(ReadOnlySpan<byte> ram)
+        {
+            if (_field != null) _field.CameraX = ram[0xEC] | ram[0xED] << 8;
+        }
+
+        private void RenderField(ReadOnlySpan<byte> ram)
+        {
+            FieldViewRendered = false;
+            // The match screen in play: the score sub-screens ($59 = 5 or >= 8) draw their own pictures.
+            if (_field == null || !_field.Loaded || ram[0x58] != 0 || ram[0x59] == 5 || ram[0x59] >= 8) return;
+            int camera = ram[0xEC] | ram[0xED] << 8, width = FieldViewWidth;
+            int left = StepState.ViewRule == ClassicViewRule.Wide ? WideView.Left(camera) : camera;
+            int top = ram[0xEE] | ram[0xEF] << 8;
+            if (FieldPixels.Length != width * FieldLines) { FieldPixels = new byte[width * FieldLines]; FieldOpaque = new bool[width * FieldLines]; }
+            // Classic: the leftmost 8 px are masked (PPUMASK bit 1) and their name-table column is the one the stream
+            // overwrites with the column entering on the right, so a column there counts as off view.
+            if (StepState.ViewRule == ClassicViewRule.Wide) _field.EnterView(left, width);
+            else _field.EnterView(left + 8, width - 8);
+            _field.Render(State, left, top, width, FieldLines, FieldPixels, FieldOpaque);
+            FieldViewX = left;
+            FieldViewY = top;
+            FieldViewRendered = true;
+        }
 
         /// <summary>
         /// The CPU's interrupt-disable flag. CLI at 07:D01D (end of the field setup CF93, called only from the kickoff
@@ -173,15 +234,20 @@ namespace Kunio.Game.Presentation
         public void Execute(ushort routine, Span<byte> ram, int x, byte a)
         {
             ApplySpriteBanks(ram);
+            FieldCamera(ram);
             if (!ClassicHeadlessHost.IsPresentation(routine)) { _headless.Execute(routine, ram, x, a); return; }   // throws
             ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("Execute outside Step.");
             if (routine == ClassicMatchStep.Far(0x01)) { ClassicSpriteOam.Run(ram, rom); ClassicCpuSpace.FarCallEffects(ram, rom, 0x01); }
             else if (routine == ClassicMatchStep.Far(0x11)) { ClassicSpriteFlicker.Run(ram); ClassicCpuSpace.FarCallEffects(ram, rom, 0x11); }
             else if (routine == ClassicMatchStep.Far(0x03)) { ClassicSetupText.Run(ram, rom, Bus); ClassicCpuSpace.FarCallEffects(ram, rom, 0x03); }
             else if (routine == 0xDE0B) ClassicBackgroundBank.Run(ram, Bus);
-            else if (routine == 0xDE47) ClassicGraphicsStream.Run(ram, rom, Bus);
+            else if (routine == 0xDE47) { _field?.UpdateMap(ram, rom); ClassicGraphicsStream.Run(ram, rom, Bus); }
             else if (routine == 0xF3A5) ClassicHudBuffer.Run(ram);
-            else ClassicFieldNameTables.Run(ram, rom, Bus);                     // E3D9
+            else
+            {
+                ClassicFieldNameTables.Run(ram, rom, Bus);                      // E3D9
+                if (_field != null) { _field.Load(ram, rom); _field.ResetView(); }
+            }
         }
 
         public void ReadPads(Span<byte> pads) => _headless.ReadPads(pads);
@@ -192,6 +258,7 @@ namespace Kunio.Game.Presentation
         {
             ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("NMI outside Step.");
             ApplySpriteBanks(ram);
+            FieldCamera(ram);
             int flag = ram[0x4F] & 0xC0;
             if (flag == 0)
             {
@@ -220,6 +287,7 @@ namespace Kunio.Game.Presentation
         {
             ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("Screen load outside Step.");
             ApplySpriteBanks(ram);
+            FieldCamera(ram);
             ram.CopyTo(_scratch);
             ClassicScreenLoaderPpu.Run(_scratch, rom, Bus, screen);
             ScreenLoads++;
@@ -241,6 +309,7 @@ namespace Kunio.Game.Presentation
                 return;
             }
             ApplySpriteBanks(ram);
+            FieldCamera(ram);
             ram.CopyTo(_scratch);
             if (sourceBank == 1 && routine == 0xB55C) ClassicScoreBoard.Scores(_scratch, rom, Bus);
             else if (sourceBank == 1 && routine == 0xB955) ClassicScoreBoard.Border(_scratch, rom, Bus);
@@ -252,6 +321,7 @@ namespace Kunio.Game.Presentation
         public void VramUpload(Span<byte> ram)
         {
             ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("VRAM upload outside Step.");
+            FieldCamera(ram);
             ClassicVramDispatch.Run(ram, rom, Bus);
         }
 
@@ -260,6 +330,7 @@ namespace Kunio.Game.Presentation
         private void Render(Span<byte> ram)
         {
             Bus.Write(0x2001, ram[0x4D]);
+            RenderField(ram);
             _splitNext = 0;
             _renderer.RenderFrame(_frame, _split != null ? _splitHook : null);
             _split = null;

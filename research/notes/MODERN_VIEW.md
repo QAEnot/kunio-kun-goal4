@@ -129,6 +129,16 @@ Plan instead:
 - Weather sprites must cover the wide view: generate the same effect across the extra width (cosmetic; the RAM
   weather state is unchanged).
 
+## E11.b findings (field layer)
+
+- The stream column starts at row 4 (`$058D = $80 + column`, 26 tiles): rows 0-3 of the top table are never
+  rewritten after E3D9, so the console repeats the kickoff window's rows 0-3 every 32 columns. The layer shows the
+  map there (an original limit removed; developer to confirm).
+- `$05F1` (puddle bits) changes in a match without a full upload; new columns come from the current variant.
+- The 33rd column and the ninth attribute block alias the first ones in the 32-column name table; after a score
+  sub-screen stale tiles stay until the stream rewrites them.
+- Footprint tiles ($FF) are written by a later NMI than the step that queued them.
+
 ## Open questions
 
 - Grounds and weather variants other than `$5F3 = 2`, `$5E5 = 0`: page tables are read from the ROM per field, not

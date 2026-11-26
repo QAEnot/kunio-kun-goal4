@@ -20,6 +20,7 @@ namespace Kunio.Game.Presentation.Port
         {
             ClassicRam.Validate(ram);
             if (bus is null) throw new ArgumentNullException(nameof(bus));
+            bus.Source = NameTableSource.Stream;
             ram[Control] |= 0x04;                                               // F0CE-F0D2: VRAM increment 32 (columns)
             bus.Write(0x2000, ram[Control]);                                    // F0D4
             bus.Read(0x2002);                                                   // F0D7
@@ -49,6 +50,7 @@ namespace Kunio.Game.Presentation.Port
                 }
             }
             ram[TileFlags] &= 0xBF;                                             // F15D-F162
+            bus.Source = NameTableSource.Other;
         }
     }
 }

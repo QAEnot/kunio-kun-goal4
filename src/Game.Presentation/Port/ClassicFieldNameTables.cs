@@ -17,6 +17,7 @@ namespace Kunio.Game.Presentation.Port
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (bus is null) throw new ArgumentNullException(nameof(bus));
+            bus.Source = NameTableSource.FullUpload;
             int restoreBank = rom.ReadByte(ClassicRomAddress.Source(6, 0xBFFF)); // E3D9-E3DC: source bank 06 entry
             int bank = ram[0x5F3]; // E3DD
             if (bank > 6) throw new NotSupportedException("07:E3E0: field source banks outside 0..6 are not modelled.");
@@ -46,6 +47,7 @@ namespace Kunio.Game.Presentation.Port
             E538(ram, rom, bus, bank); // E476
             E5A1(ram, rom, bus, bank); // E479
             ClassicBanks.SwitchPrg(ram, bus, restoreBank); // E47C-E480
+            bus.Source = NameTableSource.Other;
         }
 
         // 07:E15B: final shifted-out puddle bit and scratch state.
