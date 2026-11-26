@@ -1,7 +1,7 @@
 ---
 id: E11.d
 title: Widescreen view: 16:9 canvas, field on top, HUD area at the bottom
-status: todo
+status: done
 estimate: 60m
 depends: E11.b, E11.c, E11.h
 scope: src/Game.Presentation/Modern/ModernView.cs; tests/Game.Presentation.Tests/ModernViewTests.cs; E11-modern-view/d-widescreen-view/
@@ -46,6 +46,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 ```
 
 ## Done when
-- [ ] 16:9 canvas defined and tested; sprites unscaled.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E11.d: …`.
+- [x] 16:9 canvas defined and tested; sprites unscaled.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E11.d: …`.
