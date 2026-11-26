@@ -28,6 +28,7 @@ public sealed class SettingsStore
         s.WindowHeight = (int)c.GetValue("video", "window_height", s.WindowHeight);
         s.IntegerScaling = (bool)c.GetValue("video", "integer_scaling", s.IntegerScaling);
         s.Aspect = Enum<AspectMode>(c, "video", "aspect", s.Aspect);
+        s.Screen = Enum<ScreenFormat>(c, "video", "screen", s.Screen);
         s.Filter = Enum<ScreenFilter>(c, "video", "filter", s.Filter);
         s.VSync = (bool)c.GetValue("video", "vsync", s.VSync);
         s.FpsCap = (int)c.GetValue("video", "fps_cap", s.FpsCap);
@@ -50,6 +51,7 @@ public sealed class SettingsStore
         c.SetValue("video", "window_height", s.WindowHeight);
         c.SetValue("video", "integer_scaling", s.IntegerScaling);
         c.SetValue("video", "aspect", Name(s.Aspect));
+        c.SetValue("video", "screen", Name(s.Screen));
         c.SetValue("video", "filter", Name(s.Filter));
         c.SetValue("video", "vsync", s.VSync);
         c.SetValue("video", "fps_cap", s.FpsCap);

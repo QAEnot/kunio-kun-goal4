@@ -163,7 +163,7 @@ public partial class RomPicker : Control
         var changed = new ClientSettings
         {
             WindowMode = WindowMode.Borderless, WindowWidth = 1280, WindowHeight = 960, IntegerScaling = false,
-            Aspect = AspectMode.SquarePixels, Filter = ScreenFilter.Linear, VSync = false, FpsCap = 144, SpriteLimit = false,
+            Aspect = AspectMode.SquarePixels, Screen = ScreenFormat.Classic, Filter = ScreenFilter.Linear, VSync = false, FpsCap = 144, SpriteLimit = false,
             MasterVolume = 35, TapBuffer = true,
         };
         store.Save(changed);
@@ -194,6 +194,7 @@ public partial class RomPicker : Control
             options.WidthBox.Value = 1280; options.HeightBox.Value = 960;
             bool integer = !s.IntegerScaling; options.IntegerBox.ButtonPressed = integer;
             options.AspectBox.Select(1); options.AspectBox.EmitSignal(OptionButton.SignalName.ItemSelected, 1L);
+            options.ScreenBox.Select(1); options.ScreenBox.EmitSignal(OptionButton.SignalName.ItemSelected, 1L);
             options.FilterBox.Select(1); options.FilterBox.EmitSignal(OptionButton.SignalName.ItemSelected, 1L);
             bool vsync = !s.VSync; options.VSyncBox.ButtonPressed = vsync;
             options.FpsBox.Select(3); options.FpsBox.EmitSignal(OptionButton.SignalName.ItemSelected, 3L);
@@ -201,7 +202,7 @@ public partial class RomPicker : Control
             options.VolumeSlider.Value = 35;
             bool tap = !s.TapBuffer; options.TapBufferBox.ButtonPressed = tap;
             bool video = s.WindowMode == WindowMode.Borderless && s.WindowWidth == 1280 && s.WindowHeight == 960 && s.IntegerScaling == integer
-                && s.Aspect == AspectMode.SquarePixels && s.Filter == ScreenFilter.Linear && s.VSync == vsync && s.FpsCap == 144
+                && s.Aspect == AspectMode.SquarePixels && s.Screen == ScreenFormat.Classic && s.Filter == ScreenFilter.Linear && s.VSync == vsync && s.FpsCap == 144
                 && s.SpriteLimit == limit && s.MasterVolume == 35 && s.TapBuffer == tap;
 
             options.Bindings.Keys[0, 0] = Key.X;                                // pad 1 A = X, then X moved to pad 2 B
@@ -285,6 +286,9 @@ public partial class RomPicker : Control
                 int seconds = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-seconds");
                 KunioSession.SmokeInput = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-input") >= 0;
                 KunioSession.SmokeAutoplay = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-autoplay") >= 0;
+                int screenArg = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-screen");
+                if (screenArg >= 0 && screenArg + 1 < OS.GetCmdlineUserArgs().Length)
+                    KunioSession.SmokeScreen = OS.GetCmdlineUserArgs()[screenArg + 1] == "classic" ? ScreenFormat.Classic : ScreenFormat.Wide;
                 int skip = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-skip");
                 KunioSession.SmokeSkipSteps = skip >= 0 && skip + 1 < OS.GetCmdlineUserArgs().Length
                     && int.TryParse(OS.GetCmdlineUserArgs()[skip + 1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int k) && k > 0 ? k : 0;

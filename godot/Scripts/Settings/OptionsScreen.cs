@@ -19,6 +19,7 @@ public partial class OptionsScreen : Control
     private static readonly (WindowMode Mode, string Text)[] WindowModes =
         { (WindowMode.Windowed, "Windowed"), (WindowMode.Fullscreen, "Fullscreen (exclusive)"), (WindowMode.Borderless, "Borderless fullscreen") };
     private static readonly (AspectMode Mode, string Text)[] Aspects = { (AspectMode.Nes8x7, "8:7 (NES pixels)"), (AspectMode.SquarePixels, "Square pixels") };
+    private static readonly (ScreenFormat Mode, string Text)[] Screens = { (ScreenFormat.Wide, "16:9 (wide field)"), (ScreenFormat.Classic, "4:3 (original window)") };
     private static readonly (ScreenFilter Mode, string Text)[] Filters = { (ScreenFilter.Nearest, "Sharp (nearest)"), (ScreenFilter.Linear, "Smooth (linear)") };
     private static readonly string[] ButtonNames = { "A", "B", "Select", "Start", "Up", "Down", "Left", "Right" };
 
@@ -39,6 +40,7 @@ public partial class OptionsScreen : Control
     public CheckBox SpriteLimitBox { get; private set; } = null!;
     public CheckBox TapBufferBox { get; private set; } = null!;
     public OptionButton AspectBox { get; private set; } = null!;
+    public OptionButton ScreenBox { get; private set; } = null!;
     public OptionButton FilterBox { get; private set; } = null!;
     public OptionButton FpsBox { get; private set; } = null!;
     public HSlider VolumeSlider { get; private set; } = null!;
@@ -97,8 +99,10 @@ public partial class OptionsScreen : Control
         Row(grid, "Window size", size);
         IntegerBox = Check("Whole multiples only", v => { Settings.IntegerScaling = v; Changed(false); });
         Row(grid, "Integer scaling", IntegerBox);
+        ScreenBox = Options(Screens, i => { Settings.Screen = Screens[i].Mode; Changed(false); });
+        Row(grid, "Screen", ScreenBox);
         AspectBox = Options(Aspects, i => { Settings.Aspect = Aspects[i].Mode; Changed(false); });
-        Row(grid, "Aspect", AspectBox);
+        Row(grid, "Pixel shape (4:3)", AspectBox);
         FilterBox = Options(Filters, i => { Settings.Filter = Filters[i].Mode; Changed(false); });
         Row(grid, "Filter", FilterBox);
         VSyncBox = Check("On", v => { Settings.VSync = v; Changed(true); });
@@ -107,7 +111,7 @@ public partial class OptionsScreen : Control
         for (int i = 0; i < caps.Length; i++) caps[i] = (ClientSettings.FpsCaps[i], ClientSettings.FpsCaps[i] == 0 ? "No cap" : $"{ClientSettings.FpsCaps[i]} FPS");
         FpsBox = Options(caps, i => { Settings.FpsCap = ClientSettings.FpsCaps[i]; Changed(true); });
         Row(grid, "FPS cap", FpsBox);
-        SpriteLimitBox = Check("8 per line like the NES (sprites flicker)", v => { Settings.SpriteLimit = v; Changed(false); });
+        SpriteLimitBox = Check("8 per line like the NES (menus; the field never flickers)", v => { Settings.SpriteLimit = v; Changed(false); });
         Row(grid, "Sprite limit", SpriteLimitBox);
         return grid.GetParent<Control>();
     }
@@ -210,6 +214,7 @@ public partial class OptionsScreen : Control
         HeightBox.SetValueNoSignal(Settings.WindowHeight);
         IntegerBox.SetPressedNoSignal(Settings.IntegerScaling);
         Select(AspectBox, Array.FindIndex(Aspects, m => m.Mode == Settings.Aspect));
+        Select(ScreenBox, Array.FindIndex(Screens, m => m.Mode == Settings.Screen));
         Select(FilterBox, Array.FindIndex(Filters, m => m.Mode == Settings.Filter));
         VSyncBox.SetPressedNoSignal(Settings.VSync);
         Select(FpsBox, Array.IndexOf(ClientSettings.FpsCaps, Settings.FpsCap));

@@ -12,7 +12,7 @@ namespace Kunio.Client.Debug;
 /// </summary>
 public sealed class DebugFrameSource : IFrameSource
 {
-    private const int Width = MatchRunner.Width, Height = MatchRunner.Height;
+    private const int Width = 256, Height = 240;                             // the RAM debug view keeps the classic size
     private const int Ball = 12;
 
     /// <summary>The step counter shown at the top right (set by the runner).</summary>

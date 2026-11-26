@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Kunio.Game.Core;
 using Kunio.Game.Presentation;
+using Kunio.Game.Presentation.Modern;
 using Kunio.Game.Presentation.Ppu;
 
 namespace Kunio.Client.Video;
@@ -16,7 +17,9 @@ namespace Kunio.Client.Video;
 /// </summary>
 public sealed class PpuFrameSource
 {
-    private const int Pixels = PpuFrame.Width * PpuFrame.Height;
+    private const int MaxPixels = PpuFrame.Width * PpuFrame.Height;
+    private readonly int _pixels;
+    private readonly bool _modern;
     private readonly ClassicPresentation _presentation;
     private readonly ClassicPrgRom _rom;
     private readonly byte[] _ram;
@@ -26,12 +29,15 @@ public sealed class PpuFrameSource
     private readonly List<int> _carry = new();
     private List<int> _writeTarget;
 
-    public PpuFrameSource(ClassicPrgRom rom, byte[] chr, ReadOnlySpan<byte> state)
+    /// <param name="view">The modern view (E11.e): frames are <see cref="ModernView"/> frames for this rule (16:9 or 4:3),
+    /// and the rule is the match's visibility rule (E11.g). Null: the console's 256 × 240 frames, Classic rule.</param>
+    public PpuFrameSource(ClassicPrgRom rom, byte[] chr, ReadOnlySpan<byte> state, ClassicViewRule? view = null)
     {
         _rom = rom ?? throw new ArgumentNullException(nameof(rom));
         if (state.Length != ClassicMatch.StateSize) throw new ArgumentException($"A state is {ClassicMatch.StateSize} bytes.", nameof(state));
         _ram = state.ToArray();
         _presentation = new ClassicPresentation(chr);
+        (_modern, _pixels) = Modern(_presentation, view);
         _presentation.InterruptsFromState(_ram);
         _writeTarget = _carry;
         _apu.Write = (address, value) => _writeTarget.Add(address << 8 | value);
@@ -47,17 +53,31 @@ public sealed class PpuFrameSource
     /// the first main-loop pass, on the title screen. The same setup as MesenStartScreensTests (pixel-identical with
     /// Mesen along three menu routes).
     /// </summary>
-    public static PpuFrameSource PowerOn(ClassicPrgRom rom, byte[] chr) => new(rom, chr);
+    public static PpuFrameSource PowerOn(ClassicPrgRom rom, byte[] chr, ClassicViewRule? view = null) => new(rom, chr, view);
 
-    private PpuFrameSource(ClassicPrgRom rom, byte[] chr)
+    private PpuFrameSource(ClassicPrgRom rom, byte[] chr, ClassicViewRule? view)
     {
         _rom = rom ?? throw new ArgumentNullException(nameof(rom));
         _ram = new byte[ClassicMatch.StateSize];
         _presentation = new ClassicPresentation(chr);
+        (_modern, _pixels) = Modern(_presentation, view);
         _writeTarget = _carry;
         _apu.Write = (address, value) => _writeTarget.Add(address << 8 | value);
         _presentation.PowerOn(_ram, rom, null, _apu);                       // its APU writes go to the first frame (E4.11)
     }
+
+    private static (bool, int) Modern(ClassicPresentation presentation, ClassicViewRule? view)
+    {
+        if (view is not { } rule) return (false, MaxPixels);
+        presentation.Field = new FieldLayer();
+        presentation.Sprites = new SpriteLayer();
+        presentation.StepState.ViewRule = rule;
+        return (true, ModernView.Width(rule) * ModernView.Height(rule));
+    }
+
+    /// <summary>Frame size in pixels: <see cref="ModernView"/>'s for the modern view, else 256 × 240.</summary>
+    public int Width => _modern ? ModernView.Width(_presentation.StepState.ViewRule) : PpuFrame.Width;
+    public int Height => _modern ? ModernView.Height(_presentation.StepState.ViewRule) : PpuFrame.Height;
 
     public ReadOnlySpan<byte> Ram => _ram;
 
@@ -84,14 +104,14 @@ public sealed class PpuFrameSource
         _writeTarget = _carry;
     }
 
-    /// <summary>Takes the oldest queued frame into <paramref name="indices"/> (256×240 colour indices) and its APU
+    /// <summary>Takes the oldest queued frame into <paramref name="indices"/> (<see cref="Width"/> × <see cref="Height"/> colour indices) and its APU
     /// writes into <paramref name="writes"/> (cleared first).</summary>
     public bool TryTake(byte[] indices, List<int>? writes = null)
     {
         writes?.Clear();
         if (_frames.Count == 0) return false;
         Frame f = _frames.Dequeue();
-        Buffer.BlockCopy(f.Pixels, 0, indices, 0, Pixels);
+        Buffer.BlockCopy(f.Pixels, 0, indices, 0, _pixels);
         Release(f, writes);
         return true;
     }
@@ -106,8 +126,9 @@ public sealed class PpuFrameSource
 
     private void Enqueue(PpuFrame frame)
     {
-        Frame f = _free.Count > 0 ? _free.Pop() : new Frame();
-        Buffer.BlockCopy(frame.Pixels, 0, f.Pixels, 0, Pixels);
+        Frame f = _free.Count > 0 ? _free.Pop() : new Frame(_pixels);
+        if (_modern) ModernView.Compose(_presentation, frame, f.Pixels);
+        else Buffer.BlockCopy(frame.Pixels, 0, f.Pixels, 0, _pixels);
         f.Writes.AddRange(_carry);
         _carry.Clear();
         _writeTarget = f.Writes;
@@ -116,7 +137,9 @@ public sealed class PpuFrameSource
 
     private sealed class Frame
     {
-        public readonly byte[] Pixels = new byte[PpuFrameSource.Pixels];
+        public Frame(int pixels) => Pixels = new byte[pixels];
+
+        public readonly byte[] Pixels;
         public readonly List<int> Writes = new();
     }
 }

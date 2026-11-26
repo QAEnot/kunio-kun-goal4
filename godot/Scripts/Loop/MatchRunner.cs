@@ -6,6 +6,7 @@ using Kunio.Client.Debug;
 using Kunio.Client.Input;
 using Kunio.Client.Settings;
 using Kunio.Client.Video;
+using Kunio.Game.Core;
 
 namespace Kunio.Client.Loop;
 
@@ -16,15 +17,17 @@ namespace Kunio.Client.Loop;
 /// With a palette the screen shows the PPU frames; without one (ROM mode, or a pack without <c>palette/nes.pal</c>)
 /// it shows the RAM debug view (<see cref="DebugFrameSource"/>). Each console frame's APU writes go to the
 /// <see cref="ApuPlayer"/>. The client holds no game logic.
+/// <para>E11.e: with a palette the frames are the modern view (<c>ModernView</c>): 416 × 234 for the 16:9 setting, which
+/// is also the match's visibility rule, or 256 × 240 for 4:3; the texture takes that size.</para>
 /// </summary>
 public partial class MatchRunner : Node
 {
-    public const int Width = 256, Height = 240;
+    private int _width = 256, _height = 240;
 
     private readonly NesClock _clock = new();
     private readonly byte[] _pads = new byte[4];
-    private readonly byte[] _rgb = new byte[Width * Height * 3];
-    private readonly byte[] _indices = new byte[Width * Height];
+    private byte[] _rgb = new byte[256 * 240 * 3];
+    private byte[] _indices = new byte[256 * 240];
     private PadReader _reader = null!;
     private int _smokePlayer = -1, _smokeStartX, _smokeRightPolls;
     private PpuFrameSource? _match;
@@ -45,9 +48,6 @@ public partial class MatchRunner : Node
     {
         _status = GetNode<Label>("%Status");
         var screen = GetNode<TextureRect>("%Screen");
-        _image = Image.CreateEmpty(Width, Height, false, Image.Format.Rgb8);
-        _texture = ImageTexture.CreateFromImage(_image);
-        screen.Texture = _texture;
         byte[]? chr = KunioSession.Chr;
         if (KunioSession.Prg is null || chr is null || (!KunioSession.PowerOn && KunioSession.StartState is null))
         {
@@ -55,12 +55,23 @@ public partial class MatchRunner : Node
             return;
         }
         ClientSettings settings = new SettingsStore().Load();
-        VideoApplier.Attach(settings, screen);                                  // E4.7.b
+        if (KunioSession.SmokeScreen is { } smokeScreen) settings.Screen = smokeScreen;
         // The input smoke presses the default Right key, so it must not depend on the player's own bindings (E4.9).
         _reader = new PadReader(KunioSession.SmokeInput ? PadBindings.Defaults() : PadBindings.Load()) { TapBuffer = settings.TapBuffer };
-        _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg, chr) : new PpuFrameSource(KunioSession.Prg, chr, KunioSession.StartState!);
-        _match.Ppu.SpriteLimit = settings.SpriteLimit;
         if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
+        // The screen format is the match's visibility rule (E11.g): it is fixed for the match. Without a palette the RAM
+        // debug view is shown, at 256 × 240.
+        ClassicViewRule? view = _palette == null ? null : settings.Screen == ScreenFormat.Wide ? ClassicViewRule.Wide : ClassicViewRule.Classic;
+        _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg, chr, view) : new PpuFrameSource(KunioSession.Prg, chr, KunioSession.StartState!, view);
+        _match.Ppu.SpriteLimit = settings.SpriteLimit;                          // the console frame: menus and score screens
+        _width = _match.Width;
+        _height = _match.Height;
+        _rgb = new byte[_width * _height * 3];
+        _indices = new byte[_width * _height];
+        _image = Image.CreateEmpty(_width, _height, false, Image.Format.Rgb8);
+        _texture = ImageTexture.CreateFromImage(_image);
+        screen.Texture = _texture;
+        VideoApplier.Attach(settings, screen);                                  // E4.7.b; the layout uses the texture size
         _audio = new ApuPlayer { Name = "Audio", Log = Array.IndexOf(OS.GetCmdlineUserArgs(), "--audio-log") >= 0 };
         // Headless smoke runs have no audio device: the synth runs and counts, nothing is played.
         _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless");
@@ -129,7 +140,7 @@ public partial class MatchRunner : Node
         {
             if (_palette != null && _shown) _palette.ToRgb(_indices, _rgb);
             else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
-            _image!.SetData(Width, Height, false, Image.Format.Rgb8, _rgb);
+            _image!.SetData(_width, _height, false, Image.Format.Rgb8, _rgb);
             _texture!.Update(_image);
         }
         ulong work = Time.GetTicksUsec() - t0;
@@ -165,7 +176,7 @@ public partial class MatchRunner : Node
                 if ((_rgb[i] | _rgb[i + 1] | _rgb[i + 2]) != 0) nonBlack++;
                 colours.Add(_rgb[i] << 16 | _rgb[i + 1] << 8 | _rgb[i + 2]);
             }
-            GD.Print($"KUNIO SMOKE PPU nonblack={nonBlack} colours={colours.Count} frames={match.Frames}");
+            GD.Print($"KUNIO SMOKE PPU nonblack={nonBlack} colours={colours.Count} frames={match.Frames} size={_width}x{_height}");
         }
         GD.Print($"KUNIO SMOKE AUDIO END frames={_audio!.Frames} samples={_audio.Samples} dropped={_audio.DroppedFrames} refills={_audio.Refills} " +
             $"underruns={_audio.Underruns} dmc_missing={_audio.DmcMissing}");

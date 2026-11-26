@@ -1,7 +1,7 @@
 ---
 id: E11.e
 title: Client: aspect setting (4:3 classic / 16:9) and the modern view on screen
-status: todo
+status: done
 estimate: 60m
 depends: E11.d
 scope: godot/Scripts/Video/; godot/Scripts/Settings/; godot/Scenes/Options.tscn; E11-modern-view/e-client-toggle/
@@ -35,6 +35,6 @@ E4.7.b/c built the settings and the Options screen. With the classic menus repla
 `./scripts/Test-GodotClient.ps1 -Play -Skip 3000 -Autoplay` passes. With `aspect=wide` the frame is 16:9.
 
 ## Done when
-- [ ] Setting works, persists, smoke passes in both aspects.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E11.e: …`.
+- [x] Setting works, persists, smoke passes in both aspects.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E11.e: …`.

@@ -51,6 +51,9 @@ public static class KunioSession
     /// <summary>Headless smoke (<c>--smoke-input</c>): hold Right on pad 0 by a synthetic key event and check the player moves.</summary>
     public static bool SmokeInput { get; internal set; }
 
+    /// <summary>Smoke (<c>--smoke-screen classic|wide</c>): the screen format instead of the saved setting (E11.e).</summary>
+    public static Kunio.Client.Settings.ScreenFormat? SmokeScreen { get; internal set; }
+
     internal static void UsePack(ResolvedContent content)
     {
         Content = content; Prg = content.Rom; Rom = null; RomPath = null;

@@ -4,7 +4,8 @@ param(
     [string]$Capture = '',
     [int]$Skip = 450,
     [switch]$Play,             # E4.8: the game from power-on (title) instead of a capture; -Skip steps first, with -Autoplay random pads
-    [switch]$Autoplay
+    [switch]$Autoplay,
+    [ValidateSet('', 'classic', 'wide')][string]$Screen = ''   # E11.e: the screen format instead of the saved setting
 )
 # Builds the Godot client and runs its headless smoke test (RomPicker): the game data loads (the content pack with
 # -Pack, else the ROM), the software PPU renders a frame, the clock and the settings store self-check. With -Capture
@@ -28,6 +29,7 @@ else {
 }
 if ($Capture -ne '') { $source += @('--smoke-capture', (Resolve-Path -LiteralPath $Capture).Path, '--smoke-input', '--smoke-skip', "$Skip") }
 elseif ($Play) { $source += @('--smoke-play', '--smoke-skip', "$Skip"); if ($Autoplay) { $source += '--smoke-autoplay' } }
+if ($Screen -ne '') { $source += @('--smoke-screen', $Screen) }
 & dotnet build (Join-Path $KunioGodotProject 'Kunio.Client.csproj') --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Client build failed.' }
 # The first headless run imports the project (creates godot/.godot); it is harmless to repeat. A fresh worktree's
@@ -43,4 +45,6 @@ if (($Capture -ne '' -or $Play) -and $ppu -and $Skip -gt 0) {
     $null = "$ppu" -match 'nonblack=(\d+) colours=(\d+)'
     $minColours = if ($Play) { 4 } else { 8 }                 # title and menus use fewer colours than a match frame
     if ([int]$Matches[1] -le 10000 -or [int]$Matches[2] -lt $minColours) { throw "The match frame shows no picture: $ppu" }
+    if ($Screen -eq 'wide' -and "$ppu" -notmatch 'size=416x234') { throw "The 16:9 frame is not 416x234: $ppu" }
+    if ($Screen -eq 'classic' -and "$ppu" -notmatch 'size=256x240') { throw "The 4:3 frame is not 256x240: $ppu" }
 }
