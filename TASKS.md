@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 133 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 134 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -63,7 +63,7 @@
 | E11 | **[Modern view: 16:9 widescreen, no sprite flicker or limits](tasks/E11-modern-view/GROUP.md)** | ◐ |  |  |  |
 | E11.a | &nbsp;&nbsp;&nbsp;&nbsp;[Research: field background streaming, OAM builder, camera limits](tasks/E11-modern-view/a-research/TASK.md) | ✅ | 60m | E4.12 | → claude |
 | E11.b | &nbsp;&nbsp;&nbsp;&nbsp;[Whole-field background layer for any view width](tasks/E11-modern-view/b-wide-background/TASK.md) | ✅ | 60m | E11.g | → claude |
-| E11.c | &nbsp;&nbsp;&nbsp;&nbsp;[All objects drawn every frame: no OAM limit, no rotation, no 8-per-line limit](tasks/E11-modern-view/c-all-sprites/TASK.md) | ☐ ▶ | 60m | E11.g | → claude |
+| E11.c | &nbsp;&nbsp;&nbsp;&nbsp;[All objects drawn every frame: no OAM limit, no rotation, no 8-per-line limit](tasks/E11-modern-view/c-all-sprites/TASK.md) | ✅ | 60m | E11.g | → claude |
 | E11.d | &nbsp;&nbsp;&nbsp;&nbsp;[Widescreen view: 16:9 canvas, field on top, HUD area at the bottom](tasks/E11-modern-view/d-widescreen-view/TASK.md) | ☐ | 60m | E11.b, E11.c, E11.h | → claude |
 | E11.e | &nbsp;&nbsp;&nbsp;&nbsp;[Client: aspect setting (4:3 classic / 16:9) and the modern view on screen](tasks/E11-modern-view/e-client-toggle/TASK.md) | ☐ | 60m | E11.d | → claude |
 | E11.f | &nbsp;&nbsp;&nbsp;&nbsp;[No frame drops: frame-time budget under the heaviest scenes](tasks/E11-modern-view/f-performance/TASK.md) | ☐ | 60m | E11.e | → claude |
@@ -97,7 +97,7 @@
 | E15.b | &nbsp;&nbsp;&nbsp;&nbsp;[Pixel font with Latin and Cyrillic](tasks/E15-localization/b-font/TASK.md) | ☐ | 60m | E15.a | → claude |
 | E15.c | &nbsp;&nbsp;&nbsp;&nbsp;[Translate all texts: menus, teams, match messages, results](tasks/E15-localization/c-translate/TASK.md) | ☐ | 60m | E15.b, E14.g | → claude |
 | E16 | **[Player colours: 7-8 colours per kit, foundation for customization](tasks/E16-player-palettes/GROUP.md)** | ☐ |  |  |  |
-| E16.a | &nbsp;&nbsp;&nbsp;&nbsp;[Kit colour model and per-object RGB palettes in the modern view](tasks/E16-player-palettes/a-kit-model/TASK.md) | ☐ | 60m | E11.c | → claude |
+| E16.a | &nbsp;&nbsp;&nbsp;&nbsp;[Kit colour model and per-object RGB palettes in the modern view](tasks/E16-player-palettes/a-kit-model/TASK.md) | ☐ ▶ | 60m | E11.c | → claude |
 | E16.b | &nbsp;&nbsp;&nbsp;&nbsp;[Sprite art with more than 3 colours: format and renderer support](tasks/E16-player-palettes/b-art-format/TASK.md) | ☐ | 60m | E16.a, E15.b, E14.f | → claude |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |
 | E2.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Mode and option captures](tasks/E2-coverage/E2.1-mode-captures/GROUP.md)** | ✅ |  |  |  |
