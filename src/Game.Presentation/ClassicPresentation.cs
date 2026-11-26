@@ -98,6 +98,9 @@ namespace Kunio.Game.Presentation
 
         private readonly List<SpritePart> _viewParts = new List<SpritePart>();
 
+        /// <summary>The weather sprites of the modern view (E11.h).</summary>
+        public WideWeather Weather { get; } = new WideWeather();
+
         /// <summary>Height of the field area above the HUD split (line 184).</summary>
         public const int FieldLines = 184;
 
@@ -145,11 +148,9 @@ namespace Kunio.Game.Presentation
             Array.Copy(FieldPixels, ViewPixels, FieldPixels.Length);
             _viewParts.Clear();
             int offset = camera - left;                                         // parts are relative to $F0; OAM X to the scroll $EC
-            if (ram[0x466] != 0)                                                // weather sprites (Core, OAM 0-11) first
-                for (int i = 0; i < 12; i++)
-                    _viewParts.Add(new SpritePart(ram[0x203 + i * 4], ram[0x200 + i * 4], ram[0x201 + i * 4], ram[0x202 + i * 4]));
-            _viewParts.AddRange(Sprites.Parts);
             bool wide = StepState.ViewRule == ClassicViewRule.Wide;
+            Weather.AddParts(ram, wide, left, _viewParts);                      // weather sprites (OAM 0-11) first
+            _viewParts.AddRange(Sprites.Parts);
             SpriteLayer.Render(State, _viewParts, offset, width, FieldLines, ViewPixels, FieldOpaque, hideLeft: !wide && (State.Mask & 0x04) == 0);
         }
 
@@ -300,6 +301,10 @@ namespace Kunio.Game.Presentation
             _split = flag == 0xC0 && !InterruptDisable ? ClassicHudSplit.Run(ram, 6) : null;
             if (_split != null) SplitIrqs++;
             Render(ram);
+            // Core runs this NMI's weather right after the sink (07:FCAF); the second precipitation set takes the same
+            // step here, so both sets are one frame ahead of the frame just drawn, as OAM is.
+            if (flag == 0xC0) Weather.CaptureWind(ram);
+            if (flag == 0xC0 && Sprites != null && StepState.ViewRule == ClassicViewRule.Wide) Weather.Nmi(ram, rom);
         }
 
         public void WaitNmi(Span<byte> ram)

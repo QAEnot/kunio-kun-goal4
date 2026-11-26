@@ -1,10 +1,10 @@
 ---
 id: E11.h
 title: Wide weather: rain, snow and lightning over the whole 16:9 view
-status: todo
+status: done
 estimate: 60m
 depends: E11.g
-scope: src/Game.Core/Weather/; src/Game.Core/Modern/WideWeather.cs; tests/Game.Core.Tests/Modern/WideWeatherTests.cs; E11-modern-view/h-wide-weather/
+scope: src/Game.Presentation/Modern/WideWeather.cs; src/Game.Presentation/ClassicPresentation.cs; tests/Game.Presentation.Tests/Modern/WideWeatherTests.cs; E11-modern-view/h-wide-weather/
 owner:
 assignee: claude
 needs: rom
@@ -46,6 +46,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 ```
 
 ## Done when
-- [ ] Weather over the whole wide view with tests; `Classic` unchanged.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E11.h: …`.
+- [x] Weather over the whole wide view with tests; `Classic` unchanged.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E11.h: …`.
