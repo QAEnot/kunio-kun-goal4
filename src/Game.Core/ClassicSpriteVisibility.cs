@@ -25,15 +25,20 @@ namespace Kunio.Game.Core
         private const int List = 0xA1, Count = 0xF4, Key = 0xC1, Visible = 0xD9;
 
         /// <summary>Far $14. The far-call wrapper's RAM effects are applied by the caller.</summary>
-        public static void Update(Span<byte> ram)
+        public static void Update(Span<byte> ram) => Update(ram, ClassicViewRule.Classic);
+
+        /// <summary>Far $14 under a view rule. <see cref="ClassicViewRule.Wide"/> (E11.g, not in the ROM): the
+        /// horizontal test is "X inside <see cref="WideView"/>" instead of "screen X in 8..$FF"; everything else,
+        /// including the 8-bit $03AF value and the vertical test, is the original's.</summary>
+        public static void Update(Span<byte> ram, ClassicViewRule rule)
         {
             ClassicRam.Validate(ram);
-            Cull(ram);
+            Cull(ram, rule == ClassicViewRule.Wide);
             Sort(ram);
         }
 
         // B26E
-        private static void Cull(Span<byte> ram)
+        private static void Cull(Span<byte> ram, bool wide)
         {
             for (int i = 0x12; i >= 0; i--) ram[Visible + i] = 0;
             ram[0xF5] = ram[0xF3] != 0 ? (byte)0x10 : (byte)0;
@@ -46,7 +51,10 @@ namespace Kunio.Game.Core
                 bool remove;
                 int screenX = ((ram[0x314 + y] | ram[0x327 + y] << 8) - (ram[0xF0] | ram[0xF1] << 8)) & 0xFFFF;
                 ram[0x3AF + y] = (byte)screenX;
-                if ((screenX >> 8) != 0 || (screenX & 0xFF) < 0x08) remove = true;
+                bool outside = wide
+                    ? !WideView.Contains(ram[0xF0] | ram[0xF1] << 8, ram[0x314 + y] | ram[0x327 + y] << 8)
+                    : (screenX >> 8) != 0 || (screenX & 0xFF) < 0x08;
+                if (outside) remove = true;
                 else
                 {
                     int s = ((ram[0x34D + y] | ram[0x360 + y] << 8) + ram[0xF5]) & 0xFFFF;

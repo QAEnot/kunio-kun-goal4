@@ -1,7 +1,7 @@
 ---
 id: E11.g
 title: Wide visibility rule in Core: objects in the 16:9 view count as visible
-status: todo
+status: done
 estimate: 60m
 depends: E11.a
 scope: src/Game.Core/Modern/WideView.cs; src/Game.Core/ClassicSpriteVisibility.cs; src/Game.Core/ClassicMarkers.cs; src/Game.Core/ClassicMatch.cs; tests/Game.Core.Tests/Modern/WideVisibilityTests.cs; E11-modern-view/g-wide-visibility/
@@ -69,6 +69,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 Expected: the existing oracle tests unchanged; `WideVisibilityTests` pass.
 
 ## Done when
-- [ ] `Wide` rule in Core with tests; `Classic` byte-equal to the ROM.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E11.g: …`.
+- [x] `Wide` rule in Core with tests; `Classic` byte-equal to the ROM.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E11.g: …`.

@@ -15,7 +15,8 @@ namespace Kunio.Game.Core
         public const int StateSize = 0x800;
 
         /// <summary>A snapshot: the RAM, then one byte of <see cref="ClassicStepState"/> flags (bit 0: inside the pad 3
-        /// freeze, E4.10). <see cref="LoadState"/> also takes a bare RAM image (flags 0).</summary>
+        /// freeze, E4.10; bit 1: <see cref="ClassicViewRule.Wide"/>, E11.g). <see cref="LoadState"/> also takes a bare
+        /// RAM image (not frozen, the rule unchanged).</summary>
         public const int SnapshotSize = StateSize + 1;
 
         /// <summary>
@@ -64,12 +65,25 @@ namespace Kunio.Game.Core
         /// <summary>True while the game is inside the pad 3 freeze (07:CEA0, E4.10).</summary>
         public bool Frozen => _state.Pad3Freeze;
 
+        /// <summary>The visibility rule of the match (E11.g). <see cref="ClassicViewRule.Classic"/> is the ROM's.</summary>
+        public ClassicViewRule ViewRule
+        {
+            get => _state.ViewRule;
+            set
+            {
+                if (value != ClassicViewRule.Classic && value != ClassicViewRule.Wide) throw new ArgumentOutOfRangeException(nameof(value));
+                _state.ViewRule = value;
+            }
+        }
+
+        private byte Flags => (byte)((_state.Pad3Freeze ? 1 : 0) | (_state.ViewRule == ClassicViewRule.Wide ? 2 : 0));
+
         /// <summary>The RAM and the step-state flags (<see cref="SnapshotSize"/> bytes).</summary>
         public byte[] SaveState()
         {
             byte[] snapshot = new byte[SnapshotSize];
             _ram.CopyTo(snapshot, 0);
-            snapshot[StateSize] = (byte)(_state.Pad3Freeze ? 1 : 0);
+            snapshot[StateSize] = Flags;
             return snapshot;
         }
 
@@ -79,13 +93,19 @@ namespace Kunio.Game.Core
             if (state.Length != StateSize && state.Length != SnapshotSize)
                 throw new ArgumentException($"A state is {StateSize} bytes of RAM or a {SnapshotSize}-byte snapshot.", nameof(state));
             state.Slice(0, StateSize).CopyTo(_ram);
-            _state.Pad3Freeze = state.Length == SnapshotSize && (state[StateSize] & 1) != 0;
+            if (state.Length == SnapshotSize)
+            {
+                if ((state[StateSize] & ~3) != 0) throw new ArgumentException("Unknown step-state flags.", nameof(state));
+                _state.Pad3Freeze = (state[StateSize] & 1) != 0;
+                _state.ViewRule = (state[StateSize] & 2) != 0 ? ClassicViewRule.Wide : ClassicViewRule.Classic;
+            }
+            else _state.Pad3Freeze = false;
             Steps = 0;
         }
 
-        /// <summary>FNV-1a 64 over the RAM, and over the step-state flags only while one is set (so hashes of states
-        /// outside the pad 3 freeze are the RAM hashes).</summary>
-        public ulong Hash() => _state.Pad3Freeze ? Hash(SaveState()) : Hash(_ram);
+        /// <summary>FNV-1a 64 over the RAM, and over the step-state flags only while one is set (so Classic hashes
+        /// outside the pad 3 freeze are the RAM hashes; a Wide match always hashes its rule).</summary>
+        public ulong Hash() => Flags != 0 ? Hash(SaveState()) : Hash(_ram);
 
         public static ulong Hash(ReadOnlySpan<byte> state)
         {
