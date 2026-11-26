@@ -105,8 +105,12 @@ The chain per step (Core main code, then the presentation):
 
 **The visibility flags `$D9..$EB` are simulation state.** Player contact (06:B3AA), surface lookups (06:977B,
 06:A02A), the AI (03:B043), markers (07:CC3C) and footprints (07:D7FA) read them. So an object outside the original
-256 px window behaves as "not visible", for example it leaves no footprints. The wide view shows such objects, but
-it must not change Core: their behaviour stays the original's.
+256 px window behaves as "not visible", for example it leaves no footprints.
+
+**Decision (developer, 2026-11-26):** an object inside the 16:9 view must behave as visible, and the weather must
+cover the whole view. This becomes a Core match rule `ViewRule.Wide` (E11.g, E11.h); `Classic` stays equal to the
+ROM. The "ignoring visibility" plan below is replaced: under `Wide` Core's own list already holds every object in
+the view.
 
 **For E11.c**, re-running the classic builder with a wider camera is not enough:
 - its screen X is 8-bit and it cuts at the 0/255 edge;

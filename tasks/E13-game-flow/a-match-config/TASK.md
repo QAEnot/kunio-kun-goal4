@@ -29,7 +29,8 @@ Fields (developer, 2026-11-25):
 - bot level / speed: Normal / Fast / Turbo;
 - start humidity: 0-100 %;
 - weather: rain, wind, ground, lightning, tornado (levels as on the screenshot);
-- teams and autoban (E13.c).
+- teams and autoban (E13.c);
+- view rule: Classic (4:3) / Wide (16:9), a gameplay rule (E11.g), part of the gameplay hash in netplay.
 
 ## Read first
 - `research/notes/T358.md` settings table (E12.b).

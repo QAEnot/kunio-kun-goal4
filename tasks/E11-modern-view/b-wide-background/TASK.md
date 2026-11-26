@@ -3,7 +3,7 @@ id: E11.b
 title: Whole-field background layer for any view width
 status: todo
 estimate: 60m
-depends: E11.a
+depends: E11.g
 scope: src/Game.Presentation/Modern/FieldLayer.cs; tests/Game.Presentation.Tests/FieldLayerTests.cs; E11-modern-view/b-wide-background/
 owner:
 assignee: claude
@@ -26,7 +26,8 @@ E11.a says how the game builds columns. The layer runs that builder (presentatio
 ## Steps
 1. `public sealed class FieldLayer { void Build(ReadOnlySpan<byte> ram, ClassicPrgRom rom, PpuState ppu); void Render(int x, int y, int w, int h, Span<byte> indices); }`.
 2. Build the full map with the column builder found in E11.a (or its data directly), using the current CHR banks and palettes.
-3. Test: along the default route's match, for every frame the classic 256×(field) window of `FieldLayer` equals the software PPU background pixels (sprites off).
+3. Footprints and other name-table changes: under `ViewRule.Wide` take the full field column that E11.g records; under `Classic` mirror the name-table writes (`MODERN_VIEW.md` §1).
+4. Test: along the default route's match, for every frame the classic 256×(field) window of `FieldLayer` equals the software PPU background pixels (sprites off).
 
 ## Do not
 - Do not change the classic renderer or Core.

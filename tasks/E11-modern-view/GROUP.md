@@ -14,7 +14,10 @@ and RAM:
 - **Wider.** 16:9 shows more of the field; sprites keep their size.
 - **No flicker.** Every object is drawn every frame, without the 64/8 limits.
 
-The simulation (Core) is not changed: the view is presentation only, so netplay determinism is untouched.
+**Visibility is a match rule (developer, 2026-11-26).** An object inside the 16:9 view inherits every trait of a
+visible object (AI, contact, terrain, footprints, markers), and the weather covers the whole view. So 16:9 is a
+gameplay rule `ViewRule.Wide` in Core (E11.g, E11.h); `Classic` stays byte-equal to the ROM and keeps the oracle
+tests. In netplay the rule belongs to the match settings and the gameplay hash.
 
 The developer's rule: any limit of the original platform met on the way is fixed after agreement. Already known:
 - the 8 sprites per line limit (setting, E4.7.b);
@@ -22,4 +25,4 @@ The developer's rule: any limit of the original platform met on the way is fixed
 - lag frames (Core has none: documented in E3.6);
 - palettes per sprite (E16).
 
-Order: a (research) → b, c → d → e → f.
+Order: a (research) → g → b, c, h → d → e → f.

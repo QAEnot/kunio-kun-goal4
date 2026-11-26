@@ -3,7 +3,7 @@ id: E11.c
 title: All objects drawn every frame: no OAM limit, no rotation, no 8-per-line limit
 status: todo
 estimate: 60m
-depends: E11.a
+depends: E11.g
 scope: src/Game.Presentation/Modern/SpriteLayer.cs; src/Game.Presentation/Port/ClassicSpriteOam.cs; tests/Game.Presentation.Tests/SpriteLayerTests.cs; E11-modern-view/c-all-sprites/
 owner:
 assignee: claude
@@ -25,7 +25,7 @@ The OAM builder (E11.a) culls to the 256-pixel window and rotates when over 64 s
 
 ## Steps
 1. Refactor `ClassicSpriteOam` into a per-object emitter (entry type, 16-bit screen X/Y → sprite parts to a sink); the classic path keeps its 8-bit edge tests and 64 limit through it (`MODERN_VIEW.md` §3).
-2. `public sealed class SpriteLayer { void Build(ReadOnlySpan<byte> ram, ClassicPrgRom rom, int viewX, int viewWidth); void Render(...); }`: an entry for every active object with EB8C's type rules **ignoring visibility** (in a match EB8C lists only visible objects and far $14 culls to the 256 px window), 16-bit positions against the wide view, the B20D depth order without the BF23 flicker, no 64 limit, parts cut at line 184.
+2. `public sealed class SpriteLayer { void Build(ReadOnlySpan<byte> ram, ClassicPrgRom rom, int viewX, int viewWidth); void Render(...); }`: takes Core's sprite list `$A1..` (under `ViewRule.Wide`, E11.g, it already holds every object visible in the 16:9 view), 16-bit positions against the view (`WideView`), the B20D depth order without the BF23 flicker, no 64 limit, parts cut at line 184. If the builder cannot express the wide view, rewrite it (developer, 2026-11-26).
 3. Test 1: with the classic window and when the original has ≤ 64 sprites and ≤ 8 per line, the sprite pixels equal the software PPU's.
 4. Test 2: a crowded scene (from a capture or a route) has no frame where an object present in RAM is missing.
 

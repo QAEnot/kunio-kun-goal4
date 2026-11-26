@@ -3,7 +3,7 @@ id: E11.d
 title: Widescreen view: 16:9 canvas, field on top, HUD area at the bottom
 status: todo
 estimate: 60m
-depends: E11.b, E11.c
+depends: E11.b, E11.c, E11.h
 scope: src/Game.Presentation/Modern/ModernView.cs; tests/Game.Presentation.Tests/ModernViewTests.cs; E11-modern-view/d-widescreen-view/
 owner:
 assignee: claude
@@ -32,7 +32,7 @@ Beyond the field edges the view shows what the field data has, or a neutral bord
 
 ## Steps
 1. Choose the canvas (width, height, HUD height) and document it.
-2. View X = camera centre − width/2, clamped to the field data; the same Y as the classic view.
+2. View X = `WideView.Left` from Core (E11.g), the same window that decides visibility; the same Y as the classic view.
 3. 4:3 mode: the same layers with a 256-pixel window (used by E11.f).
 4. Tests: the 256-pixel centre of the 16:9 view equals the 4:3 view; the extra margins show the field and the objects that are there.
 
