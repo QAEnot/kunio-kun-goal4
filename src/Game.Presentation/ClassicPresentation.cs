@@ -89,6 +89,15 @@ namespace Kunio.Game.Presentation
             }
         }
 
+        /// <summary>Every object's sprites every frame, without flicker or limits (E11.c); null skips them.</summary>
+        public SpriteLayer? Sprites { get; set; }
+
+        /// <summary>The field view with the sprites of <see cref="Sprites"/> and the weather sprites (OAM 0-11), same size as
+        /// <see cref="FieldPixels"/>.</summary>
+        public byte[] ViewPixels { get; private set; } = Array.Empty<byte>();
+
+        private readonly List<SpritePart> _viewParts = new List<SpritePart>();
+
         /// <summary>Height of the field area above the HUD split (line 184).</summary>
         public const int FieldLines = 184;
 
@@ -131,6 +140,17 @@ namespace Kunio.Game.Presentation
             FieldViewX = left;
             FieldViewY = top;
             FieldViewRendered = true;
+            if (Sprites == null) return;
+            if (ViewPixels.Length != FieldPixels.Length) ViewPixels = new byte[FieldPixels.Length];
+            Array.Copy(FieldPixels, ViewPixels, FieldPixels.Length);
+            _viewParts.Clear();
+            int offset = camera - left;                                         // parts are relative to $F0; OAM X to the scroll $EC
+            if (ram[0x466] != 0)                                                // weather sprites (Core, OAM 0-11) first
+                for (int i = 0; i < 12; i++)
+                    _viewParts.Add(new SpritePart(ram[0x203 + i * 4], ram[0x200 + i * 4], ram[0x201 + i * 4], ram[0x202 + i * 4]));
+            _viewParts.AddRange(Sprites.Parts);
+            bool wide = StepState.ViewRule == ClassicViewRule.Wide;
+            SpriteLayer.Render(State, _viewParts, offset, width, FieldLines, ViewPixels, FieldOpaque, hideLeft: !wide && (State.Mask & 0x04) == 0);
         }
 
         /// <summary>
@@ -237,8 +257,18 @@ namespace Kunio.Game.Presentation
             FieldCamera(ram);
             if (!ClassicHeadlessHost.IsPresentation(routine)) { _headless.Execute(routine, ram, x, a); return; }   // throws
             ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("Execute outside Step.");
-            if (routine == ClassicMatchStep.Far(0x01)) { ClassicSpriteOam.Run(ram, rom); ClassicCpuSpace.FarCallEffects(ram, rom, 0x01); }
-            else if (routine == ClassicMatchStep.Far(0x11)) { ClassicSpriteFlicker.Run(ram); ClassicCpuSpace.FarCallEffects(ram, rom, 0x11); }
+            if (routine == ClassicMatchStep.Far(0x01))
+            {
+                Sprites?.Build(ram, rom);                                       // before 8031 consumes $F4
+                ClassicSpriteOam.Run(ram, rom);
+                ClassicCpuSpace.FarCallEffects(ram, rom, 0x01);
+            }
+            else if (routine == ClassicMatchStep.Far(0x11))
+            {
+                Sprites?.SaveList(ram);                                         // the depth order before the flicker
+                ClassicSpriteFlicker.Run(ram);
+                ClassicCpuSpace.FarCallEffects(ram, rom, 0x11);
+            }
             else if (routine == ClassicMatchStep.Far(0x03)) { ClassicSetupText.Run(ram, rom, Bus); ClassicCpuSpace.FarCallEffects(ram, rom, 0x03); }
             else if (routine == 0xDE0B) ClassicBackgroundBank.Run(ram, Bus);
             else if (routine == 0xDE47) { _field?.UpdateMap(ram, rom); ClassicGraphicsStream.Run(ram, rom, Bus); }

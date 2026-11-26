@@ -1,7 +1,7 @@
 ---
 id: E11.c
 title: All objects drawn every frame: no OAM limit, no rotation, no 8-per-line limit
-status: todo
+status: done
 estimate: 60m
 depends: E11.g
 scope: src/Game.Presentation/Modern/SpriteLayer.cs; src/Game.Presentation/Port/ClassicSpriteOam.cs; tests/Game.Presentation.Tests/SpriteLayerTests.cs; E11-modern-view/c-all-sprites/
@@ -41,6 +41,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 Expected: equal pixels when the original is under its limits; no missing object in crowded frames.
 
 ## Done when
-- [ ] No flicker and no dropped sprites in the crowded test; equal to the classic view otherwise.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E11.c: …`.
+- [x] No flicker and no dropped sprites in the crowded test; equal to the classic view otherwise.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E11.c: …`.
