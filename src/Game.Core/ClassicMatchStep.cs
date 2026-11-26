@@ -57,6 +57,7 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             using var nmi = ClassicNmi.Enter(rom, apu, host.Frames(ram) > 0, sink);
+            using var scope = ClassicStepState.Enter(state);
             if (state is { Pad3Freeze: true })
             {
                 if (!ClassicPadPoll.FreezeFrame(ram, host)) return;            // still frozen: this step was one frame
@@ -531,7 +532,7 @@ namespace Kunio.Game.Core
                 if (id == 0x16) ClassicSpriteBanks.SelectBallBank(ram, rom);
                 else if (id == 0x15) ClassicWind.Update(ram, rom);
                 else if (id == 0x1B) ClassicCamera.Follow(ram);
-                else if (id == 0x14) ClassicSpriteVisibility.Update(ram);
+                else if (id == 0x14) ClassicSpriteVisibility.Update(ram, ClassicStepState.CurrentRule);
                 else ClassicStorm.Update(ram, rom);
                 return;
             }

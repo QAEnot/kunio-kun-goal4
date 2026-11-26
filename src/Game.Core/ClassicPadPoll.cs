@@ -27,6 +27,37 @@ namespace Kunio.Game.Core
     {
         /// <summary>The next step continues the 07:CEA0 loop instead of starting at 07:C478.</summary>
         public bool Pad3Freeze { get; set; }
+
+        /// <summary>The match's visibility rule (E11.g). A setting of the match, not changed by the steps.</summary>
+        public ClassicViewRule ViewRule { get; set; }
+
+        /// <summary>X high byte ($0327+X, the 256 px page) of the object behind each footprint queue slot $05E8/$05EC
+        /// written this step (07:D7FA). The queue's PPU address keeps only the column inside a 32-column name table;
+        /// with the page the presentation finds the field column (E11.b). Output, not state.</summary>
+        public byte[] FootprintPages { get; } = new byte[4];
+
+        [ThreadStatic] private static ClassicStepState? t_current;
+
+        /// <summary>The state of the step running on this thread (set by <see cref="ClassicMatchStep.Run(Span{byte}, ClassicPrgRom, IClassicStepHost, ClassicApu?, IClassicFrameSink?, ClassicStepState?)"/>).</summary>
+        internal static ClassicStepState? Current => t_current;
+
+        /// <summary>The rule of the step running on this thread; <see cref="ClassicViewRule.Classic"/> outside a step.</summary>
+        internal static ClassicViewRule CurrentRule => t_current?.ViewRule ?? ClassicViewRule.Classic;
+
+        internal static Scope Enter(ClassicStepState? state) => new Scope(state);
+
+        internal readonly struct Scope : IDisposable
+        {
+            private readonly ClassicStepState? _previous;
+
+            public Scope(ClassicStepState? state)
+            {
+                _previous = t_current;
+                t_current = state;
+            }
+
+            public void Dispose() => t_current = _previous;
+        }
     }
 
     public static class ClassicPadPoll

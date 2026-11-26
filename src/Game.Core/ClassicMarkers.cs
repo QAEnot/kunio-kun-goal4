@@ -89,7 +89,10 @@ namespace Kunio.Game.Core
             carry = d < 0 ? 0 : 1;
             ram[0x327 + x] = ram[0x327 + y];
             d = ram[0x327 + y] - ram[0xF1] - (1 - carry);
-            if ((d & 0xFF) != 0 || ram[0x1C] < 0x08) { Overview(ram, x, y, rom); return; }
+            bool outside = ClassicStepState.CurrentRule == ClassicViewRule.Wide              // E11.g: the 16:9 view
+                ? !WideView.Contains(ram[0xF0] | ram[0xF1] << 8, ram[0x314 + y] | ram[0x327 + y] << 8)
+                : (d & 0xFF) != 0 || ram[0x1C] < 0x08;
+            if (outside) { Overview(ram, x, y, rom); return; }
             ram[0x34D + x] = ram[0x34D + y];
             d = ram[0x34D + y] - ram[0xF2];
             ram[0x1C] = (byte)d;

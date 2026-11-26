@@ -70,6 +70,8 @@ namespace Kunio.Game.Core
             if (((x ^ ram[0x300]) & 1) == 0) return;
             ram[0x43] = (byte)x;
             int slot = ram[0x5F0];
+            ClassicStepState? state = ClassicStepState.Current;
+            if (state != null) state.FootprintPages[slot] = ram[0x327 + x];   // not RAM: the field page (E11.g)
             ram[0x1C] = (byte)(ram[0x314 + x] >> 3);
             ram[0x1E] = (byte)(ram[0x34D + x] & 0xF8);
             ram[0x1F] = ram[0x360 + x];
