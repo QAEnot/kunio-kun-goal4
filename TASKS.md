@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 132 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
+Готово 133 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -62,7 +62,7 @@
 | E10.a | &nbsp;&nbsp;&nbsp;&nbsp;[Performance budget, reference machine and release plan](tasks/E10-release/a-budget/TASK.md) | ⏸ | 45m |  |  |
 | E11 | **[Modern view: 16:9 widescreen, no sprite flicker or limits](tasks/E11-modern-view/GROUP.md)** | ◐ |  |  |  |
 | E11.a | &nbsp;&nbsp;&nbsp;&nbsp;[Research: field background streaming, OAM builder, camera limits](tasks/E11-modern-view/a-research/TASK.md) | ✅ | 60m | E4.12 | → claude |
-| E11.b | &nbsp;&nbsp;&nbsp;&nbsp;[Whole-field background layer for any view width](tasks/E11-modern-view/b-wide-background/TASK.md) | ☐ ▶ | 60m | E11.g | → claude |
+| E11.b | &nbsp;&nbsp;&nbsp;&nbsp;[Whole-field background layer for any view width](tasks/E11-modern-view/b-wide-background/TASK.md) | ✅ | 60m | E11.g | → claude |
 | E11.c | &nbsp;&nbsp;&nbsp;&nbsp;[All objects drawn every frame: no OAM limit, no rotation, no 8-per-line limit](tasks/E11-modern-view/c-all-sprites/TASK.md) | ☐ ▶ | 60m | E11.g | → claude |
 | E11.d | &nbsp;&nbsp;&nbsp;&nbsp;[Widescreen view: 16:9 canvas, field on top, HUD area at the bottom](tasks/E11-modern-view/d-widescreen-view/TASK.md) | ☐ | 60m | E11.b, E11.c, E11.h | → claude |
 | E11.e | &nbsp;&nbsp;&nbsp;&nbsp;[Client: aspect setting (4:3 classic / 16:9) and the modern view on screen](tasks/E11-modern-view/e-client-toggle/TASK.md) | ☐ | 60m | E11.d | → claude |
