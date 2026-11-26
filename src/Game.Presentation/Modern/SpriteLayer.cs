@@ -1,0 +1,222 @@
+using System;
+using System.Collections.Generic;
+using Kunio.Game.Core;
+using Kunio.Game.Presentation.Ppu;
+
+namespace Kunio.Game.Presentation.Modern
+{
+    /// <summary>One sprite part: <see cref="X"/> in screen pixels relative to the camera copy $F0/$F1 (16-bit, signed),
+    /// <see cref="Y"/> the OAM Y byte (the part covers lines Y+1..), tile and attributes as in OAM.</summary>
+    public readonly struct SpritePart
+    {
+        public SpritePart(int x, int y, byte tile, byte attributes)
+        {
+            X = x; Y = y; Tile = tile; Attributes = attributes;
+        }
+
+        public int X { get; }
+        public int Y { get; }
+        public byte Tile { get; }
+        public byte Attributes { get; }
+    }
+
+    /// <summary>
+    /// The sprites of every listed object, every frame (E11.c, research/notes/MODERN_VIEW.md §3).
+    /// <para>
+    /// <see cref="Emit"/> is the per-part logic of 04:8031 (<see cref="Port.ClassicSpriteOam"/>) without its RAM effects.
+    /// With <c>classic</c> it reproduces OAM: 8-bit X, parts that wrap across the 0/255 edge dropped, at most 64.
+    /// Without it the X is 16-bit and nothing is dropped or limited. Only the vertical cuts of the original stay (the
+    /// Z limit $1F and the HUD line $56).
+    /// </para>
+    /// <para>
+    /// <see cref="Build"/> takes the list as 04:B204 left it, before the flicker of 03:BF23 (far $11 reverses or
+    /// rotates it on even frames), so the depth order is stable. Under <see cref="ClassicViewRule.Wide"/> the list
+    /// already holds every object in the 16:9 view (E11.g).
+    /// </para>
+    /// <see cref="Render"/> draws the parts over a background with the PPU's priority rules, without the 8-per-line
+    /// limit.
+    /// </summary>
+    public sealed class SpriteLayer
+    {
+        private readonly List<SpritePart> _parts = new List<SpritePart>();
+        private readonly byte[] _list = new byte[0x20];
+        private int _listCount = -1;
+
+        /// <summary>The parts of the last <see cref="Build"/>, highest priority first (OAM order).</summary>
+        public IReadOnlyList<SpritePart> Parts => _parts;
+
+        private readonly List<SpritePart> _classicParts = new List<SpritePart>();
+
+        /// <summary>Also emit the classic parts (from the list as far $01 sees it, after the flicker) into
+        /// <see cref="ClassicParts"/>, for tests against OAM.</summary>
+        public bool BuildClassic { get; set; }
+
+        /// <summary>With <see cref="BuildClassic"/>: 04:8031's parts in emission order (OAM slot 63 first).</summary>
+        public IReadOnlyList<SpritePart> ClassicParts => _classicParts;
+
+        /// <summary>Remembers the sprite list before far $11 reorders it.</summary>
+        public void SaveList(ReadOnlySpan<byte> ram)
+        {
+            int count = ram[0xF4];
+            if (count > _list.Length) count = _list.Length;
+            for (int i = 0; i < count; i++) _list[i] = ram[0xA1 + i];
+            _listCount = count;
+        }
+
+        /// <summary>Builds the parts from the list saved by <see cref="SaveList"/> in this step (or the current list).</summary>
+        public void Build(Span<byte> ram, ClassicPrgRom rom)
+        {
+            _parts.Clear();
+            _classicParts.Clear();
+            if (ram[0x5C] >= 0x80) { _listCount = -1; return; }                       // 8031-8035
+            if (BuildClassic) Emit(ram, rom, ram.Slice(0xA1, ram[0xF4]), true, _classicParts);
+            ReadOnlySpan<byte> list = _listCount >= 0 ? _list.AsSpan(0, _listCount) : ram.Slice(0xA1, ram[0xF4]);
+            Emit(ram, rom, list, false, _parts);
+            _parts.Reverse();
+            _listCount = -1;
+        }
+
+        /// <summary>04:8031's parts for <paramref name="list"/>, in emission order (the last OAM slot first).</summary>
+        public static void Emit(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list, bool classic, List<SpritePart> parts)
+        {
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            if (parts is null) throw new ArgumentNullException(nameof(parts));
+            int camera = ram[0xF0] | ram[0xF1] << 8;
+            for (int i = list.Length - 1; i >= 0; i--)                                 // 8044: from the end
+            {
+                if (classic && parts.Count >= 64) return;
+                int entry = list[i], o = entry & 0x1F;
+                int x = classic ? ram[0x3AF + o] : ((ram[0x314 + o] | ram[0x327 + o] << 8) - camera);
+                int lifted = ram[0x3C2 + o], screenY = ram[0x3D5 + o];
+                int flag = 0;
+                if (entry >= 0x20)
+                {
+                    int t = entry & 0xE0;
+                    if (t == 0x20)                                                     // 8216: shadow
+                    {
+                        int y = (screenY + 0xF8) & 0xFF;
+                        if (y < ram[0x56]) Add(parts, classic, x - 4, y, 0xA1, 1);
+                        continue;
+                    }
+                    if (t == 0x40)                                                     // 8240: wide shadow
+                    {
+                        int y = (screenY + 0xF9) & 0xFF;
+                        if (y >= ram[0x56]) continue;
+                        Add(parts, classic, x - 8, y, 0xB7, 0);
+                        if (classic && parts.Count >= 64) return;
+                        Add(parts, classic, x, y, 0xB7, 0x40);
+                        continue;
+                    }
+                    flag = 0x20;
+                    entry &= 0x1F;
+                }
+                o = entry;
+                int d = screenY - lifted;
+                int limit = d < 0 ? (((d & 0xFF) - 6) & 0xFF) : 0xFF;                  // 8089-8098
+                int animation = ram[0x74 + o];
+                int flip = (((animation & 0x80) ^ 0x80) >> 1) | flag;
+                int palette = Read(ram, rom, 0x83BC + o);
+                int colour = ram[0x55C + o];
+                int set = ram[0x61 + o];
+                if (set == 3)                                                          // 8296: single sprite
+                {
+                    int frame = animation & 0x7F;
+                    Add(parts, classic, x - 4, (lifted + 0xF5) & 0xFF, Read(ram, rom, 0x83CE + frame), (byte)((frame & 1) + 1));
+                    continue;
+                }
+                int sets = Word(ram, rom, 0x83D8 + ((set << 1) & 0xFF));
+                int data = Word(ram, rom, sets + ((animation & 0x7F) << 1));
+                int count = Read(ram, rom, data);
+                int tiles = Word(ram, rom, data + 1), attributes = Word(ram, rom, data + 3);
+                int offsetsX = Word(ram, rom, data + 5), offsetsY = Word(ram, rom, data + 7);
+                for (int k = 0; k != count; k = (k + 1) & 0xFF)                        // 8106-8185
+                {
+                    int dy = Read(ram, rom, offsetsY + k);
+                    if (dy >= limit) continue;
+                    int y = (dy + lifted) & 0xFF;
+                    if (y >= ram[0x56]) continue;
+                    int tile = Read(ram, rom, tiles + k);
+                    if (tile < 6)                                                      // 811E-8132: kit colour tiles
+                    {
+                        bool carry = (colour & 0x80) != 0;
+                        int a = ClassicCpuSpace.Adc((colour << 1) & 0xFF, colour, ref carry);
+                        carry = (a & 0x80) != 0;
+                        a = ClassicCpuSpace.Adc((a << 1) & 0xFF, tile, ref carry);
+                        tile = Read(ram, rom, 0x82C6 + a);
+                    }
+                    int attribute = (Read(ram, rom, attributes + k) ^ flip) | palette;
+                    int dx = Read(ram, rom, offsetsX + k);
+                    if (animation < 0x80) dx = ((dx ^ 0xFF) - 7) & 0xFF;               // 8151-8154: mirrored
+                    int sdx = dx >= 0x80 ? dx - 0x100 : dx;
+                    if (classic)
+                    {
+                        int px = (dx + x) & 0xFF;                                      // 8158-8170: wrap drop
+                        if (dx >= 0x80 ? px >= 0x80 && x < 0x80 : px < 0x80 && x >= 0x80) continue;
+                    }
+                    Add(parts, classic, x + sdx, y, (byte)tile, (byte)attribute);
+                    if (classic && parts.Count >= 64) return;
+                }
+            }
+        }
+
+        private static void Add(List<SpritePart> parts, bool classic, int x, int y, int tile, int attributes) =>
+            parts.Add(new SpritePart(classic ? x & 0xFF : x, y, (byte)tile, (byte)attributes));
+
+        /// <summary>
+        /// Draws <paramref name="parts"/> (highest priority first) over a <paramref name="width"/> × <paramref name="height"/>
+        /// background, part X shifted by <paramref name="offsetX"/>. Per pixel the first opaque part wins; if it is behind
+        /// the background (attribute bit 5) an opaque background pixel hides it. No per-line limit. With
+        /// <paramref name="hideLeft"/> the leftmost 8 px get no sprites (PPUMASK bit 2 clear).
+        /// </summary>
+        public static void Render(PpuState ppu, IReadOnlyList<SpritePart> parts, int offsetX, int width, int height,
+            Span<byte> colours, ReadOnlySpan<bool> backgroundOpaque, bool hideLeft)
+        {
+            if (ppu is null) throw new ArgumentNullException(nameof(ppu));
+            if (parts is null) throw new ArgumentNullException(nameof(parts));
+            if (!ppu.SpritesEnabled || !ppu.ShowSprites) return;
+            bool tall = (ppu.Control & 0x20) != 0;
+            int partHeight = tall ? 16 : 8;
+            Span<byte> line = width <= 512 ? stackalloc byte[width] : new byte[width];
+            for (int row = 1; row < height; row++)
+            {
+                line.Clear();
+                bool any = false;
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    SpritePart p = parts[i];
+                    int r = row - 1 - p.Y;
+                    if ((uint)r >= (uint)partHeight) continue;
+                    int left = p.X + offsetX;
+                    if (left >= width || left <= -8) continue;
+                    if ((p.Attributes & 0x80) != 0) r = partHeight - 1 - r;
+                    int address = tall
+                        ? ((p.Tile & 1) << 12) | ((p.Tile & 0xFE) << 4) | ((r & 8) << 1) | (r & 7)
+                        : ((ppu.Control & 0x08) << 9) | (p.Tile << 4) | r;
+                    int low = ppu.ReadChr(address), high = ppu.ReadChr(address | 8);
+                    bool flip = (p.Attributes & 0x40) != 0;
+                    for (int dx = 0; dx < 8; dx++)
+                    {
+                        int x = left + dx;
+                        if (x < 0 || x >= width || line[x] != 0 || (hideLeft && x < 8)) continue;
+                        int bit = flip ? dx : 7 - dx;
+                        int value = (((high >> bit) & 1) << 1) | ((low >> bit) & 1);
+                        if (value == 0) continue;
+                        line[x] = (byte)(0x80 | (p.Attributes & 0x20) << 1 | 0x10 | ((p.Attributes & 3) << 2) | value);
+                        any = true;
+                    }
+                }
+                if (!any) continue;
+                for (int x = 0; x < width; x++)
+                {
+                    byte s = line[x];
+                    if (s == 0 || ((s & 0x40) != 0 && backgroundOpaque[row * width + x])) continue;
+                    colours[row * width + x] = ppu.PaletteColor(s & 0x1F);
+                }
+            }
+        }
+
+        private static byte Read(Span<byte> ram, ClassicPrgRom rom, int address) => ClassicCpuSpace.Read(ram, rom, address & 0xFFFF, 4);
+
+        private static int Word(Span<byte> ram, ClassicPrgRom rom, int address) => Read(ram, rom, address) | Read(ram, rom, address + 1) << 8;
+    }
+}
