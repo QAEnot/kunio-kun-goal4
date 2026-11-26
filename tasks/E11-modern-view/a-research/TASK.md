@@ -1,10 +1,10 @@
 ---
 id: E11.a
 title: Research: field background streaming, OAM builder, camera limits
-status: todo
+status: done
 estimate: 60m
 depends: E4.12
-scope: research/notes/MODERN_VIEW.md; E11-modern-view/a-research/
+scope: research/notes/MODERN_VIEW.md; tasks/E11-modern-view/c-all-sprites/TASK.md; tasks/E11-modern-view/d-widescreen-view/TASK.md; E11-modern-view/a-research/
 owner:
 assignee: claude
 needs: rom
@@ -44,6 +44,6 @@ needs:
 The note cites ROM addresses; `python scripts/tasks.py --check` shows no new warning.
 
 ## Done when
-- [ ] Field size, column builder, OAM builder, culling, rotation and camera limits documented with addresses.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E11.a: …`.
+- [x] Field size, column builder, OAM builder, culling, rotation and camera limits documented with addresses.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E11.a: …`.

@@ -1015,3 +1015,12 @@ Checked:
 - random-state shot and roll tests now compare the formerly rejected open-bus cases.
 
 Not covered: a $2001 write or the HUD split IRQ between the NMI and the read, and latch decay. Notes: tasks/E4-client/E4.12-demo-start-terrain/NOTES.md.
+
+
+## 2026-11-26 - E11.a: what a wide view needs
+
+The field map is 8 pages of 32 × 30 tile rows (4 across × 2 down = 1024 × 368 px; bank `$5F3`, table `$8014 + 2·$5E5`, puddle variants), but only 256 px live in the horizontally mirrored name tables. Camera: X $40..$2C0, Y 0..$AF; the field shows 184 lines above the HUD split.
+
+Sprites pass EB8C (in a match only visible objects) → 04:B204 (8-bit screen positions, cull, depth sort) → 03:BF23 (the flicker: reversal or rotation on even frames) → 04:8031 (64-sprite OAM). The visibility flags written by 04:B204 are simulation state: the wide view must leave them alone.
+
+Plan for E11.b-d: build the background from the map, emit sprites per object with 16-bit positions and without the flicker or limits, canvas 416 × 234. Note: research/notes/MODERN_VIEW.md.

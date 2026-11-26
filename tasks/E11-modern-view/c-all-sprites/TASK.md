@@ -4,7 +4,7 @@ title: All objects drawn every frame: no OAM limit, no rotation, no 8-per-line l
 status: todo
 estimate: 60m
 depends: E11.a
-scope: src/Game.Presentation/Modern/SpriteLayer.cs; tests/Game.Presentation.Tests/SpriteLayerTests.cs; E11-modern-view/c-all-sprites/
+scope: src/Game.Presentation/Modern/SpriteLayer.cs; src/Game.Presentation/Port/ClassicSpriteOam.cs; tests/Game.Presentation.Tests/SpriteLayerTests.cs; E11-modern-view/c-all-sprites/
 owner:
 assignee: claude
 needs: rom
@@ -24,9 +24,10 @@ The OAM builder (E11.a) culls to the 256-pixel window and rotates when over 64 s
 - `research/notes/MODERN_VIEW.md`; the ported OAM builder in Core (found in E11.a).
 
 ## Steps
-1. `public sealed class SpriteLayer { void Build(ReadOnlySpan<byte> ram, ClassicPrgRom rom, int viewX, int viewWidth); void Render(...); }`, reusing the ported builder with the window and limit as parameters (no copy of the logic).
-2. Test 1: with the classic window and when the original has ≤ 64 sprites and ≤ 8 per line, the sprite pixels equal the software PPU's.
-3. Test 2: a crowded scene (from a capture or a route) has no frame where an object present in RAM is missing.
+1. Refactor `ClassicSpriteOam` into a per-object emitter (entry type, 16-bit screen X/Y → sprite parts to a sink); the classic path keeps its 8-bit edge tests and 64 limit through it (`MODERN_VIEW.md` §3).
+2. `public sealed class SpriteLayer { void Build(ReadOnlySpan<byte> ram, ClassicPrgRom rom, int viewX, int viewWidth); void Render(...); }`: an entry for every active object with EB8C's type rules **ignoring visibility** (in a match EB8C lists only visible objects and far $14 culls to the 256 px window), 16-bit positions against the wide view, the B20D depth order without the BF23 flicker, no 64 limit, parts cut at line 184.
+3. Test 1: with the classic window and when the original has ≤ 64 sprites and ≤ 8 per line, the sprite pixels equal the software PPU's.
+4. Test 2: a crowded scene (from a capture or a route) has no frame where an object present in RAM is missing.
 
 ## Do not
 - Do not change the classic OAM buffer $0200 or Core's RAM.

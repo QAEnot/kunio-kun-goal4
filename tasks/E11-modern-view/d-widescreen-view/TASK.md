@@ -21,8 +21,9 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 Developer's decisions:
 - 16:9 shows more of the game, and the players' sprites keep their size;
 - the HUD is a panel at the bottom, as on the T358 screenshot;
-- the canvas is about 400×225 (16:9), with a bottom panel of about 48-52 pixels. The exact size is fixed here from
-  the E11.a numbers (vertical field extent).
+- canvas proposal from E11.a (`MODERN_VIEW.md` §2): **416 × 234** (16:9), the field area 416 × 184 (the original's
+  field lines 0-183 above the HUD split) and a 50-line HUD panel;
+- the view X = camera X + 128 − 208, clamped to 0..608, so the view stays inside the 1024 px field data.
 
 Beyond the field edges the view shows what the field data has, or a neutral border.
 
