@@ -17,6 +17,8 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 `research/notes/TWELVE_PLAYERS.md`: how the original decides which player a pad controls (RAM fields, routines, AI hand-over), the minimal deterministic extension for 12 humans (rules for switching, AI for empty slots), the changes to Core it needs (as an optional mode, classic untouched) and the implementation leaves.
 
 ## Context
+Developer's decision (2026-11-27, `docs/EXECUTION_PLAN.md`): One human per footballer. Free and disconnected places are played by the AI. Position and formation changes are server commands applied at a given step (pause or half time only); the pad → footballer mapping is match state and hashed. Every client simulates all 12 inputs. First establish from the ROM and T358 how a position relates to the object index (E12.e, E7.c).
+
 Read `research/notes/CONTROL_MODEL.md` and `KICKOFF_INPUT.md` first: they describe the existing control model.
 
 ## Read first

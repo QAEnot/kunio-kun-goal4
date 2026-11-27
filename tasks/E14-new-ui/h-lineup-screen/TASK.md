@@ -18,6 +18,8 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 The formation and substitution screen as on the developer's screenshots (2026-11-25): formations 2-1-2, 1-2-2, 2-2-1 on a field with faces and positions, the captain mark, and a substitution list showing each player's number, name, stats and condition icon. It is reachable before a game and at half time.
 
 ## Context
+Developer's decision (2026-11-27, `docs/EXECUTION_PLAN.md`): This is the captain's tactics screen: assign a character to each position and a human or AI to each position, swap players between positions, change the formation. Other players can request a position; the captain confirms (or moves them directly when the match setting allows). In a match it opens only in pause and at half time. The bench comes last (latest stage).
+
 The developer asked for the stats display on the tactics/formation screen. Values and sources from E12.e; the rules of formation and substitution stay the engine's (Core half-time code, or the T358 version if it differs).
 
 Captains (developer, 2026-11-25):
