@@ -5,7 +5,8 @@ param(
     [int]$Skip = 450,
     [switch]$Play,             # E4.8: the game from power-on (title) instead of a capture; -Skip steps first, with -Autoplay random pads
     [switch]$Autoplay,
-    [ValidateSet('', 'classic', 'wide')][string]$Screen = ''   # E11.e: the screen format instead of the saved setting
+    [ValidateSet('', 'classic', 'wide')][string]$Screen = '',  # E11.e: the screen format instead of the saved setting
+    [switch]$Perf              # E11.f: 60 s from power-on with autoplay; fails when a host frame's work exceeds 8 ms
 )
 # Builds the Godot client and runs its headless smoke test (RomPicker): the game data loads (the content pack with
 # -Pack, else the ROM), the software PPU renders a frame, the clock and the settings store self-check. With -Capture
@@ -29,6 +30,7 @@ else {
 }
 if ($Capture -ne '') { $source += @('--smoke-capture', (Resolve-Path -LiteralPath $Capture).Path, '--smoke-input', '--smoke-skip', "$Skip") }
 elseif ($Play) { $source += @('--smoke-play', '--smoke-skip', "$Skip"); if ($Autoplay) { $source += '--smoke-autoplay' } }
+if ($Perf) { $Play = $true; $Autoplay = $true; $source = @($source | Where-Object { $_ -ne '--smoke-play' }); $source += @('--smoke-play', '--smoke-skip', '1', '--smoke-autoplay', '--smoke-seconds', '60', '--smoke-perf') }
 if ($Screen -ne '') { $source += @('--smoke-screen', $Screen) }
 & dotnet build (Join-Path $KunioGodotProject 'Kunio.Client.csproj') --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Client build failed.' }
@@ -38,7 +40,7 @@ $importLog = Join-Path ([System.IO.Path]::GetTempPath()) 'kunio-godot-import.log
 $import = Start-Process -FilePath $KunioGodot -ArgumentList @('--headless', '--path', $KunioGodotProject, '--import') -NoNewWindow -PassThru -RedirectStandardOutput $importLog -RedirectStandardError "$importLog.err"
 if (-not $import.WaitForExit(180000)) { $import.Kill(); Write-Warning 'Godot import timed out after 3 minutes.' }
 $output = & $KunioGodot --headless --path $KunioGodotProject -- @source 2>&1
-$output | Where-Object { $_ -match 'KUNIO SMOKE' } | Write-Output
+$output | Where-Object { $_ -match 'KUNIO SMOKE|KUNIO PERF' } | Write-Output
 if ($LASTEXITCODE -ne 0) { throw "Godot smoke test failed (exit $LASTEXITCODE)." }
 $ppu = $output | Where-Object { $_ -match 'KUNIO SMOKE PPU nonblack=(\d+) colours=(\d+)' } | Select-Object -Last 1
 if (($Capture -ne '' -or $Play) -and $ppu -and $Skip -gt 0) {
@@ -46,5 +48,9 @@ if (($Capture -ne '' -or $Play) -and $ppu -and $Skip -gt 0) {
     $minColours = if ($Play) { 4 } else { 8 }                 # title and menus use fewer colours than a match frame
     if ([int]$Matches[1] -le 10000 -or [int]$Matches[2] -lt $minColours) { throw "The match frame shows no picture: $ppu" }
     if ($Screen -eq 'wide' -and "$ppu" -notmatch 'size=416x234') { throw "The 16:9 frame is not 416x234: $ppu" }
+}
+if ($Perf) {
+    $perf = $output | Where-Object { $_ -match 'KUNIO SMOKE PERF' } | Select-Object -Last 1
+    if (-not $perf -or "$perf" -notmatch 'over8ms=0 ') { throw "Host frames over 8 ms: $perf" }
     if ($Screen -eq 'classic' -and "$ppu" -notmatch 'size=256x240') { throw "The 4:3 frame is not 256x240: $ppu" }
 }

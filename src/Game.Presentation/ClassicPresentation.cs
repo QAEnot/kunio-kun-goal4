@@ -161,6 +161,13 @@ namespace Kunio.Game.Presentation
         /// </summary>
         public bool InterruptDisable { get; set; }
 
+        /// <summary>Measurement probe (E11.f): 0 before the field view, 1 before the console frame, 2 after it.</summary>
+        public Action<int>? RenderProbe { get; set; }
+
+        /// <summary>Off: when the field view is rendered, the console frame's field lines 0-183 are not output (a client
+        /// that shows <see cref="ViewPixels"/> there, E11.f). On (default): the whole console frame, as tests compare it.</summary>
+        public bool ConsoleFieldLines { get; set; } = true;
+
         /// <summary>Frames produced so far.</summary>
         public long Frames { get; private set; }
 
@@ -365,9 +372,13 @@ namespace Kunio.Game.Presentation
         private void Render(Span<byte> ram)
         {
             Bus.Write(0x2001, ram[0x4D]);
+            RenderProbe?.Invoke(0);
             RenderField(ram);
+            RenderProbe?.Invoke(1);
             _splitNext = 0;
+            _renderer.SkipOutputLines = !ConsoleFieldLines && FieldViewRendered && Sprites != null ? FieldLines : 0;
             _renderer.RenderFrame(_frame, _split != null ? _splitHook : null);
+            RenderProbe?.Invoke(2);
             _split = null;
             Frames++;
             _output?.Invoke(_frame);

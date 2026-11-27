@@ -286,6 +286,7 @@ public partial class RomPicker : Control
                 int seconds = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-seconds");
                 KunioSession.SmokeInput = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-input") >= 0;
                 KunioSession.SmokeAutoplay = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-autoplay") >= 0;
+                KunioSession.SmokePerf = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-perf") >= 0;
                 int screenArg = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-screen");
                 if (screenArg >= 0 && screenArg + 1 < OS.GetCmdlineUserArgs().Length)
                     KunioSession.SmokeScreen = OS.GetCmdlineUserArgs()[screenArg + 1] == "classic" ? ScreenFormat.Classic : ScreenFormat.Wide;

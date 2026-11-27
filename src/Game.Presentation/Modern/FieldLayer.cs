@@ -110,8 +110,8 @@ namespace Kunio.Game.Presentation.Modern
             {
                 int row = offset >> 5, c = offset & 31;
                 if (bottom ? row >= BottomRows : row >= TopRows) return;           // the HUD rows of $2800
-                int column = source == NameTableSource.Footprint
-                    ? (_footprintPages[sourceIndex & 3] & 3) * 32 + c
+                int column = source == NameTableSource.Footprint ? (_footprintPages[sourceIndex & 3] & 3) * 32 + c
+                    : source == NameTableSource.Goal ? (sourceIndex & 3) * 32 + c
                     : (window + ((c - window) & 31)) & 0x7F;
                 _tiles[((bottom ? TopRows : 0) + row) * Columns + column] = value;
                 return;
@@ -160,22 +160,37 @@ namespace Kunio.Game.Presentation.Modern
             if (colours.Length < width * height) throw new ArgumentException("Too small.", nameof(colours));
             int patternBase = (ppu.Control & 0x10) << 8;
             byte backdrop = ppu.PaletteColor(0);
+            Span<byte> colour = stackalloc byte[16];
             for (int j = 0; j < height; j++)
             {
-                int fy = y + j;
-                for (int i = 0; i < width; i++)
+                int fy = y + j, row = j * width;
+                bool inside = (uint)fy < Height;
+                int i = 0;
+                while (i < width)
                 {
-                    int fx = x + i, value = 0, palette = 0;
-                    if ((uint)fx < Width && (uint)fy < Height)
+                    int fx = x + i;
+                    int run = 8 - (fx & 7);                                     // the rest of this tile's 8 pixels
+                    if (run > width - i) run = width - i;
+                    if (!inside || (uint)fx >= Width)
                     {
-                        int t = (fy >> 3) * Columns + (fx >> 3);
-                        int address = patternBase | (_tiles[t] << 4) | (fy & 7);
-                        int bit = 7 - (fx & 7);
-                        value = ((ppu.ReadChr(address | 8) >> bit & 1) << 1) | (ppu.ReadChr(address) >> bit & 1);
-                        palette = _palettes[t];
+                        colours.Slice(row + i, run).Fill(backdrop);
+                        if (!opaque.IsEmpty) opaque.Slice(row + i, run).Clear();
+                        i += run;
+                        continue;
                     }
-                    colours[j * width + i] = value == 0 ? backdrop : ppu.PaletteColor((palette << 2) | value);
-                    if (!opaque.IsEmpty) opaque[j * width + i] = value != 0;
+                    int t = (fy >> 3) * Columns + (fx >> 3);
+                    int address = patternBase | (_tiles[t] << 4) | (fy & 7);
+                    int low = ppu.ReadChr(address), high = ppu.ReadChr(address | 8);
+                    int palette = _palettes[t] << 2;
+                    for (int v = 1; v < 4; v++) colour[v] = ppu.PaletteColor(palette | v);
+                    for (int k = 0; k < run; k++)
+                    {
+                        int bit = 7 - ((fx + k) & 7);
+                        int value = ((high >> bit & 1) << 1) | (low >> bit & 1);
+                        colours[row + i + k] = value == 0 ? backdrop : colour[value];
+                        if (!opaque.IsEmpty) opaque[row + i + k] = value != 0;
+                    }
+                    i += run;
                 }
             }
         }

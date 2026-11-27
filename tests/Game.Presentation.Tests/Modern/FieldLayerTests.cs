@@ -134,4 +134,45 @@ public sealed class FieldLayerTests(ITestOutputHelper output)
         Assert.True(margin > 0);
         Assert.Equal(0, misplaced);
     }
+
+    /// <summary>07:F166 writes the goal graphics at fixed addresses; under Wide they must land on the goal they belong to
+    /// (left: page 0, right: page 3) whatever the camera, never 32 columns away (E11.f).</summary>
+    [SkippableFact]
+    public void GoalGraphicsLandOnTheirGoal()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        int writes = 0, wrong = 0;
+        var cameras = new HashSet<int>();
+        foreach (int seed in new[] { 0x2525, 0x6F35, 0x3DA5 })
+        {
+            var options = new ClassicMatchOptions(0, 11, 0x20, 1, (ushort)seed, new ClassicMatchEnvironment(0, 0, 0, 0, 0, 0, 0, 0));
+            byte[] ram = ClassicMatch.NewMatch(rom, options).SaveState().AsSpan(0, ClassicMatch.StateSize).ToArray();
+            var p = new ClassicPresentation(LocalAssets.Rom!.Chr) { Field = new FieldLayer() };
+            p.StepState.ViewRule = ClassicViewRule.Wide;
+            p.InterruptsFromState(ram);
+            var inner = p.Bus.NameTableWritten!;
+            p.Bus.NameTableWritten = (address, value) =>
+            {
+                inner(address, value);
+                if (p.Bus.Source != Kunio.Game.Presentation.Port.NameTableSource.Goal || (address & 0x3FF) >= 0x3C0) return;
+                writes++;
+                cameras.Add(p.Field!.CameraX);
+                int column = p.Bus.SourceIndex * 32 + (address & 31), row = (address >> 5) & 31;
+                bool goalColumns = p.Bus.SourceIndex == 0 ? (address & 31) >= 11 && (address & 31) <= 14 : (address & 31) >= 17 && (address & 31) <= 20;
+                if (!goalColumns || p.Field!.Tile(column, row) != value) wrong++;
+            };
+            var random = new Random(seed);
+            byte[] pads = new byte[4];
+            for (int step = 0; step < 4000; step++)
+            {
+                if (random.Next(4) == 0) pads[0] = (byte)(random.Next(256) & 0xDF);
+                if (random.Next(4) == 0) pads[1] = (byte)(random.Next(256) & 0xDF);
+                p.Step(ram, rom, pads, null);
+            }
+        }
+        output.WriteLine($"{writes} goal-graphics writes at cameras {string.Join(",", cameras)}, {wrong} wrong");
+        Assert.True(writes > 0);
+        Assert.Equal(0, wrong);
+    }
 }

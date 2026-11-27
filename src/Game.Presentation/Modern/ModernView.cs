@@ -9,8 +9,8 @@ namespace Kunio.Game.Presentation.Modern
     /// <list type="bullet">
     /// <item><b>16:9</b> (<see cref="ClassicViewRule.Wide"/>): 416 × 234. Field lines 0-183 = the field view with sprites
     /// and weather (<see cref="ClassicPresentation.ViewPixels"/>, view left <see cref="WideView.Left"/>); lines 184-233 =
-    /// the HUD panel: the classic status bar (frame lines 184-233) centred, the sides in the backdrop colour, until the new
-    /// HUD (E14.f) replaces it. Screens without a field view (menus, score sub-screens) are the console frame centred
+    /// the HUD panel: the classic status bar (frame lines 184-233) centred, the sides black, until the new
+    /// HUD (E14.f) replaces it (the sides are black, NES colour $0F). Screens without a field view (menus, score sub-screens) are the console frame centred
     /// (pillarbox), lines 3-236.</item>
     /// <item><b>4:3</b> (<see cref="ClassicViewRule.Classic"/>): 256 × 240, the same layers through the original window:
     /// field lines from <see cref="ClassicPresentation.ViewPixels"/> (no flicker, no sprite limits), the rest from the
@@ -42,7 +42,7 @@ namespace Kunio.Game.Presentation.Modern
             bool field = presentation.FieldViewRendered && presentation.Sprites != null
                 && presentation.ViewPixels.Length == presentation.FieldViewWidth * ClassicPresentation.FieldLines
                 && presentation.FieldViewWidth == width;
-            byte backdrop = presentation.State.PaletteColor(0);
+            const byte backdrop = 0x0F;                                         // black around the HUD and the 4:3 frames
             if (rule != ClassicViewRule.Wide)
             {
                 frame.Pixels.AsSpan(0, width * height).CopyTo(canvas);

@@ -29,6 +29,10 @@ namespace Kunio.Game.Presentation.Port
 
         /// <summary>07:F382, a footprint tile ($FF) from the queue $05E8/$05EC.</summary>
         Footprint,
+
+        /// <summary>07:F166, the goal graphics at fixed name-table addresses; <see cref="PpuBus.SourceIndex"/> = the goal's
+        /// 256 px page (0 = left goal, 3 = right goal).</summary>
+        Goal,
     }
 
     public sealed class PpuBus
