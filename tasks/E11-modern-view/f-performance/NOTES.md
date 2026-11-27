@@ -51,3 +51,12 @@ Remaining slow frames:
 - Spread the frames of one step over the host frames (render lazily on take, or step on a worker thread with a
   measured input delay); find the `steps=0` spikes (GC counters, Godot profiler); measure in a real window.
 - The criterion "no frame over 8 ms" is not met yet.
+
+## GC check (2026-11-27)
+`--smoke-perf` now reports .NET collections per slow frame (`gc=gen0/gen1/gen2 gcpause=ms`) and per run
+(`gcframes`, `gcslow`, `gcpause`, `allocated`).
+60 s, 16:9 (`-Screen wide -Perf`): **0 collections in the whole run**, 14 MB allocated in total; mean 1.06 ms,
+over 8 ms: 22 frames (histogram 6544,1338,637,17,3,2). **Confirmed: the spikes are not GC.**
+Every slow frame in this run had `steps=1 frames=1`: a single logic step (which renders ~3 frames at once, `queued=2`).
+In play (`00/02`) the spikes are 8-11 ms, ~13 per minute; the menu loads are 16-41 ms.
+Next: split the step's time into Core vs rendering, then spread the step's extra frames over host frames.

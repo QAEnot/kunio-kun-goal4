@@ -46,6 +46,8 @@ public partial class MatchRunner : Node
     private ulong _perfMax, _perfTotal;
     private long _perfFrames, _perfOver, _perfMaxAt, _perfMaxSteps;
     private string _perfMaxScreen = "";
+    private int _perfGcFrames, _perfGcSlow;
+    private double _perfGcMs;
     private readonly int[] _perfHistogram = new int[6];                       // < 2, 4, 8, 16, 32, more ms
 
     public override void _Ready()
@@ -111,6 +113,8 @@ public partial class MatchRunner : Node
         // Godot's frame delta: the measured frame time when playing, exactly 1/fps in Movie Maker mode (--write-movie).
         long micros = (long)(delta * 1_000_000);
         ulong t0 = Time.GetTicksUsec();
+        int gc0 = GC.CollectionCount(0), gc1 = GC.CollectionCount(1), gc2 = GC.CollectionCount(2);   // E11.f: GC inside the frame
+        TimeSpan gcPause0 = GC.GetTotalPauseDuration();
         _elapsedUsec += micros;
         int frames = _clock.Advance(micros);
         _reader.Sample();
@@ -151,12 +155,15 @@ public partial class MatchRunner : Node
         if (KunioSession.SmokePerf && _elapsedUsec > 1_000_000)
         {
             _perfFrames++;
+            int gcCount = GC.CollectionCount(0) - gc0 + GC.CollectionCount(1) - gc1 + GC.CollectionCount(2) - gc2;
+            double gcMs = (GC.GetTotalPauseDuration() - gcPause0).TotalMilliseconds;
+            if (gcCount > 0) { _perfGcFrames++; _perfGcMs += gcMs; if (work > 8000) _perfGcSlow++; }
             _perfTotal += work;
             if (work > 8000) _perfOver++;
             int bucket = work < 2000 ? 0 : work < 4000 ? 1 : work < 8000 ? 2 : work < 16000 ? 3 : work < 32000 ? 4 : 5;
             _perfHistogram[bucket]++;
             if (work > _perfMax) { _perfMax = work; _perfMaxAt = _elapsedUsec / 1000; _perfMaxSteps = _match.Steps - stepsBefore; _perfMaxScreen = $"{_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} queued {_match.Queued}"; }
-            if (work > 8000) GD.Print($"KUNIO PERF SLOW t={_elapsedUsec / 1000} work={work / 1000.0:F1} steps={_match.Steps - stepsBefore} screen={_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} queued={_match.Queued}");
+            if (work > 8000) GD.Print($"KUNIO PERF SLOW t={_elapsedUsec / 1000} work={work / 1000.0:F1} steps={_match.Steps - stepsBefore} frames={frames} screen={_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} queued={_match.Queued} gc={GC.CollectionCount(0) - gc0}/{GC.CollectionCount(1) - gc1}/{GC.CollectionCount(2) - gc2} gcpause={gcMs:F1}");
         }
         // --audio-log also reports host frames that took long (work) or came late (delta): E4.11.
         if (_audio!.Log && (work > 8000 || micros > 25000))
@@ -197,7 +204,8 @@ public partial class MatchRunner : Node
         if (KunioSession.SmokePerf)
             GD.Print($"KUNIO SMOKE PERF frames={_perfFrames} mean={(_perfFrames == 0 ? 0 : _perfTotal / (double)_perfFrames / 1000):F2}ms " +
                 $"max={_perfMax / 1000.0:F1}ms at={_perfMaxAt}ms steps={_perfMaxSteps} screen={_perfMaxScreen} over8ms={_perfOver} " +
-                $"histogram(<2,<4,<8,<16,<32,more)={string.Join(",", _perfHistogram)} size={_width}x{_height}");
+                $"histogram(<2,<4,<8,<16,<32,more)={string.Join(",", _perfHistogram)} size={_width}x{_height} " +
+                $"gcframes={_perfGcFrames} gcslow={_perfGcSlow} gcpause={_perfGcMs:F1}ms allocated={GC.GetTotalAllocatedBytes() / 1048576}MB");
         GD.Print($"KUNIO SMOKE MATCH steps={steps} seconds={seconds:F2} rate={steps / seconds:F1}/s dropped={_clock.Dropped} screen={match.Ram[0x58]:X2}/{match.Ram[0x59]:X2}");
         GetTree().Quit(0);
     }
