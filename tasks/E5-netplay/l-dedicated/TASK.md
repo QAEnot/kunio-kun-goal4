@@ -19,6 +19,8 @@ Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and
 `Kunio.Game.Server host ...` (NETPLAY.md §10) runs `ServerCore` on LiteNetLib with a key file, an IP/CIDR allowlist reloaded on SIGHUP, a content pack, and ships as a Docker image and a systemd unit.
 
 ## Context
+Developer's decision (2026-11-27): no fixed server location; the server must be easy to deploy on any VDS or other hosting: a self-contained single-file build (linux-x64, win-x64) and a Docker image, one config file, a short step-by-step deploy guide, sane defaults (ports, pack path), modest RAM/CPU.
+
 The Linux dedicated server of the plan. The existing `replay` command stays.
 
 ## Read first
