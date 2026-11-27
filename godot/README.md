@@ -19,5 +19,5 @@ creates next to scripts; never commit `.godot/` (cache).
 
 `./scripts/Export-Client.ps1 -Version <name> [-WithPack]` exports a self-contained release build
 (`artifacts/export/kunio-<name>-windows.zip`, no ROM data) using the Godot 4.7.2 .NET export templates in `Godot4/templates`
-(git-ignored). `Kunio.Client.sln` exists only because Godot's .NET export requires a solution file next to the project.
+(git-ignored). The script writes `godot/Kunio.Client.sln` (git-ignored) when missing: Godot's .NET export requires a solution file.
 The release build loads the content pack from `packs/classic` next to `Kunio.exe`; `-WithPack` zips it separately.

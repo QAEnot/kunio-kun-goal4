@@ -25,6 +25,14 @@ if (-not $release) {
 }
 $templatePath = $release.FullName -replace '\\', '/'
 
+# Godot's .NET export needs a solution file next to the project (git-ignored, written here when missing).
+$sln = Join-Path $KunioGodotProject 'Kunio.Client.sln'
+if (-not (Test-Path -LiteralPath $sln)) {
+    & dotnet new sln -n Kunio.Client -o $KunioGodotProject | Out-Null
+    & dotnet sln $sln add (Join-Path $KunioGodotProject 'Kunio.Client.csproj') | Out-Null
+    if (-not (Test-Path -LiteralPath $sln)) { throw 'Could not create godot/Kunio.Client.sln.' }
+}
+
 $outDir = Join-Path $repo $Out
 $gameDir = Join-Path $outDir "kunio-$Version"
 if (Test-Path -LiteralPath $gameDir) { Remove-Item -LiteralPath $gameDir -Recurse -Force }
