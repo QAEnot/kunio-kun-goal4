@@ -43,6 +43,10 @@ public partial class MatchRunner : Node
     private long _elapsedUsec;
     private bool _shown;
     private string? _stopped;
+    private ulong _perfMax, _perfTotal;
+    private long _perfFrames, _perfOver, _perfMaxAt, _perfMaxSteps;
+    private string _perfMaxScreen = "";
+    private readonly int[] _perfHistogram = new int[6];                       // < 2, 4, 8, 16, 32, more ms
 
     public override void _Ready()
     {
@@ -144,6 +148,16 @@ public partial class MatchRunner : Node
             _texture!.Update(_image);
         }
         ulong work = Time.GetTicksUsec() - t0;
+        if (KunioSession.SmokePerf && _elapsedUsec > 1_000_000)
+        {
+            _perfFrames++;
+            _perfTotal += work;
+            if (work > 8000) _perfOver++;
+            int bucket = work < 2000 ? 0 : work < 4000 ? 1 : work < 8000 ? 2 : work < 16000 ? 3 : work < 32000 ? 4 : 5;
+            _perfHistogram[bucket]++;
+            if (work > _perfMax) { _perfMax = work; _perfMaxAt = _elapsedUsec / 1000; _perfMaxSteps = _match.Steps - stepsBefore; _perfMaxScreen = $"{_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} queued {_match.Queued}"; }
+            if (work > 8000) GD.Print($"KUNIO PERF SLOW t={_elapsedUsec / 1000} work={work / 1000.0:F1} steps={_match.Steps - stepsBefore} screen={_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} queued={_match.Queued}");
+        }
         // --audio-log also reports host frames that took long (work) or came late (delta): E4.11.
         if (_audio!.Log && (work > 8000 || micros > 25000))
             GD.Print($"KUNIO HITCH t={_elapsedUsec / 1000} delta={micros / 1000.0:F1} work={work / 1000.0:F1} frames={frames} steps={_match.Steps - stepsBefore} queued={_match.Queued} screen={_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} pause={_match.Ram[0x5C] >> 7}");
@@ -180,6 +194,10 @@ public partial class MatchRunner : Node
         }
         GD.Print($"KUNIO SMOKE AUDIO END frames={_audio!.Frames} samples={_audio.Samples} dropped={_audio.DroppedFrames} refills={_audio.Refills} " +
             $"underruns={_audio.Underruns} dmc_missing={_audio.DmcMissing}");
+        if (KunioSession.SmokePerf)
+            GD.Print($"KUNIO SMOKE PERF frames={_perfFrames} mean={(_perfFrames == 0 ? 0 : _perfTotal / (double)_perfFrames / 1000):F2}ms " +
+                $"max={_perfMax / 1000.0:F1}ms at={_perfMaxAt}ms steps={_perfMaxSteps} screen={_perfMaxScreen} over8ms={_perfOver} " +
+                $"histogram(<2,<4,<8,<16,<32,more)={string.Join(",", _perfHistogram)} size={_width}x{_height}");
         GD.Print($"KUNIO SMOKE MATCH steps={steps} seconds={seconds:F2} rate={steps / seconds:F1}/s dropped={_clock.Dropped} screen={match.Ram[0x58]:X2}/{match.Ram[0x59]:X2}");
         GetTree().Quit(0);
     }

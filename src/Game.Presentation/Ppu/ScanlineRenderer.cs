@@ -31,12 +31,26 @@ namespace Kunio.Game.Presentation.Ppu
 
         public ScanlineRenderer(PpuState state) => _state = state ?? throw new ArgumentNullException(nameof(state));
 
+        /// <summary>Lines 0..n−1 are not output (their pixels keep the previous frame's values), and their sprites are not
+        /// evaluated; the PPU state (fetches, scroll, v) still advances dot by dot. For a client that draws those lines
+        /// from other layers (E11.f). 0 = every line.</summary>
+        public int SkipOutputLines { get; set; }
+
         /// <summary>Renders lines -1 (pre-render) to 239.</summary>
         public void RenderFrame(PpuFrame frame, DotHook? hook)
         {
             if (frame is null) throw new ArgumentNullException(nameof(frame));
             Array.Clear(_sprites, 0, _sprites.Length);
             _state.ResolvePendingV();
+            if (hook == null && !_state.RenderingEnabled)
+            {
+                // Nothing can turn rendering on during the frame without a hook: no fetch, no increment, no sprite;
+                // every pixel is the backdrop (E11.f: the frames of screen loads).
+                byte backdrop = _state.PaletteColor(0);
+                Array.Fill(frame.Pixels, backdrop);
+                Array.Clear(frame.BackgroundOpaque, 0, frame.BackgroundOpaque.Length);
+                return;
+            }
             for (int line = -1; line < PpuFrame.Height; line++) RenderLine(frame, line, hook);
         }
 
@@ -52,7 +66,7 @@ namespace Kunio.Game.Presentation.Ppu
                 bool rendering = s.RenderingEnabled;
                 if (dot >= 1 && dot <= 256)
                 {
-                    if (visible) Output(frame, row, dot - 1);
+                    if (visible && line >= SkipOutputLines) Output(frame, row, dot - 1);
                     if (rendering) Fetch(2 + ((dot - 1) >> 3), (dot - 1) & 7);
                     if (dot == 256 && rendering) IncrementY();
                 }
@@ -60,7 +74,7 @@ namespace Kunio.Game.Presentation.Ppu
                 {
                     if (rendering) s.V = (s.V & ~0x041F) | (s.T & 0x041F);
                     int next = line + 1;
-                    if (next < PpuFrame.Height) SpriteRenderer.Evaluate(s, next, _sprites);
+                    if (next < PpuFrame.Height && next >= SkipOutputLines) SpriteRenderer.Evaluate(s, next, _sprites);
                 }
                 else if (dot == 280 && !visible)
                 {

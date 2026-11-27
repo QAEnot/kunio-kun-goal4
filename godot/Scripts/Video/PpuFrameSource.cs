@@ -72,6 +72,7 @@ public sealed class PpuFrameSource
         presentation.Field = new FieldLayer();
         presentation.Sprites = new SpriteLayer();
         presentation.StepState.ViewRule = rule;
+        presentation.ConsoleFieldLines = false;                             // the view draws them (E11.f)
         return (true, ModernView.Width(rule) * ModernView.Height(rule));
     }
 

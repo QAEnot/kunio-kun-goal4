@@ -18,6 +18,10 @@ namespace Kunio.Game.Presentation.Port
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (bus is null) throw new ArgumentNullException(nameof(bus));
             int flag = ram[GoalFlag];
+            // Bit 7 selects the goal: clear = the right goal (page 3, columns 17-20), set = the left goal (page 0,
+            // columns 11-14); the addresses are fixed, so the field layer needs the page (E11.f).
+            bus.Source = NameTableSource.Goal;
+            bus.SourceIndex = flag >= 0x80 ? 0 : 3;
             if ((flag & 0x7F) >= 2)                                             // F166-F16D
             {
                 if (flag < 0x80) Strips(ram, rom, bus, 0xF328, 0x21D1, 0x21D2); // F16F-F174 -> F2AC
@@ -28,6 +32,7 @@ namespace Kunio.Game.Presentation.Port
             else
                 Pieces(ram, rom, bus, 0xF24C, (flag << 1) & 0xFF, 0x2294, 0x2213, 0x21D2);  // F1E6-F245
             ram[GoalFlag] = 0xFF;                                               // F33A-F33C
+            bus.Source = NameTableSource.Other;
         }
 
         // F182 / F1E6: pointer from table[y] to $0C/$0D, then 6, 11 and 6 bytes through ($0C),Y to three addresses.

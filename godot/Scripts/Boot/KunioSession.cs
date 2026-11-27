@@ -54,6 +54,9 @@ public static class KunioSession
     /// <summary>Smoke (<c>--smoke-screen classic|wide</c>): the screen format instead of the saved setting (E11.e).</summary>
     public static Kunio.Client.Settings.ScreenFormat? SmokeScreen { get; internal set; }
 
+    /// <summary>Smoke (<c>--smoke-perf</c>): measure the work of every host frame after the first second (E11.f).</summary>
+    public static bool SmokePerf { get; internal set; }
+
     internal static void UsePack(ResolvedContent content)
     {
         Content = content; Prg = content.Rom; Rom = null; RomPath = null;
