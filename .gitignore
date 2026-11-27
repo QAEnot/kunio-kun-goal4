@@ -32,3 +32,6 @@ TestResults/
 
 # Godot editor binaries (installed locally, not redistributed).
 /Godot4/
+
+# Written by scripts/Export-Client.ps1 with a local template path
+/godot/export_presets.cfg

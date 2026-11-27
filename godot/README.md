@@ -14,3 +14,10 @@ the same runtime as the tests and the server.
 
 Layout: `Scenes/` (`.tscn`, text), `Scripts/<Area>/` (C#). Commit the `*.cs.uid` files Godot
 creates next to scripts; never commit `.godot/` (cache).
+
+## Windows build for other PCs
+
+`./scripts/Export-Client.ps1 -Version <name> [-WithPack]` exports a self-contained release build
+(`artifacts/export/kunio-<name>-windows.zip`, no ROM data) using the Godot 4.7.2 .NET export templates in `Godot4/templates`
+(git-ignored). `Kunio.Client.sln` exists only because Godot's .NET export requires a solution file next to the project.
+The release build loads the content pack from `packs/classic` next to `Kunio.exe`; `-WithPack` zips it separately.

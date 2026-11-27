@@ -1,0 +1,103 @@
+# Exports the Godot client as a Windows release build and zips it (for showing a preview on another PC).
+#   ./scripts/Export-Client.ps1 [-Out artifacts/export] [-Version preview-1] [-WithPack]
+# Needs the Godot 4.7.2 .NET export templates unpacked in Godot4/templates (git-ignored; from
+# Godot_v4.7.2-stable_mono_export_templates.tpz). The export is self-contained (the .NET runtime is bundled by
+# dotnet publish), so the other PC needs nothing installed.
+# The game zip holds no ROM data. The release build looks for the content pack in packs/classic next to the
+# executable; -WithPack also writes a separate zip of artifacts/packs/classic (built from the developer's ROM:
+# shared only as the developer decides, docs/CONTENT_PACKS.md).
+param(
+    [string]$Out = 'artifacts/export',
+    [string]$Version = 'preview',
+    [switch]$WithPack
+)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'Use-Godot.ps1')
+$repo = Split-Path $PSScriptRoot -Parent
+$templates = Join-Path $repo 'Godot4/templates'
+$release = Get-ChildItem -LiteralPath $templates -Recurse -Filter 'windows_release_x86_64.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $release) {
+    $tpz = Join-Path $templates 'Godot_v4.7.2-stable_mono_export_templates.tpz'
+    if (-not (Test-Path -LiteralPath $tpz)) { throw "Export templates not found: put Godot_v4.7.2-stable_mono_export_templates.tpz in $templates." }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem                  # a .tpz is a zip (templates/...);
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($tpz, $templates)    # Expand-Archive refuses the extension
+    $release = Get-ChildItem -LiteralPath $templates -Recurse -Filter 'windows_release_x86_64.exe' | Select-Object -First 1
+}
+$templatePath = $release.FullName -replace '\\', '/'
+
+$outDir = Join-Path $repo $Out
+$gameDir = Join-Path $outDir "kunio-$Version"
+if (Test-Path -LiteralPath $gameDir) { Remove-Item -LiteralPath $gameDir -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $gameDir | Out-Null
+$exe = (Join-Path $gameDir 'Kunio.exe') -replace '\\', '/'
+
+# The preset is written for this run (local template path) and is git-ignored.
+$presets = @"
+[preset.0]
+
+name="Windows Desktop"
+platform="Windows Desktop"
+runnable=true
+dedicated_server=false
+custom_features=""
+export_filter="all_resources"
+include_filter=""
+exclude_filter=""
+export_path="$exe"
+encryption_include_filters=""
+encryption_exclude_filters=""
+encrypt_pck=false
+encrypt_directory=false
+script_export_mode=2
+
+[preset.0.options]
+
+custom_template/debug=""
+custom_template/release="$templatePath"
+debug/export_console_wrapper=0
+binary_format/embed_pck=false
+texture_format/s3tc_bptc=true
+texture_format/etc2_astc=false
+binary_format/architecture="x86_64"
+codesign/enable=false
+application/modify_resources=false
+application/icon=""
+application/product_name="Kunio Soccer (preview)"
+dotnet/include_scripts_content=false
+dotnet/include_debug_symbols=false
+dotnet/embed_build_outputs=false
+"@
+[System.IO.File]::WriteAllText((Join-Path $KunioGodotProject 'export_presets.cfg'), $presets, (New-Object System.Text.UTF8Encoding $false))   # no BOM: Godot's ConfigFile
+
+$log = Join-Path $outDir 'export.log'
+$ErrorActionPreference = 'Continue'                                         # Godot writes progress to stderr
+& $KunioGodot --headless --path $KunioGodotProject --export-release 'Windows Desktop' $exe *> $log
+$ErrorActionPreference = 'Stop'
+if (-not (Test-Path -LiteralPath $exe)) { Get-Content $log -Tail 40; throw "Export failed (see $log)." }
+New-Item -ItemType Directory -Force -Path (Join-Path $gameDir 'packs') | Out-Null
+@"
+Kunio-kun no Nekketsu Soccer League - fan remake, preview build ($Version).
+
+1. Put the classic content pack in packs/classic next to Kunio.exe
+   (the folder that holds manifest.json). The pack is built from your own ROM and is not part of this archive.
+2. Run Kunio.exe. Options: Video -> Screen 16:9 / 4:3.
+"@ | Set-Content -LiteralPath (Join-Path $gameDir 'README.txt') -Encoding utf8
+
+$zip = Join-Path $outDir "kunio-$Version-windows.zip"
+if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+Compress-Archive -Path (Join-Path $gameDir '*') -DestinationPath $zip
+Write-Output "Game: $zip ($([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB)"
+
+if ($WithPack) {
+    $pack = Join-Path $repo 'artifacts/packs/classic'
+    if (-not (Test-Path -LiteralPath (Join-Path $pack 'manifest.json'))) { throw "No content pack in $pack." }
+    $packZip = Join-Path $outDir "kunio-$Version-pack-classic.zip"
+    if (Test-Path -LiteralPath $packZip) { Remove-Item -LiteralPath $packZip -Force }
+    $stage = Join-Path $outDir 'pack-stage'
+    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path (Join-Path $stage 'packs') | Out-Null
+    Copy-Item -LiteralPath $pack -Destination (Join-Path $stage 'packs/classic') -Recurse
+    Compress-Archive -Path (Join-Path $stage 'packs') -DestinationPath $packZip
+    Remove-Item -LiteralPath $stage -Recurse -Force
+    Write-Output "Pack: $packZip ($([math]::Round((Get-Item $packZip).Length / 1MB, 1)) MB) - unzip next to Kunio.exe"
+}
