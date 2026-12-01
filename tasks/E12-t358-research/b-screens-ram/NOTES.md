@@ -36,3 +36,9 @@ settings and weather screens; model PPU $A000-$BFFF if the texts must be read.
 Second pad in `KUNIO_T358_PADS` ("frame:mask:1"). 33 runs (base + 8 rows x 4 presses), 2340 frames each: the table "Menus and settings" in
 `research/notes/T358.md`. 02/85 was stuck in part 1 because the second captain had to confirm. Next: main menu bytes, row names
 (texts), the values at the first match step, 02/83.
+
+## Final (2026-12-01)
+Main menu and match start: "Main menu" and "Into the match" in `research/notes/T358.md` (about 50 runs). Done with these open points:
+overtime / penalty toggle and PK mode names (E12.c, E12.d), surface value 0, CPU team, SELECT and host row names assumed.
+Handoff: the pad schedule generator was temporary; the schedule: Start 350, 450; A every 60 frames from 560; both captains A x3 on
+02/85; one A for each of 8 rows on 02/86; Start of both pads on 02/84.
