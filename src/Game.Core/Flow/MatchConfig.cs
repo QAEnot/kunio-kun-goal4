@@ -10,16 +10,22 @@ namespace Kunio.Game.Core.Flow
     /// <summary>The MatchConfig's own numbering; the mapping to the engine's ground byte belongs to E13.b.</summary>
     public enum FieldSurface : byte { Grass = 0, Ground = 1, Sand = 2 }
 
-    /// <summary>Outfield shape, goalkeeper excluded (developer's line-up screenshots).</summary>
+    /// <summary>Outfield shape (DF-MF-FW), goalkeeper excluded; the values are the engine's ($0530, E12.e).</summary>
     public enum Formation : byte { F212 = 0, F122 = 1, F221 = 2 }
 
     /// <summary>
-    /// One team's line-up: for each of the six positions a character of the team and who controls it. A position is a
-    /// place in the formation; how it relates to the engine's object index is not established yet (E12.e).
+    /// One team's line-up: for each of the six positions a character of the team and who controls it. Position n is the engine's slot
+    /// n, object team + 2n; its role follows the formation and position <see cref="Goalkeeper"/> is always the goalkeeper (E12.e).
     /// </summary>
     public sealed class TeamLineup
     {
         public const int Positions = 6;
+
+        /// <summary>The goalkeeper's position in every formation.</summary>
+        public const int Goalkeeper = 5;
+
+        // The original's four pads: position 0 and the goalkeeper. The order of the rest is ours.
+        private static readonly byte[] HumanOrder = { 0, Goalkeeper, 1, 2, 3, 4 };
 
         /// <summary>Controller value of a position played by the AI.</summary>
         public const byte Ai = 0;
@@ -47,16 +53,14 @@ namespace Kunio.Game.Core.Flow
         /// <summary>Human number of the <paramref name="index"/>-th human (0-5): odd numbers are team 0, even numbers team 1.</summary>
         public static byte HumanNumber(int team, int index) => (byte)(2 * index + 1 + team);
 
-        /// <summary>Characters in order; the humans take the first positions (provisional, E12.e), the AI the rest.</summary>
+        /// <summary>Characters in order; the first human at position 0, the second in goal (as the original's pads), the others
+        /// at positions 1-4, the AI at the rest.</summary>
         public static TeamLineup Default(int team, int humans)
         {
             var characters = new byte[Positions];
             var controllers = new byte[Positions];
-            for (int i = 0; i < Positions; i++)
-            {
-                characters[i] = (byte)i;
-                controllers[i] = i < humans ? HumanNumber(team, i) : Ai;
-            }
+            for (int i = 0; i < Positions; i++) characters[i] = (byte)i;
+            for (int i = 0; i < humans; i++) controllers[HumanOrder[i]] = HumanNumber(team, i);
 
             return new TeamLineup(Formation.F212, characters, controllers, humans > 0 ? HumanNumber(team, 0) : (byte)0);
         }
@@ -100,7 +104,7 @@ namespace Kunio.Game.Core.Flow
         private const int LineupSize = 2 + 2 * TeamLineup.Positions, LineupStart = 19;
         public const int Size = LineupStart + 2 * LineupSize;
 
-        /// <summary>Twelve national teams of the original campaign, with Japan split in two: 12 + 2 (developer; E13.c, E13.g).</summary>
+        /// <summary>Twelve national teams of the original campaign, with Japan split in two: 12 + 2 (developer); see <see cref="Teams"/>.</summary>
         public const int TeamCount = 14;
 
         /// <summary>Limits of the lengths, in game seconds (developer, 2026-12-01): half 2-10 min, overtime half 30 s-10 min.</summary>

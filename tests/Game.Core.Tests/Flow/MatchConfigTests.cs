@@ -54,8 +54,8 @@ public sealed class MatchConfigTests
     [Fact]
     public void HumansOfATeamHaveOddOrEvenNumbers()
     {
-        Assert.Equal(new byte[] { 1, 3, 5, 7, 9, 11 }, new MatchConfig(humans0: 6).Lineup(0).Controllers.ToArray());
-        Assert.Equal(new byte[] { 2, 4, 6, 8, 10, 12 }, new MatchConfig(humans1: 6).Lineup(1).Controllers.ToArray());
+        Assert.Equal(new byte[] { 1, 5, 7, 9, 11, 3 }, new MatchConfig(humans0: 6).Lineup(0).Controllers.ToArray());
+        Assert.Equal(new byte[] { 2, 6, 8, 10, 12, 4 }, new MatchConfig(humans1: 6).Lineup(1).Controllers.ToArray());
         Assert.Equal(0, new MatchConfig(humans1: 0).Lineup(1).Captain);
     }
 

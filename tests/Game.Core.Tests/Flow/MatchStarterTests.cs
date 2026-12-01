@@ -8,7 +8,7 @@ namespace Kunio.Game.Core.Tests.Flow;
 /// <summary>E13.b. The reference is the original menus' path (<see cref="ClassicMatch.NewMatch"/>, E3).</summary>
 public sealed class MatchStarterTests(ITestOutputHelper output)
 {
-    private static readonly int[] SelectTeams = { 0, 11, 9, 13, 7 };                     // 05:8CFE without 14 (above the config's ids)
+    private static readonly int[] SelectTeams = { 0, 2, 3, 4, 5, 6 };                   // the six of 05:8CFE: engine 0, 11, 9, 14, 13, 7
 
     private static ClassicPrgRom Rom()
     {
@@ -29,9 +29,9 @@ public sealed class MatchStarterTests(ITestOutputHelper output)
         {
             int[] wetness = { 0, 20, 80, 100 };
             int rain = n % 5, wind = random.Next(5), surface = random.Next(3), wet = wetness[random.Next(4)], lightning = random.Next(4), tornado = random.Next(4);
-            int t0 = SelectTeams[random.Next(5)], t1 = SelectTeams[random.Next(5)], perTeam = n % 2 + 1;
+            int t0 = SelectTeams[random.Next(6)], t1 = SelectTeams[random.Next(6)], perTeam = n % 2 + 1;
             var env = new ClassicMatchEnvironment(0, surface, wet / 20 << 4, rain, wind, 1, lightning, tornado);
-            byte[] menu = ClassicMatch.NewMatch(rom, new ClassicMatchOptions(t0, t1, MatchStarter.Mode, 2 * perTeam, (ushort)(random.Next(0x10000) | 0x2525), env)).Ram.ToArray();
+            byte[] menu = ClassicMatch.NewMatch(rom, new ClassicMatchOptions(Teams.EngineTeam(t0), Teams.EngineTeam(t1), MatchStarter.Mode, 2 * perTeam, (ushort)(random.Next(0x10000) | 0x2525), env)).Ram.ToArray();
             var config = new MatchConfig(perTeam, perTeam, humidity: wet, rain: rain, wind: wind, surface: (FieldSurface)surface, lightning: lightning,
                 tornado: tornado, team0: t0, team1: t1, allowSameTeam: true);
             byte[] ours = MatchStarter.Start(config, rom, 0x1234).Ram.ToArray();
@@ -94,7 +94,7 @@ public sealed class MatchStarterTests(ITestOutputHelper output)
         Assert.Equal(new byte[] { 0, 5, 4, 9 }, Ram(new MatchConfig(halfSeconds: 585))[0x5BE..0x5C2]);
         // T358 w_base: control bytes of 1 against 1 plus clock, teams 0/2 (its low nibble is 8 here too).
         byte[] b = Ram(new MatchConfig(team0: 0, team1: 2));
-        Assert.Equal(new byte[] { 0, 2 }, b[0x52C..0x52E]);
+        Assert.Equal(new byte[] { 0, 11 }, b[0x52C..0x52E]);
         Assert.Equal("000001010202030304040505", Convert.ToHexString(b[0x532..0x53E]));
         Assert.Equal("18188888", Convert.ToHexString(b[0x650..0x654]));
     }
@@ -105,8 +105,8 @@ public sealed class MatchStarterTests(ITestOutputHelper output)
         ClassicPrgRom rom = Rom();
         MatchStart a = MatchStarter.Start(new MatchConfig(2, 2, team0: 3, team1: 9), rom, 1);
         MatchStart b = MatchStarter.Start(new MatchConfig(2, 2, team0: 3, team1: 9, hostTeam: 1), rom, 1);
-        Assert.Equal(new byte[] { 3, 9 }, a.Ram.Slice(0x52C, 2).ToArray());
-        Assert.Equal(new byte[] { 9, 3 }, b.Ram.Slice(0x52C, 2).ToArray());
+        Assert.Equal(new byte[] { 9, 3 }, a.Ram.Slice(0x52C, 2).ToArray());
+        Assert.Equal(new byte[] { 3, 9 }, b.Ram.Slice(0x52C, 2).ToArray());
         Assert.Equal(new byte[] { 1, 2, 3, 4 }, a.PadHumans.ToArray());
         Assert.Equal(new byte[] { 2, 1, 4, 3 }, b.PadHumans.ToArray());
         MatchStart c = MatchStarter.Start(new MatchConfig(0, 1, hostTeam: 1), rom, 1);
@@ -137,10 +137,75 @@ public sealed class MatchStarterTests(ITestOutputHelper output)
         {
             new MatchConfig(0, 0), new MatchConfig(0, 1), new MatchConfig(1, 2), new MatchConfig(3, 2), new MatchConfig(1, 0, hostTeam: 1),
             new MatchConfig(mode: MatchMode.PenaltyTraining), new MatchConfig(botSpeed: BotSpeed.Fast),
-            new MatchConfig(lineup0: new TeamLineup(Formation.F221, new byte[] { 0, 1, 2, 3, 4, 5 }, new byte[] { 1, 0, 0, 0, 0, 0 }, 1)),
-            new MatchConfig(lineup0: new TeamLineup(Formation.F212, new byte[] { 1, 0, 2, 3, 4, 5 }, new byte[] { 1, 0, 0, 0, 0, 0 }, 1)),
+            new MatchConfig(lineup0: new TeamLineup(Formation.F212, new byte[] { 0, 1, 2, 3, 4, 5 }, new byte[] { 0, 1, 0, 0, 0, 0 }, 1)),
+            new MatchConfig(1, 0, lineup1: new TeamLineup(Formation.F221, new byte[] { 0, 1, 2, 3, 4, 5 }, new byte[6], 0)),
         })
             Assert.Throws<NotSupportedException>(() => MatchStarter.Start(c, rom, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => MatchStarter.Start(new MatchConfig(), rom, 0));
+    }
+
+    [SkippableFact]
+    public void FormationAndCharactersReachTheSlots()
+    {
+        ClassicPrgRom rom = Rom();
+        byte[][] roles = { new byte[] { 1, 0, 0, 2, 2, 3 }, new byte[] { 1, 0, 0, 1, 2, 3 }, new byte[] { 1, 0, 1, 2, 2, 3 } };   // FW, MF, DF, GK
+        for (int f = 0; f < 3; f++)
+        {
+            var lineup = new TeamLineup((Formation)f, new byte[] { 5, 3, 1, 0, 2, 4 }, new byte[] { 2, 0, 0, 0, 0, 0 }, 2);
+            byte[] r = MatchStarter.Start(new MatchConfig(team0: 8, team1: Teams.Japan2, lineup1: lineup), rom, 7).Ram.ToArray();
+            Assert.Equal(f, r[0x531]);
+            for (int slot = 0; slot < 6; slot++)
+            {
+                Assert.Equal(6 + lineup.Characters[slot], r[0x533 + 2 * slot]);
+                Assert.Equal(roles[f][slot], r[0x651 + 2 * slot] >> 4 & 3);
+            }
+
+            var match = new ClassicMatch(rom, r);
+            for (int s = 0; s < 1500; s++) match.Step(new byte[] { (byte)(s % 16 == 0 ? 0x80 : 0), (byte)(s % 16 == 0 ? 0x80 : 0), 0, 0 });
+            Assert.Equal(0, match.Ram[0x58]);
+        }
+    }
+
+    /// <summary>Both sides of every pair take the values of their own roster records (01:BD18), both Japans included.</summary>
+    [SkippableFact]
+    public void EveryPairOfTeamsHasItsOwnPlayers()
+    {
+        ClassicPrgRom rom = Rom();
+        byte Bank01(int a) => rom.ReadByte(ClassicRomAddress.Source(1, (ushort)a));
+        for (int a = 0; a < MatchConfig.TeamCount; a++)
+            for (int b = 0; b < MatchConfig.TeamCount; b++)
+            {
+                byte[] r = MatchStarter.Start(new MatchConfig(team0: a, team1: b, allowSameTeam: true), rom, 7).Ram.ToArray();
+                for (int x = 0; x < 12; x++)
+                {
+                    int team = x % 2 == 0 ? a : b, p = 0xBD18 + 2 * Teams.EngineTeam(team);
+                    int record = (Bank01(p) | Bank01(p + 1) << 8) + 4 * (Teams.FirstCharacter(team) + x / 2);
+                    Assert.Equal(new[] { Bank01(record), Bank01(record + 1), Bank01(record + 2), Bank01(record + 3) },
+                        new[] { r[0x4E4 + x], r[0x4D7 + x], r[0x4FD + x], r[0x4F1 + x] });
+                }
+            }
+    }
+
+    [SkippableFact]
+    public void TheTwoJapansPlayEachOther()
+    {
+        ClassicPrgRom rom = Rom();
+        foreach (int host in new[] { 0, 1 })
+        {
+            var match = new ClassicMatch(rom, MatchStarter.Start(new MatchConfig(team0: Teams.Japan1, team1: Teams.Japan2, hostTeam: host), rom, 99).Ram);
+            for (int s = 0; s < 3000; s++) match.Step(new byte[] { (byte)(s % 16 == 0 ? 0x80 : 0), (byte)(s % 24 == 0 ? 0x80 : 0), 0, 0 });
+            byte[] r = match.Ram.ToArray();
+            for (int x = 0; x < 12; x++) Assert.Equal(x / 2 + (x % 2 != host ? 6 : 0), r[0x532 + x]);
+            // Twelve different faces ($055C-$0567).
+            Assert.Equal(12, r[0x55C..0x568].Distinct().Count());
+        }
+    }
+
+    [Fact]
+    public void TeamNumbers()
+    {
+        Assert.Equal((1, 6, 7, 12), (Teams.Number(Teams.Japan1, 0), Teams.Number(Teams.Japan1, 5), Teams.Number(Teams.Japan2, 0), Teams.Number(Teams.Japan2, 5)));
+        Assert.Equal(13, Enumerable.Range(0, MatchConfig.TeamCount).Select(t => Teams.EngineTeam(t)).Distinct().Count());
+        Assert.Throws<ArgumentOutOfRangeException>(() => Teams.EngineTeam(14));
     }
 }

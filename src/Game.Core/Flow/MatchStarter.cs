@@ -50,8 +50,16 @@ namespace Kunio.Game.Core.Flow
             ram[0x5D] = (byte)count;
             ClassicStartDefaults.Initialize(ram);
             // Bit 7: computer-controlled; 05:BC81 then loads the team's own formation and tactics (05:BD18).
-            ram[0x52C] = (byte)(config.Team(left) | (config.Humans(left) == 0 ? 0x80 : 0));
-            ram[0x52D] = (byte)(config.Team(right) | (config.Humans(right) == 0 ? 0x80 : 0));
+            for (int side = 0; side < 2; side++)
+            {
+                int team = side == 0 ? left : right;
+                TeamLineup lineup = config.Lineup(team);
+                ram[0x52C + side] = (byte)(Teams.EngineTeam(config.Team(team)) | (config.Humans(team) == 0 ? 0x80 : 0));
+                ram[0x530 + side] = (byte)lineup.Formation;
+                for (int i = 0; i < TeamLineup.Positions; i++)
+                    ram[0x532 + side + 2 * i] = (byte)(Teams.FirstCharacter(config.Team(team)) + lineup.Characters[i]);
+            }
+
             Environment(ram, config);
             ClassicStartReset.Initialize(ram, rom);
             ClassicStartTransition.Run(ram, rom);
@@ -86,7 +94,8 @@ namespace Kunio.Game.Core.Flow
             ram[0x495] = (byte)(1 | c.Lightning << 2 | c.Tornado << 4);
         }
 
-        // 05:BD04 / 00:BDB9 for family $40: pads 0-3 drive objects 0, 1, $0A, $0B (left, right, left, right).
+        // 05:BD04 / 00:BDB9 for family $40: pads 0-3 drive objects 0, 1, $0A, $0B: position 0 of the left and right team, then the
+        // goalkeepers (E12.e).
         private static byte[] Pads(MatchConfig c, int left, int right, out int count)
         {
             var pads = new byte[ClassicPadPoll.PadCount];
@@ -104,9 +113,11 @@ namespace Kunio.Game.Core.Flow
             if (c.BotSpeed != BotSpeed.Normal) throw new NotSupportedException("Bot speed is a T358 addition ($070B), not in the original.");
             for (int t = 0; t < 2; t++)
             {
-                TeamLineup d = TeamLineup.Default(t, c.Humans(t)), l = c.Lineup(t);
-                if (l.Formation != d.Formation || !l.Characters.SequenceEqual(d.Characters) || !l.Controllers.SequenceEqual(d.Controllers))
-                    throw new NotSupportedException("Only the default line-up: the position of an object is not established (E12.e).");
+                TeamLineup lineup = c.Lineup(t);
+                if (c.Humans(t) == 0 && lineup.Formation != Formation.F212)
+                    throw new NotSupportedException("A computer team plays its own formation (05:BD18).");
+                if (!lineup.Controllers.SequenceEqual(TeamLineup.Default(t, c.Humans(t)).Controllers))
+                    throw new NotSupportedException("Humans on other positions than the four pads' need E6.");
             }
         }
     }

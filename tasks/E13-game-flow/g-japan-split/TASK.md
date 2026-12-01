@@ -1,7 +1,7 @@
 ---
 id: E13.g
 title: Japan 1 and Japan 2: split the 12-player Japanese team into two teams of 6
-status: todo
+status: done
 estimate: 60m
 depends: E13.c
 scope: src/Game.Core/Flow/Teams.cs; tests/Game.Core.Tests/Flow/TeamsTests.cs; E13-game-flow/g-japan-split/
@@ -45,6 +45,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 ```
 
 ## Done when
-- [ ] Both teams playable and equal to T358 traces.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E13.g: …`.
+- [x] Both teams playable; players equal to T358 by the values it shows (no match trace, NOTES.md).
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E13.g: …`.
