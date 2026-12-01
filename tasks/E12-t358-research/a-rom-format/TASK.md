@@ -1,10 +1,10 @@
 ---
 id: E12.a
 title: T358 ROM: real mapper, bank layout, relation to Goal 3 and the Japanese original
-status: todo
+status: done
 estimate: 60m
 depends: 
-scope: research/tools/; research/notes/T358.md; tests/Nes.Oracle/; E12-t358-research/a-rom-format/
+scope: research/tools/; research/notes/T358.md; tests/Nes.Oracle/; tests/Nes.Oracle.Tests/T358Tests.cs; E12-t358-research/a-rom-format/
 owner:
 assignee: claude
 needs: rom
@@ -35,6 +35,6 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 `T358.md` exists with the hash, mapper and layout; any tool has tests.
 
 ## Done when
-- [ ] Mapper and layout confirmed by a Mesen run.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E12.a: …`.
+- [x] Mapper and layout confirmed by running the hack in `T358Machine` (Mesen cannot run its CPU).
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E12.a: …`.

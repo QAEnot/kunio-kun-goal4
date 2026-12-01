@@ -49,6 +49,12 @@ public sealed class Cpu6502
     public byte P { get; set; } = FlagI | FlagU;
     public ushort PC { get; set; }
 
+    /// <summary>The extended instruction set of the T358 hack's emulator (E12.a, research/notes/T358.md). Off: NMOS 6502.</summary>
+    public bool Extended { get; set; }
+
+    /// <summary>The extra register of the extended instruction set.</summary>
+    public byte Z { get; set; }
+
     /// <summary>Number of executed instructions (interrupt entries excluded).</summary>
     public long InstructionCount { get; private set; }
 
@@ -79,6 +85,7 @@ public sealed class Cpu6502
         ushort opcodeAddress = PC;
         byte op = Fetch();
         InstructionCount++;
+        if (Extended && StepExtended(op)) return;
 
         switch (op)
         {
@@ -326,6 +333,64 @@ public sealed class Cpu6502
         }
     }
 
+    // Opcodes that differ in the extended table, as read from the emulator (T358.md). Cycle timing is not modelled.
+    private bool StepExtended(byte op)
+    {
+        switch (op)
+        {
+            case 0x02: Z = SetNz(A); return true;
+            case 0x12: A = SetNz(Z); return true;
+            case 0x80: Push(Z); return true;
+            case 0x1A: case 0x3A: case 0x5A: case 0x7A: Z = SetNz(Pull()); return true;
+            case 0xDA: case 0xFA: Z = SetNz(unchecked((byte)(Z + 1))); return true;
+            case 0xFB: Z = SetNz(unchecked((byte)(Z - 1))); return true;
+
+            case 0xA3: Z = SetNz(Fetch()); return true;
+            case 0xA7: Z = SetNz(Read(Zp())); return true;
+            case 0xAB: Z = SetNz(Read(ZpX())); return true;
+            case 0xAF: Z = SetNz(Read(ZpY())); return true;
+            case 0x22: Z = SetNz(Read(Abs())); return true;
+            case 0xB2: Z = SetNz(Read(AbsX())); return true;
+            case 0xB3: Z = SetNz(Read(AbsY())); return true;
+
+            case 0x82: Write(Zp(), Z); return true;
+            case 0x83: Write(ZpX(), Z); return true;
+            case 0x8F: Write(ZpY(), Z); return true;
+            case 0x62: case 0x72: case 0x92: Write(Abs(), Z); return true;
+            case 0x93: Write(AbsX(), Z); return true;
+            case 0x97: Write(AbsY(), Z); return true;
+
+            case 0xB7: A = SetNz(Read(ZpZ())); return true;
+            case 0xBF: X = SetNz(Read(ZpZ())); return true;
+            case 0x42: Y = SetNz(Read(ZpZ())); return true;
+            case 0x87: Write(ZpZ(), A); return true;
+            case 0x89: Write(ZpZ(), X); return true;
+            case 0x8B: Write(ZpZ(), Y); return true;
+            case 0xBB: A = SetNz(Read(AbsZ())); return true;
+            case 0x32: X = SetNz(Read(AbsZ())); return true;
+            case 0x52: Y = SetNz(Read(AbsZ())); return true;
+            case 0x9B: Write(AbsZ(), A); return true;
+            case 0x9C: Write(AbsZ(), X); return true;
+            case 0x9E: Write(AbsZ(), Y); return true;
+
+            case 0xC3: Adc(Read(AbsZ())); return true;
+            case 0xD3: Sbc(Read(AbsZ())); return true;
+            case 0xC7: Compare(A, Read(AbsZ())); return true;
+            case 0xD7: Compare(X, Read(AbsZ())); return true;
+            case 0xDB: A = SetNz((byte)(A & Read(AbsZ()))); return true;
+            case 0xDF: A = SetNz((byte)(A | Read(AbsZ()))); return true;
+            case 0xCF: Modify(AbsZ(), v => SetNz(unchecked((byte)(v - 1)))); return true;
+            case 0xEF: Modify(AbsZ(), v => SetNz(unchecked((byte)(v + 1)))); return true;
+
+            case 0x04: Y = SetNz(unchecked((byte)(Y + Fetch()))); return true;
+            case 0x0F: X = SetNz(unchecked((byte)(X + Fetch()))); return true;
+            case 0x07: Compare(Z, Fetch()); return true;
+            case 0xD2: case 0xF2: A = SetNz(unchecked((byte)(A * Fetch()))); return true;
+            case 0xF3: A = SetNz((byte)(A / Fetch())); return true;
+            default: return false;
+        }
+    }
+
     // ---- Helpers ----
 
     private byte Read(ushort address) => _bus.Read(address);
@@ -349,6 +414,10 @@ public sealed class Cpu6502
     private ushort ZpX() => unchecked((byte)(Fetch() + X));
 
     private ushort ZpY() => unchecked((byte)(Fetch() + Y));
+
+    private ushort ZpZ() => unchecked((byte)(Fetch() + Z));
+
+    private ushort AbsZ() => unchecked((ushort)(FetchWord() + Z));
 
     private ushort Abs() => FetchWord();
 
