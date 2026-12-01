@@ -13,16 +13,17 @@ the type's remarks. One encoding per config. No engine addresses (E13.b maps the
 - Humans: odd numbers team 0, even numbers team 1 (developer).
 
 ## Assumptions to check
-- Custom half length limits (30-600 s): the menu's limits are not known (developer / E14.d).
+- Lengths (developer, 2026-12-01): half 120-600 s, overtime half 30-600 s. The step of the menu is not known.
 - 14 teams (12 national teams, Japan 1 and Japan 2) and their numbering: E13.c, E13.g.
 - Default positions of the humans (first positions) and "position" versus engine object: E12.e.
 - The surface numbering is this type's own; T358 value 0 is not identified.
-- The default of SELECT (off) and of the view rule (wide, the client's default) are not from the screenshots.
-- Wind direction (in the original environment menu) and the seed are not in the config: E13.b.
-- Two sides with the same team id are accepted: the developer gave no rule.
+- SELECT off by default (developer). The view rule default (wide) is the client's.
+- Wind blows both ways at random (developer); the seed is not in the config: E13.b.
+- The same team for both sides only with `AllowSameTeam` (flag bit 7, default off: the developer asked for a separate setting; the default is an assumption).
+- The version stays 1: no file or peer uses the form yet.
 
 ## Tests
-35 tests: defaults, round trip, stable bytes, human numbers, 30 invalid values, every single-byte change of two configs.
+36 tests: defaults, round trip, stable bytes, human numbers, 31 invalid values, every single-byte change of two configs.
 
 ## Handoff
 E13.b maps the config to a match start; a change of the layout bumps `Version`.

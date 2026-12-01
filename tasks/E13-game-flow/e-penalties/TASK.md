@@ -21,7 +21,8 @@ Penalty shootout after a level overtime, and the modes PK tournament and PK trai
 Developer (2026-12-01): 6 kicks per team, teams alternate after every kick; level -> one more kick each, score compared after each pair, until
 unequal. Kickers in the order of the player numbers (1, 3, 5, 7, 9, 11 / 2, 4, 6, 8, 10, 12). The goalkeeper is controlled by the human who
 plays that position in the match. A kick has 10 s of game time (training: 10 min). It ends with a goal, a catch by the goalkeeper, the ball
-leaving the field, or the time; then the next player kicks.
+leaving the field, or the time; then the next player kicks. Who kicks: no humans - the bots; one human - the human and a bot in turn; two or
+more - humans only. Starting line-up only, nobody from the bench. A bot goalkeeper is played by the AI.
 
 Developer (2026-12-01): PK tournament = the same shootout as in a match, as a separate mode; PK training = endless shootout with a timer of 10 minutes of game time.
 
