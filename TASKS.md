@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 144 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 5.
+Готово 145 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -82,7 +82,7 @@
 | E13.d | &nbsp;&nbsp;&nbsp;&nbsp;[Overtime: two extra halves when the score is level](tasks/E13-game-flow/d-overtime/TASK.md) | ☐ | 60m | E13.b, E12.d | → claude |
 | E13.e | &nbsp;&nbsp;&nbsp;&nbsp;[Penalty shootout and the two PK modes](tasks/E13-game-flow/e-penalties/TASK.md) | ☐ | 60m | E13.d, E12.c | → claude |
 | E13.f | &nbsp;&nbsp;&nbsp;&nbsp;[Pause: who paused, 5-second countdown after resume](tasks/E13-game-flow/f-pause/TASK.md) | ☐ | 60m | E13.b, E12.d | → claude |
-| E13.g | &nbsp;&nbsp;&nbsp;&nbsp;[Japan 1 and Japan 2: split the 12-player Japanese team into two teams of 6](tasks/E13-game-flow/g-japan-split/TASK.md) | ☐ ▶ | 60m | E13.c | → claude |
+| E13.g | &nbsp;&nbsp;&nbsp;&nbsp;[Japan 1 and Japan 2: split the 12-player Japanese team into two teams of 6](tasks/E13-game-flow/g-japan-split/TASK.md) | ✅ | 60m | E13.c | → claude |
 | E14 | **[New interface: menus, team select, settings, weather, match HUD](tasks/E14-new-ui/GROUP.md)** | ☐ |  |  |  |
 | E14.a | &nbsp;&nbsp;&nbsp;&nbsp;[UI kit: pixel text (RU/EN), option rows, pad navigation, NES-style screens](tasks/E14-new-ui/a-ui-kit/TASK.md) | ☐ | 60m | E15.a | → claude |
 | E14.b | &nbsp;&nbsp;&nbsp;&nbsp;[Main menu: players per team, CPU, modes, overtime/penalties, SELECT switch, host](tasks/E14-new-ui/b-main-menu/TASK.md) | ☐ | 60m | E14.a, E13.a | → claude |
