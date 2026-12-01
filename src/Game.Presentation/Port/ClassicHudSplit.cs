@@ -86,7 +86,7 @@ namespace Kunio.Game.Presentation.Port
             else if (s != 3) { upper = false; route = 38; a = s; }              // FCF9 BNE taken across the page
             else
             {
-                a = (ram[0x5C] & 0x03) | ram[0x559] | ram[0x55B];               // FCFB-FD02
+                a = (ram[0x5C] & 0x03) | (ClassicMatchFlow.HalfContinues(ram) ? 0 : ram[0x559]) | ram[0x55B];               // FCFB-FD02
                 upper = a != 0;                                                 // FD05
                 route = upper ? 52 : 54;                                        // FD05 BNE taken / FD07 JMP
             }

@@ -58,6 +58,7 @@ namespace Kunio.Game.Core
             ClassicRam.Validate(ram);
             using var nmi = ClassicNmi.Enter(rom, apu, host.Frames(ram) > 0, sink);
             using var scope = ClassicStepState.Enter(state);
+            if (state != null) state.HalfBreak = false;
             if (state is { Pad3Freeze: true })
             {
                 if (!ClassicPadPoll.FreezeFrame(ram, host)) return;            // still frozen: this step was one frame
@@ -212,7 +213,7 @@ namespace Kunio.Game.Core
             host.Leaf(0xD073, 0, true); ClassicFade.Step(ram, rom);                                       // C706
             if ((ram[0x5B2] & 0xC0) == 0xC0)
             {
-                host.Leaf(0xC91A, 0, true); ClassicMatchFlow.NextSubScreen(ram);
+                host.Leaf(0xC91A, 0, true); ClassicMatchFlow.NextSubScreen(ram, rom);
                 ram[0x5C] = 0;
                 ram[0x5E2] = 0;
             }
@@ -249,7 +250,7 @@ namespace Kunio.Game.Core
             host.Leaf(0xD073, 0, true); ClassicFade.Step(ram, rom);
             int flag = ram[0x5B2];
             if (flag < 0x80) return;
-            if ((flag & 0x40) != 0) { host.Leaf(0xC91A, 0, true); ClassicMatchFlow.NextSubScreen(ram); return; }
+            if ((flag & 0x40) != 0) { host.Leaf(0xC91A, 0, true); ClassicMatchFlow.NextSubScreen(ram, rom); return; }
             if (ram[0x5E2] == 0) ram[0x5E8] = ram[0x5EC];                       // C79A
             ram[0x5E2]++;
             bool skip = (ram[0x08] & 0x30) != 0 ||

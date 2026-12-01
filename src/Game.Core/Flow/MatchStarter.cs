@@ -64,17 +64,14 @@ namespace Kunio.Game.Core.Flow
             ClassicStartReset.Initialize(ram, rom);
             ClassicStartTransition.Run(ram, rom);
             ram[0x55A] = ClassicHalfTimeMenu.Read(ram, rom, 0xA6D1 + ram[0x529]);
-            // What the menus leave and the kickoff does not reset (found by comparing matches, E13.b): their two figures, objects
-            // 1 and 3, marked visible (read by the first terrain sample) and the last direction of object 0. The frame counter
-            // $0300 is the time spent in the menus there; here it starts at 0.
-            ram[0xDA] = ram[0xDC] = 1;
-            ram[0x496] = 0x40;
+            MenuRemains(ram);
+            ram[0x496] = 0x40;                                                  // the last direction of object 0, from the menus
             SetClock(ram, config.HalfSeconds);
             return new MatchStart(ram, pads);
         }
 
-        /// <summary>The clock $05BE-$05C1 at the start of a half. 05:BB84 sets 2:00 for every half, so the owner of the
-        /// half-time transition calls this again for the second half.</summary>
+        /// <summary>The clock $05BE-$05C1 at the start of a half. 05:BB84 sets 2:00 for every half;
+        /// <see cref="MatchRules"/> sets the later ones.</summary>
         public static void SetClock(Span<byte> ram, int seconds)
         {
             ClassicRam.Validate(ram);
@@ -83,6 +80,14 @@ namespace Kunio.Game.Core.Flow
             ram[0x5BF] = (byte)(seconds % 10);
             ram[0x5C0] = (byte)(seconds % 60 / 10);
             ram[0x5C1] = (byte)(seconds / 60);
+        }
+
+        /// <summary>What the original's menus leave and the kickoff does not reset (found by comparing matches, E13.b): their two figures,
+        /// objects 1 and 3, marked visible (read by the first terrain sample). The frame counter $0300 is the time spent in the menus there;
+        /// here it starts at 0.</summary>
+        internal static void MenuRemains(Span<byte> ram)
+        {
+            ram[0xDA] = ram[0xDC] = 1;
         }
 
         private static void Environment(Span<byte> ram, MatchConfig c)

@@ -15,7 +15,8 @@ namespace Kunio.Game.Core
         public const int StateSize = 0x800;
 
         /// <summary>A snapshot: the RAM, then one byte of <see cref="ClassicStepState"/> flags (bit 0: inside the pad 3
-        /// freeze, E4.10; bit 1: <see cref="ClassicViewRule.Wide"/>, E11.g). <see cref="LoadState"/> also takes a bare
+        /// freeze, E4.10; bit 1: <see cref="ClassicViewRule.Wide"/>, E11.g;
+        /// bit 2: <see cref="HalfBreak"/>). <see cref="LoadState"/> also takes a bare
         /// RAM image (not frozen, the rule unchanged).</summary>
         public const int SnapshotSize = StateSize + 1;
 
@@ -55,6 +56,12 @@ namespace Kunio.Game.Core
         public void Step(ReadOnlySpan<byte> pads)
         {
             if (pads.Length != ClassicPadPoll.PadCount) throw new ArgumentException("Four pad bytes are required.", nameof(pads));
+            if (Over)
+            {
+                Steps++;
+                return;
+            }
+
             pads.CopyTo(_host.Pads);
             _ram.CopyTo(_work, 0);
             ClassicMatchStep.Run(_work, _rom, _host, Apu, null, _state);
@@ -64,6 +71,21 @@ namespace Kunio.Game.Core
 
         /// <summary>True while the game is inside the pad 3 freeze (07:CEA0, E4.10).</summary>
         public bool Frozen => _state.Pad3Freeze;
+
+        /// <summary>The rules of the match (E13.d), null for the original's. Like <see cref="ViewRule"/> a setting all peers share, but not in
+        /// snapshots.</summary>
+        public Flow.MatchRules? Rules
+        {
+            get => _state.Rules;
+            set => _state.Rules = value;
+        }
+
+        /// <summary>The last step ended a half that is followed by another one (only with <see cref="Rules"/>): the host may hold the match
+        /// here for the captains; the next step prepares the kickoff.</summary>
+        public bool HalfBreak => _state.HalfBreak;
+
+        /// <summary>A match with <see cref="Rules"/> is over; further steps change nothing.</summary>
+        public bool Over => _state.Rules != null && Flow.MatchRules.IsOver(_ram);
 
         /// <summary>The visibility rule of the match (E11.g). <see cref="ClassicViewRule.Classic"/> is the ROM's.</summary>
         public ClassicViewRule ViewRule
@@ -76,7 +98,7 @@ namespace Kunio.Game.Core
             }
         }
 
-        private byte Flags => (byte)((_state.Pad3Freeze ? 1 : 0) | (_state.ViewRule == ClassicViewRule.Wide ? 2 : 0));
+        private byte Flags => (byte)((_state.Pad3Freeze ? 1 : 0) | (_state.ViewRule == ClassicViewRule.Wide ? 2 : 0) | (_state.HalfBreak ? 4 : 0));
 
         /// <summary>The RAM and the step-state flags (<see cref="SnapshotSize"/> bytes).</summary>
         public byte[] SaveState()
@@ -95,11 +117,12 @@ namespace Kunio.Game.Core
             state.Slice(0, StateSize).CopyTo(_ram);
             if (state.Length == SnapshotSize)
             {
-                if ((state[StateSize] & ~3) != 0) throw new ArgumentException("Unknown step-state flags.", nameof(state));
+                if ((state[StateSize] & ~7) != 0) throw new ArgumentException("Unknown step-state flags.", nameof(state));
                 _state.Pad3Freeze = (state[StateSize] & 1) != 0;
                 _state.ViewRule = (state[StateSize] & 2) != 0 ? ClassicViewRule.Wide : ClassicViewRule.Classic;
+                _state.HalfBreak = (state[StateSize] & 4) != 0;
             }
-            else _state.Pad3Freeze = false;
+            else _state.Pad3Freeze = _state.HalfBreak = false;
             Steps = 0;
         }
 

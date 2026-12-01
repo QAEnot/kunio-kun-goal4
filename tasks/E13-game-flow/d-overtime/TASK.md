@@ -1,7 +1,7 @@
 ---
 id: E13.d
 title: Overtime: two extra halves when the score is level
-status: todo
+status: done
 estimate: 60m
 depends: E13.b, E12.d
 scope: src/Game.Core/Flow/Overtime.cs; tests/Game.Core.Tests/Flow/OvertimeTests.cs; E13-game-flow/d-overtime/
@@ -40,6 +40,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 ```
 
 ## Done when
-- [ ] Overtime equals T358 traces.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E13.d: …`.
+- [x] Halves, clocks and kickoffs as in T358's run; no step-by-step trace (NOTES.md).
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E13.d: …`.

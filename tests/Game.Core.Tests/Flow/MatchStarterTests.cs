@@ -61,7 +61,7 @@ public sealed class MatchStarterTests(ITestOutputHelper output)
     }
 
     // Not compared: $03AD-$03E7 (sprite placement). Mode and screen, objects (positions, speeds, states), options, line-up, clock, score, field and weather, control.
-    private static readonly (int From, int To)[] Compared =
+    internal static readonly (int From, int To)[] Compared =
     {
         (0x45, 0x47), (0x57, 0x5B), (0x61, 0x6E), (0x301, 0x3AD), (0x3E8, 0x4D6), (0x4D7, 0x53E), (0x559, 0x560), (0x568, 0x588),
         (0x5BE, 0x5C3), (0x5D3, 0x5E1), (0x5F1, 0x5F5), (0x5FB, 0x605), (0x650, 0x68E),

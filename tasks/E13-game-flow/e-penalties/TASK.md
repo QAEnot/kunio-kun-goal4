@@ -33,6 +33,9 @@ Developer, 2026-11-25:
 - PK tournament: two players, six each, same rules;
 - PK training: the same, with a longer timer or none, and an optional bot opponent with a difficulty.
 
+Developer (2026-12-01, last round): 10 s a kick; fewer than six humans kick in a circle (1, 3, 5, 1, 3, 5); a human goalkeeper kicks in turn; without humans
+the bots kick in T358's order (the sixth is the goalkeeper). Engine: research/notes/T358-PENALTIES.md; `MatchRules` (E13.d).
+
 ## Read first
 - `research/notes/T358-PENALTIES.md` (E12.c).
 

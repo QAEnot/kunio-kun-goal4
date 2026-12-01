@@ -118,7 +118,7 @@ namespace Kunio.Game.Core.Flow
 
         public MatchConfig(
             int humans0 = 1, int humans1 = 1, MatchMode mode = MatchMode.Minibattle,
-            bool overtime = false, int overtimeSeconds = 30, bool penalties = false, int hostTeam = 0, bool selectSwitch = false,
+            bool overtime = true, int overtimeSeconds = 30, bool penalties = true, int hostTeam = 0, bool selectSwitch = false,
             int halfSeconds = 120, BotSpeed botSpeed = BotSpeed.Normal, int humidity = 0,
             int rain = 0, int wind = 0, FieldSurface surface = FieldSurface.Ground, int lightning = 0, int tornado = 0,
             int team0 = 0, int team1 = 1, bool autoban = false, int autobanCount = 0,
