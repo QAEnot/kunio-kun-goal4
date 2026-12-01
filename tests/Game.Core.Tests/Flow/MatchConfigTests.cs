@@ -6,9 +6,9 @@ namespace Kunio.Game.Core.Tests.Flow;
 public sealed class MatchConfigTests
 {
     private static MatchConfig Full() => new(
-        humans0: 6, humans1: 2, mode: MatchMode.PenaltyTraining, overtime: true, overtimeSeconds: 120, penalties: true, hostTeam: 1,
+        humans0: 6, humans1: 2, mode: MatchMode.PenaltyTraining, overtime: true, overtimeSeconds: 600, penalties: true, hostTeam: 1,
         selectSwitch: true, halfSeconds: 600, botSpeed: BotSpeed.Turbo, humidity: 100, rain: 4, wind: 3, surface: FieldSurface.Sand,
-        lightning: 3, tornado: 2, team0: 13, team1: 5, autoban: true, autobanCount: 13, captainMayMoveHumans: true,
+        lightning: 3, tornado: 2, team0: 13, team1: 13, allowSameTeam: true, autoban: true, autobanCount: 13, captainMayMoveHumans: true,
         viewRule: ClassicViewRule.Classic,
         lineup0: new TeamLineup(Formation.F221, new byte[] { 5, 4, 3, 2, 1, 0 }, new byte[] { 11, 9, 7, 5, 3, 1 }, 7),
         lineup1: new TeamLineup(Formation.F122, new byte[] { 0, 1, 2, 3, 5, 4 }, new byte[] { 0, 4, 0, 0, 2, 0 }, 4));
@@ -19,7 +19,7 @@ public sealed class MatchConfigTests
         var c = new MatchConfig();
         Assert.Equal((1, 1), (c.Humans(0), c.Humans(1)));
         Assert.Equal(MatchMode.Minibattle, c.Mode);
-        Assert.False(c.Overtime || c.Penalties || c.Autoban || c.CaptainMayMoveHumans);
+        Assert.False(c.Overtime || c.Penalties || c.SelectSwitch || c.AllowSameTeam || c.Autoban || c.CaptainMayMoveHumans);
         Assert.Equal((30, 120), (c.OvertimeSeconds, c.HalfSeconds));
         Assert.Equal(BotSpeed.Normal, c.BotSpeed);
         Assert.Equal(FieldSurface.Ground, c.Surface);
@@ -37,10 +37,10 @@ public sealed class MatchConfigTests
         }
 
         MatchConfig r = MatchConfig.Read(Full().ToBytes());
-        Assert.Equal((6, 2, 13, 5), (r.Humans(0), r.Humans(1), r.Team(0), r.Team(1)));
+        Assert.Equal((6, 2, 13, 13), (r.Humans(0), r.Humans(1), r.Team(0), r.Team(1)));
         Assert.Equal((MatchMode.PenaltyTraining, BotSpeed.Turbo, FieldSurface.Sand, ClassicViewRule.Classic), (r.Mode, r.BotSpeed, r.Surface, r.ViewRule));
-        Assert.Equal((120, 600, 100, 4, 3, 3, 2, 13, 1), (r.OvertimeSeconds, r.HalfSeconds, r.Humidity, r.Rain, r.Wind, r.Lightning, r.Tornado, r.AutobanCount, r.HostTeam));
-        Assert.True(r.Overtime && r.Penalties && r.SelectSwitch && r.Autoban && r.CaptainMayMoveHumans);
+        Assert.Equal((600, 600, 100, 4, 3, 3, 2, 13, 1), (r.OvertimeSeconds, r.HalfSeconds, r.Humidity, r.Rain, r.Wind, r.Lightning, r.Tornado, r.AutobanCount, r.HostTeam));
+        Assert.True(r.Overtime && r.Penalties && r.SelectSwitch && r.Autoban && r.CaptainMayMoveHumans && r.AllowSameTeam);
         Assert.Equal(new byte[] { 11, 9, 7, 5, 3, 1 }, r.Lineup(0).Controllers.ToArray());
         Assert.Equal((Formation.F122, (byte)4), (r.Lineup(1).Formation, r.Lineup(1).Captain));
     }
@@ -65,9 +65,9 @@ public sealed class MatchConfigTests
         { "humans1", () => new MatchConfig(humans1: -1) },
         { "mode", () => new MatchConfig(mode: (MatchMode)3) },
         { "overtime short", () => new MatchConfig(overtimeSeconds: 29) },
-        { "overtime long", () => new MatchConfig(overtimeSeconds: 121) },
+        { "overtime long", () => new MatchConfig(overtimeSeconds: 601) },
         { "host", () => new MatchConfig(hostTeam: 2) },
-        { "half short", () => new MatchConfig(halfSeconds: 29) },
+        { "half short", () => new MatchConfig(halfSeconds: 119) },
         { "half long", () => new MatchConfig(halfSeconds: 601) },
         { "bots", () => new MatchConfig(botSpeed: (BotSpeed)3) },
         { "humidity step", () => new MatchConfig(humidity: 30) },
@@ -77,6 +77,7 @@ public sealed class MatchConfigTests
         { "surface", () => new MatchConfig(surface: (FieldSurface)3) },
         { "lightning", () => new MatchConfig(lightning: 4) },
         { "tornado", () => new MatchConfig(tornado: 4) },
+        { "same team", () => new MatchConfig(team0: 3, team1: 3) },
         { "team", () => new MatchConfig(team0: 14) },
         { "autoban too many", () => new MatchConfig(autoban: true, autobanCount: 14) },
         { "autoban none", () => new MatchConfig(autoban: true) },
