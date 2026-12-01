@@ -1,7 +1,7 @@
 ---
 id: E13.c
 title: Series and autoban: team pool, used teams, series score
-status: todo
+status: done
 estimate: 60m
 depends: E13.a
 scope: src/Game.Core/Flow/Series.cs; tests/Game.Core.Tests/Flow/SeriesTests.cs; E13-game-flow/c-series-autoban/
@@ -41,6 +41,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 ```
 
 ## Done when
-- [ ] Series rules tested.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E13.c: …`.
+- [x] Series rules tested.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E13.c: …`.
