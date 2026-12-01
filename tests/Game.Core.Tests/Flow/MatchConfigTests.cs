@@ -19,7 +19,8 @@ public sealed class MatchConfigTests
         var c = new MatchConfig();
         Assert.Equal((1, 1), (c.Humans(0), c.Humans(1)));
         Assert.Equal(MatchMode.Minibattle, c.Mode);
-        Assert.False(c.Overtime || c.Penalties || c.SelectSwitch || c.AllowSameTeam || c.Autoban || c.CaptainMayMoveHumans);
+        Assert.True(c.Overtime && c.Penalties);
+        Assert.False(c.SelectSwitch || c.AllowSameTeam || c.Autoban || c.CaptainMayMoveHumans);
         Assert.Equal((30, 120), (c.OvertimeSeconds, c.HalfSeconds));
         Assert.Equal(BotSpeed.Normal, c.BotSpeed);
         Assert.Equal(FieldSurface.Ground, c.Surface);
@@ -48,7 +49,7 @@ public sealed class MatchConfigTests
     /// <summary>The layout is part of the network protocol: a change must bump the version.</summary>
     [Fact]
     public void DefaultBytesAreStable() => Assert.Equal(
-        "0101010040" + "1E00" + "7800" + "0000" + "0000010000" + "000100" + "00000102030405010000000000" + "01" + "00000102030405020000000000" + "02",
+        "0101010043" + "1E00" + "7800" + "0000" + "0000010000" + "000100" + "00000102030405010000000000" + "01" + "00000102030405020000000000" + "02",
         Convert.ToHexString(new MatchConfig().ToBytes()));
 
     [Fact]

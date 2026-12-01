@@ -22,6 +22,20 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicMatchFlow
     {
+        /// <summary>The half that has just ended is followed by another one: $0559 = 0 in the original, the match's rules otherwise
+        /// (<see cref="Flow.MatchRules"/> of the step running on this thread).</summary>
+        public static bool HalfContinues(ReadOnlySpan<byte> ram) =>
+            ClassicStepState.Current?.Rules is { } rules ? rules.HalfContinues(ram) : ram[0x559] == 0;
+
+        /// <summary>07:C91A with the match's rules, if any.</summary>
+        internal static void NextSubScreen(Span<byte> ram, ClassicPrgRom rom)
+        {
+            byte previous = ram[0x59];
+            NextSubScreen(ram);
+            ClassicStepState? state = ClassicStepState.Current;
+            if (state?.Rules is { } rules && rules.AfterScreen(ram, rom, previous)) state.HalfBreak = true;
+        }
+
         /// <summary>07:C91A.</summary>
         public static void NextSubScreen(Span<byte> ram)
         {

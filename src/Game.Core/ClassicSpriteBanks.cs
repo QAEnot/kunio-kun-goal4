@@ -24,7 +24,7 @@ namespace Kunio.Game.Core
             if ((ram[0x5C] & 0x40) != 0)
             {
                 int script = ram[0x5C] & 0x0F;
-                bool fixedBank = script != 0 ? (script & 0x02) != 0 : ram[0x559] != 0;
+                bool fixedBank = script != 0 ? (script & 0x02) != 0 : !ClassicMatchFlow.HalfContinues(ram);
                 if (fixedBank) { ram[0x5BB] = 0x11; return; }
             }
 

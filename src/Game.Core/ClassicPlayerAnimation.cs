@@ -33,7 +33,7 @@ namespace Kunio.Game.Core
             }
             int script = ram[0x5C];
             bool scriptContext = (script & 0x40) != 0 && (script & 0x20) == 0 &&
-                ((script & 0x0F) == 0 ? ram[0x559] != 0 : (script & 2) != 0);
+                ((script & 0x0F) == 0 ? !ClassicMatchFlow.HalfContinues(ram) : (script & 2) != 0);
             if (scriptContext)
             {
                 int team = x & 1;

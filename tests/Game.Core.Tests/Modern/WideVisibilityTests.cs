@@ -95,7 +95,7 @@ public class WideVisibilityTests(ITestOutputHelper output)
         Assert.Equal(match.Hash(), other.Hash());
         other.LoadState(new byte[ClassicMatch.StateSize]);           // bare RAM keeps the rule
         Assert.Equal(ClassicViewRule.Wide, other.ViewRule);
-        snapshot[ClassicMatch.StateSize] = 4;
+        snapshot[ClassicMatch.StateSize] = 8;
         Assert.Throws<ArgumentException>(() => other.LoadState(snapshot));
         Assert.Throws<ArgumentOutOfRangeException>(() => match.ViewRule = (ClassicViewRule)2);
     }

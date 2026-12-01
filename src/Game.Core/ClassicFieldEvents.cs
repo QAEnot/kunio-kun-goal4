@@ -37,8 +37,13 @@ namespace Kunio.Game.Core
                 if (ram[0x52F] == ram[0x52E]) { ram[0x1C]++; y = 1; }
                 else y = ram[0x52F] >= ram[0x52E] ? 1 : 0;
                 ram[0x52A + y] = 1;
-                if (ram[0x559] == 0) { ToSubScreen3(ram); return; }
+                if (ClassicMatchFlow.HalfContinues(ram)) { ToSubScreen3(ram); return; }
                 status = 0x82 + ram[0x1C];
+                if (ram[0x1C] != 0 && ClassicStepState.Current?.Rules is { Penalties: false })
+                {
+                    status = 0x82;                                              // a draw is the end of the match (E13.d): nobody celebrates
+                    ram[0x52B] = 0;
+                }
             }
             else if ((script & 0x02) != 0) status = 0x81;
             else
