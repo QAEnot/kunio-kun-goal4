@@ -18,7 +18,7 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 As on `NamXgpiFwh`: Rain none/light/medium/strong/downpour, Wind none/light/medium/strong/storm, Ground grass/earth/sand, Lightning none/rare/medium/often, Tornado none/rare/medium/often. Then the match starts (`MatchStarter`).
 
 ## Context
-Developer's answers of 2026-12-01 (`docs/EXECUTION_PLAN.md`) override the text below where they differ: rain, wind, lightning, tornado: 5 levels from off to maximum, default off; surface grass / ground / sand, default ground.
+Developer's answers of 2026-12-01 (`docs/EXECUTION_PLAN.md`) override the text below where they differ: rain and wind: 5 levels from off to maximum; lightning and tornado: off, rare, medium, often; default off; surface grass / ground / sand, default ground.
 
 Values map to the engine's weather bytes (E12.b, E13.b).
 

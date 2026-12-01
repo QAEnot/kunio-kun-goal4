@@ -1,7 +1,7 @@
 ---
 id: E12.b
 title: T358 screens and settings: RAM of the menus and how they set up a match
-status: todo
+status: done
 estimate: 60m
 depends: E12.a
 scope: tests/Nes.Oracle.Tests/T358Tests.cs; research/notes/T358.md; research/mesen/t358_*.lua; research/traces/t358/; E12-t358-research/b-screens-ram/
@@ -37,6 +37,6 @@ E13 builds the same match setup natively. The original engine's variables (weath
 Every option on the screenshots has a RAM entry or is marked unresolved.
 
 ## Done when
-- [ ] Settings table complete with trace references.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E12.b: …`.
+- [x] Settings table complete with trace references.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E12.b: …`.
