@@ -1,0 +1,132 @@
+using Kunio.Game.Core.Flow;
+using Xunit;
+
+namespace Kunio.Game.Core.Tests.Flow;
+
+public sealed class MatchConfigTests
+{
+    private static MatchConfig Full() => new(
+        humans0: 6, humans1: 2, mode: MatchMode.PenaltyTraining, overtime: true, overtimeSeconds: 120, penalties: true, hostTeam: 1,
+        selectSwitch: true, halfSeconds: 600, botSpeed: BotSpeed.Turbo, humidity: 100, rain: 4, wind: 3, surface: FieldSurface.Sand,
+        lightning: 3, tornado: 2, team0: 13, team1: 5, autoban: true, autobanCount: 13, captainMayMoveHumans: true,
+        viewRule: ClassicViewRule.Classic,
+        lineup0: new TeamLineup(Formation.F221, new byte[] { 5, 4, 3, 2, 1, 0 }, new byte[] { 11, 9, 7, 5, 3, 1 }, 7),
+        lineup1: new TeamLineup(Formation.F122, new byte[] { 0, 1, 2, 3, 5, 4 }, new byte[] { 0, 4, 0, 0, 2, 0 }, 4));
+
+    [Fact]
+    public void DefaultsAreTheDevelopersDefaults()
+    {
+        var c = new MatchConfig();
+        Assert.Equal((1, 1), (c.Humans(0), c.Humans(1)));
+        Assert.Equal(MatchMode.Minibattle, c.Mode);
+        Assert.False(c.Overtime || c.Penalties || c.Autoban || c.CaptainMayMoveHumans);
+        Assert.Equal((30, 120), (c.OvertimeSeconds, c.HalfSeconds));
+        Assert.Equal(BotSpeed.Normal, c.BotSpeed);
+        Assert.Equal(FieldSurface.Ground, c.Surface);
+        Assert.Equal((0, 0, 0, 0, 0), (c.Humidity, c.Rain, c.Wind, c.Lightning, c.Tornado));
+    }
+
+    [Fact]
+    public void BinaryFormRoundTrips()
+    {
+        foreach (MatchConfig c in new[] { new MatchConfig(), Full(), new MatchConfig(humans0: 0, humans1: 0) })
+        {
+            byte[] bytes = c.ToBytes();
+            Assert.Equal(MatchConfig.Size, bytes.Length);
+            Assert.Equal(bytes, MatchConfig.Read(bytes).ToBytes());
+        }
+
+        MatchConfig r = MatchConfig.Read(Full().ToBytes());
+        Assert.Equal((6, 2, 13, 5), (r.Humans(0), r.Humans(1), r.Team(0), r.Team(1)));
+        Assert.Equal((MatchMode.PenaltyTraining, BotSpeed.Turbo, FieldSurface.Sand, ClassicViewRule.Classic), (r.Mode, r.BotSpeed, r.Surface, r.ViewRule));
+        Assert.Equal((120, 600, 100, 4, 3, 3, 2, 13, 1), (r.OvertimeSeconds, r.HalfSeconds, r.Humidity, r.Rain, r.Wind, r.Lightning, r.Tornado, r.AutobanCount, r.HostTeam));
+        Assert.True(r.Overtime && r.Penalties && r.SelectSwitch && r.Autoban && r.CaptainMayMoveHumans);
+        Assert.Equal(new byte[] { 11, 9, 7, 5, 3, 1 }, r.Lineup(0).Controllers.ToArray());
+        Assert.Equal((Formation.F122, (byte)4), (r.Lineup(1).Formation, r.Lineup(1).Captain));
+    }
+
+    /// <summary>The layout is part of the network protocol: a change must bump the version.</summary>
+    [Fact]
+    public void DefaultBytesAreStable() => Assert.Equal(
+        "0101010040" + "1E00" + "7800" + "0000" + "0000010000" + "000100" + "00000102030405010000000000" + "01" + "00000102030405020000000000" + "02",
+        Convert.ToHexString(new MatchConfig().ToBytes()));
+
+    [Fact]
+    public void HumansOfATeamHaveOddOrEvenNumbers()
+    {
+        Assert.Equal(new byte[] { 1, 3, 5, 7, 9, 11 }, new MatchConfig(humans0: 6).Lineup(0).Controllers.ToArray());
+        Assert.Equal(new byte[] { 2, 4, 6, 8, 10, 12 }, new MatchConfig(humans1: 6).Lineup(1).Controllers.ToArray());
+        Assert.Equal(0, new MatchConfig(humans1: 0).Lineup(1).Captain);
+    }
+
+    public static TheoryData<string, Func<MatchConfig>> Invalid => new()
+    {
+        { "humans0", () => new MatchConfig(humans0: 7) },
+        { "humans1", () => new MatchConfig(humans1: -1) },
+        { "mode", () => new MatchConfig(mode: (MatchMode)3) },
+        { "overtime short", () => new MatchConfig(overtimeSeconds: 29) },
+        { "overtime long", () => new MatchConfig(overtimeSeconds: 121) },
+        { "host", () => new MatchConfig(hostTeam: 2) },
+        { "half short", () => new MatchConfig(halfSeconds: 29) },
+        { "half long", () => new MatchConfig(halfSeconds: 601) },
+        { "bots", () => new MatchConfig(botSpeed: (BotSpeed)3) },
+        { "humidity step", () => new MatchConfig(humidity: 30) },
+        { "humidity", () => new MatchConfig(humidity: 120) },
+        { "rain", () => new MatchConfig(rain: 5) },
+        { "wind", () => new MatchConfig(wind: 5) },
+        { "surface", () => new MatchConfig(surface: (FieldSurface)3) },
+        { "lightning", () => new MatchConfig(lightning: 4) },
+        { "tornado", () => new MatchConfig(tornado: 4) },
+        { "team", () => new MatchConfig(team0: 14) },
+        { "autoban too many", () => new MatchConfig(autoban: true, autobanCount: 14) },
+        { "autoban none", () => new MatchConfig(autoban: true) },
+        { "autoban off with a count", () => new MatchConfig(autobanCount: 1) },
+        { "view", () => new MatchConfig(viewRule: (ClassicViewRule)2) },
+        { "formation", () => new MatchConfig(lineup0: Lineup((Formation)3, 1, 1)) },
+        { "same character twice", () => new MatchConfig(lineup0: new TeamLineup(0, new byte[] { 0, 0, 2, 3, 4, 5 }, new byte[] { 1, 0, 0, 0, 0, 0 }, 1)) },
+        { "character range", () => new MatchConfig(lineup0: new TeamLineup(0, new byte[] { 6, 1, 2, 3, 4, 5 }, new byte[] { 1, 0, 0, 0, 0, 0 }, 1)) },
+        { "other team's human", () => new MatchConfig(lineup0: Lineup(0, 2, 1)) },
+        { "human above the count", () => new MatchConfig(lineup0: Lineup(0, 3, 3)) },
+        { "missing human", () => new MatchConfig(lineup0: Lineup(0, 0, 0)) },
+        { "human twice", () => new MatchConfig(lineup0: new TeamLineup(0, new byte[] { 0, 1, 2, 3, 4, 5 }, new byte[] { 1, 1, 0, 0, 0, 0 }, 1)) },
+        { "captain not in the team", () => new MatchConfig(lineup0: Lineup(0, 1, 3)) },
+        { "captain of a CPU team", () => new MatchConfig(humans0: 0, lineup0: Lineup(0, 0, 1)) },
+    };
+
+    private static TeamLineup Lineup(Formation f, byte firstController, byte captain) =>
+        new(f, new byte[] { 0, 1, 2, 3, 4, 5 }, new byte[] { firstController, 0, 0, 0, 0, 0 }, captain);
+
+    [Theory]
+    [MemberData(nameof(Invalid))]
+    public void InvalidValuesAreRejected(string name, Func<MatchConfig> create)
+    {
+        Assert.NotNull(name);
+        Assert.ThrowsAny<ArgumentException>(() => create());
+    }
+
+    /// <summary>Network input: every single-byte change gives a FormatException or a config with exactly those bytes.</summary>
+    [Fact]
+    public void ReadAcceptsOnlyCanonicalBytes()
+    {
+        foreach (MatchConfig c in new[] { new MatchConfig(), Full() })
+        {
+            byte[] bytes = c.ToBytes();
+            int rejected = 0;
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                for (int v = 0; v < 256; v++)
+                {
+                    byte[] changed = (byte[])bytes.Clone();
+                    changed[i] = (byte)v;
+                    try { Assert.Equal(changed, MatchConfig.Read(changed).ToBytes()); }
+                    catch (FormatException) { rejected++; }
+                }
+            }
+
+            Assert.True(rejected > 5000, $"rejected {rejected}");
+        }
+
+        Assert.Throws<FormatException>(() => MatchConfig.Read(new byte[MatchConfig.Size - 1]));
+        Assert.Throws<FormatException>(() => MatchConfig.Read(new byte[MatchConfig.Size + 1]));
+    }
+}
