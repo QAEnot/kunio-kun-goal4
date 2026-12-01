@@ -76,7 +76,7 @@ public sealed class T358Tests
     {
         string path = Path.Combine(LocalAssets.RepositoryRoot, "research", "roms", "Goal 3 NST [T358].nes");
         Skip.IfNot(File.Exists(path), "Private T358 ROM not available.");
-        var m = new T358Machine(File.ReadAllBytes(path)) { Tracing = Environment.GetEnvironmentVariable("KUNIO_T358_OUT") != null };
+        var m = new T358Machine(File.ReadAllBytes(path)) { Tracing = Environment.GetEnvironmentVariable("KUNIO_T358_OUT") != null, HideSprites = Environment.GetEnvironmentVariable("KUNIO_T358_NOSPRITES") != null };
         if (int.TryParse(Environment.GetEnvironmentVariable("KUNIO_T358_WATCH"), System.Globalization.NumberStyles.HexNumber, null, out int watch)) m.WatchAddress = watch;
         string? folder = Environment.GetEnvironmentVariable("KUNIO_T358_OUT");
         var log = new List<string>();

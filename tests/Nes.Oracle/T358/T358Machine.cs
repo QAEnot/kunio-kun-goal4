@@ -15,6 +15,9 @@ public sealed class T358Machine : ICpuBus
     private const double CyclesPerLine = 341.0 / 3;
 
     private readonly byte[] _prg, _chr;
+    /// <summary>Draws the background only (the menus' texts under sprites with unknown palettes).</summary>
+    public bool HideSprites { get; set; }
+
     private readonly byte[] _ram = new byte[0x2000], _wram = new byte[0x2000], _vram = new byte[0x1000], _palette = new byte[0x100], _oam = new byte[0x400];
     private readonly byte[] _r = new byte[8];
     private byte _select, _ctrl, _mask, _oamAddr, _buffer, _irqLatch, _irqCounter;
@@ -163,7 +166,7 @@ public sealed class T358Machine : ICpuBus
                 if (c != 0) { line[x] = (byte)(_palette[(pal << 4 | c) & 0x7F] & 0x3F); opaque[x] = true; }
             }
         }
-        if ((_mask & 0x10) == 0) return;
+        if ((_mask & 0x10) == 0 || HideSprites) return;
         int height = (_ctrl & 0x20) != 0 ? 16 : 8;
         Span<bool> taken = stackalloc bool[256];
         for (int i = 0; i < 256; i++)
