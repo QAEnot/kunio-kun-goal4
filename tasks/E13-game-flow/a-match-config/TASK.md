@@ -18,6 +18,8 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 `MatchConfig` (immutable record) holds every setting of the new menus with defaults and validation, and a stable binary form (netplay lobby E5.e, saves).
 
 ## Context
+Developer's answers of 2026-12-01 (`docs/EXECUTION_PLAN.md`) override the text below where they differ: half time default 2 minutes; bot speed is the difficulty, default normal; humidity default 0 % (no puddles); rain, wind, lightning, tornado have 5 levels each, default off; surface grass / ground / sand, default ground; autoban flag and number; no win limit of the series.
+
 Developer's decision (2026-11-27, `docs/EXECUTION_PLAN.md`): MatchConfig also holds, per team: the formation, position → character, position → controller (human or AI), the captain, and the setting "captain may move a human without consent" (yes/no).
 
 Fields (developer, 2026-11-25):

@@ -82,11 +82,16 @@ public sealed class T358Tests
         var log = new List<string>();
         int frames = int.TryParse(Environment.GetEnvironmentVariable("KUNIO_T358_FRAMES"), out int f) ? f : 200;
         string? error = null;
+        string[]? pads = Environment.GetEnvironmentVariable("KUNIO_T358_PADS")?.Split(',');
+        int every = int.TryParse(Environment.GetEnvironmentVariable("KUNIO_T358_EVERY"), out int e0) ? e0 : 100;
         for (int i = 1; i <= frames && error == null; i++)
         {
+            if (pads != null) m.Pads[0] = PadsAt(pads, i);
             try { m.RunFrame(); }
             catch (Exception e) when (e is UnsupportedOpcodeException or DivideByZeroException or InvalidOperationException) { error = e.Message; }
-            if (folder != null && (i % 100 == 0 || error != null || i == 30))
+            if (folder != null && Environment.GetEnvironmentVariable("KUNIO_T358_DUMP") is { } dump && int.TryParse(dump, out int d) && i % d == 0)
+                File.WriteAllBytes(Path.Combine(folder, $"ram{i:D5}.bin"), m.Ram.ToArray().Concat(m.Wram.ToArray()).ToArray());
+            if (folder != null && (i % every == 0 || error != null || i == 30))
             {
                 SavePng(m.Frame, Path.Combine(folder, $"f{i:D4}.png"));
                 log.Add($"{i} pc={m.Cpu.PC:X4} banks={m.PrgBank(0):X2},{m.PrgBank(1):X2},{m.PrgBank(2):X2} outer={m.Outer:X2} $58/59={m.Ram[0x58]:X2}/{m.Ram[0x59]:X2} colours={m.Frame.Distinct().Count()}");
@@ -102,8 +107,20 @@ public sealed class T358Tests
             File.WriteAllLines(Path.Combine(folder, "log.txt"), log);
         }
         Assert.Null(error);
-        Assert.Equal((1, 1), (m.Ram[0x58], m.Ram[0x59]));                          // the first logo screen (looked at: readable)
+        if (pads == null && frames == 200) Assert.Equal((1, 1), (m.Ram[0x58], m.Ram[0x59]));                          // the first logo screen (looked at: readable)
         Assert.True(m.Frame.Distinct().Count() >= 8, "blank screen");
+    }
+
+    // KUNIO_T358_PADS: "frame:mask" items (decimal : hex, bits 0-7 = A B Select Start Up Down Left Right), each held for 6 frames.
+    private static byte PadsAt(string[] items, int frame)
+    {
+        foreach (string item in items)
+        {
+            string[] part = item.Split(':');
+            int start = int.Parse(part[0]);
+            if (frame >= start && frame < start + 6) return Convert.ToByte(part[1], 16);
+        }
+        return 0;
     }
 
     private static void SavePng(byte[] indices, string path)

@@ -18,6 +18,8 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 `Series` holds the team pool, the autoban (teams blocked for both sides), the teams already used (unavailable after a game) and the series score shown on the team screen and the HUD.
 
 ## Context
+Developer's answers of 2026-12-01 (`docs/EXECUTION_PLAN.md`) override the text below where they differ: autoban is yes/no (default no) with a number of teams, at most the available teams minus one, the same random teams removed for both sides; used teams are only marked (red), still selectable; a minibattle has no win limit.
+
 Developer: "Autoban blocks some number of the same national teams for both teams; after choosing autoban each team scrolls its list; the series score is shown; after a game the chosen teams become unavailable." T358 screenshots `Nu6Io5fpAs`, `fZknLew5Uy`.
 
 ## Read first
