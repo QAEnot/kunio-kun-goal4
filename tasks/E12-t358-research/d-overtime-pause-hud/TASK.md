@@ -1,7 +1,7 @@
 ---
 id: E12.d
 title: T358 overtime, pause owner and countdown, HUD data (minimap, weather meters)
-status: todo
+status: done
 estimate: 60m
 depends: E12.b
 scope: research/notes/T358-MATCH.md; E12-t358-research/d-overtime-pause-hud/
@@ -35,6 +35,6 @@ E13.d/f and E14.f port these. The screenshot `gbCl9D9pjH` shows the HUD.
 Note complete.
 
 ## Done when
-- [ ] Overtime, pause and HUD inputs documented.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E12.d: …`.
+- [x] Overtime, pause and HUD inputs documented (minimap scale not found, see NOTES.md).
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E12.d: …`.

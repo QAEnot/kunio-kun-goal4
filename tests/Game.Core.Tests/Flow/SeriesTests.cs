@@ -27,18 +27,16 @@ public sealed class SeriesTests
     }
 
     [Fact]
-    public void UsedTeamsAreMarkedPerSideAndStaySelectable()
+    public void PlayedTeamsAreMarkedForBothSidesAndStaySelectable()
     {
         var s = new Series(1);
         Play(s, 3, 7, 0);
-        Assert.True(s.IsUsed(0, 3) && s.IsUsed(1, 7));
-        Assert.False(s.IsUsed(0, 7) || s.IsUsed(1, 3));
+        Assert.Equal(new[] { 3, 7 }, Enumerable.Range(0, 14).Where(s.IsUsed));
         Assert.Equal((-1, -1), (s.Pick(0), s.Pick(1)));
-        Play(s, 3, 7, 0);
-        s.SetUsed(0, 3, false);
-        s.SetUsed(1, 13, true);
-        Assert.False(s.IsUsed(0, 3));
-        Assert.True(s.IsUsed(1, 13));
+        Play(s, 7, 3, 0);
+        s.SetUsed(3, false);
+        s.SetUsed(13, true);
+        Assert.Equal(new[] { 7, 13 }, Enumerable.Range(0, 14).Where(s.IsUsed));
     }
 
     [Fact]
@@ -66,7 +64,7 @@ public sealed class SeriesTests
         {
             var a = new Series(seed);
             var b = new Series(seed);
-            Assert.Equal(3, a.DrawBans(3));
+            a.DrawBans(3);
             b.DrawBans(3);
             int[] bans = Bans(a);
             Assert.Equal(3, bans.Length);
@@ -85,42 +83,30 @@ public sealed class SeriesTests
     }
 
     [Fact]
-    public void BansLeaveEnoughTeamsAndSkipUsedOnes()
+    public void BansAreDrawnOnceForTheWholeSeries()
     {
-        Assert.Equal((12, 13), (new Series(1).BanLimit, new Series(1, true).BanLimit));
         var s = new Series(9);
-        Play(s, 2, 4, 0);
-        Assert.Equal(11, s.BanLimit);                                           // twelve unused teams less one
-        Assert.Equal(11, s.DrawBans(13));
-        Assert.False(s.IsBanned(2) || s.IsBanned(4));
-        Assert.Equal(0, s.DrawBans(0));
-        Assert.Empty(Bans(s));
-        for (int t = 0; t < MatchConfig.TeamCount; t++) s.SetUsed(0, t, true);
-        Assert.Equal(0, s.DrawBans(5));
-        Play(s, 0, 1, 0);                                                       // the pool never runs out: marks do not block
-        Assert.Throws<ArgumentOutOfRangeException>(() => s.DrawBans(14));
-    }
-
-    [Fact]
-    public void AGameEndsTheBansAndTheNextDrawDiffers()
-    {
-        var s = new Series(77);
-        s.DrawBans(5);
-        int[] first = Bans(s);
-        int[] free = Enumerable.Range(0, 14).Except(first).ToArray();
+        s.DrawBans(10);
+        s.DrawBans(5);                                                          // before the first game the count may be changed
+        int[] bans = Bans(s);
+        Assert.Equal(5, bans.Length);
+        int[] free = Enumerable.Range(0, 14).Except(bans).ToArray();
         Play(s, free[0], free[1], 0);
-        Assert.Empty(Bans(s));
-        s.DrawBans(5);
-        Assert.NotEqual(first, Bans(s));
+        Assert.Equal(bans, Bans(s));
+        Assert.Throws<InvalidOperationException>(() => s.DrawBans(3));
+        for (int t = 0; t < MatchConfig.TeamCount; t++) s.SetUsed(t, true);
+        Play(s, free[0], free[1], 0);                                           // the pool never runs out: marks do not block
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Series(1).DrawBans(11));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Series(1).DrawBans(-1));
     }
 
     [Fact]
     public void BinaryFormRoundTripsAndContinuesEqually()
     {
         var s = new Series(0xDEADBEEF);
-        Play(s, 1, 2, 1);
-        s.SetWins(0, 42);
         s.DrawBans(4);
+        s.SetUsed(6, true);
+        s.SetWins(0, 42);
         s.SetPick(1, Enumerable.Range(0, 14).First(t => s.CanPick(1, t)));
         byte[] bytes = s.ToBytes();
         Assert.Equal(Series.Size, bytes.Length);
@@ -136,7 +122,7 @@ public sealed class SeriesTests
     {
         byte[] good = new Series(5).ToBytes();
         Assert.Throws<FormatException>(() => Series.Read(good.AsSpan(1)));
-        foreach (var (at, value) in new[] { (0, 2), (1, 2), (2, 100), (3, 255), (5, 0x40), (7, 0x80), (9, 0x40), (10, 14), (11, 0xFE) })
+        foreach (var (at, value) in new[] { (0, 2), (1, 2), (2, 100), (3, 255), (5, 0x40), (7, 0x40), (8, 14), (9, 0xFE) })
         {
             byte[] bad = (byte[])good.Clone();
             bad[at] = (byte)value;
@@ -144,14 +130,18 @@ public sealed class SeriesTests
         }
 
         byte[] same = (byte[])good.Clone();
-        same[10] = same[11] = 3;                                                // the same team while it is not allowed
+        same[8] = same[9] = 3;                                                // the same team while it is not allowed
         Assert.Throws<FormatException>(() => Series.Read(same));
         byte[] banned = (byte[])good.Clone();
-        banned[8] = 8;
-        banned[10] = 3;
+        banned[6] = 8;
+        banned[8] = 3;
         Assert.Throws<FormatException>(() => Series.Read(banned));
+        byte[] many = (byte[])good.Clone();
+        many[6] = 0xFF;
+        many[7] = 7;                                                            // eleven bans
+        Assert.Throws<FormatException>(() => Series.Read(many));
         byte[] zero = (byte[])good.Clone();
-        zero.AsSpan(12, 4).Clear();
+        zero.AsSpan(10, 4).Clear();
         Assert.Throws<FormatException>(() => Series.Read(zero));
 
         // Random bytes are either rejected or read and written back unchanged.
@@ -166,10 +156,9 @@ public sealed class SeriesTests
     }
 
     [Fact]
-    public void ConfigLimitsFollowTheSameTeamSetting()
+    public void ConfigAutobanLimit()
     {
-        Assert.Equal(13, new MatchConfig(autoban: true, autobanCount: 13, allowSameTeam: true).AutobanCount);
-        Assert.Equal(12, new MatchConfig(autoban: true, autobanCount: 12).AutobanCount);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new MatchConfig(autoban: true, autobanCount: 13));
+        Assert.Equal(10, new MatchConfig(autoban: true, autobanCount: 10).AutobanCount);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MatchConfig(autoban: true, autobanCount: 11));
     }
 }

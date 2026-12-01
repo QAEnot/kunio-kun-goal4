@@ -6,11 +6,10 @@ Rules implemented (developer, 2026-12-01): no win limit; used teams are marked, 
 teams for both sides; the pool is 14 teams (12 + Japan 1 and 2; confirmed by E12.e against the ROM rosters). Deterministic by a 32-bit seed,
 18-byte form for lobby and hash.
 
-Assumptions (ask the developer):
-- marks are kept per side; the score counts won games, a draw counts for nobody (shown as two digits, 0-99);
-- bans are drawn anew for every game, among teams neither side has used ("available"); with fewer left, the number shrinks, at least one
-  unused team stays;
-- with "same team" off at least two teams stay in the pool, so the limit is 12 instead of 13 (`MatchConfig` too).
+Developer's answers (2026-12-01, second round; applied): the score counts won games, draws count for nobody; the national teams the sides played
+with are marked red (one mark for both sides' lists: our reading of "exactly these teams are marked"); autoban is drawn once, at the start of the
+series, and not available later; at most 10 teams for now (`MatchConfig.MaxAutoban`; a future higher limit must leave at least one team, the
+same for both sides).
 
-Not done: the series is not wired to anything (E14.c, E6). T358 was not traced for this.
-Tests: 9 new in `SeriesTests`; full run in the report.
+Not done: the series is not wired to anything (E14.c, E6). Binary form 16 bytes.
+Tests: `SeriesTests`; full run in the report.
