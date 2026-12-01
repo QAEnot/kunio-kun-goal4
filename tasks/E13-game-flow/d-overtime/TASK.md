@@ -20,6 +20,9 @@ With overtime on, a level score at full time starts two more halves of the confi
 ## Context
 Developer's rule, 2026-11-25. E12.d documents T358's overtime.
 
+Developer (2026-12-01): both halves are always played out (no golden goal); default 30 s. T358: halves 2 and 3 in `$0559`, kickoff alternates, the tactics
+menu between halves (T358-MATCH.md).
+
 ## Read first
 - `research/notes/T358-MATCH.md`; Core's match clock (`ClassicMatchClock`) and half-time flow.
 

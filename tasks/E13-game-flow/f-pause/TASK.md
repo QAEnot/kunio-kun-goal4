@@ -20,6 +20,9 @@ A pause records which player pressed Start; resuming counts 5 seconds down befor
 ## Context
 The original pause is 07:C615/CB5F (Core). T358 adds the owner and the countdown (E12.d).
 
+Developer (2026-12-01): the countdown as in T358 (4-3-2-1, 64 logic steps, 16 a digit; replaces 5 s); only the player who paused resumes; if that player
+has disconnected, the captains may.
+
 ## Read first
 - `src/Game.Core/ClassicMatchStep.cs` `Play`/`Pause`; `research/notes/T358-MATCH.md`.
 

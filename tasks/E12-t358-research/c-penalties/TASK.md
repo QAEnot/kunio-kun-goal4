@@ -1,7 +1,7 @@
 ---
 id: E12.c
 title: T358 penalty shootout: rules, kicker order, sudden death, PK modes
-status: todo
+status: done
 estimate: 60m
 depends: E12.b
 scope: research/notes/T358-PENALTIES.md; E12-t358-research/c-penalties/
@@ -44,6 +44,6 @@ Developer's rules (2026-11-25) are the specification; T358 is the evidence of ho
 Note complete; differences from the developer's rules listed.
 
 ## Done when
-- [ ] Rules and RAM documented with trace evidence.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E12.c: …`.
+- [x] Rules and RAM documented with trace evidence.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E12.c: …`.
