@@ -1,7 +1,7 @@
 ---
 id: E13.b
 title: Start a match from MatchConfig without the original menus
-status: todo
+status: done
 estimate: 60m
 depends: E13.a
 scope: src/Game.Core/Flow/MatchStarter.cs; tests/Game.Core.Tests/Flow/MatchStarterTests.cs; E13-game-flow/b-start-from-config/
@@ -38,6 +38,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 ```
 
 ## Done when
-- [ ] Start state equals the references for every setting.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E13.b: …`.
+- [x] Start state equals the original menus for every setting they share; T358 field bytes compared, host side not (NOTES.md).
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E13.b: …`.

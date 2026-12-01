@@ -1,0 +1,113 @@
+using System;
+
+namespace Kunio.Game.Core.Flow
+{
+    /// <summary>The state of the first match step and the pads that play it.</summary>
+    public sealed class MatchStart
+    {
+        private readonly byte[] _ram, _padHumans;
+
+        internal MatchStart(byte[] ram, byte[] padHumans)
+        {
+            _ram = ram;
+            _padHumans = padHumans;
+        }
+
+        /// <summary>RAM at the first match step ($58 = $59 = 0, before the kickoff setup).</summary>
+        public ReadOnlySpan<byte> Ram => _ram;
+
+        /// <summary>Human number (1-12) of each of the four engine pads, 0 = none. Human numbers do not depend on the host side.</summary>
+        public ReadOnlySpan<byte> PadHumans => _padHumans;
+    }
+
+    /// <summary>
+    /// E13.b: builds the first match step from a <see cref="MatchConfig"/> without the original menus: power-on RAM, the
+    /// family $40 (team against team) bytes the menus would have set, then the ROM's own setup routines (05:BB47,
+    /// 05:929B with BB84 and far $1F). Config → bytes: research/notes/T358.md (E12.b).
+    /// What the four-pad engine or the research does not cover yet is rejected with <see cref="NotSupportedException"/>.
+    /// </summary>
+    public static class MatchStarter
+    {
+        /// <summary>Family $40 with difficulty 2, the mode byte of the T358 matches (run, E13.b); the AI reads bits 0-1.</summary>
+        public const byte Mode = 0x42;
+
+        /// <param name="seed">RNG state ($45 low, $46 high) before the setup; 0 is a fixed point of the generator.</param>
+        public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed)
+        {
+            if (config is null) throw new ArgumentNullException(nameof(config));
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            if (seed == 0) throw new ArgumentOutOfRangeException(nameof(seed), "The RNG never leaves state 0.");
+            Supported(config);
+            // Engine team 0 (even objects) plays on the left. The host swaps the teams, not the human numbers.
+            int left = config.HostTeam, right = left ^ 1;
+            byte[] pads = Pads(config, left, right, out int count);
+
+            var ram = new byte[ClassicMatch.StateSize];
+            ClassicPowerOn.Run(ram, rom);
+            ram[0x45] = (byte)seed;
+            ram[0x46] = (byte)(seed >> 8);
+            ram[0x57] = Mode;
+            ram[0x5D] = (byte)count;
+            ClassicStartDefaults.Initialize(ram);
+            // Bit 7: computer-controlled; 05:BC81 then loads the team's own formation and tactics (05:BD18).
+            ram[0x52C] = (byte)(config.Team(left) | (config.Humans(left) == 0 ? 0x80 : 0));
+            ram[0x52D] = (byte)(config.Team(right) | (config.Humans(right) == 0 ? 0x80 : 0));
+            Environment(ram, config);
+            ClassicStartReset.Initialize(ram, rom);
+            ClassicStartTransition.Run(ram, rom);
+            ram[0x55A] = ClassicHalfTimeMenu.Read(ram, rom, 0xA6D1 + ram[0x529]);
+            // What the menus leave and the kickoff does not reset (found by comparing matches, E13.b): their two figures, objects
+            // 1 and 3, marked visible (read by the first terrain sample) and the last direction of object 0. The frame counter
+            // $0300 is the time spent in the menus there; here it starts at 0.
+            ram[0xDA] = ram[0xDC] = 1;
+            ram[0x496] = 0x40;
+            SetClock(ram, config.HalfSeconds);
+            return new MatchStart(ram, pads);
+        }
+
+        /// <summary>The clock $05BE-$05C1 at the start of a half. 05:BB84 sets 2:00 for every half, so the owner of the
+        /// half-time transition calls this again for the second half.</summary>
+        public static void SetClock(Span<byte> ram, int seconds)
+        {
+            ClassicRam.Validate(ram);
+            if (seconds < 1 || seconds > 600) throw new ArgumentOutOfRangeException(nameof(seconds));
+            ram[0x5BE] = 0;
+            ram[0x5BF] = (byte)(seconds % 10);
+            ram[0x5C0] = (byte)(seconds % 60 / 10);
+            ram[0x5C1] = (byte)(seconds / 60);
+        }
+
+        private static void Environment(Span<byte> ram, MatchConfig c)
+        {
+            ram[0x529] = 0;                                                     // the original's region row; not a T358 setting
+            ram[0x5FB] = (byte)(c.Humidity / 20 << 4 | (int)c.Surface);
+            ram[0x494] = (byte)(c.Wind << 4 | c.Rain);
+            // Bits 0-1, 03:BBB2: 0 = always one side, 2 = always the other, 1 = random each time (developer: both ways).
+            ram[0x495] = (byte)(1 | c.Lightning << 2 | c.Tornado << 4);
+        }
+
+        // 05:BD04 / 00:BDB9 for family $40: pads 0-3 drive objects 0, 1, $0A, $0B (left, right, left, right).
+        private static byte[] Pads(MatchConfig c, int left, int right, out int count)
+        {
+            var pads = new byte[ClassicPadPoll.PadCount];
+            int a = c.Humans(left), b = c.Humans(right);
+            count = a + b;
+            if (count == 0 || a > 2 || b > 2 || a - b < 0 || a - b > 1)
+                throw new NotSupportedException($"{a} against {b} humans (left, right) is not a four-pad line-up (E6).");
+            for (int i = 0; i < count; i++) pads[i] = TeamLineup.HumanNumber((i & 1) == 0 ? left : right, i >> 1);
+            return pads;
+        }
+
+        private static void Supported(MatchConfig c)
+        {
+            if (c.Mode != MatchMode.Minibattle) throw new NotSupportedException("Penalty modes: E13.e.");
+            if (c.BotSpeed != BotSpeed.Normal) throw new NotSupportedException("Bot speed is a T358 addition ($070B), not in the original.");
+            for (int t = 0; t < 2; t++)
+            {
+                TeamLineup d = TeamLineup.Default(t, c.Humans(t)), l = c.Lineup(t);
+                if (l.Formation != d.Formation || !l.Characters.SequenceEqual(d.Characters) || !l.Controllers.SequenceEqual(d.Controllers))
+                    throw new NotSupportedException("Only the default line-up: the position of an object is not established (E12.e).");
+            }
+        }
+    }
+}

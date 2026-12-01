@@ -144,6 +144,31 @@ public class ClassicAiTests(ITestOutputHelper output)
         output.WriteLine($"03:{entry:X4}: {Cases} ROM calls match (RAM and used registers).");
     }
 
+    /// <summary>03:A59B with every outfield player of the team in a movement that 03:821F skips: the last list entry is stale
+    /// scratch, often not an object (a match of random pads reached this, E13.b).</summary>
+    [SkippableFact]
+    public void LooseBallOrdersWithNoFreePlayerMatchRom()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        var runner = new SubroutineRunner(LocalAssets.Rom!);
+        var random = new Random(0xE13B);
+        int outside = 0;
+        for (int i = 0; i < Cases; i++)
+        {
+            byte[] ram = TeamState(random, i);
+            byte x = (byte)(i % 2);
+            for (int o = x; o < 12; o += 2) ram[0x459 + o] = 0x2D;
+            byte[] expected = (byte[])ram.Clone(), actual = (byte[])ram.Clone();
+            SubroutineResult result = runner.Call(0xA59B, expected, new CpuRegisters(0, x, 0), 0, 6, 7);
+            Assert.False(result.UnknownRead);
+            ClassicAiTeam.LooseBallOrders(actual, x, prg);
+            ClassicActionMotionTests.AssertRam(expected, actual, $"case {i}");
+            if (Enumerable.Range(0x674, 0x78).Any(a => expected[a] != ram[a])) outside++;
+        }
+        output.WriteLine($"{Cases} ROM calls match; bytes above the orders changed in {outside}.");
+    }
+
     /// <summary>Random RAM biased toward match-like positions, owners and movements.</summary>
     internal static byte[] TeamState(Random random, int i)
     {
