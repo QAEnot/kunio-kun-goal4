@@ -1,7 +1,7 @@
 ---
 id: E12.e
 title: T358 line-up screen: formations, captain, substitutions, player stats shown
-status: todo
+status: done
 estimate: 60m
 depends: E12.b
 scope: research/notes/T358-LINEUP.md; E12-t358-research/e-lineup-stats/
@@ -37,6 +37,6 @@ The original has formation and substitution menus at half time (Core: half-time 
 Note complete with a value table.
 
 ## Done when
-- [ ] Every value on the screen explained with its source.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E12.e: …`.
+- [x] Every value on the screen explained with its source.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E12.e: …`.

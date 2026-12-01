@@ -21,6 +21,8 @@ Developer's decision (2026-11-27, `docs/EXECUTION_PLAN.md`): One human per footb
 
 Read `research/notes/CONTROL_MODEL.md` and `KICKOFF_INPUT.md` first: they describe the existing control model.
 
+Position = slot, object = team + 2 x slot, character = `$0532`, goalkeeper = slot 5: `research/notes/T358-LINEUP.md` (E12.e).
+
 ## Read first
 - `research/notes/CONTROL_MODEL.md`, `research/notes/KICKOFF_INPUT.md`, `src/Game.Core/ClassicPadRouter.cs`, `ClassicInputDispatcher.cs`
 

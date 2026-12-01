@@ -29,6 +29,8 @@ Captains (developer, 2026-11-25):
   data on team 2's screen.
 So each team's line-up/tactics screen is driven by its captain's pad.
 
+Values shown and their sources, positions: `research/notes/T358-LINEUP.md` (E12.e).
+
 ## Read first
 - `research/notes/T358-LINEUP.md`; the screenshots.
 

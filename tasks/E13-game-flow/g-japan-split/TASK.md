@@ -24,6 +24,8 @@ The original Japanese team has 12 players; the other national teams have 6.
 
 Captains (developer, 2026-11-25): "1©" marks player 1, the captain of team 1, and "2©" marks player 2, the captain of team 2. Each Japan has its own captain slot like any other team.
 
+Team id map T358 -> original rosters: `research/notes/T358-LINEUP.md` (E12.e). Japan 2 = roster 0 with numbers 6-11 in `$0532`.
+
 ## Read first
 - `research/notes/T358-LINEUP.md` (E12.e) and E12.b (how T358 builds a Japan 2 team).
 - Core's team/roster tables (`ClassicStartDefaults`, E3.3).
