@@ -63,6 +63,9 @@ public sealed class T358Machine : ICpuBus
     public ReadOnlySpan<byte> Ram => _ram;
     public ReadOnlySpan<byte> Wram => _wram;
 
+    /// <summary>Writes CPU RAM ($0000-$1FFF): configured experiments such as a short clock; not a menu-reachable state.</summary>
+    public void Poke(int address, byte value) => _ram[address & 0x1FFF] = value;
+
     /// <summary>Accesses to addresses this machine does not model: "W4567" → count (writes) or "R401B" (reads).</summary>
     public SortedDictionary<string, int> UnknownIo { get; } = new();
 

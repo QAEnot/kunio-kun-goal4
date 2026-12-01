@@ -83,10 +83,13 @@ public sealed class T358Tests
         int frames = int.TryParse(Environment.GetEnvironmentVariable("KUNIO_T358_FRAMES"), out int f) ? f : 200;
         string? error = null;
         string[]? pads = Environment.GetEnvironmentVariable("KUNIO_T358_PADS")?.Split(',');
+        string[][] pokes = (Environment.GetEnvironmentVariable("KUNIO_T358_POKE") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Split(':')).ToArray();
         int every = int.TryParse(Environment.GetEnvironmentVariable("KUNIO_T358_EVERY"), out int e0) ? e0 : 100;
         for (int i = 1; i <= frames && error == null; i++)
         {
             if (pads != null) { m.Pads[0] = PadsAt(pads, i, 0); m.Pads[1] = PadsAt(pads, i, 1); }
+            foreach (string[] poke in pokes)                                    // KUNIO_T358_POKE: "frame:address:value" items (decimal : hex : hex)
+                if (int.Parse(poke[0]) == i) m.Poke(Convert.ToInt32(poke[1], 16), Convert.ToByte(poke[2], 16));
             try { m.RunFrame(); }
             catch (Exception e) when (e is UnsupportedOpcodeException or DivideByZeroException or InvalidOperationException) { error = e.Message; }
             if (folder != null && Environment.GetEnvironmentVariable("KUNIO_T358_DUMP") is { } dump && int.TryParse(dump, out int d) && i % d == 0)

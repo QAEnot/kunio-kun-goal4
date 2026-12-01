@@ -1,0 +1,38 @@
+# T358 in the match: overtime, pause, HUD, series (E12.d, 2026-12-01)
+
+Runs of `T358Machine` from the menus (minibattle, +overtime, +penalties on, 1 against 2; Japan against Italy; default settings). Configured
+experiments: the clock and the score were written into RAM (`KUNIO_T358_POKE`), so the flow is the hack's, the results are ours. RAM dumps and background
+frames: `artifacts/t358` (o_tie, o_win, p_10, p_11; private). Bytes "found by difference" are named only where two runs agree.
+
+## Halves and overtime (run o_tie: 1-1 forced)
+| `$0559` | What | Clock at its start | Kickoff (`$052A`/`$052B`) |
+|---|---|---|---|
+| 0 | first half | 2:00 | 80 01 |
+| 1 | second half | 2:00 | 01 80 |
+| 2 | overtime half 1 | **0:40** | 80 01 |
+| 3 | overtime half 2 | **0:40** | 01 80 |
+
+- Between halves (also before and inside the overtime): 00/08 (scoreboard), 02/84 (the tactics menu of both captains), 00/01 kickoff. The kicking side alternates
+  every half; teams stay on their sides (`$052C`/`$052D` unchanged).
+- A tie after half 4 -> 00/0C -> penalties: `$57` $42 -> $62 (bit 5, the original's series), clock 0:08 per kick. A win after half 2 -> 00/0A -> 02/81.
+- 0:40 is what these runs show; no row of the settings menu changes it (E12.b), where it comes from was not traced. The developer's own setting
+  (30 s to 10 min) replaces it. A goal in overtime (does it end the match?) was not run.
+
+## Pause (runs p_10, p_11)
+- `$5C` = $80 while paused, as in the original. **`$075C` (copy `$7BCC`) = the pad that paused** (0/1). Only that pad resumes: Start of the other one did nothing
+  (p_10: pad 1 at frame 4000, then pad 0 at 4200).
+- After Start the pause lasts on: counter `$7BD3` from 64 down to 0, one per logic step; the HUD shows counter / 16 + 1 = 4, 3, 2, 1 after "Время". Play
+  continued 250-260 frames after Start (both runs). The developer's rule is 5 seconds.
+- The word "Пауза" and the pad number are sprites or were not drawn by this machine: not seen.
+
+## HUD (background frames)
+Left panel: "Время" (+ countdown digit), half number in a box + m:ss, "Счёт", line `и` (game) n-n, line `м` n-n (the series, by the team select's 01-00). Middle: the field map,
+about 108 x 44 pixels at (74, 185). Right panel: Ветер, Влага, Дождь, Гроза, Смерч, with meters of four bars (Ветер has an arrow area).
+Inputs: `$0559`, `$05BE-$05C1`, `$052E/$052F`, weather bytes of T358.md. **Not found**: T358's object positions (the original's `$0314...` are unused in it) and its sprite
+table, so the map's scale and dots are not established; E14.f scales the field to the panel.
+
+## Series (run o_win)
+- Team screen after game 1: 01-00, after game 2: 01-01. Game 2 was ITALY 2-1 JAPAN on the scoreboard: the host had changed and the win went to the other side.
+  So the score belongs to the side (its players), not to left/right. One game = one point.
+- After a game the flow is 02/81 (main menu again, host row included) -> 02/85 -> 02/86 ...; settings are kept.
+- The red marks of used teams were not found in RAM (developer's rule used).
