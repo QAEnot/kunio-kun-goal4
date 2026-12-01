@@ -14,10 +14,12 @@ namespace Kunio.Game.Core
             return DirectionToPoint(ram, objectIndex, target, rom);
         }
 
-        /// <summary>07:F691. Returns the angle, and preserves the original vector/scratch side effects.</summary>
+        /// <summary>07:F691. Returns the angle, and preserves the original vector/scratch side effects. The original's X is
+        /// any byte: 03:A59B passes a stale list entry when no player of the team is free, and the reads stay in RAM.</summary>
         public static byte DirectionToPoint(Span<byte> ram, int objectIndex, byte incomingY, ClassicPrgRom rom)
         {
-            ClassicActionTransition.Validate(ram, objectIndex);
+            ClassicRam.Validate(ram);
+            if ((uint)objectIndex > 255) throw new ArgumentOutOfRangeException(nameof(objectIndex));
             int x = objectIndex;
             ram[0x1C] = 0;
             int dx = (Word(ram, 0x2E) - (ram[0x314 + x] | ram[0x327 + x] << 8)) & 0xFFFF;
