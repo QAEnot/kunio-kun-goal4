@@ -136,7 +136,8 @@ namespace Kunio.Game.Core.Flow
             Range(team1, 0, TeamCount - 1, nameof(team1));
             if (team0 == team1 && !allowSameTeam) throw new ArgumentException("Both sides chose the same team.", nameof(team1));
             // The count is kept only with autoban on, so that equal configs have equal bytes.
-            Range(autobanCount, autoban ? 1 : 0, autoban ? TeamCount - 1 : 0, nameof(autobanCount));
+            // At least one team stays, and two when the sides may not choose the same one (E13.c).
+            Range(autobanCount, autoban ? 1 : 0, autoban ? TeamCount - (allowSameTeam ? 1 : 2) : 0, nameof(autobanCount));
             Range((int)viewRule, 0, 1, nameof(viewRule));
             TeamLineup a = lineup0 ?? TeamLineup.Default(0, humans0), b = lineup1 ?? TeamLineup.Default(1, humans1);
             if (a.Check(0, humans0) is string e0) throw new ArgumentException($"Invalid line-up: {e0}.", nameof(lineup0));
