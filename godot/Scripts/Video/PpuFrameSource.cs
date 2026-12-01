@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
+using System.Threading;
 using Kunio.Game.Core;
 using Kunio.Game.Presentation;
 using Kunio.Game.Presentation.Modern;
@@ -14,8 +16,15 @@ namespace Kunio.Client.Video;
 /// Every queued frame also carries the APU writes of its NMI: Core calls the sink (which queues the frame) and then the
 /// sound driver, so a write belongs to the frame queued last. Writes made while no frame of this step is queued yet
 /// (sound requests from the step's logic) are carried into the next frame. Each write is <c>address &lt;&lt; 8 | value</c>.
+/// <para>
+/// E11.f: rendering is about 98 % of a step, so <see cref="Begin"/> runs the step on a worker thread and
+/// <see cref="WaitFrame"/> waits only for the next finished frame; the step's other frames are drawn meanwhile. A frame
+/// is finished when the next one's rendering starts or the step ends (its APU writes follow it). The pads are still read when
+/// the queue is empty, so no input delay is added and no frame is dropped. All members are for one (main) thread;
+/// <see cref="Ram"/> is a copy taken at the end of the last finished step.
+/// </para>
 /// </summary>
-public sealed class PpuFrameSource
+public sealed class PpuFrameSource : IDisposable
 {
     private const int MaxPixels = PpuFrame.Width * PpuFrame.Height;
     private readonly int _pixels;
@@ -28,6 +37,13 @@ public sealed class PpuFrameSource
     private readonly ClassicApu _apu = new();
     private readonly List<int> _carry = new();
     private List<int> _writeTarget;
+    private readonly object _gate = new();                                  // _frames, _free, _running, _doneRam, _error, _quit
+    private readonly byte[] _doneRam = new byte[ClassicMatch.StateSize], _viewRam = new byte[ClassicMatch.StateSize];
+    private readonly byte[] _pads = new byte[4];
+    private Frame? _pending;                                                // queued, its APU writes may still come
+    private Thread? _worker;
+    private bool _running, _quit;
+    private ExceptionDispatchInfo? _error;
 
     /// <param name="view">The modern view (E11.e): frames are <see cref="ModernView"/> frames for this rule (16:9 or 4:3),
     /// and the rule is the match's visibility rule (E11.g). Null: the console's 256 × 240 frames, Classic rule.</param>
@@ -38,7 +54,9 @@ public sealed class PpuFrameSource
         _ram = state.ToArray();
         _presentation = new ClassicPresentation(chr);
         (_modern, _pixels) = Modern(_presentation, view);
+        _presentation.RenderProbe = PublishBeforeRender;
         _presentation.InterruptsFromState(_ram);
+        _ram.CopyTo(_doneRam, 0);
         _writeTarget = _carry;
         _apu.Write = (address, value) => _writeTarget.Add(address << 8 | value);
         // A capture has no APU state: start from the power-on writes (07:FDC2..FDCB). Assumption: the driver's last
@@ -61,9 +79,11 @@ public sealed class PpuFrameSource
         _ram = new byte[ClassicMatch.StateSize];
         _presentation = new ClassicPresentation(chr);
         (_modern, _pixels) = Modern(_presentation, view);
+        _presentation.RenderProbe = PublishBeforeRender;
         _writeTarget = _carry;
         _apu.Write = (address, value) => _writeTarget.Add(address << 8 | value);
         _presentation.PowerOn(_ram, rom, null, _apu);                       // its APU writes go to the first frame (E4.11)
+        _ram.CopyTo(_doneRam, 0);
     }
 
     private static (bool, int) Modern(ClassicPresentation presentation, ClassicViewRule? view)
@@ -80,60 +100,237 @@ public sealed class PpuFrameSource
     public int Width => _modern ? ModernView.Width(_presentation.StepState.ViewRule) : PpuFrame.Width;
     public int Height => _modern ? ModernView.Height(_presentation.StepState.ViewRule) : PpuFrame.Height;
 
-    public ReadOnlySpan<byte> Ram => _ram;
+    /// <summary>The match's visibility rule (E11.g), fixed for the match.</summary>
+    public ClassicViewRule ViewRule => _presentation.StepState.ViewRule;
+
+    public ReadOnlySpan<byte> Ram
+    {
+        get
+        {
+            lock (_gate) _doneRam.CopyTo(_viewRam, 0);
+            return _viewRam;
+        }
+    }
 
     /// <summary>The PPU state of the presentation (client video options such as <c>SpriteLimit</c>, E4.7.b).</summary>
     public PpuState Ppu => _presentation.State;
     public long Steps { get; private set; }
     public long Frames => _presentation.Frames;
-    public int Queued => _frames.Count;
+    public int Queued { get { lock (_gate) return _frames.Count; } }
 
-    /// <summary>One logic step with the four pad bytes; its frames join the queue.</summary>
+    /// <summary>One logic step with the four pad bytes on the calling thread; its frames join the queue.</summary>
     public void Step(ReadOnlySpan<byte> pads)
     {
-        _presentation.Step(_ram, _rom, pads, Enqueue, _apu);
+        WaitIdle();
+        RunStep(pads);
         Steps++;
+    }
+
+    /// <summary>Starts one logic step on the worker thread (<see cref="WaitFrame"/> returns its frames).</summary>
+    public void Begin(ReadOnlySpan<byte> pads)
+    {
+        WaitIdle();
+        pads.CopyTo(_pads);
+        Steps++;
+        lock (_gate)
+        {
+            _running = true;
+            if (_worker == null)
+            {
+                _worker = new Thread(Work) { IsBackground = true, Name = "Kunio step" };
+                _worker.Start();
+            }
+            Monitor.PulseAll(_gate);
+        }
+    }
+
+    /// <summary>Waits until a frame can be taken (true) or the running step has ended without one (false: begin the
+    /// next step). Throws the step's exception once its frames are taken.</summary>
+    public bool WaitFrame()
+    {
+        lock (_gate)
+        {
+            while (_frames.Count == 0 && _running) Monitor.Wait(_gate);
+            if (_frames.Count > 0) return true;
+            ThrowError();
+            return false;
+        }
     }
 
     /// <summary>Drops the queued frames (after a fast-forward); their APU writes are appended to
     /// <paramref name="writes"/> so the synth state follows the skipped frames.</summary>
     public void DropQueued(List<int>? writes = null)
     {
-        while (_frames.Count > 0) Release(_frames.Dequeue(), writes);
+        WaitIdle();
+        while (_frames.Count > 0)
+        {
+            Frame f = _frames.Dequeue();
+            writes?.AddRange(f.Writes);
+            Release(f);
+        }
         if (writes != null) writes.AddRange(_carry);
         _carry.Clear();
-        _writeTarget = _carry;
     }
 
-    /// <summary>Takes the oldest queued frame into <paramref name="indices"/> (<see cref="Width"/> × <see cref="Height"/> colour indices) and its APU
+    /// <summary>Takes the oldest finished frame into <paramref name="indices"/> (<see cref="Width"/> × <see cref="Height"/> colour indices) and its APU
     /// writes into <paramref name="writes"/> (cleared first).</summary>
     public bool TryTake(byte[] indices, List<int>? writes = null)
     {
         writes?.Clear();
-        if (_frames.Count == 0) return false;
-        Frame f = _frames.Dequeue();
+        Frame f;
+        lock (_gate)
+        {
+            if (_frames.Count == 0) return false;
+            f = _frames.Dequeue();
+        }
         Buffer.BlockCopy(f.Pixels, 0, indices, 0, _pixels);
-        Release(f, writes);
+        writes?.AddRange(f.Writes);
+        Release(f);
         return true;
     }
 
-    private void Release(Frame f, List<int>? writes)
+    /// <summary>Ends the worker thread (after the step it is running).</summary>
+    public void Dispose()
     {
-        writes?.AddRange(f.Writes);
-        if (ReferenceEquals(_writeTarget, f.Writes)) _writeTarget = _carry;
+        lock (_gate) { _quit = true; Monitor.PulseAll(_gate); }
+        _worker?.Join(1000);
+    }
+
+    /// <summary>Runs the same steps on the calling thread and on the worker and compares every frame and APU write.
+    /// Null: equal; else the first difference.
+    /// <paramref name="matchSteps"/>: the compared steps that were in play ($58/$59 = 0/2).</summary>
+    public static string? SelfCheck(ClassicPrgRom rom, byte[] chr, ClassicViewRule? view, int steps, Action<byte[]> nextPads, out int matchSteps)
+    {
+        matchSteps = 0;
+        using PpuFrameSource a = PowerOn(rom, chr, view), b = PowerOn(rom, chr, view);
+        byte[] pads = new byte[4], pa = new byte[a._pixels], pb = new byte[b._pixels];
+        List<int> wa = new(), wb = new();
+        for (int i = 0; i < steps; i++)
+        {
+            nextPads(pads);
+            a.Step(pads);
+            b.Begin(pads);
+            for (int frame = 0; ; frame++)
+            {
+                bool more = a.TryTake(pa, wa);
+                if (more != b.WaitFrame()) return $"step {i}: frame count differs at frame {frame}";
+                if (!more) break;
+                b.TryTake(pb, wb);
+                if (!pa.AsSpan().SequenceEqual(pb)) return $"step {i} frame {frame}: pixels differ";
+                if (wa.Count != wb.Count) return $"step {i} frame {frame}: APU write count differs";
+                for (int k = 0; k < wa.Count; k++) if (wa[k] != wb[k]) return $"step {i} frame {frame}: APU write {k} differs";
+            }
+            if (!a.Ram.SequenceEqual(b.Ram)) return $"step {i}: RAM differs";
+            if (a._ram[0x58] == 0 && a._ram[0x59] == 2) matchSteps++;
+        }
+        return null;
+    }
+
+    /// <summary>Runs a throw-away match from power-on at low priority on a background thread, so the JIT has compiled
+    /// the match code before the player's first kickoff (E11.f). It shares no mutable state with the player's match.</summary>
+    public static void WarmUp(ClassicPrgRom rom, byte[] chr, ClassicViewRule? view, int steps, Action<byte[]> nextPads, bool report)
+    {
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                long t = Environment.TickCount64;
+                using PpuFrameSource source = PowerOn(rom, chr, view);
+                byte[] pads = new byte[4];
+                int match = 0;
+                for (int i = 0; i < steps; i++) { nextPads(pads); source.Step(pads); source.DropQueued(); if (source._ram[0x58] == 0 && source._ram[0x59] == 2) match++; }
+                if (report) Godot.GD.Print($"KUNIO SMOKE WARMUP done, {match} match steps, {Environment.TickCount64 - t} ms");
+            }
+            catch (NotSupportedException) { }                               // only a warm-up: the real match reports it
+        }) { IsBackground = true, Name = "Kunio warm-up", Priority = ThreadPriority.BelowNormal };
+        thread.Start();
+    }
+
+    private void Work()
+    {
+        while (true)
+        {
+            lock (_gate)
+            {
+                while (!_running && !_quit) Monitor.Wait(_gate);
+                if (_quit) return;
+            }
+            ExceptionDispatchInfo? error = null;
+            try { RunStep(_pads); }
+            catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }   // rethrown on the main thread
+            lock (_gate)
+            {
+                _error = error;
+                _running = false;
+                Monitor.PulseAll(_gate);
+            }
+        }
+    }
+
+    private void RunStep(ReadOnlySpan<byte> pads)
+    {
+        try { _presentation.Step(_ram, _rom, pads, Enqueue, _apu); }
+        finally
+        {
+            Publish();
+            _writeTarget = _carry;
+            lock (_gate) _ram.CopyTo(_doneRam, 0);
+        }
+    }
+
+    private void WaitIdle()
+    {
+        lock (_gate)
+        {
+            while (_running) Monitor.Wait(_gate);
+            ThrowError();
+        }
+    }
+
+    private void ThrowError()
+    {
+        ExceptionDispatchInfo? error = _error;
+        _error = null;
+        error?.Throw();
+    }
+
+    private void Release(Frame f)
+    {
         f.Writes.Clear();
-        _free.Push(f);
+        lock (_gate) _free.Push(f);
+    }
+
+    private void Publish()
+    {
+        if (_pending == null) return;
+        lock (_gate)
+        {
+            _frames.Enqueue(_pending);
+            Monitor.PulseAll(_gate);
+        }
+        _pending = null;
+    }
+
+    // The next frame's rendering starts (probe 0): every APU write of the previous NMI has been made.
+    private void PublishBeforeRender(int probe)
+    {
+        if (probe != 0) return;
+        Publish();
+        _writeTarget = _carry;
     }
 
     private void Enqueue(PpuFrame frame)
     {
-        Frame f = _free.Count > 0 ? _free.Pop() : new Frame(_pixels);
+        Publish();
+        Frame? f;
+        lock (_gate) _free.TryPop(out f);
+        f ??= new Frame(_pixels);
         if (_modern) ModernView.Compose(_presentation, frame, f.Pixels);
         else Buffer.BlockCopy(frame.Pixels, 0, f.Pixels, 0, _pixels);
         f.Writes.AddRange(_carry);
         _carry.Clear();
         _writeTarget = f.Writes;
-        _frames.Enqueue(f);
+        _pending = f;
     }
 
     private sealed class Frame

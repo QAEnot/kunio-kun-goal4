@@ -50,7 +50,8 @@ if (($Capture -ne '' -or $Play) -and $ppu -and $Skip -gt 0) {
     if ($Screen -eq 'wide' -and "$ppu" -notmatch 'size=416x234') { throw "The 16:9 frame is not 416x234: $ppu" }
 }
 if ($Perf) {
-    $perf = $output | Where-Object { $_ -match 'KUNIO SMOKE PERF' } | Select-Object -Last 1
-    if (-not $perf -or "$perf" -notmatch 'over8ms=0 ') { throw "Host frames over 8 ms: $perf" }
+    $perfLine = $output | Where-Object { $_ -match 'KUNIO SMOKE PERF' } | Select-Object -Last 1
+    if (-not $perfLine -or "$perfLine" -notmatch 'over8ms=0 ') { throw "Host frames over 8 ms: $perfLine" }
+    if (-not ($output | Where-Object { $_ -match 'KUNIO SMOKE WORKER OK' })) { throw 'The step worker self-check did not pass.' }
     if ($Screen -eq 'classic' -and "$ppu" -notmatch 'size=256x240') { throw "The 4:3 frame is not 256x240: $ppu" }
 }

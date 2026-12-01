@@ -60,3 +60,48 @@ over 8 ms: 22 frames (histogram 6544,1338,637,17,3,2). **Confirmed: the spikes a
 Every slow frame in this run had `steps=1 frames=1`: a single logic step (which renders ~3 frames at once, `queued=2`).
 In play (`00/02`) the spikes are 8-11 ms, ~13 per minute; the menu loads are 16-41 ms.
 Next: split the step's time into Core vs rendering, then spread the step's extra frames over host frames.
+
+### Corrections to the GC check (2026-12-01)
+- It counted collections only inside `_Process` work, so "0 collections in the whole run" was not measured. The
+  process total is now printed (`gcrun`): 0-2 gen-0 collections per 60 s; at most one fell in a frame (4-5 ms), none
+  in a slow frame. The conclusion (the spikes are not GC) stands.
+- "Every slow frame had queued=2" was wrong: the menu loads had 9-28 queued.
+- `-Perf` always failed until now: `$perf` in the script is the `[switch]$Perf` parameter (case-insensitive), so the
+  assignment threw. Fixed; it was not the 8 ms check that failed.
+
+# Part 2 (2026-12-01)
+
+## Files
+- `godot/Scripts/Video/PpuFrameSource.cs`: the step runs on a worker thread (`Begin`/`WaitFrame`); a frame is
+  published when the next one's rendering starts; `WarmUp`; `SelfCheck`.
+- `godot/Scripts/Loop/MatchRunner.cs`: uses them; `wait=`, `gcrun=`; the self-check runs after the measurement.
+- `scripts/Test-GodotClient.ps1`: the `$perf` fix; `-Perf` also requires `KUNIO SMOKE WORKER OK`.
+
+## Confirmed findings
+- **Rendering is about 98 % of a slow step** in play (e.g. step 9.0 ms, render 8.9, compose 0.0): the rest of the
+  step, Core included, is 0.1-0.2 ms.
+- Worker and synchronous runs give equal pixels, APU writes and RAM: 2600 steps (736 in play in 16:9, 550 in 4:3).
+- The pads are still read when the queue is empty: no added input delay, no frame dropped or merged.
+- **The first-kickoff spikes (35-46 ms) vanish when a throw-away match has run in play before** (warm-up reaching
+  play: 0 slow frames; warm-up that stayed in the menus: the same spikes). Consistent with JIT; not traced directly.
+
+## Measurements (`-Perf`, headless, 60 s)
+| run | mean | max | frames > 8 ms |
+|---|---|---|---|
+| 16:9 before, same day | 1.16 ms | 50.5 ms | 115 |
+| worker | 1.04 ms | 37.5 ms | 10 |
+| worker + warm-up (5 runs) | 0.74-0.78 ms | 5.2-5.7 ms | 0 |
+| 4:3, worker + warm-up | 0.70 ms | 7.2 ms | 0 |
+
+The count before varies a lot between runs (14-115), so compare runs of the same day only.
+
+## Hypotheses
+- The `-Perf` run probably plays the attract match (no Start pressed; 736 match steps for every seed), see
+  `DEMO_MODE.md`. Then warm-up and measurement cover the same match and the numbers are optimistic.
+
+## Open
+- Measure a player-started match, weather scenes, and a real window; a 2-core PC (the warm-up takes about 7 s of a
+  background thread at below-normal priority after power-on).
+- A player who reaches the kickoff before the warm-up ends may still see a spike.
+- `steps=0` spikes of part 1 were not seen again and are not explained.
+- Debug builds are measured; the release export was not.
