@@ -48,6 +48,8 @@ public partial class MatchRunner : Node
     private string _perfMaxScreen = "";
     private int _perfGcFrames, _perfGcSlow;
     private double _perfGcMs;
+    private readonly long[] _perfWeather = new long[7];
+    private readonly ulong[] _perfWeatherMax = new ulong[7];
     private readonly int[] _perfHistogram = new int[6];                       // < 2, 4, 8, 16, 32, more ms
 
     public override void _Ready()
@@ -163,10 +165,12 @@ public partial class MatchRunner : Node
         if (KunioSession.SmokePerf && _elapsedUsec > 1_000_000)
         {
             _perfFrames++;
+            int weather = _match.Ram[0x466] & 0x7F;                             // the active effect: 1 lightning, 2 rain, 3 tornado, 4 rain/snow, 5-6
             int gcCount = GC.CollectionCount(0) - gc0 + GC.CollectionCount(1) - gc1 + GC.CollectionCount(2) - gc2;
             double gcMs = (GC.GetTotalPauseDuration() - gcPause0).TotalMilliseconds;
             if (gcCount > 0) { _perfGcFrames++; _perfGcMs += gcMs; if (work > 8000) _perfGcSlow++; }
             _perfTotal += work;
+            if (weather < _perfWeather.Length) { _perfWeather[weather]++; if (work > _perfWeatherMax[weather]) _perfWeatherMax[weather] = work; }
             if (work > 8000) _perfOver++;
             int bucket = work < 2000 ? 0 : work < 4000 ? 1 : work < 8000 ? 2 : work < 16000 ? 3 : work < 32000 ? 4 : 5;
             _perfHistogram[bucket]++;
@@ -213,7 +217,7 @@ public partial class MatchRunner : Node
             GD.Print($"KUNIO SMOKE PERF frames={_perfFrames} mean={(_perfFrames == 0 ? 0 : _perfTotal / (double)_perfFrames / 1000):F2}ms " +
                 $"max={_perfMax / 1000.0:F1}ms at={_perfMaxAt}ms steps={_perfMaxSteps} screen={_perfMaxScreen} over8ms={_perfOver} " +
                 $"histogram(<2,<4,<8,<16,<32,more)={string.Join(",", _perfHistogram)} size={_width}x{_height} " +
-                $"gcrun={GC.CollectionCount(0)} gcframes={_perfGcFrames} gcslow={_perfGcSlow} gcpause={_perfGcMs:F1}ms allocated={GC.GetTotalAllocatedBytes() / 1048576}MB");
+                $"weather(0-6)={string.Join(",", _perfWeather)} maxms={string.Join(",", Array.ConvertAll(_perfWeatherMax, m => (m / 1000.0).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))} gcrun={GC.CollectionCount(0)} gcframes={_perfGcFrames} gcslow={_perfGcSlow} gcpause={_perfGcMs:F1}ms allocated={GC.GetTotalAllocatedBytes() / 1048576}MB");
         if (KunioSession.SmokePerf && KunioSession.PowerOn)
         {
             // After the measurement, so that it does not warm up the JIT for it.

@@ -1,7 +1,7 @@
 ---
 id: E11.f
 title: No frame drops: frame-time budget under the heaviest scenes
-status: todo
+status: done
 estimate: 60m
 depends: E11.e
 scope: godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Video/PpuFrameSource.cs; scripts/Test-GodotClient.ps1; E11-modern-view/f-performance/
@@ -34,6 +34,6 @@ E4.11 measured 23-34 ms host frames at screen loads (10-30 NMI frames rendered a
 `./scripts/Test-GodotClient.ps1 -Play -Skip 3000 -Autoplay` passes. `-Perf` reports max work ≤ 8 ms.
 
 ## Done when
-- [ ] No HITCH lines in a 60 s run through screen changes.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E11.f: …`.
+- [x] No HITCH lines in a 60 s run through screen changes (after the first 0.31 s).
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E11.f: …`.

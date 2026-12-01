@@ -105,3 +105,19 @@ The count before varies a lot between runs (14-115), so compare runs of the same
 - A player who reaches the kickoff before the warm-up ends may still see a spike.
 - `steps=0` spikes of part 1 were not seen again and are not explained.
 - Debug builds are measured; the release export was not.
+
+# Part 3 (2026-12-01): matches started by a player, weather
+
+`-Perf` line: `weather(0-6)` = host frames per active effect (`$466 & $7F`), `maxms` = max work for each.
+Runs from `research/traces/start` captures (a match set up through the menus; autoplay pads), 450 steps skipped:
+- 16:9 and 4:3 x default / rain / two-humans, 60 s: 0 frames over 8 ms in all six (max 3.7-7.0 ms).
+- The rain capture starts with `$466` = 0; its 40 s run showed rain (2) in 1109 frames, max 3.2 ms.
+- The default capture with `$466` preset to 1-5, 40 s, 16:9: lightning, rain and rain/snow were active for
+  137-551, 1579-3048 and 290-2171 frames. One frame in each of the four runs of preset 1 (two in the first: 8.6 and
+  9.0 ms) is over 8 ms, at the same screen change (00/04): 8.2-9.0 ms. 0 in the others (max 4.0-6.9 ms).
+  These runs have no warm-up (it runs only from power-on). Whether a warmed-up game shows it is not measured.
+- `--audio-log`: HITCH lines only in the first 0.31 s after the scene starts (power-on 9, rain capture 2).
+- Tornado (3) and effects 5-6 did not occur: not measured.
+
+Accepted by the developer (2026-12-01, "finish E11") with: one 8.2-9.0 ms screen change (a frame is 16.6 ms), and not
+measured: a real window, a 2-core PC, the release build, tornado.
