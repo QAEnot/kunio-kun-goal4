@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 138 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 138 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -70,7 +70,7 @@
 | E11.g | &nbsp;&nbsp;&nbsp;&nbsp;[Wide visibility rule in Core: objects in the 16:9 view count as visible](tasks/E11-modern-view/g-wide-visibility/TASK.md) | ✅ | 60m | E11.a | → claude |
 | E11.h | &nbsp;&nbsp;&nbsp;&nbsp;[Wide weather: rain, snow and lightning over the whole 16:9 view](tasks/E11-modern-view/h-wide-weather/TASK.md) | ✅ | 60m | E11.g | → claude |
 | E12 | **[T358 ROM hack as the reference for the new modes](tasks/E12-t358-research/GROUP.md)** | ☐ |  |  |  |
-| E12.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 ROM: real mapper, bank layout, relation to Goal 3 and the Japanese original](tasks/E12-t358-research/a-rom-format/TASK.md) | ⛔ | 60m |  | → claude |
+| E12.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 ROM: real mapper, bank layout, relation to Goal 3 and the Japanese original](tasks/E12-t358-research/a-rom-format/TASK.md) | ☐ ▶ | 60m |  | → claude |
 | E12.b | &nbsp;&nbsp;&nbsp;&nbsp;[T358 screens and settings: RAM of the menus and how they set up a match](tasks/E12-t358-research/b-screens-ram/TASK.md) | ☐ | 60m | E12.a | → claude |
 | E12.c | &nbsp;&nbsp;&nbsp;&nbsp;[T358 penalty shootout: rules, kicker order, sudden death, PK modes](tasks/E12-t358-research/c-penalties/TASK.md) | ☐ | 60m | E12.b | → claude |
 | E12.d | &nbsp;&nbsp;&nbsp;&nbsp;[T358 overtime, pause owner and countdown, HUD data (minimap, weather meters)](tasks/E12-t358-research/d-overtime-pause-hud/TASK.md) | ☐ | 60m | E12.b | → claude |
