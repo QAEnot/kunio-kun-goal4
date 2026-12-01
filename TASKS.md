@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 140 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 6.
+Готово 141 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 7.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -75,10 +75,10 @@
 | E12.c | &nbsp;&nbsp;&nbsp;&nbsp;[T358 penalty shootout: rules, kicker order, sudden death, PK modes](tasks/E12-t358-research/c-penalties/TASK.md) | ☐ ▶ | 60m | E12.b | → claude |
 | E12.d | &nbsp;&nbsp;&nbsp;&nbsp;[T358 overtime, pause owner and countdown, HUD data (minimap, weather meters)](tasks/E12-t358-research/d-overtime-pause-hud/TASK.md) | ☐ ▶ | 60m | E12.b | → claude |
 | E12.e | &nbsp;&nbsp;&nbsp;&nbsp;[T358 line-up screen: formations, captain, substitutions, player stats shown](tasks/E12-t358-research/e-lineup-stats/TASK.md) | ☐ ▶ | 60m | E12.b | → claude |
-| E13 | **[New game flow: match setup, series, overtime, penalties, pause](tasks/E13-game-flow/GROUP.md)** | ☐ |  |  |  |
-| E13.a | &nbsp;&nbsp;&nbsp;&nbsp;[MatchConfig: the settings of a match, serializable](tasks/E13-game-flow/a-match-config/TASK.md) | ☐ ▶ | 60m | E12.b | → claude |
-| E13.b | &nbsp;&nbsp;&nbsp;&nbsp;[Start a match from MatchConfig without the original menus](tasks/E13-game-flow/b-start-from-config/TASK.md) | ☐ | 60m | E13.a | → claude |
-| E13.c | &nbsp;&nbsp;&nbsp;&nbsp;[Series and autoban: team pool, used teams, series score](tasks/E13-game-flow/c-series-autoban/TASK.md) | ☐ | 60m | E13.a | → claude |
+| E13 | **[New game flow: match setup, series, overtime, penalties, pause](tasks/E13-game-flow/GROUP.md)** | ◐ |  |  |  |
+| E13.a | &nbsp;&nbsp;&nbsp;&nbsp;[MatchConfig: the settings of a match, serializable](tasks/E13-game-flow/a-match-config/TASK.md) | ✅ | 60m | E12.b | → claude |
+| E13.b | &nbsp;&nbsp;&nbsp;&nbsp;[Start a match from MatchConfig without the original menus](tasks/E13-game-flow/b-start-from-config/TASK.md) | ☐ ▶ | 60m | E13.a | → claude |
+| E13.c | &nbsp;&nbsp;&nbsp;&nbsp;[Series and autoban: team pool, used teams, series score](tasks/E13-game-flow/c-series-autoban/TASK.md) | ☐ ▶ | 60m | E13.a | → claude |
 | E13.d | &nbsp;&nbsp;&nbsp;&nbsp;[Overtime: two extra halves when the score is level](tasks/E13-game-flow/d-overtime/TASK.md) | ☐ | 60m | E13.b, E12.d | → claude |
 | E13.e | &nbsp;&nbsp;&nbsp;&nbsp;[Penalty shootout and the two PK modes](tasks/E13-game-flow/e-penalties/TASK.md) | ☐ | 60m | E13.d, E12.c | → claude |
 | E13.f | &nbsp;&nbsp;&nbsp;&nbsp;[Pause: who paused, 5-second countdown after resume](tasks/E13-game-flow/f-pause/TASK.md) | ☐ | 60m | E13.b, E12.d | → claude |
