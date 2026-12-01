@@ -31,3 +31,8 @@ Hypothesis: the `$05E2` change is the stored setting of the confirmed row.
 
 Next: attribute each setting (one option changed per run, RAM at the first match step against the defaults), pass 02/85, find the
 settings and weather screens; model PPU $A000-$BFFF if the texts must be read.
+
+## Part 2 (2026-12-01, the card stays open)
+Second pad in `KUNIO_T358_PADS` ("frame:mask:1"). 33 runs (base + 8 rows x 4 presses), 2340 frames each: the table "Menus and settings" in
+`research/notes/T358.md`. 02/85 was stuck in part 1 because the second captain had to confirm. Next: main menu bytes, row names
+(texts), the values at the first match step, 02/83.

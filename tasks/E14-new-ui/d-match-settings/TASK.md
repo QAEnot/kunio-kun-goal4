@@ -18,6 +18,8 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 As on `mUqfcNAjMt`: half time 2/3/4 min and a custom value (default 2 min), bot speed Normal/Fast/Turbo, field humidity 0-100 % in steps of 20.
 
 ## Context
+Developer (2026-12-01): bot speed = difficulty. Normal = the original bots; Fast = decide and act faster, sometimes run, move slightly faster; Turbo = the same, faster still.
+
 Fills `MatchConfig` (E13.a).
 
 ## Read first
