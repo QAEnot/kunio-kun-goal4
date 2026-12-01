@@ -18,6 +18,8 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 The penalty code of T358 is documented: start condition, attempts (6 each), kicker order with bots replaced by humans, sudden death (+1 each until unequal), the tournament and training variants (timer, bot opponent and difficulty), and the RAM it uses.
 
 ## Context
+Developer (2026-12-01): PK tournament = the same shootout as in a match, as a separate mode; PK training = endless shootout with a timer of 10 minutes of game time.
+
 Developer's rules (2026-11-25) are the specification; T358 is the evidence of how the engine does it (animations, positions, keeper control).
 
 ## Read first

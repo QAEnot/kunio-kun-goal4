@@ -86,7 +86,7 @@ public sealed class T358Tests
         int every = int.TryParse(Environment.GetEnvironmentVariable("KUNIO_T358_EVERY"), out int e0) ? e0 : 100;
         for (int i = 1; i <= frames && error == null; i++)
         {
-            if (pads != null) m.Pads[0] = PadsAt(pads, i);
+            if (pads != null) { m.Pads[0] = PadsAt(pads, i, 0); m.Pads[1] = PadsAt(pads, i, 1); }
             try { m.RunFrame(); }
             catch (Exception e) when (e is UnsupportedOpcodeException or DivideByZeroException or InvalidOperationException) { error = e.Message; }
             if (folder != null && Environment.GetEnvironmentVariable("KUNIO_T358_DUMP") is { } dump && int.TryParse(dump, out int d) && i % d == 0)
@@ -111,13 +111,14 @@ public sealed class T358Tests
         Assert.True(m.Frame.Distinct().Count() >= 8, "blank screen");
     }
 
-    // KUNIO_T358_PADS: "frame:mask" items (decimal : hex, bits 0-7 = A B Select Start Up Down Left Right), each held for 6 frames.
-    private static byte PadsAt(string[] items, int frame)
+    // KUNIO_T358_PADS: "frame:mask[:port]" items (decimal : hex, port 0 or 1, bits 0-7 = A B Select Start Up Down Left Right), each held for 6 frames.
+    private static byte PadsAt(string[] items, int frame, int port)
     {
         foreach (string item in items)
         {
             string[] part = item.Split(':');
             int start = int.Parse(part[0]);
+            if ((part.Length > 2 ? int.Parse(part[2]) : 0) != port) continue;
             if (frame >= start && frame < start + 6) return Convert.ToByte(part[1], 16);
         }
         return 0;

@@ -18,6 +18,8 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 Penalty shootout after a level overtime, and the modes PK tournament and PK training, with the developer's rules; behaviour equal to T358 where T358 has it.
 
 ## Context
+Developer (2026-12-01): PK tournament = the same shootout as in a match, as a separate mode; PK training = endless shootout with a timer of 10 minutes of game time.
+
 Developer, 2026-11-25:
 - six attempts per team;
 - if a team has bots, its human players kick in turn instead;
