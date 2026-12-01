@@ -107,6 +107,9 @@ namespace Kunio.Game.Core.Flow
         /// <summary>Twelve national teams of the original campaign, with Japan split in two: 12 + 2 (developer); see <see cref="Teams"/>.</summary>
         public const int TeamCount = 14;
 
+        /// <summary>Most teams autoban removes (developer, 2026-12-01: 10 for now; it must always leave at least one).</summary>
+        public const int MaxAutoban = 10;
+
         /// <summary>Limits of the lengths, in game seconds (developer, 2026-12-01): half 2-10 min, overtime half 30 s-10 min.</summary>
         public const int MinHalfSeconds = 120, MaxHalfSeconds = 600, MinOvertimeSeconds = 30, MaxOvertimeSeconds = 600;
 
@@ -140,8 +143,7 @@ namespace Kunio.Game.Core.Flow
             Range(team1, 0, TeamCount - 1, nameof(team1));
             if (team0 == team1 && !allowSameTeam) throw new ArgumentException("Both sides chose the same team.", nameof(team1));
             // The count is kept only with autoban on, so that equal configs have equal bytes.
-            // At least one team stays, and two when the sides may not choose the same one (E13.c).
-            Range(autobanCount, autoban ? 1 : 0, autoban ? TeamCount - (allowSameTeam ? 1 : 2) : 0, nameof(autobanCount));
+            Range(autobanCount, autoban ? 1 : 0, autoban ? MaxAutoban : 0, nameof(autobanCount));
             Range((int)viewRule, 0, 1, nameof(viewRule));
             TeamLineup a = lineup0 ?? TeamLineup.Default(0, humans0), b = lineup1 ?? TeamLineup.Default(1, humans1);
             if (a.Check(0, humans0) is string e0) throw new ArgumentException($"Invalid line-up: {e0}.", nameof(lineup0));
