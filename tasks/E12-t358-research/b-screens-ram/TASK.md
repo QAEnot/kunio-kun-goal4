@@ -4,7 +4,7 @@ title: T358 screens and settings: RAM of the menus and how they set up a match
 status: todo
 estimate: 60m
 depends: E12.a
-scope: research/notes/T358.md; research/mesen/t358_*.lua; research/traces/t358/; E12-t358-research/b-screens-ram/
+scope: tests/Nes.Oracle.Tests/T358Tests.cs; research/notes/T358.md; research/mesen/t358_*.lua; research/traces/t358/; E12-t358-research/b-screens-ram/
 owner:
 assignee: claude
 needs: rom
