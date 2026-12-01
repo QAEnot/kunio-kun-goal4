@@ -24,6 +24,7 @@ Header seen on 2026-11-25:
 - iNES `4E 45 53 1A 80 00 C2 00 …`, i.e. "2 MiB PRG, CHR-RAM, mapper 12, battery";
 - the file is 10 MiB.
 
-So the header is probably not accurate (a flash-cart mapper is likely). E12.a must establish the real format first.
+The header is accurate for the developer's emulator (E12.a, `research/notes/T358.md`): mapper 12, 8 MiB CHR ROM, and an
+extended 6502 enabled by header byte 13.
 
 Order: a → b → c, d, e.
