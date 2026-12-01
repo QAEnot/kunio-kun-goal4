@@ -4,7 +4,7 @@ title: No frame drops: frame-time budget under the heaviest scenes
 status: todo
 estimate: 60m
 depends: E11.e
-scope: godot/Scripts/Loop/MatchRunner.cs; scripts/Test-GodotClient.ps1; E11-modern-view/f-performance/
+scope: godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Video/PpuFrameSource.cs; scripts/Test-GodotClient.ps1; E11-modern-view/f-performance/
 owner:
 assignee: claude
 needs: rom

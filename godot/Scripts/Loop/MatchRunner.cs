@@ -96,6 +96,11 @@ public partial class MatchRunner : Node
             }
             catch (NotSupportedException e) { Stop($"Core stopped at step {_match.Steps}: {e.Message}"); return; }
         }
+        if (KunioSession.PowerOn)
+        {
+            var warmPads = new AutoPads(12345);
+            PpuFrameSource.WarmUp(KunioSession.Prg, chr, view, 2600, p => warmPads.Next(p), KunioSession.SmokePerf);
+        }
         if (KunioSession.SmokeAutoplay) _auto = new AutoPads(54321);
         if (KunioSession.SmokeInput)
         {
@@ -119,16 +124,19 @@ public partial class MatchRunner : Node
         int frames = _clock.Advance(micros);
         _reader.Sample();
         long stepsBefore = _match.Steps;
+        ulong wait = 0;                                                         // time blocked on the step's worker (E11.f)
         try
         {
             for (int i = 0; i < frames; i++)
             {
-                while (_match.Queued == 0)
+                ulong w0 = Time.GetTicksUsec();
+                while (!_match.WaitFrame())
                 {
                     if (_auto != null) _auto.Next(_pads); else _reader.Read(_pads);
                     if ((_pads[0] & PadBits.Right) != 0) _smokeRightPolls++;
-                    _match.Step(_pads);
+                    _match.Begin(_pads);
                 }
+                wait += Time.GetTicksUsec() - w0;
                 _shown = _match.TryTake(_indices, _writes);
                 _audio!.PushFrame(_writes);
                 if (KunioSession.SmokeMatchSeconds > 0 && !_audioReported && _audio.Frames == 60)
@@ -163,7 +171,7 @@ public partial class MatchRunner : Node
             int bucket = work < 2000 ? 0 : work < 4000 ? 1 : work < 8000 ? 2 : work < 16000 ? 3 : work < 32000 ? 4 : 5;
             _perfHistogram[bucket]++;
             if (work > _perfMax) { _perfMax = work; _perfMaxAt = _elapsedUsec / 1000; _perfMaxSteps = _match.Steps - stepsBefore; _perfMaxScreen = $"{_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} queued {_match.Queued}"; }
-            if (work > 8000) GD.Print($"KUNIO PERF SLOW t={_elapsedUsec / 1000} work={work / 1000.0:F1} steps={_match.Steps - stepsBefore} frames={frames} screen={_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} queued={_match.Queued} gc={GC.CollectionCount(0) - gc0}/{GC.CollectionCount(1) - gc1}/{GC.CollectionCount(2) - gc2} gcpause={gcMs:F1}");
+            if (work > 8000) GD.Print($"KUNIO PERF SLOW t={_elapsedUsec / 1000} work={work / 1000.0:F1} steps={_match.Steps - stepsBefore} frames={frames} screen={_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} queued={_match.Queued} gc={GC.CollectionCount(0) - gc0}/{GC.CollectionCount(1) - gc1}/{GC.CollectionCount(2) - gc2} gcpause={gcMs:F1} wait={wait / 1000.0:F1}");
         }
         // --audio-log also reports host frames that took long (work) or came late (delta): E4.11.
         if (_audio!.Log && (work > 8000 || micros > 25000))
@@ -205,10 +213,21 @@ public partial class MatchRunner : Node
             GD.Print($"KUNIO SMOKE PERF frames={_perfFrames} mean={(_perfFrames == 0 ? 0 : _perfTotal / (double)_perfFrames / 1000):F2}ms " +
                 $"max={_perfMax / 1000.0:F1}ms at={_perfMaxAt}ms steps={_perfMaxSteps} screen={_perfMaxScreen} over8ms={_perfOver} " +
                 $"histogram(<2,<4,<8,<16,<32,more)={string.Join(",", _perfHistogram)} size={_width}x{_height} " +
-                $"gcframes={_perfGcFrames} gcslow={_perfGcSlow} gcpause={_perfGcMs:F1}ms allocated={GC.GetTotalAllocatedBytes() / 1048576}MB");
+                $"gcrun={GC.CollectionCount(0)} gcframes={_perfGcFrames} gcslow={_perfGcSlow} gcpause={_perfGcMs:F1}ms allocated={GC.GetTotalAllocatedBytes() / 1048576}MB");
+        if (KunioSession.SmokePerf && KunioSession.PowerOn)
+        {
+            // After the measurement, so that it does not warm up the JIT for it.
+            var checkPads = new AutoPads(54321);
+            string? difference = PpuFrameSource.SelfCheck(KunioSession.Prg!, KunioSession.Chr!, _palette == null ? null : match.ViewRule, 2600, p => checkPads.Next(p), out int matchSteps);
+            if (difference == null && matchSteps < 300) difference = $"only {matchSteps} match steps compared";
+            GD.Print($"KUNIO SMOKE WORKER {(difference == null ? $"OK: 2600 steps equal, {matchSteps} in play" : "FAILED: " + difference)}");
+            if (difference != null) { GetTree().Quit(1); return; }
+        }
         GD.Print($"KUNIO SMOKE MATCH steps={steps} seconds={seconds:F2} rate={steps / seconds:F1}/s dropped={_clock.Dropped} screen={match.Ram[0x58]:X2}/{match.Ram[0x59]:X2}");
         GetTree().Quit(0);
     }
+
+    public override void _ExitTree() => _match?.Dispose();
 
     private void Stop(string message)
     {
