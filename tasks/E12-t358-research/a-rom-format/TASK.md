@@ -1,7 +1,7 @@
 ---
 id: E12.a
 title: T358 ROM: real mapper, bank layout, relation to Goal 3 and the Japanese original
-status: todo
+status: blocked
 estimate: 60m
 depends: 
 scope: research/tools/; research/notes/T358.md; tests/Nes.Oracle/; E12-t358-research/a-rom-format/
