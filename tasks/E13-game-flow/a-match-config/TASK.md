@@ -1,7 +1,7 @@
 ---
 id: E13.a
 title: MatchConfig: the settings of a match, serializable
-status: todo
+status: done
 estimate: 60m
 depends: E12.b
 scope: src/Game.Core/Flow/MatchConfig.cs; tests/Game.Core.Tests/Flow/MatchConfigTests.cs; E13-game-flow/a-match-config/
@@ -53,6 +53,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 ```
 
 ## Done when
-- [ ] Config with tests; binary form documented.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E13.a: …`.
+- [x] Config with tests; binary form documented.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E13.a: …`.

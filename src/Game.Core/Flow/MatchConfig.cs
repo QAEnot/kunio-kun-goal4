@@ -1,0 +1,286 @@
+using System;
+
+namespace Kunio.Game.Core.Flow
+{
+    public enum MatchMode : byte { Minibattle = 0, PenaltyTournament = 1, PenaltyTraining = 2 }
+
+    /// <summary>Bot difficulty: Normal is the original AI (developer, 2026-12-01).</summary>
+    public enum BotSpeed : byte { Normal = 0, Fast = 1, Turbo = 2 }
+
+    /// <summary>The MatchConfig's own numbering; the mapping to the engine's ground byte belongs to E13.b.</summary>
+    public enum FieldSurface : byte { Grass = 0, Ground = 1, Sand = 2 }
+
+    /// <summary>Outfield shape, goalkeeper excluded (developer's line-up screenshots).</summary>
+    public enum Formation : byte { F212 = 0, F122 = 1, F221 = 2 }
+
+    /// <summary>
+    /// One team's line-up: for each of the six positions a character of the team and who controls it. A position is a
+    /// place in the formation; how it relates to the engine's object index is not established yet (E12.e).
+    /// </summary>
+    public sealed class TeamLineup
+    {
+        public const int Positions = 6;
+
+        /// <summary>Controller value of a position played by the AI.</summary>
+        public const byte Ai = 0;
+
+        private readonly byte[] _characters, _controllers;
+
+        /// <param name="characters">Character of each position, 0-5, all different.</param>
+        /// <param name="controllers">Human number 1-12 of each position, or <see cref="Ai"/>.</param>
+        /// <param name="captain">Human number of the captain; 0 for a CPU team.</param>
+        public TeamLineup(Formation formation, ReadOnlySpan<byte> characters, ReadOnlySpan<byte> controllers, byte captain)
+        {
+            if (characters.Length != Positions) throw new ArgumentException("Six characters expected.", nameof(characters));
+            if (controllers.Length != Positions) throw new ArgumentException("Six controllers expected.", nameof(controllers));
+            Formation = formation;
+            _characters = characters.ToArray();
+            _controllers = controllers.ToArray();
+            Captain = captain;
+        }
+
+        public Formation Formation { get; }
+        public ReadOnlySpan<byte> Characters => _characters;
+        public ReadOnlySpan<byte> Controllers => _controllers;
+        public byte Captain { get; }
+
+        /// <summary>Human number of the <paramref name="index"/>-th human (0-5): odd numbers are team 0, even numbers team 1.</summary>
+        public static byte HumanNumber(int team, int index) => (byte)(2 * index + 1 + team);
+
+        /// <summary>Characters in order; the humans take the first positions (provisional, E12.e), the AI the rest.</summary>
+        public static TeamLineup Default(int team, int humans)
+        {
+            var characters = new byte[Positions];
+            var controllers = new byte[Positions];
+            for (int i = 0; i < Positions; i++)
+            {
+                characters[i] = (byte)i;
+                controllers[i] = i < humans ? HumanNumber(team, i) : Ai;
+            }
+
+            return new TeamLineup(Formation.F212, characters, controllers, humans > 0 ? HumanNumber(team, 0) : (byte)0);
+        }
+
+        internal string? Check(int team, int humans)
+        {
+            if ((byte)Formation > 2) return "formation";
+            int seen = 0, present = 0;
+            for (int i = 0; i < Positions; i++)
+            {
+                if (_characters[i] >= Positions || (seen >> _characters[i] & 1) != 0) return "characters";
+                seen |= 1 << _characters[i];
+                byte c = _controllers[i];
+                if (c == Ai) continue;
+                if (c < 1 + team || (c - 1 - team) % 2 != 0 || (c - 1 - team) / 2 >= humans || (present >> c & 1) != 0) return "controllers";
+                present |= 1 << c;
+            }
+
+            for (int i = 0; i < humans; i++)
+                if ((present >> HumanNumber(team, i) & 1) == 0) return "controllers";
+            bool captainOk = humans == 0 ? Captain == 0 : Captain != 0 && (present >> Captain & 1) != 0;
+            return captainOk ? null : "captain";
+        }
+    }
+
+    /// <summary>
+    /// The settings of a match or series as the new menus hold them (E13.a, developer's decisions in docs/EXECUTION_PLAN.md).
+    /// Immutable. The binary form (<see cref="Write"/>, <see cref="Read"/>) has a fixed size and one encoding per config, so it can
+    /// be hashed and sent in the lobby. It holds no engine addresses; E13.b maps it to a match.
+    /// </summary>
+    /// <remarks>
+    /// Binary form, version 1, <see cref="Size"/> bytes, multi-byte values little-endian:
+    /// 0 version; 1-2 humans of team 0, 1; 3 mode; 4 flags (bit 0 overtime, 1 penalties, 2 host team on the left is team 1,
+    /// 3 SELECT switch, 4 autoban, 5 captain may move a human without consent, 6 wide view); 5-6 overtime half seconds; 7-8 half seconds;
+    /// 9 bot speed; 10 humidity percent; 11 rain; 12 wind; 13 surface; 14 lightning; 15 tornado; 16-17 team ids; 18 autoban
+    /// count; then per team 14 bytes: formation, 6 characters, 6 controllers, captain.
+    /// </remarks>
+    public sealed class MatchConfig
+    {
+        public const byte Version = 1;
+        private const int LineupSize = 2 + 2 * TeamLineup.Positions, LineupStart = 19;
+        public const int Size = LineupStart + 2 * LineupSize;
+
+        /// <summary>Twelve national teams of the original campaign, with Japan split in two: 12 + 2 (developer; E13.c, E13.g).</summary>
+        public const int TeamCount = 14;
+
+        /// <summary>Limits of the custom lengths. The menu's own limits are not known yet: wide, provisional (E14.d).</summary>
+        public const int MinHalfSeconds = 30, MaxHalfSeconds = 600, MinOvertimeSeconds = 30, MaxOvertimeSeconds = 120;
+
+        private readonly byte[] _humans, _teams;
+        private readonly TeamLineup[] _lineups;
+
+        public MatchConfig(
+            int humans0 = 1, int humans1 = 1, MatchMode mode = MatchMode.Minibattle,
+            bool overtime = false, int overtimeSeconds = 30, bool penalties = false, int hostTeam = 0, bool selectSwitch = false,
+            int halfSeconds = 120, BotSpeed botSpeed = BotSpeed.Normal, int humidity = 0,
+            int rain = 0, int wind = 0, FieldSurface surface = FieldSurface.Ground, int lightning = 0, int tornado = 0,
+            int team0 = 0, int team1 = 1, bool autoban = false, int autobanCount = 0,
+            bool captainMayMoveHumans = false, ClassicViewRule viewRule = ClassicViewRule.Wide,
+            TeamLineup? lineup0 = null, TeamLineup? lineup1 = null)
+        {
+            Range(humans0, 0, 6, nameof(humans0));
+            Range(humans1, 0, 6, nameof(humans1));
+            Range((int)mode, 0, 2, nameof(mode));
+            Range(overtimeSeconds, MinOvertimeSeconds, MaxOvertimeSeconds, nameof(overtimeSeconds));
+            Range(hostTeam, 0, 1, nameof(hostTeam));
+            Range(halfSeconds, MinHalfSeconds, MaxHalfSeconds, nameof(halfSeconds));
+            Range((int)botSpeed, 0, 2, nameof(botSpeed));
+            Range(humidity, 0, 100, nameof(humidity));
+            if (humidity % 20 != 0) throw new ArgumentOutOfRangeException(nameof(humidity));
+            Range(rain, 0, 4, nameof(rain));
+            Range(wind, 0, 4, nameof(wind));
+            Range((int)surface, 0, 2, nameof(surface));
+            Range(lightning, 0, 3, nameof(lightning));
+            Range(tornado, 0, 3, nameof(tornado));
+            Range(team0, 0, TeamCount - 1, nameof(team0));
+            Range(team1, 0, TeamCount - 1, nameof(team1));
+            // The count is kept only with autoban on, so that equal configs have equal bytes.
+            Range(autobanCount, autoban ? 1 : 0, autoban ? TeamCount - 1 : 0, nameof(autobanCount));
+            Range((int)viewRule, 0, 1, nameof(viewRule));
+            TeamLineup a = lineup0 ?? TeamLineup.Default(0, humans0), b = lineup1 ?? TeamLineup.Default(1, humans1);
+            if (a.Check(0, humans0) is string e0) throw new ArgumentException($"Invalid line-up: {e0}.", nameof(lineup0));
+            if (b.Check(1, humans1) is string e1) throw new ArgumentException($"Invalid line-up: {e1}.", nameof(lineup1));
+            _humans = new[] { (byte)humans0, (byte)humans1 };
+            _teams = new[] { (byte)team0, (byte)team1 };
+            _lineups = new[] { a, b };
+            Mode = mode;
+            Overtime = overtime;
+            OvertimeSeconds = overtimeSeconds;
+            Penalties = penalties;
+            HostTeam = hostTeam;
+            SelectSwitch = selectSwitch;
+            HalfSeconds = halfSeconds;
+            BotSpeed = botSpeed;
+            Humidity = humidity;
+            Rain = rain;
+            Wind = wind;
+            Surface = surface;
+            Lightning = lightning;
+            Tornado = tornado;
+            Autoban = autoban;
+            AutobanCount = autobanCount;
+            CaptainMayMoveHumans = captainMayMoveHumans;
+            ViewRule = viewRule;
+        }
+
+        public MatchMode Mode { get; }
+        public bool Overtime { get; }
+
+        /// <summary>Length of one overtime half.</summary>
+        public int OvertimeSeconds { get; }
+        public bool Penalties { get; }
+
+        /// <summary>The team that plays on the left.</summary>
+        public int HostTeam { get; }
+        public bool SelectSwitch { get; }
+        public int HalfSeconds { get; }
+        public BotSpeed BotSpeed { get; }
+
+        /// <summary>Start humidity in percent, steps of 20; 0 = no puddles.</summary>
+        public int Humidity { get; }
+
+        /// <summary>0 = off, 4 = maximum.</summary>
+        public int Rain { get; }
+
+        /// <summary>0 = off, 4 = maximum.</summary>
+        public int Wind { get; }
+        public FieldSurface Surface { get; }
+
+        /// <summary>0 = off, 1 = rare, 2 = medium, 3 = often.</summary>
+        public int Lightning { get; }
+
+        /// <summary>0 = off, 1 = rare, 2 = medium, 3 = often.</summary>
+        public int Tornado { get; }
+        public bool Autoban { get; }
+
+        /// <summary>Number of teams removed at random for both sides; 0 when autoban is off.</summary>
+        public int AutobanCount { get; }
+        public bool CaptainMayMoveHumans { get; }
+
+        /// <summary>A gameplay rule (E11.g): one per match for all peers.</summary>
+        public ClassicViewRule ViewRule { get; }
+
+        /// <summary>Human players of a team, 0 = CPU.</summary>
+        public int Humans(int team) => _humans[team];
+
+        public int Team(int side) => _teams[side];
+
+        public TeamLineup Lineup(int team) => _lineups[team];
+
+        /// <summary>Writes the binary form (see the type's remarks); returns <see cref="Size"/>.</summary>
+        public int Write(Span<byte> target)
+        {
+            if (target.Length < Size) throw new ArgumentException("The buffer is too small.", nameof(target));
+            target[0] = Version;
+            target[1] = _humans[0];
+            target[2] = _humans[1];
+            target[3] = (byte)Mode;
+            target[4] = (byte)((Overtime ? 1 : 0) | (Penalties ? 2 : 0) | HostTeam << 2 | (SelectSwitch ? 8 : 0)
+                | (Autoban ? 16 : 0) | (CaptainMayMoveHumans ? 32 : 0) | (ViewRule == ClassicViewRule.Wide ? 64 : 0));
+            target[5] = (byte)OvertimeSeconds;
+            target[6] = (byte)(OvertimeSeconds >> 8);
+            target[7] = (byte)HalfSeconds;
+            target[8] = (byte)(HalfSeconds >> 8);
+            target[9] = (byte)BotSpeed;
+            target[10] = (byte)Humidity;
+            target[11] = (byte)Rain;
+            target[12] = (byte)Wind;
+            target[13] = (byte)Surface;
+            target[14] = (byte)Lightning;
+            target[15] = (byte)Tornado;
+            target[16] = _teams[0];
+            target[17] = _teams[1];
+            target[18] = (byte)AutobanCount;
+            for (int t = 0; t < 2; t++)
+            {
+                Span<byte> part = target.Slice(LineupStart + t * LineupSize, LineupSize);
+                part[0] = (byte)_lineups[t].Formation;
+                _lineups[t].Characters.CopyTo(part.Slice(1));
+                _lineups[t].Controllers.CopyTo(part.Slice(1 + TeamLineup.Positions));
+                part[LineupSize - 1] = _lineups[t].Captain;
+            }
+
+            return Size;
+        }
+
+        public byte[] ToBytes()
+        {
+            var bytes = new byte[Size];
+            Write(bytes);
+            return bytes;
+        }
+
+        /// <summary>Reads the binary form; anything that <see cref="Write"/> cannot produce is rejected with
+        /// <see cref="FormatException"/> (the bytes may come from the network).</summary>
+        public static MatchConfig Read(ReadOnlySpan<byte> source)
+        {
+            if (source.Length != Size) throw new FormatException($"A match config is {Size} bytes.");
+            if (source[0] != Version) throw new FormatException($"Unknown match config version {source[0]}.");
+            byte flags = source[4];
+            if ((flags & 0x80) != 0) throw new FormatException("Unknown match config flag.");
+            try
+            {
+                return new MatchConfig(
+                    source[1], source[2], (MatchMode)source[3],
+                    (flags & 1) != 0, source[5] | source[6] << 8, (flags & 2) != 0, flags >> 2 & 1, (flags & 8) != 0,
+                    source[7] | source[8] << 8, (BotSpeed)source[9], source[10],
+                    source[11], source[12], (FieldSurface)source[13], source[14], source[15],
+                    source[16], source[17], (flags & 16) != 0, source[18],
+                    (flags & 32) != 0, (flags & 64) != 0 ? ClassicViewRule.Wide : ClassicViewRule.Classic,
+                    ReadLineup(source.Slice(LineupStart, LineupSize)), ReadLineup(source.Slice(LineupStart + LineupSize, LineupSize)));
+            }
+            catch (ArgumentException e)
+            {
+                throw new FormatException("Invalid match config: " + e.Message, e);
+            }
+        }
+
+        private static TeamLineup ReadLineup(ReadOnlySpan<byte> part) => new TeamLineup(
+            (Formation)part[0], part.Slice(1, TeamLineup.Positions), part.Slice(1 + TeamLineup.Positions, TeamLineup.Positions), part[LineupSize - 1]);
+
+        private static void Range(int value, int min, int max, string name)
+        {
+            if (value < min || value > max) throw new ArgumentOutOfRangeException(name);
+        }
+    }
+}
