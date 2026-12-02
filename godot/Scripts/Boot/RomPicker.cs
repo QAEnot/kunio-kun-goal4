@@ -31,6 +31,8 @@ public partial class RomPicker : Control
     private FileDialog _dialog = null!;
     private Button _capture = null!;
     private Button _play = null!;
+    private Button _classic = null!;
+    private static bool s_started;                                              // E14.g: release builds open the menu once, at start
 
     public override void _Ready()
     {
@@ -47,13 +49,13 @@ public partial class RomPicker : Control
         _message = GetNode<Label>("%Message");
         _dialog = GetNode<FileDialog>("%Dialog");
         _play = GetNode<Button>("%Play");
-        _play.Pressed += Play;                                                  // E4.8
+        _play.Pressed += () => GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.MainMenuView.ScenePath);   // E14.g: the new menus
         var options = GetNode<Button>("%Options");
         options.Pressed += () => GetTree().ChangeSceneToFile(OptionsScreen.ScenePath);   // E4.7.c
-        // E14.b: the new main menu (preview until the match starts from it, E14.g).
-        var menu = new Button { Text = ClientText.For(new SettingsStore().Load())["boot.new_menu"] };
-        menu.Pressed += () => GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.MainMenuView.ScenePath);
-        options.AddSibling(menu);
+        // E14.g: the original game from power-on (title, original menus; E4.8) stays a developer option.
+        _classic = new Button { Text = ClientText.For(new SettingsStore().Load())["boot.classic"], Visible = OS.IsDebugBuild(), Disabled = true };
+        _classic.Pressed += Play;
+        options.AddSibling(_classic);
         GetNode<Button>("%Browse").Pressed += () => _dialog.PopupCentered(new Vector2I(900, 600));
         GetNode<Button>("%Load").Pressed += () => Load(_path.Text);
         _dialog.FileSelected += file => { _path.Text = file; Load(file); };
@@ -101,6 +103,10 @@ public partial class RomPicker : Control
             Show($"Content pack {KunioSession.Content!.PackList} loaded (gameplay hash {KunioSession.Content.GameplayHash[..16]}…). No ROM needed.", ok: true);
             _capture.Disabled = false;
             _play.Disabled = false;
+            _classic.Disabled = false;
+            // E14.g: a player's build goes straight to the main menu; the boot screen stays for errors and the developer's options.
+            if (!OS.IsDebugBuild() && !s_started) GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.MainMenuView.ScenePath);
+            s_started = true;
         }
         catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException)
         {
@@ -122,6 +128,7 @@ public partial class RomPicker : Control
             Show($"Developer option: running from the ROM (SHA-256 {rom.Sha256[..16]}…) instead of the pack.", ok: true);
             _capture.Disabled = false;
             _play.Disabled = false;
+            _classic.Disabled = false;
         }
         catch (ClassicRomException e)
         {
@@ -133,7 +140,7 @@ public partial class RomPicker : Control
         }
     }
 
-    /// <summary>E4.8: the game from power-on (title, demo, menus, match) on the loaded pack or ROM.</summary>
+    /// <summary>E4.8: the game from power-on (title, demo, menus, match) on the loaded pack or ROM. E14.g: a developer option.</summary>
     private void Play()
     {
         if (KunioSession.Prg is null) return;
@@ -795,6 +802,16 @@ public partial class RomPicker : Control
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";
             GD.Print($"KUNIO SMOKE OK: {source}, frame {frame.Pixels.Length} pixels, .NET {System.Environment.Version}.");
+            if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-flow") >= 0)
+            {
+                // E14.g: a whole game through the new menus (FlowPilot quits with the result).
+                KunioSession.SmokeAutoplay = true;
+                Kunio.Client.Ui.Screens.MainMenuView.Chosen = new Kunio.Game.Core.Flow.MatchConfig(1, 0, overtime: false, penalties: false);
+                Kunio.Client.Ui.Screens.TeamSelectView.Series = null;
+                GetTree().Root.CallDeferred(Node.MethodName.AddChild, new Kunio.Client.Debug.FlowPilot { Name = "FlowPilot" });
+                GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.MainMenuView.ScenePath);
+                return;
+            }
             bool play = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-play") >= 0;
             if (capture != null || play)
             {

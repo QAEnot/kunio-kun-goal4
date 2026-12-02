@@ -315,8 +315,8 @@ public partial class MatchRunner : Node
         GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.LockerRoomView.ScenePath);
     }
 
-    /// <summary>E14.e: a match of the new menus is over: the series records the winner (the score of the left side is the host team's) and
-    /// the team select comes back.</summary>
+    /// <summary>E14.e: a match of the new menus is over: the series records the winner (the score of the left side is the host team's);
+    /// E14.g: the results screen, then the team select.</summary>
     private void Finish(MatchConfig config)
     {
         ReadOnlySpan<byte> ram = _match!.Ram;
@@ -326,7 +326,13 @@ public partial class MatchRunner : Node
         Kunio.Client.Ui.Screens.TeamSelectView.Series?.FinishGame(winner);
         GD.Print($"Match over: {left:X}-{right:X}, winner team {winner + 1}");
         _stopped = "over";
-        GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.TeamSelectView.ScenePath);
+        // E14.g: the results between games, then the next pick.
+        static int Bcd(int b) => (b >> 4) * 10 + (b & 0x0F);
+        var goals = new int[2];
+        goals[config.HostTeam] = Bcd(left);
+        goals[config.HostTeam ^ 1] = Bcd(right);
+        Kunio.Client.Ui.Screens.ResultsView.Last = (config, goals, winner);
+        GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.ResultsView.ScenePath);
     }
 
     private void Stop(string message)

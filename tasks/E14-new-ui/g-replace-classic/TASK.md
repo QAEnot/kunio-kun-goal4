@@ -1,10 +1,10 @@
 ---
 id: E14.g
 title: Replace the original menus in the client; keep them in Core for tests
-status: todo
+status: done
 estimate: 60m
 depends: E14.e, E14.f, E14.h, E13.e
-scope: godot/Scripts/Boot/; godot/Scenes/Boot.tscn; scripts/Test-GodotClient.ps1; E14-new-ui/g-replace-classic/
+scope: godot/Scripts/Boot/; godot/Scenes/Boot.tscn; godot/Scenes/Ui/Results.tscn; godot/Scripts/Ui/Screens/Results*.cs; godot/Scripts/Debug/FlowPilot.cs; godot/Scripts/Loop/MatchRunner.cs; data/text/; scripts/Test-GodotClient.ps1; E14-new-ui/g-replace-classic/
 owner:
 assignee: claude
 needs: rom
@@ -34,6 +34,6 @@ Developer, 2026-11-25: replace completely. Core's original menu code and its ROM
 `./scripts/Test-GodotClient.ps1 -Play -Skip 3000 -Autoplay` passes. A new smoke `-Flow` plays a CPU vs CPU minibattle to its end.
 
 ## Done when
-- [ ] Whole new flow works end to end.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E14.g: …`.
+- [x] Whole new flow works end to end.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E14.g: …`.
