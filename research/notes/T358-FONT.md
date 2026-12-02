@@ -11,7 +11,7 @@ CHR $5000-$5FFF (offsets after the 2 MiB PRG). Rendering those pages bit plane b
   No Ъ, no one-tile Ё.
 - Page $5800: 0-31 а-ю with ё (ъ ы ь at 27-29), 32 '.', 33 ',', 34 '?', 35 '!', 36 long dash, 37-40 arrows (left, left, right, right),
   41 ♥, 42 a face, 43 ★, 44 %, 45 ▶, 46 ▼, 47 я, 48 '+', 49 '-', 50 '(', 51 ')'.
-- Page $4000: 64-77 the player markers 1-12, P, C; 80-95 Latin A-P; 97-100 R S T U, 102-103 W X, 106-110 h k n s t, 112-116 another digit set
+- Page $4000: 4 the ball of the menu headers (mapped to U+26BD), 64-77 the player markers 1-12, P, C; 80-95 Latin A-P; 97-100 R S T U, 102-103 W X, 106-110 h k n s t, 112-116 another digit set
   (0 1 2 6 8), 117 apostrophe. **No Q, V, Y, Z** and no full small Latin set.
 - Page $6000: the HUD (E14.f): panel frame tiles, 96-99 "L O S S", 100 ':', 101 '-', 102 a boxed P, 104-111 eight wind arrows, row 7 the five
   meter levels.

@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using Kunio.Client.Input;
+using Kunio.Game.Content.Text;
+
+namespace Kunio.Client.Ui;
+
+/// <summary>
+/// Base of the new screens (E14.a): elements at fixed lines, the focus, and pad navigation. Plain C#: the host feeds the four pad bytes
+/// (<see cref="PadBits"/>) once a frame with <see cref="Update"/> and draws with <see cref="Render"/>.
+/// <list type="bullet">
+/// <item>Up/down move the focus over the focusable elements (wrapping); left/right change the focused row's value; A confirms, B goes back.</item>
+/// <item>Only the pads in <see cref="Owners"/> steer: a general screen follows player 1 (pad 0); a team's own screen its captain (developer:
+/// 1© team 1, 2© team 2), which the subclass sets.</item>
+/// <item>A press acts once; a held direction repeats after <see cref="RepeatDelay"/> frames every <see cref="RepeatEvery"/> frames.</item>
+/// </list>
+/// </summary>
+public abstract class UiScreen
+{
+    public const int RepeatDelay = 20, RepeatEvery = 6;
+    private const byte Directions = PadBits.Up | PadBits.Down | PadBits.Left | PadBits.Right;
+
+    private readonly byte[] _previous = new byte[PadBindings.Pads];
+    private readonly int[] _held = new int[PadBindings.Pads];
+
+    protected UiScreen(Strings text) => Text = text ?? throw new ArgumentNullException(nameof(text));
+
+    /// <summary>The strings of the player's language (E15.a); a screen has no text of its own.</summary>
+    public Strings Text { get; private set; }
+
+    public List<UiElement> Elements { get; } = new();
+
+    /// <summary>Index in <see cref="Elements"/> of the focused element, -1 for none.</summary>
+    public int Focus { get; set; } = -1;
+
+    public UiElement? Focused => Focus >= 0 && Focus < Elements.Count ? Elements[Focus] : null;
+
+    /// <summary>Bit n: pad n steers this screen. Default: player 1.</summary>
+    public int Owners { get; set; } = 1;
+
+    /// <summary>A pressed (on the focused element, by <paramref name="pad"/>).</summary>
+    public event Action<int>? Confirmed;
+
+    /// <summary>B pressed by <paramref name="pad"/>.</summary>
+    public event Action<int>? Back;
+
+    /// <summary>Builds the elements in the current language; called again by <see cref="Relabel"/>.</summary>
+    protected abstract void Build();
+
+    /// <summary>Call once after construction (subclasses set their fields first).</summary>
+    public void Init()
+    {
+        Elements.Clear();
+        Build();
+        if (Focused?.Focusable != true) Focus = Next(-1, 1);
+    }
+
+    /// <summary>The same screen in another language: rebuilt, keeping the focus (values are kept by the subclass's own state).</summary>
+    public void Relabel(Strings text)
+    {
+        Text = text ?? throw new ArgumentNullException(nameof(text));
+        int focus = Focus;
+        Elements.Clear();
+        Build();
+        Focus = focus;
+        if (Focused?.Focusable != true) Focus = Next(-1, 1);
+    }
+
+    /// <summary>One frame of input: the bytes held on the four pads.</summary>
+    public void Update(ReadOnlySpan<byte> pads)
+    {
+        if (pads.Length < PadBindings.Pads) throw new ArgumentException("Four pad bytes are required.", nameof(pads));
+        for (int pad = 0; pad < PadBindings.Pads; pad++)
+        {
+            byte held = pads[pad], previous = _previous[pad], pressed = (byte)(held & ~previous);
+            _previous[pad] = held;
+            if ((Owners >> pad & 1) == 0) continue;
+            // A held direction repeats.
+            if ((held & Directions) != 0 && (held & Directions) == (previous & Directions) && pressed == 0)
+            {
+                _held[pad]++;
+                if (_held[pad] >= RepeatDelay && (_held[pad] - RepeatDelay) % RepeatEvery == 0) pressed = (byte)(held & Directions);
+            }
+            else _held[pad] = 0;
+            Press(pad, pressed);
+        }
+    }
+
+    private void Press(int pad, byte pressed)
+    {
+        if (pressed == 0) return;
+        if ((pressed & PadBits.Up) != 0) Move(-1);
+        if ((pressed & PadBits.Down) != 0) Move(1);
+        if ((pressed & PadBits.Left) != 0) Change(-1);
+        if ((pressed & PadBits.Right) != 0) Change(1);
+        if ((pressed & PadBits.A) != 0) { Confirmed?.Invoke(pad); OnConfirm(pad); }
+        if ((pressed & PadBits.B) != 0) { Back?.Invoke(pad); OnBack(pad); }
+    }
+
+    protected virtual void OnConfirm(int pad) { }
+
+    protected virtual void OnBack(int pad) { }
+
+    /// <summary>Moves the focus to the next focusable element in <paramref name="direction"/> (wrapping).</summary>
+    public void Move(int direction)
+    {
+        int next = Next(Focus, direction);
+        if (next >= 0) Focus = next;
+    }
+
+    private int Next(int from, int direction)
+    {
+        for (int i = 1; i <= Elements.Count; i++)
+        {
+            int j = ((from + direction * i) % Elements.Count + Elements.Count) % Elements.Count;
+            if (Elements[j].Focusable) return j;
+        }
+        return -1;
+    }
+
+    /// <summary>Changes the focused row's value.</summary>
+    public void Change(int delta)
+    {
+        if (Focused is UiOptionRow row) row.Step(delta);
+    }
+
+    public void Render(UiCanvas canvas)
+    {
+        if (canvas is null) throw new ArgumentNullException(nameof(canvas));
+        canvas.Clear();
+        for (int i = 0; i < Elements.Count; i++) Elements[i].Draw(canvas, i == Focus);
+    }
+}

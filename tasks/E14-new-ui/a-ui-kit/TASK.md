@@ -1,7 +1,7 @@
 ---
 id: E14.a
 title: UI kit: pixel text (RU/EN), option rows, pad navigation, NES-style screens
-status: todo
+status: done
 estimate: 60m
 depends: E15.a
 scope: godot/Scripts/Ui/; godot/Scenes/Ui/; E14-new-ui/a-ui-kit/
@@ -35,6 +35,6 @@ Every new screen (E14.b-f) uses it. Text comes from the string tables (E15.a).
 `./scripts/Test-GodotClient.ps1 -Play -Skip 3000 -Autoplay` passes.
 
 ## Done when
-- [ ] Kit used by a test screen; smoke passes.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E14.a: …`.
+- [x] Kit used by a test screen; smoke passes.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E14.a: …`.

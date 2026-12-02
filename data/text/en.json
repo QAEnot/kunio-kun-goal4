@@ -60,6 +60,14 @@
     "hud.humidity": "HUMIDITY",
     "hud.rain": "RAIN",
     "hud.storm": "STORM",
-    "hud.tornado": "TORNADO"
+    "hud.tornado": "TORNADO",
+    "match.half_time": "HALF TIME?",
+    "match.minutes": "{0} MIN",
+    "match.bot_speed": "BOT SPEED?",
+    "match.bot.normal": "NORMAL",
+    "match.bot.fast": "FAST",
+    "match.bot.turbo": "TURBO",
+    "match.humidity": "FIELD HUMIDITY?",
+    "match.percent": "{0}%"
   }
 }

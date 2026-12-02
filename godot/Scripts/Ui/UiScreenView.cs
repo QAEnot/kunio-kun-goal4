@@ -1,0 +1,97 @@
+using System;
+using Godot;
+using Kunio.Client.Boot;
+using Kunio.Client.Input;
+using Kunio.Client.Settings;
+using Kunio.Client.Video;
+
+namespace Kunio.Client.Ui;
+
+/// <summary>
+/// Shows a <see cref="UiScreen"/> (E14.a): the canvas in NES colours of the pack's palette, scaled by a whole number and centred on a black
+/// window; the pads (keyboard or gamepads, <see cref="PadReader"/>) drive it once a frame. No Godot theme or font: all text is the pack font.
+/// Subclasses create the screen in <see cref="CreateScreen"/>.
+/// </summary>
+public abstract partial class UiScreenView : Control
+{
+    private UiCanvas _canvas = null!;
+    private PadReader _reader = null!;
+    private NesPalette _palette = null!;
+    private TextureRect _rect = null!;
+    private Image _image = null!;
+    private ImageTexture _texture = null!;
+    private byte[] _rgb = Array.Empty<byte>();
+    private readonly byte[] _pads = new byte[PadBindings.Pads];
+
+    public UiScreen Screen { get; private set; } = null!;
+    public ClientSettings Settings { get; private set; } = null!;
+
+    /// <summary>False in the smoke test: the pads are not read (the test feeds <see cref="UiScreen.Update"/>).</summary>
+    public bool ReadPads { get; set; } = true;
+
+    protected abstract UiScreen CreateScreen(ClientSettings settings);
+
+    public override void _Ready()
+    {
+        Settings = new SettingsStore().Load();
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
+        _canvas = new UiCanvas(ClientText.Font());
+        _palette = new NesPalette(KunioSession.Palette ?? FallbackPalette());
+        _reader = new PadReader(PadBindings.Load());
+        _rgb = new byte[_canvas.Width * _canvas.Height * 3];
+        _image = Image.CreateEmpty(_canvas.Width, _canvas.Height, false, Image.Format.Rgb8);
+        _texture = ImageTexture.CreateFromImage(_image);
+        _rect = new TextureRect { Texture = _texture, StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.Nearest };
+        AddChild(_rect);
+        Screen = CreateScreen(Settings);
+        Redraw();
+        Resized += Layout;
+        Layout();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (ReadPads)
+        {
+            for (int pad = 0; pad < PadBindings.Pads; pad++) _pads[pad] = _reader.Current(pad);
+            Screen.Update(_pads);
+        }
+        Redraw();
+    }
+
+    /// <summary>Renders the screen into the texture (also for the smoke test).</summary>
+    public void Redraw()
+    {
+        Screen.Render(_canvas);
+        _palette.ToRgb(_canvas.Pixels, _rgb);
+        _image.SetData(_canvas.Width, _canvas.Height, false, Image.Format.Rgb8, _rgb);
+        _texture.Update(_image);
+    }
+
+    public UiCanvas Canvas => _canvas;
+
+    /// <summary>Saves the last drawn picture (development and smoke screenshots).</summary>
+    public void SavePng(string path) => _image.SavePng(path);
+
+    private void Layout()
+    {
+        Vector2 size = Size;
+        int scale = Math.Max(1, (int)Math.Min(size.X / _canvas.Width, size.Y / _canvas.Height));
+        var shown = new Vector2(_canvas.Width * scale, _canvas.Height * scale);
+        _rect.Size = shown;
+        _rect.Position = ((size - shown) / 2).Floor();
+    }
+
+    // Without a pack palette (the ROM developer option): grey levels by the NES brightness row, enough to read the screen.
+    private static byte[] FallbackPalette()
+    {
+        var rgb = new byte[NesPalette.Bytes];
+        for (int i = 0; i < 64; i++)
+        {
+            byte v = (i & 0x0F) >= 0x0D ? (byte)0 : (byte)(48 + 64 * (i >> 4));
+            rgb[3 * i] = rgb[3 * i + 1] = rgb[3 * i + 2] = v;
+        }
+        return rgb;
+    }
+}

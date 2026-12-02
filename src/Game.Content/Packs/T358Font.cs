@@ -41,6 +41,7 @@ namespace Kunio.Game.Content.Packs
             Run("RSTU_WX", 0x4000, 97);
             Run("'", 0x4000, 117);
             Run(":", 0x6000, 100);
+            Run("⚽", 0x4000, 4);                                              // the ball of the menu headers (E14.a)
             return map;
         }
 
