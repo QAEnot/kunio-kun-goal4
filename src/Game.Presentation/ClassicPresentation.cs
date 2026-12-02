@@ -118,6 +118,13 @@ namespace Kunio.Game.Presentation
         public int FieldViewX { get; private set; }
         public int FieldViewY { get; private set; }
 
+        /// <summary>Called after each field view render, with the PPU in the field's state (the HUD's minimap, E14.f: by the time the
+        /// frame is composed the status bar's CHR banks are mapped).</summary>
+        public Action<FieldLayer, PpuState>? FieldRendered { get; set; }
+
+        /// <summary>The RAM when the last field view was rendered (the HUD's input, E14.f).</summary>
+        public byte[] FrameRam { get; } = new byte[ClassicMatch.StateSize];
+
         /// <summary>True when the last frame rendered a field view (match screen, field loaded).</summary>
         public bool FieldViewRendered { get; private set; }
 
@@ -143,6 +150,8 @@ namespace Kunio.Game.Presentation
             FieldViewX = left;
             FieldViewY = top;
             FieldViewRendered = true;
+            ram.Slice(0, FrameRam.Length).CopyTo(FrameRam);
+            FieldRendered?.Invoke(_field, State);
             if (Sprites == null) return;
             if (ViewPixels.Length != FieldPixels.Length) ViewPixels = new byte[FieldPixels.Length];
             Array.Copy(FieldPixels, ViewPixels, FieldPixels.Length);
