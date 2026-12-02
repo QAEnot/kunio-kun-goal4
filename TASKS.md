@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 168 из 174 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 169 из 174 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -96,7 +96,7 @@
 | E14.h.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Tactics screen (T358 02/87): formation and substitutions with player cards](tasks/E14-new-ui/h-lineup-screen/2-tactics/TASK.md) | ✅ | 60m | E14.h.1, E14.h.3 | → claude |
 | E14.h.3 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Player names in Russian and English](tasks/E14-new-ui/h-lineup-screen/3-player-names/TASK.md) | ✅ | 30m |  | → claude |
 | E14.h.4 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Locker room "Погода" (T358 02/88, original 02/08 weather forecast)](tasks/E14-new-ui/h-lineup-screen/4-weather-forecast/TASK.md) | ✅ | 60m | E14.h.1, E14.n | → claude |
-| E14.h.5 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Locker room "Музыка" (T358 02/8B): the team's music](tasks/E14-new-ui/h-lineup-screen/5-music/TASK.md) | ☐ ▶ | 60m | E14.h.1 | → claude |
+| E14.h.5 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Locker room "Музыка" (T358 02/8B): the team's music](tasks/E14-new-ui/h-lineup-screen/5-music/TASK.md) | ✅ | 60m | E14.h.1 | → claude |
 | E14.i | &nbsp;&nbsp;&nbsp;&nbsp;[Developer review fixes: minimap readability, A moves on, no double Start](tasks/E14-new-ui/i-review-fixes/TASK.md) | ✅ | 45m | E14.e, E14.f | → claude |
 | E14.j | &nbsp;&nbsp;&nbsp;&nbsp;[Developer review fixes 2: sprites stay in the pause, minimap number without a box](tasks/E14-new-ui/j-review-fixes-2/TASK.md) | ✅ | 30m | E14.i | → claude |
 | E14.k | &nbsp;&nbsp;&nbsp;&nbsp;[Developer review fixes 3: number-only marks, minimap markings on every surface, penalty junction](tasks/E14-new-ui/k-review-fixes-3/TASK.md) | ✅ | 45m | E14.j | → claude |
