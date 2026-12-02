@@ -141,7 +141,7 @@ namespace Kunio.Game.Presentation.Modern
             for (int ty = 0; ty < MapHeight; ty++)
                 for (int tx = 0; tx < MapWidth; tx++)
                 {
-                    int t = ty * MapWidth + tx, tile = field.ShownTile(tx, ty);
+                    int t = ty * MapWidth + tx, tile = field.ShownTile(tx, ty, ppu);
                     Span<byte> counts = byTile.Slice(tile * 4, 4);
                     if (!known[tile])
                     {
@@ -268,7 +268,7 @@ namespace Kunio.Game.Presentation.Modern
         private static string Bcd(byte v) => (v >> 4) == 0 ? Digit(v & 0x0F) : Digit(v >> 4) + Digit(v & 0x0F);
 
         // Centre: the field at 1/8, the players and the ball. Object position: X $0314/$0327, ground Y $034D/$0360 (field pixels).
-        // Bots: 2 x 2 dots; the ball: 3 x 3 with a dark rim; a human's player: only the human's number, white in a black outline, centred on
+        // Bots: 2 x 2 dots in a dark rim; the ball: 3 x 3 with a dark rim; a human's player: only the human's number, white in a black outline, centred on
         // the player. Sizes: developer 2026-12-02 (the ball and the own player a little larger).
         private void MiniMap(ReadOnlySpan<byte> ram, Span<byte> canvas, int width, int x0, int y0)
         {
@@ -283,6 +283,7 @@ namespace Kunio.Game.Presentation.Modern
             {
                 if (human[o] != 0) continue;
                 (int px, int py) = Position(ram, o);
+                Dot(canvas, width, x0, y0, px, py, BotSize + 2, Backdrop);     // a dark rim: seen on any surface (developer 2026-12-02)
                 Dot(canvas, width, x0, y0, px, py, BotSize, TeamColours[o & 1]);
             }
             for (int o = 0; o < 12; o++)

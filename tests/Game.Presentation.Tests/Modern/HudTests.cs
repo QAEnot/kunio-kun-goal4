@@ -89,7 +89,8 @@ public sealed class HudTests
         });
         int mx = Hud.MapLeft, my = Top + Hud.MapTop;
         Assert.Equal(Hud.TeamColours[1], c[(my + 8) * W + mx + 32]);            // a bot of the right team
-        Assert.Equal(Hud.Backdrop, c[(my + 8) * W + mx + 34]);                 // 2 x 2: (31-32, 7-8)
+        Assert.Equal(Hud.Backdrop, c[(my + 8) * W + mx + 33]);                 // 2 x 2 (31-32, 7-8) in a dark rim (30-33, 6-9)
+        Assert.Equal(Hud.Backdrop, c[(my + 6) * W + mx + 31]);
         Assert.All(new[] { 95, 96, 97 }, x => Assert.Equal(Hud.Ball, c[(my + 31) * W + mx + x]));   // the ball 3 x 3
         Assert.Equal(Hud.Backdrop, c[(my + 32) * W + mx + 94]);                // in a dark rim
         Assert.Equal("1", Read(c, mx + 60, my + 19, 1));                       // the human: only the number, centred on the player

@@ -9,6 +9,7 @@ namespace Kunio.Client.Ui.Screens;
 /// E14.d: match settings after T358 (mUqfcNAjMt): half time 2 / 3 / 4 min or a value of one's own (2-10 min, developer 2026-12-01), bot speed
 /// Normal / Fast / Turbo, the field's start humidity 0-100 % in steps of 20. Player 1 steers; Start gives <see cref="ToConfig"/>, B goes back.
 /// The own value: A on it starts editing (a dotted line under the digits), left/right change the minutes; A ends and moves on, B ends.
+/// B goes to the previous row; on the first one (and not editing) back to team select.
 /// </summary>
 public sealed class MatchSettingsScreen : UiScreen
 {
@@ -40,7 +41,7 @@ public sealed class MatchSettingsScreen : UiScreen
     public UiOptionRow BotRow { get; private set; } = null!;
     public UiOptionRow HumidityRow { get; private set; } = null!;
 
-    /// <summary>B pressed while nothing is being edited.</summary>
+    /// <summary>B pressed on the first row, nothing being edited.</summary>
     public event Action? GoBack;
 
     protected override void Build()
@@ -60,11 +61,7 @@ public sealed class MatchSettingsScreen : UiScreen
         Elements.Add(new UiLabel(t["settings.start"], UiColors.Other) { Y = 204 });
     }
 
-    protected override void OnBack(int pad)
-    {
-        if (HalfRow.Editing) HalfRow.Editing = false;
-        else GoBack?.Invoke();
-    }
+    protected override void OnBack(int pad) => GoBack?.Invoke();
 
     public MatchConfig ToConfig() => MatchConfigs.With(_base, halfSeconds: Minutes * 60, botSpeed: (Kunio.Game.Core.Flow.BotSpeed)BotSpeed,
         humidity: Humidity * 20);
@@ -100,6 +97,13 @@ public sealed class MatchSettingsScreen : UiScreen
             if (Editing) { Editing = false; return false; }
             if (_s.HalfChoice != Fixed.Length) return false;
             Editing = true;
+            return true;
+        }
+
+        public override bool Cancel()
+        {
+            if (!Editing) return false;
+            Editing = false;
             return true;
         }
 
