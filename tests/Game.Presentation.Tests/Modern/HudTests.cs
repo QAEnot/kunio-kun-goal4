@@ -95,7 +95,7 @@ public sealed class HudTests
         Assert.Equal(Hud.TeamColours[0], c[(my + 23) * W + mx + 65]);           // the human's player: 4 x 4 (62-65)
         Assert.Equal(Hud.Text, c[(my + 23) * W + mx + 61]);                    // in a white rim
         Assert.Equal("1", Read(c, mx + 60, my + 11, 1));                       // the human's number above the mark
-        Assert.Equal(Hud.TeamColours[0], c[(my + 16) * W + mx + 60]);           // on the team's colour (a clear row of the glyph)
+        Assert.DoesNotContain(Hud.TeamColours[0], c.AsSpan((my + 16) * W + mx + 60, 8).ToArray());   // no box behind it (a clear row of the glyph)
     }
 
     [Fact]

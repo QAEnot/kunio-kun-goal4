@@ -114,6 +114,27 @@ public sealed class SpriteLayerTests(ITestOutputHelper output)
         Assert.Equal(0, fewer);
     }
 
+    /// <summary>Paused ($5C bit 7) the original keeps its OAM, so the players stay on screen: the parts of the last build are kept.</summary>
+    [SkippableFact]
+    public void PauseKeepsTheLastParts()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var options = new ClassicMatchOptions(0, 11, 0x20, 1, 0x2525, new ClassicMatchEnvironment(0, 0, 0, 0, 0, 0, 0, 0));
+        byte[] ram = ClassicMatch.NewMatch(rom, options).SaveState().AsSpan(0, ClassicMatch.StateSize).ToArray();
+        var sprites = new SpriteLayer { BuildClassic = true };
+        var p = new ClassicPresentation(LocalAssets.Rom!.Chr) { Field = new FieldLayer(), Sprites = sprites };
+        p.InterruptsFromState(ram);
+        byte[] pads = new byte[4];
+        for (int step = 0; step < 600 && sprites.Parts.Count < 12; step++) p.Step(ram, rom, pads, _ => { });
+        Assert.True(sprites.Parts.Count >= 12, $"{sprites.Parts.Count} parts");
+        SpritePart[] before = sprites.Parts.ToArray(), classic = sprites.ClassicParts.ToArray();
+        ram[0x5C] |= 0x80;
+        sprites.Build(ram, rom);
+        Assert.Equal(before, sprites.Parts);
+        Assert.Equal(classic, sprites.ClassicParts);
+    }
+
     /// <summary>Under Wide the parts include objects in the margins (screen X outside 0..255 of the original window) and
     /// the view with sprites is 416 px wide.</summary>
     [SkippableFact]
