@@ -480,6 +480,19 @@ public partial class RomPicker : Control
                     play = match.Ram[0x58] == 0 && match.Ram[0x59] == 2;
                     reached = $"{match.Ram[0x58]:X2}/{match.Ram[0x59]:X2}";
                 }
+                match.DropQueued();
+                for (int i = 0; i < 200 && play; i++) { press[0] = press[1] = 0; match.Step(press); }
+                reached += $" ground {match.Ram[0x5FB]:X2}/{match.Ram[0x5F2]:X2}";
+                GD.Print($"KUNIO SMOKE WEATHER match {reached}, config surface {config.Surface}");
+                if (shots != null && KunioSession.Palette is { } pal)
+                {
+                    var indices = new byte[match.Width * match.Height];
+                    var newest = new byte[indices.Length];
+                    while (match.TryTake(newest)) newest.CopyTo(indices, 0);         // the newest frame
+                    var rgb = new byte[indices.Length * 3];
+                    new Kunio.Client.Video.NesPalette(pal).ToRgb(indices, rgb);
+                    Image.CreateFromData(match.Width, match.Height, false, Image.Format.Rgb8, rgb).SavePng(Path.Combine(shots, "e14e-weather-match.png"));
+                }
             }
             if (!start || !rows || !refused || first == null || !play)
                 throw new InvalidOperationException($"weather: start={start} rows={rows} refused={refused} first={first != null} ({error}) play={play} at {reached}");

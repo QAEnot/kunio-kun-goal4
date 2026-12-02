@@ -50,6 +50,7 @@ namespace Kunio.Game.Presentation.Modern
         private readonly Dictionary<string, byte[]> _glyphs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         private readonly byte[] _map = new byte[MapWidth * MapHeight];
         private readonly byte[] _counts = new byte[MapWidth * MapHeight * 4], _palettes = new byte[MapWidth * MapHeight];
+        private readonly byte[] _common = new byte[4 * 4];                     // per palette: the counts of its most frequent tile
         private int _mapVersion = -1;
         private readonly byte[] _mapPalette = new byte[16];
 
@@ -86,6 +87,10 @@ namespace Kunio.Game.Presentation.Modern
                     Render(ram, new ClassicStepState { Pause = (byte)(d % 3 == 0 ? 1 : d % 3 == 1 ? 5 : 5 + 16 * (d & 3)) }, canvas, Width, 0);
                 }
             SeriesWins = series;
+            var blank = new PpuState(new byte[0x2000]);                         // the map's counting and colouring (E14.k) on a blank field
+            Count(new FieldLayer(), blank);
+            Colour(blank);
+            for (int i = 0; i < _map.Length; i++) _map[i] = Backdrop;           // Follow recounts at the first real field (its version)
         }
 
         /// <summary>Human number (1-12) of each of the four pads; 0 = none. Default: pad n plays human n + 1.</summary>
@@ -124,9 +129,11 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>How many times the tile counts were rebuilt (diagnostics).</summary>
         public int MapUpdates { get; private set; }
 
-        // Per tile: its attribute palette and how many of its 64 pixels have the values 0-3.
+        // Per tile: its attribute palette and how many of its 64 pixels have the values 0-3; per palette the counts of its most frequent
+        // tile (the bare ground of that palette).
         private void Count(FieldLayer field, PpuState ppu)
         {
+            Span<short> frequency = stackalloc short[256 * 4];
             // A field has at most 256 different tiles: count each pattern once (E11.f's frame budget).
             int patternBase = (ppu.Control & 0x10) << 8;
             Span<bool> known = stackalloc bool[256];
@@ -134,7 +141,7 @@ namespace Kunio.Game.Presentation.Modern
             for (int ty = 0; ty < MapHeight; ty++)
                 for (int tx = 0; tx < MapWidth; tx++)
                 {
-                    int t = ty * MapWidth + tx, tile = field.Tile(tx, ty);
+                    int t = ty * MapWidth + tx, tile = field.ShownTile(tx, ty);
                     Span<byte> counts = byTile.Slice(tile * 4, 4);
                     if (!known[tile])
                     {
@@ -147,16 +154,38 @@ namespace Kunio.Game.Presentation.Modern
                         }
                     }
                     counts.CopyTo(_counts.AsSpan(t * 4, 4));
-                    _palettes[t] = field.Palette(tx, ty);
+                    int palette = field.Palette(tx, ty) & 3;
+                    _palettes[t] = (byte)palette;
+                    frequency[palette << 8 | tile]++;
                 }
+            for (int palette = 0; palette < 4; palette++)
+            {
+                int most = 0;
+                for (int tile = 1; tile < 256; tile++) if (frequency[palette << 8 | tile] > frequency[palette << 8 | most]) most = tile;
+                byTile.Slice(most * 4, 4).CopyTo(_common.AsSpan(palette * 4, 4));
+            }
         }
 
-        // A tile with 3 or more pixels of its palette's lightest colour (the lines: $30 on grass, $37 on ground) shows that colour at full
-        // brightness; any other tile the colour most of its pixels have, one brightness row darker (developer 2026-12-02: dimmer colours, the
-        // markings clearly visible).
+        /// <summary>A tile is a line when it has this many more pixels of its palette's lightest colour than the palette's most frequent
+        /// tile: the ground's texture has 3-8 of them on earth and sand ($37 / $30 specks), line tiles 9-35 (measured on the three surfaces,
+        /// dry and wet; E14.k).</summary>
+        public const int LineExcess = 5;
+
+        // A line tile (LineExcess) shows its palette's lightest colour (the lines: $30 on grass and sand, $37 on earth) at full brightness;
+        // any other tile the colour most of its pixels have, one brightness row darker (developer 2026-12-02: dimmer colours, the markings
+        // clearly visible).
         private void Colour(PpuState ppu)
         {
             Span<byte> colour = stackalloc byte[4];
+            Span<bool> line = stackalloc bool[_map.Length];
+            for (int t = 0; t < _map.Length; t++)
+            {
+                int palette = _palettes[t];
+                int light = 1;
+                for (int v = 2; v < 4; v++)
+                    if (Lightness(ppu.PaletteColor(palette << 2 | v)) > Lightness(ppu.PaletteColor(palette << 2 | light))) light = v;
+                line[t] = _counts[t * 4 + light] - _common[palette * 4 + light] >= LineExcess;
+            }
             for (int t = 0; t < _map.Length; t++)
             {
                 colour[0] = ppu.PaletteColor(0);
@@ -168,8 +197,21 @@ namespace Kunio.Game.Presentation.Modern
                 }
                 int best = 0;
                 for (int v = 1; v < 4; v++) if (_counts[t * 4 + v] > _counts[t * 4 + best]) best = v;
-                _map[t] = _counts[t * 4 + light] >= 3 ? colour[light] : Dim(colour[best]);
+                _map[t] = line[t] && Connected(line, t) ? colour[light] : Dim(colour[best]);
             }
+        }
+
+        // A line tile has a line neighbour (8 around); a lone one is a speck of the ground's texture.
+        private static bool Connected(ReadOnlySpan<bool> line, int t)
+        {
+            int x = t % MapWidth, y = t / MapWidth;
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int nx = x + dx, ny = y + dy;
+                    if ((dx != 0 || dy != 0) && nx >= 0 && nx < MapWidth && ny >= 0 && ny < MapHeight && line[ny * MapWidth + nx]) return true;
+                }
+            return false;
         }
 
         // NES colours: the row $x0-$xC is the brightness; $xD-$xF are black. In a row the grey/white $x0 is the lightest (sand $37 with
@@ -226,8 +268,8 @@ namespace Kunio.Game.Presentation.Modern
         private static string Bcd(byte v) => (v >> 4) == 0 ? Digit(v & 0x0F) : Digit(v >> 4) + Digit(v & 0x0F);
 
         // Centre: the field at 1/8, the players and the ball. Object position: X $0314/$0327, ground Y $034D/$0360 (field pixels).
-        // Bots: 2 x 2 dots; the ball: 3 x 3 with a dark rim; a human's player: 4 x 4 in a white rim, the human's number above it, white in a black
-        // outline on the field (below it at the top edge). Sizes: developer 2026-12-02 (the ball and the own player a little larger).
+        // Bots: 2 x 2 dots; the ball: 3 x 3 with a dark rim; a human's player: only the human's number, white in a black outline, centred on
+        // the player. Sizes: developer 2026-12-02 (the ball and the own player a little larger).
         private void MiniMap(ReadOnlySpan<byte> ram, Span<byte> canvas, int width, int x0, int y0)
         {
             for (int y = 0; y < MapHeight; y++) _map.AsSpan(y * MapWidth, MapWidth).CopyTo(canvas.Slice((y0 + y) * width + x0, MapWidth));
@@ -243,29 +285,22 @@ namespace Kunio.Game.Presentation.Modern
                 (int px, int py) = Position(ram, o);
                 Dot(canvas, width, x0, y0, px, py, BotSize, TeamColours[o & 1]);
             }
-            (int bx, int by) = Position(ram, 12);
-            Dot(canvas, width, x0, y0, bx, by, BallSize + 2, Backdrop);
-            Dot(canvas, width, x0, y0, bx, by, BallSize, Ball);
             for (int o = 0; o < 12; o++)
             {
                 if (human[o] == 0) continue;
                 (int px, int py) = Position(ram, o);
-                Dot(canvas, width, x0, y0, px, py, HumanSize + 2, Text);
-                Dot(canvas, width, x0, y0, px, py, HumanSize, TeamColours[o & 1]);
                 string n = human[o].ToString(CultureInfo.InvariantCulture);
-                int w = n.Length * 8, hx = Clamp(px - w / 2, 1, MapWidth - w - 1);
-                int hy = py - HumanSize / 2 - 2 - 8;
-                if (hy < 1) hy = py + HumanSize / 2 + 2;
-                hy = Clamp(hy, 1, MapHeight - 9);
-                for (int dy = -1; dy <= 1; dy++)                                // no box: the digits in a black outline (developer 2026-12-02)
-                    for (int dx = -1; dx <= 1; dx++)
-                        if (dx != 0 || dy != 0) Draw(canvas, width, x0 + hx + dx, y0 + hy + dy, n, Backdrop);
-                Draw(canvas, width, x0 + hx, y0 + hy, n, Text);
+                int w = n.Length * 8;
+                int hx = Clamp(px - w / 2, 1, MapWidth - w - 1), hy = Clamp(py - 4, 1, MapHeight - 9);
+                Outlined(canvas, width, x0 + hx, y0 + hy, n);                    // the digits alone in a black outline (developer 2026-12-02)
             }
+            (int bx, int by) = Position(ram, 12);                               // the ball last: always seen
+            Dot(canvas, width, x0, y0, bx, by, BallSize + 2, Backdrop);
+            Dot(canvas, width, x0, y0, bx, by, BallSize, Ball);
         }
 
         /// <summary>Mark sizes on the map, pixels.</summary>
-        public const int BotSize = 2, BallSize = 3, HumanSize = 4;
+        public const int BotSize = 2, BallSize = 3;
 
         private static (int X, int Y) Position(ReadOnlySpan<byte> ram, int o) =>
             ((ram[0x314 + o] | ram[0x327 + o] << 8) >> 3, (ram[0x34D + o] | ram[0x360 + o] << 8) >> 3);
@@ -331,8 +366,36 @@ namespace Kunio.Game.Presentation.Modern
             Glyph(canvas, width, x, y, glyph, Text);
         }
 
+        // Digits (ASCII) in Text over a one-pixel Backdrop outline.
+        private void Outlined(Span<byte> canvas, int width, int x, int y, string digits)
+        {
+            for (int i = 0; i < digits.Length; i++, x += 8)
+            {
+                byte[] g = AsciiGlyph(digits[i]);
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        if (dx != 0 || dy != 0) Glyph(canvas, width, x + dx, y + dy, g, Backdrop);
+                Glyph(canvas, width, x, y, g, Text);
+            }
+        }
+
+        private readonly byte[]?[] _ascii = new byte[128][];
+
+        private byte[] AsciiGlyph(char c)
+        {
+            if (c >= 128) throw new ArgumentOutOfRangeException(nameof(c));
+            return _ascii[c] ??= _glyph(c.ToString()) ?? new byte[8];
+        }
+
         private void Draw(Span<byte> canvas, int width, int x, int y, string text, byte colour)
         {
+            bool ascii = true;
+            foreach (char c in text) ascii &= c < 128;
+            if (ascii)                                                          // no text elements to split: no allocation a frame
+            {
+                for (int i = 0; i < text.Length; i++, x += 8) Glyph(canvas, width, x, y, AsciiGlyph(text[i]), colour);
+                return;
+            }
             TextElementEnumerator e = StringInfo.GetTextElementEnumerator(text);
             while (e.MoveNext())
             {
