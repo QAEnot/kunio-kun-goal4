@@ -8,6 +8,9 @@ namespace Kunio.Client.Ui;
 public static class UiColors
 {
     public const byte Background = 0x01, Text = 0x30, Other = 0x1C, Dim = 0x2D;
+
+    /// <summary>Teams already played in the series (developer: red text).</summary>
+    public const byte Used = 0x16;
 }
 
 /// <summary>

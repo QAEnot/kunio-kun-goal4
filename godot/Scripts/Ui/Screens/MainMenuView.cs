@@ -11,7 +11,7 @@ public partial class MainMenuView : UiScreenView
     public const string ScenePath = "res://Scenes/Ui/MainMenu.tscn";
 
     /// <summary>The last config chosen with Start in this run.</summary>
-    public static MatchConfig? Chosen { get; private set; }
+    public static MatchConfig? Chosen { get; internal set; }
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
@@ -21,7 +21,7 @@ public partial class MainMenuView : UiScreenView
             Chosen = screen.ToConfig();
             if (!ReadPads) return;
             GD.Print($"Main menu: {Chosen.Humans(0)} vs {Chosen.Humans(1)}, {Chosen.Mode}, overtime {Chosen.Overtime}, penalties {Chosen.Penalties}, host {Chosen.HostTeam}, select {Chosen.SelectSwitch}");
-            GetTree().ChangeSceneToFile(OptionsScreen.BootScene);               // E14.c: team select
+            GetTree().ChangeSceneToFile(TeamSelectView.ScenePath);
         };
         screen.Back += _ => { if (ReadPads) GetTree().ChangeSceneToFile(OptionsScreen.BootScene); };
         return screen;

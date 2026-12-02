@@ -89,9 +89,12 @@ public abstract class UiScreen
         }
     }
 
+    /// <summary>A screen with its own input (two cursors): return true to skip the default navigation for this press.</summary>
+    protected virtual bool Handle(int pad, byte pressed) => false;
+
     private void Press(int pad, byte pressed)
     {
-        if (pressed == 0) return;
+        if (pressed == 0 || Handle(pad, pressed)) return;
         if ((pressed & PadBits.Up) != 0) Move(-1);
         if ((pressed & PadBits.Down) != 0) Move(1);
         if ((pressed & PadBits.Left) != 0) Change(-1);

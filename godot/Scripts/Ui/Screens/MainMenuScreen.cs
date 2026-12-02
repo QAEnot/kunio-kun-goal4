@@ -91,22 +91,6 @@ public sealed class MainMenuScreen : UiScreen
 
     /// <summary>The config of the menu: its rows over the config it started from (teams, lengths, weather... kept; line-ups kept when they fit
     /// the new numbers of players, else the default ones).</summary>
-    public MatchConfig ToConfig()
-    {
-        MatchConfig c = _base;
-        int h0 = Team1 == Cpu ? 0 : Team1 + 1, h1 = Team2 == Cpu ? 0 : Team2 + 1;
-        TeamLineup? l0 = Humans(c.Lineup(0)) == h0 ? c.Lineup(0) : null, l1 = Humans(c.Lineup(1)) == h1 ? c.Lineup(1) : null;
-        MatchConfig Make(TeamLineup? a, TeamLineup? b) => new(h0, h1, (MatchMode)Mode, Overtime, c.OvertimeSeconds, Penalties, Host, Select,
-            c.HalfSeconds, c.BotSpeed, c.Humidity, c.Rain, c.Wind, c.Surface, c.Lightning, c.Tornado, c.Team(0), c.Team(1), c.Autoban, c.AutobanCount,
-            c.CaptainMayMoveHumans, c.AllowSameTeam, c.ViewRule, a, b);
-        try { return Make(l0, l1); }
-        catch (System.ArgumentException) { return Make(null, null); }          // a kept line-up that does not fit: the default ones
-    }
-
-    private static int Humans(TeamLineup lineup)
-    {
-        int n = 0;
-        foreach (byte controller in lineup.Controllers) if (controller != TeamLineup.Ai) n++;
-        return n;
-    }
+    public MatchConfig ToConfig() => MatchConfigs.With(_base, humans0: Team1 == Cpu ? 0 : Team1 + 1, humans1: Team2 == Cpu ? 0 : Team2 + 1,
+        mode: (MatchMode)Mode, overtime: Overtime, penalties: Penalties, hostTeam: Host, selectSwitch: Select);
 }

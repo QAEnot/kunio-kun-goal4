@@ -1,0 +1,30 @@
+using System;
+using Kunio.Game.Core.Flow;
+
+namespace Kunio.Client.Ui.Screens;
+
+/// <summary>Copies of a <see cref="MatchConfig"/> with some settings changed (the screens edit the config step by step).</summary>
+public static class MatchConfigs
+{
+    public static MatchConfig With(MatchConfig c, int? humans0 = null, int? humans1 = null, MatchMode? mode = null, bool? overtime = null,
+        bool? penalties = null, int? hostTeam = null, bool? selectSwitch = null, int? team0 = null, int? team1 = null, int? autobanCount = null)
+    {
+        if (c is null) throw new ArgumentNullException(nameof(c));
+        int h0 = humans0 ?? c.Humans(0), h1 = humans1 ?? c.Humans(1);
+        int bans = autobanCount ?? c.AutobanCount;
+        TeamLineup? l0 = Humans(c.Lineup(0)) == h0 ? c.Lineup(0) : null, l1 = Humans(c.Lineup(1)) == h1 ? c.Lineup(1) : null;
+        MatchConfig Make(TeamLineup? a, TeamLineup? b) => new(h0, h1, mode ?? c.Mode, overtime ?? c.Overtime, c.OvertimeSeconds,
+            penalties ?? c.Penalties, hostTeam ?? c.HostTeam, selectSwitch ?? c.SelectSwitch, c.HalfSeconds, c.BotSpeed, c.Humidity, c.Rain, c.Wind,
+            c.Surface, c.Lightning, c.Tornado, team0 ?? c.Team(0), team1 ?? c.Team(1), bans > 0, bans, c.CaptainMayMoveHumans, c.AllowSameTeam,
+            c.ViewRule, a, b);
+        try { return Make(l0, l1); }
+        catch (ArgumentException) { return Make(null, null); }                 // a kept line-up that does not fit: the default ones
+    }
+
+    private static int Humans(TeamLineup lineup)
+    {
+        int n = 0;
+        foreach (byte controller in lineup.Controllers) if (controller != TeamLineup.Ai) n++;
+        return n;
+    }
+}
