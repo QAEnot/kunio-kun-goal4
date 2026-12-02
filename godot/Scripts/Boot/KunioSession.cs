@@ -30,6 +30,13 @@ public static class KunioSession
     /// </summary>
     public static byte[]? StartState { get; internal set; }
 
+    /// <summary>The match of the new menus (E14.e): its config; <see cref="StartState"/> is <c>MatchStarter</c>'s first step. Null for the
+    /// original's flow (power-on or a capture).</summary>
+    public static Kunio.Game.Core.Flow.MatchConfig? Config { get; internal set; }
+
+    /// <summary>Human number (1-12) of each of the four pads in <see cref="Config"/>'s match, 0 = none.</summary>
+    public static byte[] PadHumans { get; internal set; } = { 1, 2, 3, 4 };
+
     /// <summary>Start the game from power-on (title, demo, menus, then the match; E4.8) instead of <see cref="StartState"/>.</summary>
     public static bool PowerOn { get; internal set; }
 

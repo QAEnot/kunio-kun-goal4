@@ -109,6 +109,25 @@
     "teams.used": "Сыграно: {0}",
     "teams.banned": "Забанено: {0}",
     "teams.ready": "Start — к матчу",
-    "settings.start": "Start — далее"
+    "settings.start": "Start — далее",
+    "weather.title": "Погода",
+    "weather.rain": "Дождь",
+    "weather.wind": "Сила ветра",
+    "weather.surface": "Покрытие поля",
+    "weather.lightning": "Молния",
+    "weather.tornado": "Смерч",
+    "weather.off": "Нет",
+    "weather.light": "Слабо",
+    "weather.medium": "Средне",
+    "weather.strong": "Сильно",
+    "weather.downpour": "Ливень",
+    "weather.storm": "Буря",
+    "weather.grass": "Трава",
+    "weather.ground": "Земля",
+    "weather.sand": "Песок",
+    "weather.rare": "Редко",
+    "weather.often": "Часто",
+    "weather.start": "Start — матч",
+    "weather.unsupported": "Пока нельзя: {0}"
   }
 }

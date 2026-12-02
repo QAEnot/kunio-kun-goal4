@@ -109,6 +109,25 @@
     "teams.used": "PLAYED: {0}",
     "teams.banned": "BANNED: {0}",
     "teams.ready": "START: MATCH",
-    "settings.start": "START: NEXT"
+    "settings.start": "START: NEXT",
+    "weather.title": "WEATHER",
+    "weather.rain": "RAIN",
+    "weather.wind": "WIND",
+    "weather.surface": "GROUND",
+    "weather.lightning": "LIGHTNING",
+    "weather.tornado": "TORNADO",
+    "weather.off": "OFF",
+    "weather.light": "LIGHT",
+    "weather.medium": "MEDIUM",
+    "weather.strong": "STRONG",
+    "weather.downpour": "HEAVY",
+    "weather.storm": "STORM",
+    "weather.grass": "GRASS",
+    "weather.ground": "EARTH",
+    "weather.sand": "SAND",
+    "weather.rare": "RARE",
+    "weather.often": "OFTEN",
+    "weather.start": "START: MATCH",
+    "weather.unsupported": "NOT YET: {0}"
   }
 }

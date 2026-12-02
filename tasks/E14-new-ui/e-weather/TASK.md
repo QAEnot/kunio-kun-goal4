@@ -1,7 +1,7 @@
 ---
 id: E14.e
 title: Weather screen: rain, wind, ground, lightning, tornado
-status: todo
+status: done
 estimate: 60m
 depends: E14.d
 scope: godot/Scripts/Ui/WeatherSettings.cs; godot/Scenes/Ui/WeatherSettings.tscn; E14-new-ui/e-weather/
@@ -35,6 +35,6 @@ Values map to the engine's weather bytes (E12.b, E13.b).
 `./scripts/Test-GodotClient.ps1 -Play -Skip 3000 -Autoplay` passes.
 
 ## Done when
-- [ ] A match starts with the chosen weather.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E14.e: …`.
+- [x] A match starts with the chosen weather.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E14.e: …`.

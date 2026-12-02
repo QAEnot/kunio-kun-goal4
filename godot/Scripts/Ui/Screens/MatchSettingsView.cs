@@ -19,7 +19,7 @@ public partial class MatchSettingsView : UiScreenView
         screen.Started += _ =>
         {
             NextMatch = screen.ToConfig();
-            if (ReadPads) GetTree().ChangeSceneToFile(OptionsScreen.BootScene);   // E14.e: weather
+            if (ReadPads) GetTree().ChangeSceneToFile(WeatherView.ScenePath);
         };
         screen.GoBack += () => { if (ReadPads) GetTree().ChangeSceneToFile(TeamSelectView.ScenePath); };
         return screen;
