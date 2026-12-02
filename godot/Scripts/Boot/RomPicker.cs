@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
 using Godot;
+using Kunio.Client.Input;
 using Kunio.Client.Loop;
 using Kunio.Client.Settings;
 using Kunio.Game.Content;
@@ -234,6 +236,49 @@ public partial class RomPicker : Control
         finally { RemoveChild(options); options.QueueFree(); }
     }
 
+    /// <summary>E14.a: the UI kit's test screen builds, draws in the pack font and navigates with synthetic pad input (only the owner's pad).</summary>
+    private void UiSmoke()
+    {
+        var view = GD.Load<PackedScene>(Kunio.Client.Ui.UiDemoView.ScenePath).Instantiate<Kunio.Client.Ui.UiDemoView>();
+        view.ReadPads = false;
+        AddChild(view);
+        try
+        {
+            var screen = (Kunio.Client.Ui.UiDemoScreen)view.Screen;
+            var pads = new byte[4];
+            void Frame(byte pad0, byte pad1 = 0) { pads[0] = pad0; pads[1] = pad1; screen.Update(pads); }
+            void Tap(byte bits) { Frame(bits); Frame(0); }
+            bool drawn = view.Canvas.Pixels.Contains(Kunio.Client.Ui.UiColors.Text) && view.Canvas.Pixels.Contains(Kunio.Client.Ui.UiColors.Other);
+            bool focus = screen.Focused == screen.HalfTimeRow;
+            string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+            if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14a-ui-demo.png")); }
+            Tap(PadBits.Right);
+            bool half = screen.HalfTime == 1;
+            Frame(0, PadBits.Down); Frame(0, 0);                                 // pad 2 does not steer player 1's screen
+            bool owner = screen.Focused == screen.HalfTimeRow;
+            Tap(PadBits.Down); Tap(PadBits.Right); Tap(PadBits.Right); Tap(PadBits.Right);
+            bool clamp = screen.Focused == screen.BotSpeedRow && screen.BotSpeed == 2;
+            Tap(PadBits.Down);
+            for (int f = 0; f <= 32; f++) Frame(PadBits.Right);                 // press + repeats at 20, 26, 32
+            Frame(0);
+            bool repeat = screen.Humidity == 4;
+            Tap(PadBits.Down);
+            bool wrap = screen.Focused == screen.HalfTimeRow;
+            int confirmed = -1, back = -1;
+            screen.Confirmed += p => confirmed = p;
+            screen.Back += p => back = p;
+            Tap(PadBits.A); Tap(PadBits.B);
+            screen.Relabel(Kunio.Game.Content.Text.Strings.Create("en", KunioSession.Content?.Text));
+            bool relabel = screen.Focused == screen.HalfTimeRow && screen.HalfTimeRow.Values[0] == "2 MIN" && screen.HalfTime == 1;
+            view.Redraw();
+            if (shots != null) view.SavePng(Path.Combine(shots, "e14a-ui-demo-en.png"));
+            if (!drawn || !focus || !half || !owner || !clamp || !repeat || !wrap || confirmed != 0 || back != 0 || !relabel)
+                throw new InvalidOperationException($"ui: drawn={drawn} focus={focus} half={half} owner={owner} clamp={clamp} repeat={repeat} wrap={wrap} confirmed={confirmed} back={back} relabel={relabel}");
+            GD.Print("KUNIO SMOKE UI ok");
+        }
+        finally { RemoveChild(view); view.QueueFree(); }
+    }
+
     private static byte[] ReadCapture(string path)
     {
         foreach (string line in File.ReadLines(path))
@@ -281,6 +326,7 @@ public partial class RomPicker : Control
             SettingsSmoke();
             VideoApplier.Smoke();
             OptionsSmoke();
+            UiSmoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";

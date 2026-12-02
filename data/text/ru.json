@@ -60,6 +60,14 @@
     "hud.humidity": "Влага",
     "hud.rain": "Дождь",
     "hud.storm": "Гроза",
-    "hud.tornado": "Смерч"
+    "hud.tornado": "Смерч",
+    "match.half_time": "Время тайма?",
+    "match.minutes": "{0} мин",
+    "match.bot_speed": "Скорость ботов?",
+    "match.bot.normal": "Норма",
+    "match.bot.fast": "Быстро",
+    "match.bot.turbo": "Турбо",
+    "match.humidity": "Влажность поля?",
+    "match.percent": "{0}%"
   }
 }
