@@ -1,10 +1,10 @@
 ---
 id: E14.h.3
 title: Player names in Russian and English
-status: todo
+status: done
 estimate: 30m
 depends: 
-scope: data/text/; src/Game.Content/; tests/Game.Content.Tests/; E14-new-ui/h-lineup-screen/3-player-names/
+scope: data/text/; src/Game.Content/; tests/Game.Content.Tests/; tools/Kunio.PackBuilder/; docs/CONTENT_PACKS.md; E14-new-ui/h-lineup-screen/3-player-names/
 owner:
 assignee: claude
 needs: rom

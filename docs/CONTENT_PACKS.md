@@ -237,8 +237,11 @@ them first and from the PRG ranges otherwise. Base packs only; at most one file.
 `; `{0}`, `{1}`... are filled by the screen. At most 4096 ids. Errors: `InvalidValue`,
   `UnknownField`, `ManifestInvalid`, `LimitExceeded`.
 - The game's own English and Russian text is built into the client (`data/text/*.json` in the repository: our own translations,
-  not ROM data), so the classic pack has no text file. Pack tables apply over it in load order, per id: a mod may change some ids
-  or add a language. A missing id falls back to English, then to the id itself.
+  not ROM data). Pack tables apply over it in load order, per id: a mod may change some ids or add a language. A missing id falls back
+  to English, then to the id itself.
+- E14.h.3: built with `--t358 <rom>`, the classic pack has `text/ru.json` and `text/en.json` with only the players' names of the T358
+  hack, `player.<T358 team id>.<card 0-5>`, read from the developer's own T358 ROM (`T358Names`; English transliterated). Without
+  `--t358` it has no text file.
 - Display only (not in the gameplay hash). `Kunio.PackBuilder --check <pack>` validates a pack, text included.
 
 ### 3.11 Font (E15.b)
