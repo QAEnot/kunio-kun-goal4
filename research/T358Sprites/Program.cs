@@ -4,6 +4,7 @@ using Kunio.Research.T358Sprites;
 // E12.f research tool (research/notes/T358-SPRITES.md). Output is ROM-derived: write it under artifacts/ only.
 //   T358Sprites <t358.nes> <out-dir> extract [--names <pack>/text/en.json]   team and super sheets + JSON
 //   T358Sprites <t358.nes> <out-dir> verify <team0> <team1> <frames>         random play; static model vs uploaded tiles
+//   T358Sprites <t358.nes> <out-dir> map <team0> <team1> <frames>            hack frame ids against the original's $61/$74
 //   T358Sprites <t358.nes> <out-dir> probe [frames] [--teams a b]            match frames (RGB), OAM, RAM, palette dumps
 if (args.Length < 3)
 {
@@ -27,6 +28,9 @@ switch (args[2])
         return 0;
     case "verify":
         return Verify.Run(file, int.Parse(args[3]), int.Parse(args[4]), int.Parse(args[5])) ? 0 : 1;
+    case "map":
+        Map.Run(file, int.Parse(args[3]), int.Parse(args[4]), int.Parse(args[5]));
+        return 0;
     case "probe":
         int ta = Array.IndexOf(args, "--teams");
         Probe.Run(new T358Machine(file), outDir, args.Length > 3 && int.TryParse(args[3], out int n) ? n : 600,

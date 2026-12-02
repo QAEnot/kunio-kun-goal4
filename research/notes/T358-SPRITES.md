@@ -79,3 +79,28 @@ Addresses are CPU addresses with the 8 KiB PRG bank named first (`20:$9120` = ba
   $00, $09, $12, $14, $2C, $2F, $3C, $44 in runs.
 - Types 5-9 (menu, flags, VS logo, vehicle, victory, logo, "bald dude") and their uploaders (20:$9260-$93C0): not extracted.
 - `$050D` colour variants, the `$05AE`/`$05A2` overrides of 1A:$8030/$80A0 and the `$07AE` keeper kit menu: not traced.
+
+## Frame choice of the players (E16.c, 2026-12-02)
+
+### Confirmed
+- **Only the animation interpreter writes the player frame**: watch of `$7A20-$7A2B` over 600 match frames: 1C:$807E (2203
+  writes), 1C:$809B (3). The interpreter is the original's 07:CEBD (same commands FF FE FC F0 F1 F2, same RAM: step `$94,X`, timer
+  `$87,X`, direction variants FD by `$046C,X`), writing `$7A20,X` instead of `$74,X`; pointers are big-endian. Two new commands
+  `FA`, `FB` appear in some scripts (not traced).
+- **Player scripts: table 1C:$8200, index `$0459,X`** (6925 entries of 6998 in the run had `$079E` = `$0459,X` and `$30/$31` =
+  $8200; the other 73 were object 12 with table $8300, the super scripts). The original's players use the table at 06:A5C2 with
+  the same index.
+- **Most scripts keep the original's shape**: 100 of the original's scripts (direction variants counted) have the same commands
+  and durations in T358, only the frame ids differ (e.g. 07/0 `03 0D` -> `10 17`, 1B `1E 00 1F 00` -> `02 00 03 00`). Changed:
+  00, 01/0-3, 06, 08/1, 0A/1, 0B, 13, 14, 17, 18, 1E, 1F, 21, 23, 2C, 30, 39, 3C, 3D, 40, 42, 45, 46, 47, 58 and from $48 on
+  (T358's table has fewer entries; the comparison reads 8 direction variants blindly, so some listed ones may be past the end).
+- **`$61`/`$74` are not used** by the hack in a match (always 0); the hack's frame ids are its own (148 records) and do not
+  match the original's animation ids by shape.
+- **Facing**: `$7B70,X` (bit 7 = not mirrored, read by the OAM builder 08:$809A via 61:$6BAC for objects 0-12) is written only
+  by 0C:$9D5E: `$04A3,X & $80` (the original's facing byte), except when `$0486,X` bit 6 is set, (bit 7 set or bit 3 clear) and
+  `$0465 & $7F` = 9: then $80 if the ball X (`$78AC/$78CC`) is left of the player (`$78A0,X/$78C0,X`), else 0.
+- The OAM builder 08:$8031 is the original's 04:8031 with the frame from `$7B60`/`$7A20` and the 8 x 8 planar pieces.
+
+### Consequence for the remake
+The hack's frame of a player follows from the original's state: run T358's script `$0459,X` (direction `$046C,X`) in step with
+the original's interpreter (same step and timer where the shape is equal), mirror by `$04A3,X`.
