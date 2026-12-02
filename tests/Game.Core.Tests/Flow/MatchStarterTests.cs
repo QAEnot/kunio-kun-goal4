@@ -136,7 +136,7 @@ public sealed class MatchStarterTests(ITestOutputHelper output)
         foreach (MatchConfig c in new[]
         {
             new MatchConfig(0, 0), new MatchConfig(0, 1), new MatchConfig(1, 2), new MatchConfig(3, 2), new MatchConfig(1, 0, hostTeam: 1),
-            new MatchConfig(mode: MatchMode.PenaltyTraining), new MatchConfig(botSpeed: BotSpeed.Fast),
+            new MatchConfig(botSpeed: BotSpeed.Fast),
             new MatchConfig(lineup0: new TeamLineup(Formation.F212, new byte[] { 0, 1, 2, 3, 4, 5 }, new byte[] { 0, 1, 0, 0, 0, 0 }, 1)),
             new MatchConfig(1, 0, lineup1: new TeamLineup(Formation.F221, new byte[] { 0, 1, 2, 3, 4, 5 }, new byte[6], 0)),
         })

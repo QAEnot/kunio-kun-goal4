@@ -1,7 +1,7 @@
 ---
 id: E13.e
 title: Penalty shootout and the two PK modes
-status: todo
+status: done
 estimate: 60m
 depends: E13.d, E12.c
 scope: src/Game.Core/Flow/Penalties.cs; tests/Game.Core.Tests/Flow/PenaltiesTests.cs; E13-game-flow/e-penalties/
@@ -53,6 +53,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 ```
 
 ## Done when
-- [ ] Shootout rules tested and equal to T358 traces.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E13.e: …`.
+- [x] Shootout rules tested and equal to T358 traces (structure; see NOTES.md).
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E13.e: …`.

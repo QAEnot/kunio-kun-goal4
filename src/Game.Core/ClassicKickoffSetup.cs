@@ -68,7 +68,12 @@ namespace Kunio.Game.Core
                 if (i + 1 > ram[0x5D]) break;
             }
             // BBD1: X >= $0F here, so no further movements are cleared.
-            if ((ram[0x57] & 0x20) != 0) Series(ram);
+            if ((ram[0x57] & 0x20) != 0)
+            {
+                ClassicStepState? state = ClassicStepState.Current;
+                if (state?.Rules is { } rules) Flow.Penalties.Setup(ram, rules, state);
+                else Series(ram);
+            }
             Objects(ram, rom);
             Camera(ram, rom);
         }
@@ -154,6 +159,7 @@ namespace Kunio.Game.Core
                     ram[0x360 + x] = Read(ram, rom, right + y + 3);
                 }
             }
+            if (series && ClassicStepState.Current?.Rules != null) Flow.Penalties.Spot(ram);
         }
 
         // BD57..BDA6

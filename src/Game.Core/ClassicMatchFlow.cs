@@ -31,8 +31,14 @@ namespace Kunio.Game.Core
         internal static void NextSubScreen(Span<byte> ram, ClassicPrgRom rom)
         {
             byte previous = ram[0x59];
+            bool series = (ram[0x57] & 0x20) != 0;
             NextSubScreen(ram);
             ClassicStepState? state = ClassicStepState.Current;
+            if (state?.Rules != null)
+            {
+                if (previous == 0x03 && series) state.Kick = Flow.Penalties.Next(state.Kick); // with $05CC++
+                else if (previous == 0x0C) state.Kick = 0;                      // the shootout after a level match
+            }
             if (state?.Rules is { } rules && rules.AfterScreen(ram, rom, previous)) state.HalfBreak = true;
         }
 
