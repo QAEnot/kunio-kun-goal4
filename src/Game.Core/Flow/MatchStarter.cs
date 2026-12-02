@@ -38,13 +38,42 @@ namespace Kunio.Game.Core.Flow
         /// <param name="seed">RNG state ($45 low, $46 high) before the setup; 0 is a fixed point of the generator.</param>
         public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed)
         {
+            byte[] ram = Prepare(config, rom, seed, out byte[] pads);
+            ClassicStartTransition.Run(ram, rom);
+            ram[0x55A] = ClassicHalfTimeMenu.Read(ram, rom, 0xA6D1 + ram[0x529]);
+            MenuRemains(ram);
+            ram[0x496] = 0x40;                                                  // the last direction of object 0, from the menus
+            SetClock(ram, config.HalfSeconds);                                  // a PK mode's first kickoff sets the kick's
+            return new MatchStart(ram, pads);
+        }
+
+        /// <summary>
+        /// E14.m: the original's versus screen (menu sub-screen 02/03, <see cref="ClassicMenuScreen3"/>: both emblems, one team walks to the
+        /// other) for <paramref name="config"/>'s teams. The RAM is what the team choice leaves when it ends (05:8885: the match reset BB47,
+        /// then <c>$59</c> := 3, screen 2): run it with the main loop until <see cref="VersusOver"/>; it plays no part in the match, which
+        /// starts from <see cref="Start"/>.
+        /// </summary>
+        public static byte[] Versus(MatchConfig config, ClassicPrgRom rom, ushort seed)
+        {
+            byte[] ram = Prepare(config, rom, seed, out _);
+            ram[0x58] = 2;
+            ram[0x59] = 3;
+            return ram;
+        }
+
+        /// <summary>The versus screen has ended: its fade-out is done and the original would open the half-time menu (<c>$59</c> = 4).</summary>
+        public static bool VersusOver(ReadOnlySpan<byte> ram) => ram[0x58] != 2 || (ram[0x59] & 0x7F) != 3;
+
+        // Power-on, the family $40 bytes, the teams and the weather, the match reset (05:BB47): the state at the end of the team choice.
+        private static byte[] Prepare(MatchConfig config, ClassicPrgRom rom, ushort seed, out byte[] pads)
+        {
             if (config is null) throw new ArgumentNullException(nameof(config));
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (seed == 0) throw new ArgumentOutOfRangeException(nameof(seed), "The RNG never leaves state 0.");
             Supported(config);
             // Engine team 0 (even objects) plays on the left. The host swaps the teams, not the human numbers.
             int left = config.HostTeam, right = left ^ 1;
-            byte[] pads = Pads(config, left, right, out int count);
+            pads = Pads(config, left, right, out int count);
 
             var ram = new byte[ClassicMatch.StateSize];
             ClassicPowerOn.Run(ram, rom);
@@ -66,12 +95,7 @@ namespace Kunio.Game.Core.Flow
 
             Environment(ram, config);
             ClassicStartReset.Initialize(ram, rom);
-            ClassicStartTransition.Run(ram, rom);
-            ram[0x55A] = ClassicHalfTimeMenu.Read(ram, rom, 0xA6D1 + ram[0x529]);
-            MenuRemains(ram);
-            ram[0x496] = 0x40;                                                  // the last direction of object 0, from the menus
-            SetClock(ram, config.HalfSeconds);                                  // a PK mode's first kickoff sets the kick's
-            return new MatchStart(ram, pads);
+            return ram;
         }
 
         /// <summary>$57 at the start of a match in <paramref name="mode"/>.</summary>

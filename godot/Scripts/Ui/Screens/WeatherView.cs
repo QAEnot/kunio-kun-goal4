@@ -49,5 +49,7 @@ public partial class WeatherView : UiScreenView
         KunioSession.StartState = start.Ram.ToArray();
         KunioSession.PadHumans = start.PadHumans.ToArray();
         KunioSession.PowerOn = false;
+        // E14.m: the versus screen first, with the same teams (its RNG does not matter: the match starts from start's own state).
+        KunioSession.VersusState = MatchStarter.Versus(config, KunioSession.Prg!, 0x1234);
     }
 }

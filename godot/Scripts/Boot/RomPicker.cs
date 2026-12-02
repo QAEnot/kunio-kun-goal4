@@ -139,6 +139,7 @@ public partial class RomPicker : Control
         if (KunioSession.Prg is null) return;
         KunioSession.PowerOn = true;
         KunioSession.StartState = null;
+        KunioSession.VersusState = null;
         KunioSession.Config = null;
         GetTree().ChangeSceneToFile("res://Scenes/Match.tscn");
     }
@@ -150,6 +151,7 @@ public partial class RomPicker : Control
         try
         {
             KunioSession.StartState = ReadCapture(path);
+            KunioSession.VersusState = null;
             KunioSession.PowerOn = false;
             KunioSession.Config = null;
             GetTree().ChangeSceneToFile("res://Scenes/Match.tscn");
@@ -500,8 +502,33 @@ public partial class RomPicker : Control
                     Image.CreateFromData(match.Width, match.Height, false, Image.Format.Rgb8, rgb).SavePng(Path.Combine(shots, "e14e-weather-match.png"));
                 }
             }
-            if (!start || !rows || !refused || first == null || !play)
-                throw new InvalidOperationException($"weather: start={start} rows={rows} refused={refused} first={first != null} ({error}) play={play} at {reached}");
+            // E14.m: the versus screen for the same config runs to its end; Start ends it early; a picture of it is saved.
+            bool versus = false;
+            int versusSteps = 0;
+            if (first != null)
+            {
+                using var vs = new Kunio.Client.Video.PpuFrameSource(KunioSession.Prg!, KunioSession.Chr!,
+                    Kunio.Game.Core.Flow.MatchStarter.Versus(config, KunioSession.Prg!, 0x1234), Kunio.Game.Core.ClassicViewRule.Wide);
+                var press = new byte[4];
+                for (; versusSteps < 2000 && !Kunio.Game.Core.Flow.MatchStarter.VersusOver(vs.Ram); versusSteps++)
+                {
+                    press[0] = (byte)(versusSteps == 150 ? PadBits.Start : 0);
+                    vs.Step(press);
+                    if (versusSteps == 120 && shots != null && KunioSession.Palette is { } pal)
+                    {
+                        var indices = new byte[vs.Width * vs.Height];
+                        var newest = new byte[indices.Length];
+                        while (vs.TryTake(newest)) newest.CopyTo(indices, 0);
+                        var rgb = new byte[indices.Length * 3];
+                        new Kunio.Client.Video.NesPalette(pal).ToRgb(indices, rgb);
+                        Image.CreateFromData(vs.Width, vs.Height, false, Image.Format.Rgb8, rgb).SavePng(Path.Combine(shots, "e14m-versus.png"));
+                    }
+                    vs.DropQueued();
+                }
+                versus = Kunio.Game.Core.Flow.MatchStarter.VersusOver(vs.Ram) && versusSteps > 150 && versusSteps < 400;
+            }
+            if (!start || !rows || !refused || first == null || !play || !versus)
+                throw new InvalidOperationException($"weather: start={start} rows={rows} refused={refused} first={first != null} ({error}) play={play} at {reached} versus={versus} ({versusSteps} steps)");
             GD.Print("KUNIO SMOKE WEATHER ok");
         }
         finally { RemoveChild(view); view.QueueFree(); }
