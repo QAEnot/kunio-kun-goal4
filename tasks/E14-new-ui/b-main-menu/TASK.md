@@ -1,7 +1,7 @@
 ---
 id: E14.b
 title: Main menu: players per team, CPU, modes, overtime/penalties, SELECT switch, host
-status: todo
+status: done
 estimate: 60m
 depends: E14.a, E13.a
 scope: godot/Scripts/Ui/MainMenu.cs; godot/Scenes/Ui/MainMenu.tscn; E14-new-ui/b-main-menu/
@@ -36,6 +36,6 @@ Replaces the boot "Play" flow into the original title (E4.8) for players; Option
 `./scripts/Test-GodotClient.ps1 -Play -Skip 3000 -Autoplay` passes.
 
 ## Done when
-- [ ] All options of the screenshot work and fill the config.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E14.b: …`.
+- [x] All options of the screenshot work and fill the config.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E14.b: …`.

@@ -68,6 +68,22 @@
     "match.bot.fast": "Быстро",
     "match.bot.turbo": "Турбо",
     "match.humidity": "Влажность поля?",
-    "match.percent": "{0}%"
+    "match.percent": "{0}%",
+    "menu.players": "Количество игроков",
+    "menu.team": "Команда {0}",
+    "menu.cpu": "CPU",
+    "menu.mode": "Режим игры",
+    "menu.minibattle": "Минибаттл",
+    "menu.penalties": "+пенальти",
+    "menu.overtime": "+овертаймы",
+    "menu.pk_tournament": "ПК: турнир",
+    "menu.pk_training": "ПК: тренировка",
+    "menu.select": "Смена игроков на SELECT",
+    "menu.no": "Нет",
+    "menu.yes": "Да",
+    "menu.host": "Выбор хоста",
+    "menu.series": "({0}-{1})",
+    "menu.start": "Start — далее",
+    "boot.new_menu": "Новое меню (предпросмотр)"
   }
 }

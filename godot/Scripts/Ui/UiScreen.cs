@@ -44,6 +44,9 @@ public abstract class UiScreen
     /// <summary>B pressed by <paramref name="pad"/>.</summary>
     public event Action<int>? Back;
 
+    /// <summary>Start pressed by <paramref name="pad"/> (the screen is done).</summary>
+    public event Action<int>? Started;
+
     /// <summary>Builds the elements in the current language; called again by <see cref="Relabel"/>.</summary>
     protected abstract void Build();
 
@@ -93,8 +96,9 @@ public abstract class UiScreen
         if ((pressed & PadBits.Down) != 0) Move(1);
         if ((pressed & PadBits.Left) != 0) Change(-1);
         if ((pressed & PadBits.Right) != 0) Change(1);
-        if ((pressed & PadBits.A) != 0) { Confirmed?.Invoke(pad); OnConfirm(pad); }
+        if ((pressed & PadBits.A) != 0 && Focused?.Activate() != true) { Confirmed?.Invoke(pad); OnConfirm(pad); }
         if ((pressed & PadBits.B) != 0) { Back?.Invoke(pad); OnBack(pad); }
+        if ((pressed & PadBits.Start) != 0) Started?.Invoke(pad);
     }
 
     protected virtual void OnConfirm(int pad) { }
@@ -119,10 +123,7 @@ public abstract class UiScreen
     }
 
     /// <summary>Changes the focused row's value.</summary>
-    public void Change(int delta)
-    {
-        if (Focused is UiOptionRow row) row.Step(delta);
-    }
+    public void Change(int delta) => Focused?.Step(delta);
 
     public void Render(UiCanvas canvas)
     {

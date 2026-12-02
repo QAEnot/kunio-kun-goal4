@@ -12,6 +12,12 @@ public abstract class UiElement
     /// <summary>Takes the focus (up/down stop here).</summary>
     public virtual bool Focusable => false;
 
+    /// <summary>Left/right on the focused element; true when its value changed.</summary>
+    public virtual bool Step(int delta) => false;
+
+    /// <summary>A on the focused element; true when the element used it (a toggle), so the screen does not confirm.</summary>
+    public virtual bool Activate() => false;
+
     public abstract void Draw(UiCanvas canvas, bool focused);
 }
 
@@ -88,7 +94,7 @@ public sealed class UiOptionRow : UiElement
     public override bool Focusable => true;
 
     /// <summary>Moves the choice by <paramref name="delta"/>; true when it changed.</summary>
-    public bool Step(int delta)
+    public override bool Step(int delta)
     {
         int before = _selected;
         Selected = _selected + delta;
@@ -114,5 +120,81 @@ public sealed class UiOptionRow : UiElement
             if (focused && i == _selected) canvas.Dots(x, x + w, Y + 9, UiColors.Text);
             x += w + 8;
         }
+    }
+}
+
+/// <summary>A choice among values placed anywhere on the screen (T358's mode block: two columns). Left/right step through them in list order.</summary>
+public sealed class UiOptionGrid : UiElement
+{
+    public UiOptionGrid(IEnumerable<(string Text, int X, int Y)> values, int selected = 0)
+    {
+        Values = (values ?? throw new ArgumentNullException(nameof(values))).ToList();
+        if (Values.Count == 0) throw new ArgumentException("A grid needs a value.", nameof(values));
+        Selected = selected;
+    }
+
+    public IReadOnlyList<(string Text, int X, int Y)> Values { get; }
+
+    private int _selected;
+    public int Selected
+    {
+        get => _selected;
+        set => _selected = Math.Clamp(value, 0, Values.Count - 1);
+    }
+
+    public event Action<int>? Changed;
+
+    public override bool Focusable => true;
+
+    public override bool Step(int delta)
+    {
+        int before = _selected;
+        Selected = _selected + delta;
+        if (before == _selected) return false;
+        Changed?.Invoke(_selected);
+        return true;
+    }
+
+    public override void Draw(UiCanvas canvas, bool focused)
+    {
+        for (int i = 0; i < Values.Count; i++)
+        {
+            (string text, int x, int y) = Values[i];
+            canvas.Text(x, y, text, i == _selected ? UiColors.Text : UiColors.Other);
+            if (focused && i == _selected) canvas.Dots(x, x + UiCanvas.Measure(text), y + 9, UiColors.Text);
+        }
+    }
+}
+
+/// <summary>An on/off option ("+пенальти"): white when on, teal when off, grey and skipped by the focus when not <see cref="Enabled"/>.
+/// A or left/right flip it.</summary>
+public sealed class UiToggle : UiElement
+{
+    public UiToggle(string text, bool on, int x) { Text = text; On = on; X = x; }
+    public string Text { get; set; }
+    public bool On { get; set; }
+    public int X { get; set; }
+    public bool Enabled { get; set; } = true;
+
+    public event Action<bool>? Changed;
+
+    public override bool Focusable => Enabled;
+
+    public override bool Step(int delta) => Flip();
+
+    public override bool Activate() => Flip();
+
+    private bool Flip()
+    {
+        if (!Enabled) return false;
+        On = !On;
+        Changed?.Invoke(On);
+        return true;
+    }
+
+    public override void Draw(UiCanvas canvas, bool focused)
+    {
+        canvas.Text(X, Y, Text, !Enabled ? UiColors.Dim : On ? UiColors.Text : UiColors.Other);
+        if (focused) canvas.Dots(X, X + UiCanvas.Measure(Text), Y + 9, UiColors.Text);
     }
 }
