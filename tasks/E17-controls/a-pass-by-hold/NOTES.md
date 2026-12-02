@@ -24,7 +24,7 @@ Frames are console frames, 60 = 1 s.
 - Curl: after any pass by a human, the held direction bends it as 96DA bends a shot.
 - Computer players pass as in the original.
 
-## Questions for the developer
-1. Kick on release (proposed), or the short pass at once and the long ones when held?
-2. Over 120 frames: kick at once when 120 is reached, or wait for the release?
-3. A strong pass without a teammate in the direction: the strong shot's distance?
+## Decisions (developer, 2026-12-02)
+1. The pass is always kicked on the release of the button, the short one too.
+2. A press of more than 2 s (120 frames or more) is strong; the kick still waits for the release.
+3. A strong pass without a teammate in the direction flies as far as an ordinary (non-super) shot.
