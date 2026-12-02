@@ -95,6 +95,7 @@ Unknown top-level fields: rejected (`UnknownField`), so typos fail loudly; futur
 | `graphics` | mod | no² | indexed PNG replacing CHR tiles, palette swaps | E7.f, §3.7 |
 | `music` | base, mod | no | songs as `.nsf` | E7.e, §3.8 |
 | `sfx` | mod | no | sound effect replacement | E7.e, §3.8 |
+| `text` | base, mod | no | player-facing text of one language (JSON) | this spec, §3.10 (E15.a) |
 
 ¹ CHR holds the compressed screen streams that Core reads (screen loader 07:E8E6), so the CHR bytes are part of the
 gameplay hash. ² Graphics mods that touch the CHR banks holding screen streams are rejected (§3.7).
@@ -220,6 +221,25 @@ two samples, `$FE40` (129 bytes) and `$FEC0` (257 bytes), i.e. PRG `0x1FE40` + 3
 sparse ROM Core reads (they are not gameplay data and not in the gameplay hash); the client reads a DMC fetch from
 them first and from the PRG ranges otherwise. Base packs only; at most one file.
 
+### 3.10 Text (E15.a)
+
+`text/<lang>.json` (kind `text`): one language's player-facing strings.
+
+```json
+{ "language": "ru", "name": "Русский", "strings": { "options.title": "Настройки", "options.controls.pad": "Пульт {0}" } }
+```
+
+- `language`: lowercase code `^[a-z]{2,3}(-[a-z0-9]{2,8})?$` (`en`, `ru`, `pt-br`); the path must be `text/<language>.json`; one file per
+  language in a pack. `name`: the language's own name, 1..40 characters, shown in the Language setting.
+- `strings`: id → text. Ids are lowercase words joined by `.`, `_` or `-` (at most 64 characters); a text has at most 1000 characters
+  and no control characters but `
+`; `{0}`, `{1}`... are filled by the screen. At most 4096 ids. Errors: `InvalidValue`,
+  `UnknownField`, `ManifestInvalid`, `LimitExceeded`.
+- The game's own English and Russian text is built into the client (`data/text/*.json` in the repository: our own translations,
+  not ROM data), so the classic pack has no text file. Pack tables apply over it in load order, per id: a mod may change some ids
+  or add a language. A missing id falls back to English, then to the id itself.
+- Display only (not in the gameplay hash). `Kunio.PackBuilder --check <pack>` validates a pack, text included.
+
 ## 4. Loading
 
 1. Read every pack's `manifest.json`; validate fields (§2) and paths (§1).
@@ -260,7 +280,7 @@ present the same gameplay hash; the server refuses a client whose hash differs
 used).
 
 **Presentation hash** (display only): SHA-256 of `"KNPK-PRESENT-1\n"`, then for every presentation asset in a
-fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending) a line
+fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`) a line
 `<kind> <id> <length>\n` followed by its bytes. Peers may differ; the lobby shows a notice, not an error.
 
 **Pack list** (display, diagnostics): `id@version` of every loaded pack in load order, e.g.

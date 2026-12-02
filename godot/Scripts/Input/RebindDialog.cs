@@ -30,10 +30,10 @@ public partial class RebindDialog : PanelContainer
         Visible = false;
     }
 
-    /// <summary>Shows the prompt for <paramref name="what"/> (e.g. "Pad 1 · A").</summary>
-    public void Open(string what)
+    /// <summary>Shows <paramref name="prompt"/>: the caller's text (E15.a), e.g. "Pad 1 · A" and what to press.</summary>
+    public void Open(string prompt)
     {
-        _label.Text = $"{what}\nPress a key or a gamepad button.\nEscape cancels.";
+        _label.Text = prompt;
         Visible = true;
         ResetSize();
         Position = (GetViewportRect().Size - Size) / 2;

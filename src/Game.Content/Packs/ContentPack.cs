@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Kunio.Game.Content.Text;
 using Kunio.Game.Core;
 
 namespace Kunio.Game.Content.Packs
@@ -26,9 +27,10 @@ namespace Kunio.Game.Content.Packs
         public const int MaxJsonBytes = 4 * 1024 * 1024;
 
         private ContentPack(PackManifest manifest, string location, IReadOnlyList<PrgRange> prg, byte[]? chr, byte[]? palette, IReadOnlyList<PackPatch> patches,
-            IReadOnlyList<PrgRange> dmc)
+            IReadOnlyList<PrgRange> dmc, IReadOnlyList<(TextTable Table, byte[] Bytes)> text)
         {
             Manifest = manifest; Location = location; PrgRanges = prg; Chr = chr; SystemPalette = palette; Patches = patches; DmcSamples = dmc;
+            TextFiles = text;
         }
 
         public PackManifest Manifest { get; }
@@ -42,6 +44,8 @@ namespace Kunio.Game.Content.Packs
         public IReadOnlyList<PackPatch> Patches { get; }
         /// <summary>Base packs: PRG bytes the APU plays as DMC samples (§3.9, E8.e); not read by Core.</summary>
         public IReadOnlyList<PrgRange> DmcSamples { get; }
+        /// <summary>Text tables (§3.10, E15.a) in manifest order, with their file bytes (presentation hash).</summary>
+        public IReadOnlyList<(TextTable Table, byte[] Bytes)> TextFiles { get; }
 
         /// <summary>Loads a pack folder or a <c>.kpack</c> zip and verifies it.</summary>
         public static ContentPack Load(string path) => Load(PackFiles.Open(path));
@@ -71,6 +75,7 @@ namespace Kunio.Game.Content.Packs
             var dmc = new List<PrgRange>();
             byte[]? chr = null, palette = null;
             var patches = new List<PackPatch>();
+            var text = new List<(TextTable, byte[])>();
             foreach (PackFileEntry e in m.Files)
             {
                 byte[] bytes = data[e.Path];
@@ -107,13 +112,18 @@ namespace Kunio.Game.Content.Packs
                         if (m.IsBase) throw new PackValidationException(PackError.ManifestInvalid, m.Id, e.Path, "patch files belong to mods");
                         patches.AddRange(ParsePatches(m.Id, e.Path, bytes));
                         break;
+                    case "text":
+                        text.Add((TextTable.Parse(bytes, m.Id, e.Path), bytes));
+                        break;
                     default:
                         throw new PackValidationException(PackError.KindNotSupported, m.Id, e.Path, $"file kind '{e.Kind}' is reserved in format 1; its content is defined by a later task (E7.c-f) and this loader cannot apply it yet");
                 }
             }
             if (m.IsBase && prg.Count == 0) throw new PackValidationException(PackError.FileMissing, m.Id, null, "a base pack needs a prg-ranges file");
             if (m.IsBase && chr == null) throw new PackValidationException(PackError.FileMissing, m.Id, null, "a base pack needs a chr file");
-            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc);
+            if (text.GroupBy(t => t.Item1.Language).Any(g => g.Count() > 1))
+                throw new PackValidationException(PackError.ManifestInvalid, m.Id, null, "a pack has one text file per language");
+            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text);
         }
 
         /// <summary>
@@ -182,9 +192,10 @@ namespace Kunio.Game.Content.Packs
             ClassicPrgRom rom = ClassicPrgRom.FromRanges(ranges);
 
             string gameplay = GameplayHash(prg, present, chr);
-            string presentation = PresentationHash(palette, chr, basePack.DmcSamples);
+            var text = order.SelectMany(p => p.TextFiles).ToList();
+            string presentation = PresentationHash(palette, chr, basePack.DmcSamples, text);
             string list = string.Join(", ", order.Select(p => $"{p.Manifest.Id}@{p.Manifest.Version}"));
-            return new ResolvedContent(rom, chr, palette, gameplay, presentation, list, warnings, basePack.DmcSamples);
+            return new ResolvedContent(rom, chr, palette, gameplay, presentation, list, warnings, basePack.DmcSamples, text.Select(t => t.Table).ToList());
         }
 
         /// <summary>Loads a base pack and mods by path and resolves them in this order.</summary>
@@ -210,7 +221,11 @@ namespace Kunio.Game.Content.Packs
         public static string PresentationHash(byte[]? palette, byte[] chr) => PresentationHash(palette, chr, Array.Empty<PrgRange>());
 
         /// <summary>§6 presentation hash with the DMC sample ranges (§3.9) after the CHR.</summary>
-        public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc)
+        public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc) =>
+            PresentationHash(palette, chr, dmc, Array.Empty<(TextTable, byte[])>());
+
+        /// <summary>§6 presentation hash with the text files (§3.10) last, in load order; without text files it is the hash above.</summary>
+        public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc, IReadOnlyList<(TextTable Table, byte[] Bytes)> text)
         {
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             sha.AppendData(Encoding.ASCII.GetBytes("KNPK-PRESENT-1\n"));
@@ -225,6 +240,11 @@ namespace Kunio.Game.Content.Packs
             {
                 sha.AppendData(Encoding.ASCII.GetBytes($"dmc-samples {r.Start:X5} {r.Bytes.Length.ToString(CultureInfo.InvariantCulture)}\n"));
                 sha.AppendData(r.Bytes);
+            }
+            foreach ((TextTable table, byte[] bytes) in text)
+            {
+                sha.AppendData(Encoding.ASCII.GetBytes($"text {table.Language} {bytes.Length.ToString(CultureInfo.InvariantCulture)}\n"));
+                sha.AppendData(bytes);
             }
             return Hex(sha.GetHashAndReset());
         }
@@ -354,11 +374,15 @@ namespace Kunio.Game.Content.Packs
     public sealed class ResolvedContent
     {
         internal ResolvedContent(ClassicPrgRom rom, byte[] chr, byte[]? palette, string gameplayHash, string presentationHash, string packList, IReadOnlyList<PackWarning> warnings,
-            IReadOnlyList<PrgRange> dmc)
+            IReadOnlyList<PrgRange> dmc, IReadOnlyList<TextTable> text)
         {
+            Text = text;
             Rom = rom; PresentationChr = chr; SystemPalette = palette; GameplayHash = gameplayHash;
             PresentationHash = presentationHash; PackList = packList; Warnings = warnings; DmcSamples = dmc;
         }
+
+        /// <summary>The packs' text tables in load order (§3.10); <see cref="Strings.Create"/> puts them over the built-in text.</summary>
+        public IReadOnlyList<TextTable> Text { get; }
 
         /// <summary>DMC sample bytes of the base pack (§3.9): PRG offset ranges the APU plays, not read by Core.</summary>
         public IReadOnlyList<PrgRange> DmcSamples { get; }

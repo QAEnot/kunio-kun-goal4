@@ -1,7 +1,7 @@
 ---
 id: E15.a
 title: String tables and the language setting
-status: todo
+status: done
 estimate: 60m
 depends: E12.a, E11.e
 scope: src/Game.Content/Text/; godot/Scripts/Settings/; tests/Game.Content.Tests/TextTests.cs; E15-localization/a-strings/
@@ -36,6 +36,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 ```
 
 ## Done when
-- [ ] Strings and setting work; tests.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E15.a: …`.
+- [x] Strings and setting work; tests.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E15.a: …`.

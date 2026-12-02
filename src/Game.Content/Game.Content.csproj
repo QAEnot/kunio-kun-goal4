@@ -4,6 +4,11 @@
     <ProjectReference Include="..\Game.Core\Game.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- E15.a: the game's own text (our translations, not ROM data). -->
+    <EmbeddedResource Include="../../data/text/*.json" LogicalName="text/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
