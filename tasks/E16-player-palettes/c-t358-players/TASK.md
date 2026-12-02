@@ -1,11 +1,11 @@
 ---
 id: E16.c
 title: Players in the match drawn with T358's graphics (heads per character, bodies, colours)
-status: todo
+status: done
 estimate: 120m
 depends: E12.f
-scope: src/Game.Presentation/; src/Game.Content/; godot/Scripts/; tests/; research/notes/T358-SPRITES.md; tests/Nes.Oracle/T358/; E16-player-palettes/c-t358-players/
-owner: claude
+scope: src/Game.Core/Sprites/; src/Game.Core/Flow/Teams.cs; src/Game.Presentation/; src/Game.Content/Packs/; godot/Scripts/; tests/Nes.Oracle.Tests/T358SpriteImageTests.cs; tests/Nes.Oracle/T358/; research/T358Sprites/; research/notes/T358-SPRITES.md; docs/CONTENT_PACKS.md; E16-player-palettes/c-t358-players/
+owner:
 assignee: claude
 needs: rom
 ---
@@ -48,4 +48,4 @@ original's CHR, so it shows the original's look. Developer, 2026-12-02: do this 
 Filtered tests of the touched classes and `./scripts/Test-GodotClient.ps1` (developer, 2026-12-02: short runs).
 
 ## Done when
-- [ ] Korea vs Senegal shows T358's characters; `NOTES.md` written; `status: done`.
+- [x] Korea vs Senegal shows T358's characters; `NOTES.md` written; `status: done`.

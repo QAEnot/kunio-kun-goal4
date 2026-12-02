@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
+using Kunio.Game.Core.Sprites;
+using Kunio.Game.Presentation.Ppu;
+
+namespace Kunio.Game.Presentation.Modern
+{
+    /// <summary>
+    /// E16.c: draws the players (objects 0-11) of the modern view with the T358 hack's graphics (research/notes/T358-SPRITES.md,
+    /// "Frame choice of the players"). The simulation stays the original's; the hack's frame follows from its state:
+    /// <list type="bullet">
+    /// <item>The hack runs the original's animation interpreter on its own script table 1C:$8200 with the same index $0459,X and
+    /// direction $046C,X. Where a script has the original's shape (same commands and durations, 100 of them) the frame is the hack's
+    /// value at the original's step $94,X. Elsewhere a shadow interpreter with its own step and timer runs the hack's script from
+    /// the frame the index or direction changes.</item>
+    /// <item>Mirroring: $04A3,X bit 7 as 0C:$9D29 copies it to $7B70, or towards the ball in the case it handles.</item>
+    /// <item>Pieces: 8 × 8, 16 colours; offsets and the cuts of the OAM builder 08:$8031 (the original's 04:8031).</item>
+    /// <item>Colours: object o's row is <see cref="FirstColour"/> + 16 o. Slots 1, 2 and 12-15 are the hack's stage colours, 7-11 the
+    /// character's own; the kit slots 3-6 take the original's kit colour of the object (developer, 2026-12-02: kit colours from
+    /// the original for now).</item>
+    /// </list>
+    /// </summary>
+    public sealed class T358Players
+    {
+        /// <summary>The first colour index of the rows (indices below are the NES colours).</summary>
+        public const int FirstColour = 0x40, Objects = 12;
+
+        private readonly T358SpriteImage _image;
+        private readonly byte[] _system;
+        private readonly byte[] _rgb = new byte[Objects * 16 * 3];
+        private readonly Dictionary<int, bool> _sameShape = new Dictionary<int, bool>();
+        private readonly int[] _key = new int[Objects], _step = new int[Objects], _timer = new int[Objects];
+        private readonly byte[] _frame = new byte[Objects];
+        private readonly List<T358Piece> _pieces = new List<T358Piece>();
+
+        /// <param name="image">The pack's sprite image.</param>
+        /// <param name="systemPalette">The 64 NES colours (192 bytes RGB), for the kit slots.</param>
+        public T358Players(T358SpriteImage image, byte[] systemPalette)
+        {
+            _image = image ?? throw new ArgumentNullException(nameof(image));
+            if (systemPalette is null || systemPalette.Length != 192) throw new ArgumentException("The system palette is 192 bytes.", nameof(systemPalette));
+            _system = (byte[])systemPalette.Clone();
+            Array.Fill(_key, -1);
+        }
+
+        /// <summary>RGB of the colour indices <see cref="FirstColour"/>-255 (3 bytes each), valid after <see cref="Update"/>.</summary>
+        public ReadOnlySpan<byte> Colours => _rgb;
+
+        /// <summary>The hack's frame of player <paramref name="o"/> after the last <see cref="Update"/>.</summary>
+        public byte Frame(int o) => _frame[o];
+
+        /// <summary>Advances the frames and colours; once per frame, before the parts are built.</summary>
+        public void Update(Span<byte> ram, ClassicPrgRom rom, PpuState ppu)
+        {
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            if (ppu is null) throw new ArgumentNullException(nameof(ppu));
+            for (int x = 0; x < Objects; x++)
+            {
+                int index = ram[0x459 + x], direction = ram[0x46C + x];
+                int key = (index & 0x7F) << 8 | direction;
+                int script = _image.PlayerScript(index, direction);
+                if (Same(ram, rom, index, direction, script))
+                {
+                    _frame[x] = _image.FrameAt(script, ram[0x94 + x]);
+                    _key[x] = -1;
+                    continue;
+                }
+
+                if (_key[x] != key) { _key[x] = key; _step[x] = _timer[x] = 0; }
+                _frame[x] = _image.Tick(script, ref _step[x], ref _timer[x]);
+            }
+
+            Span<byte> one = stackalloc byte[3];
+            Span<byte> character = stackalloc byte[15];
+            for (int o = 0; o < Objects; o++)
+            {
+                Span<byte> row = _rgb.AsSpan(o * 48, 48);
+                Stage(0x31, row.Slice(3), one);
+                Stage(0x32, row.Slice(6), one);
+                int palette = ClassicCpuSpace.Read(ram, rom, 0x83BC + o, 4) & 3;
+                // Slots 3-6 (shirt and shorts, light and dark): the original draws both with colour 2 of the object's sprite palette
+                // (colour 1 is the black outline, 3 the skin); the dark shade is the NES colour a row darker.
+                byte kit = ppu.PaletteColor(0x10 + palette * 4 + 2);
+                for (int k = 0; k < 4; k++) Nes(k % 2 == 0 ? kit : Darker(kit), row.Slice(9 + 3 * k));
+                (int team, int c) = Teams.FromEngine(ram[0x52C + (o & 1)], ram[0x532 + o] % 12);
+                _image.CharacterColours(team, c, character);
+                character.CopyTo(row.Slice(21));
+                ReadOnlySpan<byte> shared = Shared[o & 3];
+                for (int k = 0; k < 4; k++) Stage(shared[k], row.Slice(36 + 3 * k), one);
+            }
+        }
+
+        // Slots 12-15 by object & 3 (1A:$8000): $1F-$22 follow the ball frame in the hack; the stage colours $23-$26 stand in for them.
+        private static readonly byte[][] Shared =
+        {
+            new byte[] { 0x23, 0x24, 0x25, 0x26 }, new byte[] { 0x23, 0x24, 0x25, 0x26 },
+            new byte[] { 0x27, 0x28, 0x29, 0x2A }, new byte[] { 0x2B, 0x2C, 0x2E, 0x2F },
+        };
+
+        private void Stage(byte value, Span<byte> rgb, Span<byte> one)
+        {
+            if (!_image.StageColour(value, one)) one.Clear();
+            one.CopyTo(rgb);
+        }
+
+        private static byte Darker(byte colour)
+        {
+            int c = colour & 0x3F;
+            if (c == 0x20 || c == 0x30) return 0x10;
+            return (byte)(c >= 0x10 && (c & 0x0F) < 0x0D ? c - 0x10 : c);
+        }
+
+        private void Nes(byte colour, Span<byte> rgb)
+        {
+            int c = (colour & 0x3F) * 3;
+            rgb[0] = _system[c]; rgb[1] = _system[c + 1]; rgb[2] = _system[c + 2];
+        }
+
+        /// <summary>Adds the pieces of player <paramref name="o"/> as 04:8031 places the original's: X relative to the camera copy,
+        /// Y the OAM Y byte, cut at <paramref name="limit"/> and the HUD line $56.</summary>
+        public void Emit(Span<byte> ram, int o, int x, int lifted, int limit, int flag, List<SpritePart> parts)
+        {
+            byte m = _frame[o];
+            if (!_image.PlayerFrame(m, _pieces)) return;
+            int facing = T358SpriteImage.Facing(ram, o);
+            int flip = (((facing & 0x80) ^ 0x80) >> 1) | flag;
+            (int team, int character) = Teams.FromEngine(ram[0x52C + (o & 1)], ram[0x532 + o] % 12);
+            bool keeper = o >= 10;
+            for (int k = 0; k < _pieces.Count; k++)
+            {
+                T358Piece p = _pieces[k];
+                int dy = (byte)p.Dy;
+                if (limit != 0xFF && dy >= limit) continue;
+                int y = (dy + lifted) & 0xFF;
+                if (y >= ram[0x56]) continue;
+                int dx = (byte)p.Dx;
+                if ((facing & 0x80) == 0) dx = ((dx ^ 0xFF) - 7) & 0xFF;
+                int sdx = dx >= 0x80 ? dx - 0x100 : dx;
+                int attribute = p.Attributes ^ flip;
+                int row = (p.Attributes & 0x0F) != 0 ? p.Attributes & 0x0F : o;
+                parts.Add(SpritePart.T358(x + sdx, y, _image.PlayerTile(team, character, m, p.Tile, keeper), (byte)(attribute & 0xE0), (byte)row));
+            }
+        }
+
+        /// <summary>Colour slot of a pixel of a T358 part.</summary>
+        public int Pixel(int tile, int row, int column) => _image.Pixel(tile, row, column);
+
+        // 0C:$9D29
+        // Same shape: equal command bytes (durations, effects, ends) step by step and equal FC targets; the frame values may differ.
+        private bool Same(Span<byte> ram, ClassicPrgRom rom, int index, int direction, int script)
+        {
+            int key = (index & 0x7F) << 8 | direction;
+            if (_sameShape.TryGetValue(key, out bool same)) return same;
+            byte[] copy = ram.Slice(0, 0x800).ToArray();
+            Func<int, byte> original = a => ClassicCpuSpace.Read(copy, rom, a, 6);
+            int table = original(0xA5C2) | original(0xA5C3) << 8;
+            int theirs = Script(original, Entry(table, index), direction, false);
+            same = false;
+            for (int y = 0; y < 256; y += 2)
+            {
+                byte a = original(theirs + y), b = _image.Script(script + y);
+                if (a != b) break;
+                if (a == 0xFC) { same = original(theirs + y + 1) == _image.Script(script + y + 1); break; }
+                if (a == 0 || a == 0xFF || a == 0xFE) { same = true; break; }
+            }
+
+            _sameShape[key] = same;
+            return same;
+        }
+
+        private static int Entry(int table, int index) => table + ((index << 1) & 0xFF);
+
+        // The script pointer at the table entry, through the direction list (FD) when there is one.
+        private static int Script(Func<int, byte> read, int entry, int direction, bool bigEndian = true)
+        {
+            int Word(int a) => bigEndian ? read(a) << 8 | read(a + 1) : read(a) | read(a + 1) << 8;
+            int ptr = Word(entry);
+            if (read(ptr) == 0xFD) ptr = Word(ptr + 1 + ((direction << 1) & 0xFF));
+            return ptr;
+        }
+    }
+}

@@ -17,6 +17,19 @@ namespace Kunio.Game.Core.Flow
         /// <summary>The original's team id (low nibble of $052C/$052D).</summary>
         public static byte EngineTeam(int team) => Engine[Check(team)];
 
+        /// <summary>The team (T358 id) and its character 0-5 of an original team id (low nibble of $052C/$052D) and roster index
+        /// ($0532 + object): Japan's characters 7-12 are Japan 2; the original ids 4, 8 and 12 are Japan's roster again (E16.c).</summary>
+        public static (int Team, int Character) FromEngine(int engineTeam, int rosterIndex)
+        {
+            engineTeam &= 0x0F;
+            if (rosterIndex < 0 || rosterIndex >= 2 * TeamLineup.Positions) throw new ArgumentOutOfRangeException(nameof(rosterIndex));
+            if ((engineTeam & 3) == 0 && engineTeam != 0 && Array.IndexOf(Engine, (byte)engineTeam) < 0) engineTeam = 0;
+            if (engineTeam == 0) return rosterIndex >= TeamLineup.Positions ? (Japan2, rosterIndex - TeamLineup.Positions) : (Japan1, rosterIndex);
+            int team = Array.IndexOf(Engine, (byte)engineTeam);
+            if (team < 0) throw new ArgumentOutOfRangeException(nameof(engineTeam));
+            return (team, rosterIndex % TeamLineup.Positions);
+        }
+
         /// <summary>Roster index of the team's first character.</summary>
         public static byte FirstCharacter(int team) => Check(team) == Japan2 ? (byte)TeamLineup.Positions : (byte)0;
 

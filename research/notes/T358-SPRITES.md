@@ -101,6 +101,14 @@ Addresses are CPU addresses with the 8 KiB PRG bank named first (`20:$9120` = ba
   `$0465 & $7F` = 9: then $80 if the ball X (`$78AC/$78CC`) is left of the player (`$78A0,X/$78C0,X`), else 0.
 - The OAM builder 08:$8031 is the original's 04:8031 with the frame from `$7B60`/`$7A20` and the 8 x 8 planar pieces.
 
+- **Script banks** (FE:$0EC2, the bank chooser before the interpreter): $A000 maps bank $1D for indices with `$079E & $7F` below $46,
+  **$1E from $46** (the same table entry serves both), $1F for object 12 (the ball's super scripts). Machine runs: 0 of 19 069
+  frames differ from the model (`T358SpriteImageTests`, Korea/Senegal and Japan 1/2, 3000 random frames each).
+- After a goal (`$58/$59` = 00/05) the hack animates the players with the table $9200 (written at 04:$B358); the modern view does
+  not draw the field there.
+- **Facing at write time** (0C:$9D5E): equal for every write outside the ball case; facing the ball, 4 of 9845 and 10 of 9262
+  writes differ (the hack compares its own X copies `$78A0/$78C0`, `$78AC/$78CC`; hypothesis: they lag the original's X).
+
 ### Consequence for the remake
 The hack's frame of a player follows from the original's state: run T358's script `$0459,X` (direction `$046C,X`) in step with
 the original's interpreter (same step and timer where the shape is equal), mirror by `$04A3,X`.

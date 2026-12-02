@@ -160,7 +160,7 @@ namespace Kunio.Game.Presentation
             bool wide = StepState.ViewRule == ClassicViewRule.Wide;
             Weather.AddParts(ram, wide, left, _viewParts);                      // weather sprites (OAM 0-11) first
             _viewParts.AddRange(Sprites.Parts);
-            SpriteLayer.Render(State, _viewParts, offset, width, FieldLines, ViewPixels, FieldOpaque, hideLeft: !wide && (State.Mask & 0x04) == 0);
+            SpriteLayer.Render(State, _viewParts, offset, width, FieldLines, ViewPixels, FieldOpaque, !wide && (State.Mask & 0x04) == 0, Sprites.Players);
         }
 
         /// <summary>
@@ -276,6 +276,7 @@ namespace Kunio.Game.Presentation
             ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("Execute outside Step.");
             if (routine == ClassicMatchStep.Far(0x01))
             {
+                Sprites?.Players?.Update(ram, rom, State);                      // E16.c: T358's frames and colours of this frame
                 Sprites?.Build(ram, rom);                                       // before 8031 consumes $F4
                 ClassicSpriteOam.Run(ram, rom);
                 ClassicCpuSpace.FarCallEffects(ram, rom, 0x01);

@@ -12,6 +12,7 @@ public static class Map
     {
         var m = new T358Machine(rom) { LatchedOuter = true };
         long start = T358Menus.ToMatch(m, team0, team1);
+        m.WatchAddress = 0x31;
         uint seed = 4242;
         var tally = new SortedDictionary<string, SortedDictionary<int, int>>();
         var entry = new SortedDictionary<string, int>();
@@ -20,7 +21,9 @@ public static class Map
             if (mm.Cpu.PC == 0x8000 && mm.PrgBank(0) == 0x1C)
             {
                 int ox = mm.Ram[0x79B];
-                string k = $"entry obj<12 {ox < 12} table {mm.Ram[0x31]:X2}{mm.Ram[0x30]:X2} 79E==459 {mm.Ram[0x79E] == mm.Ram[0x459 + ox]}";
+                string k = $"entry obj<12 {ox < 12} table {mm.Ram[0x31]:X2}{mm.Ram[0x30]:X2} index {mm.Ram[0x79E]:X2} bankA000 {mm.PrgBank(1):X2}"
+                    + (mm.Ram[0x31] != 0x82 && mm.WatchLog.Count > 0 ? $" set by {mm.WatchLog[^1]} obj {ox} 486 {mm.Ram[0x486 + ox]:X2} 459 {mm.Ram[0x459 + ox]:X2}" : "");
+                mm.WatchLog.Clear();
                 entry[k] = entry.TryGetValue(k, out int c0) ? c0 + 1 : 1;
             }
             if (mm.Cpu.PC != 0x904E || mm.PrgBank(0) != 0x20 || mm.Cpu.Y >= 13) return;
@@ -40,6 +43,7 @@ public static class Map
             m.RunFrame();
         }
         foreach (var (k, c) in entry) Console.WriteLine($"{k}: {c}");
+        m.WatchAddress = -1; m.WatchLog.Clear();
         m.WatchFrom = 0x7B70; m.WatchTo = 0x7B7C;
         for (int f = 0; f < 600; f++) m.RunFrame();
         foreach (var g in m.WatchLog.Select(l => System.Text.RegularExpressions.Regex.Replace(l, @"^frame \d+ pc=\w+ |\$7B7\w=\w\w ", ""))
