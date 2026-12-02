@@ -226,8 +226,8 @@ namespace Kunio.Game.Presentation.Modern
         private static string Bcd(byte v) => (v >> 4) == 0 ? Digit(v & 0x0F) : Digit(v >> 4) + Digit(v & 0x0F);
 
         // Centre: the field at 1/8, the players and the ball. Object position: X $0314/$0327, ground Y $034D/$0360 (field pixels).
-        // Bots: 2 x 2 dots; the ball: 3 x 3 with a dark rim; a human's player: 4 x 4 in a white rim, the human's number in a box above it
-        // (below it at the top edge). Sizes: developer 2026-12-02 (the ball and the own player a little larger).
+        // Bots: 2 x 2 dots; the ball: 3 x 3 with a dark rim; a human's player: 4 x 4 in a white rim, the human's number above it, white in a black
+        // outline on the field (below it at the top edge). Sizes: developer 2026-12-02 (the ball and the own player a little larger).
         private void MiniMap(ReadOnlySpan<byte> ram, Span<byte> canvas, int width, int x0, int y0)
         {
             for (int y = 0; y < MapHeight; y++) _map.AsSpan(y * MapWidth, MapWidth).CopyTo(canvas.Slice((y0 + y) * width + x0, MapWidth));
@@ -253,11 +253,13 @@ namespace Kunio.Game.Presentation.Modern
                 Dot(canvas, width, x0, y0, px, py, HumanSize + 2, Text);
                 Dot(canvas, width, x0, y0, px, py, HumanSize, TeamColours[o & 1]);
                 string n = human[o].ToString(CultureInfo.InvariantCulture);
-                int w = n.Length * 8, hx = Clamp(px - w / 2, 0, MapWidth - w);
+                int w = n.Length * 8, hx = Clamp(px - w / 2, 1, MapWidth - w - 1);
                 int hy = py - HumanSize / 2 - 2 - 8;
-                if (hy < 0) hy = py + HumanSize / 2 + 2;
-                hy = Clamp(hy, 0, MapHeight - 8);
-                for (int r = 0; r < 8; r++) canvas.Slice((y0 + hy + r) * width + x0 + hx, w).Fill(TeamColours[o & 1]);
+                if (hy < 1) hy = py + HumanSize / 2 + 2;
+                hy = Clamp(hy, 1, MapHeight - 9);
+                for (int dy = -1; dy <= 1; dy++)                                // no box: the digits in a black outline (developer 2026-12-02)
+                    for (int dx = -1; dx <= 1; dx++)
+                        if (dx != 0 || dy != 0) Draw(canvas, width, x0 + hx + dx, y0 + hy + dy, n, Backdrop);
                 Draw(canvas, width, x0 + hx, y0 + hy, n, Text);
             }
         }

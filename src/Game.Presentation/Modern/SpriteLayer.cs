@@ -66,9 +66,10 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>Builds the parts from the list saved by <see cref="SaveList"/> in this step (or the current list).</summary>
         public void Build(Span<byte> ram, ClassicPrgRom rom)
         {
+            // 8031-8035: paused, the original does not rebuild OAM, so the last sprites stay on screen; the parts are kept likewise.
+            if (ram[0x5C] >= 0x80) { _listCount = -1; return; }
             _parts.Clear();
             _classicParts.Clear();
-            if (ram[0x5C] >= 0x80) { _listCount = -1; return; }                       // 8031-8035
             if (BuildClassic) Emit(ram, rom, ram.Slice(0xA1, ram[0xF4]), true, _classicParts);
             ReadOnlySpan<byte> list = _listCount >= 0 ? _list.AsSpan(0, _listCount) : ram.Slice(0xA1, ram[0xF4]);
             Emit(ram, rom, list, false, _parts);
