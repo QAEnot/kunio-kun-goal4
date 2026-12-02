@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 161 из 166 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 162 из 169 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -95,6 +95,9 @@
 | E14.i | &nbsp;&nbsp;&nbsp;&nbsp;[Developer review fixes: minimap readability, A moves on, no double Start](tasks/E14-new-ui/i-review-fixes/TASK.md) | ✅ | 45m | E14.e, E14.f | → claude |
 | E14.j | &nbsp;&nbsp;&nbsp;&nbsp;[Developer review fixes 2: sprites stay in the pause, minimap number without a box](tasks/E14-new-ui/j-review-fixes-2/TASK.md) | ✅ | 30m | E14.i | → claude |
 | E14.k | &nbsp;&nbsp;&nbsp;&nbsp;[Developer review fixes 3: number-only marks, minimap markings on every surface, penalty junction](tasks/E14-new-ui/k-review-fixes-3/TASK.md) | ✅ | 45m | E14.j | → claude |
+| E14.l | &nbsp;&nbsp;&nbsp;&nbsp;[Developer review fixes 4: bot dots outlined, B goes back a setting, penalty junction by CHR bank](tasks/E14-new-ui/l-review-fixes-4/TASK.md) | ✅ | 45m | E14.k | → claude |
+| E14.m | &nbsp;&nbsp;&nbsp;&nbsp;[The original's versus animation between the weather and the half settings](tasks/E14-new-ui/m-versus-screen/TASK.md) | ☐ ▶ | 60m | E14.l | → claude |
+| E14.n | &nbsp;&nbsp;&nbsp;&nbsp;[Half settings before every half: the new screen instead of the original's locker room](tasks/E14-new-ui/n-half-time-flow/TASK.md) | ☐ | 60m | E14.h, E14.m | → claude |
 | E15 | **[Russian and English](tasks/E15-localization/GROUP.md)** | ◐ |  |  |  |
 | E15.a | &nbsp;&nbsp;&nbsp;&nbsp;[String tables and the language setting](tasks/E15-localization/a-strings/TASK.md) | ✅ | 60m | E12.a, E11.e | → claude |
 | E15.b | &nbsp;&nbsp;&nbsp;&nbsp;[Pixel font with Latin and Cyrillic](tasks/E15-localization/b-font/TASK.md) | ✅ | 60m | E15.a | → claude |

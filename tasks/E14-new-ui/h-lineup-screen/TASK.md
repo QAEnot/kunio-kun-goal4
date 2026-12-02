@@ -31,6 +31,11 @@ So each team's line-up/tactics screen is driven by its captain's pad.
 
 Values shown and their sources, positions: `research/notes/T358-LINEUP.md` (E12.e).
 
+Developer, 2026-12-02: this is the half settings screen "as in T358" (shown before every half: E14.m, E14.n). T358's screen is the
+original's 02/07 restyled (T358-LINEUP.md): "change the formation?", the formation list, "make substitutions?" with the player cards
+(number, name, HP, strength, speed class, behaviour icon), the slots, tactics. Frames of T358's screens: `artifacts/t358` (n_form, n_subs,
+subs_cmp.png, form*.png).
+
 ## Read first
 - `research/notes/T358-LINEUP.md`; the screenshots.
 
