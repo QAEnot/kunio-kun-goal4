@@ -33,6 +33,9 @@ public static class KunioSession
     /// <summary>E14.m: the original's versus screen shown before <see cref="StartState"/>'s match (<c>MatchStarter.Versus</c>); null: none.</summary>
     public static byte[]? VersusState { get; internal set; }
 
+    /// <summary>E14.n: the match held at a break between halves while the captains are in the locker room; the match scene takes it back.</summary>
+    public static Kunio.Client.Video.PpuFrameSource? HeldMatch { get; internal set; }
+
     /// <summary>The match of the new menus (E14.e): its config; <see cref="StartState"/> is <c>MatchStarter</c>'s first step. Null for the
     /// original's flow (power-on or a capture).</summary>
     public static Kunio.Game.Core.Flow.MatchConfig? Config { get; internal set; }

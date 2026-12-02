@@ -77,7 +77,13 @@ public partial class MatchRunner : Node
         ClassicViewRule? view = _palette == null ? null : settings.Screen == ScreenFormat.Wide ? ClassicViewRule.Wide : ClassicViewRule.Classic;
         _view = view;
         _settings = settings;
-        if (!KunioSession.PowerOn && KunioSession.VersusState is { } versus)
+        if (KunioSession.HeldMatch is { } held)
+        {
+            // E14.n: back from the locker room at half time: the same match, its break ended by the locker room.
+            _match = held;
+            KunioSession.HeldMatch = null;
+        }
+        else if (!KunioSession.PowerOn && KunioSession.VersusState is { } versus)
         {
             // E14.m: the original's versus screen first (its own RAM, the menu's sound and pads); the match follows from StartState.
             _versus = true;
@@ -147,6 +153,7 @@ public partial class MatchRunner : Node
                 ulong w0 = Time.GetTicksUsec();
                 while (!_match.WaitFrame())
                 {
+                    if (_match.BreakHeld) { HoldBreak(); return; }
                     if (_auto != null) _auto.Next(_pads); else _reader.Read(_pads);
                     if ((_pads[0] & PadBits.Right) != 0) _smokeRightPolls++;
                     _match.Begin(_pads);
@@ -254,7 +261,8 @@ public partial class MatchRunner : Node
         byte[] chr = KunioSession.Chr!;
         _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg!, chr, _view) : new PpuFrameSource(KunioSession.Prg!, chr, KunioSession.StartState!, _view);
         _match.Ppu.SpriteLimit = _settings.SpriteLimit;                         // the console frame: menus and score screens
-        if (KunioSession.Config is { } config) _match.Rules = new MatchRules(config);   // E14.e: a match of the new menus
+        // E14.e: a match of the new menus. E14.n: its breaks wait for the human captains' half settings.
+        if (KunioSession.Config is { } config) _match.Rules = new MatchRules(config, Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0);
         if (_view == ClassicViewRule.Wide)
         {
             _match.Hud = ClientText.Hud(_settings);                             // E14.f
@@ -286,6 +294,20 @@ public partial class MatchRunner : Node
         OpenMatch();
         _reader.IgnoreHeld();                                                   // a Start that ended the screen early
         GD.Print("Versus screen over: the match starts");
+    }
+
+    /// <summary>E14.n: a break between halves is held: the locker room for the human captains, before the half <c>$0559</c> + 1; the match waits
+    /// in the session (<see cref="KunioSession.HeldMatch"/>) and the locker room ends the break.</summary>
+    private void HoldBreak()
+    {
+        PpuFrameSource match = _match!;
+        _match = null;                                                          // not disposed with this scene
+        _stopped = "half time";
+        KunioSession.HeldMatch = match;
+        Kunio.Client.Ui.Screens.LockerRoomView.Half = match.Ram[0x559] + 1;
+        Kunio.Client.Ui.Screens.LockerRoomView.Turn = 0;
+        GD.Print($"Half time: the locker room before half {match.Ram[0x559] + 1}");
+        GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.LockerRoomView.ScenePath);
     }
 
     /// <summary>E14.e: a match of the new menus is over: the series records the winner (the score of the left side is the host team's) and

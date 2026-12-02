@@ -58,7 +58,11 @@ namespace Kunio.Game.Core
             ClassicRam.Validate(ram);
             using var nmi = ClassicNmi.Enter(rom, apu, host.Frames(ram) > 0, sink);
             using var scope = ClassicStepState.Enter(state);
-            if (state != null) state.HalfBreak = false;
+            if (state != null)
+            {
+                if (Flow.MatchRules.Held(state)) throw new InvalidOperationException("The break between halves is held: end it with MatchRules.EndBreak first (E14.n).");
+                state.HalfBreak = false;
+            }
             if (state is { Pad3Freeze: true })
             {
                 if (!ClassicPadPoll.FreezeFrame(ram, host)) return;            // still frozen: this step was one frame

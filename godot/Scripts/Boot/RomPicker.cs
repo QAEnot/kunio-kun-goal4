@@ -613,6 +613,41 @@ public partial class RomPicker : Control
         finally { RemoveChild(view); view.QueueFree(); }
     }
 
+    /// <summary>E14.n: a match of the new menus with a human captain holds at half time; the locker room's line-ups go into it and the second
+    /// half plays (the rendered frame source, as the match scene runs it).</summary>
+    private static void HalfTimeSmoke()
+    {
+        var config = new Kunio.Game.Core.Flow.MatchConfig(0, 1, hostTeam: 1, team0: 0, team1: 3);
+        var start = Kunio.Game.Core.Flow.MatchStarter.Start(config, KunioSession.Prg!, 0x2468);
+        using var match = new Kunio.Client.Video.PpuFrameSource(KunioSession.Prg!, KunioSession.Chr!, start.Ram, Kunio.Game.Core.ClassicViewRule.Wide)
+        {
+            Rules = new Kunio.Game.Core.Flow.MatchRules(config, Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0),
+        };
+        var pads = new byte[4];
+        int steps = 0;
+        for (; !match.BreakHeld && steps < 20000; steps++)
+        {
+            pads[0] = pads[1] = (byte)(steps % 40 == 0 ? PadBits.A : 0);
+            match.Step(pads);
+            match.DropQueued();
+        }
+        bool held = match.BreakHeld && match.Ram[0x58] == 2 && match.Ram[0x59] == 4 && match.Ram[0x559] == 1;
+        // Team 1, the host, plays on the left: its captain is on pad 0, side 0; team 0 is the computer's.
+        var lineup = new Kunio.Game.Core.Flow.TeamLineup(Kunio.Game.Core.Flow.Formation.F122, new byte[] { 0, 1, 2, 3, 5, 4 },
+            config.Lineup(1).Controllers, config.Lineup(1).Captain);
+        config = Kunio.Client.Ui.Screens.MatchConfigs.With(config, lineup1: lineup);
+        Kunio.Client.Ui.Screens.LockerRoomView.EndBreak(match, config);
+        // Read at once: during play the original's team logic switches some teams' formation itself (03:A2xx, $0530 bits 0-1).
+        bool formation = match.Ram[0x530] == (byte)Kunio.Game.Core.Flow.Formation.F122 && match.Ram[0x58] == 0 && !match.BreakHeld;
+        for (int s = 0; s < 400; s++) { match.Step(pads); match.DropQueued(); }
+        byte[] ram = match.Ram.ToArray();
+        int first = Kunio.Game.Core.Flow.Teams.FirstCharacter(3);
+        bool written = formation && ram[0x532 + 8] == first + 5 && ram[0x532 + 10] == first + 4;
+        if (!held || !written) throw new InvalidOperationException($"half time: held={held} after {steps} steps, written={written}: " +
+                $"{ram[0x530]:X2} {ram[0x531]:X2} {string.Join(" ", Enumerable.Range(0, 12).Select(i => ram[0x532 + i].ToString("X2")))}, {config.Lineup(1).Formation} {string.Join(",", config.Lineup(1).Characters.ToArray())}");
+        GD.Print($"KUNIO SMOKE HALF TIME ok: held after {steps} steps, second half {ram[0x58]:X2}/{ram[0x59]:X2}");
+    }
+
     private static byte[] ReadCapture(string path)
     {
         foreach (string line in File.ReadLines(path))
@@ -667,6 +702,7 @@ public partial class RomPicker : Control
             WeatherSmoke();
             LockerRoomSmoke();
             TacticsSmoke();
+            HalfTimeSmoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";

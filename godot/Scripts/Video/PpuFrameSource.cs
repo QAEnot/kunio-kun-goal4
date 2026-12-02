@@ -110,6 +110,27 @@ public sealed class PpuFrameSource : IDisposable
         set => _presentation.StepState.Rules = value;
     }
 
+    /// <summary>E14.n: the last step ended in a held break between halves (<see cref="Kunio.Game.Core.Flow.MatchRules.HoldsBreaks"/>): end it with
+    /// <see cref="EndBreak"/> before the next step. Read it when no step runs (<see cref="WaitFrame"/> returned false).</summary>
+    public bool BreakHeld
+    {
+        get
+        {
+            WaitIdle();
+            return Kunio.Game.Core.Flow.MatchRules.Held(_presentation.StepState);
+        }
+    }
+
+    /// <summary>E14.n: writes the half settings (<paramref name="settings"/>) and ends the held break; the next step is the kickoff setup.</summary>
+    public void EndBreak(Kunio.Game.Core.Flow.RamEdit? settings)
+    {
+        WaitIdle();
+        if (Rules is not { } rules) throw new InvalidOperationException("No rules, no held break.");
+        settings?.Invoke(_ram);
+        rules.EndBreak(_ram, _rom, _presentation.StepState);
+        lock (_gate) _ram.CopyTo(_doneRam, 0);
+    }
+
     /// <summary>The 16:9 panel under the field (E14.f); null: the original's status bar. Set it before the first step: it is drawn on the
     /// rendering thread.</summary>
     public Hud? Hud

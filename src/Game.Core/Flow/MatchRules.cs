@@ -2,6 +2,9 @@ using System;
 
 namespace Kunio.Game.Core.Flow
 {
+    /// <summary>Changes a match's RAM in place (E14.n: the half settings of a held break).</summary>
+    public delegate void RamEdit(Span<byte> ram);
+
     /// <summary>
     /// The rules of a match that the original does not have (E13.d): length of the halves, overtime, what a level score leads to. Part of the
     /// match's setting like the view rule: the same for all peers, constant during the match, not in snapshots. A match without rules
@@ -9,10 +12,12 @@ namespace Kunio.Game.Core.Flow
     /// <para>Halves are counted in $0559: 0 and 1, then 2 and 3 in overtime; overtime halves are played out (developer, 2026-12-01).
     /// Between halves the original's menu is replaced by its exit (05:929B) with no waiting step; <see cref="ClassicMatch.HalfBreak"/> tells the host,
     /// which may hold the match there. T358: research/notes/T358-MATCH.md.</para>
+    /// <para>E14.n: with <see cref="HoldsBreaks"/> the break stops before that exit, where the original's 02/04 menu would open; the host
+    /// shows its own half settings, writes their choices as 02/07 does (<see cref="WriteLineup"/>) and resumes with <see cref="EndBreak"/>.</para>
     /// </summary>
     public sealed class MatchRules
     {
-        public MatchRules(int halfSeconds, bool overtime, int overtimeSeconds, bool penalties, MatchMode mode = MatchMode.Minibattle)
+        public MatchRules(int halfSeconds, bool overtime, int overtimeSeconds, bool penalties, MatchMode mode = MatchMode.Minibattle, bool holdsBreaks = false)
         {
             if (mode != MatchMode.Minibattle && mode != MatchMode.PenaltyTournament && mode != MatchMode.PenaltyTraining)
                 throw new ArgumentOutOfRangeException(nameof(mode));
@@ -23,12 +28,17 @@ namespace Kunio.Game.Core.Flow
             OvertimeSeconds = overtimeSeconds;
             Penalties = penalties;
             Mode = mode;
+            HoldsBreaks = holdsBreaks;
         }
 
-        public MatchRules(MatchConfig config)
-            : this((config ?? throw new ArgumentNullException(nameof(config))).HalfSeconds, config.Overtime, config.OvertimeSeconds, config.Penalties, config.Mode)
+        public MatchRules(MatchConfig config, bool holdsBreaks = false)
+            : this((config ?? throw new ArgumentNullException(nameof(config))).HalfSeconds, config.Overtime, config.OvertimeSeconds, config.Penalties, config.Mode, holdsBreaks)
         {
         }
+
+        /// <summary>E14.n: a break between halves waits for <see cref="EndBreak"/> (the captains' half settings); the RAM stays where the
+        /// original's half-time menu would start (<c>$58</c> = 2, <c>$59</c> = 4, <c>$0559</c> the next half). A step there throws.</summary>
+        public bool HoldsBreaks { get; }
 
         public int HalfSeconds { get; }
         public bool Overtime { get; }
@@ -75,6 +85,43 @@ namespace Kunio.Game.Core.Flow
             }
 
             if (previous != 0x08 || ram[0x58] != 2 || ram[0x59] != 4) return false;
+            if (!HoldsBreaks) Resume(ram, rom);
+            return true;
+        }
+
+        /// <summary>The held break (<see cref="HoldsBreaks"/>) of <paramref name="state"/>'s match is waiting for <see cref="EndBreak"/>.</summary>
+        public static bool Held(ClassicStepState state) =>
+            (state ?? throw new ArgumentNullException(nameof(state))).HalfBreak && state.Rules is { HoldsBreaks: true };
+
+        /// <summary>E14.n: the half settings of a held break are written; the match leaves the break as the original's menu does when both
+        /// teams choose to play on (05:929B), and the next step is the kickoff setup.</summary>
+        public void EndBreak(Span<byte> ram, ClassicPrgRom rom, ClassicStepState state)
+        {
+            ClassicRam.Validate(ram);
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            if (state is null) throw new ArgumentNullException(nameof(state));
+            if (!Held(state) || state.Rules != this) throw new InvalidOperationException("No held break of these rules.");
+            Resume(ram, rom);
+            state.HalfBreak = false;
+        }
+
+        /// <summary>
+        /// The bytes 02/07 (<see cref="ClassicMenuScreen7"/>) writes for engine side <paramref name="side"/> (0 left, 1 right): the formation
+        /// <c>$0530</c> + side (9D39) and the character of each position, <c>$0532</c> + side + 2 × position (its swaps), as
+        /// <paramref name="firstCharacter"/> + the line-up's character. The controllers and captain are not 02/07's.
+        /// </summary>
+        public static void WriteLineup(Span<byte> ram, int side, TeamLineup lineup, byte firstCharacter)
+        {
+            ClassicRam.Validate(ram);
+            if (side != 0 && side != 1) throw new ArgumentOutOfRangeException(nameof(side));
+            if (lineup is null) throw new ArgumentNullException(nameof(lineup));
+            ram[0x530 + side] = (byte)lineup.Formation;
+            for (int i = 0; i < TeamLineup.Positions; i++) ram[0x532 + side + 2 * i] = (byte)(firstCharacter + lineup.Characters[i]);
+        }
+
+        // 05:929B as the menu's exit, then what the rules set for the next half.
+        private void Resume(Span<byte> ram, ClassicPrgRom rom)
+        {
             ClassicStartTransition.Run(ram, rom);
             MatchStarter.MenuRemains(ram);
             // The kickoff alternates (T358): bit 0 marks the team that does not kick off.
@@ -82,7 +129,6 @@ namespace Kunio.Game.Core.Flow
             ram[0x52A] = left ? (byte)0 : (byte)1;
             ram[0x52B] = left ? (byte)1 : (byte)0;
             MatchStarter.SetClock(ram, ram[0x559] < 2 ? HalfSeconds : OvertimeSeconds);
-            return true;
         }
     }
 }
