@@ -24,6 +24,25 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicSecondHalfSetup
     {
+        /// <summary>E14.h.4: the wetness (<c>$05FB</c> &amp; $F0, $00-$50) that <see cref="Run"/> leaves in <paramref name="ram"/>, which it
+        /// does not change: the locker room's weather forecast for the half <c>$0559</c> to come.</summary>
+        public static int Wetness(ReadOnlySpan<byte> ram, ClassicPrgRom rom)
+        {
+            if (ram.Length != ClassicMatch.StateSize) throw new ArgumentException($"RAM is {ClassicMatch.StateSize} bytes.", nameof(ram));
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            if ((ram[0x5FB] & 0x03) == 0x02) return 0;
+            return ram[0x559] != 0 ? Grown(ram, rom) : ram[0x5FB] & 0xF0;
+        }
+
+        // BB8D..BBA9: the growth by 05:BD0C[2·rain + frame parity], capped at $50.
+        private static int Grown(ReadOnlySpan<byte> ram, ClassicPrgRom rom)
+        {
+            int y = ((ram[0x494] & 0x07) << 1) + (ram[0x300] & 0x01);
+            int a = ((ram[0x5FB] & 0xF0) + Bank05(rom, 0xBD0C + y)) & 0xFF;
+            if (a >= 0x51) a = 0x50;
+            return a & 0x70;
+        }
+
         public static void Run(Span<byte> ram, ClassicPrgRom rom)
         {
             ClassicRam.Validate(ram);
@@ -31,10 +50,7 @@ namespace Kunio.Game.Core
             if (ram[0x559] != 0 && (ram[0x5FB] & 0x03) != 0x02)
             {
                 ram[0x5F1] = (byte)(ram[0x5FB] & 0x03);
-                int y = ((ram[0x494] & 0x07) << 1) + (ram[0x300] & 0x01);
-                int a = ((ram[0x5FB] & 0xF0) + Bank05(rom, 0xBD0C + y)) & 0xFF;
-                if (a >= 0x51) a = 0x50;
-                ram[0x5FB] = (byte)((a & 0x70) | ram[0x5F1]);
+                ram[0x5FB] = (byte)(Grown(ram, rom) | ram[0x5F1]);
             }
             ram[0x5F1] = 0;
             if ((ram[0x5FB] & 0x03) == 0x02) ram[0x5FB] = 0x02;
