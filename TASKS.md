@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 158 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 159 из 164 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -92,6 +92,7 @@
 | E14.f | &nbsp;&nbsp;&nbsp;&nbsp;[Match HUD: time, half, scores, minimap, wind and weather meters, pause owner](tasks/E14-new-ui/f-match-hud/TASK.md) | ✅ | 60m | E11.f, E13.f, E12.d | → claude |
 | E14.g | &nbsp;&nbsp;&nbsp;&nbsp;[Replace the original menus in the client; keep them in Core for tests](tasks/E14-new-ui/g-replace-classic/TASK.md) | ☐ | 60m | E14.e, E14.f, E14.h, E13.e | → claude |
 | E14.h | &nbsp;&nbsp;&nbsp;&nbsp;[Line-up screen: formation, captain, substitutions with player stats](tasks/E14-new-ui/h-lineup-screen/TASK.md) | ☐ ▶ | 60m | E14.c, E12.e, E13.g | → claude |
+| E14.i | &nbsp;&nbsp;&nbsp;&nbsp;[Developer review fixes: minimap readability, A moves on, no double Start](tasks/E14-new-ui/i-review-fixes/TASK.md) | ✅ | 45m | E14.e, E14.f | → claude |
 | E15 | **[Russian and English](tasks/E15-localization/GROUP.md)** | ◐ |  |  |  |
 | E15.a | &nbsp;&nbsp;&nbsp;&nbsp;[String tables and the language setting](tasks/E15-localization/a-strings/TASK.md) | ✅ | 60m | E12.a, E11.e | → claude |
 | E15.b | &nbsp;&nbsp;&nbsp;&nbsp;[Pixel font with Latin and Cyrillic](tasks/E15-localization/b-font/TASK.md) | ✅ | 60m | E15.a | → claude |
