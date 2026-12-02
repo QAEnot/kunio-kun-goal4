@@ -139,6 +139,7 @@ public partial class RomPicker : Control
         if (KunioSession.Prg is null) return;
         KunioSession.PowerOn = true;
         KunioSession.StartState = null;
+        KunioSession.Config = null;
         GetTree().ChangeSceneToFile("res://Scenes/Match.tscn");
     }
 
@@ -150,6 +151,7 @@ public partial class RomPicker : Control
         {
             KunioSession.StartState = ReadCapture(path);
             KunioSession.PowerOn = false;
+            KunioSession.Config = null;
             GetTree().ChangeSceneToFile("res://Scenes/Match.tscn");
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
@@ -425,6 +427,59 @@ public partial class RomPicker : Control
         finally { RemoveChild(view); view.QueueFree(); }
     }
 
+    /// <summary>E14.e: the weather rows, a refused start, and a match of the new menus started through MatchStarter that reaches play.</summary>
+    private void WeatherSmoke()
+    {
+        using var _ = new Kunio.Client.Ui.Screens.MenuState();
+        Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch = new Kunio.Game.Core.Flow.MatchConfig(1, 1, botSpeed: Kunio.Game.Core.Flow.BotSpeed.Fast);
+        var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.WeatherView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.WeatherView>();
+        view.ReadPads = false;
+        AddChild(view);
+        try
+        {
+            var s = (Kunio.Client.Ui.Screens.WeatherScreen)view.Screen;
+            var pads = new byte[4];
+            void Tap(byte bits) { pads[0] = bits; s.Update(pads); pads[0] = 0; s.Update(pads); }
+            void Taps(byte bits, int n) { for (int i = 0; i < n; i++) Tap(bits); }
+            bool start = s.Rain == 0 && s.Wind == 0 && s.Surface == 1 && s.Lightning == 0 && s.Tornado == 0;
+            Taps(PadBits.Right, 4);                                             // rain: downpour
+            Tap(PadBits.Down); Taps(PadBits.Right, 2);                           // wind: medium
+            Tap(PadBits.Down); Tap(PadBits.Left);                               // grass
+            Tap(PadBits.Down); Taps(PadBits.Right, 3);                          // lightning: often
+            Tap(PadBits.Down); Tap(PadBits.Right);                              // tornado: rare
+            var c = s.ToConfig();
+            bool rows = c.Rain == 4 && c.Wind == 2 && c.Surface == Kunio.Game.Core.Flow.FieldSurface.Grass && c.Lightning == 3 && c.Tornado == 1;
+            Tap(PadBits.Start);                                                 // bot speed Fast: the engine refuses, the screen says so
+            bool refused = s.Message != null;
+            view.Redraw();
+            string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+            if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14e-weather.png")); }
+
+            // A supported config: MatchStarter's first step with the rules reaches play in the frame source (HUD, pause flow included).
+            var config = Kunio.Client.Ui.Screens.MatchConfigs.With(c, botSpeed: Kunio.Game.Core.Flow.BotSpeed.Normal);
+            var first = Kunio.Client.Ui.Screens.WeatherView.TryStart(config, out string? error);
+            bool play = false;
+            string reached = "";
+            if (first != null)
+            {
+                using var match = new Kunio.Client.Video.PpuFrameSource(KunioSession.Prg!, KunioSession.Chr!, first.Ram,
+                    Kunio.Game.Core.ClassicViewRule.Wide) { Rules = new Kunio.Game.Core.Flow.MatchRules(config) };
+                var press = new byte[4];
+                for (int i = 0; i < 1500 && !play; i++)
+                {
+                    press[0] = press[1] = (byte)(i % 40 == 0 ? PadBits.A : 0);
+                    match.Step(press);
+                    play = match.Ram[0x58] == 0 && match.Ram[0x59] == 2;
+                    reached = $"{match.Ram[0x58]:X2}/{match.Ram[0x59]:X2}";
+                }
+            }
+            if (!start || !rows || !refused || first == null || !play)
+                throw new InvalidOperationException($"weather: start={start} rows={rows} refused={refused} first={first != null} ({error}) play={play} at {reached}");
+            GD.Print("KUNIO SMOKE WEATHER ok");
+        }
+        finally { RemoveChild(view); view.QueueFree(); }
+    }
+
     private static byte[] ReadCapture(string path)
     {
         foreach (string line in File.ReadLines(path))
@@ -476,6 +531,7 @@ public partial class RomPicker : Control
             MainMenuSmoke();
             TeamSelectSmoke();
             MatchSettingsSmoke();
+            WeatherSmoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";

@@ -103,6 +103,13 @@ public sealed class PpuFrameSource : IDisposable
     /// <summary>The match's visibility rule (E11.g), fixed for the match.</summary>
     public ClassicViewRule ViewRule => _presentation.StepState.ViewRule;
 
+    /// <summary>The rules of a match of the new menus (E13, E14.e); null: the original's. Set before the first step.</summary>
+    public Kunio.Game.Core.Flow.MatchRules? Rules
+    {
+        get => _presentation.StepState.Rules;
+        set => _presentation.StepState.Rules = value;
+    }
+
     /// <summary>The 16:9 panel under the field (E14.f); null: the original's status bar. Set it before the first step: it is drawn on the
     /// rendering thread.</summary>
     public Hud? Hud
