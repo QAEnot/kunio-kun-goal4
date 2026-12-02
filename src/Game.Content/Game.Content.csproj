@@ -7,6 +7,8 @@
   <ItemGroup>
     <!-- E15.a: the game's own text (our translations, not ROM data). -->
     <EmbeddedResource Include="../../data/text/*.json" LogicalName="text/%(Filename)%(Extension)" />
+    <!-- E15.b: glyphs drawn for this project (our art). -->
+    <EmbeddedResource Include="../../data/font/*.json" LogicalName="font/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <PropertyGroup>

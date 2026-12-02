@@ -108,6 +108,8 @@ public sealed class T358Tests
             log.Add("unknown io: " + string.Join(" ", m.UnknownIo.Select(p => $"{p.Key}x{p.Value}")));
             log.Add("outer: " + string.Join(" ", m.OuterValues.Select(p => $"{p.Key:X2}x{p.Value}")));
             File.WriteAllLines(Path.Combine(folder, "log.txt"), log);
+            // E15.b: the CHR offsets of the last frame's background cells (32 per row), to find the font's tiles.
+            File.WriteAllLines(Path.Combine(folder, "tiles.txt"), Enumerable.Range(0, 30).Select(r => string.Join(" ", m.BackgroundChr.Skip(r * 32).Take(32).Select(o => o.ToString("X6")))));
         }
         Assert.Null(error);
         if (pads == null && frames == 200) Assert.Equal((1, 1), (m.Ram[0x58], m.Ram[0x59]));                          // the first logo screen (looked at: readable)

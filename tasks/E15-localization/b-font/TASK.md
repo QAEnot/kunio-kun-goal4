@@ -1,7 +1,7 @@
 ---
 id: E15.b
 title: Pixel font with Latin and Cyrillic
-status: todo
+status: done
 estimate: 60m
 depends: E15.a
 scope: src/Game.Content/Text/PixelFont.cs; tools/; docs/CONTENT_PACKS.md; E15-localization/b-font/
@@ -37,6 +37,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 ```
 
 ## Done when
-- [ ] Font covers both alphabets; coverage test passes.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E15.b: …`.
+- [x] Font covers both alphabets; coverage test passes.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E15.b: …`.

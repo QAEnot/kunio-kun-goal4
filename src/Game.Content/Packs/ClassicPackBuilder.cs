@@ -73,8 +73,14 @@ namespace Kunio.Game.Content.Packs
 
         /// <summary>As <see cref="Build(ClassicRomImage, string, string)"/>, plus <c>palette/nes.pal</c> when
         /// <paramref name="systemPalette"/> (192 bytes, 64 × RGB: the Mesen palette export, §3.3) is given.</summary>
-        public static IReadOnlyList<PackFileEntry> Build(ClassicRomImage rom, string inventoryJson, string outDir, byte[]? systemPalette)
+        public static IReadOnlyList<PackFileEntry> Build(ClassicRomImage rom, string inventoryJson, string outDir, byte[]? systemPalette) =>
+            Build(rom, inventoryJson, outDir, systemPalette, null);
+
+        /// <summary>As above, plus <c>font/font.json</c> extracted from <paramref name="t358"/> (the developer's T358 ROM file, checked by its
+        /// SHA-256: <see cref="T358Font"/>, E15.b).</summary>
+        public static IReadOnlyList<PackFileEntry> Build(ClassicRomImage rom, string inventoryJson, string outDir, byte[]? systemPalette, byte[]? t358)
         {
+            byte[]? font = t358 != null ? T358Font.PackFile(t358) : null;                // checked before anything is written
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (systemPalette != null && systemPalette.Length != ContentPack.PaletteBytes)
                 throw new FormatException($"A system palette is {ContentPack.PaletteBytes} bytes (64 x RGB), not {systemPalette.Length}.");
@@ -102,6 +108,11 @@ namespace Kunio.Game.Content.Packs
             {
                 Directory.CreateDirectory(Path.Combine(outDir, "palette"));
                 files.Add(("palette/nes.pal", "system-palette", (byte[])systemPalette.Clone(), null));
+            }
+            if (font != null)
+            {
+                Directory.CreateDirectory(Path.Combine(outDir, "font"));
+                files.Add(("font/font.json", "font", font, null));
             }
             foreach ((string path, _, byte[] bytes, _) in files)
                 File.WriteAllBytes(Path.Combine(outDir, path.Replace('/', Path.DirectorySeparatorChar)), bytes);

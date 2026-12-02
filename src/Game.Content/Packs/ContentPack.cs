@@ -33,6 +33,9 @@ namespace Kunio.Game.Content.Packs
             TextFiles = text;
         }
 
+        /// <summary>Font files (§3.11, E15.b) in manifest order, with their bytes (presentation hash).</summary>
+        public IReadOnlyList<(IReadOnlyDictionary<string, byte[]> Glyphs, byte[] Bytes)> FontFiles { get; private set; } = Array.Empty<(IReadOnlyDictionary<string, byte[]>, byte[])>();
+
         public PackManifest Manifest { get; }
         public string Location { get; }
         /// <summary>Base packs: the PRG ranges (sorted, not overlapping).</summary>
@@ -76,6 +79,7 @@ namespace Kunio.Game.Content.Packs
             byte[]? chr = null, palette = null;
             var patches = new List<PackPatch>();
             var text = new List<(TextTable, byte[])>();
+            var fonts = new List<(IReadOnlyDictionary<string, byte[]>, byte[])>();
             foreach (PackFileEntry e in m.Files)
             {
                 byte[] bytes = data[e.Path];
@@ -112,6 +116,9 @@ namespace Kunio.Game.Content.Packs
                         if (m.IsBase) throw new PackValidationException(PackError.ManifestInvalid, m.Id, e.Path, "patch files belong to mods");
                         patches.AddRange(ParsePatches(m.Id, e.Path, bytes));
                         break;
+                    case "font":
+                        fonts.Add((PixelFont.Parse(bytes, m.Id, e.Path), bytes));
+                        break;
                     case "text":
                         text.Add((TextTable.Parse(bytes, m.Id, e.Path), bytes));
                         break;
@@ -123,7 +130,7 @@ namespace Kunio.Game.Content.Packs
             if (m.IsBase && chr == null) throw new PackValidationException(PackError.FileMissing, m.Id, null, "a base pack needs a chr file");
             if (text.GroupBy(t => t.Item1.Language).Any(g => g.Count() > 1))
                 throw new PackValidationException(PackError.ManifestInvalid, m.Id, null, "a pack has one text file per language");
-            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text);
+            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text) { FontFiles = fonts };
         }
 
         /// <summary>
@@ -193,9 +200,13 @@ namespace Kunio.Game.Content.Packs
 
             string gameplay = GameplayHash(prg, present, chr);
             var text = order.SelectMany(p => p.TextFiles).ToList();
-            string presentation = PresentationHash(palette, chr, basePack.DmcSamples, text);
+            var fonts = order.SelectMany(p => p.FontFiles).ToList();
+            string presentation = PresentationHash(palette, chr, basePack.DmcSamples, text, fonts.Select(f => f.Bytes).ToList());
             string list = string.Join(", ", order.Select(p => $"{p.Manifest.Id}@{p.Manifest.Version}"));
-            return new ResolvedContent(rom, chr, palette, gameplay, presentation, list, warnings, basePack.DmcSamples, text.Select(t => t.Table).ToList());
+            return new ResolvedContent(rom, chr, palette, gameplay, presentation, list, warnings, basePack.DmcSamples, text.Select(t => t.Table).ToList())
+            {
+                Fonts = fonts.Select(f => f.Glyphs).ToList(),
+            };
         }
 
         /// <summary>Loads a base pack and mods by path and resolves them in this order.</summary>
@@ -225,7 +236,12 @@ namespace Kunio.Game.Content.Packs
             PresentationHash(palette, chr, dmc, Array.Empty<(TextTable, byte[])>());
 
         /// <summary>§6 presentation hash with the text files (§3.10) last, in load order; without text files it is the hash above.</summary>
-        public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc, IReadOnlyList<(TextTable Table, byte[] Bytes)> text)
+        public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc, IReadOnlyList<(TextTable Table, byte[] Bytes)> text) =>
+            PresentationHash(palette, chr, dmc, text, Array.Empty<byte[]>());
+
+        /// <summary>§6 presentation hash with the font files (§3.11) after the text files; without fonts it is the hash above.</summary>
+        public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc, IReadOnlyList<(TextTable Table, byte[] Bytes)> text,
+            IReadOnlyList<byte[]> fonts)
         {
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             sha.AppendData(Encoding.ASCII.GetBytes("KNPK-PRESENT-1\n"));
@@ -245,6 +261,11 @@ namespace Kunio.Game.Content.Packs
             {
                 sha.AppendData(Encoding.ASCII.GetBytes($"text {table.Language} {bytes.Length.ToString(CultureInfo.InvariantCulture)}\n"));
                 sha.AppendData(bytes);
+            }
+            foreach (byte[] font in fonts)
+            {
+                sha.AppendData(Encoding.ASCII.GetBytes($"font 0 {font.Length.ToString(CultureInfo.InvariantCulture)}\n"));
+                sha.AppendData(font);
             }
             return Hex(sha.GetHashAndReset());
         }
@@ -383,6 +404,9 @@ namespace Kunio.Game.Content.Packs
 
         /// <summary>The packs' text tables in load order (§3.10); <see cref="Strings.Create"/> puts them over the built-in text.</summary>
         public IReadOnlyList<TextTable> Text { get; }
+
+        /// <summary>The packs' font glyphs in load order (§3.11); <see cref="PixelFont.Create"/> puts them over the built-in glyphs.</summary>
+        public IReadOnlyList<IReadOnlyDictionary<string, byte[]>> Fonts { get; internal set; } = Array.Empty<IReadOnlyDictionary<string, byte[]>>();
 
         /// <summary>DMC sample bytes of the base pack (§3.9): PRG offset ranges the APU plays, not read by Core.</summary>
         public IReadOnlyList<PrgRange> DmcSamples { get; }
