@@ -382,7 +382,7 @@ public partial class RomPicker : Control
             Tap(0, PadBits.B);                                                  // take the CPU's pick back, then pick again
             bool back = series.Pick(1) < 0;
             Tap(0, PadBits.A);
-            series.SetUsed(left, true);
+            series.SetUsed(0, left, true);
             view.Redraw();
             bool red = view.Canvas.Pixels.Contains(Kunio.Client.Ui.UiColors.Used);
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");

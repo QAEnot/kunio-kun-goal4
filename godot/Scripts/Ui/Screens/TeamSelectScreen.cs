@@ -170,7 +170,7 @@ public sealed class TeamSelectScreen : UiScreen
             if (_s.Tab == 1)
             {
                 Series s = _s.Series;
-                int used = Order.Count(s.IsUsed), banned = Order.Count(s.IsBanned);
+                int used = Order.Count(t => s.IsUsed(0, t) || s.IsUsed(1, t)), banned = Order.Count(s.IsBanned);
                 canvas.Centred(Y, t.Format("teams.games", s.Games), UiColors.Text);
                 canvas.Centred(Y + RowHeight, t.Format("teams.used", used), UiColors.Text);
                 canvas.Centred(Y + 2 * RowHeight, t.Format("teams.banned", banned), UiColors.Text);
@@ -186,7 +186,7 @@ public sealed class TeamSelectScreen : UiScreen
                     int offset = row - shown / 2;
                     int team = visible[((_s._cursor[side] + offset) % visible.Count + visible.Count) % visible.Count];
                     int y = Y + (row + (Shown - shown) / 2) * RowHeight;
-                    byte colour = _s.Series.IsUsed(team) ? UiColors.Used : offset == 0 ? UiColors.Text : UiColors.Other;
+                    byte colour = _s.Series.IsUsed(side, team) ? UiColors.Used : offset == 0 ? UiColors.Text : UiColors.Other;
                     canvas.Text(ListX[side], y, t[$"team.{team}"], colour);
                     if (offset != 0) continue;
                     canvas.Text(ListX[side] - 8, y, picked ? "★" : "▶", UiColors.Text);

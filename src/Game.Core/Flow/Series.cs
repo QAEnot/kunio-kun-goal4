@@ -4,17 +4,18 @@ namespace Kunio.Game.Core.Flow
 {
     /// <summary>
     /// A minibattle series between two sides (E13.c; a side is the MatchConfig's team 0 or 1, whatever half it plays on): series score,
-    /// teams already played (marked red, still selectable), teams removed by autoban for both sides for the whole series, the current
+    /// teams each side already played (marked red in that side's list, still selectable), teams removed by autoban for both sides for the whole series, the current
     /// picks. It has no win limit; draws do not count (developer, 2026-12-01). Deterministic: the bans come from the seed, so peers with equal state stay equal.
     /// </summary>
     /// <remarks>
-    /// Binary form, version 1, <see cref="Size"/> bytes, little-endian: 0 version; 1 flags (bit 0 same team allowed); 2-3 wins; 4-5 used
-    /// teams (bit = team); 6-7 banned teams; 8-9 picks (FF = none); 10-13 generator state; 14-15 finished games.
+    /// Binary form, version 2, <see cref="Size"/> bytes, little-endian: 0 version; 1 flags (bit 0 same team allowed); 2-3 wins; 4-5 teams
+    /// side 0 played (bit = team); 6-7 banned teams; 8-9 picks (FF = none); 10-13 generator state; 14-15 finished games; 16-17 teams side 1
+    /// played.
     /// </remarks>
     public sealed class Series
     {
-        public const byte Version = 1;
-        public const int Size = 16;
+        public const byte Version = 2;
+        public const int Size = 18;
 
         /// <summary>The score shown has two digits a side.</summary>
         public const int MaxWins = 99;
@@ -23,7 +24,8 @@ namespace Kunio.Game.Core.Flow
         private const byte None = 0xFF;
         private readonly int[] _wins = new int[2];
         private readonly byte[] _picks = { None, None };
-        private int _used, _banned, _games;
+        private readonly int[] _used = new int[2];
+        private int _banned, _games;
         private uint _state;
 
         public Series(uint seed, bool allowSameTeam = false)
@@ -46,15 +48,15 @@ namespace Kunio.Game.Core.Flow
             _wins[Side(side)] = wins;
         }
 
-        /// <summary>A side has played a game of the series with the team, or it was marked by hand. Only a mark: both sides can still
-        /// pick it.</summary>
-        public bool IsUsed(int team) => (_used >> Team(team) & 1) != 0;
+        /// <summary>The side has played a game of the series with the team, or it was marked by hand. Only a mark of that side
+        /// (developer, 2026-12-02: a side's list marks only the teams it played); both sides can still pick it.</summary>
+        public bool IsUsed(int side, int team) => (_used[Side(side)] >> Team(team) & 1) != 0;
 
-        public void SetUsed(int team, bool used)
+        public void SetUsed(int side, int team, bool used)
         {
             int bit = 1 << Team(team);
-            if (used) _used |= bit;
-            else _used &= ~bit;
+            if (used) _used[Side(side)] |= bit;
+            else _used[Side(side)] &= ~bit;
         }
 
         public bool IsBanned(int team) => (_banned >> Team(team) & 1) != 0;
@@ -95,8 +97,8 @@ namespace Kunio.Game.Core.Flow
 
         public void ClearPick(int side) => _picks[Side(side)] = None;
 
-        /// <summary>Records the game of the current picks: <paramref name="winner"/> 0 or 1, or -1 for a draw. Marks both teams and
-        /// clears the picks; the bans stay.</summary>
+        /// <summary>Records the game of the current picks: <paramref name="winner"/> 0 or 1, or -1 for a draw. Marks each side's team
+        /// for that side and clears the picks; the bans stay.</summary>
         public void FinishGame(int winner)
         {
             if (winner < -1 || winner > 1) throw new ArgumentOutOfRangeException(nameof(winner));
@@ -104,7 +106,7 @@ namespace Kunio.Game.Core.Flow
             if (winner >= 0 && _wins[winner] < MaxWins) _wins[winner]++;
             for (int side = 0; side < 2; side++)
             {
-                _used |= 1 << _picks[side];
+                _used[side] |= 1 << _picks[side];
                 _picks[side] = None;
             }
 
@@ -118,13 +120,14 @@ namespace Kunio.Game.Core.Flow
             b[1] = (byte)(AllowSameTeam ? 1 : 0);
             b[2] = (byte)_wins[0];
             b[3] = (byte)_wins[1];
-            Put16(b, 4, _used);
+            Put16(b, 4, _used[0]);
             Put16(b, 6, _banned);
             b[8] = _picks[0];
             b[9] = _picks[1];
             Put16(b, 10, (int)(_state & 0xFFFF));
             Put16(b, 12, (int)(_state >> 16));
             Put16(b, 14, _games);
+            Put16(b, 16, _used[1]);
             return b;
         }
 
@@ -135,14 +138,16 @@ namespace Kunio.Game.Core.Flow
             if (b[0] != Version) throw new FormatException($"Unknown series version {b[0]}.");
             uint state = (uint)(Get16(b, 10) | Get16(b, 12) << 16);
             if (b[1] > 1 || b[2] > MaxWins || b[3] > MaxWins || state == 0) throw new FormatException("Invalid series.");
-            var s = new Series(state, b[1] != 0) { _used = Get16(b, 4), _banned = Get16(b, 6), _games = Get16(b, 14) };
+            var s = new Series(state, b[1] != 0) { _banned = Get16(b, 6), _games = Get16(b, 14) };
+            s._used[0] = Get16(b, 4);
+            s._used[1] = Get16(b, 16);
             for (int side = 0; side < 2; side++)
             {
                 s._wins[side] = b[2 + side];
                 s._picks[side] = b[8 + side];
             }
 
-            if (((s._used | s._banned) & ~AllTeams) != 0 || Count(s._banned) > MatchConfig.MaxAutoban) throw new FormatException("Invalid series: team bits.");
+            if (((s._used[0] | s._used[1] | s._banned) & ~AllTeams) != 0 || Count(s._banned) > MatchConfig.MaxAutoban) throw new FormatException("Invalid series: team bits.");
             for (int side = 0; side < 2; side++)
             {
                 byte p = s._picks[side];
