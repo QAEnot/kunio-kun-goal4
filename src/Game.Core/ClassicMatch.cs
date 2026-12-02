@@ -85,6 +85,17 @@ namespace Kunio.Game.Core
         /// here for the captains; the next step prepares the kickoff.</summary>
         public bool HalfBreak => _state.HalfBreak;
 
+        /// <summary>E14.n: ends a held break (<see cref="Flow.MatchRules.HoldsBreaks"/>): <paramref name="settings"/> writes the half settings
+        /// into the RAM (<see cref="Flow.MatchRules.WriteLineup"/>), then <see cref="Flow.MatchRules.EndBreak"/>. Like a pad input, all peers do it
+        /// before the same step.</summary>
+        public void EndBreak(Flow.RamEdit? settings = null)
+        {
+            Flow.MatchRules? rules = _state.Rules;
+            if (rules == null || !Flow.MatchRules.Held(_state)) throw new InvalidOperationException("No held break.");
+            settings?.Invoke(_ram);
+            rules.EndBreak(_ram, _rom, _state);
+        }
+
         /// <summary>The pause of a match with <see cref="Rules"/>; read it with <see cref="Flow.PauseFlow"/>.</summary>
         public byte Pause => _state.Pause;
 

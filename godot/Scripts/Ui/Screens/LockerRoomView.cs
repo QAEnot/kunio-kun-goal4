@@ -58,11 +58,22 @@ public partial class LockerRoomView : UiScreenView
             {
                 Turn = 0;
                 GD.Print("Locker room: both captains ready");
-                Restart();
+                if (KunioSession.HeldMatch is { } held) EndBreak(held, config);
+                else Restart();
                 GetTree().ChangeSceneToFile(WeatherView.MatchScene);
             }
         };
         return screen;
+    }
+
+    /// <summary>E14.n: at half time the human teams' line-ups of the config go into the held match (02/07's bytes), and its break ends.</summary>
+    public static void EndBreak(Kunio.Client.Video.PpuFrameSource held, MatchConfig config)
+    {
+        held.EndBreak(ram =>
+        {
+            foreach ((int team, int pad) in Captains(config))
+                MatchRules.WriteLineup(ram, pad, config.Lineup(team), Teams.FirstCharacter(config.Team(team)));   // pad 0: the left side
+        });
     }
 
     // The match starts from the config as the locker room left it (E14.h.2: formation and characters): MatchStarter again.
