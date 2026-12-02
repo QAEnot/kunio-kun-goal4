@@ -297,6 +297,7 @@ public partial class MatchRunner : Node
             Kunio.Client.Ui.Screens.LockerRoomView.Half = 1;
             Kunio.Client.Ui.Screens.LockerRoomView.Turn = 0;
             Kunio.Client.Ui.Screens.LockerRoomView.Music = 0;                   // a new match: the default tune until a captain chooses
+            Kunio.Client.Ui.Screens.TacticsView.Plans[0] = Kunio.Client.Ui.Screens.TacticsView.Plans[1] = Kunio.Client.Ui.Screens.TacticsScreen.DefaultPlan;
             GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.LockerRoomView.ScenePath);
             return;
         }

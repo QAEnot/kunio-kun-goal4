@@ -593,28 +593,48 @@ public partial class RomPicker : Control
             var pads = new byte[4];
             void Tap(int pad, byte bits) { pads[pad] = bits; s.Update(pads); pads[pad] = 0; s.Update(pads); }
             Kunio.Game.Core.Flow.TeamLineup? done = null;
-            s.Done += l => done = l;
+            byte plan = 0;
+            s.Done += (l, p) => { done = l; plan = p; };
             Tap(1, PadBits.Right);                                              // not the captain's pad
             bool owner = !s.Yes;
             Tap(0, PadBits.Right); Tap(0, PadBits.A);                            // Да: the formation list
             Tap(0, PadBits.Down); Tap(0, PadBits.A);                             // 1-2-2
             bool formation = s.Formation == 1 && s.Current == Kunio.Client.Ui.Screens.TacticsScreen.Stage.SubstitutionQuestion;
-            Tap(0, PadBits.Right); Tap(0, PadBits.A);                            // Да: the cards
-            Tap(0, PadBits.A); Tap(0, PadBits.Down); Tap(0, PadBits.A);           // position 0 <-> position 2
-            bool swap = s.Characters[0] == 2 && s.Characters[2] == 0 && s.Marked < 0;
+            Tap(0, PadBits.Right); Tap(0, PadBits.A);                            // Да: the positions in turn
+            // E14.r: position 0 gets character 2 (Down from card 0), then the cursor skips it: Up from 2 goes to 0.
+            Tap(0, PadBits.Down); Tap(0, PadBits.A);
+            bool skip = s.Position == 1 && s.Assigned(2);
+            if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } assignShots)
+            {
+                Directory.CreateDirectory(assignShots);
+                view.Redraw();
+                view.SavePng(Path.Combine(assignShots, "e14r-assign.png"));
+            }
+            Tap(0, PadBits.Up); Tap(0, PadBits.Up);
+            bool skipped = !s.Assigned(s.Card);
+            Tap(0, PadBits.B);                                                   // back: position 0 again, character 2 free
+            bool back = s.Position == 0 && !s.Assigned(2);
+            Tap(0, PadBits.A);                                                   // character 2 on position 0 again
+            for (int i = 0; i < 5; i++) Tap(0, PadBits.A);                       // the others: the cursor stands on a free card
+            bool assigned = s.Current == Kunio.Client.Ui.Screens.TacticsScreen.Stage.Plan && s.Characters[0] == 2
+                && s.Characters.ToArray().Distinct().Count() == 6;
+            Tap(0, PadBits.Right);                                               // attack: Вестись (2)
+            Tap(0, PadBits.Down); Tap(0, PadBits.Left);                          // shooting: Всегда (0)
+            bool planned = s.Plan == 0x52;
+            bool swap = skip && skipped && back && assigned && planned;
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14h2-tactics.png")); }
-            Tap(0, PadBits.Start);
+            Tap(0, PadBits.A);                                                   // the plan's A ends
             bool start = false;
-            if (done != null)
+            if (done != null && plan == 0x52)
             {
                 var config = Kunio.Client.Ui.Screens.MatchConfigs.With(new Kunio.Game.Core.Flow.MatchConfig(1, 1), lineup0: done);
                 byte[] ram = Kunio.Game.Core.Flow.MatchStarter.Start(config, KunioSession.Prg!, 0x1234).Ram.ToArray();
-                start = ram[0x530] == 1 && ram[0x532] == 2 && ram[0x536] == 0;   // team 0 = left: positions 0 and 2 at $0532, $0536
+                start = ram[0x530] == 1 && ram[0x532] == 2;                      // team 0 = left: position 0 at $0532
             }
             if (!owner || !formation || !swap || done == null || !start)
-                throw new InvalidOperationException($"tactics: owner={owner} formation={formation} swap={swap} done={done != null} start={start}");
+                throw new InvalidOperationException($"tactics: owner={owner} formation={formation} assign={swap} done={done != null} start={start}");
             GD.Print("KUNIO SMOKE TACTICS ok");
         }
         finally { RemoveChild(view); view.QueueFree(); }

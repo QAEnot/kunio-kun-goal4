@@ -164,6 +164,19 @@
     "tactics.formation": "CHANGE FORMATION?",
     "tactics.substitutions": "SUBSTITUTIONS?",
     "tactics.yes": "YES",
-    "tactics.no": "NO"
+    "tactics.no": "NO",
+    "plan.title": "GAME PLAN",
+    "plan.attack": "ATTACK",
+    "plan.pass": "PASS",
+    "plan.medium": "MEDIUM",
+    "plan.dribble": "DRIBBLE",
+    "plan.shoot": "SHOOT",
+    "plan.always": "ALWAYS",
+    "plan.sometimes": "SOMETIMES",
+    "plan.never": "NEVER",
+    "plan.defence": "DEFENCE",
+    "plan.aggressive": "AGGRESS.",
+    "plan.passive": "PASSIVE",
+    "plan.keeper": "KEEPER OUT"
   }
 }

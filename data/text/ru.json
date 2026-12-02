@@ -164,6 +164,19 @@
     "tactics.formation": "Сменить расстановку?",
     "tactics.substitutions": "Сделать замены?",
     "tactics.yes": "Да",
-    "tactics.no": "Нет"
+    "tactics.no": "Нет",
+    "plan.title": "План на игру",
+    "plan.attack": "Нападение",
+    "plan.pass": "Пасовать",
+    "plan.medium": "Средне",
+    "plan.dribble": "Вестись",
+    "plan.shoot": "Бить по воротам",
+    "plan.always": "Всегда",
+    "plan.sometimes": "Иногда",
+    "plan.never": "Никогда",
+    "plan.defence": "Оборона",
+    "plan.aggressive": "Агресс.",
+    "plan.passive": "Пассивн.",
+    "plan.keeper": "Выход вратаря"
   }
 }

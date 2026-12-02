@@ -1,7 +1,7 @@
 ---
 id: E14.r
 title: Tactics as in T358: characters assigned to field positions, faces, then bot behaviour
-status: todo
+status: done
 estimate: 60m
 depends: E14.h.2
 scope: godot/Scripts/Ui/Screens/; src/Game.Core/Flow/; E14-new-ui/r-tactics-t358/

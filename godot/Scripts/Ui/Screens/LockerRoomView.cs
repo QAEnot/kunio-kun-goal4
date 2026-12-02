@@ -94,6 +94,7 @@ public partial class LockerRoomView : UiScreenView
         held.EndBreak(ram =>
         {
             if (Music != 0) ram[0x55A] = Music;                                 // E14.h.5: the second half's kickoff plays it
+            foreach ((int t, int side) in Captains(config)) ram[0x5D3 + side] = TacticsView.Plans[t];   // E14.r: 02/07's tactics byte
             foreach ((int team, int pad) in Captains(config))
                 MatchRules.WriteLineup(ram, pad, config.Lineup(team), Teams.FirstCharacter(config.Team(team)));   // pad 0: the left side
         });
@@ -107,6 +108,7 @@ public partial class LockerRoomView : UiScreenView
         if (start == null) { GD.PrintErr($"Locker room: the match cannot start with these line-ups: {error}"); return; }
         WeatherView.Use(config, start);
         if (Music != 0) KunioSession.StartState![0x55A] = Music;               // E14.h.5: the kickoff requests $055A
+        foreach ((int t, int side) in Captains(config)) KunioSession.StartState![0x5D3 + side] = TacticsView.Plans[t];   // E14.r
         KunioSession.VersusState = null;                                        // the versus screen was shown already
     }
 }
