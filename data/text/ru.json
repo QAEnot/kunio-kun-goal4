@@ -50,6 +50,16 @@
     "button.left": "Влево",
     "button.right": "Вправо",
     "options.controls.rebind_prompt": "{0}\nНажмите клавишу или кнопку геймпада.\nEscape — отмена.",
-    "options.language.system": "Как в системе ({0})"
+    "options.language.system": "Как в системе ({0})",
+    "hud.time": "Время",
+    "hud.score": "Счёт",
+    "hud.game": "и",
+    "hud.series": "м",
+    "hud.pause": "Пауза",
+    "hud.wind": "Ветер",
+    "hud.humidity": "Влага",
+    "hud.rain": "Дождь",
+    "hud.storm": "Гроза",
+    "hud.tornado": "Смерч"
   }
 }

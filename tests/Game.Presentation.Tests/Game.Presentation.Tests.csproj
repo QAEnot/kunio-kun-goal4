@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Game.Presentation\Game.Presentation.csproj" />
+    <ProjectReference Include="..\..\src\Game.Content\Game.Content.csproj" />
     <ProjectReference Include="..\Nes.Oracle\Nes.Oracle.csproj" />
   </ItemGroup>
 

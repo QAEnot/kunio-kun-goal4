@@ -72,6 +72,7 @@ public partial class MatchRunner : Node
         ClassicViewRule? view = _palette == null ? null : settings.Screen == ScreenFormat.Wide ? ClassicViewRule.Wide : ClassicViewRule.Classic;
         _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg, chr, view) : new PpuFrameSource(KunioSession.Prg, chr, KunioSession.StartState!, view);
         _match.Ppu.SpriteLimit = settings.SpriteLimit;                          // the console frame: menus and score screens
+        if (view == ClassicViewRule.Wide) _match.Hud = ClientText.Hud(settings); // E14.f
         _width = _match.Width;
         _height = _match.Height;
         _rgb = new byte[_width * _height * 3];

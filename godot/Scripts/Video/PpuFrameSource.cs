@@ -103,6 +103,16 @@ public sealed class PpuFrameSource : IDisposable
     /// <summary>The match's visibility rule (E11.g), fixed for the match.</summary>
     public ClassicViewRule ViewRule => _presentation.StepState.ViewRule;
 
+    /// <summary>The 16:9 panel under the field (E14.f); null: the original's status bar. Set it before the first step: it is drawn on the
+    /// rendering thread.</summary>
+    public Hud? Hud
+    {
+        get => _hud;
+        set { _hud = value; ModernView.Attach(_presentation, value); }
+    }
+
+    private Hud? _hud;
+
     public ReadOnlySpan<byte> Ram
     {
         get
@@ -325,7 +335,7 @@ public sealed class PpuFrameSource : IDisposable
         Frame? f;
         lock (_gate) _free.TryPop(out f);
         f ??= new Frame(_pixels);
-        if (_modern) ModernView.Compose(_presentation, frame, f.Pixels);
+        if (_modern) ModernView.Compose(_presentation, frame, f.Pixels, Hud);
         else Buffer.BlockCopy(frame.Pixels, 0, f.Pixels, 0, _pixels);
         f.Writes.AddRange(_carry);
         _carry.Clear();

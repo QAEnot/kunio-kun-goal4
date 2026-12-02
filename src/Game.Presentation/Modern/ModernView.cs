@@ -26,13 +26,24 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>The console frame lines dropped above the pillarboxed 240-line frame in 16:9 (6 lines in all).</summary>
         public const int PillarboxTop = (PpuFrame.Height - WideHeight) / 2;
 
+        /// <summary>Lets <paramref name="hud"/>'s map follow the field <paramref name="presentation"/> renders (null detaches).</summary>
+        public static void Attach(ClassicPresentation presentation, Hud? hud)
+        {
+            if (presentation is null) throw new ArgumentNullException(nameof(presentation));
+            presentation.FieldRendered = hud == null ? null : new Action<FieldLayer, PpuState>(hud.Follow);
+        }
+
         public static int Width(ClassicViewRule rule) => rule == ClassicViewRule.Wide ? WideWidth : ClassicWidth;
 
         public static int Height(ClassicViewRule rule) => rule == ClassicViewRule.Wide ? WideHeight : ClassicHeight;
 
         /// <summary>Composes the frame just rendered by <paramref name="presentation"/> into <paramref name="canvas"/>
         /// (<see cref="Width"/> × <see cref="Height"/> indices). Call it from the frame callback.</summary>
-        public static void Compose(ClassicPresentation presentation, PpuFrame frame, Span<byte> canvas)
+        public static void Compose(ClassicPresentation presentation, PpuFrame frame, Span<byte> canvas) => Compose(presentation, frame, canvas, null);
+
+        /// <summary>As above; in 16:9 with a <paramref name="hud"/> the panel under the field is the new HUD (E14.f) instead of the
+        /// original's status bar. Its map follows the field through <see cref="Attach"/>.</summary>
+        public static void Compose(ClassicPresentation presentation, PpuFrame frame, Span<byte> canvas, Hud? hud)
         {
             if (presentation is null) throw new ArgumentNullException(nameof(presentation));
             if (frame is null) throw new ArgumentNullException(nameof(frame));
@@ -60,6 +71,11 @@ namespace Kunio.Game.Presentation.Modern
             }
 
             presentation.ViewPixels.AsSpan().CopyTo(canvas);
+            if (hud != null)
+            {
+                hud.Render(presentation.FrameRam, presentation.StepState, canvas, width, ClassicPresentation.FieldLines);
+                return;
+            }
             for (int y = ClassicPresentation.FieldLines; y < height; y++)
             {
                 Span<byte> line = canvas.Slice(y * width, width);

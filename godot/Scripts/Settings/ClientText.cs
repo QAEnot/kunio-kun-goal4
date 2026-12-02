@@ -2,6 +2,7 @@ using Godot;
 using Kunio.Client.Boot;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.Text;
+using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Settings;
 
@@ -20,6 +21,24 @@ public static class ClientText
 
     /// <summary>The language a setting stands for.</summary>
     public static string Resolve(string setting) => string.IsNullOrEmpty(setting) ? SystemLanguage : setting;
+
+    /// <summary>The interface font: the built-in glyphs and the packs' fonts (E15.b).</summary>
+    public static PixelFont Font() => PixelFont.Create(KunioSession.Content?.Fonts);
+
+    /// <summary>The match HUD (E14.f) in the language of <paramref name="settings"/>, drawn with <see cref="Font"/>.</summary>
+    public static Hud Hud(ClientSettings settings)
+    {
+        Strings t = For(settings);
+        PixelFont font = Font();
+        var labels = new HudLabels
+        {
+            Time = t["hud.time"], Score = t["hud.score"], Game = t["hud.game"], Series = t["hud.series"], Pause = t["hud.pause"],
+            Wind = t["hud.wind"], Humidity = t["hud.humidity"], Rain = t["hud.rain"], Storm = t["hud.storm"], Tornado = t["hud.tornado"],
+        };
+        var hud = new Hud(c => font.Glyph(c).ToArray(), labels);
+        hud.WarmUp();
+        return hud;
+    }
 
     /// <summary>The strings for <paramref name="settings"/>.</summary>
     public static Strings For(ClientSettings settings)

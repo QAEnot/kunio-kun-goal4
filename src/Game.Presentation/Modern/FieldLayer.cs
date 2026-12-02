@@ -31,6 +31,9 @@ namespace Kunio.Game.Presentation.Modern
         private int _viewFirst = -1, _viewLast = -1;
         private byte[] _footprintPages = new byte[4];
 
+        /// <summary>Changes whenever the map is built (load, puddles): the HUD's minimap follows it (E14.f).</summary>
+        public int Version { get; private set; }
+
         /// <summary>True after the first <see cref="Load"/>.</summary>
         public bool Loaded { get; private set; }
 
@@ -73,6 +76,7 @@ namespace Kunio.Game.Presentation.Modern
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             _mapKey = MapKey(ram);
+            Version++;
             int bank = ram[0x5F3];
             if (bank > 6) throw new NotSupportedException("07:E3E0: field source banks outside 0..6 are not modelled.");
             int variant = ram[0x5E5];

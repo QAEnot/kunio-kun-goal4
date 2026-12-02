@@ -50,6 +50,16 @@
     "button.left": "Left",
     "button.right": "Right",
     "options.controls.rebind_prompt": "{0}\nPress a key or a gamepad button.\nEscape cancels.",
-    "options.language.system": "System ({0})"
+    "options.language.system": "System ({0})",
+    "hud.time": "TIME",
+    "hud.score": "SCORE",
+    "hud.game": "G",
+    "hud.series": "M",
+    "hud.pause": "PAUSE",
+    "hud.wind": "WIND",
+    "hud.humidity": "HUMIDITY",
+    "hud.rain": "RAIN",
+    "hud.storm": "STORM",
+    "hud.tornado": "TORNADO"
   }
 }

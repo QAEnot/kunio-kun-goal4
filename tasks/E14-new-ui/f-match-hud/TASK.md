@@ -1,7 +1,7 @@
 ---
 id: E14.f
 title: Match HUD: time, half, scores, minimap, wind and weather meters, pause owner
-status: todo
+status: done
 estimate: 60m
 depends: E11.f, E13.f, E12.d
 scope: src/Game.Presentation/Modern/Hud.cs; tests/Game.Presentation.Tests/HudTests.cs; godot/Scripts/Loop/MatchRunner.cs; E14-new-ui/f-match-hud/
@@ -43,6 +43,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 `./scripts/Test-GodotClient.ps1 -Play -Skip 3000 -Autoplay` passes.
 
 ## Done when
-- [ ] HUD matches the screenshot layout; tests pass.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E14.f: …`.
+- [x] HUD matches the screenshot layout; tests pass.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E14.f: …`.

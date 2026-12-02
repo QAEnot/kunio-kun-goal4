@@ -1,0 +1,350 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
+using Kunio.Game.Presentation.Ppu;
+
+namespace Kunio.Game.Presentation.Modern
+{
+    /// <summary>The words of the HUD in the player's language (E15.a ids <c>hud.*</c>; the host fills them).</summary>
+    public sealed class HudLabels
+    {
+        public string Time { get; set; } = "TIME";
+        public string Score { get; set; } = "SCORE";
+        /// <summary>Short mark of the game's score line ("и").</summary>
+        public string Game { get; set; } = "G";
+        /// <summary>Short mark of the minibattle (series) score line ("м").</summary>
+        public string Series { get; set; } = "M";
+        public string Pause { get; set; } = "PAUSE";
+        public string Wind { get; set; } = "WIND";
+        public string Humidity { get; set; } = "HUMID";
+        public string Rain { get; set; } = "RAIN";
+        public string Storm { get; set; } = "STORM";
+        public string Tornado { get; set; } = "TWIST";
+    }
+
+    /// <summary>
+    /// E14.f: the bottom panel of the 16:9 view (416 × 50, under the field), after T358's HUD (screenshot gbCl9D9pjH, research/notes/T358-MATCH.md):
+    /// <list type="bullet">
+    /// <item>left: "Время" (paused: "Пауза" and the human number of the player who paused; in the countdown the digit 4-3-2-1 after "Время"),
+    /// the half 1-4 in a box and the clock m:ss ($05C1, $05C0, $05BF), "Счёт", the game's score ($052E-$052F) and the minibattle's (series wins,
+    /// when the host gives them);</item>
+    /// <item>centre: the field at 1/8 (one pixel a tile: 128 × 46), the humans' numbers on their players, dots for the bots, the ball;</item>
+    /// <item>right: wind (with its direction), humidity, rain, storm, tornado, each a meter of 4 bars.</item>
+    /// </list>
+    /// Text is drawn with the interface font through <c>glyph</c> (8 bytes a character, bit 7 left). Engine-free; one instance per
+    /// renderer thread.
+    /// </summary>
+    public sealed class Hud
+    {
+        public const int Width = ModernView.WideWidth, Height = ModernView.HudLines;
+        public const int MapWidth = FieldLayer.Columns, MapHeight = FieldLayer.Rows;
+        public const int PanelWidth = 112, MapLeft = (Width - MapWidth) / 2, MapTop = 2;
+
+        // NES colour indices.
+        public const byte Backdrop = 0x0F, Frame = 0x30, Text = 0x30, MeterOn = 0x2A, MeterOff = 0x00, Ball = 0x30;
+        public static readonly byte[] TeamColours = { 0x16, 0x12 };
+
+        private readonly Func<string, byte[]> _glyph;
+        private readonly Dictionary<string, byte[]> _glyphs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        private readonly byte[] _map = new byte[MapWidth * MapHeight];
+        private readonly byte[] _counts = new byte[MapWidth * MapHeight * 4], _palettes = new byte[MapWidth * MapHeight];
+        private int _mapVersion = -1;
+        private readonly byte[] _mapPalette = new byte[16];
+
+        public Hud(Func<string, byte[]> glyph, HudLabels labels)
+        {
+            _glyph = glyph ?? throw new ArgumentNullException(nameof(glyph));
+            Labels = labels ?? throw new ArgumentNullException(nameof(labels));
+            for (int i = 0; i < _map.Length; i++) _map[i] = Backdrop;
+        }
+
+        public HudLabels Labels { get; }
+
+        /// <summary>Runs every branch of <see cref="Render"/> once on a scratch canvas (pause, countdown, series, every wind direction,
+        /// the glyphs of digits and labels), so that the first match frames that need them are not slowed by just-in-time compilation
+        /// (E11.f's 8 ms budget). Leaves no state behind.</summary>
+        public void WarmUp()
+        {
+            var ram = new byte[ClassicMatch.StateSize];
+            var canvas = new byte[Width * Height];
+            int[]? series = SeriesWins;
+            SeriesWins = new[] { 0, 0 };
+            ram[0x568] = 0;
+            ram[0x466] = 0x82;
+            ram[0x494] = 4;
+            ram[0x495] = 0x3C;
+            ram[0x5FB] = 0x50;
+            ram[0x5FD] = 9;
+            foreach (byte direction in Arrows.Keys)
+                for (int d = 0; d < 10; d++)
+                {
+                    ram[0x5FE] = direction;
+                    ram[0x5BF] = ram[0x5C0] = ram[0x5C1] = ram[0x559] = (byte)d;
+                    ram[0x52E] = ram[0x52F] = (byte)(d << 4 | d);
+                    Render(ram, new ClassicStepState { Pause = (byte)(d % 3 == 0 ? 1 : d % 3 == 1 ? 5 : 5 + 16 * (d & 3)) }, canvas, Width, 0);
+                }
+            SeriesWins = series;
+        }
+
+        /// <summary>Human number (1-12) of each of the four pads; 0 = none. Default: pad n plays human n + 1.</summary>
+        public byte[] PadHumans { get; } = { 1, 2, 3, 4 };
+
+        /// <summary>Minibattle wins of the left and the right side; null: no series (the line stays empty).</summary>
+        public int[]? SeriesWins { get; set; }
+
+        /// <summary>The map's background, one colour a field tile (<see cref="MapWidth"/> × <see cref="MapHeight"/>).</summary>
+        public ReadOnlySpan<byte> Map => _map;
+
+        /// <summary>Follows the field (call it right after the field is rendered, while the PPU holds the field's CHR banks:
+        /// <see cref="ModernView.Attach"/>). When the map was (re)built the share of the pixel values 0-3 of every tile is counted once;
+        /// every call colours the map with the current palette, so it fades with the field.</summary>
+        public void Follow(FieldLayer field, PpuState ppu)
+        {
+            if (field is null) throw new ArgumentNullException(nameof(field));
+            if (ppu is null) throw new ArgumentNullException(nameof(ppu));
+            if (!field.Loaded) return;
+            bool changed = false;
+            if (field.Version != _mapVersion)
+            {
+                _mapVersion = field.Version;
+                MapUpdates++;
+                Count(field, ppu);
+                changed = true;
+            }
+            for (int i = 0; i < 16; i++)
+            {
+                byte c = ppu.PaletteColor(i);
+                if (c != _mapPalette[i]) { _mapPalette[i] = c; changed = true; }
+            }
+            if (changed) Colour(ppu);
+        }
+
+        /// <summary>How many times the tile counts were rebuilt (diagnostics).</summary>
+        public int MapUpdates { get; private set; }
+
+        // Per tile: its attribute palette and how many of its 64 pixels have the values 0-3.
+        private void Count(FieldLayer field, PpuState ppu)
+        {
+            // A field has at most 256 different tiles: count each pattern once (E11.f's frame budget).
+            int patternBase = (ppu.Control & 0x10) << 8;
+            Span<bool> known = stackalloc bool[256];
+            Span<byte> byTile = stackalloc byte[256 * 4];
+            for (int ty = 0; ty < MapHeight; ty++)
+                for (int tx = 0; tx < MapWidth; tx++)
+                {
+                    int t = ty * MapWidth + tx, tile = field.Tile(tx, ty);
+                    Span<byte> counts = byTile.Slice(tile * 4, 4);
+                    if (!known[tile])
+                    {
+                        known[tile] = true;
+                        for (int row = 0; row < 8; row++)
+                        {
+                            int address = patternBase | tile << 4 | row;
+                            int low = ppu.ReadChr(address), high = ppu.ReadChr(address | 8);
+                            for (int bit = 0; bit < 8; bit++) counts[(high >> bit & 1) << 1 | (low >> bit & 1)]++;
+                        }
+                    }
+                    counts.CopyTo(_counts.AsSpan(t * 4, 4));
+                    _palettes[t] = field.Palette(tx, ty);
+                }
+        }
+
+        // A tile with 3 or more pixels of its palette's lightest colour (the lines: $30 on grass, $37 on ground) that is not its main colour
+        // shows that colour; any other tile the colour most of its pixels have.
+        private void Colour(PpuState ppu)
+        {
+            Span<byte> colour = stackalloc byte[4];
+            for (int t = 0; t < _map.Length; t++)
+            {
+                colour[0] = ppu.PaletteColor(0);
+                int light = 1;
+                for (int v = 1; v < 4; v++)
+                {
+                    colour[v] = ppu.PaletteColor(_palettes[t] << 2 | v);
+                    if (Lightness(colour[v]) > Lightness(colour[light])) light = v;
+                }
+                int best = 0;
+                for (int v = 1; v < 4; v++) if (_counts[t * 4 + v] > _counts[t * 4 + best]) best = v;
+                _map[t] = best != light && _counts[t * 4 + light] >= 3 ? colour[light] : colour[best];
+            }
+        }
+
+        // NES colours: the row $x0-$xC is the brightness; $xD-$xF are black.
+        private static int Lightness(byte c) => (c & 0x0F) >= 0x0D ? -1 : c >> 4 & 3;
+
+        /// <summary>Draws the panel into <paramref name="canvas"/> (<paramref name="width"/> pixels a row, at least <see cref="Width"/>) from line
+        /// <paramref name="top"/>: <see cref="Height"/> lines.</summary>
+        public void Render(ReadOnlySpan<byte> ram, ClassicStepState state, Span<byte> canvas, int width, int top)
+        {
+            if (ram.Length < ClassicMatch.StateSize) throw new ArgumentException("2 KiB of RAM are required.", nameof(ram));
+            if (state is null) throw new ArgumentNullException(nameof(state));
+            if (width < Width || canvas.Length < (top + Height) * width) throw new ArgumentException("The canvas is too small.", nameof(canvas));
+            for (int y = top; y < top + Height; y++) canvas.Slice(y * width, width).Fill(Backdrop);
+            int left = (width - Width) / 2;
+            Box(canvas, width, left + 2, top + 1, PanelWidth, Height - 2);
+            Box(canvas, width, left + Width - 2 - PanelWidth, top + 1, PanelWidth, Height - 2);
+            Box(canvas, width, left + MapLeft - 1, top + MapTop - 1, MapWidth + 2, MapHeight + 2);
+            Clock(ram, state, canvas, width, left + 8, top + 4);
+            MiniMap(ram, canvas, width, left + MapLeft, top + MapTop);
+            Weather(ram, canvas, width, left + Width - 2 - PanelWidth + 6, top + 4);
+        }
+
+        // Left panel: five rows 9 pixels apart.
+        private void Clock(ReadOnlySpan<byte> ram, ClassicStepState state, Span<byte> canvas, int width, int x, int y)
+        {
+            byte pause = state.Pause;
+            int owner = PauseFlow.Owner(pause), digit = PauseFlow.Digit(pause);
+            string first = Labels.Time;
+            if (digit > 0) first = Labels.Time + " " + digit.ToString(CultureInfo.InvariantCulture);
+            else if (pause != 0)
+            {
+                first = Labels.Pause;
+                if (owner >= 0 && PadHumans[owner] != 0) first += " " + PadHumans[owner].ToString(CultureInfo.InvariantCulture);
+            }
+            Draw(canvas, width, x, y, first, Text);
+
+            int half = ram[0x559] + 1;
+            for (int r = 0; r < 8; r++) canvas.Slice((y + 9 + r) * width + x, 8).Fill(Text);       // the half in a box, as T358
+            Draw(canvas, width, x, y + 9, Digit(half), Backdrop);
+            Draw(canvas, width, x + 16, y + 9, $"{Digit(ram[0x5C1])}:{Digit(ram[0x5C0])}{Digit(ram[0x5BF])}", Text);
+
+            Draw(canvas, width, x + 8, y + 18, Labels.Score, Text);
+            Draw(canvas, width, x, y + 27, $"{Labels.Game} {Bcd(ram[0x52E])}-{Bcd(ram[0x52F])}", Text);
+            if (SeriesWins is int[] wins && wins.Length == 2)
+                Draw(canvas, width, x, y + 36, $"{Labels.Series} {wins[0].ToString(CultureInfo.InvariantCulture)}-{wins[1].ToString(CultureInfo.InvariantCulture)}", Text);
+        }
+
+        private static string Digit(int d) => d >= 0 && d <= 9 ? ((char)('0' + d)).ToString() : "0";
+
+        private static string Bcd(byte v) => (v >> 4) == 0 ? Digit(v & 0x0F) : Digit(v >> 4) + Digit(v & 0x0F);
+
+        // Centre: the field at 1/8, the players and the ball. Object position: X $0314/$0327, ground Y $034D/$0360 (field pixels).
+        private void MiniMap(ReadOnlySpan<byte> ram, Span<byte> canvas, int width, int x0, int y0)
+        {
+            for (int y = 0; y < MapHeight; y++) _map.AsSpan(y * MapWidth, MapWidth).CopyTo(canvas.Slice((y0 + y) * width + x0, MapWidth));
+            Span<int> human = stackalloc int[12];
+            for (int pad = 0; pad < PadHumans.Length; pad++)
+            {
+                int o = ram[0x568 + pad];
+                if (o < 12 && PadHumans[pad] != 0) human[o] = PadHumans[pad];
+            }
+            for (int o = 0; o < 12; o++)
+            {
+                if (human[o] != 0) continue;
+                (int px, int py) = Position(ram, o);
+                Dot(canvas, width, x0, y0, px, py, 2, TeamColours[o & 1]);
+            }
+            (int bx, int by) = Position(ram, 12);
+            Dot(canvas, width, x0, y0, bx, by, 2, Ball);
+            for (int o = 0; o < 12; o++)
+            {
+                if (human[o] == 0) continue;
+                (int px, int py) = Position(ram, o);
+                string n = human[o].ToString(CultureInfo.InvariantCulture);
+                int w = n.Length * 8, hx = px - w / 2, hy = py - 4;
+                hx = Clamp(hx, 0, MapWidth - w);
+                hy = Clamp(hy, 0, MapHeight - 8);
+                for (int r = 0; r < 8; r++) canvas.Slice((y0 + hy + r) * width + x0 + hx, w).Fill(TeamColours[o & 1]);
+                Draw(canvas, width, x0 + hx, y0 + hy, n, Text);
+            }
+        }
+
+        private static (int X, int Y) Position(ReadOnlySpan<byte> ram, int o) =>
+            ((ram[0x314 + o] | ram[0x327 + o] << 8) >> 3, (ram[0x34D + o] | ram[0x360 + o] << 8) >> 3);
+
+        private static void Dot(Span<byte> canvas, int width, int x0, int y0, int x, int y, int size, byte colour)
+        {
+            x = Clamp(x - size / 2, 0, MapWidth - size);
+            y = Clamp(y - size / 2, 0, MapHeight - size);
+            for (int r = 0; r < size; r++) canvas.Slice((y0 + y + r) * width + x0 + x, size).Fill(colour);
+        }
+
+        // Right panel: the current weather. Meters 0-4 (choices of E14.f, research/notes in NOTES.md):
+        // wind: strength $05FD (0-9) -> (s + 1) / 2, at most 4; humidity: $05FB bits 4-6 (0-5, 20 % steps) -> * 4 / 5 rounded;
+        // rain: while it rains ($0466 & $7F = 2) the rain level $0494 bits 0-3, else 0; storm, tornado: the levels of $0495 (0-3) -> 0, 1, 3, 4.
+        private void Weather(ReadOnlySpan<byte> ram, Span<byte> canvas, int width, int x, int y)
+        {
+            int strength = ram[0x5FD], humidity = (ram[0x5FB] >> 4) & 7;
+            int[] meters =
+            {
+                Clamp((strength + 1) / 2, 0, 4),
+                Clamp((humidity * 4 + 2) / 5, 0, 4),
+                (ram[0x466] & 0x7F) == 2 ? Clamp(ram[0x494] & 0x0F, 0, 4) : 0,
+                Level((ram[0x495] >> 2) & 3),
+                Level((ram[0x495] >> 4) & 3),
+            };
+            string[] names = { Labels.Wind, Labels.Humidity, Labels.Rain, Labels.Storm, Labels.Tornado };
+            int meterX = x + PanelWidth - 12 - 11;
+            for (int i = 0; i < 5; i++)
+            {
+                Draw(canvas, width, x, y + 9 * i, names[i], Text);
+                Meter(canvas, width, meterX, y + 9 * i, meters[i]);
+            }
+            if (strength != 0) Arrow(canvas, width, meterX - 11, y, ram[0x5FE]);
+        }
+
+        private static int Level(int setting) => setting == 0 ? 0 : setting == 1 ? 1 : setting == 2 ? 3 : 4;
+
+        // Four bars of heights 2, 4, 6, 8, 2 pixels wide, 1 apart (T358's meter).
+        private static void Meter(Span<byte> canvas, int width, int x, int y, int value)
+        {
+            for (int b = 0; b < 4; b++)
+            {
+                int h = 2 * (b + 1);
+                for (int r = 8 - h; r < 8; r++) canvas.Slice((y + r) * width + x + 3 * b, 2).Fill(b < value ? MeterOn : MeterOff);
+            }
+        }
+
+        // The wind's direction $05FE (07:BC84 drift): $20 / $40 / $60 towards the right (up, level, down), $A0 / $C0 / $E0 towards the left.
+        // Our own 8 x 8 arrows.
+        private static readonly Dictionary<int, byte[]> Arrows = new Dictionary<int, byte[]>
+        {
+            [0x40] = new byte[] { 0x00, 0x08, 0x0C, 0xFE, 0xFE, 0x0C, 0x08, 0x00 },
+            [0xC0] = new byte[] { 0x00, 0x10, 0x30, 0x7F, 0x7F, 0x30, 0x10, 0x00 },
+            [0x20] = new byte[] { 0x00, 0x1E, 0x06, 0x0A, 0x12, 0x20, 0x40, 0x00 },
+            [0x60] = new byte[] { 0x00, 0x40, 0x20, 0x12, 0x0A, 0x06, 0x1E, 0x00 },
+            [0xA0] = new byte[] { 0x00, 0x78, 0x60, 0x50, 0x48, 0x04, 0x02, 0x00 },
+            [0xE0] = new byte[] { 0x00, 0x02, 0x04, 0x48, 0x50, 0x60, 0x78, 0x00 },
+        };
+
+        private static void Arrow(Span<byte> canvas, int width, int x, int y, byte direction)
+        {
+            if (!Arrows.TryGetValue(direction, out byte[]? glyph)) return;
+            Glyph(canvas, width, x, y, glyph, Text);
+        }
+
+        private void Draw(Span<byte> canvas, int width, int x, int y, string text, byte colour)
+        {
+            TextElementEnumerator e = StringInfo.GetTextElementEnumerator(text);
+            while (e.MoveNext())
+            {
+                string c = e.GetTextElement();
+                if (!_glyphs.TryGetValue(c, out byte[]? g)) _glyphs[c] = g = _glyph(c) ?? new byte[8];
+                Glyph(canvas, width, x, y, g, colour);
+                x += 8;
+            }
+        }
+
+        private static void Glyph(Span<byte> canvas, int width, int x, int y, ReadOnlySpan<byte> rows, byte colour)
+        {
+            int height = canvas.Length / width;
+            for (int r = 0; r < 8 && r < rows.Length; r++)
+            {
+                if (y + r < 0 || y + r >= height) continue;
+                for (int c = 0; c < 8; c++)
+                    if ((rows[r] >> (7 - c) & 1) != 0 && x + c >= 0 && x + c < width) canvas[(y + r) * width + x + c] = colour;
+            }
+        }
+
+        private static void Box(Span<byte> canvas, int width, int x, int y, int w, int h)
+        {
+            canvas.Slice(y * width + x, w).Fill(Frame);
+            canvas.Slice((y + h - 1) * width + x, w).Fill(Frame);
+            for (int r = y; r < y + h; r++) { canvas[r * width + x] = Frame; canvas[r * width + x + w - 1] = Frame; }
+        }
+
+        private static int Clamp(int v, int lo, int hi) => v < lo ? lo : v > hi ? hi : v;
+    }
+}
