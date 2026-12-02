@@ -5,7 +5,7 @@ namespace Kunio.Client.Settings;
 
 /// <summary>
 /// Loads and saves <see cref="ClientSettings"/> in <c>user://settings.cfg</c>: sections <c>video</c>, <c>audio</c>
-/// (only <c>master_volume</c>; the rest of that section belongs to E4.6.c) and <c>gameplay</c>. Every other key and
+/// (only <c>master_volume</c>; the rest of that section belongs to E4.6.c), <c>interface</c> (<c>language</c>, E15.a) and <c>gameplay</c>. Every other key and
 /// section (<c>rom</c>, <c>input</c>, ...) is kept: the file is loaded, our keys are set, the file is saved.
 /// Values are stored as names (<c>window_mode = "windowed"</c>) so the file stays readable and hand-editable; unknown
 /// or invalid values fall back through <see cref="ClientSettings.Validate"/>.
@@ -35,6 +35,7 @@ public sealed class SettingsStore
         s.SpriteLimit = (bool)c.GetValue("video", "sprite_limit", s.SpriteLimit);
         s.MasterVolume = (int)c.GetValue("audio", "master_volume", s.MasterVolume);
         s.TapBuffer = (bool)c.GetValue("gameplay", "tap_buffer", s.TapBuffer);
+        s.Language = c.GetValue("interface", "language", s.Language).AsString();
         s.Validate();
         return s;
     }
@@ -58,6 +59,7 @@ public sealed class SettingsStore
         c.SetValue("video", "sprite_limit", s.SpriteLimit);
         c.SetValue("audio", "master_volume", s.MasterVolume);
         c.SetValue("gameplay", "tap_buffer", s.TapBuffer);
+        c.SetValue("interface", "language", s.Language);
         Error e = c.Save(Path);
         if (e != Error.Ok) throw new System.IO.IOException($"Cannot save settings to {Path}: {e}.");
     }

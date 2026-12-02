@@ -5,9 +5,32 @@ using Kunio.Game.Content.Packs;
 //   dotnet run --project tools/Kunio.PackBuilder -- <rom.nes> <out-dir> [--ranges <data/rom-ranges.json>] [--palette <mesen.pal>]
 // --palette adds palette/nes.pal (192 bytes; scripts/Export-MesenPalette.ps1 writes artifacts/palette/mesen.pal).
 // The output is derived from the ROM: it is refused inside a git repository unless under its artifacts/ folder.
+//   dotnet run --project tools/Kunio.PackBuilder -- --check <pack-dir-or-.kpack>
+// --check validates any pack (a mod too): manifest, files, hashes and the content of every file kind, text tables included (E15.a).
+if (args.Length == 2 && args[0] == "--check")
+{
+    try
+    {
+        ContentPack pack = ContentPack.Load(args[1]);
+        Console.WriteLine($"{pack.Manifest.Id}@{pack.Manifest.Version} ({(pack.Manifest.IsBase ? "base" : "mod")}): {pack.Manifest.Files.Count} files valid");
+        var builtIn = Kunio.Game.Content.Text.Strings.Create(null);
+        foreach ((Kunio.Game.Content.Text.TextTable table, _) in pack.TextFiles)
+        {
+            int unknown = table.Strings.Keys.Count(k => builtIn.Get(k) == k);
+            Console.WriteLine($"  text {table.Language} ({table.Name}): {table.Strings.Count} strings, {unknown} not used by the game");
+        }
+        return 0;
+    }
+    catch (Exception e) when (e is IOException or PackValidationException)
+    {
+        Console.Error.WriteLine(e.Message);
+        return 1;
+    }
+}
+
 if (args.Length < 2)
 {
-    Console.Error.WriteLine("Usage: Kunio.PackBuilder <rom.nes> <out-dir> [--ranges <rom-ranges.json>] [--palette <file.pal>]");
+    Console.Error.WriteLine("Usage: Kunio.PackBuilder <rom.nes> <out-dir> [--ranges <rom-ranges.json>] [--palette <file.pal>] | --check <pack>");
     return 2;
 }
 string romPath = args[0], outDir = Path.GetFullPath(args[1]);

@@ -109,6 +109,34 @@ public sealed class ContentPackTests : IDisposable
         Assert.NotEqual(content.GameplayHash, content.PresentationHash);
     }
 
+    private static byte[] Text(string language, string strings) =>
+        Encoding.UTF8.GetBytes($"{{\"language\":\"{language}\",\"name\":\"{language}\",\"strings\":{{{strings}}}}}");
+
+    [Fact]
+    public void TextFilesOfModsReachTheSetInLoadOrder()
+    {
+        string basePath = Base().Write();
+        string plain = ContentPack.LoadSet(basePath).PresentationHash;
+        string a = Mod("text-a").File("text/ru.json", "text", Text("ru", "\"options.title\":\"A\"")).Write();
+        string b = Mod("text-b").File("text/ru.json", "text", Text("ru", "\"options.title\":\"B\"")).File("text/de.json", "text", Text("de", "\"x\":\"y\"")).Write();
+        ResolvedContent set = ContentPack.LoadSet(basePath, a, b);
+        Assert.Equal(new[] { "ru", "ru", "de" }, set.Text.Select(t => t.Language));
+        Assert.Equal("B", Kunio.Game.Content.Text.Strings.Create("ru", set.Text)["options.title"]);
+        Assert.Equal(set.GameplayHash, ContentPack.LoadSet(basePath).GameplayHash);   // text is presentation only
+        Assert.NotEqual(plain, set.PresentationHash);
+        Assert.Equal(plain, ContentPack.PresentationHash(ContentPack.LoadSet(basePath).SystemPalette, ContentPack.LoadSet(basePath).PresentationChr,
+            ContentPack.LoadSet(basePath).DmcSamples));
+    }
+
+    [Fact]
+    public void InvalidTextFilesAreRejectedAtLoad()
+    {
+        string bad = Mod("bad-text").File("text/ru.json", "text", Text("en", "")).Write();
+        Fails(() => ContentPack.Load(bad), PackError.InvalidValue);
+        string twice = Mod("twice").File("text/ru.json", "text", Text("ru", "")).File("lang/ru.json", "text", Text("ru", "")).Write();
+        Fails(() => ContentPack.Load(twice), PackError.ManifestInvalid);
+    }
+
     [Fact]
     public void ZipFormAndSplitRangesGiveTheSameHashes()
     {

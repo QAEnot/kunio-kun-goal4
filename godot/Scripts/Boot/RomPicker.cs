@@ -164,7 +164,7 @@ public partial class RomPicker : Control
         {
             WindowMode = WindowMode.Borderless, WindowWidth = 1280, WindowHeight = 960, IntegerScaling = false,
             Aspect = AspectMode.SquarePixels, Screen = ScreenFormat.Classic, Filter = ScreenFilter.Linear, VSync = false, FpsCap = 144, SpriteLimit = false,
-            MasterVolume = 35, TapBuffer = true,
+            MasterVolume = 35, TapBuffer = true, Language = "ru",
         };
         store.Save(changed);
         ClientSettings back = store.Load();
@@ -190,6 +190,14 @@ public partial class RomPicker : Control
         try
         {
             ClientSettings s = options.Settings;
+            // E15.a: the Language row switches the page's text at once.
+            int ru = -1;
+            for (int i = 0; i < options.LanguageBox.ItemCount; i++) if (options.LanguageBox.GetItemText(i) == "Русский") ru = i;
+            options.LanguageBox.Select(ru); options.LanguageBox.EmitSignal(OptionButton.SignalName.ItemSelected, (long)ru);
+            options.Rebuild();
+            bool language = ru > 0 && s.Language == "ru" && options.TitleLabel.Text == "Настройки" && options.WindowModeBox.GetItemText(0) == "В окне"
+                && options.LanguageBox.Selected == ru;
+            if (!language) throw new InvalidOperationException($"options language: index {ru}, setting '{s.Language}', title '{options.TitleLabel.Text}'");
             options.WindowModeBox.Select(2); options.WindowModeBox.EmitSignal(OptionButton.SignalName.ItemSelected, 2L);
             options.WidthBox.Value = 1280; options.HeightBox.Value = 960;
             bool integer = !s.IntegerScaling; options.IntegerBox.ButtonPressed = integer;

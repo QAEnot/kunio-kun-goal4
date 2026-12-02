@@ -40,6 +40,10 @@ public sealed class ClientSettings
     /// <summary>0..100.</summary>
     public int MasterVolume { get; set; } = 80;
 
+    // interface
+    /// <summary>Language code of the text (E15.a), e.g. "ru" or "en"; empty = the system's. A language no table has shows English.</summary>
+    public string Language { get; set; } = "";
+
     // gameplay
     /// <summary>Count presses shorter than one logic step (E4.4.c PadReader.TapBuffer); off = like the NES.</summary>
     public bool TapBuffer { get; set; }
@@ -57,6 +61,7 @@ public sealed class ClientSettings
         int w = Math.Clamp(WindowWidth, MinWidth, MaxSize), h = Math.Clamp(WindowHeight, MinHeight, MaxSize);
         if (w != WindowWidth || h != WindowHeight) { WindowWidth = w; WindowHeight = h; changed = true; }
         if (Array.IndexOf(FpsCaps, FpsCap) < 0) { FpsCap = 0; changed = true; }
+        if (Language is null || Language.Length > 0 && !Kunio.Game.Content.Text.TextTable.IsLanguage(Language)) { Language = ""; changed = true; }
         int v = Math.Clamp(MasterVolume, 0, 100);
         if (v != MasterVolume) { MasterVolume = v; changed = true; }
         return changed;
@@ -65,7 +70,7 @@ public sealed class ClientSettings
     public override bool Equals(object? obj) =>
         obj is ClientSettings o && o.WindowMode == WindowMode && o.WindowWidth == WindowWidth && o.WindowHeight == WindowHeight
         && o.IntegerScaling == IntegerScaling && o.Aspect == Aspect && o.Screen == Screen && o.Filter == Filter && o.VSync == VSync && o.FpsCap == FpsCap
-        && o.SpriteLimit == SpriteLimit && o.MasterVolume == MasterVolume && o.TapBuffer == TapBuffer;
+        && o.SpriteLimit == SpriteLimit && o.MasterVolume == MasterVolume && o.TapBuffer == TapBuffer && o.Language == Language;
 
     public override int GetHashCode() => HashCode.Combine(WindowMode, WindowWidth, WindowHeight, Aspect, FpsCap, MasterVolume);
 }
