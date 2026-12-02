@@ -41,6 +41,7 @@ public partial class LockerRoomView : UiScreenView
         Strings text = ClientText.For(settings);
         var screen = new LockerRoomScreen(text, Half, text[$"team.{config.Team(team)}"], pad);
         screen.Enabled.Add(LockerRoomScreen.Item.Tactics);                     // E14.h.2
+        screen.Enabled.Add(LockerRoomScreen.Item.Weather);                     // E14.h.4
         screen.Chosen += item =>
         {
             if (item == LockerRoomScreen.Item.Tactics)
@@ -48,6 +49,12 @@ public partial class LockerRoomView : UiScreenView
                 TacticsView.Team = team;
                 TacticsView.Pad = pad;
                 if (ReadPads) GetTree().ChangeSceneToFile(TacticsView.ScenePath);
+                return;
+            }
+            if (item == LockerRoomScreen.Item.Weather)
+            {
+                ForecastView.Pad = pad;
+                if (ReadPads) GetTree().ChangeSceneToFile(ForecastView.ScenePath);
                 return;
             }
             if (item != LockerRoomScreen.Item.Play) return;
