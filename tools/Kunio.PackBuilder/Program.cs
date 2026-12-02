@@ -3,7 +3,8 @@ using Kunio.Game.Content.Packs;
 
 // Builds the classic content pack (docs/CONTENT_PACKS.md) from a verified ROM:
 //   dotnet run --project tools/Kunio.PackBuilder -- <rom.nes> <out-dir> [--ranges <data/rom-ranges.json>] [--palette <mesen.pal>]
-// --t358 adds font/font.json, the T358 hack's font (E15.b), from the developer's T358 ROM (checked by SHA-256).
+// --t358 adds font/font.json, the T358 hack's font (E15.b), and text/ru.json, text/en.json, its players' names (E14.h.3), from the
+// developer's T358 ROM (checked by SHA-256).
 // --palette adds palette/nes.pal (192 bytes; scripts/Export-MesenPalette.ps1 writes artifacts/palette/mesen.pal).
 // The output is derived from the ROM: it is refused inside a git repository unless under its artifacts/ folder.
 //   dotnet run --project tools/Kunio.PackBuilder -- --check <pack-dir-or-.kpack>

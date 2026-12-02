@@ -76,11 +76,13 @@ namespace Kunio.Game.Content.Packs
         public static IReadOnlyList<PackFileEntry> Build(ClassicRomImage rom, string inventoryJson, string outDir, byte[]? systemPalette) =>
             Build(rom, inventoryJson, outDir, systemPalette, null);
 
-        /// <summary>As above, plus <c>font/font.json</c> extracted from <paramref name="t358"/> (the developer's T358 ROM file, checked by its
-        /// SHA-256: <see cref="T358Font"/>, E15.b).</summary>
+        /// <summary>As above, plus <c>font/font.json</c> (<see cref="T358Font"/>, E15.b) and the players' names <c>text/ru.json</c>,
+        /// <c>text/en.json</c> (<see cref="T358Names"/>, E14.h.3) extracted from <paramref name="t358"/> (the developer's T358 ROM file,
+        /// checked by its SHA-256).</summary>
         public static IReadOnlyList<PackFileEntry> Build(ClassicRomImage rom, string inventoryJson, string outDir, byte[]? systemPalette, byte[]? t358)
         {
             byte[]? font = t358 != null ? T358Font.PackFile(t358) : null;                // checked before anything is written
+            IReadOnlyList<(string Path, byte[] Bytes)> names = t358 != null ? T358Names.PackFiles(t358) : Array.Empty<(string, byte[])>();
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (systemPalette != null && systemPalette.Length != ContentPack.PaletteBytes)
                 throw new FormatException($"A system palette is {ContentPack.PaletteBytes} bytes (64 x RGB), not {systemPalette.Length}.");
@@ -114,6 +116,8 @@ namespace Kunio.Game.Content.Packs
                 Directory.CreateDirectory(Path.Combine(outDir, "font"));
                 files.Add(("font/font.json", "font", font, null));
             }
+            if (names.Count > 0) Directory.CreateDirectory(Path.Combine(outDir, "text"));
+            foreach ((string path, byte[] bytes) in names) files.Add((path, "text", bytes, null));    // E14.h.3: the players' names
             foreach ((string path, _, byte[] bytes, _) in files)
                 File.WriteAllBytes(Path.Combine(outDir, path.Replace('/', Path.DirectorySeparatorChar)), bytes);
             File.WriteAllText(Path.Combine(outDir, "LICENSE.txt"),
