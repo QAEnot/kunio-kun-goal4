@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 156 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 157 из 163 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -87,8 +87,8 @@
 | E14.a | &nbsp;&nbsp;&nbsp;&nbsp;[UI kit: pixel text (RU/EN), option rows, pad navigation, NES-style screens](tasks/E14-new-ui/a-ui-kit/TASK.md) | ✅ | 60m | E15.a | → claude |
 | E14.b | &nbsp;&nbsp;&nbsp;&nbsp;[Main menu: players per team, CPU, modes, overtime/penalties, SELECT switch, host](tasks/E14-new-ui/b-main-menu/TASK.md) | ✅ | 60m | E14.a, E13.a | → claude |
 | E14.c | &nbsp;&nbsp;&nbsp;&nbsp;[Team select: autoban, two scrolling lists, series score, used teams](tasks/E14-new-ui/c-team-select/TASK.md) | ✅ | 60m | E14.b, E13.c | → claude |
-| E14.d | &nbsp;&nbsp;&nbsp;&nbsp;[Match settings screen: half time, bot speed, start humidity](tasks/E14-new-ui/d-match-settings/TASK.md) | ☐ ▶ | 60m | E14.c | → claude |
-| E14.e | &nbsp;&nbsp;&nbsp;&nbsp;[Weather screen: rain, wind, ground, lightning, tornado](tasks/E14-new-ui/e-weather/TASK.md) | ☐ | 60m | E14.d | → claude |
+| E14.d | &nbsp;&nbsp;&nbsp;&nbsp;[Match settings screen: half time, bot speed, start humidity](tasks/E14-new-ui/d-match-settings/TASK.md) | ✅ | 60m | E14.c | → claude |
+| E14.e | &nbsp;&nbsp;&nbsp;&nbsp;[Weather screen: rain, wind, ground, lightning, tornado](tasks/E14-new-ui/e-weather/TASK.md) | ☐ ▶ | 60m | E14.d | → claude |
 | E14.f | &nbsp;&nbsp;&nbsp;&nbsp;[Match HUD: time, half, scores, minimap, wind and weather meters, pause owner](tasks/E14-new-ui/f-match-hud/TASK.md) | ✅ | 60m | E11.f, E13.f, E12.d | → claude |
 | E14.g | &nbsp;&nbsp;&nbsp;&nbsp;[Replace the original menus in the client; keep them in Core for tests](tasks/E14-new-ui/g-replace-classic/TASK.md) | ☐ | 60m | E14.e, E14.f, E14.h, E13.e | → claude |
 | E14.h | &nbsp;&nbsp;&nbsp;&nbsp;[Line-up screen: formation, captain, substitutions with player stats](tasks/E14-new-ui/h-lineup-screen/TASK.md) | ☐ ▶ | 60m | E14.c, E12.e, E13.g | → claude |

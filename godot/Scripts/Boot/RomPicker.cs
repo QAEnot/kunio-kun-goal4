@@ -387,6 +387,44 @@ public partial class RomPicker : Control
         finally { RemoveChild(view); view.QueueFree(); }
     }
 
+    /// <summary>E14.d: half time (fixed and own value with its editor), bot speed, humidity, back.</summary>
+    private void MatchSettingsSmoke()
+    {
+        using var _ = new Kunio.Client.Ui.Screens.MenuState();
+        Kunio.Client.Ui.Screens.TeamSelectView.NextMatch = new Kunio.Game.Core.Flow.MatchConfig(1, 1);
+        var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.MatchSettingsView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.MatchSettingsView>();
+        view.ReadPads = false;
+        AddChild(view);
+        try
+        {
+            var s = (Kunio.Client.Ui.Screens.MatchSettingsScreen)view.Screen;
+            var pads = new byte[4];
+            void Tap(byte bits) { pads[0] = bits; s.Update(pads); pads[0] = 0; s.Update(pads); }
+            void Taps(byte bits, int n) { for (int i = 0; i < n; i++) Tap(bits); }
+            bool start = s.Minutes == 2 && s.BotSpeed == 0 && s.Humidity == 0;
+            Taps(PadBits.Right, 3);                                             // the own value (5 min)
+            Tap(PadBits.A); Taps(PadBits.Right, 7); Tap(PadBits.Left);          // edit: 5 -> 10 (stops) -> 9
+            bool editing = s.HalfRow.Editing;
+            view.Redraw();
+            string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+            if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14d-match-settings.png")); }
+            Tap(PadBits.A);
+            bool own = !s.HalfRow.Editing && s.Minutes == 9;
+            Tap(PadBits.Down); Tap(PadBits.Right);
+            Tap(PadBits.Down); Taps(PadBits.Right, 2);
+            Tap(PadBits.Start);
+            var c = Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch;
+            bool config = c != null && c.HalfSeconds == 540 && c.BotSpeed == Kunio.Game.Core.Flow.BotSpeed.Fast && c.Humidity == 40 && c.Humans(1) == 1;
+            bool back = false;
+            s.GoBack += () => back = true;
+            Tap(PadBits.B);
+            if (!start || !editing || !own || !config || !back)
+                throw new InvalidOperationException($"match settings: start={start} editing={editing} own={own} config={config} back={back}");
+            GD.Print("KUNIO SMOKE MATCH SETTINGS ok");
+        }
+        finally { RemoveChild(view); view.QueueFree(); }
+    }
+
     private static byte[] ReadCapture(string path)
     {
         foreach (string line in File.ReadLines(path))
@@ -437,6 +475,7 @@ public partial class RomPicker : Control
             UiSmoke();
             MainMenuSmoke();
             TeamSelectSmoke();
+            MatchSettingsSmoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";

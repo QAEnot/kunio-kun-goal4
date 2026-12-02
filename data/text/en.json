@@ -108,6 +108,7 @@
     "teams.games": "GAMES: {0}",
     "teams.used": "PLAYED: {0}",
     "teams.banned": "BANNED: {0}",
-    "teams.ready": "START: MATCH"
+    "teams.ready": "START: MATCH",
+    "settings.start": "START: NEXT"
   }
 }

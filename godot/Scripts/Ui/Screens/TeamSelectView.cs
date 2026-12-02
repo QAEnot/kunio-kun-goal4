@@ -15,7 +15,7 @@ public partial class TeamSelectView : UiScreenView
     public static Series? Series { get; set; }
 
     /// <summary>The config of the next match: menu settings and both teams.</summary>
-    public static MatchConfig? NextMatch { get; private set; }
+    public static MatchConfig? NextMatch { get; internal set; }
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
@@ -27,7 +27,7 @@ public partial class TeamSelectView : UiScreenView
             NextMatch = c;
             if (!ReadPads) return;
             GD.Print($"Team select: {c.Team(0)} vs {c.Team(1)}, autoban {c.AutobanCount}");
-            GetTree().ChangeSceneToFile(OptionsScreen.BootScene);               // E14.g: the match
+            GetTree().ChangeSceneToFile(MatchSettingsView.ScenePath);
         };
         screen.GoBack += () => { if (ReadPads) GetTree().ChangeSceneToFile(MainMenuView.ScenePath); };
         return screen;
@@ -39,10 +39,13 @@ public sealed class MenuState : IDisposable
 {
     private readonly MatchConfig? _chosen = MainMenuView.Chosen;
     private readonly Series? _series = TeamSelectView.Series;
+    private readonly MatchConfig? _teams = TeamSelectView.NextMatch, _settings = MatchSettingsView.NextMatch;
 
     public void Dispose()
     {
         MainMenuView.Chosen = _chosen;
         TeamSelectView.Series = _series;
+        TeamSelectView.NextMatch = _teams;
+        MatchSettingsView.NextMatch = _settings;
     }
 }
