@@ -15,6 +15,7 @@ public sealed class PadReader
     public const float StickThreshold = 0.5f;
 
     private readonly byte[] _latched = new byte[PadBindings.Pads];
+    private readonly byte[] _ignored = new byte[PadBindings.Pads];
 
     public PadReader(PadBindings bindings) => Bindings = bindings ?? throw new ArgumentNullException(nameof(bindings));
 
@@ -41,8 +42,25 @@ public sealed class PadReader
         }
     }
 
-    /// <summary>The bits held right now on <paramref name="pad"/> (keyboard OR its joypad).</summary>
+    /// <summary>
+    /// A new screen or match calls this when it opens: the buttons held now read as released until they are let go, so the press that
+    /// closed the previous screen (Start, A) does not act again on this one (developer 2026-12-02: Start skipped the weather screen).
+    /// </summary>
+    public void IgnoreHeld()
+    {
+        for (int pad = 0; pad < PadBindings.Pads; pad++) _ignored[pad] = Held(pad);
+    }
+
+    /// <summary>The bits held right now on <paramref name="pad"/> (keyboard OR its joypad), without those <see cref="IgnoreHeld"/> still
+    /// masks.</summary>
     public byte Current(int pad)
+    {
+        byte held = Held(pad);
+        _ignored[pad] &= held;
+        return (byte)(held & ~_ignored[pad]);
+    }
+
+    private byte Held(int pad)
     {
         byte bits = 0;
         for (int i = 0; i < 8; i++)

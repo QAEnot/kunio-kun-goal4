@@ -39,6 +39,7 @@ public abstract partial class UiScreenView : Control
         _canvas = new UiCanvas(ClientText.Font());
         _palette = new NesPalette(KunioSession.Palette ?? FallbackPalette());
         _reader = new PadReader(PadBindings.Load());
+        _reader.IgnoreHeld();                                                   // the press that opened this screen
         _rgb = new byte[_canvas.Width * _canvas.Height * 3];
         _image = Image.CreateEmpty(_canvas.Width, _canvas.Height, false, Image.Format.Rgb8);
         _texture = ImageTexture.CreateFromImage(_image);

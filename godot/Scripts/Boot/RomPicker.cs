@@ -274,13 +274,18 @@ public partial class RomPicker : Control
             int confirmed = -1, back = -1;
             screen.Confirmed += p => confirmed = p;
             screen.Back += p => back = p;
-            Tap(PadBits.A); Tap(PadBits.B);
+            int started = -1;
+            screen.Started += p => started = p;
+            Tap(PadBits.A); Tap(PadBits.B);                                     // A moves on to the next row
+            bool advance = screen.Focused == screen.BotSpeedRow && started < 0;
             screen.Relabel(Kunio.Game.Content.Text.Strings.Create("en", KunioSession.Content?.Text));
-            bool relabel = screen.Focused == screen.HalfTimeRow && screen.HalfTimeRow.Values[0] == "2 MIN" && screen.HalfTime == 1;
+            bool relabel = screen.Focused == screen.BotSpeedRow && screen.HalfTimeRow.Values[0] == "2 MIN" && screen.HalfTime == 1;
+            Tap(PadBits.A); Tap(PadBits.A);                                     // A on the last row: the screen is done
+            advance &= started == 0;
             view.Redraw();
             if (shots != null) view.SavePng(Path.Combine(shots, "e14a-ui-demo-en.png"));
-            if (!drawn || !focus || !half || !owner || !clamp || !repeat || !wrap || confirmed != 0 || back != 0 || !relabel)
-                throw new InvalidOperationException($"ui: drawn={drawn} focus={focus} half={half} owner={owner} clamp={clamp} repeat={repeat} wrap={wrap} confirmed={confirmed} back={back} relabel={relabel}");
+            if (!drawn || !focus || !half || !owner || !clamp || !repeat || !wrap || confirmed != 0 || back != 0 || !relabel || !advance)
+                throw new InvalidOperationException($"ui: drawn={drawn} focus={focus} half={half} owner={owner} clamp={clamp} repeat={repeat} wrap={wrap} confirmed={confirmed} back={back} relabel={relabel} advance={advance}");
             GD.Print("KUNIO SMOKE UI ok");
         }
         finally { RemoveChild(view); view.QueueFree(); }
@@ -301,10 +306,13 @@ public partial class RomPicker : Control
             var defaults = screen.ToConfig();
             bool start = defaults.Humans(0) == 1 && defaults.Humans(1) == 1 && defaults.Mode == Kunio.Game.Core.Flow.MatchMode.Minibattle
                 && defaults.Overtime && defaults.Penalties && defaults.HostTeam == 0 && !defaults.SelectSwitch;
+            Tap(PadBits.A);
+            bool advance = screen.Focused == screen.Team2Row;                    // A moves on to the next row
+            Tap(PadBits.Up);
             Taps(PadBits.Right, 9);                                             // team 1: CPU (stops at the end)
             Tap(PadBits.Down); Taps(PadBits.Right, 2);                           // team 2: 3 players
             Tap(PadBits.Down);                                                  // mode: minibattle
-            Tap(PadBits.Down); Tap(PadBits.A);                                  // +penalties off (A flips a toggle)
+            Tap(PadBits.Down); Tap(PadBits.Right);                              // +penalties off
             Tap(PadBits.Down); Tap(PadBits.Right);                              // +overtime off
             Tap(PadBits.Down); Tap(PadBits.Right);                              // SELECT: yes
             Tap(PadBits.Down); Tap(PadBits.Right);                              // host 2P
@@ -321,8 +329,8 @@ public partial class RomPicker : Control
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             view.Redraw();
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14b-main-menu.png")); }
-            if (!start || !rows || !pk || !skip || !done)
-                throw new InvalidOperationException($"main menu: start={start} rows={rows} pk={pk} skip={skip} done={done}");
+            if (!start || !rows || !pk || !skip || !done || !advance)
+                throw new InvalidOperationException($"main menu: start={start} rows={rows} pk={pk} skip={skip} done={done} advance={advance}");
             GD.Print("KUNIO SMOKE MAIN MENU ok");
         }
         finally { RemoveChild(view); view.QueueFree(); }
@@ -410,9 +418,9 @@ public partial class RomPicker : Control
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14d-match-settings.png")); }
-            Tap(PadBits.A);
-            bool own = !s.HalfRow.Editing && s.Minutes == 9;
-            Tap(PadBits.Down); Tap(PadBits.Right);
+            Tap(PadBits.A);                                                     // ends the editor and moves on to bot speed
+            bool own = !s.HalfRow.Editing && s.Minutes == 9 && s.Focused == s.BotRow;
+            Tap(PadBits.Right);
             Tap(PadBits.Down); Taps(PadBits.Right, 2);
             Tap(PadBits.Start);
             var c = Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch;
@@ -449,7 +457,7 @@ public partial class RomPicker : Control
             Tap(PadBits.Down); Tap(PadBits.Right);                              // tornado: rare
             var c = s.ToConfig();
             bool rows = c.Rain == 4 && c.Wind == 2 && c.Surface == Kunio.Game.Core.Flow.FieldSurface.Grass && c.Lightning == 3 && c.Tornado == 1;
-            Tap(PadBits.Start);                                                 // bot speed Fast: the engine refuses, the screen says so
+            Tap(PadBits.A);                                                     // A on the last row starts; bot speed Fast: the engine refuses
             bool refused = s.Message != null;
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");

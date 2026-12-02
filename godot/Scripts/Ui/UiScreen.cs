@@ -9,7 +9,9 @@ namespace Kunio.Client.Ui;
 /// Base of the new screens (E14.a): elements at fixed lines, the focus, and pad navigation. Plain C#: the host feeds the four pad bytes
 /// (<see cref="PadBits"/>) once a frame with <see cref="Update"/> and draws with <see cref="Render"/>.
 /// <list type="bullet">
-/// <item>Up/down move the focus over the focusable elements (wrapping); left/right change the focused row's value; A confirms, B goes back.</item>
+/// <item>Up/down move the focus over the focusable elements (wrapping); left/right change the focused row's value; B goes back.</item>
+/// <item>A moves on (developer 2026-12-02): unless the focused element uses it (<see cref="UiElement.Activate"/>), the focus goes to the next
+/// setting, and on the last one the screen is done as with Start.</item>
 /// <item>Only the pads in <see cref="Owners"/> steer: a general screen follows player 1 (pad 0); a team's own screen its captain (developer:
 /// 1© team 1, 2© team 2), which the subclass sets.</item>
 /// <item>A press acts once; a held direction repeats after <see cref="RepeatDelay"/> frames every <see cref="RepeatEvery"/> frames.</item>
@@ -38,7 +40,7 @@ public abstract class UiScreen
     /// <summary>Bit n: pad n steers this screen. Default: player 1.</summary>
     public int Owners { get; set; } = 1;
 
-    /// <summary>A pressed (on the focused element, by <paramref name="pad"/>).</summary>
+    /// <summary>A pressed (on the focused element, by <paramref name="pad"/>), before the focus moves on.</summary>
     public event Action<int>? Confirmed;
 
     /// <summary>B pressed by <paramref name="pad"/>.</summary>
@@ -99,7 +101,14 @@ public abstract class UiScreen
         if ((pressed & PadBits.Down) != 0) Move(1);
         if ((pressed & PadBits.Left) != 0) Change(-1);
         if ((pressed & PadBits.Right) != 0) Change(1);
-        if ((pressed & PadBits.A) != 0 && Focused?.Activate() != true) { Confirmed?.Invoke(pad); OnConfirm(pad); }
+        if ((pressed & PadBits.A) != 0 && Focused?.Activate() != true)
+        {
+            Confirmed?.Invoke(pad);
+            OnConfirm(pad);
+            int next = Following(Focus);
+            if (next >= 0) Focus = next;
+            else Started?.Invoke(pad);
+        }
         if ((pressed & PadBits.B) != 0) { Back?.Invoke(pad); OnBack(pad); }
         if ((pressed & PadBits.Start) != 0) Started?.Invoke(pad);
     }
@@ -107,6 +116,14 @@ public abstract class UiScreen
     protected virtual void OnConfirm(int pad) { }
 
     protected virtual void OnBack(int pad) { }
+
+    // The next focusable element after <from>, without wrapping; -1 at the last one.
+    private int Following(int from)
+    {
+        for (int j = from + 1; j < Elements.Count; j++)
+            if (Elements[j].Focusable) return j;
+        return -1;
+    }
 
     /// <summary>Moves the focus to the next focusable element in <paramref name="direction"/> (wrapping).</summary>
     public void Move(int direction)

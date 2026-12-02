@@ -8,7 +8,7 @@ namespace Kunio.Client.Ui.Screens;
 /// <summary>
 /// E14.d: match settings after T358 (mUqfcNAjMt): half time 2 / 3 / 4 min or a value of one's own (2-10 min, developer 2026-12-01), bot speed
 /// Normal / Fast / Turbo, the field's start humidity 0-100 % in steps of 20. Player 1 steers; Start gives <see cref="ToConfig"/>, B goes back.
-/// The own value: A on it starts editing (a dotted line under the digits), left/right change the minutes, A or B ends.
+/// The own value: A on it starts editing (a dotted line under the digits), left/right change the minutes; A ends and moves on, B ends.
 /// </summary>
 public sealed class MatchSettingsScreen : UiScreen
 {
@@ -94,10 +94,12 @@ public sealed class MatchSettingsScreen : UiScreen
             return true;
         }
 
+        // A on the own value starts the editor; A in the editor ends it and lets the focus move on.
         public override bool Activate()
         {
+            if (Editing) { Editing = false; return false; }
             if (_s.HalfChoice != Fixed.Length) return false;
-            Editing = !Editing;
+            Editing = true;
             return true;
         }
 
