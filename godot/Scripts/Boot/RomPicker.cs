@@ -276,11 +276,14 @@ public partial class RomPicker : Control
             screen.Back += p => back = p;
             int started = -1;
             screen.Started += p => started = p;
-            Tap(PadBits.A); Tap(PadBits.B);                                     // A moves on to the next row
+            Tap(PadBits.A);                                                     // A moves on to the next row
             bool advance = screen.Focused == screen.BotSpeedRow && started < 0;
+            Tap(PadBits.B);                                                     // B: back to the previous row, the screen stays
+            advance &= screen.Focused == screen.HalfTimeRow && back < 0;
+            Tap(PadBits.B);                                                     // B on the first row: leave the screen
             screen.Relabel(Kunio.Game.Content.Text.Strings.Create("en", KunioSession.Content?.Text));
-            bool relabel = screen.Focused == screen.BotSpeedRow && screen.HalfTimeRow.Values[0] == "2 MIN" && screen.HalfTime == 1;
-            Tap(PadBits.A); Tap(PadBits.A);                                     // A on the last row: the screen is done
+            bool relabel = screen.Focused == screen.HalfTimeRow && screen.HalfTimeRow.Values[0] == "2 MIN" && screen.HalfTime == 1;
+            Tap(PadBits.A); Tap(PadBits.A); Tap(PadBits.A);                     // A on the last row: the screen is done
             advance &= started == 0;
             view.Redraw();
             if (shots != null) view.SavePng(Path.Combine(shots, "e14a-ui-demo-en.png"));
@@ -427,7 +430,10 @@ public partial class RomPicker : Control
             bool config = c != null && c.HalfSeconds == 540 && c.BotSpeed == Kunio.Game.Core.Flow.BotSpeed.Fast && c.Humidity == 40 && c.Humans(1) == 1;
             bool back = false;
             s.GoBack += () => back = true;
-            Tap(PadBits.B);
+            Tap(PadBits.B);                                                     // humidity -> bot speed -> half time, then team select
+            bool rowBack = !back && s.Focused == s.BotRow;
+            Tap(PadBits.B); Tap(PadBits.B);
+            back &= rowBack;
             if (!start || !editing || !own || !config || !back)
                 throw new InvalidOperationException($"match settings: start={start} editing={editing} own={own} config={config} back={back}");
             GD.Print("KUNIO SMOKE MATCH SETTINGS ok");

@@ -43,18 +43,52 @@ namespace Kunio.Game.Presentation.Modern
         public byte Tile(int column, int row) => _tiles[row * Columns + column];
 
         /// <summary>
-        /// The right penalty area's line meets its arc at column 98, row 20, where the map has tile $8F; the field banks hold a small framed
-        /// square there (the original shows it too). The left side's junction $8E (column 29, row 20) mirrored is the right one: the line runs
-        /// x 0-2, 1-3, 2-4 through the three rows and the arc enters from the left in rows 5-7 (E14.k, developer 2026-12-02: draw the line
-        /// right in the 16:9 view). The classic view keeps the original picture.
+        /// The penalty areas' lines meet their arcs at row 20: column 29 has tile $8E, column 98 tile $8F. The field's CHR bank follows the
+        /// camera: in the bank of the left half $8E is the left junction and $8F a small framed square, in the bank of the right half $8F is
+        /// the right junction. The console only shows the half it has the bank for; the 16:9 view draws the whole field with the current
+        /// bank, so a junction in the margin came out as the square (developer 2026-12-02). A junction cell whose tile is a frame in the
+        /// current bank is drawn as the other junction mirrored ($8E and $8F are mirror images: the line x 0-2 / 1-3 / 2-4 down the cell,
+        /// the arc entering from the side in rows 5-7; E14.k, E14.l).
         /// </summary>
-        public const int JunctionColumn = 98, JunctionRow = 20;
-        public const byte JunctionTile = 0x8F, JunctionMirror = 0x8E;
+        public const int JunctionRow = 20, LeftJunctionColumn = 29, RightJunctionColumn = 98;
+        public const byte LeftJunctionTile = 0x8E, RightJunctionTile = 0x8F;
 
-        /// <summary>The tile drawn at a cell: <see cref="Tile"/>, except the right junction, drawn as <see cref="JunctionMirror"/> mirrored.</summary>
-        public byte ShownTile(int column, int row) => Mirrored(row * Columns + column) ? JunctionMirror : _tiles[row * Columns + column];
+        /// <summary>The pattern drawn at a cell with the current CHR: <see cref="Tile"/>, or the other junction mirrored (see above).</summary>
+        public byte ShownTile(int column, int row, PpuState ppu)
+        {
+            if (ppu is null) throw new ArgumentNullException(nameof(ppu));
+            return (byte)Shown(row * Columns + column, ppu, (ppu.Control & 0x10) << 8, out _);
+        }
 
-        private bool Mirrored(int t) => t == JunctionRow * Columns + JunctionColumn && _tiles[t] == JunctionTile;
+        private int Shown(int t, PpuState ppu, int patternBase, out bool mirror)
+        {
+            mirror = false;
+            int tile = _tiles[t], other;
+            if (t == JunctionRow * Columns + RightJunctionColumn && tile == RightJunctionTile) other = LeftJunctionTile;
+            else if (t == JunctionRow * Columns + LeftJunctionColumn && tile == LeftJunctionTile) other = RightJunctionTile;
+            else return tile;
+            if (!IsFrame(ppu, patternBase, tile) || IsFrame(ppu, patternBase, other)) return tile;
+            mirror = true;
+            return other;
+        }
+
+        /// <summary>A pattern whose outer rows and columns are each one value, with another value inside: a framed square.</summary>
+        public static bool IsFrame(PpuState ppu, int patternBase, int tile)
+        {
+            if (ppu is null) throw new ArgumentNullException(nameof(ppu));
+            Span<byte> v = stackalloc byte[64];
+            for (int row = 0; row < 8; row++)
+            {
+                int address = patternBase | tile << 4 | row;
+                int low = ppu.ReadChr(address), high = ppu.ReadChr(address | 8);
+                for (int x = 0; x < 8; x++) v[row * 8 + x] = (byte)((high >> (7 - x) & 1) << 1 | (low >> (7 - x) & 1));
+            }
+            byte edge = v[0];
+            for (int i = 0; i < 8; i++)
+                if (v[i] != edge || v[56 + i] != edge || v[i * 8] != edge || v[i * 8 + 7] != edge) return false;
+            for (int i = 9; i < 55; i++) if (v[i] != edge && (i & 7) != 0 && (i & 7) != 7) return true;
+            return false;
+        }
 
         public byte Palette(int column, int row) => _palettes[row * Columns + column];
 
@@ -197,8 +231,8 @@ namespace Kunio.Game.Presentation.Modern
                         continue;
                     }
                     int t = (fy >> 3) * Columns + (fx >> 3);
-                    bool mirror = Mirrored(t);
-                    int address = patternBase | ((mirror ? JunctionMirror : _tiles[t]) << 4) | (fy & 7);
+                    int shown = Shown(t, ppu, patternBase, out bool mirror);
+                    int address = patternBase | (shown << 4) | (fy & 7);
                     int low = ppu.ReadChr(address), high = ppu.ReadChr(address | 8);
                     int palette = _palettes[t] << 2;
                     for (int v = 1; v < 4; v++) colour[v] = ppu.PaletteColor(palette | v);

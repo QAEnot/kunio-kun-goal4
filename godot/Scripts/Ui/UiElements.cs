@@ -18,6 +18,9 @@ public abstract class UiElement
     /// <summary>A on the focused element; true when the element used it (the own half time's editor), so the focus stays.</summary>
     public virtual bool Activate() => false;
 
+    /// <summary>B on the focused element; true when the element used it (ends the own half time's editor), so the focus stays.</summary>
+    public virtual bool Cancel() => false;
+
     public abstract void Draw(UiCanvas canvas, bool focused);
 }
 

@@ -9,7 +9,8 @@ namespace Kunio.Client.Ui;
 /// Base of the new screens (E14.a): elements at fixed lines, the focus, and pad navigation. Plain C#: the host feeds the four pad bytes
 /// (<see cref="PadBits"/>) once a frame with <see cref="Update"/> and draws with <see cref="Render"/>.
 /// <list type="bullet">
-/// <item>Up/down move the focus over the focusable elements (wrapping); left/right change the focused row's value; B goes back.</item>
+/// <item>Up/down move the focus over the focusable elements (wrapping); left/right change the focused row's value.</item>
+/// <item>B goes back (developer 2026-12-02): to the previous setting, and on the first one to the previous screen (<see cref="Back"/>).</item>
 /// <item>A moves on (developer 2026-12-02): unless the focused element uses it (<see cref="UiElement.Activate"/>), the focus goes to the next
 /// setting, and on the last one the screen is done as with Start.</item>
 /// <item>Only the pads in <see cref="Owners"/> steer: a general screen follows player 1 (pad 0); a team's own screen its captain (developer:
@@ -43,7 +44,7 @@ public abstract class UiScreen
     /// <summary>A pressed (on the focused element, by <paramref name="pad"/>), before the focus moves on.</summary>
     public event Action<int>? Confirmed;
 
-    /// <summary>B pressed by <paramref name="pad"/>.</summary>
+    /// <summary>B pressed by <paramref name="pad"/> on the first setting: leave the screen.</summary>
     public event Action<int>? Back;
 
     /// <summary>Start pressed by <paramref name="pad"/> (the screen is done).</summary>
@@ -109,13 +110,26 @@ public abstract class UiScreen
             if (next >= 0) Focus = next;
             else Started?.Invoke(pad);
         }
-        if ((pressed & PadBits.B) != 0) { Back?.Invoke(pad); OnBack(pad); }
+        if ((pressed & PadBits.B) != 0 && Focused?.Cancel() != true)
+        {
+            int previous = Preceding(Focus);
+            if (previous >= 0) Focus = previous;                                 // B: back to the previous setting
+            else { Back?.Invoke(pad); OnBack(pad); }                            // on the first one: the previous screen
+        }
         if ((pressed & PadBits.Start) != 0) Started?.Invoke(pad);
     }
 
     protected virtual void OnConfirm(int pad) { }
 
     protected virtual void OnBack(int pad) { }
+
+    // The previous focusable element before <from>, without wrapping; -1 at the first one.
+    private int Preceding(int from)
+    {
+        for (int j = from - 1; j >= 0; j--)
+            if (Elements[j].Focusable) return j;
+        return -1;
+    }
 
     // The next focusable element after <from>, without wrapping; -1 at the last one.
     private int Following(int from)
