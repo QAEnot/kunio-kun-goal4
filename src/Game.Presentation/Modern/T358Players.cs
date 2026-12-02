@@ -56,6 +56,9 @@ namespace Kunio.Game.Presentation.Modern
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (ppu is null) throw new ArgumentNullException(nameof(ppu));
+            // Only the match screen in play, where the field view is drawn (ClassicPresentation.RenderField): the score sub-screens
+            // ($59 = 5 after a goal, >= 8) animate the players with other tables, so $0459 is not an index of the player table there.
+            if (!InPlay(ram)) return;
             for (int x = 0; x < Objects; x++)
             {
                 int index = ram[0x459 + x], direction = ram[0x46C + x];
@@ -149,6 +152,9 @@ namespace Kunio.Game.Presentation.Modern
 
         // 0C:$9D29
         // Same shape: equal command bytes (durations, effects, ends) step by step and equal FC targets; the frame values may differ.
+        /// <summary>The match screen in play: $58 = 0, $59 neither 5 nor 8 and above.</summary>
+        public static bool InPlay(ReadOnlySpan<byte> ram) => ram[0x58] == 0 && ram[0x59] != 5 && ram[0x59] < 8;
+
         private bool Same(Span<byte> ram, ClassicPrgRom rom, int index, int direction, int script)
         {
             int key = (index & 0x7F) << 8 | direction;
@@ -156,9 +162,20 @@ namespace Kunio.Game.Presentation.Modern
             byte[] copy = ram.Slice(0, 0x800).ToArray();
             Func<int, byte> original = a => ClassicCpuSpace.Read(copy, rom, a, 6);
             int table = original(0xA5C2) | original(0xA5C3) << 8;
-            int theirs = Script(original, Entry(table, index), direction, false);
+            // An index or direction outside the original's lists can point anywhere: such a script has no shape to share.
+            int entry = Entry(table, index), theirs = -1;
+            if (entry >= 0x8000)
+            {
+                int ptr = original(entry) | original(entry + 1) << 8;
+                if (ptr >= 0x8000 && original(ptr) == 0xFD)
+                {
+                    int at = ptr + 1 + ((direction << 1) & 0xFF);
+                    ptr = at >= 0x8000 ? original(at) | original(at + 1) << 8 : -1;
+                }
+                theirs = ptr >= 0x8000 && ptr <= 0xFF00 ? ptr : -1;
+            }
             same = false;
-            for (int y = 0; y < 256; y += 2)
+            for (int y = 0; y < 256 && theirs >= 0x8000; y += 2)
             {
                 byte a = original(theirs + y), b = _image.Script(script + y);
                 if (a != b) break;
@@ -172,13 +189,5 @@ namespace Kunio.Game.Presentation.Modern
 
         private static int Entry(int table, int index) => table + ((index << 1) & 0xFF);
 
-        // The script pointer at the table entry, through the direction list (FD) when there is one.
-        private static int Script(Func<int, byte> read, int entry, int direction, bool bigEndian = true)
-        {
-            int Word(int a) => bigEndian ? read(a) << 8 | read(a + 1) : read(a) | read(a + 1) << 8;
-            int ptr = Word(entry);
-            if (read(ptr) == 0xFD) ptr = Word(ptr + 1 + ((direction << 1) & 0xFF));
-            return ptr;
-        }
     }
 }
