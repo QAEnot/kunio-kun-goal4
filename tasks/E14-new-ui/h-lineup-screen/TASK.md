@@ -1,7 +1,7 @@
 ---
 id: E14.h
 title: Line-up screen: formation, captain, substitutions with player stats
-status: blocked
+status: done
 estimate: 60m
 depends: E14.c, E12.e, E13.g
 scope: godot/Scripts/Ui/LineupScreen.cs; godot/Scenes/Ui/LineupScreen.tscn; E14-new-ui/h-lineup-screen/
@@ -50,6 +50,11 @@ subs_cmp.png, form*.png).
 `./scripts/Test-GodotClient.ps1 -Play -Skip 3000 -Autoplay` passes.
 
 ## Done when
-- [ ] Screen works before the game and at half time; stats shown as on the screenshots.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E14.h: …`.
+- [x] Screen works before the game and at half time; stats shown as on the screenshots.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E14.h: …`.
+
+## Result (2026-12-02)
+Split into E14.h.1-5 (locker room, tactics, names, weather, music), all done; the screen is shown before every half (E14.m, E14.n).
+Left for later: the screen from the pause and position requests by other players (one human a position: E6), the captain mark, the
+bench, faces on the field (T358's are sprites).

@@ -6,7 +6,8 @@ param(
     [switch]$Play,             # E4.8: the game from power-on (title) instead of a capture; -Skip steps first, with -Autoplay random pads
     [switch]$Autoplay,
     [ValidateSet('', 'classic', 'wide')][string]$Screen = '',  # E11.e: the screen format instead of the saved setting
-    [switch]$Perf              # E11.f: 60 s from power-on with autoplay; fails when a host frame's work exceeds 8 ms
+    [switch]$Perf,             # E11.f: 60 s from power-on with autoplay; fails when a host frame's work exceeds 8 ms
+    [switch]$Flow              # E14.g: a whole game through the new menus (1 against CPU, random pads), sped up (--fixed-fps 15)
 )
 # Builds the Godot client and runs its headless smoke test (RomPicker): the game data loads (the content pack with
 # -Pack, else the ROM), the software PPU renders a frame, the clock and the settings store self-check. With -Capture
@@ -32,6 +33,8 @@ if ($Capture -ne '') { $source += @('--smoke-capture', (Resolve-Path -LiteralPat
 elseif ($Play) { $source += @('--smoke-play', '--smoke-skip', "$Skip"); if ($Autoplay) { $source += '--smoke-autoplay' } }
 if ($Perf) { $Play = $true; $Autoplay = $true; $source = @($source | Where-Object { $_ -ne '--smoke-play' }); $source += @('--smoke-play', '--smoke-skip', '1', '--smoke-autoplay', '--smoke-seconds', '60', '--smoke-perf') }
 if ($Screen -ne '') { $source += @('--smoke-screen', $Screen) }
+$engine = @()
+if ($Flow) { $source += '--smoke-flow'; $engine = @('--fixed-fps', '15') }   # 4 console frames a Godot frame, as fast as it runs
 & dotnet build (Join-Path $KunioGodotProject 'Kunio.Client.csproj') --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Client build failed.' }
 # The first headless run imports the project (creates godot/.godot); it is harmless to repeat. A fresh worktree's
@@ -39,8 +42,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Client build failed.' }
 $importLog = Join-Path ([System.IO.Path]::GetTempPath()) 'kunio-godot-import.log'
 $import = Start-Process -FilePath $KunioGodot -ArgumentList @('--headless', '--path', $KunioGodotProject, '--import') -NoNewWindow -PassThru -RedirectStandardOutput $importLog -RedirectStandardError "$importLog.err"
 if (-not $import.WaitForExit(180000)) { $import.Kill(); Write-Warning 'Godot import timed out after 3 minutes.' }
-$output = & $KunioGodot --headless --path $KunioGodotProject -- @source 2>&1
-$output | Where-Object { $_ -match 'KUNIO SMOKE|KUNIO PERF' } | Write-Output
+$output = & $KunioGodot --headless --path $KunioGodotProject @engine -- @source 2>&1
+$output | Where-Object { $_ -match 'KUNIO SMOKE|KUNIO PERF|KUNIO FLOW' } | Write-Output
 if ($LASTEXITCODE -ne 0) { throw "Godot smoke test failed (exit $LASTEXITCODE)." }
 $ppu = $output | Where-Object { $_ -match 'KUNIO SMOKE PPU nonblack=(\d+) colours=(\d+)' } | Select-Object -Last 1
 if (($Capture -ne '' -or $Play) -and $ppu -and $Skip -gt 0) {
@@ -49,6 +52,7 @@ if (($Capture -ne '' -or $Play) -and $ppu -and $Skip -gt 0) {
     if ([int]$Matches[1] -le 10000 -or [int]$Matches[2] -lt $minColours) { throw "The match frame shows no picture: $ppu" }
     if ($Screen -eq 'wide' -and "$ppu" -notmatch 'size=416x234') { throw "The 16:9 frame is not 416x234: $ppu" }
 }
+if ($Flow -and -not ($output | Where-Object { $_ -match 'KUNIO SMOKE FLOW ok' })) { throw 'The whole-game flow did not reach the results.' }
 if ($Perf) {
     $perfLine = $output | Where-Object { $_ -match 'KUNIO SMOKE PERF' } | Select-Object -Last 1
     if (-not $perfLine -or "$perfLine" -notmatch 'over8ms=0 ') { throw "Host frames over 8 ms: $perfLine" }
