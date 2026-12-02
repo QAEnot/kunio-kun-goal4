@@ -14,6 +14,8 @@ public partial class ResultsView : UiScreenView
     /// <summary>The finished match: its config, goals of config teams 0 and 1, and the winner (config team, -1 a draw).</summary>
     public static (MatchConfig Config, int[] Goals, int Winner)? Last { get; internal set; }
 
+    protected override byte Tune => Kunio.Client.Audio.MenuMusic.Results;                    // E14.o
+
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         Strings text = ClientText.For(settings);

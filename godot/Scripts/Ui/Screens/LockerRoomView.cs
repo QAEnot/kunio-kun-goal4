@@ -37,6 +37,10 @@ public partial class LockerRoomView : UiScreenView
         return list;
     }
 
+    /// <summary>E14.o: the chosen tune once a captain chose one (developer: it plays in the menus, the match starts it again), else the
+    /// original's half-time menu tune.</summary>
+    protected override byte Tune => Music != 0 ? Music : Kunio.Client.Audio.MenuMusic.Menu;
+
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         MatchConfig config = KunioSession.Config ?? new MatchConfig();

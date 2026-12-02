@@ -22,6 +22,8 @@ public partial class ForecastView : UiScreenView
         return config.Surface == FieldSurface.Sand ? 0 : config.Humidity / 20;   // 05:BB84 dries sand
     }
 
+    protected override byte Tune => 0;                                          // E14.o: the locker room's tune goes on
+
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         MatchConfig config = KunioSession.Config ?? new MatchConfig();

@@ -31,6 +31,9 @@ public abstract partial class UiScreenView : Control
 
     protected abstract UiScreen CreateScreen(ClientSettings settings);
 
+    /// <summary>E14.o: the menu tune of this screen (<see cref="Kunio.Client.Audio.MenuMusic"/>); 0: the one playing goes on.</summary>
+    protected virtual byte Tune => Kunio.Client.Audio.MenuMusic.Menu;
+
     public override void _Ready()
     {
         Settings = new SettingsStore().Load();
@@ -46,6 +49,7 @@ public abstract partial class UiScreenView : Control
         _rect = new TextureRect { Texture = _texture, StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.Nearest };
         AddChild(_rect);
         Screen = CreateScreen(Settings);
+        if (Tune != 0 && ReadPads) Kunio.Client.Audio.MenuMusic.Want(this, Tune);
         Redraw();
         Resized += Layout;
         Layout();

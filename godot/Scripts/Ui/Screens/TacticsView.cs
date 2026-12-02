@@ -15,6 +15,8 @@ public partial class TacticsView : UiScreenView
     public static int Team { get; internal set; }
     public static int Pad { get; internal set; }
 
+    protected override byte Tune => 0;                                          // E14.o: the locker room's tune goes on
+
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         MatchConfig config = KunioSession.Config ?? new MatchConfig();

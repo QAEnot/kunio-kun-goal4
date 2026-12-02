@@ -13,6 +13,8 @@ public partial class MainMenuView : UiScreenView
     /// <summary>The last config chosen with Start in this run.</summary>
     public static MatchConfig? Chosen { get; internal set; }
 
+    protected override byte Tune => Kunio.Client.Audio.MenuMusic.Title;                    // E14.o
+
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         var screen = new MainMenuScreen(ClientText.For(settings), Chosen);

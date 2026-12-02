@@ -685,9 +685,9 @@ public partial class RomPicker : Control
             Tap(0, PadBits.Left);                                               // the left column starts two lines lower: line 1 -> Рандом
             Tap(0, PadBits.Down);                                               // Ромхак1 ($51) with the image, else back on Рандом
             bool moves = played.Count == (t358 ? 3 : 2) && played[0] == 0x06 && played[1] == 0x02 && (!t358 || played[2] == 0x51);
-            view.Player.Play(played[^1]);
+            long before = view.Player.Frames;
             for (int i = 0; i < 30; i++) view.Player._Process(1 / 60.0);
-            bool preview = view.Player.Frames >= 25;
+            bool preview = view.Player.Frames - before >= 25 && view.Player.Current == played[^1];
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14h5-music.png")); }
