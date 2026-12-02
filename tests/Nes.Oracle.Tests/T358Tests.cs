@@ -77,6 +77,7 @@ public sealed class T358Tests
         string path = Path.Combine(LocalAssets.RepositoryRoot, "research", "roms", "Goal 3 NST [T358].nes");
         Skip.IfNot(File.Exists(path), "Private T358 ROM not available.");
         var m = new T358Machine(File.ReadAllBytes(path)) { Tracing = Environment.GetEnvironmentVariable("KUNIO_T358_OUT") != null, HideSprites = Environment.GetEnvironmentVariable("KUNIO_T358_NOSPRITES") != null };
+        if (Environment.GetEnvironmentVariable("KUNIO_T358_APU") != null) m.ApuLog = new List<string>();
         if (int.TryParse(Environment.GetEnvironmentVariable("KUNIO_T358_WATCH"), System.Globalization.NumberStyles.HexNumber, null, out int watch)) m.WatchAddress = watch;
         string? folder = Environment.GetEnvironmentVariable("KUNIO_T358_OUT");
         var log = new List<string>();
@@ -104,10 +105,11 @@ public sealed class T358Tests
         {
             log.Add("error: " + error);
             if (error != null) log.AddRange(m.Trace());
-            log.AddRange(m.WatchLog.Take(60));
+            log.AddRange(m.WatchLog.Take(int.TryParse(Environment.GetEnvironmentVariable("KUNIO_T358_WATCHN"), out int wn) ? wn : 60));
             log.Add("unknown io: " + string.Join(" ", m.UnknownIo.Select(p => $"{p.Key}x{p.Value}")));
             log.Add("outer: " + string.Join(" ", m.OuterValues.Select(p => $"{p.Key:X2}x{p.Value}")));
             File.WriteAllLines(Path.Combine(folder, "log.txt"), log);
+            if (m.ApuLog != null) File.WriteAllLines(Path.Combine(folder, "apu.txt"), m.ApuLog);
             // E15.b: the CHR offsets of the last frame's background cells (32 per row), to find the font's tiles.
             File.WriteAllLines(Path.Combine(folder, "tiles.txt"), Enumerable.Range(0, 30).Select(r => string.Join(" ", m.BackgroundChr.Skip(r * 32).Take(32).Select(o => o.ToString("X6")))));
         }

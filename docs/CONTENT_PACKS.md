@@ -97,9 +97,12 @@ Unknown top-level fields: rejected (`UnknownField`), so typos fail loudly; futur
 | `sfx` | mod | no | sound effect replacement | E7.e, §3.8 |
 | `text` | base, mod | no | player-facing text of one language (JSON) | this spec, §3.10 (E15.a) |
 | `font` | base, mod | no | 8 × 8 glyphs of the interface font (JSON) | this spec, §3.11 (E15.b) |
+| `sound-image` | base, mod | no³ | sound data of the original's driver at $6000-$BFFF (T358's music) | this spec, §3.12 (E14.h.5) |
 
 ¹ CHR holds the compressed screen streams that Core reads (screen loader 07:E8E6), so the CHR bytes are part of the
-gameplay hash. ² Graphics mods that touch the CHR banks holding screen streams are rejected (§3.7).
+gameplay hash. ² Graphics mods that touch the CHR banks holding screen streams are rejected (§3.7). ³ The sound driver's state is
+RAM ($0700-$07E6): a match playing a tune of the image differs there from one without it; netplay (E7) must give all peers the same
+image or leave the driver's RAM out of the compared state.
 
 "Gameplay: yes" means the file changes the simulation and goes into the gameplay hash (§6).
 
@@ -260,6 +263,17 @@ them first and from the PRG ranges otherwise. Base packs only; at most one file.
   over them glyph by glyph in load order. A Latin small letter without a glyph is drawn with its capital; any other missing
   character as a box.
 - Display only (not in the gameplay hash); in the presentation hash after the text files (`font 0 <length>`).
+
+### 3.12 Sound image (E14.h.5)
+
+`audio/<name>.bin` (kind `sound-image`): the sound data the original's bank-00 driver reads, for a build of it with more tunes.
+- Bytes 0-1: the address of the sound table (little endian, $6000-$BF00; the original's is 00:89FD); then 24 576 bytes, what the CPU
+  sees at $6000-$BFFF. The driver reads its data there from the image and $C000-$FFFF from the ROM.
+- The classic pack's `audio/t358-music.bin` is the T358 hack's (table $BDAF; $6000-$7FFF its PRG bank $3D, $8000-$BFFF banks $10/$11),
+  extracted by `Kunio.PackBuilder ... --t358` from the developer's own T358 ROM (SHA-256 checked, `T358Music`). ROM-derived: never
+  committed. It adds tunes $51-$56 for the locker room's music list; the original's sounds keep their data.
+- A later pack's image replaces an earlier one's. One per pack. Errors: `InvalidValue`, `ManifestInvalid`.
+- In the presentation hash after the fonts (`sound-image 0 <length>`).
 
 ## 4. Loading
 

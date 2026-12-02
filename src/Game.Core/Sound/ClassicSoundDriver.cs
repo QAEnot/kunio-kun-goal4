@@ -27,17 +27,19 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicSoundDriver
     {
-        public static void Request(Span<byte> ram, ClassicPrgRom rom, byte sound, ClassicApu? apu = null)
+        /// <param name="image">E14.h.5: the sound data to read instead of bank 00 (null: the match's, <see cref="ClassicStepState.Sound"/>,
+        /// else the ROM's).</param>
+        public static void Request(Span<byte> ram, ClassicPrgRom rom, byte sound, ClassicApu? apu = null, ClassicSoundImage? image = null)
         {
             ClassicRam.Validate(ram);
-            var d = new Driver(ram, rom ?? throw new ArgumentNullException(nameof(rom)), apu);
+            var d = new Driver(ram, rom ?? throw new ArgumentNullException(nameof(rom)), apu, image);
             d.Entry8006(sound);
         }
 
-        public static void Update(Span<byte> ram, ClassicPrgRom rom, ClassicApu? apu = null)
+        public static void Update(Span<byte> ram, ClassicPrgRom rom, ClassicApu? apu = null, ClassicSoundImage? image = null)
         {
             ClassicRam.Validate(ram);
-            var d = new Driver(ram, rom ?? throw new ArgumentNullException(nameof(rom)), apu);
+            var d = new Driver(ram, rom ?? throw new ArgumentNullException(nameof(rom)), apu, image);
             d.Update8183();
         }
 
@@ -46,12 +48,14 @@ namespace Kunio.Game.Core
             private readonly Span<byte> _ram;
             private readonly ClassicPrgRom _rom;
             private readonly ClassicApu? _apu;
+            private readonly ClassicSoundImage? _image;
             private bool _c;     // 6502 carry where routines hand it to their callers
             private int _x, _y;  // X = channel, Y = stream index / register index
 
-            public Driver(Span<byte> ram, ClassicPrgRom rom, ClassicApu? apu)
+            public Driver(Span<byte> ram, ClassicPrgRom rom, ClassicApu? apu, ClassicSoundImage? image)
             {
                 _ram = ram; _rom = rom; _apu = apu; _c = false; _x = 0; _y = 0;
+                _image = image ?? ClassicStepState.Current?.Sound;
             }
 
             private byte this[int address]
@@ -64,6 +68,7 @@ namespace Kunio.Game.Core
             {
                 address &= 0xFFFF;
                 if (address < 0x2000) return _ram[address & 0x7FF];
+                if (_image != null && address >= ClassicSoundImage.Start && address < 0xC000) return _image[address];
                 if (address < 0x8000) throw new NotSupportedException($"Sound driver read of ${address:X4} (hardware/PRG RAM) is not modelled.");
                 return _rom.ReadByte(ClassicRomAddress.Source(address >= 0xC000 ? 7 : 0, (ushort)address));
             }
@@ -135,8 +140,9 @@ namespace Kunio.Game.Core
             private void Start(int x)
             {
                 int i = ((x - 1) << 1) & 0xFF;
-                this[0] = Bank0(0x89FD + i);
-                this[1] = Bank0(0x89FE + i);
+                int table = _image?.Table ?? 0x89FD;                            // E14.h.5: T358's LDA $BDAF,X
+                this[0] = Bank0(table + i);
+                this[1] = Bank0(table + 1 + i);
                 Init80B0(0x80);
             }
 

@@ -613,6 +613,51 @@ public partial class RomPicker : Control
         finally { RemoveChild(view); view.QueueFree(); }
     }
 
+    /// <summary>E14.h.5: the locker room's music list: the cursor plays its row, A takes it as the match's tune; the T358 rows need the
+    /// pack's sound image; the preview runs the driver with it.</summary>
+    private void MusicSmoke()
+    {
+        byte saved = Kunio.Client.Ui.Screens.LockerRoomView.Music;
+        Kunio.Client.Ui.Screens.LockerRoomView.Music = 0;
+        Kunio.Client.Ui.Screens.MusicView.Pad = 0;
+        var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.MusicView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.MusicView>();
+        view.ReadPads = false;
+        AddChild(view);
+        try
+        {
+            var s = (Kunio.Client.Ui.Screens.MusicScreen)view.Screen;
+            var pads = new byte[4];
+            var played = new System.Collections.Generic.List<byte>();
+            s.Preview += played.Add;
+            void Tap(int pad, byte bits) { pads[pad] = bits; s.Update(pads); pads[pad] = 0; s.Update(pads); }
+            bool t358 = KunioSession.SoundImage != null;
+            bool first = s.Row == Kunio.Client.Ui.Screens.MusicScreen.Left;     // Карнавал Nekketsu
+            Tap(1, PadBits.Down);                                               // not the captain
+            Tap(0, PadBits.Down);                                               // Гимн Кубка Technos: $06
+            Tap(0, PadBits.Left);                                               // the left column starts two lines lower: line 1 -> Рандом
+            Tap(0, PadBits.Down);                                               // Ромхак1 ($51) with the image, else back on Рандом
+            bool moves = played.Count == (t358 ? 3 : 2) && played[0] == 0x06 && played[1] == 0x02 && (!t358 || played[2] == 0x51);
+            view.Player.Play(played[^1]);
+            for (int i = 0; i < 30; i++) view.Player._Process(1 / 60.0);
+            bool preview = view.Player.Frames >= 25;
+            view.Redraw();
+            string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+            if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14h5-music.png")); }
+            int chosen = -1;
+            s.Chosen += r => chosen = r;
+            Tap(0, PadBits.A);
+            if (!first || !moves || !preview || chosen != s.Row)
+                throw new InvalidOperationException($"music: first={first} moves={moves} ({string.Join(",", played)}) preview={preview} chosen={chosen}");
+            GD.Print($"KUNIO SMOKE MUSIC ok (T358 tunes {(t358 ? "available" : "not in the pack")})");
+        }
+        finally
+        {
+            RemoveChild(view);
+            view.QueueFree();
+            Kunio.Client.Ui.Screens.LockerRoomView.Music = saved;
+        }
+    }
+
     /// <summary>E14.n: a match of the new menus with a human captain holds at half time; the locker room's line-ups go into it and the second
     /// half plays (the rendered frame source, as the match scene runs it).</summary>
     private static void HalfTimeSmoke()
@@ -703,6 +748,7 @@ public partial class RomPicker : Control
             LockerRoomSmoke();
             TacticsSmoke();
             HalfTimeSmoke();
+            MusicSmoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";

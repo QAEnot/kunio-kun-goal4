@@ -110,6 +110,13 @@ public sealed class PpuFrameSource : IDisposable
         set => _presentation.StepState.Rules = value;
     }
 
+    /// <summary>E14.h.5: the sound data the match's driver reads (T358's music); null: the ROM's. Set before the first step.</summary>
+    public ClassicSoundImage? Sound
+    {
+        get => _presentation.StepState.Sound;
+        set => _presentation.StepState.Sound = value;
+    }
+
     /// <summary>E14.n: the last step ended in a held break between halves (<see cref="Kunio.Game.Core.Flow.MatchRules.HoldsBreaks"/>): end it with
     /// <see cref="EndBreak"/> before the next step. Read it when no step runs (<see cref="WaitFrame"/> returned false).</summary>
     public bool BreakHeld

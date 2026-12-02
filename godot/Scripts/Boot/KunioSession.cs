@@ -33,6 +33,24 @@ public static class KunioSession
     /// <summary>E14.m: the original's versus screen shown before <see cref="StartState"/>'s match (<c>MatchStarter.Versus</c>); null: none.</summary>
     public static byte[]? VersusState { get; internal set; }
 
+    /// <summary>E14.h.5: the pack's sound image (T358's music, <c>sound-image</c>), or null.</summary>
+    public static Kunio.Game.Core.ClassicSoundImage? SoundImage
+    {
+        get
+        {
+            byte[]? file = Content?.SoundImage;
+            if (!ReferenceEquals(file, s_soundFile))
+            {
+                s_soundFile = file;
+                s_sound = file == null ? null : new Kunio.Game.Core.ClassicSoundImage(System.MemoryExtensions.AsSpan(file, 2), (ushort)(file[0] | file[1] << 8));
+            }
+            return s_sound;
+        }
+    }
+
+    private static byte[]? s_soundFile;
+    private static Kunio.Game.Core.ClassicSoundImage? s_sound;
+
     /// <summary>E14.n: the match held at a break between halves while the captains are in the locker room; the match scene takes it back.</summary>
     public static Kunio.Client.Video.PpuFrameSource? HeldMatch { get; internal set; }
 

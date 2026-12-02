@@ -262,7 +262,11 @@ public partial class MatchRunner : Node
         _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg!, chr, _view) : new PpuFrameSource(KunioSession.Prg!, chr, KunioSession.StartState!, _view);
         _match.Ppu.SpriteLimit = _settings.SpriteLimit;                         // the console frame: menus and score screens
         // E14.e: a match of the new menus. E14.n: its breaks wait for the human captains' half settings.
-        if (KunioSession.Config is { } config) _match.Rules = new MatchRules(config, Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0);
+        if (KunioSession.Config is { } config)
+        {
+            _match.Rules = new MatchRules(config, Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0);
+            _match.Sound = KunioSession.SoundImage;                             // E14.h.5: T358's tunes ($055A $51-$56) can be chosen
+        }
         if (_view == ClassicViewRule.Wide)
         {
             _match.Hud = ClientText.Hud(_settings);                             // E14.f
@@ -288,6 +292,7 @@ public partial class MatchRunner : Node
             _stopped = "locker room";
             Kunio.Client.Ui.Screens.LockerRoomView.Half = 1;
             Kunio.Client.Ui.Screens.LockerRoomView.Turn = 0;
+            Kunio.Client.Ui.Screens.LockerRoomView.Music = 0;                   // a new match: the default tune until a captain chooses
             GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.LockerRoomView.ScenePath);
             return;
         }

@@ -34,6 +34,9 @@ namespace Kunio.Game.Core
         /// <summary>The match's rules (E13.d); null: the original's. A setting of the match, not changed by the steps.</summary>
         public Flow.MatchRules? Rules { get; set; }
 
+        /// <summary>E14.h.5: the sound data the driver reads (<see cref="ClassicSoundImage"/>); null: the ROM's. A setting of the match.</summary>
+        public ClassicSoundImage? Sound { get; set; }
+
         /// <summary>The last step ended a half that is followed by another one: the next step is its kickoff setup.</summary>
         public bool HalfBreak { get; set; }
 
