@@ -88,4 +88,30 @@ public sealed class HeldBreakTests
             Enumerable.Range(0, 6).Select(i => (int)match.Ram[0x532 + 2 * i]));
         Assert.Throws<ArgumentOutOfRangeException>(() => MatchRules.WriteLineup(new byte[ClassicMatch.StateSize], 2, lineup, 0));
     }
+
+    /// <summary>E14.h.4: the locker room's forecast is the wetness the break's exit (05:BB84) leaves: rain makes puddles that grow from half
+    /// to half; sand has none.</summary>
+    [SkippableFact]
+    public void TheForecastIsTheWetnessOfTheNextHalf()
+    {
+        ClassicPrgRom rom = Rom();
+        var seen = new List<string>();
+        foreach (var (rain, humidity, surface) in new[] { (0, 40, FieldSurface.Grass), (1, 0, FieldSurface.Grass), (2, 0, FieldSurface.Ground),
+                     (4, 20, FieldSurface.Grass), (4, 80, FieldSurface.Ground), (4, 60, FieldSurface.Sand) })
+        {
+            var config = new MatchConfig(rain: rain, humidity: humidity, surface: surface, team0: 1, team1: 2);
+            byte[] start = MatchStarter.Start(config, rom, 0x1357).Ram.ToArray();
+            Assert.Equal(surface == FieldSurface.Sand ? 0 : humidity / 20 << 4, ClassicSecondHalfSetup.Wetness(start, rom));   // the first half's
+            var match = new ClassicMatch(rom, start) { Rules = new MatchRules(config, true) };
+            ToBreak(match);
+            int forecast = ClassicSecondHalfSetup.Wetness(match.Ram, rom);
+            match.EndBreak();
+            Assert.Equal(forecast, match.Ram[0x5FB] & 0xF0);
+            seen.Add($"{rain}/{humidity}/{surface}: {forecast:X2}");
+        }
+        string all = string.Join(", ", seen);
+        Assert.Contains("4/80/Ground: 50", all);                                // a downpour on wet ground: the sea
+        Assert.Contains("4/60/Sand: 00", all);
+        Assert.Contains("0/40/Grass: 20", all);                                 // no rain: as it was
+    }
 }

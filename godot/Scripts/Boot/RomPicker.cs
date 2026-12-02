@@ -613,6 +613,47 @@ public partial class RomPicker : Control
         finally { RemoveChild(view); view.QueueFree(); }
     }
 
+    /// <summary>E14.h.4: the locker room's weather: the set weather and the puddles; any of A, B, Start of the captain closes it.</summary>
+    private void ForecastSmoke()
+    {
+        var config = new Kunio.Game.Core.Flow.MatchConfig(rain: 3, wind: 1, humidity: 60, surface: Kunio.Game.Core.Flow.FieldSurface.Grass, lightning: 2);
+        Kunio.Game.Core.Flow.MatchConfig? saved = KunioSession.Config;
+        int half = Kunio.Client.Ui.Screens.LockerRoomView.Half;
+        KunioSession.Config = config;
+        Kunio.Client.Ui.Screens.LockerRoomView.Half = 1;
+        Kunio.Client.Ui.Screens.ForecastView.Pad = 0;
+        var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.ForecastView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.ForecastView>();
+        view.ReadPads = false;
+        AddChild(view);
+        try
+        {
+            var s = (Kunio.Client.Ui.Screens.ForecastScreen)view.Screen;
+            var pads = new byte[4];
+            int closed = 0;
+            s.Closed += () => closed++;
+            pads[1] = PadBits.A; s.Update(pads); pads[1] = 0; s.Update(pads);   // not the captain
+            pads[0] = PadBits.B; s.Update(pads); pads[0] = 0; s.Update(pads);
+            bool wetness = s.Wetness == 3
+                && Kunio.Client.Ui.Screens.ForecastView.Wetness(Kunio.Client.Ui.Screens.MatchConfigs.With(config, surface: Kunio.Game.Core.Flow.FieldSurface.Sand)) == 0;
+            string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+            if (shots != null)
+            {
+                Directory.CreateDirectory(shots);
+                view.Redraw();
+                view.SavePng(Path.Combine(shots, "e14h4-forecast.png"));
+            }
+            if (closed != 1 || !wetness) throw new InvalidOperationException($"forecast: closed={closed} wetness={wetness}");
+            GD.Print("KUNIO SMOKE FORECAST ok");
+        }
+        finally
+        {
+            RemoveChild(view);
+            view.QueueFree();
+            KunioSession.Config = saved;
+            Kunio.Client.Ui.Screens.LockerRoomView.Half = half;
+        }
+    }
+
     /// <summary>E14.h.5: the locker room's music list: the cursor plays its row, A takes it as the match's tune; the T358 rows need the
     /// pack's sound image; the preview runs the driver with it.</summary>
     private void MusicSmoke()
@@ -748,6 +789,7 @@ public partial class RomPicker : Control
             LockerRoomSmoke();
             TacticsSmoke();
             HalfTimeSmoke();
+            ForecastSmoke();
             MusicSmoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
