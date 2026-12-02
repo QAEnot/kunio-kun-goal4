@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 172 из 178 листовых задач (отложенные не считаются). Свободны и готовы к старту: 5.
+Готово 173 из 178 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -105,7 +105,7 @@
 | E14.n | &nbsp;&nbsp;&nbsp;&nbsp;[Half settings before every half: the new screen instead of the original's locker room](tasks/E14-new-ui/n-half-time-flow/TASK.md) | ✅ | 60m | E14.h, E14.m | → claude |
 | E14.o | &nbsp;&nbsp;&nbsp;&nbsp;[Menu music as in the original; the chosen tune plays in the menus](tasks/E14-new-ui/o-menu-music/TASK.md) | ✅ | 60m | E14.h.5 | → claude |
 | E14.q | &nbsp;&nbsp;&nbsp;&nbsp;[Team emblems (and names on the versus screen) as T358 draws them](tasks/E14-new-ui/q-t358-emblems/TASK.md) | ☐ ▶ | 60m | E14.m | → claude |
-| E14.r | &nbsp;&nbsp;&nbsp;&nbsp;[Tactics as in T358: characters assigned to field positions, faces, then bot behaviour](tasks/E14-new-ui/r-tactics-t358/TASK.md) | ☐ ▶ | 60m | E14.h.2 | → claude |
+| E14.r | &nbsp;&nbsp;&nbsp;&nbsp;[Tactics as in T358: characters assigned to field positions, faces, then bot behaviour](tasks/E14-new-ui/r-tactics-t358/TASK.md) | ✅ | 60m | E14.h.2 | → claude |
 | E14.s | &nbsp;&nbsp;&nbsp;&nbsp;[Characters (sprites) on the locker room and the other menu screens](tasks/E14-new-ui/s-menu-sprites/TASK.md) | ⏸ | 60m | E14.r | → claude |
 | E15 | **[Russian and English](tasks/E15-localization/GROUP.md)** | ◐ |  |  |  |
 | E15.a | &nbsp;&nbsp;&nbsp;&nbsp;[String tables and the language setting](tasks/E15-localization/a-strings/TASK.md) | ✅ | 60m | E12.a, E11.e | → claude |
