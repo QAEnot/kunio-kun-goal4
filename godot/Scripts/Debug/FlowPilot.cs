@@ -57,15 +57,31 @@ public partial class FlowPilot : Node
             return;
         }
         if (scene is not UiScreenView view || ++_frame % Every != 0) return;
+        if (view is TeamSelectView && view.Screen is TeamSelectScreen { Autoban: false } select && Teams() is { } teams && TeamSelectView.Series is { } series)
+        {
+            // KUNIO_FLOW_TEAMS="a,b": pick these teams (T358 ids) for sides 0 and 1 (E16.c screenshots), then start.
+            int side = series.Pick(0) < 0 ? 0 : series.Pick(1) < 0 ? 1 : -1;
+            Press(view, side < 0 ? PadBits.Start : select.Under(side) != teams[side] ? PadBits.Down : PadBits.A);
+            return;
+        }
         // The press of this screen: the locker room B (the cursor on В игру) then A; elsewhere A then Start (team select picks with A,
         // the settings advance with A and end with Start).
         byte bits = view is LockerRoomView ? (_press % 2 == 0 ? PadBits.B : PadBits.A)
             : view is TacticsView or ForecastView or MusicView ? PadBits.B
             : _press % 2 == 0 ? PadBits.A : PadBits.Start;
         _press++;
+        Press(view, bits);
+    }
+
+    private void Press(UiScreenView view, byte bits)
+    {
         _pads[0] = bits;
         view.Screen.Update(_pads);
         _pads[0] = 0;
         view.Screen.Update(_pads);
     }
+
+    private static int[]? Teams() =>
+        System.Environment.GetEnvironmentVariable("KUNIO_FLOW_TEAMS") is { } v && v.Split(',') is { Length: 2 } p
+            && int.TryParse(p[0], out int a) && int.TryParse(p[1], out int b) ? new[] { a, b } : null;
 }

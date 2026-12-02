@@ -121,9 +121,43 @@ Tools: `research/tools/t358_dis.py <rom> <banks 8000,A000,C000,E000> <start> [n]
 - **Frame ids are T358's own**, set by its interpreter 1C:$8000 into `$7A20` (copied to `$7B60`); the original's `$74+x` stays 0 in
   T358. Core/Presentation follow the original's frame numbers, so the replacement needs a map original frame (or movement state) ->
   T358 player frame id. Build it from runs: record (`$0459+x` movement, `$74+x` in the original) against `$7B60+x` in T358 for the
-  same situations, or from T358's animation script tables (not located yet for players).
+  same situations, or from T358's animation script tables (not located yet for players). Done in E16.c: see "Frame choice of the
+  players" below (the scripts are 1C:$8200 by `$0459,X`).
 - Sheets show the records as stored (facing right); the game mirrors whole objects by `$7B70` (direction): mirror in the client.
 - Kits are colours, not graphics: recolour slots 3-6 from `kits.json` (the slot map gives the slot of every pixel). Default kits:
   side 0 `$00`, side 1 `$3A`.
 - Ball effect colours (slots 12-15) change with the ball frame; ordinary ball frames 0-7 roll ($9642: 4 frames by speed).
 - The sheets are ROM-derived: they belong to the locally built content pack (E8 rule), never to the repository.
+
+## Frame choice of the players (E16.c, 2026-12-02)
+
+### Confirmed
+- **Only the animation interpreter writes the player frame**: watch of `$7A20-$7A2B` over 600 match frames: 1C:$807E (2203
+  writes), 1C:$809B (3). The interpreter is the original's 07:CEBD (same commands FF FE FC F0 F1 F2, same RAM: step `$94,X`, timer
+  `$87,X`, direction variants FD by `$046C,X`), writing `$7A20,X` instead of `$74,X`; pointers are big-endian. Two new commands
+  `FA`, `FB` appear in some scripts (not traced).
+- **Player scripts: table 1C:$8200, index `$0459,X`** (6925 entries of 6998 in the run had `$079E` = `$0459,X` and `$30/$31` =
+  $8200; the other 73 were object 12 with table $8300, the super scripts). The original's players use the table at 06:A5C2 with
+  the same index.
+- **Most scripts keep the original's shape**: 100 of the original's scripts (direction variants counted) have the same commands
+  and durations in T358, only the frame ids differ (e.g. 07/0 `03 0D` -> `10 17`, 1B `1E 00 1F 00` -> `02 00 03 00`). Changed:
+  00, 01/0-3, 06, 08/1, 0A/1, 0B, 13, 14, 17, 18, 1E, 1F, 21, 23, 2C, 30, 39, 3C, 3D, 40, 42, 45, 46, 47, 58 and from $48 on
+  (T358's table has fewer entries; the comparison reads 8 direction variants blindly, so some listed ones may be past the end).
+- **`$61`/`$74` are not used** by the hack in a match (always 0); the hack's frame ids are its own (148 records) and do not
+  match the original's animation ids by shape.
+- **Facing**: `$7B70,X` (bit 7 = not mirrored, read by the OAM builder 08:$809A via 61:$6BAC for objects 0-12) is written only
+  by 0C:$9D5E: `$04A3,X & $80` (the original's facing byte), except when `$0486,X` bit 6 is set, (bit 7 set or bit 3 clear) and
+  `$0465 & $7F` = 9: then $80 if the ball X (`$78AC/$78CC`) is left of the player (`$78A0,X/$78C0,X`), else 0.
+- The OAM builder 08:$8031 is the original's 04:8031 with the frame from `$7B60`/`$7A20` and the 8 x 8 planar pieces.
+
+- **Script banks** (FE:$0EC2, the bank chooser before the interpreter): $A000 maps bank $1D for indices with `$079E & $7F` below $46,
+  **$1E from $46** (the same table entry serves both), $1F for object 12 (the ball's super scripts). Machine runs: 0 of 19 069
+  frames differ from the model (`T358SpriteImageTests`, Korea/Senegal and Japan 1/2, 3000 random frames each).
+- After a goal (`$58/$59` = 00/05) the hack animates the players with the table $9200 (written at 04:$B358); the modern view does
+  not draw the field there.
+- **Facing at write time** (0C:$9D5E): equal for every write outside the ball case; facing the ball, 4 of 9845 and 10 of 9262
+  writes differ (the hack compares its own X copies `$78A0/$78C0`, `$78AC/$78CC`; hypothesis: they lag the original's X).
+
+### Consequence for the remake
+The hack's frame of a player follows from the original's state: run T358's script `$0459,X` (direction `$046C,X`) in step with
+the original's interpreter (same step and timer where the shape is equal), mirror by `$04A3,X`.

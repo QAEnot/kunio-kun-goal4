@@ -98,6 +98,7 @@ Unknown top-level fields: rejected (`UnknownField`), so typos fail loudly; futur
 | `text` | base, mod | no | player-facing text of one language (JSON) | this spec, §3.10 (E15.a) |
 | `font` | base, mod | no | 8 × 8 glyphs of the interface font (JSON) | this spec, §3.11 (E15.b) |
 | `sound-image` | base, mod | no³ | sound data of the original's driver at $6000-$BFFF (T358's music) | this spec, §3.12 (E14.h.5) |
+| `sprite-image` | base, mod | no | T358's player graphics: records, scripts, colours, CHR | this spec, §3.13 (E16.c) |
 
 ¹ CHR holds the compressed screen streams that Core reads (screen loader 07:E8E6), so the CHR bytes are part of the
 gameplay hash. ² Graphics mods that touch the CHR banks holding screen streams are rejected (§3.7). ³ The sound driver's state is
@@ -274,6 +275,18 @@ them first and from the PRG ranges otherwise. Base packs only; at most one file.
   committed. It adds tunes $51-$56 for the locker room's music list; the original's sounds keep their data.
 - A later pack's image replaces an earlier one's. One per pack. Errors: `InvalidValue`, `ManifestInvalid`.
 - In the presentation hash after the fonts (`sound-image 0 <length>`).
+
+### 3.13 Sprite image (E16.c)
+
+`graphics/<name>.bin` (kind `sprite-image`): the player graphics of the T358 hack, drawn by the modern view instead of the original's
+player sprites in the new modes (`T358SpriteImage`, research/notes/T358-SPRITES.md).
+- "KT358SP1"; PRG bank count (1 byte), per bank its number and 8 192 bytes (colours $1A/$1B, scripts $1C/$1D, tables $20, records
+  $21-$24); CHR unit count (2 bytes, little endian), per unit its number (2 bytes: CHR offset / 2 048) and 2 048 bytes, every unit a
+  player of any team can use.
+- The classic pack's `graphics/t358-sprites.bin` is extracted by `Kunio.PackBuilder ... --t358` from the developer's own T358 ROM
+  (SHA-256 checked, `T358Sprites`). ROM-derived: never committed.
+- A later pack's image replaces an earlier one's. One per pack. Errors: `InvalidValue`, `ManifestInvalid`.
+- In the presentation hash after the sound image (`sprite-image 0 <length>`).
 
 ## 4. Loading
 

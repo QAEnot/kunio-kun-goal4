@@ -334,7 +334,7 @@ public sealed class T358Machine : ICpuBus
         if (address >= 0x8000) { WriteMmc3(address, value); return; }
         if (address >= 0x6000)
         {
-            if (address == WatchAddress) WatchLog.Add($"frame {Frames} pc={Cpu.PC:X4} op@{_lastPc:X4} ${address:X4}={value:X2} bank={PrgBank(0):X2},{PrgBank(1):X2}");
+            if (address == WatchAddress || (address >= WatchFrom && address < WatchTo)) WatchLog.Add($"frame {Frames} pc={Cpu.PC:X4} op@{_lastPc:X4} ${address:X4}={value:X2} bank={PrgBank(0):X2},{PrgBank(1):X2}");
             _wram[address & 0x1FFF] = value;
             return;
         }

@@ -21,13 +21,24 @@ public sealed class NesPalette
     }
 
     /// <summary>Converts colour indices (any frame size) to RGB (row-major, 3 bytes per pixel).</summary>
-    public void ToRgb(ReadOnlySpan<byte> indices, byte[] rgb)
+    public void ToRgb(ReadOnlySpan<byte> indices, byte[] rgb) => ToRgb(indices, rgb, null);
+
+    /// <summary>As above; with <paramref name="extra"/> the indices from 64 take their RGB from it (3 bytes each, E16.c: the T358
+    /// players' colours), else only the low 6 bits count.</summary>
+    public void ToRgb(ReadOnlySpan<byte> indices, byte[] rgb, byte[]? extra)
     {
         if (indices.Length == 0) throw new ArgumentException("No pixels.", nameof(indices));
         if (rgb.Length < indices.Length * 3) throw new ArgumentException("The RGB buffer is too small.", nameof(rgb));
         for (int i = 0, o = 0; i < indices.Length; i++, o += 3)
         {
-            int c = (indices[i] & 0x3F) * 3;
+            int index = indices[i];
+            if (extra != null && index >= 64)
+            {
+                int e = (index - 64) * 3;
+                rgb[o] = extra[e]; rgb[o + 1] = extra[e + 1]; rgb[o + 2] = extra[e + 2];
+                continue;
+            }
+            int c = (index & 0x3F) * 3;
             rgb[o] = _rgb[c]; rgb[o + 1] = _rgb[c + 1]; rgb[o + 2] = _rgb[c + 2];
         }
     }

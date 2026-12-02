@@ -23,7 +23,7 @@ namespace Kunio.Game.Content.Packs
         /// but rejected by the loader with <see cref="PackError.KindNotSupported"/>.</summary>
         public static readonly IReadOnlyCollection<string> Kinds = new[]
         {
-            "prg-ranges", "prg-index", "chr", "system-palette", "dmc-samples", "dmc-index", "patch", "team", "player", "shot", "graphics", "music", "sfx", "text", "font", "sound-image",
+            "prg-ranges", "prg-index", "chr", "system-palette", "dmc-samples", "dmc-index", "patch", "team", "player", "shot", "graphics", "music", "sfx", "text", "font", "sound-image", "sprite-image",
         };
 
         private static readonly Regex IdPattern = new Regex("^[a-z0-9][a-z0-9-]{0,47}$", RegexOptions.CultureInvariant);

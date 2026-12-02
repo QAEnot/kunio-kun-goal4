@@ -48,6 +48,23 @@ public static class KunioSession
         }
     }
 
+    /// <summary>E16.c: the pack's sprite image (T358's player graphics, <c>sprite-image</c>), or null.</summary>
+    public static Kunio.Game.Core.Sprites.T358SpriteImage? SpriteImage
+    {
+        get
+        {
+            byte[]? file = Content?.SpriteImage;
+            if (!ReferenceEquals(file, s_spriteFile))
+            {
+                s_spriteFile = file;
+                s_sprites = file == null ? null : Kunio.Game.Core.Sprites.T358SpriteImage.Parse(file);
+            }
+            return s_sprites;
+        }
+    }
+
+    private static byte[]? s_spriteFile;
+    private static Kunio.Game.Core.Sprites.T358SpriteImage? s_sprites;
     private static byte[]? s_soundFile;
     private static Kunio.Game.Core.ClassicSoundImage? s_sound;
 
