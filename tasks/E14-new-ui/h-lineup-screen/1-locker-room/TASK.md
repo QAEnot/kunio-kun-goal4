@@ -1,7 +1,7 @@
 ---
 id: E14.h.1
 title: Locker room menu before the half (T358 02/84) and its captain flow
-status: todo
+status: done
 estimate: 60m
 depends: E14.m
 scope: godot/Scripts/Ui/Screens/; godot/Scenes/Ui/; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Boot/RomPicker.cs; data/text/; E14-new-ui/h-lineup-screen/1-locker-room/

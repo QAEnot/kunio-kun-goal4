@@ -128,6 +128,15 @@
     "weather.rare": "RARE",
     "weather.often": "OFTEN",
     "weather.start": "START: MATCH",
-    "weather.unsupported": "NOT YET: {0}"
+    "weather.unsupported": "NOT YET: {0}",
+    "locker.title": "LOCKER ROOM",
+    "locker.half": "HALF {0}",
+    "locker.tactics": "TACTICS",
+    "locker.players": "PLAYERS",
+    "locker.play": "PLAY",
+    "locker.weather": "WEATHER",
+    "locker.info": "INFO",
+    "locker.stats": "STATS",
+    "locker.music": "MUSIC"
   }
 }

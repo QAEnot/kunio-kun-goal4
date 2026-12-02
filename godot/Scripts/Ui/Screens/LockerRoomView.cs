@@ -1,0 +1,58 @@
+using System.Collections.Generic;
+using Godot;
+using Kunio.Client.Boot;
+using Kunio.Client.Settings;
+using Kunio.Game.Content.Text;
+using Kunio.Game.Core.Flow;
+
+namespace Kunio.Client.Ui.Screens;
+
+/// <summary>
+/// Shows <see cref="LockerRoomScreen"/> (E14.h.1) to each human team's captain in turn, as T358 passes its 02/84 menu from team 0 to team 1
+/// (<c>$05CC</c>): the left (host) team's captain on pad 0, then the right team's on pad 1; a computer team is skipped. When the last one
+/// chooses В игру the match scene opens (it then starts the match: the versus screen is over).
+/// </summary>
+public partial class LockerRoomView : UiScreenView
+{
+    public const string ScenePath = "res://Scenes/Ui/LockerRoom.tscn";
+
+    /// <summary>The half the locker room is before (1-4).</summary>
+    public static int Half { get; internal set; } = 1;
+
+    /// <summary>Index into <see cref="Captains"/> of the captain at the menu.</summary>
+    public static int Turn { get; internal set; }
+
+    /// <summary>(config team, pad) of the captains in menu order: the left (host) team on pad 0, then the right one on pad 1, humans only
+    /// (pads 0 and 1 play the two teams: <see cref="MatchStarter"/>).</summary>
+    public static IReadOnlyList<(int Team, int Pad)> Captains(MatchConfig config)
+    {
+        var list = new List<(int, int)>();
+        int left = config.HostTeam, right = left ^ 1;
+        if (config.Humans(left) > 0) list.Add((left, 0));
+        if (config.Humans(right) > 0) list.Add((right, 1));
+        return list;
+    }
+
+    protected override UiScreen CreateScreen(ClientSettings settings)
+    {
+        MatchConfig config = KunioSession.Config ?? new MatchConfig();
+        IReadOnlyList<(int Team, int Pad)> captains = Captains(config);
+        (int team, int pad) = Turn < captains.Count ? captains[Turn] : (config.HostTeam, 0);
+        Strings text = ClientText.For(settings);
+        var screen = new LockerRoomScreen(text, Half, text[$"team.{config.Team(team)}"], pad);
+        screen.Chosen += item =>
+        {
+            if (item != LockerRoomScreen.Item.Play) return;
+            Turn++;
+            if (!ReadPads) return;
+            if (Turn < captains.Count) GetTree().ChangeSceneToFile(ScenePath);
+            else
+            {
+                Turn = 0;
+                GD.Print("Locker room: both captains ready");
+                GetTree().ChangeSceneToFile(WeatherView.MatchScene);
+            }
+        };
+        return screen;
+    }
+}

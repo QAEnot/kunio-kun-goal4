@@ -15,5 +15,5 @@ needs: rom
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules") and `AGENTS.md`.
 
 ## Goal
-T358's screen (decoded, `../NOTES.md`): "⚽ Выбери музыку своей команде", a list (Рандом, Ромхак1-5 and tune names). Which tunes exist in
-our pack (the original's, from 02/0B `ClassicMenuScreen0B`) and which are T358's own (its ROM, not ours) is to be found; ask the developer.
+T358's screen (decoded, `../NOTES.md`): "⚽ Выбери музыку своей команде", a list (Рандом, Ромхак1-5 and tune names). Developer, 2026-12-02: the music comes from T358 (read from their T358 ROM into the local pack, not committed): find T358's tune
+table and sound data for this list, and how the team's choice is stored and played.

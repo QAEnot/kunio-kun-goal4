@@ -534,6 +534,44 @@ public partial class RomPicker : Control
         finally { RemoveChild(view); view.QueueFree(); }
     }
 
+    /// <summary>E14.h.1: the locker room: the original's cursor moves, only the captain's pad steers, disabled items, B, В игру; the captains'
+    /// order; a picture.</summary>
+    private void LockerRoomSmoke()
+    {
+        var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.LockerRoomView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.LockerRoomView>();
+        view.ReadPads = false;
+        AddChild(view);
+        try
+        {
+            view.Redraw();
+            string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+            if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14h1-locker-room.png")); }
+            var s = new Kunio.Client.Ui.Screens.LockerRoomScreen(Kunio.Game.Content.Text.Strings.Create("ru"), 2, "Италия", 1);
+            var pads = new byte[4];
+            void Tap(int pad, byte bits) { pads[pad] = bits; s.Update(pads); pads[pad] = 0; s.Update(pads); }
+            var chosen = new System.Collections.Generic.List<Kunio.Client.Ui.Screens.LockerRoomScreen.Item>();
+            s.Chosen += chosen.Add;
+            Tap(0, PadBits.Down);                                               // pad 0 is not this captain
+            bool owner = s.Cursor == 0;
+            Tap(1, PadBits.Down); Tap(1, PadBits.Right);                         // 0 -> 1 (Игроки) -> 4 (Информация): 05:90D2
+            bool moves = s.Cursor == 4;
+            Tap(1, PadBits.Left); Tap(1, PadBits.A);                             // -> 1, disabled: nothing
+            bool disabled = s.Cursor == 1 && chosen.Count == 0;
+            Tap(1, PadBits.B);                                                  // back to В игру
+            bool back = s.Cursor == 2;
+            Tap(1, PadBits.A);
+            bool play = chosen.Count == 1 && chosen[0] == Kunio.Client.Ui.Screens.LockerRoomScreen.Item.Play;
+            var two = Kunio.Client.Ui.Screens.LockerRoomView.Captains(new Kunio.Game.Core.Flow.MatchConfig(1, 1, hostTeam: 1));
+            bool captains = two.Count == 2 && two[0] == (1, 0) && two[1] == (0, 1)
+                && Kunio.Client.Ui.Screens.LockerRoomView.Captains(new Kunio.Game.Core.Flow.MatchConfig(1, 0)).Count == 1
+                && Kunio.Client.Ui.Screens.LockerRoomView.Captains(new Kunio.Game.Core.Flow.MatchConfig(0, 0)).Count == 0;
+            if (!owner || !moves || !disabled || !back || !play || !captains)
+                throw new InvalidOperationException($"locker room: owner={owner} moves={moves} disabled={disabled} back={back} play={play} captains={captains}");
+            GD.Print("KUNIO SMOKE LOCKER ROOM ok");
+        }
+        finally { RemoveChild(view); view.QueueFree(); }
+    }
+
     private static byte[] ReadCapture(string path)
     {
         foreach (string line in File.ReadLines(path))
@@ -586,6 +624,7 @@ public partial class RomPicker : Control
             TeamSelectSmoke();
             MatchSettingsSmoke();
             WeatherSmoke();
+            LockerRoomSmoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";

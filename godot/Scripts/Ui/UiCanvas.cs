@@ -57,5 +57,21 @@ public sealed class UiCanvas
         for (int x = Math.Max(0, x0); x < Math.Min(Width, x1); x += 2) Pixels[y * Width + x] = colour;
     }
 
+    /// <summary>A filled rectangle (clipped).</summary>
+    public void Fill(int x, int y, int width, int height, byte colour)
+    {
+        for (int row = Math.Max(0, y); row < Math.Min(Height, y + height); row++)
+            for (int col = Math.Max(0, x); col < Math.Min(Width, x + width); col++) Pixels[row * Width + col] = colour;
+    }
+
+    /// <summary>A one-pixel rectangle outline (clipped).</summary>
+    public void Frame(int x, int y, int width, int height, byte colour)
+    {
+        Fill(x, y, width, 1, colour);
+        Fill(x, y + height - 1, width, 1, colour);
+        Fill(x, y, 1, height, colour);
+        Fill(x + width - 1, y, 1, height, colour);
+    }
+
     public byte this[int x, int y] => Pixels[y * Width + x];
 }
