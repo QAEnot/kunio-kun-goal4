@@ -1,7 +1,7 @@
 ---
 id: E14.h
 title: Line-up screen: formation, captain, substitutions with player stats
-status: todo
+status: blocked
 estimate: 60m
 depends: E14.c, E12.e, E13.g
 scope: godot/Scripts/Ui/LineupScreen.cs; godot/Scenes/Ui/LineupScreen.tscn; E14-new-ui/h-lineup-screen/
