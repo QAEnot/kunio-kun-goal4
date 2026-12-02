@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 164 из 174 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
+Готово 165 из 174 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -93,8 +93,8 @@
 | E14.g | &nbsp;&nbsp;&nbsp;&nbsp;[Replace the original menus in the client; keep them in Core for tests](tasks/E14-new-ui/g-replace-classic/TASK.md) | ☐ | 60m | E14.e, E14.f, E14.h, E13.e | → claude |
 | E14.h | &nbsp;&nbsp;&nbsp;&nbsp;[Line-up screen: formation, captain, substitutions with player stats](tasks/E14-new-ui/h-lineup-screen/TASK.md) | ⛔ | 60m | E14.c, E12.e, E13.g | → claude |
 | E14.h.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Locker room menu before the half (T358 02/84) and its captain flow](tasks/E14-new-ui/h-lineup-screen/1-locker-room/TASK.md) | ✅ | 60m | E14.m | → claude |
-| E14.h.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Tactics screen (T358 02/87): formation and substitutions with player cards](tasks/E14-new-ui/h-lineup-screen/2-tactics/TASK.md) | ☐ | 60m | E14.h.1, E14.h.3 | → claude |
-| E14.h.3 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Player names in Russian and English](tasks/E14-new-ui/h-lineup-screen/3-player-names/TASK.md) | ☐ ▶ | 30m |  | → claude |
+| E14.h.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Tactics screen (T358 02/87): formation and substitutions with player cards](tasks/E14-new-ui/h-lineup-screen/2-tactics/TASK.md) | ☐ ▶ | 60m | E14.h.1, E14.h.3 | → claude |
+| E14.h.3 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Player names in Russian and English](tasks/E14-new-ui/h-lineup-screen/3-player-names/TASK.md) | ✅ | 30m |  | → claude |
 | E14.h.4 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Locker room "Погода" (T358 02/88, original 02/08 weather forecast)](tasks/E14-new-ui/h-lineup-screen/4-weather-forecast/TASK.md) | ☐ ▶ | 60m | E14.h.1 | → claude |
 | E14.h.5 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Locker room "Музыка" (T358 02/8B): the team's music](tasks/E14-new-ui/h-lineup-screen/5-music/TASK.md) | ☐ ▶ | 60m | E14.h.1 | → claude |
 | E14.i | &nbsp;&nbsp;&nbsp;&nbsp;[Developer review fixes: minimap readability, A moves on, no double Start](tasks/E14-new-ui/i-review-fixes/TASK.md) | ✅ | 45m | E14.e, E14.f | → claude |
