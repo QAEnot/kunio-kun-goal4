@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 173 из 178 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
+Готово 177 из 182 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -75,6 +75,7 @@
 | E12.c | &nbsp;&nbsp;&nbsp;&nbsp;[T358 penalty shootout: rules, kicker order, sudden death, PK modes](tasks/E12-t358-research/c-penalties/TASK.md) | ✅ | 60m | E12.b | → claude |
 | E12.d | &nbsp;&nbsp;&nbsp;&nbsp;[T358 overtime, pause owner and countdown, HUD data (minimap, weather meters)](tasks/E12-t358-research/d-overtime-pause-hud/TASK.md) | ✅ | 60m | E12.b | → claude |
 | E12.e | &nbsp;&nbsp;&nbsp;&nbsp;[T358 line-up screen: formations, captain, substitutions, player stats shown](tasks/E12-t358-research/e-lineup-stats/TASK.md) | ✅ | 60m | E12.b | → claude |
+| E12.f | &nbsp;&nbsp;&nbsp;&nbsp;[T358 sprites: team sheets (all player frames) and super shot sheets as PNG](tasks/E12-t358-research/f-sprites/TASK.md) | ✅ | 60m | E12.a | → claude |
 | E13 | **[New game flow: match setup, series, overtime, penalties, pause](tasks/E13-game-flow/GROUP.md)** | ✅ |  |  |  |
 | E13.a | &nbsp;&nbsp;&nbsp;&nbsp;[MatchConfig: the settings of a match, serializable](tasks/E13-game-flow/a-match-config/TASK.md) | ✅ | 60m | E12.b | → claude |
 | E13.b | &nbsp;&nbsp;&nbsp;&nbsp;[Start a match from MatchConfig without the original menus](tasks/E13-game-flow/b-start-from-config/TASK.md) | ✅ | 60m | E13.a | → claude |
@@ -83,6 +84,7 @@
 | E13.e | &nbsp;&nbsp;&nbsp;&nbsp;[Penalty shootout and the two PK modes](tasks/E13-game-flow/e-penalties/TASK.md) | ✅ | 60m | E13.d, E12.c | → claude |
 | E13.f | &nbsp;&nbsp;&nbsp;&nbsp;[Pause: who paused, countdown after resume](tasks/E13-game-flow/f-pause/TASK.md) | ✅ | 60m | E13.b, E12.d | → claude |
 | E13.g | &nbsp;&nbsp;&nbsp;&nbsp;[Japan 1 and Japan 2: split the 12-player Japanese team into two teams of 6](tasks/E13-game-flow/g-japan-split/TASK.md) | ✅ | 60m | E13.c | → claude |
+| E13.h | &nbsp;&nbsp;&nbsp;&nbsp;[Played teams are marked per side](tasks/E13-game-flow/h-used-per-side/TASK.md) | ✅ | 30m | E13.c | → claude |
 | E14 | **[New interface: menus, team select, settings, weather, match HUD](tasks/E14-new-ui/GROUP.md)** | ◐ |  |  |  |
 | E14.a | &nbsp;&nbsp;&nbsp;&nbsp;[UI kit: pixel text (RU/EN), option rows, pad navigation, NES-style screens](tasks/E14-new-ui/a-ui-kit/TASK.md) | ✅ | 60m | E15.a | → claude |
 | E14.b | &nbsp;&nbsp;&nbsp;&nbsp;[Main menu: players per team, CPU, modes, overtime/penalties, SELECT switch, host](tasks/E14-new-ui/b-main-menu/TASK.md) | ✅ | 60m | E14.a, E13.a | → claude |
@@ -111,9 +113,11 @@
 | E15.a | &nbsp;&nbsp;&nbsp;&nbsp;[String tables and the language setting](tasks/E15-localization/a-strings/TASK.md) | ✅ | 60m | E12.a, E11.e | → claude |
 | E15.b | &nbsp;&nbsp;&nbsp;&nbsp;[Pixel font with Latin and Cyrillic](tasks/E15-localization/b-font/TASK.md) | ✅ | 60m | E15.a | → claude |
 | E15.c | &nbsp;&nbsp;&nbsp;&nbsp;[Translate all texts: menus, teams, match messages, results](tasks/E15-localization/c-translate/TASK.md) | ☐ ▶ | 60m | E15.b, E14.g | → claude |
-| E16 | **[Player colours: 7-8 colours per kit, foundation for customization](tasks/E16-player-palettes/GROUP.md)** | ☐ |  |  |  |
+| E16 | **[Player colours: 7-8 colours per kit, foundation for customization](tasks/E16-player-palettes/GROUP.md)** | ◐ |  |  |  |
 | E16.a | &nbsp;&nbsp;&nbsp;&nbsp;[Kit colour model and per-object RGB palettes in the modern view](tasks/E16-player-palettes/a-kit-model/TASK.md) | ☐ ▶ | 60m | E11.c | → claude |
 | E16.b | &nbsp;&nbsp;&nbsp;&nbsp;[Sprite art with more than 3 colours: format and renderer support](tasks/E16-player-palettes/b-art-format/TASK.md) | ☐ | 60m | E16.a, E15.b, E14.f | → claude |
+| E16.c | &nbsp;&nbsp;&nbsp;&nbsp;[Players in the match drawn with T358's graphics (heads per character, bodies, colours)](tasks/E16-player-palettes/c-t358-players/TASK.md) | ✅ | 120m | E12.f | → claude |
+| E16.d | &nbsp;&nbsp;&nbsp;&nbsp;[T358 players: no crash on the score screen after a goal](tasks/E16-player-palettes/d-goal-crash/TASK.md) | ✅ | 30m | E16.c | → claude |
 | E17 | **[Controls of the new modes: passes by press length, curl](tasks/E17-controls/GROUP.md)** | ☐ |  |  |  |
 | E17.a | &nbsp;&nbsp;&nbsp;&nbsp;[Passes by press length: short to a teammate in the direction, lofted, strong; curl](tasks/E17-controls/a-pass-by-hold/TASK.md) | ☐ ▶ | 60m | E13.d | → claude |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |

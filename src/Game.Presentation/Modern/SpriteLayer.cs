@@ -11,13 +11,28 @@ namespace Kunio.Game.Presentation.Modern
     {
         public SpritePart(int x, int y, byte tile, byte attributes)
         {
-            X = x; Y = y; Tile = tile; Attributes = attributes;
+            X = x; Y = y; Tile = tile; Attributes = attributes; Chr = -1; Row = 0;
         }
+
+        private SpritePart(int x, int y, int chr, byte attributes, byte row)
+        {
+            X = x; Y = y; Tile = 0; Attributes = attributes; Chr = chr; Row = row;
+        }
+
+        /// <summary>E16.c: an 8 × 8 piece of a T358 player (<see cref="T358Players"/>): <paramref name="chr"/> the tile's offset in the
+        /// sprite image, attributes bits 5-7 as in OAM, <paramref name="row"/> the colour row 0-11.</summary>
+        public static SpritePart T358(int x, int y, int chr, byte attributes, byte row) => new SpritePart(x, y, chr, attributes, row);
 
         public int X { get; }
         public int Y { get; }
         public byte Tile { get; }
         public byte Attributes { get; }
+
+        /// <summary>The T358 tile offset, or -1 for a part drawn from the PPU's CHR.</summary>
+        public int Chr { get; }
+
+        /// <summary>The colour row of a T358 part.</summary>
+        public byte Row { get; }
     }
 
     /// <summary>
@@ -47,6 +62,9 @@ namespace Kunio.Game.Presentation.Modern
 
         private readonly List<SpritePart> _classicParts = new List<SpritePart>();
 
+        /// <summary>E16.c: draws players 0-11 with the T358 hack's graphics (not in the classic parts); null: the original's.</summary>
+        public T358Players? Players { get; set; }
+
         /// <summary>Also emit the classic parts (from the list as far $01 sees it, after the flicker) into
         /// <see cref="ClassicParts"/>, for tests against OAM.</summary>
         public bool BuildClassic { get; set; }
@@ -72,13 +90,16 @@ namespace Kunio.Game.Presentation.Modern
             _classicParts.Clear();
             if (BuildClassic) Emit(ram, rom, ram.Slice(0xA1, ram[0xF4]), true, _classicParts);
             ReadOnlySpan<byte> list = _listCount >= 0 ? _list.AsSpan(0, _listCount) : ram.Slice(0xA1, ram[0xF4]);
-            Emit(ram, rom, list, false, _parts);
+            Emit(ram, rom, list, false, _parts, Players);
             _parts.Reverse();
             _listCount = -1;
         }
 
         /// <summary>04:8031's parts for <paramref name="list"/>, in emission order (the last OAM slot first).</summary>
-        public static void Emit(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list, bool classic, List<SpritePart> parts)
+        public static void Emit(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list, bool classic, List<SpritePart> parts) =>
+            Emit(ram, rom, list, classic, parts, null);
+
+        private static void Emit(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list, bool classic, List<SpritePart> parts, T358Players? players)
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (parts is null) throw new ArgumentNullException(nameof(parts));
@@ -119,6 +140,11 @@ namespace Kunio.Game.Presentation.Modern
                 int palette = Read(ram, rom, 0x83BC + o);
                 int colour = ram[0x55C + o];
                 int set = ram[0x61 + o];
+                if (players != null && !classic && o < T358Players.Objects && set == 0)
+                {
+                    players.Emit(ram, o, x, lifted, limit, flag, parts);
+                    continue;
+                }
                 if (set == 3)                                                          // 8296: single sprite
                 {
                     int frame = animation & 0x7F;
@@ -170,14 +196,21 @@ namespace Kunio.Game.Presentation.Modern
         /// <paramref name="hideLeft"/> the leftmost 8 px get no sprites (PPUMASK bit 2 clear).
         /// </summary>
         public static void Render(PpuState ppu, IReadOnlyList<SpritePart> parts, int offsetX, int width, int height,
-            Span<byte> colours, ReadOnlySpan<bool> backgroundOpaque, bool hideLeft)
+            Span<byte> colours, ReadOnlySpan<bool> backgroundOpaque, bool hideLeft) =>
+            Render(ppu, parts, offsetX, width, height, colours, backgroundOpaque, hideLeft, null);
+
+        /// <summary>As above; T358 parts (<see cref="SpritePart.Chr"/>) take their pixels from <paramref name="players"/> and their colour
+        /// indices from <see cref="T358Players.FirstColour"/> + 16 × row + slot.</summary>
+        public static void Render(PpuState ppu, IReadOnlyList<SpritePart> parts, int offsetX, int width, int height,
+            Span<byte> colours, ReadOnlySpan<bool> backgroundOpaque, bool hideLeft, T358Players? players)
         {
             if (ppu is null) throw new ArgumentNullException(nameof(ppu));
             if (parts is null) throw new ArgumentNullException(nameof(parts));
             if (!ppu.SpritesEnabled || !ppu.ShowSprites) return;
             bool tall = (ppu.Control & 0x20) != 0;
             int partHeight = tall ? 16 : 8;
-            Span<byte> line = width <= 512 ? stackalloc byte[width] : new byte[width];
+            // Per pixel: 0 empty, else bit 9 set, bit 8 behind the background, low byte the colour index.
+            Span<ushort> line = width <= 512 ? stackalloc ushort[width] : new ushort[width];
             for (int row = 1; row < height; row++)
             {
                 line.Clear();
@@ -185,6 +218,25 @@ namespace Kunio.Game.Presentation.Modern
                 for (int i = 0; i < parts.Count; i++)
                 {
                     SpritePart p = parts[i];
+                    if (p.Chr >= 0)
+                    {
+                        int r8 = row - 1 - p.Y;
+                        if ((uint)r8 >= 8u || players == null) continue;
+                        int left8 = p.X + offsetX;
+                        if (left8 >= width || left8 <= -8) continue;
+                        if ((p.Attributes & 0x80) != 0) r8 = 7 - r8;
+                        bool flipX = (p.Attributes & 0x40) != 0;
+                        for (int dx = 0; dx < 8; dx++)
+                        {
+                            int x = left8 + dx;
+                            if (x < 0 || x >= width || line[x] != 0 || (hideLeft && x < 8)) continue;
+                            int slot = players.Pixel(p.Chr, r8, flipX ? 7 - dx : dx);
+                            if (slot == 0) continue;
+                            line[x] = (ushort)(0x200 | (p.Attributes & 0x20) << 3 | (T358Players.FirstColour + p.Row * 16 + slot));
+                            any = true;
+                        }
+                        continue;
+                    }
                     int r = row - 1 - p.Y;
                     if ((uint)r >= (uint)partHeight) continue;
                     int left = p.X + offsetX;
@@ -202,16 +254,16 @@ namespace Kunio.Game.Presentation.Modern
                         int bit = flip ? dx : 7 - dx;
                         int value = (((high >> bit) & 1) << 1) | ((low >> bit) & 1);
                         if (value == 0) continue;
-                        line[x] = (byte)(0x80 | (p.Attributes & 0x20) << 1 | 0x10 | ((p.Attributes & 3) << 2) | value);
+                        line[x] = (ushort)(0x200 | (p.Attributes & 0x20) << 3 | ppu.PaletteColor(0x10 | ((p.Attributes & 3) << 2) | value));
                         any = true;
                     }
                 }
                 if (!any) continue;
                 for (int x = 0; x < width; x++)
                 {
-                    byte s = line[x];
-                    if (s == 0 || ((s & 0x40) != 0 && backgroundOpaque[row * width + x])) continue;
-                    colours[row * width + x] = ppu.PaletteColor(s & 0x1F);
+                    ushort s = line[x];
+                    if (s == 0 || ((s & 0x100) != 0 && backgroundOpaque[row * width + x])) continue;
+                    colours[row * width + x] = (byte)s;
                 }
             }
         }

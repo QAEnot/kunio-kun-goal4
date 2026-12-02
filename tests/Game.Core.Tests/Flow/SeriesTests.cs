@@ -27,16 +27,18 @@ public sealed class SeriesTests
     }
 
     [Fact]
-    public void PlayedTeamsAreMarkedForBothSidesAndStaySelectable()
+    public void PlayedTeamsAreMarkedForTheSideThatPlayedThemAndStaySelectable()
     {
         var s = new Series(1);
         Play(s, 3, 7, 0);
-        Assert.Equal(new[] { 3, 7 }, Enumerable.Range(0, 14).Where(s.IsUsed));
+        Assert.Equal(new[] { 3 }, Enumerable.Range(0, 14).Where(t => s.IsUsed(0, t)));
+        Assert.Equal(new[] { 7 }, Enumerable.Range(0, 14).Where(t => s.IsUsed(1, t)));
         Assert.Equal((-1, -1), (s.Pick(0), s.Pick(1)));
         Play(s, 7, 3, 0);
-        s.SetUsed(3, false);
-        s.SetUsed(13, true);
-        Assert.Equal(new[] { 7, 13 }, Enumerable.Range(0, 14).Where(s.IsUsed));
+        s.SetUsed(0, 3, false);
+        s.SetUsed(1, 13, true);
+        Assert.Equal(new[] { 7 }, Enumerable.Range(0, 14).Where(t => s.IsUsed(0, t)));
+        Assert.Equal(new[] { 3, 7, 13 }, Enumerable.Range(0, 14).Where(t => s.IsUsed(1, t)));
     }
 
     [Fact]
@@ -94,7 +96,7 @@ public sealed class SeriesTests
         Play(s, free[0], free[1], 0);
         Assert.Equal(bans, Bans(s));
         Assert.Throws<InvalidOperationException>(() => s.DrawBans(3));
-        for (int t = 0; t < MatchConfig.TeamCount; t++) s.SetUsed(t, true);
+        for (int t = 0; t < MatchConfig.TeamCount; t++) { s.SetUsed(0, t, true); s.SetUsed(1, t, true); }
         Play(s, free[0], free[1], 0);                                           // the pool never runs out: marks do not block
         Assert.Throws<ArgumentOutOfRangeException>(() => new Series(1).DrawBans(11));
         Assert.Throws<ArgumentOutOfRangeException>(() => new Series(1).DrawBans(-1));
@@ -105,7 +107,8 @@ public sealed class SeriesTests
     {
         var s = new Series(0xDEADBEEF);
         s.DrawBans(4);
-        s.SetUsed(6, true);
+        s.SetUsed(0, 6, true);
+        s.SetUsed(1, 9, true);
         s.SetWins(0, 42);
         s.SetPick(1, Enumerable.Range(0, 14).First(t => s.CanPick(1, t)));
         byte[] bytes = s.ToBytes();
@@ -122,7 +125,7 @@ public sealed class SeriesTests
     {
         byte[] good = new Series(5).ToBytes();
         Assert.Throws<FormatException>(() => Series.Read(good.AsSpan(1)));
-        foreach (var (at, value) in new[] { (0, 2), (1, 2), (2, 100), (3, 255), (5, 0x40), (7, 0x40), (8, 14), (9, 0xFE) })
+        foreach (var (at, value) in new[] { (0, 1), (0, 3), (1, 2), (2, 100), (3, 255), (5, 0x40), (7, 0x40), (8, 14), (9, 0xFE), (17, 0x40) })
         {
             byte[] bad = (byte[])good.Clone();
             bad[at] = (byte)value;

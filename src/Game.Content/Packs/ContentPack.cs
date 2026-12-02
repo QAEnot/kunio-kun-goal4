@@ -37,6 +37,9 @@ namespace Kunio.Game.Content.Packs
         /// <summary>E14.h.5: the pack's sound image file (§3.12), or null.</summary>
         public byte[]? SoundImageFile { get; private set; }
 
+        /// <summary>E16.c: the pack's sprite image file (§3.13), or null.</summary>
+        public byte[]? SpriteImageFile { get; private set; }
+
         public IReadOnlyList<(IReadOnlyDictionary<string, byte[]> Glyphs, byte[] Bytes)> FontFiles { get; private set; } = Array.Empty<(IReadOnlyDictionary<string, byte[]>, byte[])>();
 
         public PackManifest Manifest { get; }
@@ -83,7 +86,7 @@ namespace Kunio.Game.Content.Packs
             var patches = new List<PackPatch>();
             var text = new List<(TextTable, byte[])>();
             var fonts = new List<(IReadOnlyDictionary<string, byte[]>, byte[])>();
-            byte[]? sound = null;
+            byte[]? sound = null, sprites = null;
             foreach (PackFileEntry e in m.Files)
             {
                 byte[] bytes = data[e.Path];
@@ -131,6 +134,11 @@ namespace Kunio.Game.Content.Packs
                         if (sound != null) throw new PackValidationException(PackError.ManifestInvalid, m.Id, e.Path, "a pack has one sound image");
                         sound = bytes;
                         break;
+                    case "sprite-image":
+                        T358Sprites.Parse(bytes, m.Id, e.Path);
+                        if (sprites != null) throw new PackValidationException(PackError.ManifestInvalid, m.Id, e.Path, "a pack has one sprite image");
+                        sprites = bytes;
+                        break;
                     default:
                         throw new PackValidationException(PackError.KindNotSupported, m.Id, e.Path, $"file kind '{e.Kind}' is reserved in format 1; its content is defined by a later task (E7.c-f) and this loader cannot apply it yet");
                 }
@@ -139,7 +147,7 @@ namespace Kunio.Game.Content.Packs
             if (m.IsBase && chr == null) throw new PackValidationException(PackError.FileMissing, m.Id, null, "a base pack needs a chr file");
             if (text.GroupBy(t => t.Item1.Language).Any(g => g.Count() > 1))
                 throw new PackValidationException(PackError.ManifestInvalid, m.Id, null, "a pack has one text file per language");
-            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text) { FontFiles = fonts, SoundImageFile = sound };
+            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text) { FontFiles = fonts, SoundImageFile = sound, SpriteImageFile = sprites };
         }
 
         /// <summary>
@@ -211,12 +219,14 @@ namespace Kunio.Game.Content.Packs
             var text = order.SelectMany(p => p.TextFiles).ToList();
             var fonts = order.SelectMany(p => p.FontFiles).ToList();
             byte[]? sound = order.Select(p => p.SoundImageFile).LastOrDefault(f => f != null);   // a later pack's replaces
-            string presentation = PresentationHash(palette, chr, basePack.DmcSamples, text, fonts.Select(f => f.Bytes).ToList(), sound);
+            byte[]? sprites = order.Select(p => p.SpriteImageFile).LastOrDefault(f => f != null);
+            string presentation = PresentationHash(palette, chr, basePack.DmcSamples, text, fonts.Select(f => f.Bytes).ToList(), sound, sprites);
             string list = string.Join(", ", order.Select(p => $"{p.Manifest.Id}@{p.Manifest.Version}"));
             return new ResolvedContent(rom, chr, palette, gameplay, presentation, list, warnings, basePack.DmcSamples, text.Select(t => t.Table).ToList())
             {
                 Fonts = fonts.Select(f => f.Glyphs).ToList(),
                 SoundImage = sound,
+                SpriteImage = sprites,
             };
         }
 
@@ -256,7 +266,11 @@ namespace Kunio.Game.Content.Packs
 
         /// <summary>§6 presentation hash with the sound image (§3.12) last; without one it is the hash above.</summary>
         public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc, IReadOnlyList<(TextTable Table, byte[] Bytes)> text,
-            IReadOnlyList<byte[]> fonts, byte[]? soundImage)
+            IReadOnlyList<byte[]> fonts, byte[]? soundImage) => PresentationHash(palette, chr, dmc, text, fonts, soundImage, null);
+
+        /// <summary>§6 presentation hash with the sprite image (§3.13) after the sound image; without one it is the hash above.</summary>
+        public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc, IReadOnlyList<(TextTable Table, byte[] Bytes)> text,
+            IReadOnlyList<byte[]> fonts, byte[]? soundImage, byte[]? spriteImage)
         {
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             sha.AppendData(Encoding.ASCII.GetBytes("KNPK-PRESENT-1\n"));
@@ -286,6 +300,11 @@ namespace Kunio.Game.Content.Packs
             {
                 sha.AppendData(Encoding.ASCII.GetBytes($"sound-image 0 {soundImage.Length.ToString(CultureInfo.InvariantCulture)}\n"));
                 sha.AppendData(soundImage);
+            }
+            if (spriteImage != null)
+            {
+                sha.AppendData(Encoding.ASCII.GetBytes($"sprite-image 0 {spriteImage.Length.ToString(CultureInfo.InvariantCulture)}\n"));
+                sha.AppendData(spriteImage);
             }
             return Hex(sha.GetHashAndReset());
         }
@@ -430,6 +449,9 @@ namespace Kunio.Game.Content.Packs
 
         /// <summary>E14.h.5: the sound image file (§3.12: table address, then $6000-$BFFF), or null.</summary>
         public byte[]? SoundImage { get; internal set; }
+
+        /// <summary>E16.c: the sprite image file (§3.13, <see cref="Kunio.Game.Core.Sprites.T358SpriteImage"/>), or null.</summary>
+        public byte[]? SpriteImage { get; internal set; }
 
         /// <summary>DMC sample bytes of the base pack (§3.9): PRG offset ranges the APU plays, not read by Core.</summary>
         public IReadOnlyList<PrgRange> DmcSamples { get; }

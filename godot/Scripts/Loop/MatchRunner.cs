@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 using Kunio.Client.Audio;
 using Kunio.Client.Boot;
@@ -29,6 +30,7 @@ public partial class MatchRunner : Node
     private readonly byte[] _pads = new byte[4];
     private byte[] _rgb = new byte[256 * 240 * 3];
     private byte[] _indices = new byte[256 * 240];
+    private readonly byte[] _colours = new byte[PpuFrameSource.ExtraColours];   // E16.c: RGB of the indices 64-255 of the last frame
     private PadReader _reader = null!;
     private int _smokePlayer = -1, _smokeStartX, _smokeRightPolls;
     private PpuFrameSource? _match;
@@ -163,7 +165,7 @@ public partial class MatchRunner : Node
                     _match.Begin(_pads);
                 }
                 wait += Time.GetTicksUsec() - w0;
-                _shown = _match.TryTake(_indices, _writes);
+                _shown = _match.TryTake(_indices, _writes, _colours);
                 _audio!.PushFrame(_writes);
                 if (KunioSession.SmokeMatchSeconds > 0 && !_audioReported && _audio.Frames == 60)
                 {
@@ -180,9 +182,10 @@ public partial class MatchRunner : Node
         }
         if (frames > 0)
         {
-            if (_palette != null && _shown) _palette.ToRgb(_indices, _rgb);
+            if (_palette != null && _shown) _palette.ToRgb(_indices, _rgb, _match.DrawsT358Players ? _colours : null);
             else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
             _image!.SetData(_width, _height, false, Image.Format.Rgb8, _rgb);
+            SmokeShot();
             _texture!.Update(_image);
         }
         ulong work = Time.GetTicksUsec() - t0;
@@ -259,6 +262,18 @@ public partial class MatchRunner : Node
 
     public override void _ExitTree() => _match?.Dispose();
 
+    // E16.c: KUNIO_MATCH_SHOTS="steps,steps,..." with KUNIO_SCREENSHOTS saves the match frame after those steps (the first match only).
+    private static readonly System.Collections.Generic.Queue<long> s_shots = new(
+        (System.Environment.GetEnvironmentVariable("KUNIO_MATCH_SHOTS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToList());
+
+    private void SmokeShot()
+    {
+        if (s_shots.Count == 0 || _match == null || _match.Steps < s_shots.Peek() || !_shown) return;
+        if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is not { } dir) return;
+        System.IO.Directory.CreateDirectory(dir);
+        _image!.SavePng(System.IO.Path.Combine(dir, $"e16c-match-{s_shots.Dequeue()}.png"));
+    }
+
     // The match's frame source with its rules and HUD (E14.e, E14.f).
     private void OpenMatch()
     {
@@ -270,6 +285,10 @@ public partial class MatchRunner : Node
         {
             _match.Rules = new MatchRules(config, Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0);
             _match.Sound = KunioSession.SoundImage;                             // E14.h.5: T358's tunes ($055A $51-$56) can be chosen
+            if (KunioSession.Palette is { } system && KunioSession.SpriteImage is { } sprites && _view != null)
+            {
+                _match.UseT358Players(sprites, system);                         // E16.c: the players as T358 draws them
+            }
         }
         if (_view == ClassicViewRule.Wide)
         {

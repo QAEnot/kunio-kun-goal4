@@ -19,7 +19,15 @@ public sealed class T358Machine : ICpuBus
     public bool HideSprites { get; set; }
 
     private readonly byte[] _ram = new byte[0x2000], _wram = new byte[0x2000], _vram = new byte[0x1000], _palette = new byte[0x100], _oam = new byte[0x400];
-    private readonly byte[] _r = new byte[8];
+    private readonly byte[] _r = new byte[8], _rOuter = new byte[8];
+
+    /// <summary>
+    /// E12.f: the mapper 12 register's nibble is taken when a CHR bank register is written (R0/R1 the low nibble, R2-R5 the high
+    /// one), not applied to all banks at once. The player uploader (bank $20 $912B) writes $4567 twice, each time just before a
+    /// bank register; only this reading gives the bodies (research/notes/T358-SPRITES.md, T358SpriteTests). Off by default:
+    /// the earlier menu and font findings were made without it.
+    /// </summary>
+    public bool LatchedOuter { get; set; }
     private byte _select, _ctrl, _mask, _oamAddr, _buffer, _irqLatch, _irqCounter;
     private bool _irqReload, _irqEnabled, _irqLine, _horizontal, _vblank, _sprite0, _latch;
     private int _v, _t, _fineX, _strobe;
@@ -31,6 +39,9 @@ public sealed class T358Machine : ICpuBus
 
     /// <summary>RAM address whose writes are logged in <see cref="WatchLog"/>; -1: none.</summary>
     public int WatchAddress { get; set; } = -1;
+    /// <summary>E12.f: CPU RAM range whose writes are logged too.</summary>
+    public int WatchFrom { get; set; }
+    public int WatchTo { get; set; }
     public List<string> WatchLog { get; } = new();
 
     /// <summary>Keeps the last 4096 instructions for <see cref="Trace"/>.</summary>
@@ -64,6 +75,17 @@ public sealed class T358Machine : ICpuBus
     /// <summary>$401C: the CPU runs without using up time (fast loads).</summary>
     public bool Turbo { get; private set; }
     public ReadOnlySpan<byte> Ram => _ram;
+    /// <summary>E12.f: sprite memory (planar: Y[256], tile[256], attribute[256], X[256]) and palette RAM ($3F00-$3FFF, values up to $FF).</summary>
+    public ReadOnlySpan<byte> Oam => _oam;
+    public ReadOnlySpan<byte> Palette => _palette;
+    /// <summary>E12.f: writes through $2007 to PPU $4000-$FFFF (v), last value per address; $A000-$BFFF holds the uploaded sprite tiles.</summary>
+    public byte[] ExtraPpu { get; } = new byte[0x10000];
+    /// <summary>E12.f: called before every instruction (research breakpoints).</summary>
+    public Action<T358Machine>? OnStep { get; set; }
+
+    /// <summary>E12.f: RGB of each palette value as defined through $401B (groups of four writes: value, R, G, B).</summary>
+    public byte[] Colours { get; } = new byte[256 * 3];
+    private int _colourStep, _colourIndex;
     public ReadOnlySpan<byte> Wram => _wram;
 
     /// <summary>Writes CPU RAM ($0000-$1FFF): configured experiments such as a short clock; not a menu-reachable state.</summary>
@@ -116,6 +138,7 @@ public sealed class T358Machine : ICpuBus
             if (_irqLine) Cpu.Irq();
             if (Cpu.PC < 0x6000) throw new InvalidOperationException($"PC ${Cpu.PC:X4}: execution outside ROM and $6000 RAM.");
             if (Tracing) Record();
+            OnStep?.Invoke(this);
             _lastPc = Cpu.PC;
             Cpu.Step();
             if (!Turbo) _budget -= CyclesPerInstruction;
@@ -158,8 +181,16 @@ public sealed class T358Machine : ICpuBus
 
     private void RenderLine(int y)
     {
+        RenderLineCore(y);
         Span<byte> line = Frame.AsSpan(y * 256, 256);
-        line.Fill((byte)(_palette[0] & 0x3F));
+        line.CopyTo(FrameRaw.AsSpan(y * 256, 256));
+        for (int x = 0; x < 256; x++) line[x] &= 0x3F;
+    }
+
+    private void RenderLineCore(int y)
+    {
+        Span<byte> line = Frame.AsSpan(y * 256, 256);
+        line.Fill(_palette[0]);
         Span<bool> opaque = stackalloc bool[256];
         if ((_mask & 0x08) != 0)
         {
@@ -173,10 +204,11 @@ public sealed class T358Machine : ICpuBus
                 byte attr = _vram[NameTable(0x23C0 | nt << 10 | (ty >> 2) << 3 | tx >> 2)];
                 int pal = (attr >> (((ty & 2) << 1) | (tx & 2))) & 3; int c = Pixel(table, tile, fineY, 7 - (sx & 7));
                 if (((sx & 7) == 0 || x == 0) && (y >> 3) < 30) BackgroundChr[(y >> 3) * 32 + (x >> 3)] = ChrOffset(table, tile << 5);
-                if (c != 0) { line[x] = (byte)(_palette[(pal << 4 | c) & 0x7F] & 0x3F); opaque[x] = true; }
+                if (c != 0) { line[x] = _palette[(pal << 4 | c) & 0x7F]; opaque[x] = true; }
             }
         }
         if ((_mask & 0x10) == 0 || HideSprites) return;
+        if (PlanarSprites) { RenderPlanarSprites(y, line, opaque); return; }
         int height = (_ctrl & 0x20) != 0 ? 16 : 8;
         Span<bool> taken = stackalloc bool[256];
         for (int i = 0; i < 256; i++)
@@ -191,7 +223,37 @@ public sealed class T358Machine : ICpuBus
                 int c = Pixel(table, t, row & 7, (at & 0x40) != 0 ? k : 7 - k);
                 if (c == 0 || taken[sx + k]) continue;
                 taken[sx + k] = true;
-                if ((at & 0x20) == 0 || !opaque[sx + k]) line[sx + k] = (byte)(_palette[(0x40 | (at & 3) << 4 | c) & 0x7F] & 0x3F);
+                if ((at & 0x20) == 0 || !opaque[sx + k]) line[sx + k] = _palette[(0x40 | (at & 3) << 4 | c) & 0x7F];
+            }
+        }
+    }
+
+    /// <summary>
+    /// E12.f: the 1024-byte OAM is planar (Y[256], tile[256], attribute[256], X[256]); sprite patterns are the 32-byte tiles the
+    /// game uploads to PPU $A000 + tile x 32; the attribute's low nibble selects palette row $40 + n x 16 (bit 6 flip X, bit 7 flip
+    /// Y, bit 5 behind the background as usual). Matches the hack's own pictures in the emulator it was made for.
+    /// Pixels are palette RAM values (may exceed $3F) in <see cref="FrameRaw"/>, RGB through <see cref="Colours"/>;
+    /// <see cref="Frame"/> keeps the low 6 bits.
+    /// </summary>
+    public bool PlanarSprites { get; set; }
+    public byte[] FrameRaw { get; } = new byte[256 * 240];
+
+    private void RenderPlanarSprites(int y, Span<byte> line, Span<bool> opaque)
+    {
+        Span<bool> taken = stackalloc bool[256];
+        for (int i = 0; i < 256; i++)
+        {
+            int row = y - 1 - _oam[i];
+            if (row < 0 || row >= 8) continue;
+            byte tile = _oam[0x100 + i], at = _oam[0x200 + i], sx = _oam[0x300 + i];
+            if ((at & 0x80) != 0) row = 7 - row;
+            for (int k = 0; k < 8 && sx + k < 256; k++)
+            {
+                int bit = (at & 0x40) != 0 ? k : 7 - k, a = 0xA000 + tile * 32 + row;
+                int c = ((ExtraPpu[a] >> bit) & 1) | ((ExtraPpu[a + 8] >> bit) & 1) << 1 | ((ExtraPpu[a + 16] >> bit) & 1) << 2 | ((ExtraPpu[a + 24] >> bit) & 1) << 3;
+                if (c == 0 || taken[sx + k]) continue;
+                taken[sx + k] = true;
+                if ((at & 0x20) == 0 || !opaque[sx + k]) line[sx + k] = _palette[(0x40 + (at & 0x0F) * 16 + c) & 0xFF];
             }
         }
     }
@@ -202,7 +264,7 @@ public sealed class T358Machine : ICpuBus
     {
         int unit = offset >> 11, half = (_select & 0x80) != 0 ? table ^ 1 : table;
         int bank = half == 0 ? (_r[unit >> 1] & 0xFE) | (unit & 1) : _r[2 + unit];
-        int outer = table == 0 ? Outer & 0x0F : Outer >> 4;
+        int outer = LatchedOuter ? _rOuter[half == 0 ? unit >> 1 : 2 + unit] : table == 0 ? Outer & 0x0F : Outer >> 4;
         return ((outer << 8 | bank) << 11 | (offset & 0x7FF)) & (_chr.Length - 1);
     }
 
@@ -265,14 +327,14 @@ public sealed class T358Machine : ICpuBus
     {
         if (address < 0x2000)
         {
-            if (address == WatchAddress) WatchLog.Add($"frame {Frames} pc={Cpu.PC:X4} op@{_lastPc:X4} ${address:X4}={value:X2} bank={PrgBank(0):X2},{PrgBank(1):X2}");
+            if (address == WatchAddress || (address >= WatchFrom && address < WatchTo)) WatchLog.Add($"frame {Frames} pc={Cpu.PC:X4} op@{_lastPc:X4} ${address:X4}={value:X2} bank={PrgBank(0):X2},{PrgBank(1):X2}");
             _ram[address] = value;
             return;
         }
         if (address >= 0x8000) { WriteMmc3(address, value); return; }
         if (address >= 0x6000)
         {
-            if (address == WatchAddress) WatchLog.Add($"frame {Frames} pc={Cpu.PC:X4} op@{_lastPc:X4} ${address:X4}={value:X2} bank={PrgBank(0):X2},{PrgBank(1):X2}");
+            if (address == WatchAddress || (address >= WatchFrom && address < WatchTo)) WatchLog.Add($"frame {Frames} pc={Cpu.PC:X4} op@{_lastPc:X4} ${address:X4}={value:X2} bank={PrgBank(0):X2},{PrgBank(1):X2}");
             _wram[address & 0x1FFF] = value;
             return;
         }
@@ -293,6 +355,13 @@ public sealed class T358Machine : ICpuBus
             return;
         }
         if (address == 0x401C) { Turbo = value != 0; return; }
+        if (address == 0x401B)
+        {
+            // E12.f: colour definitions, groups of four writes: palette value, R, G, B (bank $18 $804C/$8122).
+            if (_colourStep == 0) _colourIndex = value;
+            else Colours[_colourIndex * 3 + _colourStep - 1] = value;
+            _colourStep = (_colourStep + 1) & 3;
+        }
         if (address > 0x4017) Unknown("W", address);
     }
 
@@ -323,7 +392,7 @@ public sealed class T358Machine : ICpuBus
                 int a = _v & 0x3FFF;
                 if (_v < 0x4000 && a >= 0x3F00) _palette[a & 0xFF] = value;
                 else if (_v < 0x4000 && a >= 0x2000) _vram[NameTable(a)] = value;
-                else if (_v >= 0x2000) Unknown("V", (ushort)(_v & 0xFF00));
+                else if (_v >= 0x2000) { Unknown("V", (ushort)(_v & 0xFF00)); ExtraPpu[_v & 0xFFFF] = value; }
                 _v = (_v + ((_ctrl & 4) != 0 ? 32 : 1)) & 0xFFFF;
                 break;
         }
@@ -334,7 +403,10 @@ public sealed class T358Machine : ICpuBus
         switch (address & 0xE001)
         {
             case 0x8000: _select = value; break;
-            case 0x8001: _r[_select & 7] = value; break;
+            case 0x8001:
+                _r[_select & 7] = value;
+                _rOuter[_select & 7] = (byte)((_select & 7) < 2 ? Outer & 0x0F : Outer >> 4);
+                break;
             case 0xA000: _horizontal = (value & 1) != 0; break;
             case 0xC000: _irqLatch = value; break;
             case 0xC001: _irqReload = true; break;

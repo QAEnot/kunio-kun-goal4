@@ -110,6 +110,20 @@ public sealed class PpuFrameSource : IDisposable
         set => _presentation.StepState.Rules = value;
     }
 
+    /// <summary>Bytes of the RGB of the colour indices 64-255.</summary>
+    public const int ExtraColours = (256 - T358Players.FirstColour) * 3;
+
+    /// <summary>E16.c: draw the players of the modern view with the T358 hack's graphics (<paramref name="image"/>; null: the
+    /// original's). <paramref name="systemPalette"/> gives the kit colours. Set before the first step.</summary>
+    public void UseT358Players(Kunio.Game.Core.Sprites.T358SpriteImage? image, byte[] systemPalette)
+    {
+        if (_presentation.Sprites is not { } sprites) return;
+        sprites.Players = image == null ? null : new T358Players(image, systemPalette);
+    }
+
+    /// <summary>E16.c: the modern view draws the players with T358's graphics.</summary>
+    public bool DrawsT358Players => _presentation.Sprites?.Players != null;
+
     /// <summary>E14.h.5: the sound data the match's driver reads (T358's music); null: the ROM's. Set before the first step.</summary>
     public ClassicSoundImage? Sound
     {
@@ -219,7 +233,10 @@ public sealed class PpuFrameSource : IDisposable
 
     /// <summary>Takes the oldest finished frame into <paramref name="indices"/> (<see cref="Width"/> × <see cref="Height"/> colour indices) and its APU
     /// writes into <paramref name="writes"/> (cleared first).</summary>
-    public bool TryTake(byte[] indices, List<int>? writes = null)
+    public bool TryTake(byte[] indices, List<int>? writes = null) => TryTake(indices, writes, null);
+
+    /// <summary>As above; <paramref name="colours"/> (<see cref="ExtraColours"/> bytes) takes the RGB of the frame's indices 64-255 (E16.c).</summary>
+    public bool TryTake(byte[] indices, List<int>? writes, byte[]? colours)
     {
         writes?.Clear();
         Frame f;
@@ -229,6 +246,7 @@ public sealed class PpuFrameSource : IDisposable
             f = _frames.Dequeue();
         }
         Buffer.BlockCopy(f.Pixels, 0, indices, 0, _pixels);
+        if (colours != null) Buffer.BlockCopy(f.Colours, 0, colours, 0, ExtraColours);
         writes?.AddRange(f.Writes);
         Release(f);
         return true;
@@ -372,6 +390,7 @@ public sealed class PpuFrameSource : IDisposable
         f ??= new Frame(_pixels);
         if (_modern) ModernView.Compose(_presentation, frame, f.Pixels, Hud);
         else Buffer.BlockCopy(frame.Pixels, 0, f.Pixels, 0, _pixels);
+        if (_presentation.Sprites?.Players is { } players) players.Colours.CopyTo(f.Colours);
         f.Writes.AddRange(_carry);
         _carry.Clear();
         _writeTarget = f.Writes;
@@ -383,6 +402,7 @@ public sealed class PpuFrameSource : IDisposable
         public Frame(int pixels) => Pixels = new byte[pixels];
 
         public readonly byte[] Pixels;
+        public readonly byte[] Colours = new byte[ExtraColours];       // E16.c: RGB of the indices 64-255 (T358 players)
         public readonly List<int> Writes = new();
     }
 }
