@@ -9,12 +9,12 @@ public static class MatchConfigs
     public static MatchConfig With(MatchConfig c, int? humans0 = null, int? humans1 = null, MatchMode? mode = null, bool? overtime = null,
         bool? penalties = null, int? hostTeam = null, bool? selectSwitch = null, int? team0 = null, int? team1 = null, int? autobanCount = null,
         int? halfSeconds = null, BotSpeed? botSpeed = null, int? humidity = null, int? rain = null, int? wind = null, FieldSurface? surface = null,
-        int? lightning = null, int? tornado = null)
+        int? lightning = null, int? tornado = null, TeamLineup? lineup0 = null, TeamLineup? lineup1 = null)
     {
         if (c is null) throw new ArgumentNullException(nameof(c));
         int h0 = humans0 ?? c.Humans(0), h1 = humans1 ?? c.Humans(1);
         int bans = autobanCount ?? c.AutobanCount;
-        TeamLineup? l0 = Humans(c.Lineup(0)) == h0 ? c.Lineup(0) : null, l1 = Humans(c.Lineup(1)) == h1 ? c.Lineup(1) : null;
+        TeamLineup? l0 = lineup0 ?? (Humans(c.Lineup(0)) == h0 ? c.Lineup(0) : null), l1 = lineup1 ?? (Humans(c.Lineup(1)) == h1 ? c.Lineup(1) : null);
         MatchConfig Make(TeamLineup? a, TeamLineup? b) => new(h0, h1, mode ?? c.Mode, overtime ?? c.Overtime, c.OvertimeSeconds,
             penalties ?? c.Penalties, hostTeam ?? c.HostTeam, selectSwitch ?? c.SelectSwitch, halfSeconds ?? c.HalfSeconds, botSpeed ?? c.BotSpeed,
             humidity ?? c.Humidity, rain ?? c.Rain, wind ?? c.Wind, surface ?? c.Surface, lightning ?? c.Lightning, tornado ?? c.Tornado, team0 ?? c.Team(0), team1 ?? c.Team(1), bans > 0, bans, c.CaptainMayMoveHumans, c.AllowSameTeam,
