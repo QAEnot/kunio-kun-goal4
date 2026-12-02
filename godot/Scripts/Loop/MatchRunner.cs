@@ -32,6 +32,9 @@ public partial class MatchRunner : Node
     private PadReader _reader = null!;
     private int _smokePlayer = -1, _smokeStartX, _smokeRightPolls;
     private PpuFrameSource? _match;
+    private bool _versus;                                                     // E14.m: the versus screen runs before the match
+    private ClassicViewRule? _view;
+    private ClientSettings _settings = null!;
     private NesPalette? _palette;
     private readonly DebugFrameSource _debug = new();
     private AutoPads? _auto;
@@ -72,20 +75,17 @@ public partial class MatchRunner : Node
         // The screen format is the match's visibility rule (E11.g): it is fixed for the match. Without a palette the RAM
         // debug view is shown, at 256 × 240.
         ClassicViewRule? view = _palette == null ? null : settings.Screen == ScreenFormat.Wide ? ClassicViewRule.Wide : ClassicViewRule.Classic;
-        _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg, chr, view) : new PpuFrameSource(KunioSession.Prg, chr, KunioSession.StartState!, view);
-        _match.Ppu.SpriteLimit = settings.SpriteLimit;                          // the console frame: menus and score screens
-        if (KunioSession.Config is { } config) _match.Rules = new MatchRules(config);   // E14.e: a match of the new menus
-        if (view == ClassicViewRule.Wide)
+        _view = view;
+        _settings = settings;
+        if (!KunioSession.PowerOn && KunioSession.VersusState is { } versus)
         {
-            _match.Hud = ClientText.Hud(settings);                              // E14.f
-            if (KunioSession.Config is { } c)
-            {
-                KunioSession.PadHumans.AsSpan(0, 4).CopyTo(_match.Hud.PadHumans);
-                if (Kunio.Client.Ui.Screens.TeamSelectView.Series is { } series && c.Mode == MatchMode.Minibattle)
-                    _match.Hud.SeriesWins = c.HostTeam == 0 ? new[] { series.Wins(0), series.Wins(1) } : new[] { series.Wins(1), series.Wins(0) };
-            }
+            // E14.m: the original's versus screen first (its own RAM, the menu's sound and pads); the match follows from StartState.
+            _versus = true;
+            _match = new PpuFrameSource(KunioSession.Prg, chr, versus, view);
+            _match.Ppu.SpriteLimit = settings.SpriteLimit;
         }
-        _width = _match.Width;
+        else OpenMatch();
+        _width = _match!.Width;
         _height = _match.Height;
         _rgb = new byte[_width * _height * 3];
         _indices = new byte[_width * _height];
@@ -199,6 +199,7 @@ public partial class MatchRunner : Node
         _status.Text = text;
         GetWindow().Title = "Kunio — " + text;
         if (KunioSession.SmokeMatchSeconds > 0 && _elapsedUsec >= (long)(KunioSession.SmokeMatchSeconds * 1e6)) SmokeEnd();
+        else if (_versus) { if (MatchStarter.VersusOver(_match.Ram)) EndVersus(); }
         else if (KunioSession.Config is { } config && MatchRules.IsOver(_match.Ram)) Finish(config);
     }
 
@@ -246,6 +247,36 @@ public partial class MatchRunner : Node
     }
 
     public override void _ExitTree() => _match?.Dispose();
+
+    // The match's frame source with its rules and HUD (E14.e, E14.f).
+    private void OpenMatch()
+    {
+        byte[] chr = KunioSession.Chr!;
+        _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg!, chr, _view) : new PpuFrameSource(KunioSession.Prg!, chr, KunioSession.StartState!, _view);
+        _match.Ppu.SpriteLimit = _settings.SpriteLimit;                         // the console frame: menus and score screens
+        if (KunioSession.Config is { } config) _match.Rules = new MatchRules(config);   // E14.e: a match of the new menus
+        if (_view == ClassicViewRule.Wide)
+        {
+            _match.Hud = ClientText.Hud(_settings);                             // E14.f
+            if (KunioSession.Config is { } c)
+            {
+                KunioSession.PadHumans.AsSpan(0, 4).CopyTo(_match.Hud.PadHumans);
+                if (Kunio.Client.Ui.Screens.TeamSelectView.Series is { } series && c.Mode == MatchMode.Minibattle)
+                    _match.Hud.SeriesWins = c.HostTeam == 0 ? new[] { series.Wins(0), series.Wins(1) } : new[] { series.Wins(1), series.Wins(0) };
+            }
+        }
+    }
+
+    /// <summary>E14.m: the versus screen is over (its fade-out done): the match starts. E14.h/E14.n put the half settings in between.</summary>
+    private void EndVersus()
+    {
+        _match!.Dispose();
+        _versus = false;
+        KunioSession.VersusState = null;
+        OpenMatch();
+        _reader.IgnoreHeld();                                                   // a Start that ended the screen early
+        GD.Print("Versus screen over: the match starts");
+    }
 
     /// <summary>E14.e: a match of the new menus is over: the series records the winner (the score of the left side is the host team's) and
     /// the team select comes back.</summary>

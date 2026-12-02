@@ -1,7 +1,7 @@
 ---
 id: E14.m
 title: The original's versus animation between the weather and the half settings
-status: todo
+status: done
 estimate: 60m
 depends: E14.l
 scope: godot/Scripts/Ui/Screens/; godot/Scripts/Loop/; godot/Scenes/Ui/; godot/Scripts/Boot/RomPicker.cs; src/Game.Core/Flow/MatchStarter.cs; tests/Game.Core.Tests/Flow/; E14-new-ui/m-versus-screen/
