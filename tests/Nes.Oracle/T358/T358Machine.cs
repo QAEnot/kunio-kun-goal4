@@ -150,6 +150,9 @@ public sealed class T358Machine : ICpuBus
         _v = (_v & ~0x041F) | (_t & 0x041F);
     }
 
+    /// <summary>CHR file offset (after the PRG) of the background tile shown in each 8 x 8 cell of the last frame (E15.b: the font's tiles).</summary>
+    public int[] BackgroundChr { get; } = new int[30 * 32];
+
     private void RenderLine(int y)
     {
         Span<byte> line = Frame.AsSpan(y * 256, 256);
@@ -166,6 +169,7 @@ public sealed class T358Machine : ICpuBus
                 byte tile = _vram[NameTable(0x2000 | nt << 10 | ty << 5 | tx)];
                 byte attr = _vram[NameTable(0x23C0 | nt << 10 | (ty >> 2) << 3 | tx >> 2)];
                 int pal = (attr >> (((ty & 2) << 1) | (tx & 2))) & 3; int c = Pixel(table, tile, fineY, 7 - (sx & 7));
+                if (((sx & 7) == 0 || x == 0) && (y >> 3) < 30) BackgroundChr[(y >> 3) * 32 + (x >> 3)] = ChrOffset(table, tile << 5);
                 if (c != 0) { line[x] = (byte)(_palette[(pal << 4 | c) & 0x7F] & 0x3F); opaque[x] = true; }
             }
         }

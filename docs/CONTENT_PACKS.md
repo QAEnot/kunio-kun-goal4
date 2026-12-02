@@ -96,6 +96,7 @@ Unknown top-level fields: rejected (`UnknownField`), so typos fail loudly; futur
 | `music` | base, mod | no | songs as `.nsf` | E7.e, §3.8 |
 | `sfx` | mod | no | sound effect replacement | E7.e, §3.8 |
 | `text` | base, mod | no | player-facing text of one language (JSON) | this spec, §3.10 (E15.a) |
+| `font` | base, mod | no | 8 × 8 glyphs of the interface font (JSON) | this spec, §3.11 (E15.b) |
 
 ¹ CHR holds the compressed screen streams that Core reads (screen loader 07:E8E6), so the CHR bytes are part of the
 gameplay hash. ² Graphics mods that touch the CHR banks holding screen streams are rejected (§3.7).
@@ -240,6 +241,23 @@ them first and from the PRG ranges otherwise. Base packs only; at most one file.
   or add a language. A missing id falls back to English, then to the id itself.
 - Display only (not in the gameplay hash). `Kunio.PackBuilder --check <pack>` validates a pack, text included.
 
+### 3.11 Font (E15.b)
+
+`font/<name>.json` (kind `font`): 1-bit 8 × 8 glyphs of the new interface (HUD, E14 screens).
+
+```json
+{ "width": 8, "height": 8, "note": "optional", "glyphs": { "Q": "3c4242424a443a00" } }
+```
+
+- `width` and `height` must be 8. A glyph key is one character; its value is 16 hex digits, the 8 rows top to bottom, bit 7 = left.
+  At most 4096 glyphs. Errors: `InvalidValue`, `UnknownField`, `ManifestInvalid`, `LimitExceeded`.
+- The classic pack's `font/font.json` is the T358 hack's font, extracted by `Kunio.PackBuilder ... --t358 <T358 ROM>` from the
+  developer's own T358 ROM (SHA-256 checked; offsets in `T358Font`, research/notes/T358-FONT.md). It is ROM-derived: never committed.
+- Built in: the glyphs T358 lacks, drawn for this project (`data/font/extra.json`: Q V Y Z Ё Ъ / · ; = and space). Pack fonts apply
+  over them glyph by glyph in load order. A Latin small letter without a glyph is drawn with its capital; any other missing
+  character as a box.
+- Display only (not in the gameplay hash); in the presentation hash after the text files (`font 0 <length>`).
+
 ## 4. Loading
 
 1. Read every pack's `manifest.json`; validate fields (§2) and paths (§1).
@@ -280,7 +298,7 @@ present the same gameplay hash; the server refuses a client whose hash differs
 used).
 
 **Presentation hash** (display only): SHA-256 of `"KNPK-PRESENT-1\n"`, then for every presentation asset in a
-fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`) a line
+fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`; font files in load order, `font 0 <length>`) a line
 `<kind> <id> <length>\n` followed by its bytes. Peers may differ; the lobby shows a notice, not an error.
 
 **Pack list** (display, diagnostics): `id@version` of every loaded pack in load order, e.g.
