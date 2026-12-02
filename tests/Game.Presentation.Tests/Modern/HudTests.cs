@@ -89,10 +89,36 @@ public sealed class HudTests
         });
         int mx = Hud.MapLeft, my = Top + Hud.MapTop;
         Assert.Equal(Hud.TeamColours[1], c[(my + 8) * W + mx + 32]);            // a bot of the right team
-        Assert.Equal(Hud.Ball, c[(my + 32) * W + mx + 96]);
-        Assert.Equal("1", Read(c, mx + 60, my + 19, 1));                       // the human's number, centred on the player
-        Assert.Equal(Hud.TeamColours[0], c[(my + 23) * W + mx + 60]);           // on the team's colour (a clear row of the glyph)
+        Assert.Equal(Hud.Backdrop, c[(my + 8) * W + mx + 34]);                 // 2 x 2: (31-32, 7-8)
+        Assert.All(new[] { 95, 96, 97 }, x => Assert.Equal(Hud.Ball, c[(my + 31) * W + mx + x]));   // the ball 3 x 3
+        Assert.Equal(Hud.Backdrop, c[(my + 32) * W + mx + 94]);                // in a dark rim
+        Assert.Equal(Hud.TeamColours[0], c[(my + 23) * W + mx + 65]);           // the human's player: 4 x 4 (62-65)
+        Assert.Equal(Hud.Text, c[(my + 23) * W + mx + 61]);                    // in a white rim
+        Assert.Equal("1", Read(c, mx + 60, my + 11, 1));                       // the human's number above the mark
+        Assert.Equal(Hud.TeamColours[0], c[(my + 16) * W + mx + 60]);           // on the team's colour (a clear row of the glyph)
     }
+
+    [Fact]
+    public void HumanNumberGoesBelowTheMarkAtTheTopEdge()
+    {
+        Hud hud = NewHud();
+        (byte[] c, _) = Render(hud, r =>
+        {
+            r[0x568] = 0;
+            r[0x314] = 0x00; r[0x327] = 0x02; r[0x34D] = 0x10; r[0x360] = 0;      // map (64, 2)
+        });
+        int mx = Hud.MapLeft, my = Top + Hud.MapTop;
+        Assert.Equal("1", Read(c, mx + 60, my + 6, 1));
+    }
+
+    [Theory]
+    [InlineData(0x2A, 0x1A)]
+    [InlineData(0x17, 0x07)]
+    [InlineData(0x30, 0x20)]
+    [InlineData(0x07, 0x07)]
+    [InlineData(0x0F, 0x0F)]
+    [InlineData(0x1D, 0x1D)]
+    public void DimIsOneBrightnessRowDarker(byte colour, byte dimmed) => Assert.Equal(dimmed, Hud.Dim(colour));
 
     [Fact]
     public void WeatherMetersFollowTheCurrentWeather()
@@ -142,6 +168,8 @@ public sealed class HudTests
         byte[] pads = new byte[4];
         int fieldFrames = 0, shots = 0;
         bool lines = false;
+        int best = -1;
+        string histogram = "";
         for (int step = 0; step < 1500; step++)
         {
             if (random.Next(4) == 0) pads[0] = (byte)(random.Next(256) & 0xDF);
@@ -154,12 +182,15 @@ public sealed class HudTests
                 for (int y = 0; y < ClassicPresentation.FieldLines; y++)
                     Assert.True(canvas.AsSpan(y * width, width).SequenceEqual(p.ViewPixels.AsSpan(y * width, width)));
                 // Lit field (palette $37 $0F $17 on ground): the lines are the light colour.
-                lines |= hud.Map.ToArray().Count(b => b == 0x37) is > 100 and < 3000;
+                // The rest of the field one row darker (ground $18 -> $08).
+                byte[] map = hud.Map.ToArray();
+                lines |= map.Count(b => b == 0x37) is > 100 and < 3000 && map.Count(b => b == 0x08) > 2000 && !map.Contains((byte)0x18);
+                if (map.Count(b => b == 0x37) > best) { best = map.Count(b => b == 0x37); histogram = string.Join(" ", map.GroupBy(b => b).Select(g => $"{g.Key:X2}={g.Count()}")); }
                 if (folder != null && palette != null && fieldFrames % 300 == 150)
                     StartScreenshots.SavePng(canvas, width, height, palette, Path.Combine(folder, $"e14f-hud-{shots++:D2}.png"));
             });
         }
         Assert.True(fieldFrames > 100, $"{fieldFrames} field frames");
-        Assert.True(lines, $"the map has no field lines ({hud.MapUpdates} updates)");
+        Assert.True(lines, $"the map has no field lines ({hud.MapUpdates} updates): {histogram}");
     }
 }

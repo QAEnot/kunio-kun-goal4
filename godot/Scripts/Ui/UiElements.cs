@@ -15,7 +15,7 @@ public abstract class UiElement
     /// <summary>Left/right on the focused element; true when its value changed.</summary>
     public virtual bool Step(int delta) => false;
 
-    /// <summary>A on the focused element; true when the element used it (a toggle), so the screen does not confirm.</summary>
+    /// <summary>A on the focused element; true when the element used it (the own half time's editor), so the focus stays.</summary>
     public virtual bool Activate() => false;
 
     public abstract void Draw(UiCanvas canvas, bool focused);
@@ -167,7 +167,7 @@ public sealed class UiOptionGrid : UiElement
 }
 
 /// <summary>An on/off option ("+пенальти"): white when on, teal when off, grey and skipped by the focus when not <see cref="Enabled"/>.
-/// A or left/right flip it.</summary>
+/// Left/right flip it (A moves on, as on every row).</summary>
 public sealed class UiToggle : UiElement
 {
     public UiToggle(string text, bool on, int x) { Text = text; On = on; X = x; }
@@ -181,8 +181,6 @@ public sealed class UiToggle : UiElement
     public override bool Focusable => Enabled;
 
     public override bool Step(int delta) => Flip();
-
-    public override bool Activate() => Flip();
 
     private bool Flip()
     {

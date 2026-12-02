@@ -151,8 +151,9 @@ namespace Kunio.Game.Presentation.Modern
                 }
         }
 
-        // A tile with 3 or more pixels of its palette's lightest colour (the lines: $30 on grass, $37 on ground) that is not its main colour
-        // shows that colour; any other tile the colour most of its pixels have.
+        // A tile with 3 or more pixels of its palette's lightest colour (the lines: $30 on grass, $37 on ground) shows that colour at full
+        // brightness; any other tile the colour most of its pixels have, one brightness row darker (developer 2026-12-02: dimmer colours, the
+        // markings clearly visible).
         private void Colour(PpuState ppu)
         {
             Span<byte> colour = stackalloc byte[4];
@@ -167,12 +168,16 @@ namespace Kunio.Game.Presentation.Modern
                 }
                 int best = 0;
                 for (int v = 1; v < 4; v++) if (_counts[t * 4 + v] > _counts[t * 4 + best]) best = v;
-                _map[t] = best != light && _counts[t * 4 + light] >= 3 ? colour[light] : colour[best];
+                _map[t] = _counts[t * 4 + light] >= 3 ? colour[light] : Dim(colour[best]);
             }
         }
 
-        // NES colours: the row $x0-$xC is the brightness; $xD-$xF are black.
-        private static int Lightness(byte c) => (c & 0x0F) >= 0x0D ? -1 : c >> 4 & 3;
+        // NES colours: the row $x0-$xC is the brightness; $xD-$xF are black. In a row the grey/white $x0 is the lightest (sand $37 with
+        // white $30 lines).
+        private static int Lightness(byte c) => (c & 0x0F) >= 0x0D ? -1 : (c >> 4 & 3) * 2 + ((c & 0x0F) == 0 ? 1 : 0);
+
+        /// <summary>One brightness row darker ($2A -> $1A); the darkest row and black stay.</summary>
+        public static byte Dim(byte c) => (c & 0x0F) >= 0x0D || c < 0x10 ? c : (byte)(c - 0x10);
 
         /// <summary>Draws the panel into <paramref name="canvas"/> (<paramref name="width"/> pixels a row, at least <see cref="Width"/>) from line
         /// <paramref name="top"/>: <see cref="Height"/> lines.</summary>
@@ -221,6 +226,8 @@ namespace Kunio.Game.Presentation.Modern
         private static string Bcd(byte v) => (v >> 4) == 0 ? Digit(v & 0x0F) : Digit(v >> 4) + Digit(v & 0x0F);
 
         // Centre: the field at 1/8, the players and the ball. Object position: X $0314/$0327, ground Y $034D/$0360 (field pixels).
+        // Bots: 2 x 2 dots; the ball: 3 x 3 with a dark rim; a human's player: 4 x 4 in a white rim, the human's number in a box above it
+        // (below it at the top edge). Sizes: developer 2026-12-02 (the ball and the own player a little larger).
         private void MiniMap(ReadOnlySpan<byte> ram, Span<byte> canvas, int width, int x0, int y0)
         {
             for (int y = 0; y < MapHeight; y++) _map.AsSpan(y * MapWidth, MapWidth).CopyTo(canvas.Slice((y0 + y) * width + x0, MapWidth));
@@ -234,22 +241,29 @@ namespace Kunio.Game.Presentation.Modern
             {
                 if (human[o] != 0) continue;
                 (int px, int py) = Position(ram, o);
-                Dot(canvas, width, x0, y0, px, py, 2, TeamColours[o & 1]);
+                Dot(canvas, width, x0, y0, px, py, BotSize, TeamColours[o & 1]);
             }
             (int bx, int by) = Position(ram, 12);
-            Dot(canvas, width, x0, y0, bx, by, 2, Ball);
+            Dot(canvas, width, x0, y0, bx, by, BallSize + 2, Backdrop);
+            Dot(canvas, width, x0, y0, bx, by, BallSize, Ball);
             for (int o = 0; o < 12; o++)
             {
                 if (human[o] == 0) continue;
                 (int px, int py) = Position(ram, o);
+                Dot(canvas, width, x0, y0, px, py, HumanSize + 2, Text);
+                Dot(canvas, width, x0, y0, px, py, HumanSize, TeamColours[o & 1]);
                 string n = human[o].ToString(CultureInfo.InvariantCulture);
-                int w = n.Length * 8, hx = px - w / 2, hy = py - 4;
-                hx = Clamp(hx, 0, MapWidth - w);
+                int w = n.Length * 8, hx = Clamp(px - w / 2, 0, MapWidth - w);
+                int hy = py - HumanSize / 2 - 2 - 8;
+                if (hy < 0) hy = py + HumanSize / 2 + 2;
                 hy = Clamp(hy, 0, MapHeight - 8);
                 for (int r = 0; r < 8; r++) canvas.Slice((y0 + hy + r) * width + x0 + hx, w).Fill(TeamColours[o & 1]);
                 Draw(canvas, width, x0 + hx, y0 + hy, n, Text);
             }
         }
+
+        /// <summary>Mark sizes on the map, pixels.</summary>
+        public const int BotSize = 2, BallSize = 3, HumanSize = 4;
 
         private static (int X, int Y) Position(ReadOnlySpan<byte> ram, int o) =>
             ((ram[0x314 + o] | ram[0x327 + o] << 8) >> 3, (ram[0x34D + o] | ram[0x360 + o] << 8) >> 3);

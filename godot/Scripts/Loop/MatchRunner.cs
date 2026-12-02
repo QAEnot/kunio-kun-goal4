@@ -67,6 +67,7 @@ public partial class MatchRunner : Node
         if (KunioSession.SmokeScreen is { } smokeScreen) settings.Screen = smokeScreen;
         // The input smoke presses the default Right key, so it must not depend on the player's own bindings (E4.9).
         _reader = new PadReader(KunioSession.SmokeInput ? PadBindings.Defaults() : PadBindings.Load()) { TapBuffer = settings.TapBuffer };
+        _reader.IgnoreHeld();                                                   // Start or A of the screen that started the match
         if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
         // The screen format is the match's visibility rule (E11.g): it is fixed for the match. Without a palette the RAM
         // debug view is shown, at 256 × 240.
