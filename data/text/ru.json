@@ -108,6 +108,7 @@
     "teams.games": "Игр: {0}",
     "teams.used": "Сыграно: {0}",
     "teams.banned": "Забанено: {0}",
-    "teams.ready": "Start — к матчу"
+    "teams.ready": "Start — к матчу",
+    "settings.start": "Start — далее"
   }
 }

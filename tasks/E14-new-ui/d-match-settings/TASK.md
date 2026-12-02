@@ -1,7 +1,7 @@
 ---
 id: E14.d
 title: Match settings screen: half time, bot speed, start humidity
-status: todo
+status: done
 estimate: 60m
 depends: E14.c
 scope: godot/Scripts/Ui/MatchSettings.cs; godot/Scenes/Ui/MatchSettings.tscn; E14-new-ui/d-match-settings/
@@ -35,6 +35,6 @@ Fills `MatchConfig` (E13.a).
 `./scripts/Test-GodotClient.ps1 -Play -Skip 3000 -Autoplay` passes.
 
 ## Done when
-- [ ] Settings applied to the config.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E14.d: …`.
+- [x] Settings applied to the config.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E14.d: …`.
