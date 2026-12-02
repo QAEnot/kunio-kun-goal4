@@ -137,6 +137,10 @@
     "locker.weather": "Погода",
     "locker.info": "Информация",
     "locker.stats": "Характ—ки",
-    "locker.music": "Музыка"
+    "locker.music": "Музыка",
+    "tactics.formation": "Сменить расстановку?",
+    "tactics.substitutions": "Сделать замены?",
+    "tactics.yes": "Да",
+    "tactics.no": "Нет"
   }
 }

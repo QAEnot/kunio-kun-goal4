@@ -572,6 +572,47 @@ public partial class RomPicker : Control
         finally { RemoveChild(view); view.QueueFree(); }
     }
 
+    /// <summary>E14.h.2: the tactics screen: formation, one substitution, Start; the match start writes them ($0530, $0532+); a picture.</summary>
+    private void TacticsSmoke()
+    {
+        Kunio.Client.Ui.Screens.TacticsView.Team = 0;
+        Kunio.Client.Ui.Screens.TacticsView.Pad = 0;
+        var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.TacticsView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.TacticsView>();
+        view.ReadPads = false;
+        AddChild(view);
+        try
+        {
+            var s = (Kunio.Client.Ui.Screens.TacticsScreen)view.Screen;
+            var pads = new byte[4];
+            void Tap(int pad, byte bits) { pads[pad] = bits; s.Update(pads); pads[pad] = 0; s.Update(pads); }
+            Kunio.Game.Core.Flow.TeamLineup? done = null;
+            s.Done += l => done = l;
+            Tap(1, PadBits.Right);                                              // not the captain's pad
+            bool owner = !s.Yes;
+            Tap(0, PadBits.Right); Tap(0, PadBits.A);                            // Да: the formation list
+            Tap(0, PadBits.Down); Tap(0, PadBits.A);                             // 1-2-2
+            bool formation = s.Formation == 1 && s.Current == Kunio.Client.Ui.Screens.TacticsScreen.Stage.SubstitutionQuestion;
+            Tap(0, PadBits.Right); Tap(0, PadBits.A);                            // Да: the cards
+            Tap(0, PadBits.A); Tap(0, PadBits.Down); Tap(0, PadBits.A);           // position 0 <-> position 2
+            bool swap = s.Characters[0] == 2 && s.Characters[2] == 0 && s.Marked < 0;
+            view.Redraw();
+            string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+            if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14h2-tactics.png")); }
+            Tap(0, PadBits.Start);
+            bool start = false;
+            if (done != null)
+            {
+                var config = Kunio.Client.Ui.Screens.MatchConfigs.With(new Kunio.Game.Core.Flow.MatchConfig(1, 1), lineup0: done);
+                byte[] ram = Kunio.Game.Core.Flow.MatchStarter.Start(config, KunioSession.Prg!, 0x1234).Ram.ToArray();
+                start = ram[0x530] == 1 && ram[0x532] == 2 && ram[0x536] == 0;   // team 0 = left: positions 0 and 2 at $0532, $0536
+            }
+            if (!owner || !formation || !swap || done == null || !start)
+                throw new InvalidOperationException($"tactics: owner={owner} formation={formation} swap={swap} done={done != null} start={start}");
+            GD.Print("KUNIO SMOKE TACTICS ok");
+        }
+        finally { RemoveChild(view); view.QueueFree(); }
+    }
+
     private static byte[] ReadCapture(string path)
     {
         foreach (string line in File.ReadLines(path))
@@ -625,6 +666,7 @@ public partial class RomPicker : Control
             MatchSettingsSmoke();
             WeatherSmoke();
             LockerRoomSmoke();
+            TacticsSmoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";

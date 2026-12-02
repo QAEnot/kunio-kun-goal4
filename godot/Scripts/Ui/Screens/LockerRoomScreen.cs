@@ -49,8 +49,8 @@ public sealed class LockerRoomScreen : UiScreen
     /// <summary>The cursor 0-6 (<see cref="Item"/>).</summary>
     public int Cursor { get; private set; }
 
-    /// <summary>Items that can be chosen. The original's team match: Тактика, В игру, Погода, Музыка; until their screens exist (E14.h.2,
-    /// E14.h.4, E14.h.5) only В игру.</summary>
+    /// <summary>Items that can be chosen. The original's team match: Тактика, В игру, Погода, Музыка; the host enables the ones whose
+    /// screens exist (Тактика: E14.h.2; Погода, Музыка: E14.h.4, E14.h.5). Default: В игру.</summary>
     public HashSet<Item> Enabled { get; } = new() { Item.Play };
 
     /// <summary>A or Start on an enabled item.</summary>

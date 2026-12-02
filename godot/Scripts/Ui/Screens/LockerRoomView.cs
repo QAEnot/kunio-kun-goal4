@@ -40,8 +40,16 @@ public partial class LockerRoomView : UiScreenView
         (int team, int pad) = Turn < captains.Count ? captains[Turn] : (config.HostTeam, 0);
         Strings text = ClientText.For(settings);
         var screen = new LockerRoomScreen(text, Half, text[$"team.{config.Team(team)}"], pad);
+        screen.Enabled.Add(LockerRoomScreen.Item.Tactics);                     // E14.h.2
         screen.Chosen += item =>
         {
+            if (item == LockerRoomScreen.Item.Tactics)
+            {
+                TacticsView.Team = team;
+                TacticsView.Pad = pad;
+                if (ReadPads) GetTree().ChangeSceneToFile(TacticsView.ScenePath);
+                return;
+            }
             if (item != LockerRoomScreen.Item.Play) return;
             Turn++;
             if (!ReadPads) return;
@@ -50,9 +58,20 @@ public partial class LockerRoomView : UiScreenView
             {
                 Turn = 0;
                 GD.Print("Locker room: both captains ready");
+                Restart();
                 GetTree().ChangeSceneToFile(WeatherView.MatchScene);
             }
         };
         return screen;
+    }
+
+    // The match starts from the config as the locker room left it (E14.h.2: formation and characters): MatchStarter again.
+    private static void Restart()
+    {
+        if (KunioSession.Config is not { } config) return;
+        MatchStart? start = WeatherView.TryStart(config, out string? error);
+        if (start == null) { GD.PrintErr($"Locker room: the match cannot start with these line-ups: {error}"); return; }
+        WeatherView.Use(config, start);
+        KunioSession.VersusState = null;                                        // the versus screen was shown already
     }
 }

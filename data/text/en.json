@@ -137,6 +137,10 @@
     "locker.weather": "WEATHER",
     "locker.info": "INFO",
     "locker.stats": "STATS",
-    "locker.music": "MUSIC"
+    "locker.music": "MUSIC",
+    "tactics.formation": "CHANGE FORMATION?",
+    "tactics.substitutions": "SUBSTITUTIONS?",
+    "tactics.yes": "YES",
+    "tactics.no": "NO"
   }
 }

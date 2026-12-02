@@ -1,10 +1,10 @@
 ---
 id: E14.h.2
 title: Tactics screen (T358 02/87): formation and substitutions with player cards
-status: todo
+status: done
 estimate: 60m
 depends: E14.h.1, E14.h.3
-scope: godot/Scripts/Ui/Screens/; src/Game.Presentation/; tests/Game.Presentation.Tests/; data/text/; E14-new-ui/h-lineup-screen/2-tactics/
+scope: godot/Scripts/Ui/Screens/; godot/Scenes/Ui/; godot/Scripts/Boot/RomPicker.cs; src/Game.Core/Flow/PlayerCards.cs; tests/Game.Core.Tests/Flow/; data/text/; data/font/extra.json; tests/Game.Content.Tests/FontTests.cs; E14-new-ui/h-lineup-screen/2-tactics/
 owner:
 assignee: claude
 needs: rom
