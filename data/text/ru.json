@@ -128,6 +128,15 @@
     "weather.rare": "Редко",
     "weather.often": "Часто",
     "weather.start": "Start — матч",
-    "weather.unsupported": "Пока нельзя: {0}"
+    "weather.unsupported": "Пока нельзя: {0}",
+    "locker.title": "Раздевалка",
+    "locker.half": "{0}й тайм",
+    "locker.tactics": "Тактика",
+    "locker.players": "Игроки",
+    "locker.play": "В игру",
+    "locker.weather": "Погода",
+    "locker.info": "Информация",
+    "locker.stats": "Характ—ки",
+    "locker.music": "Музыка"
   }
 }

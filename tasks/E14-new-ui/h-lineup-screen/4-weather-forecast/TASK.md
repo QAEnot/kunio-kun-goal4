@@ -15,5 +15,7 @@ needs: rom
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules") and `AGENTS.md`.
 
 ## Goal
-What T358 shows and lets change on its 02/88 (the background is graphics only in our T358 run; the original's 02/08 is ported as
-`ClassicMenuScreen8`). Ask the developer what it should do (show the forecast, or change the weather of the half), then build it.
+Developer, 2026-12-02: "Погода" shows the weather that is set, counting that rain in the first half leaves puddles in the second,
+more puddles in the third, a sea in the fourth. It shows, it does not change anything. T358's 02/88 is graphics only in our run; the
+original's 02/08 (weather forecast) is ported as `ClassicMenuScreen8`; the puddle growth is the engine's half-time wetness (05:BB84,
+research/notes/MATCH_OPTIONS.md `$05FB`).

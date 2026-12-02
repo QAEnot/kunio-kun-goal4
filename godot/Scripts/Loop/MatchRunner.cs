@@ -267,12 +267,22 @@ public partial class MatchRunner : Node
         }
     }
 
-    /// <summary>E14.m: the versus screen is over (its fade-out done): the match starts. E14.h/E14.n put the half settings in between.</summary>
+    /// <summary>E14.m: the versus screen is over (its fade-out done). E14.h.1: the locker room for the human captains comes next (the match
+    /// scene opens again afterwards, without the versus state); with no human team the match starts at once.</summary>
     private void EndVersus()
     {
         _match!.Dispose();
         _versus = false;
         KunioSession.VersusState = null;
+        if (KunioSession.Config is { } config && Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0)
+        {
+            _match = null;
+            _stopped = "locker room";
+            Kunio.Client.Ui.Screens.LockerRoomView.Half = 1;
+            Kunio.Client.Ui.Screens.LockerRoomView.Turn = 0;
+            GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.LockerRoomView.ScenePath);
+            return;
+        }
         OpenMatch();
         _reader.IgnoreHeld();                                                   // a Start that ended the screen early
         GD.Print("Versus screen over: the match starts");
