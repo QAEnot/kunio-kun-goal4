@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 172 из 178 листовых задач (отложенные не считаются). Свободны и готовы к старту: 5.
+Готово 173 из 179 листовых задач (отложенные не считаются). Свободны и готовы к старту: 5.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -75,6 +75,7 @@
 | E12.c | &nbsp;&nbsp;&nbsp;&nbsp;[T358 penalty shootout: rules, kicker order, sudden death, PK modes](tasks/E12-t358-research/c-penalties/TASK.md) | ✅ | 60m | E12.b | → claude |
 | E12.d | &nbsp;&nbsp;&nbsp;&nbsp;[T358 overtime, pause owner and countdown, HUD data (minimap, weather meters)](tasks/E12-t358-research/d-overtime-pause-hud/TASK.md) | ✅ | 60m | E12.b | → claude |
 | E12.e | &nbsp;&nbsp;&nbsp;&nbsp;[T358 line-up screen: formations, captain, substitutions, player stats shown](tasks/E12-t358-research/e-lineup-stats/TASK.md) | ✅ | 60m | E12.b | → claude |
+| E12.f | &nbsp;&nbsp;&nbsp;&nbsp;[T358 sprites: team sheets (all player frames) and super shot sheets as PNG](tasks/E12-t358-research/f-sprites/TASK.md) | ✅ | 60m | E12.a | → claude |
 | E13 | **[New game flow: match setup, series, overtime, penalties, pause](tasks/E13-game-flow/GROUP.md)** | ✅ |  |  |  |
 | E13.a | &nbsp;&nbsp;&nbsp;&nbsp;[MatchConfig: the settings of a match, serializable](tasks/E13-game-flow/a-match-config/TASK.md) | ✅ | 60m | E12.b | → claude |
 | E13.b | &nbsp;&nbsp;&nbsp;&nbsp;[Start a match from MatchConfig without the original menus](tasks/E13-game-flow/b-start-from-config/TASK.md) | ✅ | 60m | E13.a | → claude |

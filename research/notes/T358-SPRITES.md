@@ -1,0 +1,81 @@
+# T358 sprites: players, ball, super shots, colours (E12.f, 2026-12-02)
+
+Asked by the developer: the hack's graphics as PNG, one file per team with every state of its players, one file per super
+shot. Found by reading the hack's code with `research/tools/t358_dis.py` (extended 6502) and runs of `T358Machine`;
+the static model is `tests/Nes.Oracle/T358/T358SpriteData.cs`, the sheets come from `research/T358Sprites` (`extract`).
+Addresses are CPU addresses with the 8 KiB PRG bank named first (`20:$9120` = bank $20 at $8000).
+
+## Confirmed
+
+### Hardware of the hack's emulator (T358Machine, `PlanarSprites`, `LatchedOuter`)
+- **OAM is planar**: the 1024 bytes DMA'd from `$0800` are Y[256], tile[256], attribute[256], X[256]; 8 x 8 sprites only.
+- **Sprite patterns are uploaded each frame** to PPU `$A000-$BFFF` (written through `$2007`): 256 tiles of 32 bytes.
+- **Attribute**: bit 6 flip X, bit 7 flip Y, bit 5 behind the background, low nibble = palette row `$40 + n x 16` (16 colours).
+- **Colour values**: palette RAM holds 8-bit values; each value's RGB is defined by the game through **`$401B`**: four writes,
+  value then R, G, B (18:$804C/$8122, 1A:$8062/$8390). No fixed 64-colour palette is involved for these values.
+- **Mapper 12 nibble is latched per CHR bank register** at the `$8001` write (R0/R1 take the low nibble of `$4567`, R2-R5 the
+  high one). The player uploader writes `$4567` twice, each just before a bank register (20:$9143, 20:$9172); with a global
+  nibble the bodies come out as garbage, with the latch every uploaded tile equals the model below.
+- Kickoff screen fades in: colours are final about 300 frames after `$58/$59` = 00/00.
+
+### Objects and records (bank $20)
+- Objects 0-12 (0-11 players, object = side + 2 x slot, 12 the ball). Per object: type `$7B50` (copied from `$7A00`), frame
+  `$7B60` (copied from `$7A20`, 61:$66A2), on-screen flag `$7A40` (the uploader skips objects with 0, 20:$9048).
+- Record pointers by type (20:$800F, tables `$8030/$8040`): players (types 0, 4) bank `$807C[m >> 6]` (21-24), pointer
+  `$8500/$8600[m]` (high, low); ball (type 1) bank `$810D[(m >= $55) + (m >= $AA)]` (25-27), pointer `$8700/$8800[m]`.
+  Others: type 5 menu (29, `$8930/$8A30`), 6 flags / VS logo / vehicle (28, `$8970`), 7 victory (2A-2D, `$8500`), 8 logo (28,
+  `$89B0`), 9 "bald dude" (28, `$89D0`). Each record is preceded by a label ("PLAYER ANIMAT 1 #00", "BALL ANIMATION 1#00").
+- **Record**: count n, then four big-endian pointers in the same bank: tiles, attributes, X offsets, Y offsets (signed, from
+  the object position). Attribute `$FF` = unused piece. Player frames: 148 of 256 ids hold a record ($00-$6F except gaps,
+  $D0-$DB, $E0-$F3, $FC-$FF); ball: 255 ($FF empty).
+- **Upload** (20:$9000-$9500): tile list copied to `$0200`; tile k of object Y goes to PPU `($9530[Y] << 8 | $9540[Y]) + 32k`
+  (20 tiles per object). Tiles below `$07A6` come from pattern table 0, the rest from table 1 (`$07A6` = $80 for players, 0 for
+  the ball).
+- **Player tile banks** (20:$912B): body = table 1, `$4567` = high nibble of `$9600[team]` (outfield) or `$9630[team]`
+  (goalkeeper, objects 10 and 11), R4 = low nibble x 16 + m / 4 (all teams: `$70`, keepers `$74`: bodies are shared, kits are
+  colours). Head = table 0, index = team x 6 + `$0532[object]`, `$4567` = index / 64 + 2, R0 = (index & 63) x 4 + `$9700[m]`.
+  So each character has 8 KiB of head graphics at CHR $100000 + index x $2000 (labelled "Япония 1 1 обычн" etc. in the CHR).
+- **Ball tile banks** (20:$91A0): table 0, `$4567` = 1, R0 = (m & $F0) / 4, R1 = R0 + 2. Alternate graphics: `$4567` = 8 when
+  `$0525` is set and `$0300` is odd (super $1E sets `$0525` = $7F, 08:$BACE).
+- **Palette of a piece** (08:$6BC5): the record attribute when its low nibble is not 0, else the object's `$24` = `$83C0[object]`
+  (players 0-11 = own row, ball = 0). Ball frames use only slots 1, 2, 12-15 (checked over all 255 records).
+
+### Colours (bank $1A/$1B, loader 1A:$8000 for 16 colour slots)
+| Palette slot | Values | Source |
+|---|---|---|
+| 1, 2 | `$31`, `$32` | stage colours 1A:$8130: values `$81A0[i]`, RGB at `$81C0 + 3i` (black, white) |
+| 3, 4 (shirt) | side 0 `$33 $34`, side 1 `$37 $38`, keepers `$3B $3C` / `$40 $41` | `$8BF0/$8CF0[kit & $0F]` |
+| 5, 6 (shorts) | `$35 $36` / `$39 $3A` / `$3D $3E` / `$42 $43` | `$8C60/$8D60[kit >> 4]` (1A:$9E2F) |
+| 7-11 | `$44 + 5 x object` ... | character: `$8400/$8500[team x 6 + character]`, five RGB |
+| 12-15 | `$1F-$22`, `$23-$26`, `$27-$2A`, `$2B $2C $2E $2F` by object & 3 | `$1F-$22` follow the ball frame, the others stage colours |
+
+- **Kit byte** `$07AC/$07AD` (side), `$07AE/$07AF` (keepers): low nibble shirt, high nibble shorts; set at boot to `$00` (side 0)
+  and `$3A` (side 1), not by the team. 16 shirts, 16 shorts.
+- **Ball effect colours** `$1F-$22` per ball frame m (1A:$9F00): y = (m >= $10) + (m >= $60) + (m >= $B0); bank `$9FE0[y]` (30-33),
+  x = m - `$9FE4[y]`; pointer (`$9FF0[x & 7]` + (x / 8) x 3, `$9FF8[x & 7]`); 96 bytes per frame, the first 12 = four RGB.
+  +$10 / +$20 when `$050D` >= $40 / $80 (not traced: weather or light), +$30 for the alternate ball.
+
+### Super shots
+- **Chooser** (08/09 $BA40-$BAD3, T358's version of the original 04:BA1B): zone and height as in the original (`$BB16`: values 01,
+  02 for everyone); otherwise **per character**: Y = `$052C[side]` x 6 + `$0532[owner]`, power `$BE20,Y`, super `$BEF0,Y`.
+  Japan 1 players: $04-$09, Japan 2: $0A-$0F; one super per other team: Italy $20, Germany $21, Argentina $1C, Brazil $1D,
+  Cameroon $19, Mexico $1E, Mongolia $18, Thailand $17, England $1F, Guinea $1A, Senegal $1B, Korea $16.
+- **Chain and subtype**: 08:$8400 + 2s (next, subtype; read at 08:$BCE8 and $BBF1). Bit 7 of next = after the flight timer, as in
+  the original. Differs from the original's 04:BD68 at entries $08, $11, $12, $23 and from $2C on.
+- **Animation**: T358's own script interpreter 1C:$8000 (same commands as the original 07:CEBD: frame pairs, FF end, FE loop,
+  FC goto, F0-F2), frame to `$7A20,X`. Shot scripts: table 1C:$8300 (big-endian pointers), index = `$50F` & $7F; $00-$32 used.
+
+## Verification
+- `T358SpriteTests.StaticFramesAndColoursMatchTheMachine` (2 cases: default teams; Mexico against Japan 2): every tile uploaded
+  for the on-screen objects equals the model, the 9 kit and character colours of all 12 player rows, the ball's effect colours and the
+  stage colours equal the machine's `$401B` colours.
+- `T358Sprites verify` (random play, 8000 frames, every 25th compared, frame number taken at upload time): 1676 + 1419 + 1662
+  objects equal, 0 differ (teams default, Brazil/Mexico, Senegal/Thailand), goalkeepers and ball frames during supers included.
+- The planar OAM and the `$401B` colours give pictures like the developer's emulator (snapshots of a copy of it, demo mode).
+
+## Hypotheses / open
+- Plane order of a 32-byte tile (+0, +8, +16, +24): pictures are right; not checked against the emulator's code.
+- Meaning of player frame ids (run, kick, header...): not named; the sheets show them by id. Which ids keepers use: seen $50-$53,
+  $00, $09, $12, $14, $2C, $2F, $3C, $44 in runs.
+- Types 5-9 (menu, flags, VS logo, vehicle, victory, logo, "bald dude") and their uploaders (20:$9260-$93C0): not extracted.
+- `$050D` colour variants, the `$05AE`/`$05A2` overrides of 1A:$8030/$80A0 and the `$07AE` keeper kit menu: not traced.

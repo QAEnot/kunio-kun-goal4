@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- E12.f research tool: extracts the T358 hack's sprites. Not production code; its output is ROM-derived (artifacts/ only). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Kunio.Research.T358Sprites</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\tests\Nes.Oracle\Nes.Oracle.csproj" />
+  </ItemGroup>
+</Project>
