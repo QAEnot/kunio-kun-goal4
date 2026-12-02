@@ -68,6 +68,22 @@
     "match.bot.fast": "FAST",
     "match.bot.turbo": "TURBO",
     "match.humidity": "FIELD HUMIDITY?",
-    "match.percent": "{0}%"
+    "match.percent": "{0}%",
+    "menu.players": "PLAYERS",
+    "menu.team": "TEAM {0}",
+    "menu.cpu": "CPU",
+    "menu.mode": "GAME MODE",
+    "menu.minibattle": "MINIBATTLE",
+    "menu.penalties": "+PENALTIES",
+    "menu.overtime": "+OVERTIME",
+    "menu.pk_tournament": "PK: TOURNEY",
+    "menu.pk_training": "PK: TRAINING",
+    "menu.select": "SWITCH ON SELECT",
+    "menu.no": "NO",
+    "menu.yes": "YES",
+    "menu.host": "HOST",
+    "menu.series": "({0}-{1})",
+    "menu.start": "START: NEXT",
+    "boot.new_menu": "New menu (preview)"
   }
 }

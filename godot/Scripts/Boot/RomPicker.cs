@@ -48,7 +48,12 @@ public partial class RomPicker : Control
         _dialog = GetNode<FileDialog>("%Dialog");
         _play = GetNode<Button>("%Play");
         _play.Pressed += Play;                                                  // E4.8
-        GetNode<Button>("%Options").Pressed += () => GetTree().ChangeSceneToFile(OptionsScreen.ScenePath);   // E4.7.c
+        var options = GetNode<Button>("%Options");
+        options.Pressed += () => GetTree().ChangeSceneToFile(OptionsScreen.ScenePath);   // E4.7.c
+        // E14.b: the new main menu (preview until the match starts from it, E14.g).
+        var menu = new Button { Text = ClientText.For(new SettingsStore().Load())["boot.new_menu"] };
+        menu.Pressed += () => GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.MainMenuView.ScenePath);
+        options.AddSibling(menu);
         GetNode<Button>("%Browse").Pressed += () => _dialog.PopupCentered(new Vector2I(900, 600));
         GetNode<Button>("%Load").Pressed += () => Load(_path.Text);
         _dialog.FileSelected += file => { _path.Text = file; Load(file); };
@@ -279,6 +284,48 @@ public partial class RomPicker : Control
         finally { RemoveChild(view); view.QueueFree(); }
     }
 
+    /// <summary>E14.b: every row of the main menu with synthetic input, then the config it gives.</summary>
+    private void MainMenuSmoke()
+    {
+        var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.MainMenuView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.MainMenuView>();
+        view.ReadPads = false;
+        AddChild(view);
+        try
+        {
+            var screen = (Kunio.Client.Ui.Screens.MainMenuScreen)view.Screen;
+            var pads = new byte[4];
+            void Tap(byte bits) { pads[0] = bits; screen.Update(pads); pads[0] = 0; screen.Update(pads); }
+            void Taps(byte bits, int n) { for (int i = 0; i < n; i++) Tap(bits); }
+            var defaults = screen.ToConfig();
+            bool start = defaults.Humans(0) == 1 && defaults.Humans(1) == 1 && defaults.Mode == Kunio.Game.Core.Flow.MatchMode.Minibattle
+                && defaults.Overtime && defaults.Penalties && defaults.HostTeam == 0 && !defaults.SelectSwitch;
+            Taps(PadBits.Right, 9);                                             // team 1: CPU (stops at the end)
+            Tap(PadBits.Down); Taps(PadBits.Right, 2);                           // team 2: 3 players
+            Tap(PadBits.Down);                                                  // mode: minibattle
+            Tap(PadBits.Down); Tap(PadBits.A);                                  // +penalties off (A flips a toggle)
+            Tap(PadBits.Down); Tap(PadBits.Right);                              // +overtime off
+            Tap(PadBits.Down); Tap(PadBits.Right);                              // SELECT: yes
+            Tap(PadBits.Down); Tap(PadBits.Right);                              // host 2P
+            var c = screen.ToConfig();
+            bool rows = c.Humans(0) == 0 && c.Humans(1) == 3 && !c.Penalties && !c.Overtime && c.SelectSwitch && c.HostTeam == 1;
+            Taps(PadBits.Up, 4); Taps(PadBits.Right, 2);                         // mode: PK training; the toggles are skipped now
+            bool pk = screen.Mode == 2 && !screen.PenaltiesToggle.Focusable;
+            Tap(PadBits.Down);
+            bool skip = screen.Focused == screen.SelectRow;
+            Kunio.Game.Core.Flow.MatchConfig? chosen = null;
+            screen.Started += _ => chosen = screen.ToConfig();
+            Tap(PadBits.Start);
+            bool done = chosen?.Mode == Kunio.Game.Core.Flow.MatchMode.PenaltyTraining && Kunio.Client.Ui.Screens.MainMenuView.Chosen?.Mode == chosen.Mode;
+            string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+            view.Redraw();
+            if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14b-main-menu.png")); }
+            if (!start || !rows || !pk || !skip || !done)
+                throw new InvalidOperationException($"main menu: start={start} rows={rows} pk={pk} skip={skip} done={done}");
+            GD.Print("KUNIO SMOKE MAIN MENU ok");
+        }
+        finally { RemoveChild(view); view.QueueFree(); }
+    }
+
     private static byte[] ReadCapture(string path)
     {
         foreach (string line in File.ReadLines(path))
@@ -327,6 +374,7 @@ public partial class RomPicker : Control
             VideoApplier.Smoke();
             OptionsSmoke();
             UiSmoke();
+            MainMenuSmoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";
