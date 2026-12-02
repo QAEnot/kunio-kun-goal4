@@ -1,7 +1,7 @@
 ---
 id: E14.c
 title: Team select: autoban, two scrolling lists, series score, used teams
-status: todo
+status: done
 estimate: 60m
 depends: E14.b, E13.c
 scope: godot/Scripts/Ui/TeamSelect.cs; godot/Scenes/Ui/TeamSelect.tscn; E14-new-ui/c-team-select/
@@ -38,6 +38,6 @@ Rules in `Series` (E13.c). Team names come from the string tables (E15).
 `./scripts/Test-GodotClient.ps1 -Play -Skip 3000 -Autoplay` passes.
 
 ## Done when
-- [ ] Team select works with autoban and series.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E14.c: …`.
+- [x] Team select works with autoban and series.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E14.c: …`.

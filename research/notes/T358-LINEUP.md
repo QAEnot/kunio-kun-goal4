@@ -48,6 +48,9 @@ List order = cursor 0-13 on 02/85 (Down): ids 0, 2, 3 ... 13, 1. Original roster
 | original `$052C` | 0 | 0 | 11 | 9 | 14 | 13 | 7 | 15 | 2 | 3 | 10 | 5 | 6 | 1 |
 | players | 1-6 | 7-12 | 1-6 | | | | | | | | | | | |
 
+Team names in list order (developer, 2026-12-02): Япония 1 (id 0), Италия (2), Германия (3), Аргентина (4), Бразилия (5), Камерун (6),
+Мексика (7), Монголия (8), Тайланд (9), Англия (10), Гвинея (11), Сенегал (12), Корея (13), Япония 2 (1). Strings `team.<id>` (E14.c).
+
 T358 id 0 is Japan 1, id 1 Japan 2 (`$0532` stays 0-5 there; T358's team byte selects the record). Original ids 4, 8, 12 are Japan again
 (same roster pointer). So the pool is 12 + 2 = 14, as the developer said.
 

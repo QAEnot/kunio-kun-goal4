@@ -326,6 +326,67 @@ public partial class RomPicker : Control
         finally { RemoveChild(view); view.QueueFree(); }
     }
 
+    /// <summary>E14.c: team select with synthetic input: autoban, both lists (player 1 chooses for a CPU side), take back, used mark, the config.</summary>
+    private void TeamSelectSmoke()
+    {
+        using var _ = new Kunio.Client.Ui.Screens.MenuState();
+        Kunio.Client.Ui.Screens.MainMenuView.Chosen = new Kunio.Game.Core.Flow.MatchConfig(1, 0);
+        Kunio.Client.Ui.Screens.TeamSelectView.Series = new Kunio.Game.Core.Flow.Series(7);
+        var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.TeamSelectView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.TeamSelectView>();
+        view.ReadPads = false;
+        AddChild(view);
+        try
+        {
+            var s = (Kunio.Client.Ui.Screens.TeamSelectScreen)view.Screen;
+            var series = s.Series;
+            var pads = new byte[4];
+            void Tap(int pad, byte bits) { pads[pad] = bits; s.Update(pads); pads[pad] = 0; s.Update(pads); }
+            bool ask = s.Autoban;
+            Tap(1, PadBits.Right);                                              // only player 1 answers the autoban question
+            for (int i = 0; i < 3; i++) Tap(0, PadBits.Right);
+            Tap(0, PadBits.A);
+            int banned = Kunio.Client.Ui.Screens.TeamSelectScreen.Order.Count(series.IsBanned);
+            bool bans = !s.Autoban && banned == 3 && s.Visible().Count == 11 && s.Visible().All(t => !series.IsBanned(t));
+            Tap(0, PadBits.Down); Tap(0, PadBits.Down);
+            int left = s.Under(0);
+            Tap(0, PadBits.A);
+            bool cpuTurn = series.Pick(0) == left && s.SideOf(0) == 1;
+            Tap(0, PadBits.Down);
+            bool same = !series.CanPick(1, s.Under(1)) && s.Under(1) == left;   // the same team twice is not allowed here
+            Tap(0, PadBits.A);
+            bool refused = series.Pick(1) < 0;
+            Tap(0, PadBits.Down); Tap(0, PadBits.A);
+            int right = series.Pick(1);
+            Tap(0, PadBits.B);                                                  // take the CPU's pick back, then pick again
+            bool back = series.Pick(1) < 0;
+            Tap(0, PadBits.A);
+            series.SetUsed(left, true);
+            view.Redraw();
+            bool red = view.Canvas.Pixels.Contains(Kunio.Client.Ui.UiColors.Used);
+            string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+            if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14c-team-select.png")); }
+            Kunio.Game.Core.Flow.MatchConfig? done = null;
+            s.Done += c => done = c;
+            Tap(0, PadBits.A);
+            bool config = same && refused && done != null && done.Team(0) == left && done.Team(1) == right && done.AutobanCount == 3 && done.Autoban && left != right;
+
+            // Two humans: team 2's captain (pad 1) has a cursor of their own; player 1 cannot move it.
+            var two = new Kunio.Client.Ui.Screens.TeamSelectScreen(Kunio.Game.Content.Text.Strings.Create("ru"), new Kunio.Game.Core.Flow.MatchConfig(1, 1),
+                new Kunio.Game.Core.Flow.Series(9));
+            void Tap2(int pad, byte bits) { pads[pad] = bits; two.Update(pads); pads[pad] = 0; two.Update(pads); }
+            Tap2(0, PadBits.A);                                                 // no bans
+            int before = two.Under(1);
+            Tap2(1, PadBits.Down);
+            bool own = two.Under(1) != before && two.SideOf(0) == 0;
+            Tap2(1, PadBits.A); Tap2(0, PadBits.A);
+            bool both = two.Series.Pick(0) >= 0 && two.Series.Pick(1) >= 0;
+            if (!ask || !bans || !cpuTurn || !back || !red || !config || !own || !both)
+                throw new InvalidOperationException($"team select: ask={ask} bans={bans} cpuTurn={cpuTurn} back={back} red={red} config={config} ({done?.Team(0)}/{left} {done?.Team(1)}/{right} {done?.AutobanCount}) own={own} both={both}");
+            GD.Print("KUNIO SMOKE TEAM SELECT ok");
+        }
+        finally { RemoveChild(view); view.QueueFree(); }
+    }
+
     private static byte[] ReadCapture(string path)
     {
         foreach (string line in File.ReadLines(path))
@@ -375,6 +436,7 @@ public partial class RomPicker : Control
             OptionsSmoke();
             UiSmoke();
             MainMenuSmoke();
+            TeamSelectSmoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";
