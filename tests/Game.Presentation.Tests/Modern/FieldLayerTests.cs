@@ -51,6 +51,8 @@ public sealed class FieldLayerTests(ITestOutputHelper output)
                     // Rows 0-3: the scroll stream (07:DE47, $058D = $80 + column) rewrites rows 4-29 only, so the console
                     // keeps the kickoff window's copy there; the layer has the map.
                     if (p.FieldViewY + y < 32) { topRows++; continue; }
+                    // E14.k: the right penalty junction ($8F, a framed square in CHR) is drawn as $8E mirrored on purpose.
+                    if ((p.FieldViewX + x) >> 3 == FieldLayer.JunctionColumn && (p.FieldViewY + y) >> 3 == FieldLayer.JunctionRow) continue;
                     pixels++;
                     byte a = p.FieldPixels[y * 256 + x], b = frame.Pixels[y * PpuFrame.Width + x];
                     if (x >= 256 - (p.FieldViewX & 31))

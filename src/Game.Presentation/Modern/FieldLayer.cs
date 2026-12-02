@@ -42,6 +42,20 @@ namespace Kunio.Game.Presentation.Modern
 
         public byte Tile(int column, int row) => _tiles[row * Columns + column];
 
+        /// <summary>
+        /// The right penalty area's line meets its arc at column 98, row 20, where the map has tile $8F; the field banks hold a small framed
+        /// square there (the original shows it too). The left side's junction $8E (column 29, row 20) mirrored is the right one: the line runs
+        /// x 0-2, 1-3, 2-4 through the three rows and the arc enters from the left in rows 5-7 (E14.k, developer 2026-12-02: draw the line
+        /// right in the 16:9 view). The classic view keeps the original picture.
+        /// </summary>
+        public const int JunctionColumn = 98, JunctionRow = 20;
+        public const byte JunctionTile = 0x8F, JunctionMirror = 0x8E;
+
+        /// <summary>The tile drawn at a cell: <see cref="Tile"/>, except the right junction, drawn as <see cref="JunctionMirror"/> mirrored.</summary>
+        public byte ShownTile(int column, int row) => Mirrored(row * Columns + column) ? JunctionMirror : _tiles[row * Columns + column];
+
+        private bool Mirrored(int t) => t == JunctionRow * Columns + JunctionColumn && _tiles[t] == JunctionTile;
+
         public byte Palette(int column, int row) => _palettes[row * Columns + column];
 
         /// <summary>The map's tile (as loaded or rebuilt), without the changes written since.</summary>
@@ -183,13 +197,14 @@ namespace Kunio.Game.Presentation.Modern
                         continue;
                     }
                     int t = (fy >> 3) * Columns + (fx >> 3);
-                    int address = patternBase | (_tiles[t] << 4) | (fy & 7);
+                    bool mirror = Mirrored(t);
+                    int address = patternBase | ((mirror ? JunctionMirror : _tiles[t]) << 4) | (fy & 7);
                     int low = ppu.ReadChr(address), high = ppu.ReadChr(address | 8);
                     int palette = _palettes[t] << 2;
                     for (int v = 1; v < 4; v++) colour[v] = ppu.PaletteColor(palette | v);
                     for (int k = 0; k < run; k++)
                     {
-                        int bit = 7 - ((fx + k) & 7);
+                        int bit = mirror ? (fx + k) & 7 : 7 - ((fx + k) & 7);
                         int value = ((high >> bit & 1) << 1) | (low >> bit & 1);
                         colours[row + i + k] = value == 0 ? backdrop : colour[value];
                         if (!opaque.IsEmpty) opaque[row + i + k] = value != 0;
