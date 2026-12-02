@@ -19,6 +19,10 @@ public partial class LockerRoomView : UiScreenView
     /// <summary>The half the locker room is before (1-4).</summary>
     public static int Half { get; internal set; } = 1;
 
+    /// <summary>E14.h.5: the match's tune chosen in the locker room (<c>$055A</c>, as 02/0B writes it), 0: the default. One for the match:
+    /// a later choice replaces it (T358 keeps one byte too).</summary>
+    public static byte Music { get; internal set; }
+
     /// <summary>Index into <see cref="Captains"/> of the captain at the menu.</summary>
     public static int Turn { get; internal set; }
 
@@ -41,6 +45,7 @@ public partial class LockerRoomView : UiScreenView
         Strings text = ClientText.For(settings);
         var screen = new LockerRoomScreen(text, Half, text[$"team.{config.Team(team)}"], pad);
         screen.Enabled.Add(LockerRoomScreen.Item.Tactics);                     // E14.h.2
+        screen.Enabled.Add(LockerRoomScreen.Item.Music);                       // E14.h.5
         screen.Enabled.Add(LockerRoomScreen.Item.Weather);                     // E14.h.4
         screen.Chosen += item =>
         {
@@ -49,6 +54,12 @@ public partial class LockerRoomView : UiScreenView
                 TacticsView.Team = team;
                 TacticsView.Pad = pad;
                 if (ReadPads) GetTree().ChangeSceneToFile(TacticsView.ScenePath);
+                return;
+            }
+            if (item == LockerRoomScreen.Item.Music)
+            {
+                MusicView.Pad = pad;
+                if (ReadPads) GetTree().ChangeSceneToFile(MusicView.ScenePath);
                 return;
             }
             if (item == LockerRoomScreen.Item.Weather)
@@ -78,6 +89,7 @@ public partial class LockerRoomView : UiScreenView
     {
         held.EndBreak(ram =>
         {
+            if (Music != 0) ram[0x55A] = Music;                                 // E14.h.5: the second half's kickoff plays it
             foreach ((int team, int pad) in Captains(config))
                 MatchRules.WriteLineup(ram, pad, config.Lineup(team), Teams.FirstCharacter(config.Team(team)));   // pad 0: the left side
         });
@@ -90,6 +102,7 @@ public partial class LockerRoomView : UiScreenView
         MatchStart? start = WeatherView.TryStart(config, out string? error);
         if (start == null) { GD.PrintErr($"Locker room: the match cannot start with these line-ups: {error}"); return; }
         WeatherView.Use(config, start);
+        if (Music != 0) KunioSession.StartState![0x55A] = Music;               // E14.h.5: the kickoff requests $055A
         KunioSession.VersusState = null;                                        // the versus screen was shown already
     }
 }

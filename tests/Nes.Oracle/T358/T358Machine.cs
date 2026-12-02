@@ -36,6 +36,9 @@ public sealed class T358Machine : ICpuBus
     /// <summary>Keeps the last 4096 instructions for <see cref="Trace"/>.</summary>
     public bool Tracing { get; set; }
 
+    /// <summary>E14.h.5: every write to $4000-$40FF as "frame pc bank address value" (sound research).</summary>
+    public List<string>? ApuLog { get; set; }
+
     public IEnumerable<string> Trace() => Enumerable.Range(0, 4096).Select(i => _trace[(_traceCount + i) % 4096]).Where(t => t != null);
 
     public T358Machine(byte[] file)
@@ -267,7 +270,12 @@ public sealed class T358Machine : ICpuBus
             return;
         }
         if (address >= 0x8000) { WriteMmc3(address, value); return; }
-        if (address >= 0x6000) { _wram[address & 0x1FFF] = value; return; }
+        if (address >= 0x6000)
+        {
+            if (address == WatchAddress) WatchLog.Add($"frame {Frames} pc={Cpu.PC:X4} op@{_lastPc:X4} ${address:X4}={value:X2} bank={PrgBank(0):X2},{PrgBank(1):X2}");
+            _wram[address & 0x1FFF] = value;
+            return;
+        }
         if (address >= 0x4100)
         {
             Outer = value;
@@ -275,6 +283,8 @@ public sealed class T358Machine : ICpuBus
             return;
         }
         if (address < 0x4000) { WritePpu(address & 7, value); return; }
+        if (ApuLog != null && address != 0x4014 && address != 0x4016 && ApuLog.Count < 2_000_000)
+            ApuLog.Add($"{Frames} {Cpu.PC:X4} {PrgBank(0):X2},{PrgBank(1):X2} {address:X4} {value:X2}");
         if (address == 0x4014) { for (int i = 0; i < 0x400; i++) _oam[(_oamAddr + i) & 0x3FF] = Read((ushort)((value << 8) + i)); return; }
         if (address == 0x4016)
         {

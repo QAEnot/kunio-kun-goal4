@@ -591,7 +591,8 @@ namespace Kunio.Game.Core
 
         private static void Sound(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, byte id)
         {
-            bool ported = id <= 0x50 || (id >= 0x80 && id < 0xFB);
+            // E14.h.5: with a sound image (T358's music) its tunes $51-$56 too.
+            bool ported = id <= 0x50 || (id >= 0x80 && id < 0xFB) || (id <= 0x56 && ClassicStepState.Current?.Sound != null);
             host.Leaf(0xC2E4, 0, ported);
             if (ported) ClassicSoundEffects.Request(ram, id, rom);
             else host.Execute(0xC2E4, ram, 0, id);

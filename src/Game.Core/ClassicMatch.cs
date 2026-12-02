@@ -81,6 +81,13 @@ namespace Kunio.Game.Core
             set => _state.Rules = value;
         }
 
+        /// <summary>E14.h.5: the sound data the driver reads (<see cref="ClassicSoundImage"/>); null: the ROM's. A setting, not in snapshots.</summary>
+        public ClassicSoundImage? Sound
+        {
+            get => _state.Sound;
+            set => _state.Sound = value;
+        }
+
         /// <summary>The last step ended a half that is followed by another one (only with <see cref="Rules"/>): the host may hold the match
         /// here for the captains; the next step prepares the kickoff.</summary>
         public bool HalfBreak => _state.HalfBreak;
