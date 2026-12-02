@@ -1,0 +1,133 @@
+using System;
+
+namespace Kunio.Game.Core.Flow
+{
+    /// <summary>
+    /// E13.e: the shootout of a match with <see cref="MatchRules"/>, in place of the original's series (00:BBE7, <see cref="ClassicKickoffSetup"/>).
+    /// The original's engine stays: <c>$05CC</c> is the kicking object (its bit 0 the kicking team), the kick ends as in the original (a goal, the
+    /// keeper's catch <c>$5C</c> = $40, the ball leaving the field, the clock), the next kick comes through 07:C91A. What the rules change:
+    /// <list type="bullet">
+    /// <item>12 kicks (6 a team, teams alternate after every kick), then one more pair until the score differs; no early end
+    /// (T358: research/notes/T358-PENALTIES.md). PK training never ends.</item>
+    /// <item>The kicker (developer, 2026-12-01): no humans in the team: the bots in T358's order, slots 0-5, the sixth the goalkeeper; one human:
+    /// the human and a bot in turn, the bots in slot order without the human's (developer, 2026-12-02); two or more: the humans only, in
+    /// the order of their numbers, in a circle. Humans are the pads' objects, so a human goalkeeper kicks in turn.</item>
+    /// <item>The defending goalkeeper is played by the human of that position, else by the AI (developer); the other pads rest.</item>
+    /// <item>10 s a kick (T358: 8 s, the original's); training: T358's clock bytes, 9:59 after the first tick.</item>
+    /// <item>A goalkeeper who kicks stands on the spot: X = $02E8 (T358 6E20, called from 00:BD40).</item>
+    /// </list>
+    /// The kick number lives in <see cref="ClassicStepState.Kick"/> (snapshots, hash) because <c>$05CC</c> holds the object.
+    /// </summary>
+    public static class Penalties
+    {
+        /// <summary>Kicks before the first comparison of the scores (T358: compared at <c>$05CC</c> = $0C).</summary>
+        public const int Kicks = 12;
+
+        /// <summary>Clock of a kick, seconds.</summary>
+        public const int KickSeconds = 10;
+
+        /// <summary>The kick numbers past <see cref="Kicks"/> repeat with this period: twice the least common multiple of every kicker
+        /// cycle (6 bots, 5 bots with one human in turn = 10, 1-6 humans), so the order does not notice.</summary>
+        public const int Cycle = 120;
+
+        /// <summary>The largest kick number.</summary>
+        public const byte LastKick = Kicks + Cycle - 1;
+
+        /// <summary>The object kicking the <paramref name="teamKick"/>-th kick (from 0) of <paramref name="team"/> (0 = even objects), with the
+        /// team's humans as objects in the order of their numbers.</summary>
+        public static int Kicker(int team, int teamKick, ReadOnlySpan<int> humans)
+        {
+            if ((uint)team > 1) throw new ArgumentOutOfRangeException(nameof(team));
+            if (teamKick < 0) throw new ArgumentOutOfRangeException(nameof(teamKick));
+            if (humans.Length > TeamLineup.Positions) throw new ArgumentException("A team has six positions.", nameof(humans));
+            foreach (int h in humans)
+                if (h < 0 || h >= 0x0C || (h & 1) != team) throw new ArgumentException($"Object {h} is not of team {team}.", nameof(humans));
+
+            if (humans.Length >= 2) return humans[teamKick % humans.Length];
+            if (humans.Length == 1 && teamKick % 2 == 0) return humans[0];
+
+            // The bots in slot order; with one human every other kick, without the human's slot.
+            int bots = humans.Length == 1 ? TeamLineup.Positions - 1 : TeamLineup.Positions;
+            int n = (humans.Length == 1 ? teamKick / 2 : teamKick) % bots;
+            for (int slot = 0; ; slot++)
+            {
+                int obj = team + 2 * slot;
+                if (humans.Length == 1 && obj == humans[0]) continue;
+                if (n-- == 0) return obj;
+            }
+        }
+
+        /// <summary>The kick after <paramref name="kick"/>.</summary>
+        public static byte Next(byte kick)
+        {
+            if (kick > LastKick) throw new ArgumentOutOfRangeException(nameof(kick));
+            return kick == LastKick ? (byte)(Kicks) : (byte)(kick + 1);
+        }
+
+        /// <summary>00:BBE7 with rules: the decision after a pair, or the kicker, keeper, pads and clock of kick <see cref="ClassicStepState.Kick"/>.
+        /// Pads $0568.. hold the objects of the match's positions (00:BDB9) on entry.</summary>
+        internal static void Setup(Span<byte> ram, MatchRules rules, ClassicStepState state)
+        {
+            int kick = state.Kick;
+            if (!rules.EndlessShootout && kick >= Kicks && (kick & 1) == 0)
+            {
+                ram[0x52A] = ram[0x52B] = 0;
+                if (ram[0x52F] != ram[0x52E])
+                {
+                    ram[0x52A + (ram[0x52F] > ram[0x52E] ? 1 : 0)] = 1;          // as BBF5..BC19
+                    ram[0x59] = 9;
+                    ram[0x57] &= 0xDF;
+                    ram[0x5CC] = 0;
+                    state.Kick = 0;
+                    return;
+                }
+            }
+
+            int team = kick & 1;
+            Span<int> humans = stackalloc int[ClassicPadPoll.PadCount];
+            int count = 0;
+            for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
+            {
+                int obj = ram[0x568 + pad];
+                if (obj < 0x0C && (obj & 1) == team) humans[count++] = obj;
+            }
+
+            int kicker = Kicker(team, kick >> 1, humans.Slice(0, count));
+            int keeper = (team ^ 1) | 0x0A;
+            ram[0x5CC] = (byte)kicker;
+            for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
+            {
+                int obj = ram[0x568 + pad];
+                if (obj != kicker && obj != keeper) ram[0x568 + pad] = 0xFF;
+            }
+
+            for (int x = 0; x < 0x0C; x++)
+            {
+                bool human = false;
+                for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++) human |= ram[0x568 + pad] == x;
+                ram[0x650 + x] = (byte)(ram[0x650 + x] & 0x7F | (human ? 0 : 0x80));
+            }
+
+            ram[0x68E] = 0;                                                     // BC79.. as the original
+            ram[0x68F] = NesRandom.Next(ram);
+            ram[0x2E] = 0xFA;
+            ram[0x2F] = 0xBD;
+            ram[0x559] = 0;
+            if (rules.EndlessShootout)
+            {
+                // T358 (PK training): digits 0, $FF, 0, 0; the first tick borrows through every digit to 9:59.
+                ram[0x5BE] = ram[0x5C0] = ram[0x5C1] = 0;
+                ram[0x5BF] = 0xFF;
+            }
+            else MatchStarter.SetClock(ram, KickSeconds);
+        }
+
+        /// <summary>T358 6E20 (00:BD40): the kicking team's goalkeeper object stands on the spot.</summary>
+        internal static void Spot(Span<byte> ram)
+        {
+            int x = (ram[0x5CC] & 0x01) | 0x0A;
+            ram[0x314 + x] = 0xE8;
+            ram[0x327 + x] = 0x02;
+        }
+    }
+}

@@ -16,9 +16,10 @@ namespace Kunio.Game.Core
 
         /// <summary>A snapshot: the RAM, then one byte of <see cref="ClassicStepState"/> flags (bit 0: inside the pad 3
         /// freeze, E4.10; bit 1: <see cref="ClassicViewRule.Wide"/>, E11.g;
-        /// bit 2: <see cref="HalfBreak"/>), then the pause byte (<see cref="Flow.PauseFlow"/>, E13.f). <see cref="LoadState"/> also takes a bare
-        /// RAM image (not frozen, the rule unchanged).</summary>
-        public const int SnapshotSize = StateSize + 2;
+        /// bit 2: <see cref="HalfBreak"/>), then the pause byte (<see cref="Flow.PauseFlow"/>, E13.f), then the shootout's kick number
+        /// (<see cref="Flow.Penalties"/>, E13.e). <see cref="LoadState"/> also takes a bare RAM image (not frozen, the rule unchanged) and a
+        /// snapshot without the kick number (<see cref="SnapshotSize"/> − 1 bytes, E13.f).</summary>
+        public const int SnapshotSize = StateSize + 3;
 
         /// <summary>
         /// Creates the state of the first match step ($58 = $59 = 0 at 07:C478, before kickoff setup) for menu inputs:
@@ -117,35 +118,45 @@ namespace Kunio.Game.Core
             _ram.CopyTo(snapshot, 0);
             snapshot[StateSize] = Flags;
             snapshot[StateSize + 1] = _state.Pause;
+            snapshot[StateSize + 2] = _state.Kick;
             return snapshot;
         }
 
         /// <summary>A snapshot from <see cref="SaveState"/>, or a bare RAM image (<see cref="StateSize"/> bytes, not frozen).</summary>
         public void LoadState(ReadOnlySpan<byte> state)
         {
-            if (state.Length != StateSize && state.Length != SnapshotSize)
+            if (state.Length != StateSize && state.Length != SnapshotSize - 1 && state.Length != SnapshotSize)
                 throw new ArgumentException($"A state is {StateSize} bytes of RAM or a {SnapshotSize}-byte snapshot.", nameof(state));
-            state.Slice(0, StateSize).CopyTo(_ram);
-            if (state.Length == SnapshotSize)
+            if (state.Length > StateSize)
             {
-                if ((state[StateSize] & ~7) != 0 || state[StateSize + 1] > Flow.PauseFlow.Last) throw new ArgumentException("Unknown step-state flags.", nameof(state));
+                if ((state[StateSize] & ~7) != 0 || state[StateSize + 1] > Flow.PauseFlow.Last
+                    || state.Length == SnapshotSize && state[StateSize + 2] > Flow.Penalties.LastKick)
+                    throw new ArgumentException("Unknown step-state flags.", nameof(state));
+            }
+
+            state.Slice(0, StateSize).CopyTo(_ram);
+            if (state.Length > StateSize)
+            {
                 _state.Pad3Freeze = (state[StateSize] & 1) != 0;
                 _state.ViewRule = (state[StateSize] & 2) != 0 ? ClassicViewRule.Wide : ClassicViewRule.Classic;
                 _state.HalfBreak = (state[StateSize] & 4) != 0;
                 _state.Pause = state[StateSize + 1];
+                _state.Kick = state.Length == SnapshotSize ? state[StateSize + 2] : (byte)0;
             }
             else
             {
                 _state.Pad3Freeze = _state.HalfBreak = false;
-                _state.Pause = 0;
+                _state.Pause = _state.Kick = 0;
             }
 
             Steps = 0;
         }
 
         /// <summary>FNV-1a 64 over the RAM, and over the step-state flags only while one is set (so Classic hashes
-        /// outside the pad 3 freeze are the RAM hashes; a Wide match always hashes its rule); the pause byte only while it is set.</summary>
-        public ulong Hash() => _state.Pause != 0 ? Hash(SaveState())
+        /// outside the pad 3 freeze are the RAM hashes; a Wide match always hashes its rule); the pause byte while it or the kick number is
+        /// set, the kick number while it is set.</summary>
+        public ulong Hash() => _state.Kick != 0 ? Hash(SaveState())
+            : _state.Pause != 0 ? Hash(SaveState().AsSpan(0, StateSize + 2))
             : Flags != 0 ? Hash(SaveState().AsSpan(0, StateSize + 1)) : Hash(_ram);
 
         public static ulong Hash(ReadOnlySpan<byte> state)

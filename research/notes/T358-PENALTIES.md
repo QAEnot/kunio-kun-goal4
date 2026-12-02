@@ -35,5 +35,11 @@ developer's (`docs/EXECUTION_PLAN.md`); this is how the hack does it.
 | keeper | the defending human | the human of that position, else AI |
 | 6 kicks, alternate, sudden death by pairs, no early end | same | same |
 
+## The goalkeeper on the spot (E13.e, confirmed statically)
+00:BD40 (`STA $0327,X` in the original) is `JSR $6E20` in T358 (RAM code, PRG bank 61): when X = (`$05CC` & 1) | $0A, the object's X is set to
+$02E8 (the spot, `$78A0`/`$78C0` are T358's relocated X low/high), otherwise the high byte is stored as before. The series' position table 00:BDFA is
+unchanged. T358 also NOPs the original's pad and `$0650` assignment of the series (00:BC44..BC66).
+
 ## Not found
-The pad table, what `$0772` is for, the ends of a kick by catch and by the ball leaving the field (only goals and time-outs occurred).
+The pad table, what `$0772` is for. The ends of a kick by catch and by the ball leaving the field were not seen in T358 runs; the original's code has
+both in the series mode (`$5C` = $40 on a catch, `$59` = 3 instead of a set piece).

@@ -12,18 +12,21 @@ namespace Kunio.Game.Core.Flow
     /// </summary>
     public sealed class MatchRules
     {
-        public MatchRules(int halfSeconds, bool overtime, int overtimeSeconds, bool penalties)
+        public MatchRules(int halfSeconds, bool overtime, int overtimeSeconds, bool penalties, MatchMode mode = MatchMode.Minibattle)
         {
+            if (mode != MatchMode.Minibattle && mode != MatchMode.PenaltyTournament && mode != MatchMode.PenaltyTraining)
+                throw new ArgumentOutOfRangeException(nameof(mode));
             if (halfSeconds < MatchConfig.MinHalfSeconds || halfSeconds > MatchConfig.MaxHalfSeconds) throw new ArgumentOutOfRangeException(nameof(halfSeconds));
             if (overtimeSeconds < MatchConfig.MinOvertimeSeconds || overtimeSeconds > MatchConfig.MaxOvertimeSeconds) throw new ArgumentOutOfRangeException(nameof(overtimeSeconds));
             HalfSeconds = halfSeconds;
             Overtime = overtime;
             OvertimeSeconds = overtimeSeconds;
             Penalties = penalties;
+            Mode = mode;
         }
 
         public MatchRules(MatchConfig config)
-            : this((config ?? throw new ArgumentNullException(nameof(config))).HalfSeconds, config.Overtime, config.OvertimeSeconds, config.Penalties)
+            : this((config ?? throw new ArgumentNullException(nameof(config))).HalfSeconds, config.Overtime, config.OvertimeSeconds, config.Penalties, config.Mode)
         {
         }
 
@@ -31,6 +34,12 @@ namespace Kunio.Game.Core.Flow
         public bool Overtime { get; }
         public int OvertimeSeconds { get; }
         public bool Penalties { get; }
+
+        /// <summary>A match, or one of the two PK modes (E13.e): they start with the shootout (<see cref="Flow.Penalties"/>).</summary>
+        public MatchMode Mode { get; }
+
+        /// <summary>PK training: the shootout never ends and a kick has 10 minutes.</summary>
+        public bool EndlessShootout => Mode == MatchMode.PenaltyTraining;
 
         /// <summary>Half $0559 is followed by another one (its end shows no result).</summary>
         public bool HalfContinues(ReadOnlySpan<byte> ram) => ram[0x559] switch

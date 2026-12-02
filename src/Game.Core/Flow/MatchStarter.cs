@@ -31,6 +31,10 @@ namespace Kunio.Game.Core.Flow
         /// <summary>Family $40 with difficulty 2, the mode byte of the T358 matches (run, E13.b); the AI reads bits 0-1.</summary>
         public const byte Mode = 0x42;
 
+        /// <summary>The mode byte of the PK tournament and PK training (T358, research/notes/T358-PENALTIES.md): bit 5 is the shootout from the
+        /// first kickoff on.</summary>
+        public const byte TournamentMode = 0x62, TrainingMode = 0x22;
+
         /// <param name="seed">RNG state ($45 low, $46 high) before the setup; 0 is a fixed point of the generator.</param>
         public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed)
         {
@@ -46,7 +50,7 @@ namespace Kunio.Game.Core.Flow
             ClassicPowerOn.Run(ram, rom);
             ram[0x45] = (byte)seed;
             ram[0x46] = (byte)(seed >> 8);
-            ram[0x57] = Mode;
+            ram[0x57] = ModeByte(config.Mode);
             ram[0x5D] = (byte)count;
             ClassicStartDefaults.Initialize(ram);
             // Bit 7: computer-controlled; 05:BC81 then loads the team's own formation and tactics (05:BD18).
@@ -66,9 +70,18 @@ namespace Kunio.Game.Core.Flow
             ram[0x55A] = ClassicHalfTimeMenu.Read(ram, rom, 0xA6D1 + ram[0x529]);
             MenuRemains(ram);
             ram[0x496] = 0x40;                                                  // the last direction of object 0, from the menus
-            SetClock(ram, config.HalfSeconds);
+            SetClock(ram, config.HalfSeconds);                                  // a PK mode's first kickoff sets the kick's
             return new MatchStart(ram, pads);
         }
+
+        /// <summary>$57 at the start of a match in <paramref name="mode"/>.</summary>
+        public static byte ModeByte(MatchMode mode) => mode switch
+        {
+            MatchMode.Minibattle => Mode,
+            MatchMode.PenaltyTournament => TournamentMode,
+            MatchMode.PenaltyTraining => TrainingMode,
+            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
+        };
 
         /// <summary>The clock $05BE-$05C1 at the start of a half. 05:BB84 sets 2:00 for every half;
         /// <see cref="MatchRules"/> sets the later ones.</summary>
@@ -114,7 +127,6 @@ namespace Kunio.Game.Core.Flow
 
         private static void Supported(MatchConfig c)
         {
-            if (c.Mode != MatchMode.Minibattle) throw new NotSupportedException("Penalty modes: E13.e.");
             if (c.BotSpeed != BotSpeed.Normal) throw new NotSupportedException("Bot speed is a T358 addition ($070B), not in the original.");
             for (int t = 0; t < 2; t++)
             {
