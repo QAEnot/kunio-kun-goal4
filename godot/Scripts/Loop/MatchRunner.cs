@@ -59,6 +59,7 @@ public partial class MatchRunner : Node
     public override void _Ready()
     {
         _status = GetNode<Label>("%Status");
+        Kunio.Client.Audio.MenuMusic.Stop();                                    // E14.o: the match plays its own (the kickoff starts $055A)
         var screen = GetNode<TextureRect>("%Screen");
         byte[]? chr = KunioSession.Chr;
         if (KunioSession.Prg is null || chr is null || (!KunioSession.PowerOn && KunioSession.StartState is null))
@@ -154,6 +155,9 @@ public partial class MatchRunner : Node
                 while (!_match.WaitFrame())
                 {
                     if (_match.BreakHeld) { HoldBreak(); return; }
+                    // E14.o: the versus screen is over: no further step of its state (it would run the original's 02/04 menu, whose
+                    // data a pack may not hold); the frames already taken are shown and the locker room or the match follows.
+                    if (_versus && MatchStarter.VersusOver(_match.Ram)) { EndVersus(); return; }
                     if (_auto != null) _auto.Next(_pads); else _reader.Read(_pads);
                     if ((_pads[0] & PadBits.Right) != 0) _smokeRightPolls++;
                     _match.Begin(_pads);
