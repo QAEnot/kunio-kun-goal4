@@ -69,8 +69,9 @@ namespace Kunio.Game.Core
                 ram[0x51] = 0;
                 CallFar(ram, rom, host, 0x16);
                 host.Leaf(0xCEA0, 0, true);
+                // 07:CEA0 is a debug stop on pad 3's Select; a match with rules has players on that pad (E13.f).
                 if (state == null) ClassicPadPoll.DebugFreeze(ram, host);
-                else if ((ram[0x0A] & 0x20) != 0 && !ClassicPadPoll.FreezeFrame(ram, host))
+                else if (state.Rules == null && (ram[0x0A] & 0x20) != 0 && !ClassicPadPoll.FreezeFrame(ram, host))
                 {
                     state.Pad3Freeze = true;                                    // the next steps continue the loop
                     return;
@@ -400,7 +401,18 @@ namespace Kunio.Game.Core
         /// <summary>07:C615: Start toggles pause; otherwise the full play step.</summary>
         private static void Play(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
         {
-            if ((ram[0x08] & 0x10) != 0)
+            if (ClassicStepState.Current is { Rules: { } } state)
+            {
+                int change = Flow.PauseFlow.Step(ram, state);
+                if (change == 1)
+                {
+                    ram[0x6FD] = 0;
+                    Sound(ram, rom, host, 0);
+                    Sound(ram, rom, host, 0x2D);
+                }
+                else if (change == 2) Sound(ram, rom, host, ram[0x55A]);
+            }
+            else if ((ram[0x08] & 0x10) != 0)
             {
                 ram[0x5C] ^= 0x80;
                 if (ram[0x5C] >= 0x80)

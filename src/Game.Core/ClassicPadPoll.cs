@@ -37,6 +37,9 @@ namespace Kunio.Game.Core
         /// <summary>The last step ended a half that is followed by another one: the next step is its kickoff setup.</summary>
         public bool HalfBreak { get; set; }
 
+        /// <summary>The pause of a match with rules (<see cref="Flow.PauseFlow"/>); 0: not paused.</summary>
+        public byte Pause { get; set; }
+
         /// <summary>X high byte ($0327+X, the 256 px page) of the object behind each footprint queue slot $05E8/$05EC
         /// written this step (07:D7FA). The queue's PPU address keeps only the column inside a 32-column name table;
         /// with the page the presentation finds the field column (E11.b). Output, not state.</summary>

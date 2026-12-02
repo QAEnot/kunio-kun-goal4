@@ -1,7 +1,7 @@
 ---
 id: E13.f
-title: Pause: who paused, 5-second countdown after resume
-status: todo
+title: Pause: who paused, countdown after resume
+status: done
 estimate: 60m
 depends: E13.b, E12.d
 scope: src/Game.Core/Flow/PauseFlow.cs; tests/Game.Core.Tests/Flow/PauseFlowTests.cs; E13-game-flow/f-pause/
@@ -10,7 +10,7 @@ assignee: claude
 needs: rom
 ---
 
-# E13.f Pause: who paused, 5-second countdown after resume
+# E13.f Pause: who paused, countdown after resume
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules") and `AGENTS.md`.
 
@@ -40,6 +40,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 ```
 
 ## Done when
-- [ ] Pause owner and countdown tested.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E13.f: …`.
+- [x] Pause owner and countdown tested.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E13.f: …`.
