@@ -13,6 +13,9 @@ public partial class TacticsView : UiScreenView
     public const string ScenePath = "res://Scenes/Ui/Tactics.tscn";
 
     public static int Team { get; internal set; }
+
+    /// <summary>E14.r: the tactics byte (<c>$05D3</c>) of config teams 0 and 1 as their captains set it ("План на игру").</summary>
+    public static byte[] Plans { get; } = { TacticsScreen.DefaultPlan, TacticsScreen.DefaultPlan };
     public static int Pad { get; internal set; }
 
     protected override byte Tune => 0;                                          // E14.o: the locker room's tune goes on
@@ -22,12 +25,13 @@ public partial class TacticsView : UiScreenView
         MatchConfig config = KunioSession.Config ?? new MatchConfig();
         int team = config.Team(Team);
         var screen = new TacticsScreen(ClientText.For(settings), team, config.Lineup(Team),
-            c => KunioSession.Prg is { } prg ? PlayerCards.Read(prg, team, c) : default, Pad);
-        screen.Done += lineup =>
+            c => KunioSession.Prg is { } prg ? PlayerCards.Read(prg, team, c) : default, Pad, Plans[Team]);
+        screen.Done += (lineup, plan) =>
         {
             if (!ReadPads) return;                                              // the smoke test checks the line-up itself
+            Plans[Team] = plan;
             KunioSession.Config = Team == 0 ? MatchConfigs.With(config, lineup0: lineup) : MatchConfigs.With(config, lineup1: lineup);
-            GD.Print($"Tactics: team {Team + 1} formation {lineup.Formation}, characters {string.Join(",", lineup.Characters.ToArray())}");
+            GD.Print($"Tactics: team {Team + 1} formation {lineup.Formation}, characters {string.Join(",", lineup.Characters.ToArray())}, plan ${plan:X2}");
             GetTree().ChangeSceneToFile(LockerRoomView.ScenePath);
         };
         return screen;

@@ -9,20 +9,21 @@ using Kunio.Game.Core.Flow;
 namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
-/// E14.h.2: the tactics screen of the locker room, as T358's 02/87 (tasks/E14-new-ui/h-lineup-screen/NOTES.md), the original's 02/07
-/// restyled: "⚽ Сменить расстановку? Да Нет" over the field with the positions and the list 2—1—2 / 1—2—2 / 2—2—1; "⚽ Сделать замены?
-/// Да Нет" over six player cards (number and name; HP, strength, speed letter, behaviour icon: <see cref="PlayerCards"/>).
+/// E14.h.2, E14.r: the tactics screen of the locker room, as T358's 02/87 (the original's 02/07, <c>ClassicMenuScreen7</c>, restyled;
+/// tasks/E14-new-ui/r-tactics-t358/NOTES.md):
 /// <list type="number">
-/// <item>Change the formation? Left/right Да/Нет, A: Да opens the list (up/down, A takes it), Нет goes on.</item>
-/// <item>Make substitutions? Да opens the cards: A marks one, A on another swaps the two characters' positions; Нет (or Start anywhere)
-/// ends with <see cref="Done"/>.</item>
-/// <item>B goes one step back; on the first question it ends.</item>
+/// <item>"⚽ Сменить расстановку? Да Нет": Да opens the list 2—1—2 / 1—2—2 / 2—2—1 (up/down, A takes it).</item>
+/// <item>"⚽ Сделать замены? Да Нет": Да fills the positions 0-5 in turn, as 02/07's state 4: the cursor picks one of the six cards, A puts
+/// that character on the position and goes to the next one. A character already put is dimmed and skipped by the cursor (developer,
+/// 2026-12-02; the original refuses a repeat with a sound instead). B goes back one position and frees its character.</item>
+/// <item>"⚽ План на игру", 02/07's state 5: four rows of three, the team's tactics byte <c>$05D3</c> (two bits a row: attack, shooting,
+/// defence, the keeper coming out); for the team's computer players, also when none plays. A or Start on it ends with <see cref="Done"/>.</item>
 /// </list>
-/// A card's place is a position (slot 0-5): the card shows the character playing there. Only the team's captain steers.
+/// Start ends at any step (positions not filled keep their characters). B on the first question leaves without a change.
 /// </summary>
 public sealed class TacticsScreen : UiScreen
 {
-    public enum Stage { FormationQuestion, Formations, SubstitutionQuestion, Cards }
+    public enum Stage { FormationQuestion, Formations, SubstitutionQuestion, Assign, Plan }
 
     /// <summary>Roles of positions 0-5 by formation (01:BD00, research/notes/T358-LINEUP.md): 0 GK, 1 DF, 2 MF, 3 FW.</summary>
     public static readonly int[][] Roles =
@@ -32,17 +33,31 @@ public sealed class TacticsScreen : UiScreen
         new[] { 2, 3, 2, 1, 1, 0 },                                             // 2-2-1: MF FW MF DF DF GK
     };
 
+    /// <summary>The rows of the plan: text ids of the title and its three values (values 0, 1, 2 of the row's two bits).</summary>
+    public static readonly string[][] PlanRows =
+    {
+        new[] { "plan.attack", "plan.pass", "plan.medium", "plan.dribble" },
+        new[] { "plan.shoot", "plan.always", "plan.sometimes", "plan.never" },
+        new[] { "plan.defence", "plan.aggressive", "plan.medium", "plan.passive" },
+        new[] { "plan.keeper", "plan.always", "plan.sometimes", "plan.never" },
+    };
+
+    /// <summary>The original's tactics default (05:86ED): every row its middle value.</summary>
+    public const byte DefaultPlan = 0x55;
+
     private static readonly string[] RoleNames = { "GK", "DF", "MF", "FW" };
     private static readonly string[] FormationNames = { "2—1—2", "1—2—2", "2—2—1" };
 
     private readonly int _team;
     private readonly Func<int, PlayerCard> _card;
     private readonly byte[] _characters;
+    private readonly byte[] _before = new byte[TeamLineup.Positions];
     private readonly TeamLineup _start;
 
     /// <param name="team">T358 team id (names <see cref="T358Names.Id"/>, numbers <see cref="Teams.Number"/>).</param>
     /// <param name="card">The card of a character 0-5.</param>
-    public TacticsScreen(Strings text, int team, TeamLineup lineup, Func<int, PlayerCard> card, int pad) : base(text)
+    /// <param name="plan">The team's tactics byte (<c>$05D3</c>).</param>
+    public TacticsScreen(Strings text, int team, TeamLineup lineup, Func<int, PlayerCard> card, int pad, byte plan = DefaultPlan) : base(text)
     {
         _start = lineup ?? throw new ArgumentNullException(nameof(lineup));
         _card = card ?? throw new ArgumentNullException(nameof(card));
@@ -50,6 +65,7 @@ public sealed class TacticsScreen : UiScreen
         _team = team;
         _characters = lineup.Characters.ToArray();
         Formation = (int)lineup.Formation;
+        Plan = plan;
         Owners = 1 << pad;
         Init();
     }
@@ -61,15 +77,31 @@ public sealed class TacticsScreen : UiScreen
 
     public int Formation { get; private set; }
 
-    /// <summary>Position 0-5 under the card cursor; <see cref="Marked"/> the one chosen first, or -1.</summary>
+    /// <summary>Assign: the position being filled (0-5) and the card (character 0-5) under the cursor.</summary>
+    public int Position { get; private set; }
     public int Card { get; private set; }
-    public int Marked { get; private set; } = -1;
+
+    /// <summary>Plan: the row under the cursor (0-3).</summary>
+    public int PlanRow { get; private set; }
+
+    /// <summary>The tactics byte as chosen.</summary>
+    public byte Plan { get; private set; }
 
     /// <summary>The character of each position now.</summary>
     public ReadOnlySpan<byte> Characters => _characters;
 
-    /// <summary>The screen is closed: the line-up with the choices (the controllers and captain unchanged).</summary>
-    public event Action<TeamLineup>? Done;
+    /// <summary>Assign: a character is already on an earlier position.</summary>
+    public bool Assigned(int character)
+    {
+        for (int p = 0; p < Position; p++) if (_characters[p] == character) return true;
+        return false;
+    }
+
+    /// <summary>The value 0-2 of plan row <paramref name="row"/> (3 reads as 0, as 05:9CB3 does).</summary>
+    public int PlanValue(int row) { int v = Plan >> (2 * row) & 3; return v == 3 ? 0 : v; }
+
+    /// <summary>The screen is closed: the line-up with the choices (the controllers and captain unchanged) and the tactics byte.</summary>
+    public event Action<TeamLineup, byte>? Done;
 
     public TeamLineup ToLineup() => new((Formation)Formation, _characters, _start.Controllers, _start.Captain);
 
@@ -79,9 +111,35 @@ public sealed class TacticsScreen : UiScreen
         Elements.Add(new Bottom(this) { Y = 104 });
     }
 
+    private void Finish() => Done?.Invoke(ToLineup(), Plan);
+
+    private void StartAssign()
+    {
+        Current = Stage.Assign;
+        Position = 0;
+        _characters.CopyTo(_before, 0);
+        Card = _characters[0];
+    }
+
+    // The next card not yet put, from <from> in steps of <step> (cards 0-5 in two columns: 0 1 / 2 3 / 4 5).
+    private int NextFree(int from, int step)
+    {
+        for (int i = 1; i <= TeamLineup.Positions; i++)
+        {
+            int c = ((from + step * i) % TeamLineup.Positions + TeamLineup.Positions) % TeamLineup.Positions;
+            if (!Assigned(c)) return c;
+        }
+        return from;
+    }
+
     protected override bool Handle(int pad, byte pressed)
     {
-        if ((pressed & PadBits.Start) != 0) { Done?.Invoke(ToLineup()); return true; }
+        if ((pressed & PadBits.Start) != 0)
+        {
+            if (Current == Stage.Assign) _before.AsSpan(Position).CopyTo(_characters.AsSpan(Position));   // unfilled positions as before
+            Finish();
+            return true;
+        }
         bool a = (pressed & PadBits.A) != 0, b = (pressed & PadBits.B) != 0;
         switch (Current)
         {
@@ -91,13 +149,13 @@ public sealed class TacticsScreen : UiScreen
                 if (a)
                 {
                     if (Current == Stage.FormationQuestion) Current = Yes ? Stage.Formations : Stage.SubstitutionQuestion;
-                    else if (Yes) { Current = Stage.Cards; Marked = -1; }
-                    else Done?.Invoke(ToLineup());
+                    else if (Yes) StartAssign();
+                    else Current = Stage.Plan;
                     Yes = false;
                 }
                 else if (b)
                 {
-                    if (Current == Stage.FormationQuestion) Done?.Invoke(ToLineup());
+                    if (Current == Stage.FormationQuestion) Done?.Invoke(_start, Plan);
                     else { Current = Stage.FormationQuestion; Yes = false; }
                 }
                 break;
@@ -106,33 +164,42 @@ public sealed class TacticsScreen : UiScreen
                 if ((pressed & PadBits.Down) != 0) Formation = (Formation + 1) % 3;
                 if (a || b) { Current = Stage.SubstitutionQuestion; Yes = false; }
                 break;
-            case Stage.Cards:
-                // Cards in two columns of three: positions 0, 2, 4 on the left, 1, 3, 5 on the right (T358's order 1 2 / 3 4 / 5 6).
-                if ((pressed & PadBits.Up) != 0) Card = (Card + 4) % 6;
-                if ((pressed & PadBits.Down) != 0) Card = (Card + 2) % 6;
-                if ((pressed & (PadBits.Left | PadBits.Right)) != 0) Card ^= 1;
-                if (a)
+            case Stage.Assign:
+                if ((pressed & PadBits.Up) != 0) Card = NextFree(Card, -2);
+                if ((pressed & PadBits.Down) != 0) Card = NextFree(Card, 2);
+                if ((pressed & PadBits.Left) != 0) Card = NextFree(Card, -1);
+                if ((pressed & PadBits.Right) != 0) Card = NextFree(Card, 1);
+                if (a && !Assigned(Card))
                 {
-                    if (Marked < 0) Marked = Card;
-                    else
-                    {
-                        (_characters[Marked], _characters[Card]) = (_characters[Card], _characters[Marked]);
-                        Marked = -1;
-                    }
+                    _characters[Position] = (byte)Card;
+                    Position++;
+                    if (Position == TeamLineup.Positions) { Current = Stage.Plan; PlanRow = 0; }
+                    else Card = Assigned(_before[Position]) ? NextFree(Card, 1) : _before[Position];
                 }
                 else if (b)
                 {
-                    if (Marked >= 0) Marked = -1;
-                    else { Current = Stage.SubstitutionQuestion; Yes = false; }
+                    if (Position == 0) { _before.CopyTo(_characters, 0); Current = Stage.SubstitutionQuestion; Yes = false; }
+                    else { Position--; Card = _characters[Position]; }
                 }
+                break;
+            case Stage.Plan:
+                if ((pressed & PadBits.Up) != 0) PlanRow = (PlanRow + PlanRows.Length - 1) % PlanRows.Length;
+                if ((pressed & PadBits.Down) != 0) PlanRow = (PlanRow + 1) % PlanRows.Length;
+                int change = (pressed & PadBits.Left) != 0 ? -1 : (pressed & PadBits.Right) != 0 ? 1 : 0;
+                if (change != 0)
+                {
+                    int v = Math.Clamp(PlanValue(PlanRow) + change, 0, 2);
+                    Plan = (byte)(Plan & ~(3 << 2 * PlanRow) | v << 2 * PlanRow);   // 05:9CEA: mask 9D07, value 9D08
+                }
+                if (a) Finish();
+                else if (b) { Current = Stage.SubstitutionQuestion; Yes = false; }
                 break;
         }
         return true;
     }
 
-    private string Name(int position)
+    private string NameOf(int character)
     {
-        int character = _characters[position];
         string id = T358Names.Id(_team, character);
         string name = Text[id];
         return name == id ? "" : name;                                          // no pack names: the number alone
@@ -172,9 +239,13 @@ public sealed class TacticsScreen : UiScreen
                 for (int i = 0; i < at.Count; i++)
                 {
                     int py = y + h * (i + 1) / (at.Count + 1) - 8;
-                    string number = Teams.Number(_s._team, _s._characters[at[i]]).ToString();
-                    canvas.Text(x + columns[role], py, RoleNames[role], UiColors.Text);
-                    canvas.Text(x + columns[role] + 4, py + 9, number, 0x0F);
+                    int position = at[i];
+                    bool filling = _s.Current == Stage.Assign && position == _s.Position;
+                    bool open = _s.Current == Stage.Assign && position > _s.Position;
+                    // E14.r: while positions are filled, the one being filled is marked and the later ones have no number yet.
+                    string number = open ? "?" : Teams.Number(_s._team, filling ? _s.Card : _s._characters[position]).ToString();
+                    canvas.Text(x + columns[role], py, RoleNames[role], filling ? UiColors.Used : UiColors.Text);
+                    canvas.Text(x + columns[role] + 4, py + 9, number, filling ? UiColors.Used : (byte)0x0F);
                 }
             }
             for (int f = 0; f < 3; f++)
@@ -187,7 +258,7 @@ public sealed class TacticsScreen : UiScreen
         }
     }
 
-    // The substitution question and the six cards.
+    // The substitution question and the six cards; the plan instead of them in the plan stage.
     private sealed class Bottom : UiElement
     {
         private readonly TacticsScreen _s;
@@ -196,17 +267,39 @@ public sealed class TacticsScreen : UiScreen
         public override void Draw(UiCanvas canvas, bool focused)
         {
             Strings t = _s.Text;
+            if (_s.Current == Stage.Plan) { DrawPlan(canvas, t); return; }
             Question(canvas, Y, t["tactics.substitutions"], _s.Current == Stage.SubstitutionQuestion, _s.Yes, t);
             canvas.Frame(16, Y + 12, 224, 96, UiColors.Text);
-            for (int p = 0; p < 6; p++)
+            bool assign = _s.Current == Stage.Assign;
+            for (int c = 0; c < TeamLineup.Positions; c++)
             {
-                int x = 32 + (p & 1) * 104, y = Y + 20 + (p >> 1) * 28;
-                int character = _s._characters[p];
-                PlayerCard c = _s._card(character);
-                byte colour = p == _s.Marked ? UiColors.Used : UiColors.Text;
-                canvas.Text(x, y, $"{Teams.Number(_s._team, character)} {_s.Name(p)}", colour);
-                canvas.Text(x + 8, y + 9, $"{c.Hp} {c.Strength:00} {c.SpeedLetter} {c.BehaviourIcon}", UiColors.Other);
-                if (_s.Current == Stage.Cards && p == _s.Card) canvas.Text(x - 10, y, "▶", UiColors.Text);
+                // Cards are characters 0-5; outside the assignment their place is the position's (as before, E14.h.2).
+                int character = assign ? c : _s._characters[c];
+                int x = 32 + (c & 1) * 104, y = Y + 20 + (c >> 1) * 28;
+                PlayerCard card = _s._card(character);
+                bool used = assign && _s.Assigned(character);
+                byte colour = used ? UiColors.Dim : UiColors.Text;
+                canvas.Text(x, y, $"{Teams.Number(_s._team, character)} {_s.NameOf(character)}", colour);
+                canvas.Text(x + 8, y + 9, $"{card.Hp} {card.Strength:00} {card.SpeedLetter} {card.BehaviourIcon}", used ? UiColors.Dim : UiColors.Other);
+                if (assign && c == _s.Card) canvas.Text(x - 10, y, "▶", UiColors.Text);
+            }
+        }
+
+        private void DrawPlan(UiCanvas canvas, Strings t)
+        {
+            canvas.Text(8, Y, "⚽ " + t["plan.title"], UiColors.Text);
+            for (int row = 0; row < PlanRows.Length; row++)
+            {
+                int y = Y + 14 + 22 * row;
+                bool on = row == _s.PlanRow;
+                canvas.Centred(y, t[PlanRows[row][0]], on ? UiColors.Text : UiColors.Other);
+                for (int v = 0; v < 3; v++)
+                {
+                    int x = 24 + 72 * v;
+                    bool chosen = _s.PlanValue(row) == v;
+                    canvas.Text(x, y + 10, t[PlanRows[row][v + 1]], chosen ? UiColors.Text : UiColors.Dim);
+                    if (on && chosen) canvas.Text(x - 10, y + 10, "▶", UiColors.Text);
+                }
             }
         }
     }
