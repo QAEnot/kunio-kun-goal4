@@ -187,7 +187,7 @@ public partial class MatchRunner : Node
         {
             if (_palette != null && _shown)
             {
-                _palette.ToRgb(_indices, _rgb, _match.DrawsT358Players ? _colours : null);
+                _palette.ToRgb(_indices, _rgb, _match.HasExtraColours ? _colours : null);
                 if (_versus) _versusArt?.Draw(_rgb, _width, _height);
             }
             else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
@@ -292,9 +292,10 @@ public partial class MatchRunner : Node
         {
             _match.Rules = new MatchRules(config, Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0);
             _match.Sound = KunioSession.SoundImage;                             // E14.h.5: T358's tunes ($055A $51-$56) can be chosen
-            if (KunioSession.Palette is { } system && KunioSession.SpriteImage is { } sprites && _view != null)
+            if (KunioSession.Palette is { } system && _view != null)
             {
-                _match.UseT358Players(sprites, system);                         // E16.c: the players as T358 draws them
+                if (KunioSession.Content?.Kits is { Count: > 0 } kits) _match.UseKits(kits, system);   // E16.a: the pack's kits
+                if (KunioSession.SpriteImage is { } sprites) _match.UseT358Players(sprites, system); // E16.c: the players as T358 draws them
             }
         }
         if (_view == ClassicViewRule.Wide)

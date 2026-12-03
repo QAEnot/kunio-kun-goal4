@@ -160,7 +160,8 @@ namespace Kunio.Game.Presentation
             bool wide = StepState.ViewRule == ClassicViewRule.Wide;
             Weather.AddParts(ram, wide, left, _viewParts);                      // weather sprites (OAM 0-11) first
             _viewParts.AddRange(Sprites.Parts);
-            SpriteLayer.Render(State, _viewParts, offset, width, FieldLines, ViewPixels, FieldOpaque, !wide && (State.Mask & 0x04) == 0, Sprites.Players);
+            SpriteLayer.Render(State, _viewParts, offset, width, FieldLines, ViewPixels, FieldOpaque, !wide && (State.Mask & 0x04) == 0, Sprites.Players,
+                Sprites.Palettes);
         }
 
         /// <summary>
@@ -277,6 +278,7 @@ namespace Kunio.Game.Presentation
             if (routine == ClassicMatchStep.Far(0x01))
             {
                 Sprites?.Players?.Update(ram, rom, State);                      // E16.c: T358's frames and colours of this frame
+                Sprites?.Palettes?.Update(ram, rom, State);                     // E16.a: the kits' colours of this frame
                 Sprites?.Build(ram, rom);                                       // before 8031 consumes $F4
                 ClassicSpriteOam.Run(ram, rom);
                 ClassicCpuSpace.FarCallEffects(ram, rom, 0x01);

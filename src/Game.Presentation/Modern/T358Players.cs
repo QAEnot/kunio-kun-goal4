@@ -17,19 +17,18 @@ namespace Kunio.Game.Presentation.Modern
     /// the frame the index or direction changes.</item>
     /// <item>Mirroring: $04A3,X bit 7 as 0C:$9D29 copies it to $7B70, or towards the ball in the case it handles.</item>
     /// <item>Pieces: 8 × 8, 16 colours; offsets and the cuts of the OAM builder 08:$8031 (the original's 04:8031).</item>
-    /// <item>Colours: object o's row is <see cref="FirstColour"/> + 16 o. Slots 1, 2 and 12-15 are the hack's stage colours, 7-11 the
-    /// character's own; the kit slots 3-6 take the original's kit colour of the object (developer, 2026-12-02: kit colours from
-    /// the original for now).</item>
+    /// <item>Colours: object o's row is <see cref="FirstColour"/> + 16 o of <see cref="Palettes"/>. Slots 1, 2 and 12-15 are the hack's
+    /// stage colours, 7-11 the character's own (written here); the kit slots 3-6 come from the team's kit (<see cref="SpritePalettes"/>,
+    /// E16.a; by default the original's kit colour of the object, developer 2026-12-02).</item>
     /// </list>
     /// </summary>
     public sealed class T358Players
     {
         /// <summary>The first colour index of the rows (indices below are the NES colours).</summary>
-        public const int FirstColour = 0x40, Objects = 12;
+        public const int FirstColour = SpritePalettes.FirstColour, Objects = SpritePalettes.Objects;
 
         private readonly T358SpriteImage _image;
-        private readonly byte[] _system;
-        private readonly byte[] _rgb = new byte[Objects * 16 * 3];
+        private readonly SpritePalettes _palettes;
         private readonly Dictionary<int, bool> _sameShape = new Dictionary<int, bool>();
         private readonly int[] _key = new int[Objects], _step = new int[Objects], _timer = new int[Objects];
         private readonly byte[] _frame = new byte[Objects];
@@ -37,21 +36,30 @@ namespace Kunio.Game.Presentation.Modern
 
         /// <param name="image">The pack's sprite image.</param>
         /// <param name="systemPalette">The 64 NES colours (192 bytes RGB), for the kit slots.</param>
-        public T358Players(T358SpriteImage image, byte[] systemPalette)
+        public T358Players(T358SpriteImage image, byte[] systemPalette) : this(image, new SpritePalettes(systemPalette))
+        {
+        }
+
+        /// <param name="image">The pack's sprite image.</param>
+        /// <param name="palettes">The colour table the rows are written to (its kits give slots 3-6).</param>
+        public T358Players(T358SpriteImage image, SpritePalettes palettes)
         {
             _image = image ?? throw new ArgumentNullException(nameof(image));
-            if (systemPalette is null || systemPalette.Length != 192) throw new ArgumentException("The system palette is 192 bytes.", nameof(systemPalette));
-            _system = (byte[])systemPalette.Clone();
+            _palettes = palettes ?? throw new ArgumentNullException(nameof(palettes));
             Array.Fill(_key, -1);
         }
 
-        /// <summary>RGB of the colour indices <see cref="FirstColour"/>-255 (3 bytes each), valid after <see cref="Update"/>.</summary>
-        public ReadOnlySpan<byte> Colours => _rgb;
+        /// <summary>The colour table of the rows.</summary>
+        public SpritePalettes Palettes => _palettes;
+
+        /// <summary>RGB of the colour indices <see cref="FirstColour"/>-255 (3 bytes each): slots 3-6 valid after
+        /// <see cref="SpritePalettes.Update"/>, the others after <see cref="Update"/>.</summary>
+        public ReadOnlySpan<byte> Colours => _palettes.Colours;
 
         /// <summary>The hack's frame of player <paramref name="o"/> after the last <see cref="Update"/>.</summary>
         public byte Frame(int o) => _frame[o];
 
-        /// <summary>Advances the frames and colours; once per frame, before the parts are built.</summary>
+        /// <summary>Advances the frames and the colours but the kit's; once per frame, before the parts are built.</summary>
         public void Update(Span<byte> ram, ClassicPrgRom rom, PpuState ppu)
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
@@ -79,14 +87,10 @@ namespace Kunio.Game.Presentation.Modern
             Span<byte> character = stackalloc byte[15];
             for (int o = 0; o < Objects; o++)
             {
-                Span<byte> row = _rgb.AsSpan(o * 48, 48);
+                Span<byte> row = _palettes.Row(o);
                 Stage(0x31, row.Slice(3), one);
                 Stage(0x32, row.Slice(6), one);
-                int palette = ClassicCpuSpace.Read(ram, rom, 0x83BC + o, 4) & 3;
-                // Slots 3-6 (shirt and shorts, light and dark): the original draws both with colour 2 of the object's sprite palette
-                // (colour 1 is the black outline, 3 the skin); the dark shade is the NES colour a row darker.
-                byte kit = ppu.PaletteColor(0x10 + palette * 4 + 2);
-                for (int k = 0; k < 4; k++) Nes(k % 2 == 0 ? kit : Darker(kit), row.Slice(9 + 3 * k));
+                // Slots 3-6 (shirt and shorts, light and dark): SpritePalettes.Update, from the kit.
                 (int team, int c) = Teams.FromEngine(ram[0x52C + (o & 1)], ram[0x532 + o] % 12);
                 _image.CharacterColours(team, c, character);
                 character.CopyTo(row.Slice(21));
@@ -106,19 +110,6 @@ namespace Kunio.Game.Presentation.Modern
         {
             if (!_image.StageColour(value, one)) one.Clear();
             one.CopyTo(rgb);
-        }
-
-        private static byte Darker(byte colour)
-        {
-            int c = colour & 0x3F;
-            if (c == 0x20 || c == 0x30) return 0x10;
-            return (byte)(c >= 0x10 && (c & 0x0F) < 0x0D ? c - 0x10 : c);
-        }
-
-        private void Nes(byte colour, Span<byte> rgb)
-        {
-            int c = (colour & 0x3F) * 3;
-            rgb[0] = _system[c]; rgb[1] = _system[c + 1]; rgb[2] = _system[c + 2];
         }
 
         /// <summary>Adds the pieces of player <paramref name="o"/> as 04:8031 places the original's: X relative to the camera copy,

@@ -11,13 +11,24 @@ namespace Kunio.Game.Presentation.Modern
     {
         public SpritePart(int x, int y, byte tile, byte attributes)
         {
-            X = x; Y = y; Tile = tile; Attributes = attributes; Chr = -1; Row = 0;
+            X = x; Y = y; Tile = tile; Attributes = attributes; Chr = -1; Row = 0; _owner = 0;
+        }
+
+        /// <summary>E16.a: a part of player object <paramref name="owner"/> (0-11) drawn from the PPU's CHR, coloured by its kit.</summary>
+        public SpritePart(int x, int y, byte tile, byte attributes, int owner) : this(x, y, tile, attributes)
+        {
+            _owner = owner + 1;
         }
 
         private SpritePart(int x, int y, int chr, byte attributes, byte row)
         {
-            X = x; Y = y; Tile = 0; Attributes = attributes; Chr = chr; Row = row;
+            X = x; Y = y; Tile = 0; Attributes = attributes; Chr = chr; Row = row; _owner = 0;
         }
+
+        private readonly int _owner;
+
+        /// <summary>E16.a: the player object (0-11) whose kit colours this CHR part, or -1.</summary>
+        public int Owner => _owner - 1;
 
         /// <summary>E16.c: an 8 × 8 piece of a T358 player (<see cref="T358Players"/>): <paramref name="chr"/> the tile's offset in the
         /// sprite image, attributes bits 5-7 as in OAM, <paramref name="row"/> the colour row 0-11.</summary>
@@ -64,6 +75,15 @@ namespace Kunio.Game.Presentation.Modern
 
         /// <summary>E16.c: draws players 0-11 with the T358 hack's graphics (not in the classic parts); null: the original's.</summary>
         public T358Players? Players { get; set; }
+
+        private SpritePalettes? _palettes;
+
+        /// <summary>E16.a: the players' kit colours (the one set, else <see cref="Players"/>'); null: the PPU's palette.</summary>
+        public SpritePalettes? Palettes
+        {
+            get => _palettes ?? Players?.Palettes;
+            set => _palettes = value;
+        }
 
         /// <summary>Also emit the classic parts (from the list as far $01 sees it, after the flicker) into
         /// <see cref="ClassicParts"/>, for tests against OAM.</summary>
@@ -180,7 +200,8 @@ namespace Kunio.Game.Presentation.Modern
                         int px = (dx + x) & 0xFF;                                      // 8158-8170: wrap drop
                         if (dx >= 0x80 ? px >= 0x80 && x < 0x80 : px < 0x80 && x >= 0x80) continue;
                     }
-                    Add(parts, classic, x + sdx, y, (byte)tile, (byte)attribute);
+                    if (classic || o >= SpritePalettes.Objects) Add(parts, classic, x + sdx, y, (byte)tile, (byte)attribute);
+                    else parts.Add(new SpritePart(x + sdx, y, (byte)tile, (byte)attribute, o));   // E16.a: a player's kit
                     if (classic && parts.Count >= 64) return;
                 }
             }
@@ -197,12 +218,18 @@ namespace Kunio.Game.Presentation.Modern
         /// </summary>
         public static void Render(PpuState ppu, IReadOnlyList<SpritePart> parts, int offsetX, int width, int height,
             Span<byte> colours, ReadOnlySpan<bool> backgroundOpaque, bool hideLeft) =>
-            Render(ppu, parts, offsetX, width, height, colours, backgroundOpaque, hideLeft, null);
+            Render(ppu, parts, offsetX, width, height, colours, backgroundOpaque, hideLeft, null, null);
 
         /// <summary>As above; T358 parts (<see cref="SpritePart.Chr"/>) take their pixels from <paramref name="players"/> and their colour
         /// indices from <see cref="T358Players.FirstColour"/> + 16 × row + slot.</summary>
         public static void Render(PpuState ppu, IReadOnlyList<SpritePart> parts, int offsetX, int width, int height,
-            Span<byte> colours, ReadOnlySpan<bool> backgroundOpaque, bool hideLeft, T358Players? players)
+            Span<byte> colours, ReadOnlySpan<bool> backgroundOpaque, bool hideLeft, T358Players? players) =>
+            Render(ppu, parts, offsetX, width, height, colours, backgroundOpaque, hideLeft, players, players?.Palettes);
+
+        /// <summary>As above; the 2-bit parts of a player (<see cref="SpritePart.Owner"/>) take their colours from
+        /// <paramref name="palettes"/> (<see cref="SpritePalettes.ChrColour"/>, E16.a); null: the PPU's palette.</summary>
+        public static void Render(PpuState ppu, IReadOnlyList<SpritePart> parts, int offsetX, int width, int height,
+            Span<byte> colours, ReadOnlySpan<bool> backgroundOpaque, bool hideLeft, T358Players? players, SpritePalettes? palettes)
         {
             if (ppu is null) throw new ArgumentNullException(nameof(ppu));
             if (parts is null) throw new ArgumentNullException(nameof(parts));
@@ -254,7 +281,10 @@ namespace Kunio.Game.Presentation.Modern
                         int bit = flip ? dx : 7 - dx;
                         int value = (((high >> bit) & 1) << 1) | ((low >> bit) & 1);
                         if (value == 0) continue;
-                        line[x] = (ushort)(0x200 | (p.Attributes & 0x20) << 3 | ppu.PaletteColor(0x10 | ((p.Attributes & 3) << 2) | value));
+                        byte colour = palettes != null && p.Owner >= 0
+                            ? palettes.ChrColour(ppu, p.Owner, p.Attributes, value)
+                            : ppu.PaletteColor(0x10 | ((p.Attributes & 3) << 2) | value);
+                        line[x] = (ushort)(0x200 | (p.Attributes & 0x20) << 3 | colour);
                         any = true;
                     }
                 }

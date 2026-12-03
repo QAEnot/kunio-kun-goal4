@@ -1,10 +1,10 @@
 ---
 id: E16.a
 title: Kit colour model and per-object RGB palettes in the modern view
-status: todo
+status: done
 estimate: 60m
 depends: E11.c
-scope: src/Game.Content/Kits/; src/Game.Presentation/Modern/SpritePalettes.cs; tests/Game.Presentation.Tests/KitTests.cs; E16-player-palettes/a-kit-model/
+scope: src/Game.Content/Kits/; src/Game.Content/Packs/; src/Game.Presentation/Modern/SpritePalettes.cs; src/Game.Presentation/Modern/SpriteLayer.cs; src/Game.Presentation/Modern/T358Players.cs; src/Game.Presentation/ClassicPresentation.cs; godot/Scripts/Video/; godot/Scripts/Loop/MatchRunner.cs; docs/CONTENT_PACKS.md; tests/Game.Presentation.Tests/KitTests.cs; tests/Game.Presentation.Tests/Modern/; tests/Game.Content.Tests/; E16-player-palettes/a-kit-model/
 owner:
 assignee: claude
 needs: rom
@@ -19,6 +19,9 @@ A team kit is up to 8 RGB colours with roles (skin, hair, shirt, shorts, socks, 
 
 ## Context
 `SpriteLayer` (E11.c) knows each sprite's object and palette. Kits go into the pack (`kits/*.json`) and later into mods (E7).
+
+Scope widened by the developer (2026-12-03): the wiring into the sprite layer, T358Players, ClassicPresentation and the
+Godot frame source is part of this task.
 
 ## Read first
 - E11.c; `docs/CONTENT_PACKS.md`.
@@ -36,6 +39,6 @@ $DOTNET_ROOT/dotnet.exe test Kunio.sln -c Release
 ```
 
 ## Done when
-- [ ] Default kits pixel-identical; model documented.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E16.a: …`.
+- [x] Default kits pixel-identical; model documented.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E16.a: …`.
