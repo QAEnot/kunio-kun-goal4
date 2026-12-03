@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 184 из 185 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 185 из 185 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -109,10 +109,10 @@
 | E14.q | &nbsp;&nbsp;&nbsp;&nbsp;[Team emblems (and names on the versus screen) as T358 draws them](tasks/E14-new-ui/q-t358-emblems/TASK.md) | ✅ | 60m | E14.m | → claude |
 | E14.r | &nbsp;&nbsp;&nbsp;&nbsp;[Tactics as in T358: characters assigned to field positions, faces, then bot behaviour](tasks/E14-new-ui/r-tactics-t358/TASK.md) | ✅ | 60m | E14.h.2 | → claude |
 | E14.s | &nbsp;&nbsp;&nbsp;&nbsp;[Characters (sprites) on the locker room and the other menu screens](tasks/E14-new-ui/s-menu-sprites/TASK.md) | ⏸ | 60m | E14.r | → claude |
-| E15 | **[Russian and English](tasks/E15-localization/GROUP.md)** | ◐ |  |  |  |
+| E15 | **[Russian and English](tasks/E15-localization/GROUP.md)** | ✅ |  |  |  |
 | E15.a | &nbsp;&nbsp;&nbsp;&nbsp;[String tables and the language setting](tasks/E15-localization/a-strings/TASK.md) | ✅ | 60m | E12.a, E11.e | → claude |
 | E15.b | &nbsp;&nbsp;&nbsp;&nbsp;[Pixel font with Latin and Cyrillic](tasks/E15-localization/b-font/TASK.md) | ✅ | 60m | E15.a | → claude |
-| E15.c | &nbsp;&nbsp;&nbsp;&nbsp;[Translate all texts: menus, teams, match messages, results](tasks/E15-localization/c-translate/TASK.md) | ☐ ▶ | 60m | E15.b, E14.g | → claude |
+| E15.c | &nbsp;&nbsp;&nbsp;&nbsp;[Translate all texts: menus, teams, match messages, results](tasks/E15-localization/c-translate/TASK.md) | ✅ | 60m | E15.b, E14.g | → claude |
 | E16 | **[Player colours: 7-8 colours per kit, foundation for customization](tasks/E16-player-palettes/GROUP.md)** | ✅ |  |  |  |
 | E16.a | &nbsp;&nbsp;&nbsp;&nbsp;[Kit colour model and per-object RGB palettes in the modern view](tasks/E16-player-palettes/a-kit-model/TASK.md) | ✅ | 60m | E11.c | → claude |
 | E16.b | &nbsp;&nbsp;&nbsp;&nbsp;[Sprite art with more than 3 colours: format and renderer support](tasks/E16-player-palettes/b-art-format/TASK.md) | ✅ | 60m | E16.a, E15.b, E14.f | → claude |
