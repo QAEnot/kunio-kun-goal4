@@ -40,7 +40,7 @@ namespace Kunio.Game.Core
             ClassicBallMotion.DecayPower(ram);
             if (ram[0x510] != 3) ClampSpeed(ram, x, rom);
             ClassicBallCollision.FindContact(ram, x, rom);
-            if (ram[0x4C9] == 0)
+            if (ram[0x4C9] == 0 && !(ClassicStepState.CurrentPasses?.KeepsShot(ram) ?? false))   // E17.c: T358's 3D:7000
             {
                 ClassicCpuSpace.FarCallEffects(ram, rom, 0x24); NextSuper(ram, x, rom);
                 if ((ram[0x4F0] | ram[0x510]) == 0 && ram[0x459 + x] >= 0x80)
@@ -226,17 +226,16 @@ namespace Kunio.Game.Core
         {
             ClassicActionTransition.Validate(ram, objectIndex);
             if (ram[0x510] != 0) return;
-            SteerBy(ram, objectIndex, Owner(ram), rom);
-        }
-
-        /// <summary>06:96DA's bend from the held direction of <paramref name="owner"/> (a human: $0650 bit 7 clear); E17.a uses it for passes.</summary>
-        public static void SteerBy(Span<byte> ram, int objectIndex, int owner, ClassicPrgRom rom)
-        {
-            ClassicActionTransition.Validate(ram, objectIndex);
-            int x = objectIndex;
+            int x = objectIndex, owner = Owner(ram);
             if (ram[0x650 + owner] >= 0x80) return;
             int angle = ram[0x4B0 + owner];
             if (angle == 0xFF) return;
+            if (ClassicStepState.CurrentPasses is { } passes && passes.Curls(ram, x))
+            {
+                passes.Curl(ram, owner);                                          // E17.c: T358's held-pass shot (3D:6B2F)
+                return;
+            }
+
             int y = (angle >> 4) & 0xFE;
             if (((ClassicCpuSpace.Bank06(rom, 0x9720 + y) ^ ram[0x412 + x]) & 0x80) == 0)
             {

@@ -20,6 +20,7 @@ namespace Kunio.Game.Core
             ClassicRam.Validate(ram);
             ram[0x4F0] = ram[0x4C9] = ram[0x510] = 0;
             ram[0x50F] = 0x80;
+            ClassicStepState.CurrentPasses?.Reset();                      // E17.c: the hack's 9856 also clears $078F
         }
 
         /// <summary>06:9475. The original clamps positive remaining power up to ten.</summary>

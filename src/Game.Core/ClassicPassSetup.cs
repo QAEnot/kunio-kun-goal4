@@ -9,15 +9,18 @@ namespace Kunio.Game.Core
         {
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex, owner = ram[0x4D6], team = owner & 1;
-            // E17.a: a human's pass of the new modes was held: its class sets the profile and the reach without a teammate.
-            int held = ClassicStepState.CurrentPasses?.TakeClass(owner) ?? -1;
+            // E17.c: in the new modes the T358 hack's passes (Flow.T358Passes).
+            var passes = ClassicStepState.CurrentPasses;
             bool fallback = false;
-            if (ram[0x650 + owner] < 0x80)
+            if (passes?.Human(ram, owner) ?? ram[0x650 + owner] < 0x80)
             {
-                int angle = ram[0x4B0 + owner];
-                if (angle == 0xFF) angle = ram[0x4A3 + owner] | 0x40;
-                ram[0x4B0 + x] = (byte)(angle & 0xE0);
-                ram[0x67E + team] = ram[0x4B0 + x];
+                if (passes == null || !passes.SetPiece)                       // 0D:A302: while $072C runs the stored command stays
+                {
+                    int angle = ram[0x4B0 + owner];
+                    if (angle == 0xFF) angle = ram[0x4A3 + owner] | 0x40;
+                    ram[0x4B0 + x] = (byte)(angle & 0xE0);
+                    ram[0x67E + team] = ram[0x4B0 + x];
+                }
                 fallback = (ram[0x57] & 0x20) != 0;
             }
             int target = 0xFF;
@@ -30,6 +33,7 @@ namespace Kunio.Game.Core
                     ram[0x28] = (byte)(team | 0x0A); ram[0x29] = 2;
                     ram[0x2B] = 0x20; ram[0x2A] = (byte)(command & 0xE0);
                     target = ClassicTargetGeometry.FindTarget(ram, x, (byte)team, rom);
+                    passes?.Searched(target);
                     fallback = target == 0xFF;
                 }
             }
@@ -37,9 +41,8 @@ namespace Kunio.Game.Core
             if (fallback)
             {
                 int index = (((ram[0x67E + team] & 0xE0) >> 1) | ram[0x4A3 + x]) >> 2;
-                int reach = held >= 0 ? Flow.HeldPasses.Reach(held) : 1;
-                Set(ram, 0x2E, (ram[0x314 + x] | ram[0x327 + x] << 8) + Signed(TableWord(rom, 0xA41B + index)) * reach);
-                Set(ram, 0x30, (ram[0x34D + x] | ram[0x360 + x] << 8) + Signed(TableWord(rom, 0xA41D + index)) * reach);
+                Set(ram, 0x2E, (ram[0x314 + x] | ram[0x327 + x] << 8) + Signed(TableWord(rom, 0xA41B + index)));
+                Set(ram, 0x30, (ram[0x34D + x] | ram[0x360 + x] << 8) + Signed(TableWord(rom, 0xA41D + index)));
                 incomingY = (byte)index;
             }
             else
@@ -67,8 +70,8 @@ namespace Kunio.Game.Core
                 }
             }
             ram[0x4B0 + x] = ClassicTargetGeometry.DirectionToPoint(ram, x, incomingY, rom);
-            ClassicBallMotion.SelectPassProfile(ram, x, rom);
-            if (held >= 0) Flow.HeldPasses.Profile(ram, rom, held);
+            if (passes != null) passes.Profile(ram, x, rom);
+            else ClassicBallMotion.SelectPassProfile(ram, x, rom);
             ClassicBallMotion.ScalePlanarVelocity(ram, x);
             ClassicBallMotion.SetPassVerticalVelocity(ram, x, rom);
             if (ram[0x2B] != 0x10) ClassicBallMotion.PredictFlightTimer(ram, x);
