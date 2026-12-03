@@ -31,6 +31,16 @@ switch (args[2])
     case "map":
         Map.Run(file, int.Parse(args[3]), int.Parse(args[4]), int.Parse(args[5]));
         return 0;
+    case "passes":
+        if (args.Length > 3 && args[3] == "diff") Passes.Diff(file);
+        else if (args.Length > 3 && args[3] == "holds") Passes.Holds(file, args.Length > 4 ? Convert.ToByte(args[4], 16) : (byte)0);
+        else if (args.Length > 3 && args[3] == "control") Passes.Control(file);
+        else if (args.Length > 3 && args[3] == "matrix") Passes.Matrix(file);
+        else if (args.Length > 3 && args[3] == "curl") Passes.Curl(file);
+        else if (args.Length > 3 && args[3] == "trick") Passes.Trick(file);
+        else if (args.Length > 3 && args[3] == "threshold") Passes.Threshold(file);
+        else Passes.Probe(file);
+        return 0;
     case "probe":
         int ta = Array.IndexOf(args, "--teams");
         Probe.Run(new T358Machine(file), outDir, args.Length > 3 && int.TryParse(args[3], out int n) ? n : 600,
