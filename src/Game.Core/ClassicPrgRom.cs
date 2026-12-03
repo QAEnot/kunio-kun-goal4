@@ -187,6 +187,12 @@ namespace Kunio.Game.Core
             return new ClassicPrgRom(prg, chr, prgPresent, chrPresent, hasChr);
         }
 
+        /// <summary>E8.g: the PRG byte at <paramref name="offset"/> is present (always on a full ROM).</summary>
+        public bool HasPrg(int offset) => _prgPresent == null || (_prgPresent[offset >> 6] & (1UL << (offset & 63))) != 0;
+
+        /// <summary>E8.g: the CHR byte at <paramref name="index"/> is present (always on a full ROM with CHR).</summary>
+        public bool HasChrByte(int index) => _chrPresent == null ? HasChr : (_chrPresent[index >> 6] & (1UL << (index & 63))) != 0;
+
         /// <summary>True when built by <see cref="FromRanges"/> (only some bytes present).</summary>
         public bool IsSparse => _prgPresent != null;
 

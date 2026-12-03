@@ -79,7 +79,7 @@ public partial class LockerRoomView : UiScreenView
             else
             {
                 Turn = 0;
-                GD.Print("Locker room: both captains ready");
+                GD.Print($"Locker room: both captains ready (half {Half}, held match {(KunioSession.HeldMatch is { } h ? $"yes, $0559 = {h.Ram[0x559]}, steps {h.Steps}" : "no: the match starts again")})");
                 if (KunioSession.HeldMatch is { } held) EndBreak(held, config);
                 else Restart();
                 GetTree().ChangeSceneToFile(WeatherView.MatchScene);

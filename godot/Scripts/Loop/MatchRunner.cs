@@ -163,6 +163,8 @@ public partial class MatchRunner : Node
                     // E14.o: the versus screen is over: no further step of its state (it would run the original's 02/04 menu, whose
                     // data a pack may not hold); the frames already taken are shown and the locker room or the match follows.
                     if (_versus && MatchStarter.VersusOver(_match.Ram)) { EndVersus(); return; }
+                    // E8.g: the match ended in the last step: the results now, before another step (several run in one host frame).
+                    if (!_versus && KunioSession.Config is { } ended && MatchRules.IsOver(_match.Ram)) { Finish(ended); return; }
                     if (_auto != null) _auto.Next(_pads); else _reader.Read(_pads);
                     if ((_pads[0] & PadBits.Right) != 0) _smokeRightPolls++;
                     _match.Begin(_pads);
