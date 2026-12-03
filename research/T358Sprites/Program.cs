@@ -39,6 +39,7 @@ switch (args[2])
         else if (args.Length > 3 && args[3] == "curl") Passes.Curl(file);
         else if (args.Length > 3 && args[3] == "trick") Passes.Trick(file);
         else if (args.Length > 3 && args[3] == "threshold") Passes.Threshold(file);
+        else if (args.Length > 3 && args[3] == "calls") Passes.Calls(file, Convert.ToByte(args[4], 16), int.Parse(args[5]));
         else Passes.Probe(file);
         return 0;
     case "probe":

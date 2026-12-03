@@ -28,7 +28,12 @@ namespace Kunio.Game.Core
                 if (ram[0x399 + x] >= 0x80) ram[0x386 + x] = ram[0x399 + x] = 0;
                 ClassicBallMotion.Stop(ram, x);
                 ClassicPassSetup.Initialize(ram, x, rom);
-                flat = ram[0x2B] == 0x10;
+                if (ClassicStepState.CurrentPasses is { } passes)          // E17.c: 0C:8EB9 -> 0C:6B52 (Flow.T358Passes)
+                {
+                    passes.AfterSetup(ram);
+                    flat = passes.Flat(ram);
+                }
+                else flat = ram[0x2B] == 0x10;
             }
             ClassicBallMotion.AnimateRoll(ram, x, rom);
             ClassicMotionIntegrator.Integrate(ram, x);

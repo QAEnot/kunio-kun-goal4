@@ -169,6 +169,27 @@ public static class Passes
         }
     }
 
+    // When the pass hooks run: PC hits in bank $16 (8937 held-pass shot, 8B18 lead, 9D92 profile) with Z, $0465, $7BCD.
+    public static void Calls(byte[] rom, byte aim, int hold)
+    {
+        var (m, _) = ToPossession(rom, 0, 2);
+        int i = 0;
+        m.OnStep = mm =>
+        {
+            if (mm.PrgBank(0) != 0x16) return;
+            ushort pc = mm.Cpu.PC;
+            if (pc == 0x8937 || pc == 0x8B18 || pc == 0x9D92 || pc == 0x8993)
+                Console.WriteLine($"{i,3}: pc {pc:X4} Z {mm.Cpu.Z:X2} A {mm.Cpu.A:X2} 465 {mm.Ram[0x465]:X2} 7BCD {mm.Wram[0x1BCD]:X2} 72C {mm.Ram[0x72C]:X2} ballvx {mm.Ram[0x3F6 + 12]:X2}.{mm.Ram[0x3E8 + 12]:X2} vy {mm.Ram[0x412 + 12]:X2}.{mm.Ram[0x404 + 12]:X2}");
+        };
+        for (; i < 60; i++)
+        {
+            m.Pads[0] = (byte)((i < hold ? A : 0) | (i < 8 || i >= 16 && i < hold ? aim : 0));
+            m.RunFrame();
+            if (i >= 17 && i < 40 && i % 3 == 0)
+                Console.WriteLine($"{i,3}: 465 {m.Ram[0x465]:X2} 78F {m.Ram[0x78F]:X2} x {m.Wram[0x18A0 + 12] | m.Wram[0x18C0 + 12] << 8:X4} y {m.Wram[0x1900 + 12] | m.Wram[0x1920 + 12] << 8:X4} h {(m.Wram[0x19E0 + 12] - m.Wram[0x19C0 + 12]) & 0xFF} owner {m.Ram[0x4D6]:X2}");
+        }
+    }
+
     public static void Threshold(byte[] rom)
     {
         foreach (int hold in new[] { 8, 12, 14, 16, 18, 24 })

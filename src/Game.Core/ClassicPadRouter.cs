@@ -87,8 +87,6 @@ namespace Kunio.Game.Core
             int rules = ram[0x2C] | (ram[0x2D] << 8);
 
             int? action = ChooseRule(ram, rom, obj, rules);
-            // E17.a: in the new modes a pass press waits for its release (Flow.HeldPasses).
-            if (ClassicStepState.CurrentPasses is { } passes) action = passes.Route(ram, rom, pad, obj, action);
             if (action is int chosen)
             {
                 ram[ActionNumber + obj] = (byte)chosen;               // B721

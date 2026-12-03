@@ -14,6 +14,7 @@ namespace Kunio.Game.Core
                 // 06:9856 resets power/super state independently of request acceptance.
                 ram[0x4F0] = ram[0x4C9] = ram[0x510] = 0;
                 ram[0x50F] = 0x80;
+                ClassicStepState.CurrentPasses?.Reset();                  // E17.c: the hack's 9856 also clears $078F
                 if (ram[0x492] < 0x80 && ram[0x130 + objectIndex] > 0 && ram[0x130 + objectIndex] < 3)
                     ram[0x525] = 0xFF;
             }
