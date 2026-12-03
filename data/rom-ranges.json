@@ -651,7 +651,7 @@
     {"kind":"prg","start":"0x14BAE","cpu":"05:8BAE","length":18,"readers":[],"source":"listing"},
     {"kind":"prg","start":"0x14C76","cpu":"05:8C76","length":80,"readers":[],"source":"listing"},
     {"kind":"prg","start":"0x14CFE","cpu":"05:8CFE","length":12,"readers":[],"source":"listing"},
-    {"kind":"prg","start":"0x14D61","cpu":"05:8D61","length":91,"readers":[],"source":"listing + E8.g: the last byte of the text 05:8D69[4] (05:8DA9, 19 bytes) that 05:8D4A reads"},
+    {"kind":"prg","start":"0x14D61","cpu":"05:8D61","length":91,"readers":[],"source":"listing"},
     {"kind":"prg","start":"0x14DCC","cpu":"05:8DCC","length":4,"readers":[],"source":"listing"},
     {"kind":"prg","start":"0x14EA4","cpu":"05:8EA4","length":65,"readers":[],"source":"listing"},
     {"kind":"prg","start":"0x14EFB","cpu":"05:8EFB","length":4,"readers":[],"source":"listing"},
