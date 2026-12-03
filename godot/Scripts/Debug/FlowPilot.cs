@@ -32,6 +32,14 @@ public partial class FlowPilot : Node
         if (scene == null) return;
         string name = scene.Name;
         if (_seen.Count == 0 || _seen[^1] != name) { _seen.Add(name); _press = 0; GD.Print($"KUNIO FLOW screen {name}"); }
+        int rooms = 0;
+        for (int i = 1; i < _seen.Count; i++) if (_seen[i] == "LockerRoom" && _seen[i - 1] != "LockerRoom") rooms++;
+        if (rooms > 8)
+        {
+            GD.PrintErr($"KUNIO SMOKE FLOW FAILED: {rooms} locker rooms (a loop); screens {string.Join(" > ", _seen)}");
+            GetTree().Quit(1);
+            return;
+        }
         if ((Time.GetTicksMsec() - _start) / 1000.0 > TimeoutSeconds)
         {
             GD.PrintErr($"KUNIO SMOKE FLOW FAILED: timeout; screens {string.Join(" > ", _seen)}");

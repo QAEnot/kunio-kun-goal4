@@ -56,6 +56,9 @@ namespace Kunio.Game.Core
         public static void Run(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, ClassicApu? apu, IClassicFrameSink? sink, ClassicStepState? state)
         {
             ClassicRam.Validate(ram);
+            // E8.g: a match with rules is over at the original's main menu (MatchRules.IsOver); a step there would run that menu (and its
+            // sub-screens, whose data a pack need not hold). Nothing happens, as ClassicMatch.Step does; hosts stop at Over.
+            if (state?.Rules != null && Flow.MatchRules.IsOver(ram)) return;
             using var nmi = ClassicNmi.Enter(rom, apu, host.Frames(ram) > 0, sink);
             using var scope = ClassicStepState.Enter(state);
             if (state != null)

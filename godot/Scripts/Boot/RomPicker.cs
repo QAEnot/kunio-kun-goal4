@@ -172,7 +172,8 @@ public partial class RomPicker : Control
     /// <summary>Settings round trip through a temporary file that also holds a foreign section, which must survive.</summary>
     private static void SettingsSmoke()
     {
-        const string path = "user://smoke-settings.cfg";
+        // A file per process: parallel smokes (E8.g) would read each other's or find it deleted.
+        string path = $"user://smoke-settings-{OS.GetProcessId()}.cfg";
         var other = new ConfigFile();
         other.SetValue("rom", "path", "C:/keep/me.nes");
         other.SetValue("video", "unknown_key", 7);
