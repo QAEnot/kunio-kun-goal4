@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 182 из 184 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 183 из 184 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -113,9 +113,9 @@
 | E15.a | &nbsp;&nbsp;&nbsp;&nbsp;[String tables and the language setting](tasks/E15-localization/a-strings/TASK.md) | ✅ | 60m | E12.a, E11.e | → claude |
 | E15.b | &nbsp;&nbsp;&nbsp;&nbsp;[Pixel font with Latin and Cyrillic](tasks/E15-localization/b-font/TASK.md) | ✅ | 60m | E15.a | → claude |
 | E15.c | &nbsp;&nbsp;&nbsp;&nbsp;[Translate all texts: menus, teams, match messages, results](tasks/E15-localization/c-translate/TASK.md) | ☐ ▶ | 60m | E15.b, E14.g | → claude |
-| E16 | **[Player colours: 7-8 colours per kit, foundation for customization](tasks/E16-player-palettes/GROUP.md)** | ◐ |  |  |  |
+| E16 | **[Player colours: 7-8 colours per kit, foundation for customization](tasks/E16-player-palettes/GROUP.md)** | ✅ |  |  |  |
 | E16.a | &nbsp;&nbsp;&nbsp;&nbsp;[Kit colour model and per-object RGB palettes in the modern view](tasks/E16-player-palettes/a-kit-model/TASK.md) | ✅ | 60m | E11.c | → claude |
-| E16.b | &nbsp;&nbsp;&nbsp;&nbsp;[Sprite art with more than 3 colours: format and renderer support](tasks/E16-player-palettes/b-art-format/TASK.md) | ☐ ▶ | 60m | E16.a, E15.b, E14.f | → claude |
+| E16.b | &nbsp;&nbsp;&nbsp;&nbsp;[Sprite art with more than 3 colours: format and renderer support](tasks/E16-player-palettes/b-art-format/TASK.md) | ✅ | 60m | E16.a, E15.b, E14.f | → claude |
 | E16.c | &nbsp;&nbsp;&nbsp;&nbsp;[Players in the match drawn with T358's graphics (heads per character, bodies, colours)](tasks/E16-player-palettes/c-t358-players/TASK.md) | ✅ | 120m | E12.f | → claude |
 | E16.d | &nbsp;&nbsp;&nbsp;&nbsp;[T358 players: no crash on the score screen after a goal](tasks/E16-player-palettes/d-goal-crash/TASK.md) | ✅ | 30m | E16.c | → claude |
 | E17 | **[Controls of the new modes: passes (T358's since E17.c)](tasks/E17-controls/GROUP.md)** | ✅ |  |  |  |
