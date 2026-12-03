@@ -121,7 +121,7 @@ public sealed class PenaltiesTests(ITestOutputHelper output)
         Assert.Equal(new[] { "00FFFFFF", "FF01FFFF", "FFFFFFFF" }, kicks.Take(3).Select(k => k.Pads));
         Assert.Equal(new[] { 0, 0, 1, 1 }, kicks.Take(4).Select(k => k.KickerAi));
         Assert.Equal(1, match.Ram[0x52A]);
-        Assert.Equal(0, match.SaveState()[ClassicMatch.SnapshotSize - 1]);
+        Assert.Equal(0, match.SaveState()[ClassicMatch.StateSize + 2]);
     }
 
     [SkippableFact]
@@ -191,10 +191,10 @@ public sealed class PenaltiesTests(ITestOutputHelper output)
         }
 
         Assert.NotEqual(0, match.Ram[0x57] & 0x20);
-        Assert.Equal(0, match.SaveState()[ClassicMatch.SnapshotSize - 1]);
+        Assert.Equal(0, match.SaveState()[ClassicMatch.StateSize + 2]);
         List<Kick> kicks = Shootout(match, 3);
         Assert.Equal(new[] { 0, 1, 2 }, kicks.Select(k => k.Kicker));
-        Assert.Equal(3, match.SaveState()[ClassicMatch.SnapshotSize - 1] + 1);
+        Assert.Equal(3, match.SaveState()[ClassicMatch.StateSize + 2] + 1);
     }
 
     [SkippableFact]
@@ -205,9 +205,9 @@ public sealed class PenaltiesTests(ITestOutputHelper output)
         Shootout(match, 2);
         byte[] saved = match.SaveState();
         Assert.Equal(ClassicMatch.SnapshotSize, saved.Length);
-        Assert.Equal(1, saved[^1]);
+        Assert.Equal(1, saved[ClassicMatch.StateSize + 2]);
         ulong hash = match.Hash();
-        Assert.Equal(ClassicMatch.Hash(saved), hash);
+        Assert.Equal(ClassicMatch.Hash(saved.AsSpan(0, ClassicMatch.StateSize + 3)), hash);   // nothing held (E17.a)
 
         var copy = new ClassicMatch(rom, saved) { Rules = match.Rules };
         Assert.Equal(hash, copy.Hash());
@@ -216,10 +216,10 @@ public sealed class PenaltiesTests(ITestOutputHelper output)
         Assert.Equal(match.Hash(), copy.Hash());
 
         // A snapshot without the byte (E13.f) is kick 0; an unknown kick number is rejected.
-        copy.LoadState(saved.AsSpan(0, ClassicMatch.SnapshotSize - 1));
-        Assert.Equal(0, copy.SaveState()[^1]);
+        copy.LoadState(saved.AsSpan(0, ClassicMatch.StateSize + 2));
+        Assert.Equal(0, copy.SaveState()[ClassicMatch.StateSize + 2]);
         Assert.NotEqual(hash, copy.Hash());
-        saved[^1] = Penalties.LastKick + 1;
+        saved[ClassicMatch.StateSize + 2] = Penalties.LastKick + 1;
         Assert.Throws<ArgumentException>(() => copy.LoadState(saved));
     }
 }

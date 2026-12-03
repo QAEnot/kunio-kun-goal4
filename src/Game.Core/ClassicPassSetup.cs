@@ -9,6 +9,8 @@ namespace Kunio.Game.Core
         {
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex, owner = ram[0x4D6], team = owner & 1;
+            // E17.a: a human's pass of the new modes was held: its class sets the profile and the reach without a teammate.
+            int held = ClassicStepState.CurrentPasses?.TakeClass(owner) ?? -1;
             bool fallback = false;
             if (ram[0x650 + owner] < 0x80)
             {
@@ -35,8 +37,9 @@ namespace Kunio.Game.Core
             if (fallback)
             {
                 int index = (((ram[0x67E + team] & 0xE0) >> 1) | ram[0x4A3 + x]) >> 2;
-                Set(ram, 0x2E, (ram[0x314 + x] | ram[0x327 + x] << 8) + TableWord(rom, 0xA41B + index));
-                Set(ram, 0x30, (ram[0x34D + x] | ram[0x360 + x] << 8) + TableWord(rom, 0xA41D + index));
+                int reach = held >= 0 ? Flow.HeldPasses.Reach(held) : 1;
+                Set(ram, 0x2E, (ram[0x314 + x] | ram[0x327 + x] << 8) + Signed(TableWord(rom, 0xA41B + index)) * reach);
+                Set(ram, 0x30, (ram[0x34D + x] | ram[0x360 + x] << 8) + Signed(TableWord(rom, 0xA41D + index)) * reach);
                 incomingY = (byte)index;
             }
             else
@@ -65,6 +68,7 @@ namespace Kunio.Game.Core
             }
             ram[0x4B0 + x] = ClassicTargetGeometry.DirectionToPoint(ram, x, incomingY, rom);
             ClassicBallMotion.SelectPassProfile(ram, x, rom);
+            if (held >= 0) Flow.HeldPasses.Profile(ram, rom, held);
             ClassicBallMotion.ScalePlanarVelocity(ram, x);
             ClassicBallMotion.SetPassVerticalVelocity(ram, x, rom);
             if (ram[0x2B] != 0x10) ClassicBallMotion.PredictFlightTimer(ram, x);
@@ -72,6 +76,7 @@ namespace Kunio.Game.Core
 
         private static byte Read(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(6, (ushort)address));
         private static int TableWord(ClassicPrgRom rom, int address) => Read(rom, address) | Read(rom, address + 1) << 8;
+        private static int Signed(int word) => word >= 0x8000 ? word - 0x10000 : word;
         private static int Word(Span<byte> ram, int low) => ram[low] | ram[low + 1] << 8;
         private static void Set(Span<byte> ram, int low, int value)
         { ram[low] = unchecked((byte)value); ram[low + 1] = unchecked((byte)(value >> 8)); }

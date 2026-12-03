@@ -40,6 +40,7 @@ namespace Kunio.Game.Core.Flow
         /// original's half-time menu would start (<c>$58</c> = 2, <c>$59</c> = 4, <c>$0559</c> the next half). A step there throws.</summary>
         public bool HoldsBreaks { get; }
 
+
         public int HalfSeconds { get; }
         public bool Overtime { get; }
         public int OvertimeSeconds { get; }

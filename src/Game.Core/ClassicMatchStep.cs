@@ -518,6 +518,7 @@ namespace Kunio.Game.Core
             bool ported = ClassicBallMovementTable.TryGet(handler, ram[0x459 + ball] & 0x7F, out var run);
             host.Leaf(0x8C9D, ball, ported);
             if (!ported) { host.Execute(0x8C9D, ram, ball, 0); return; }
+            ClassicStepState.CurrentPasses?.Curl(ram, ball, rom);       // E17.a: a human's pass bends by the held direction
             ClassicBallPass.ResolveHandler(ram, ball, rom);
             run!(ram, ball, rom);
         }

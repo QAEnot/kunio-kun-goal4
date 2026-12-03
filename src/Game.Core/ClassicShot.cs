@@ -225,9 +225,15 @@ namespace Kunio.Game.Core
         public static void Steer(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
         {
             ClassicActionTransition.Validate(ram, objectIndex);
-            int x = objectIndex;
             if (ram[0x510] != 0) return;
-            int owner = Owner(ram);
+            SteerBy(ram, objectIndex, Owner(ram), rom);
+        }
+
+        /// <summary>06:96DA's bend from the held direction of <paramref name="owner"/> (a human: $0650 bit 7 clear); E17.a uses it for passes.</summary>
+        public static void SteerBy(Span<byte> ram, int objectIndex, int owner, ClassicPrgRom rom)
+        {
+            ClassicActionTransition.Validate(ram, objectIndex);
+            int x = objectIndex;
             if (ram[0x650 + owner] >= 0x80) return;
             int angle = ram[0x4B0 + owner];
             if (angle == 0xFF) return;
