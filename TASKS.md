@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 179 из 183 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 180 из 184 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -118,9 +118,10 @@
 | E16.b | &nbsp;&nbsp;&nbsp;&nbsp;[Sprite art with more than 3 colours: format and renderer support](tasks/E16-player-palettes/b-art-format/TASK.md) | ☐ | 60m | E16.a, E15.b, E14.f | → claude |
 | E16.c | &nbsp;&nbsp;&nbsp;&nbsp;[Players in the match drawn with T358's graphics (heads per character, bodies, colours)](tasks/E16-player-palettes/c-t358-players/TASK.md) | ✅ | 120m | E12.f | → claude |
 | E16.d | &nbsp;&nbsp;&nbsp;&nbsp;[T358 players: no crash on the score screen after a goal](tasks/E16-player-palettes/d-goal-crash/TASK.md) | ✅ | 30m | E16.c | → claude |
-| E17 | **[Controls of the new modes: passes by press length, curl](tasks/E17-controls/GROUP.md)** | ✅ |  |  |  |
+| E17 | **[Controls of the new modes: passes (T358's since E17.c)](tasks/E17-controls/GROUP.md)** | ✅ |  |  |  |
 | E17.a | &nbsp;&nbsp;&nbsp;&nbsp;[Passes by press length: short to a teammate in the direction, lofted, strong; curl](tasks/E17-controls/a-pass-by-hold/TASK.md) | ✅ | 60m | E13.d | → claude |
 | E17.b | &nbsp;&nbsp;&nbsp;&nbsp;[How T358 passes (every pass but the kickoff's)](tasks/E17-controls/b-t358-passes/TASK.md) | ✅ | 60m | E17.a | → claude |
+| E17.c | &nbsp;&nbsp;&nbsp;&nbsp;[The T358 passes in the new modes (replaces E17.a's hold rule)](tasks/E17-controls/c-t358-passes-port/TASK.md) | ✅ | 120m | E17.b | → claude |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |
 | E2.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Mode and option captures](tasks/E2-coverage/E2.1-mode-captures/GROUP.md)** | ✅ |  |  |  |
 | E2.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Capture plan for modes, weather and teams](tasks/E2-coverage/E2.1-mode-captures/a-plan/TASK.md) | ✅ | 45m | E3.1.b |  |
