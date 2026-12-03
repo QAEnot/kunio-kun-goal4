@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Kunio.Game.Core.Sprites
 {
@@ -33,16 +34,24 @@ namespace Kunio.Game.Core.Sprites
         /// <summary>The PRG banks the image holds: colours ($1A, $1B), scripts ($1C, $1D, $1E), tables ($20), records ($21-$24).</summary>
         public static readonly int[] PrgBanks = { 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x20, 0x21, 0x22, 0x23, 0x24 };
 
+        /// <summary>E14.q: banks an image may hold since then: the type-6 records ($28: emblems, flags, VS logo, vehicles). Older images
+        /// lack them and draw no emblems.</summary>
+        public static readonly int[] OptionalPrgBanks = { 0x28 };
+
+        /// <summary>E14.q: a team emblem's size in pixels (7 × 7 pieces).</summary>
+        public const int EmblemSize = 56;
+
         /// <summary>Player scripts: table 1C:$8200 (big-endian pointers), index $0459,X, read with banks $1C/$1D.</summary>
         public const int PlayerScripts = 0x8200;
 
         private readonly Dictionary<int, byte[]> _prg;
         private readonly Func<int, byte> _chr;
+        private readonly Func<int, bool> _hasChr;
         private readonly int _chrMask;
 
-        private T358SpriteImage(Dictionary<int, byte[]> prg, Func<int, byte> chr, int chrMask)
+        private T358SpriteImage(Dictionary<int, byte[]> prg, Func<int, byte> chr, Func<int, bool> hasChr, int chrMask)
         {
-            _prg = prg; _chr = chr; _chrMask = chrMask;
+            _prg = prg; _chr = chr; _hasChr = hasChr; _chrMask = chrMask;
         }
 
         /// <summary>Reads an image file; throws <see cref="FormatException"/> for anything <see cref="Build"/> cannot produce.</summary>
@@ -77,7 +86,8 @@ namespace Kunio.Game.Core.Sprites
             if (at != file.Length) throw new FormatException("Bytes after the last CHR unit.");
             foreach (int bank in PrgBanks)
                 if (!prg.ContainsKey(bank)) throw new FormatException($"PRG bank ${bank:X2} is missing.");
-            return new T358SpriteImage(prg, offset => chr.TryGetValue(offset / ChrUnit, out byte[]? u) ? u[offset % ChrUnit] : (byte)0, -1);
+            return new T358SpriteImage(prg, offset => chr.TryGetValue(offset / ChrUnit, out byte[]? u) ? u[offset % ChrUnit] : (byte)0,
+                offset => chr.ContainsKey(offset / ChrUnit), -1);
         }
 
         /// <summary>Builds the image file from a T358 ROM's PRG (2 MiB) and CHR: the banks of <see cref="PrgBanks"/> and every CHR unit
@@ -88,8 +98,8 @@ namespace Kunio.Game.Core.Sprites
             if (chr is null) throw new ArgumentNullException(nameof(chr));
             if (chr.Length == 0 || (chr.Length & (chr.Length - 1)) != 0) throw new ArgumentException("The CHR size is not a power of two.", nameof(chr));
             var banks = new Dictionary<int, byte[]>();
-            foreach (int bank in PrgBanks) banks[bank] = prg.AsSpan(bank * PrgBank, PrgBank).ToArray();
-            var full = new T358SpriteImage(banks, offset => chr[offset], chr.Length - 1);
+            foreach (int bank in PrgBanks.Concat(OptionalPrgBanks)) banks[bank] = prg.AsSpan(bank * PrgBank, PrgBank).ToArray();
+            var full = new T358SpriteImage(banks, offset => chr[offset], _ => true, chr.Length - 1);
             var units = new SortedSet<int>();
             var pieces = new List<T358Piece>();
             for (int m = 0; m < 256; m++)
@@ -104,9 +114,12 @@ namespace Kunio.Game.Core.Sprites
                     }
             }
 
+            for (int team = 0; team < Teams; team++)
+                foreach (int bank in EmblemBanks(team)) units.Add(full.Chr(EmblemOuter, bank, 0) / ChrUnit);
+
             var file = new List<byte>(Magic);
-            file.Add((byte)PrgBanks.Length);
-            foreach (int bank in PrgBanks)
+            file.Add((byte)banks.Count);
+            foreach (int bank in banks.Keys.OrderBy(b => b))
             {
                 file.Add((byte)bank);
                 file.AddRange(banks[bank]);
@@ -255,6 +268,56 @@ namespace Kunio.Game.Core.Sprites
             int v = B20((keeper ? 0x9630 : 0x9600) + team);
             return Chr(v >> 4, ((v & 0x0F) * 16 + m / 4) & 0xFF, tile);
         }
+
+        /// <summary>
+        /// E14.q: the emblem of <paramref name="team"/> as the hack's presentation screen (02/83) draws it, <see cref="EmblemSize"/> square,
+        /// RGB, opaque: the type-6 record 8 + (team &amp; 1) (20:$8970/$8A70 big-endian pointer into bank $28 at $A000; count, then tiles,
+        /// attributes, X and Y), its X offsets counting leftwards (x = -X - 8, checked pixel for pixel against the hack's frame); tiles
+        /// from CHR bank $7C + (team &amp; $FE) (20:$92E8, mapper nibble 1: $4567 = $11 at 20:$92A5), the second for tiles $40-$7F; colour
+        /// slots 1-2 the stage colours $31/$32, slots 3-15 1A:$8930 + team × $30 (3 bytes each). False when the image has no such data
+        /// (an image built before E14.q).
+        /// </summary>
+        public bool Emblem(int team, Span<byte> rgb)
+        {
+            if (team < 0 || team >= Teams) throw new ArgumentOutOfRangeException(nameof(team));
+            if (rgb.Length < EmblemSize * EmblemSize * 3) throw new ArgumentException("Too small.", nameof(rgb));
+            if (!_prg.ContainsKey(0x28)) return false;
+            foreach (int bank in EmblemBanks(team))
+                if (!_hasChr(Chr(EmblemOuter, bank, 0))) return false;
+            Span<byte> colours = stackalloc byte[16 * 3];
+            if (!StageColour(0x31, colours.Slice(3, 3)) || !StageColour(0x32, colours.Slice(6, 3))) return false;
+            for (int i = 9; i < colours.Length; i++) colours[i] = B1A(0x8930 + team * 0x30 + i - 9);
+
+            int frame = 8 + (team & 1);
+            int record = B20(0x8970 + frame) << 8 | B20(0x8A70 + frame);
+            int count = B28(record);
+            Span<int> pointers = stackalloc int[4];
+            for (int k = 0; k < 4; k++) pointers[k] = B28(record + 1 + 2 * k) << 8 | B28(record + 2 + 2 * k);
+            rgb.Slice(0, EmblemSize * EmblemSize * 3).Clear();
+            int first = EmblemBanks(team)[0];
+            for (int i = 0; i < count; i++)
+            {
+                byte tile = B28(pointers[0] + i);
+                if (B28(pointers[1] + i) == 0xFF) continue;
+                int left = -(sbyte)B28(pointers[2] + i) - 8 + EmblemSize / 2, top = (sbyte)B28(pointers[3] + i) + EmblemSize - 8;
+                int offset = Chr(EmblemOuter, (first & 0xFE) | tile >> 6, tile);
+                for (int row = 0; row < 8; row++)
+                    for (int column = 0; column < 8; column++)
+                    {
+                        int x = left + column, y = top + row, slot = Pixel(offset, row, column);
+                        if (slot == 0 || x < 0 || y < 0 || x >= EmblemSize || y >= EmblemSize) continue;
+                        colours.Slice(slot * 3, 3).CopyTo(rgb.Slice((y * EmblemSize + x) * 3, 3));
+                    }
+            }
+
+            return true;
+        }
+
+        private const int EmblemOuter = 1;
+
+        private static int[] EmblemBanks(int team) => new[] { 0x7C + (team & 0xFE), 0x7D + (team & 0xFE) };
+
+        private byte B28(int address) => Prg(0x28, address);
 
         private int Chr(int outer, int bank, byte tile) => ((outer << 8 | bank) << 11 | ((tile * 32) & 0x7FF)) & _chrMask;
 

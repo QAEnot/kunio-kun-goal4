@@ -281,8 +281,10 @@ them first and from the PRG ranges otherwise. Base packs only; at most one file.
 `graphics/<name>.bin` (kind `sprite-image`): the player graphics of the T358 hack, drawn by the modern view instead of the original's
 player sprites in the new modes (`T358SpriteImage`, research/notes/T358-SPRITES.md).
 - "KT358SP1"; PRG bank count (1 byte), per bank its number and 8 192 bytes (colours $1A/$1B, scripts $1C/$1D, tables $20, records
-  $21-$24); CHR unit count (2 bytes, little endian), per unit its number (2 bytes: CHR offset / 2 048) and 2 048 bytes, every unit a
-  player of any team can use.
+  $21-$24; since E14.q also $28, the type-6 records: emblems, flags, VS logo, vehicles); CHR unit count (2 bytes, little endian), per
+  unit its number (2 bytes: CHR offset / 2 048) and 2 048 bytes, every unit a player of any team can use and (E14.q) the emblems'.
+- E14.q: the versus screen draws each team's T358 emblem from it (`T358SpriteImage.Emblem`); an image without bank $28 (built before
+  E14.q) still loads and the screen keeps the original's emblems.
 - The classic pack's `graphics/t358-sprites.bin` is extracted by `Kunio.PackBuilder ... --t358` from the developer's own T358 ROM
   (SHA-256 checked, `T358Sprites`). ROM-derived: never committed.
 - A later pack's image replaces an earlier one's. One per pack. Errors: `InvalidValue`, `ManifestInvalid`.

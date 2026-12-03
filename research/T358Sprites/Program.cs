@@ -42,6 +42,9 @@ switch (args[2])
         else if (args.Length > 3 && args[3] == "calls") Passes.Calls(file, Convert.ToByte(args[4], 16), int.Parse(args[5]));
         else Passes.Probe(file);
         return 0;
+    case "versus":
+        Versus.Run(file, outDir, Convert.ToInt32(args[3], 16), Convert.ToInt32(args[4], 16), int.Parse(args[5]), int.Parse(args[6]));
+        return 0;
     case "probe":
         int ta = Array.IndexOf(args, "--teams");
         Probe.Run(new T358Machine(file), outDir, args.Length > 3 && int.TryParse(args[3], out int n) ? n : 600,
