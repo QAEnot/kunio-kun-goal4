@@ -45,7 +45,7 @@ public sealed class TacticsScreen : UiScreen
     /// <summary>The original's tactics default (05:86ED): every row its middle value.</summary>
     public const byte DefaultPlan = 0x55;
 
-    private static readonly string[] RoleNames = { "GK", "DF", "MF", "FW" };
+    private static readonly string[] RoleNames = { "tactics.role.gk", "tactics.role.df", "tactics.role.mf", "tactics.role.fw" };   // E15.c
     private static readonly string[] FormationNames = { "2—1—2", "1—2—2", "2—2—1" };
 
     private readonly int _team;
@@ -244,7 +244,7 @@ public sealed class TacticsScreen : UiScreen
                     bool open = _s.Current == Stage.Assign && position > _s.Position;
                     // E14.r: while positions are filled, the one being filled is marked and the later ones have no number yet.
                     string number = open ? "?" : Teams.Number(_s._team, filling ? _s.Card : _s._characters[position]).ToString();
-                    canvas.Text(x + columns[role], py, RoleNames[role], filling ? UiColors.Used : UiColors.Text);
+                    canvas.Text(x + columns[role], py, _s.Text[RoleNames[role]], filling ? UiColors.Used : UiColors.Text);
                     canvas.Text(x + columns[role] + 4, py + 9, number, filling ? UiColors.Used : (byte)0x0F);
                 }
             }

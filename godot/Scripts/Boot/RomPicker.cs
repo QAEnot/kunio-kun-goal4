@@ -28,6 +28,7 @@ public partial class RomPicker : Control
 
     private LineEdit _path = null!;
     private Label _message = null!;
+    private Kunio.Game.Content.Text.Strings _text = null!;
     private FileDialog _dialog = null!;
     private Button _capture = null!;
     private Button _play = null!;
@@ -45,6 +46,8 @@ public partial class RomPicker : Control
             return;
         }
 
+        _text = ClientText.For(new SettingsStore().Load());                      // E15.c: the boot screen's text
+        ApplyText();
         _path = GetNode<LineEdit>("%Path");
         _message = GetNode<Label>("%Message");
         _dialog = GetNode<FileDialog>("%Dialog");
@@ -53,7 +56,7 @@ public partial class RomPicker : Control
         var options = GetNode<Button>("%Options");
         options.Pressed += () => GetTree().ChangeSceneToFile(OptionsScreen.ScenePath);   // E4.7.c
         // E14.g: the original game from power-on (title, original menus; E4.8) stays a developer option.
-        _classic = new Button { Text = ClientText.For(new SettingsStore().Load())["boot.classic"], Visible = OS.IsDebugBuild(), Disabled = true };
+        _classic = new Button { Text = _text["boot.classic"], Visible = OS.IsDebugBuild(), Disabled = true };
         _classic.Pressed += Play;
         options.AddSibling(_classic);
         GetNode<Button>("%Browse").Pressed += () => _dialog.PopupCentered(new Vector2I(900, 600));
@@ -80,7 +83,7 @@ public partial class RomPicker : Control
         string? pack = FindPack((string)config.GetValue("pack", "path", ""));
         if (pack != null) LoadPack(pack);
         else if (OS.IsDebugBuild() && _path.Text.Length != 0 && File.Exists(_path.Text)) { romRow.Visible = true; Load(_path.Text); }
-        else Show("The classic content pack is missing: put it in packs/classic next to the game (it is built from the ROM by Kunio.PackBuilder).", ok: false);
+        else Show(_text["boot.pack_missing"], ok: false);
     }
 
     /// <summary>The pack folder to use: the settings path, then packs/classic next to the executable, then (editor) ../artifacts/packs/classic.</summary>
@@ -100,7 +103,7 @@ public partial class RomPicker : Control
         try
         {
             KunioSession.UsePack(ContentPack.LoadSet(path));
-            Show($"Content pack {KunioSession.Content!.PackList} loaded (gameplay hash {KunioSession.Content.GameplayHash[..16]}…). No ROM needed.", ok: true);
+            Show(_text.Format("boot.pack_loaded", KunioSession.Content!.PackList, KunioSession.Content.GameplayHash[..16]), ok: true);
             _capture.Disabled = false;
             _play.Disabled = false;
             _classic.Disabled = false;
@@ -110,7 +113,7 @@ public partial class RomPicker : Control
         }
         catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException)
         {
-            Show($"The content pack at {path} cannot be used: {e.Message}", ok: false);
+            Show(_text.Format("boot.pack_invalid", path, e.Message), ok: false);
         }
     }
 
@@ -125,18 +128,18 @@ public partial class RomPicker : Control
             config.Load(SettingsPath);
             config.SetValue("rom", "path", path);
             config.Save(SettingsPath);
-            Show($"Developer option: running from the ROM (SHA-256 {rom.Sha256[..16]}…) instead of the pack.", ok: true);
+            Show(_text.Format("boot.rom_loaded", rom.Sha256[..16]), ok: true);
             _capture.Disabled = false;
             _play.Disabled = false;
             _classic.Disabled = false;
         }
         catch (ClassicRomException e)
         {
-            Show($"Unsupported ROM ({e.Error}): {e.Message}", ok: false);
+            Show(_text.Format("boot.rom_unsupported", e.Error, e.Message), ok: false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            Show($"Cannot read the file: {e.Message}", ok: false);
+            Show(_text.Format("boot.read_failed", e.Message), ok: false);
         }
     }
 
@@ -165,7 +168,7 @@ public partial class RomPicker : Control
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {
-            Show($"Cannot use the capture: {e.Message}", ok: false);
+            Show(_text.Format("boot.capture_failed", e.Message), ok: false);
         }
     }
 
@@ -776,6 +779,22 @@ public partial class RomPicker : Control
                 return Convert.FromHexString(hex);
             }
         throw new FormatException("no ram= line.");
+    }
+
+    // E15.c: the scene's labels in the settings' language (the scene keeps English as the editor's preview).
+    private void ApplyText()
+    {
+        GetNode<Label>("Margin/Column/Title").Text = _text["boot.title"];
+        GetNode<Label>("Margin/Column/Hint").Text = OS.IsDebugBuild() ? _text["boot.hint"] + " " + _text["boot.hint_developer"] : _text["boot.hint"];
+        GetNode<Button>("%Play").Text = _text["boot.play"];
+        GetNode<Button>("%Options").Text = _text["boot.options"];
+        GetNode<Button>("%UseRom").Text = _text["boot.use_rom"];
+        GetNode<LineEdit>("%Path").PlaceholderText = _text["boot.path"];
+        GetNode<Button>("%Browse").Text = _text["boot.browse"];
+        GetNode<Button>("%Load").Text = _text["boot.load"];
+        GetNode<Button>("%Capture").Text = _text["boot.capture"];
+        GetNode<FileDialog>("%Dialog").Title = _text["boot.dialog.rom"];
+        GetNode<FileDialog>("%CaptureDialog").Title = _text["boot.dialog.capture"];
     }
 
     private void Show(string text, bool ok)

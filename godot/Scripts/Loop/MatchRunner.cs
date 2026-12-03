@@ -67,7 +67,7 @@ public partial class MatchRunner : Node
         byte[]? chr = KunioSession.Chr;
         if (KunioSession.Prg is null || chr is null || (!KunioSession.PowerOn && KunioSession.StartState is null))
         {
-            Stop("No game data or start state: start the game from the boot screen.");
+            Stop(ClientText.For(new SettingsStore().Load())["match.no_data"]);
             return;
         }
         ClientSettings settings = new SettingsStore().Load();
@@ -121,7 +121,7 @@ public partial class MatchRunner : Node
                 _audio.Apply(_writes);
                 Array.Clear(_pads);
             }
-            catch (NotSupportedException e) { Stop($"Core stopped at step {_match.Steps}: {e.Message}"); return; }
+            catch (NotSupportedException e) { Stop(CoreStopped(e)); return; }
         }
         if (KunioSession.PowerOn)
         {
@@ -180,7 +180,7 @@ public partial class MatchRunner : Node
         }
         catch (NotSupportedException e)
         {
-            Stop($"Core stopped at step {_match.Steps}: {e.Message}");
+            Stop(CoreStopped(e));
             return;
         }
         if (frames > 0)
@@ -367,6 +367,9 @@ public partial class MatchRunner : Node
         Kunio.Client.Ui.Screens.ResultsView.Last = (config, goals, winner);
         GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.ResultsView.ScenePath);
     }
+
+    private string CoreStopped(NotSupportedException e) =>
+        ClientText.For(_settings ?? new SettingsStore().Load()).Format("match.core_stopped", _match!.Steps, e.Message);   // E15.c
 
     private void Stop(string message)
     {
