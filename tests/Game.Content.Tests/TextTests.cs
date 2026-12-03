@@ -33,6 +33,34 @@ public sealed class TextTests
             Assert.True(Placeholders(en.Strings[id]).SequenceEqual(Placeholders(ru.Strings[id])), id);
     }
 
+    /// <summary>E15.c: every text id the client names (string literals in godot/Scripts and src) is in the tables, and the id families
+    /// built from numbers are complete.</summary>
+    [Fact]
+    public void EveryIdTheCodeNamesIsInTheTables()
+    {
+        TextTable en = Strings.BuiltIn[0];
+        var prefixes = en.Strings.Keys.Select(k => k[..k.IndexOf('.')]).ToHashSet(StringComparer.Ordinal);
+        string root = Kunio.Nes.Oracle.LocalAssets.RepositoryRoot;
+        var literal = new System.Text.RegularExpressions.Regex(@"""([a-z0-9_]+(?:\.[a-z0-9_]+)+)""");
+        var missing = new List<string>();
+        int named = 0;
+        foreach (string dir in new[] { "godot/Scripts", "src" })
+            foreach (string file in Directory.EnumerateFiles(Path.Combine(root, dir), "*.cs", SearchOption.AllDirectories))
+                foreach (System.Text.RegularExpressions.Match m in literal.Matches(File.ReadAllText(file)))
+                {
+                    string id = m.Groups[1].Value;
+                    if (!prefixes.Contains(id[..id.IndexOf('.')]) || id.EndsWith(".", StringComparison.Ordinal)) continue;
+                    named++;
+                    if (!en.Strings.ContainsKey(id)) missing.Add($"{Path.GetRelativePath(root, file)}: {id}");
+                }
+        Assert.True(missing.Count == 0, "ids not in the tables: " + string.Join("; ", missing.Distinct()));
+        Assert.True(named > 150, $"only {named} ids found in the code");
+        // Families built from numbers: teams 0-13, puddle levels 0-5, tunes 0-7.
+        foreach (string id in Enumerable.Range(0, 14).Select(i => $"team.{i}").Concat(Enumerable.Range(0, 6).Select(i => $"forecast.level{i}"))
+                     .Concat(Enumerable.Range(0, 8).Select(i => $"music.tune{i}")))
+            Assert.True(en.Strings.ContainsKey(id), id);
+    }
+
     private static IEnumerable<string> Placeholders(string text) =>
         System.Text.RegularExpressions.Regex.Matches(text, @"\{\d+\}").Select(m => m.Value).OrderBy(x => x);
 

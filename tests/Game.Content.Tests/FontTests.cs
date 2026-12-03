@@ -97,7 +97,9 @@ public sealed class FontTests : IDisposable
         string missing = string.Concat(Needed.Select(c => c.ToString()).Where(c => !font.Covers(c)));
         Assert.True(missing.Length == 0, $"no glyph for: {missing}");
         // Text of the tables that this font cannot draw (the Options screen still uses Godot's font).
-        var uncovered = Strings.BuiltIn.SelectMany(t => t.Strings.Values).SelectMany(v => v.Select(c => c.ToString())).Where(c => c != "\n" && !font.Covers(c)).Distinct();
+        // E15.c: the boot screen and the match's error line are Godot labels too.
+        static bool GodotFont(string id) => id.StartsWith("boot.", StringComparison.Ordinal) || id == "match.no_data" || id == "match.core_stopped";
+        var uncovered = Strings.BuiltIn.SelectMany(t => t.Strings.Where(s => !GodotFont(s.Key)).Select(s => s.Value)).SelectMany(v => v.Select(c => c.ToString())).Where(c => c != "\n" && !font.Covers(c)).Distinct();
         Assert.Equal(new[] { "{", "}" }, uncovered.OrderBy(c => c, StringComparer.Ordinal));   // placeholders, never drawn
         // As seen on the menus: Latin A and Cyrillic А are the same glyph.
         Assert.Equal(glyphs["A"], glyphs["А"]);
