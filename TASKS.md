@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 180 из 184 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 181 из 184 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -85,7 +85,7 @@
 | E13.f | &nbsp;&nbsp;&nbsp;&nbsp;[Pause: who paused, countdown after resume](tasks/E13-game-flow/f-pause/TASK.md) | ✅ | 60m | E13.b, E12.d | → claude |
 | E13.g | &nbsp;&nbsp;&nbsp;&nbsp;[Japan 1 and Japan 2: split the 12-player Japanese team into two teams of 6](tasks/E13-game-flow/g-japan-split/TASK.md) | ✅ | 60m | E13.c | → claude |
 | E13.h | &nbsp;&nbsp;&nbsp;&nbsp;[Played teams are marked per side](tasks/E13-game-flow/h-used-per-side/TASK.md) | ✅ | 30m | E13.c | → claude |
-| E14 | **[New interface: menus, team select, settings, weather, match HUD](tasks/E14-new-ui/GROUP.md)** | ◐ |  |  |  |
+| E14 | **[New interface: menus, team select, settings, weather, match HUD](tasks/E14-new-ui/GROUP.md)** | ✅ |  |  |  |
 | E14.a | &nbsp;&nbsp;&nbsp;&nbsp;[UI kit: pixel text (RU/EN), option rows, pad navigation, NES-style screens](tasks/E14-new-ui/a-ui-kit/TASK.md) | ✅ | 60m | E15.a | → claude |
 | E14.b | &nbsp;&nbsp;&nbsp;&nbsp;[Main menu: players per team, CPU, modes, overtime/penalties, SELECT switch, host](tasks/E14-new-ui/b-main-menu/TASK.md) | ✅ | 60m | E14.a, E13.a | → claude |
 | E14.c | &nbsp;&nbsp;&nbsp;&nbsp;[Team select: autoban, two scrolling lists, series score, used teams](tasks/E14-new-ui/c-team-select/TASK.md) | ✅ | 60m | E14.b, E13.c | → claude |
@@ -106,7 +106,7 @@
 | E14.m | &nbsp;&nbsp;&nbsp;&nbsp;[The original's versus animation between the weather and the half settings](tasks/E14-new-ui/m-versus-screen/TASK.md) | ✅ | 60m | E14.l | → claude |
 | E14.n | &nbsp;&nbsp;&nbsp;&nbsp;[Half settings before every half: the new screen instead of the original's locker room](tasks/E14-new-ui/n-half-time-flow/TASK.md) | ✅ | 60m | E14.h, E14.m | → claude |
 | E14.o | &nbsp;&nbsp;&nbsp;&nbsp;[Menu music as in the original; the chosen tune plays in the menus](tasks/E14-new-ui/o-menu-music/TASK.md) | ✅ | 60m | E14.h.5 | → claude |
-| E14.q | &nbsp;&nbsp;&nbsp;&nbsp;[Team emblems (and names on the versus screen) as T358 draws them](tasks/E14-new-ui/q-t358-emblems/TASK.md) | ☐ ▶ | 60m | E14.m | → claude |
+| E14.q | &nbsp;&nbsp;&nbsp;&nbsp;[Team emblems (and names on the versus screen) as T358 draws them](tasks/E14-new-ui/q-t358-emblems/TASK.md) | ✅ | 60m | E14.m | → claude |
 | E14.r | &nbsp;&nbsp;&nbsp;&nbsp;[Tactics as in T358: characters assigned to field positions, faces, then bot behaviour](tasks/E14-new-ui/r-tactics-t358/TASK.md) | ✅ | 60m | E14.h.2 | → claude |
 | E14.s | &nbsp;&nbsp;&nbsp;&nbsp;[Characters (sprites) on the locker room and the other menu screens](tasks/E14-new-ui/s-menu-sprites/TASK.md) | ⏸ | 60m | E14.r | → claude |
 | E15 | **[Russian and English](tasks/E15-localization/GROUP.md)** | ◐ |  |  |  |
