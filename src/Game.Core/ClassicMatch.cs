@@ -17,9 +17,10 @@ namespace Kunio.Game.Core
         /// <summary>A snapshot: the RAM, then one byte of <see cref="ClassicStepState"/> flags (bit 0: inside the pad 3
         /// freeze, E4.10; bit 1: <see cref="ClassicViewRule.Wide"/>, E11.g;
         /// bit 2: <see cref="HalfBreak"/>), then the pause byte (<see cref="Flow.PauseFlow"/>, E13.f), then the shootout's kick number
-        /// (<see cref="Flow.Penalties"/>, E13.e). <see cref="LoadState"/> also takes a bare RAM image (not frozen, the rule unchanged) and a
-        /// snapshot without the kick number (<see cref="SnapshotSize"/> − 1 bytes, E13.f).</summary>
-        public const int SnapshotSize = StateSize + 3;
+        /// (<see cref="Flow.Penalties"/>, E13.e), then the held passes (<see cref="Flow.HeldPasses.Size"/> bytes, E17.a). <see cref="LoadState"/>
+        /// also takes a bare RAM image (not frozen, the rule unchanged) and the older snapshots: without the kick number
+        /// (<see cref="StateSize"/> + 2 bytes, E13.f) and without the held passes (<see cref="StateSize"/> + 3, E13.e).</summary>
+        public const int SnapshotSize = StateSize + 3 + Flow.HeldPasses.Size;
 
         /// <summary>
         /// Creates the state of the first match step ($58 = $59 = 0 at 07:C478, before kickoff setup) for menu inputs:
@@ -127,6 +128,9 @@ namespace Kunio.Game.Core
             }
         }
 
+        /// <summary>E17.a: the humans' held pass presses of a match with rules.</summary>
+        public Flow.HeldPasses Passes => _state.Passes;
+
         private byte Flags => (byte)((_state.Pad3Freeze ? 1 : 0) | (_state.ViewRule == ClassicViewRule.Wide ? 2 : 0) | (_state.HalfBreak ? 4 : 0));
 
         /// <summary>The RAM and the step-state flags (<see cref="SnapshotSize"/> bytes).</summary>
@@ -137,20 +141,22 @@ namespace Kunio.Game.Core
             snapshot[StateSize] = Flags;
             snapshot[StateSize + 1] = _state.Pause;
             snapshot[StateSize + 2] = _state.Kick;
+            _state.Passes.Save(snapshot.AsSpan(StateSize + 3));
             return snapshot;
         }
 
         /// <summary>A snapshot from <see cref="SaveState"/>, or a bare RAM image (<see cref="StateSize"/> bytes, not frozen).</summary>
         public void LoadState(ReadOnlySpan<byte> state)
         {
-            if (state.Length != StateSize && state.Length != SnapshotSize - 1 && state.Length != SnapshotSize)
+            if (state.Length != StateSize && state.Length != StateSize + 2 && state.Length != StateSize + 3 && state.Length != SnapshotSize)
                 throw new ArgumentException($"A state is {StateSize} bytes of RAM or a {SnapshotSize}-byte snapshot.", nameof(state));
             if (state.Length > StateSize)
             {
                 if ((state[StateSize] & ~7) != 0 || state[StateSize + 1] > Flow.PauseFlow.Last
-                    || state.Length == SnapshotSize && state[StateSize + 2] > Flow.Penalties.LastKick)
+                    || state.Length >= StateSize + 3 && state[StateSize + 2] > Flow.Penalties.LastKick)
                     throw new ArgumentException("Unknown step-state flags.", nameof(state));
             }
+            if (state.Length == SnapshotSize) new Flow.HeldPasses().Load(state.Slice(StateSize + 3));   // throws before anything changes
 
             state.Slice(0, StateSize).CopyTo(_ram);
             if (state.Length > StateSize)
@@ -159,12 +165,15 @@ namespace Kunio.Game.Core
                 _state.ViewRule = (state[StateSize] & 2) != 0 ? ClassicViewRule.Wide : ClassicViewRule.Classic;
                 _state.HalfBreak = (state[StateSize] & 4) != 0;
                 _state.Pause = state[StateSize + 1];
-                _state.Kick = state.Length == SnapshotSize ? state[StateSize + 2] : (byte)0;
+                _state.Kick = state.Length >= StateSize + 3 ? state[StateSize + 2] : (byte)0;
+                if (state.Length == SnapshotSize) _state.Passes.Load(state.Slice(StateSize + 3));
+                else _state.Passes.Clear();
             }
             else
             {
                 _state.Pad3Freeze = _state.HalfBreak = false;
                 _state.Pause = _state.Kick = 0;
+                _state.Passes.Clear();
             }
 
             Steps = 0;
@@ -172,8 +181,9 @@ namespace Kunio.Game.Core
 
         /// <summary>FNV-1a 64 over the RAM, and over the step-state flags only while one is set (so Classic hashes
         /// outside the pad 3 freeze are the RAM hashes; a Wide match always hashes its rule); the pause byte while it or the kick number is
-        /// set, the kick number while it is set.</summary>
-        public ulong Hash() => _state.Kick != 0 ? Hash(SaveState())
+        /// set, the kick number while it is set; the held passes while one is active (E17.a).</summary>
+        public ulong Hash() => _state.Passes.Active ? Hash(SaveState())
+            : _state.Kick != 0 ? Hash(SaveState().AsSpan(0, StateSize + 3))
             : _state.Pause != 0 ? Hash(SaveState().AsSpan(0, StateSize + 2))
             : Flags != 0 ? Hash(SaveState().AsSpan(0, StateSize + 1)) : Hash(_ram);
 

@@ -1,10 +1,10 @@
 ---
 id: E17.a
 title: Passes by press length: short to a teammate in the direction, lofted, strong; curl
-status: todo
+status: done
 estimate: 60m
 depends: E13.d
-scope: src/Game.Core/; tests/Game.Core.Tests/; E17-controls/a-pass-by-hold/
+scope: src/Game.Core/Flow/HeldPasses.cs; src/Game.Core/ClassicPadRouter.cs; src/Game.Core/ClassicPassSetup.cs; src/Game.Core/ClassicShot.cs; src/Game.Core/ClassicMatchStep.cs; src/Game.Core/ClassicMatch.cs; src/Game.Core/ClassicPadPoll.cs; tests/Game.Core.Tests/Flow/; E17-controls/a-pass-by-hold/
 owner:
 assignee: claude
 needs: rom
@@ -34,4 +34,4 @@ Developer, 2026-12-02: "4. Доработать логику паса. Нужн�
 Filtered tests of the touched classes and `./scripts/Test-GodotClient.ps1` (developer, 2026-12-02: short runs).
 
 ## Done when
-- [ ] Goal works; `NOTES.md` written; `status: done`.
+- [x] Goal works; `NOTES.md` written; `status: done`.

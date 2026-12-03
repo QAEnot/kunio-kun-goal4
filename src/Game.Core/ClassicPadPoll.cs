@@ -46,6 +46,12 @@ namespace Kunio.Game.Core
         /// <summary>The number of the shootout's next kick in a match with rules (<see cref="Flow.Penalties"/>); 0 outside a shootout.</summary>
         public byte Kick { get; set; }
 
+        /// <summary>E17.a: the humans' held pass presses and the pass that may curl, in a match with rules (<see cref="Flow.HeldPasses"/>).</summary>
+        public Flow.HeldPasses Passes { get; } = new Flow.HeldPasses();
+
+        /// <summary>The held passes of the step running on this thread, when its match has rules; null otherwise.</summary>
+        internal static Flow.HeldPasses? CurrentPasses => t_current is { Rules: { } } state ? state.Passes : null;
+
         /// <summary>X high byte ($0327+X, the 256 px page) of the object behind each footprint queue slot $05E8/$05EC
         /// written this step (07:D7FA). The queue's PPU address keeps only the column inside a 32-column name table;
         /// with the page the presentation finds the field column (E11.b). Output, not state.</summary>
