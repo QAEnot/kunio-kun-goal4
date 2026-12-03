@@ -28,6 +28,10 @@ only, no ROM bytes; PRG offset = iNES file offset − `0x10`, CHR offset = offse
    05:90CA, 05:9B20, 05:A673, 05:ABF1) are kept 256 bytes long, because 05:822A (`Cursor`) reads them with
    `$05CA << 1`, an 8-bit index that a glitch state (`$05CA` = `$C0..$C3` in menu `$0D`) pushes past the table into
    code (05:ACE7-ACEE: found by the sparse-ROM check on seeds 106 and 2120). Rule list: `INDEXED_REACH` in the tool.
+   **Reads past a table's end** (E8.h) join that table: 05:8D4A (`ClassicMenuScreen5`) prints the text 05:8DA9 (19 bytes)
+   through 05:8DBB, an `RTS` (E8.g: the client stepped into the original's menu 02/05). List: `READ_PAST` in the tool.
+   The listing flags 60 more instructions right after a table "C D" (run and read as data, 131 bytes); none is a
+   confirmed read, so they are not kept (hypothesis: reads past a table in states no run reached).
 4. **Static check.** The same tool maps every hex literal `$8000-$FFFF` on a ROM-reading line of `src/` to PRG
    offsets (with the source banks the file uses) and adds the listing tables that dynamic reads missed.
 5. **Proof (E8.b).** `SparseRomTests` builds `ClassicPrgRom.FromRanges` from this list and plays matches on seeds

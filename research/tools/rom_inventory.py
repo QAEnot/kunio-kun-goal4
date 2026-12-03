@@ -6,7 +6,8 @@ Inputs:
     over a test reader; bytes seen only from tests are kept with reader "tests only", because the collector's cap
     on stack re-checks can hide a later game-code reader of the same byte);
   * the annotated listing (private, Kunio-kun_source/bank_0N.asm, bank_FF.asm): data rows (.byte/.word/.dbyt)
-    grouped into tables, a table ending at a label line or a code row;
+    grouped into tables, a table ending at a label line or a code row, plus the READ_PAST bytes (E8.h: code that a
+    reader reads as the end of the table before it);
   * the C# sources (src/): hex literals $8000-$FFFF on lines that read ROM, mapped to PRG offsets with the
     source banks the file uses ($C000+ is the fixed bank 07).
 
@@ -72,6 +73,13 @@ def load_words(source: pathlib.Path, bank: int) -> dict:
                 words[int(m.group(1), 16) - 0x10] = int(b[0], 16) | int(b[1], 16) << 8
     return words
 
+# Code bytes that a reader reads as the end of the data table before them; each joins that table. Evidence:
+# E8.g: 05:8D4A (ClassicMenuScreen5) prints the text 05:8D69[4] = 05:8DA9, 19 bytes, through 05:8DBB, an RTS (the listing
+# flags it "C D", code read as data). Other "C D" instructions right after a table (60 in the listing) are not confirmed reads.
+READ_PAST = [
+    (5, 0x8DBB, 1, "ClassicMenuScreen5 (05:8D4A): text 05:8DA9 ends on the RTS 05:8DBB"),
+]
+
 
 def indexed_reach(source: pathlib.Path, table: list) -> list:
     """(PRG offsets, reason) for every pointee of INDEXED_REACH, 256 bytes each (wrapping into the fixed bank)."""
@@ -126,6 +134,10 @@ def load_tables(source: pathlib.Path) -> list:
                 end = offset + shown
             for o in range(max(offset, 0), min(max(end, offset + shown), PRG_SIZE)):
                 table[o] = tid
+    for bank, address, length, _ in READ_PAST:
+        start = prg_offset(bank, address)
+        for o in range(start, start + length):
+            table[o] = table[start - 1]
     return table
 
 
