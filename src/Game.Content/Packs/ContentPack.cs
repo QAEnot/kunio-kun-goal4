@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Kunio.Game.Content.Kits;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core;
 
@@ -39,6 +40,9 @@ namespace Kunio.Game.Content.Packs
 
         /// <summary>E16.c: the pack's sprite image file (§3.13), or null.</summary>
         public byte[]? SpriteImageFile { get; private set; }
+
+        /// <summary>E16.a: kit files (§3.14) in manifest order, with their bytes (presentation hash).</summary>
+        public IReadOnlyList<(IReadOnlyList<KitEntry> Kits, byte[] Bytes)> KitFiles { get; private set; } = Array.Empty<(IReadOnlyList<KitEntry>, byte[])>();
 
         public IReadOnlyList<(IReadOnlyDictionary<string, byte[]> Glyphs, byte[] Bytes)> FontFiles { get; private set; } = Array.Empty<(IReadOnlyDictionary<string, byte[]>, byte[])>();
 
@@ -87,6 +91,7 @@ namespace Kunio.Game.Content.Packs
             var text = new List<(TextTable, byte[])>();
             var fonts = new List<(IReadOnlyDictionary<string, byte[]>, byte[])>();
             byte[]? sound = null, sprites = null;
+            var kits = new List<(IReadOnlyList<KitEntry>, byte[])>();
             foreach (PackFileEntry e in m.Files)
             {
                 byte[] bytes = data[e.Path];
@@ -139,6 +144,9 @@ namespace Kunio.Game.Content.Packs
                         if (sprites != null) throw new PackValidationException(PackError.ManifestInvalid, m.Id, e.Path, "a pack has one sprite image");
                         sprites = bytes;
                         break;
+                    case "kits":
+                        kits.Add((KitFile.Parse(bytes, m.Id, e.Path), bytes));
+                        break;
                     default:
                         throw new PackValidationException(PackError.KindNotSupported, m.Id, e.Path, $"file kind '{e.Kind}' is reserved in format 1; its content is defined by a later task (E7.c-f) and this loader cannot apply it yet");
                 }
@@ -147,7 +155,7 @@ namespace Kunio.Game.Content.Packs
             if (m.IsBase && chr == null) throw new PackValidationException(PackError.FileMissing, m.Id, null, "a base pack needs a chr file");
             if (text.GroupBy(t => t.Item1.Language).Any(g => g.Count() > 1))
                 throw new PackValidationException(PackError.ManifestInvalid, m.Id, null, "a pack has one text file per language");
-            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text) { FontFiles = fonts, SoundImageFile = sound, SpriteImageFile = sprites };
+            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text) { FontFiles = fonts, SoundImageFile = sound, SpriteImageFile = sprites, KitFiles = kits };
         }
 
         /// <summary>
@@ -220,13 +228,16 @@ namespace Kunio.Game.Content.Packs
             var fonts = order.SelectMany(p => p.FontFiles).ToList();
             byte[]? sound = order.Select(p => p.SoundImageFile).LastOrDefault(f => f != null);   // a later pack's replaces
             byte[]? sprites = order.Select(p => p.SpriteImageFile).LastOrDefault(f => f != null);
-            string presentation = PresentationHash(palette, chr, basePack.DmcSamples, text, fonts.Select(f => f.Bytes).ToList(), sound, sprites);
+            var kits = order.SelectMany(p => p.KitFiles).ToList();
+            string presentation = PresentationHash(palette, chr, basePack.DmcSamples, text, fonts.Select(f => f.Bytes).ToList(), sound, sprites,
+                kits.Select(k => k.Bytes).ToList());
             string list = string.Join(", ", order.Select(p => $"{p.Manifest.Id}@{p.Manifest.Version}"));
             return new ResolvedContent(rom, chr, palette, gameplay, presentation, list, warnings, basePack.DmcSamples, text.Select(t => t.Table).ToList())
             {
                 Fonts = fonts.Select(f => f.Glyphs).ToList(),
                 SoundImage = sound,
                 SpriteImage = sprites,
+                Kits = kits.SelectMany(k => k.Kits).ToList(),
             };
         }
 
@@ -270,7 +281,12 @@ namespace Kunio.Game.Content.Packs
 
         /// <summary>§6 presentation hash with the sprite image (§3.13) after the sound image; without one it is the hash above.</summary>
         public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc, IReadOnlyList<(TextTable Table, byte[] Bytes)> text,
-            IReadOnlyList<byte[]> fonts, byte[]? soundImage, byte[]? spriteImage)
+            IReadOnlyList<byte[]> fonts, byte[]? soundImage, byte[]? spriteImage) =>
+            PresentationHash(palette, chr, dmc, text, fonts, soundImage, spriteImage, Array.Empty<byte[]>());
+
+        /// <summary>§6 presentation hash with the kit files (§3.14) last, in load order; without kit files it is the hash above.</summary>
+        public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc, IReadOnlyList<(TextTable Table, byte[] Bytes)> text,
+            IReadOnlyList<byte[]> fonts, byte[]? soundImage, byte[]? spriteImage, IReadOnlyList<byte[]> kits)
         {
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             sha.AppendData(Encoding.ASCII.GetBytes("KNPK-PRESENT-1\n"));
@@ -305,6 +321,11 @@ namespace Kunio.Game.Content.Packs
             {
                 sha.AppendData(Encoding.ASCII.GetBytes($"sprite-image 0 {spriteImage.Length.ToString(CultureInfo.InvariantCulture)}\n"));
                 sha.AppendData(spriteImage);
+            }
+            foreach (byte[] kit in kits)
+            {
+                sha.AppendData(Encoding.ASCII.GetBytes($"kits 0 {kit.Length.ToString(CultureInfo.InvariantCulture)}\n"));
+                sha.AppendData(kit);
             }
             return Hex(sha.GetHashAndReset());
         }
@@ -452,6 +473,9 @@ namespace Kunio.Game.Content.Packs
 
         /// <summary>E16.c: the sprite image file (§3.13, <see cref="Kunio.Game.Core.Sprites.T358SpriteImage"/>), or null.</summary>
         public byte[]? SpriteImage { get; internal set; }
+
+        /// <summary>E16.a: the packs' kit entries (§3.14) in load order; a later entry's colours replace an earlier one's role by role.</summary>
+        public IReadOnlyList<KitEntry> Kits { get; internal set; } = Array.Empty<KitEntry>();
 
         /// <summary>DMC sample bytes of the base pack (§3.9): PRG offset ranges the APU plays, not read by Core.</summary>
         public IReadOnlyList<PrgRange> DmcSamples { get; }

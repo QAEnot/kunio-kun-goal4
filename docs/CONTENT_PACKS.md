@@ -99,6 +99,7 @@ Unknown top-level fields: rejected (`UnknownField`), so typos fail loudly; futur
 | `font` | base, mod | no | 8 × 8 glyphs of the interface font (JSON) | this spec, §3.11 (E15.b) |
 | `sound-image` | base, mod | no³ | sound data of the original's driver at $6000-$BFFF (T358's music) | this spec, §3.12 (E14.h.5) |
 | `sprite-image` | base, mod | no | T358's player graphics: records, scripts, colours, CHR | this spec, §3.13 (E16.c) |
+| `kits` | base, mod | no | team kit colours of the modern view | this spec, §3.14 (E16.a) |
 
 ¹ CHR holds the compressed screen streams that Core reads (screen loader 07:E8E6), so the CHR bytes are part of the
 gameplay hash. ² Graphics mods that touch the CHR banks holding screen streams are rejected (§3.7). ³ The sound driver's state is
@@ -290,6 +291,33 @@ player sprites in the new modes (`T358SpriteImage`, research/notes/T358-SPRITES.
 - A later pack's image replaces an earlier one's. One per pack. Errors: `InvalidValue`, `ManifestInvalid`.
 - In the presentation hash after the sound image (`sprite-image 0 <length>`).
 
+### 3.14 Kits (E16.a)
+
+`kits/<name>.json` (kind `kits`): the colours of the teams' players in the modern view (16:9 and 4:3 of the new modes). The classic
+game keeps the original's colours.
+
+```json
+{ "kits": [ { "team": 2, "keeper": false, "colours": { "shirt": "#E02020", "shirtShade": "#901010", "shorts": "nes:30" } } ] }
+```
+
+- `team`: the team in the numbering of the new modes, 0-13 (`Kunio.Game.Core.Flow.Teams`: T358's order; 0 Japan 1, 1 Japan 2).
+  `keeper` (optional, default `false`): the kit of the keeper (objects 10 and 11) instead of the field players'. Each team and keeper
+  flag at most once per file; at most 28 entries.
+- `colours`: role → colour. Roles: `outline`, `skin`, `hair`, `shirt`, `shirtShade`, `shorts`, `shortsShade`, `socks`. A colour is
+  `"#rrggbb"` or `"nes:XX"` (an NES colour $00-$3F, hex, shown through the system palette). A role left out keeps the original's
+  colour, which follows the live sprite palette (fades included).
+- Which roles a renderer uses (E16.a):
+  - The original's 2-bit player sprites: pixel value 1 → `outline`, 2 → `shirt` (the original draws shirt and shorts in one
+    colour), 3 → `skin`. The original's colours: the side's sprite palette (04:83BC: 1 for even objects, 2 for odd; keepers alike).
+  - T358's players (§3.13): slots 3/4 → `shirt`/`shirtShade`, 5/6 → `shorts`/`shortsShade` (research/notes/T358-SPRITES.md). Default
+    light colour: colour 2 of the side's sprite palette; default shade: that NES colour a row darker, or 5/8 of an RGB light colour.
+    Skin and hair stay the character's own colours (slots 7-11).
+  - `hair` and `socks` are for art with more colours (E16.b); no current renderer uses them.
+- Entries of all packs apply in load order, role by role: a later entry's colour replaces an earlier one's for the same team and
+  keeper flag. Errors: `InvalidValue`, `UnknownField`, `ManifestInvalid`, `LimitExceeded`.
+- The classic pack has no kit file. Display only (not in the gameplay hash); in the presentation hash after the sprite image, in load
+  order (`kits 0 <length>`).
+
 ## 4. Loading
 
 1. Read every pack's `manifest.json`; validate fields (§2) and paths (§1).
@@ -330,7 +358,7 @@ present the same gameplay hash; the server refuses a client whose hash differs
 used).
 
 **Presentation hash** (display only): SHA-256 of `"KNPK-PRESENT-1\n"`, then for every presentation asset in a
-fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`; font files in load order, `font 0 <length>`) a line
+fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`; font files in load order, `font 0 <length>`; the sound image, `sound-image 0 <length>`; the sprite image, `sprite-image 0 <length>`; kit files in load order, `kits 0 <length>`) a line
 `<kind> <id> <length>\n` followed by its bytes. Peers may differ; the lobby shows a notice, not an error.
 
 **Pack list** (display, diagnostics): `id@version` of every loaded pack in load order, e.g.

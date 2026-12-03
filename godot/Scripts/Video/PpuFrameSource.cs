@@ -111,18 +111,48 @@ public sealed class PpuFrameSource : IDisposable
     }
 
     /// <summary>Bytes of the RGB of the colour indices 64-255.</summary>
-    public const int ExtraColours = (256 - T358Players.FirstColour) * 3;
+    public const int ExtraColours = SpritePalettes.Bytes;
 
     /// <summary>E16.c: draw the players of the modern view with the T358 hack's graphics (<paramref name="image"/>; null: the
     /// original's). <paramref name="systemPalette"/> gives the kit colours. Set before the first step.</summary>
     public void UseT358Players(Kunio.Game.Core.Sprites.T358SpriteImage? image, byte[] systemPalette)
     {
         if (_presentation.Sprites is not { } sprites) return;
-        sprites.Players = image == null ? null : new T358Players(image, systemPalette);
+        sprites.Players = image == null ? null : new T358Players(image, sprites.Palettes ?? new SpritePalettes(systemPalette));
+    }
+
+    /// <summary>E16.a: colour the players of the modern view by the kits of <paramref name="kits"/> (the pack's entries in load order;
+    /// a later entry's colour replaces an earlier one's role by role). Set before the first step; call before <see cref="UseT358Players"/>
+    /// or after, both share the table.</summary>
+    public void UseKits(IReadOnlyList<Kunio.Game.Content.Kits.KitEntry> kits, byte[] systemPalette)
+    {
+        if (_presentation.Sprites is not { } sprites) return;
+        SpritePalettes palettes = sprites.Palettes ?? new SpritePalettes(systemPalette);
+        foreach (Kunio.Game.Content.Kits.KitEntry e in kits)
+        {
+            Kit kit = palettes.KitOf(e.Team, e.Keeper);
+            foreach (KeyValuePair<string, Kunio.Game.Content.Kits.KitValue> c in e.Colours)
+            {
+                int role = IndexOf(Kunio.Game.Content.Kits.KitFile.Roles, c.Key);
+                if (role < 0) continue;
+                kit = kit.With((KitRole)role, c.Value.IsNes ? KitColour.Nes(c.Value.NesIndex) : KitColour.Rgb(c.Value.R, c.Value.G, c.Value.B));
+            }
+            palettes.SetKit(e.Team, e.Keeper, kit);
+        }
+        sprites.Palettes = palettes;
+    }
+
+    private static int IndexOf(IReadOnlyList<string> list, string value)
+    {
+        for (int i = 0; i < list.Count; i++) if (list[i] == value) return i;
+        return -1;
     }
 
     /// <summary>E16.c: the modern view draws the players with T358's graphics.</summary>
     public bool DrawsT358Players => _presentation.Sprites?.Players != null;
+
+    /// <summary>E16.a: the frames carry RGB colours of the indices 64-255 (T358 players or kits).</summary>
+    public bool HasExtraColours => _presentation.Sprites?.Palettes != null;
 
     /// <summary>E14.h.5: the sound data the match's driver reads (T358's music); null: the ROM's. Set before the first step.</summary>
     public ClassicSoundImage? Sound
@@ -390,7 +420,7 @@ public sealed class PpuFrameSource : IDisposable
         f ??= new Frame(_pixels);
         if (_modern) ModernView.Compose(_presentation, frame, f.Pixels, Hud);
         else Buffer.BlockCopy(frame.Pixels, 0, f.Pixels, 0, _pixels);
-        if (_presentation.Sprites?.Players is { } players) players.Colours.CopyTo(f.Colours);
+        if (_presentation.Sprites?.Palettes is { } palettes) palettes.Colours.CopyTo(f.Colours);
         f.Writes.AddRange(_carry);
         _carry.Clear();
         _writeTarget = f.Writes;

@@ -129,6 +129,28 @@ public sealed class ContentPackTests : IDisposable
     }
 
     [Fact]
+    public void KitFilesOfModsReachTheSetInLoadOrder()
+    {
+        string basePath = Base().Write();
+        string plain = ContentPack.LoadSet(basePath).PresentationHash;
+        byte[] kitsA = Encoding.UTF8.GetBytes("{\"kits\":[{\"team\":3,\"colours\":{\"shirt\":\"#102030\"}}]}");
+        byte[] kitsB = Encoding.UTF8.GetBytes("{\"kits\":[{\"team\":3,\"colours\":{\"shirt\":\"nes:16\"}},{\"team\":3,\"keeper\":true,\"colours\":{}}]}");
+        string a = Mod("kits-a").File("kits/a.json", "kits", kitsA).Write();
+        string b = Mod("kits-b").File("kits/b.json", "kits", kitsB).Write();
+        ResolvedContent set = ContentPack.LoadSet(basePath, a, b);
+        Assert.Equal(new[] { (3, false), (3, false), (3, true) }, set.Kits.Select(k => (k.Team, k.Keeper)));
+        Assert.Equal(Kunio.Game.Content.Kits.KitValue.Rgb(0x10, 0x20, 0x30), set.Kits[0].Colours["shirt"]);
+        Assert.Equal(Kunio.Game.Content.Kits.KitValue.Nes(0x16), set.Kits[1].Colours["shirt"]);
+        Assert.Equal(set.GameplayHash, ContentPack.LoadSet(basePath).GameplayHash);   // kits are presentation only
+        Assert.NotEqual(plain, set.PresentationHash);
+        Assert.NotEqual(ContentPack.LoadSet(basePath, a).PresentationHash, set.PresentationHash);
+        Assert.Empty(ContentPack.LoadSet(basePath).Kits);
+
+        string bad = Mod("bad-kits").File("kits/x.json", "kits", Encoding.UTF8.GetBytes("{\"kits\":[{\"team\":14,\"colours\":{}}]}")).Write();
+        Fails(() => ContentPack.Load(bad), PackError.InvalidValue);
+    }
+
+    [Fact]
     public void InvalidTextFilesAreRejectedAtLoad()
     {
         string bad = Mod("bad-text").File("text/ru.json", "text", Text("en", "")).Write();
