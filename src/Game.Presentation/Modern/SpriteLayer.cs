@@ -78,6 +78,9 @@ namespace Kunio.Game.Presentation.Modern
 
         private SpritePalettes? _palettes;
 
+        /// <summary>E16.b: art with more colours for the players' CHR tiles (used while <see cref="Players"/> is null); null: none.</summary>
+        public SpriteSheets? Sheets { get; set; }
+
         /// <summary>E16.a: the players' kit colours (the one set, else <see cref="Players"/>'); null: the PPU's palette.</summary>
         public SpritePalettes? Palettes
         {
@@ -200,8 +203,10 @@ namespace Kunio.Game.Presentation.Modern
                         int px = (dx + x) & 0xFF;                                      // 8158-8170: wrap drop
                         if (dx >= 0x80 ? px >= 0x80 && x < 0x80 : px < 0x80 && x >= 0x80) continue;
                     }
-                    if (classic || o >= SpritePalettes.Objects) Add(parts, classic, x + sdx, y, (byte)tile, (byte)attribute);
-                    else parts.Add(new SpritePart(x + sdx, y, (byte)tile, (byte)attribute, o));   // E16.a: a player's kit
+                    // E16.a: a player's part in its own sprite palette (04:83BC) takes the kit; a part whose metasprite data names
+                    // another palette (keepers have some) keeps the PPU's colours.
+                    if (classic || o >= SpritePalettes.Objects || (attribute & 3) != (palette & 3)) Add(parts, classic, x + sdx, y, (byte)tile, (byte)attribute);
+                    else parts.Add(new SpritePart(x + sdx, y, (byte)tile, (byte)attribute, o));
                     if (classic && parts.Count >= 64) return;
                 }
             }
@@ -229,8 +234,15 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>As above; the 2-bit parts of a player (<see cref="SpritePart.Owner"/>) take their colours from
         /// <paramref name="palettes"/> (<see cref="SpritePalettes.ChrColour"/>, E16.a); null: the PPU's palette.</summary>
         public static void Render(PpuState ppu, IReadOnlyList<SpritePart> parts, int offsetX, int width, int height,
-            Span<byte> colours, ReadOnlySpan<bool> backgroundOpaque, bool hideLeft, T358Players? players, SpritePalettes? palettes)
+            Span<byte> colours, ReadOnlySpan<bool> backgroundOpaque, bool hideLeft, T358Players? players, SpritePalettes? palettes) =>
+            Render(ppu, parts, offsetX, width, height, colours, backgroundOpaque, hideLeft, players, palettes, null);
+
+        /// <summary>As above; while <paramref name="players"/> is null, a player's 2-bit part whose CHR tile has art in
+        /// <paramref name="sheets"/> is drawn from it, index v in colour <see cref="SpritePalettes.SheetColour"/> (E16.b).</summary>
+        public static void Render(PpuState ppu, IReadOnlyList<SpritePart> parts, int offsetX, int width, int height,
+            Span<byte> colours, ReadOnlySpan<bool> backgroundOpaque, bool hideLeft, T358Players? players, SpritePalettes? palettes, SpriteSheets? sheets)
         {
+            if (players != null || palettes == null) sheets = null;
             if (ppu is null) throw new ArgumentNullException(nameof(ppu));
             if (parts is null) throw new ArgumentNullException(nameof(parts));
             if (!ppu.SpritesEnabled || !ppu.ShowSprites) return;
@@ -272,8 +284,26 @@ namespace Kunio.Game.Presentation.Modern
                     int address = tall
                         ? ((p.Tile & 1) << 12) | ((p.Tile & 0xFE) << 4) | ((r & 8) << 1) | (r & 7)
                         : ((ppu.Control & 0x08) << 9) | (p.Tile << 4) | r;
-                    int low = ppu.ReadChr(address), high = ppu.ReadChr(address | 8);
                     bool flip = (p.Attributes & 0x40) != 0;
+                    if (sheets != null && p.Owner >= 0)
+                    {
+                        int offset = ppu.ChrOffset(address);
+                        if (sheets.TryTile(offset >> 4, out byte[] art))
+                        {
+                            int at = (offset & 7) * 8;
+                            for (int dx = 0; dx < 8; dx++)
+                            {
+                                int x = left + dx;
+                                if (x < 0 || x >= width || line[x] != 0 || (hideLeft && x < 8)) continue;
+                                int value = art[at + (flip ? 7 - dx : dx)];
+                                if (value == 0) continue;
+                                line[x] = (ushort)(0x200 | (p.Attributes & 0x20) << 3 | SpritePalettes.SheetColour(p.Owner, value));
+                                any = true;
+                            }
+                            continue;
+                        }
+                    }
+                    int low = ppu.ReadChr(address), high = ppu.ReadChr(address | 8);
                     for (int dx = 0; dx < 8; dx++)
                     {
                         int x = left + dx;

@@ -100,6 +100,7 @@ Unknown top-level fields: rejected (`UnknownField`), so typos fail loudly; futur
 | `sound-image` | base, mod | no³ | sound data of the original's driver at $6000-$BFFF (T358's music) | this spec, §3.12 (E14.h.5) |
 | `sprite-image` | base, mod | no | T358's player graphics: records, scripts, colours, CHR | this spec, §3.13 (E16.c) |
 | `kits` | base, mod | no | team kit colours of the modern view | this spec, §3.14 (E16.a) |
+| `sprite-sheet` | base, mod | no | player art with up to 15 colour indices for CHR tiles | this spec, §3.15 (E16.b) |
 
 ¹ CHR holds the compressed screen streams that Core reads (screen loader 07:E8E6), so the CHR bytes are part of the
 gameplay hash. ² Graphics mods that touch the CHR banks holding screen streams are rejected (§3.7). ³ The sound driver's state is
@@ -318,6 +319,22 @@ game keeps the original's colours.
 - The classic pack has no kit file. Display only (not in the gameplay hash); in the presentation hash after the sprite image, in load
   order (`kits 0 <length>`).
 
+### 3.15 Sprite sheets (E16.b)
+
+`graphics/<name>.png` (kind `sprite-sheet`) with the manifest field `"chrTile": <n>`: an indexed PNG (colour type 3, bit depth 1, 2,
+4 or 8, not interlaced, at most 2048 px a side) whose 8 × 8 cells replace CHR ROM tiles n, n + 1, … (CHR offset / 16; cells left to
+right, then top to bottom; all inside the 8 192 tiles) in the players of the modern view.
+
+- Pixel index 0: transparent. 1-8: the kit roles (§3.14) in order: 1 `outline`, 2 `skin`, 3 `hair`, 4 `shirt`, 5 `shirtShade`,
+  6 `shorts`, 7 `shortsShade`, 8 `socks`. 9-15: the sheet's own colours, PLTE entries 9-15 (missing entries are black; with several
+  sheets the last one's). PLTE entries 0-8 are only the artist's preview. An index above 15 is an error.
+- Used for players (objects 0-11) only, for parts in their side's sprite palette, and only while the T358 players (§3.13) are not
+  drawn (developer, 2026-12-03: T358 wins). A tile without art keeps the CHR and the kit (§3.14). Ball, shadows and the rest stay CHR.
+- Default role colours (a role the kit leaves out): `outline` and `hair` colour 1 of the side's sprite palette, `skin` colour 3,
+  `shirt` and `shorts` colour 2, their shades a row darker, `socks` the shirt's colour. Resolved with the frame's palette.
+- A later sheet's tile replaces an earlier one's. Errors: `InvalidValue` (image, cells, indices, range), `ManifestInvalid` (no
+  `chrTile`). Display only; in the presentation hash after the kit files (`sprite-sheet <chrTile> <length>`).
+
 ## 4. Loading
 
 1. Read every pack's `manifest.json`; validate fields (§2) and paths (§1).
@@ -358,7 +375,7 @@ present the same gameplay hash; the server refuses a client whose hash differs
 used).
 
 **Presentation hash** (display only): SHA-256 of `"KNPK-PRESENT-1\n"`, then for every presentation asset in a
-fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`; font files in load order, `font 0 <length>`; the sound image, `sound-image 0 <length>`; the sprite image, `sprite-image 0 <length>`; kit files in load order, `kits 0 <length>`) a line
+fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`; font files in load order, `font 0 <length>`; the sound image, `sound-image 0 <length>`; the sprite image, `sprite-image 0 <length>`; kit files in load order, `kits 0 <length>`; sprite sheets in load order, `sprite-sheet <chrTile> <length>`) a line
 `<kind> <id> <length>\n` followed by its bytes. Peers may differ; the lobby shows a notice, not an error.
 
 **Pack list** (display, diagnostics): `id@version` of every loaded pack in load order, e.g.

@@ -8,7 +8,11 @@ using System.Text.RegularExpressions;
 namespace Kunio.Game.Content.Packs
 {
     /// <summary>One entry of <c>files</c> (docs/CONTENT_PACKS.md §2–§3).</summary>
-    public sealed record PackFileEntry(string Path, string Kind, string Sha256, long Size, string? Index);
+    public sealed record PackFileEntry(string Path, string Kind, string Sha256, long Size, string? Index)
+    {
+        /// <summary>E16.b: kind <c>sprite-sheet</c>, the first CHR tile the sheet replaces.</summary>
+        public int? ChrTile { get; init; }
+    }
 
     /// <summary>One entry of <c>requires</c>.</summary>
     public sealed record PackRequirement(string Id, string Range);
@@ -23,7 +27,7 @@ namespace Kunio.Game.Content.Packs
         /// but rejected by the loader with <see cref="PackError.KindNotSupported"/>.</summary>
         public static readonly IReadOnlyCollection<string> Kinds = new[]
         {
-            "prg-ranges", "prg-index", "chr", "system-palette", "dmc-samples", "dmc-index", "patch", "team", "player", "shot", "graphics", "music", "sfx", "text", "font", "sound-image", "sprite-image", "kits",
+            "prg-ranges", "prg-index", "chr", "system-palette", "dmc-samples", "dmc-index", "patch", "team", "player", "shot", "graphics", "music", "sfx", "text", "font", "sound-image", "sprite-image", "kits", "sprite-sheet",
         };
 
         private static readonly Regex IdPattern = new Regex("^[a-z0-9][a-z0-9-]{0,47}$", RegexOptions.CultureInvariant);
@@ -34,7 +38,7 @@ namespace Kunio.Game.Content.Packs
         };
         private static readonly HashSet<string> FileFields = new HashSet<string>(StringComparer.Ordinal)
         {
-            "path", "kind", "sha256", "size", "index", "chrBank", "banks", "song", "track", "id",
+            "path", "kind", "sha256", "size", "index", "chrTile", "chrBank", "banks", "song", "track", "id",
         };
 
         private PackManifest(string id, string name, PackVersion version, bool isBase, string? core,
@@ -143,7 +147,15 @@ namespace Kunio.Game.Content.Packs
                     string? index = e.TryGetProperty("index", out _) ? String(e, "index", id, at) : null;
                     if (index != null) PackFiles.CheckPath(id, index);
                     if ((fileKind == "prg-ranges" || fileKind == "dmc-samples") && index == null) throw Invalid(PackError.ManifestInvalid, id, $"'{at}index' is required for kind {fileKind}");
-                    entries.Add(new PackFileEntry(path, fileKind, sha, bytes, index));
+                    int? chrTile = null;
+                    if (e.TryGetProperty("chrTile", out JsonElement tile))
+                    {
+                        if (tile.ValueKind != JsonValueKind.Number || !tile.TryGetInt32(out int t) || t < 0)
+                            throw Invalid(PackError.ManifestInvalid, id, $"'{at}chrTile' must be a non-negative integer");
+                        chrTile = t;
+                    }
+                    if (fileKind == "sprite-sheet" && chrTile == null) throw Invalid(PackError.ManifestInvalid, id, $"'{at}chrTile' is required for kind sprite-sheet");
+                    entries.Add(new PackFileEntry(path, fileKind, sha, bytes, index) { ChrTile = chrTile });
                 }
                 return new PackManifest(id, name, version, isBase, core, requires, romSha, entries);
             }
