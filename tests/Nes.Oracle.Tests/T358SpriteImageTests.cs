@@ -133,4 +133,51 @@ public sealed class T358SpriteImageTests
         Assert.Equal((Teams.Japan1, 2), Teams.FromEngine(4, 2));                // ids 4, 8, 12 repeat Japan's roster
         Assert.Equal((Teams.Japan2, 1), Teams.FromEngine(12, 7));
     }
+
+    /// <summary>E14.q: every team's emblem from the image equals the hack's presentation screen (02/83), 240 frames in: the left team's
+    /// at (32, 48), the right team's at (160, 48).</summary>
+    [SkippableFact]
+    public void EmblemsMatchThePresentationScreen()
+    {
+        byte[] rom = Rom();
+        T358SpriteImage image = T358SpriteImage.Parse(T358Sprites.PackFile(rom));
+        var own = new byte[T358SpriteImage.EmblemSize * T358SpriteImage.EmblemSize * 3];
+        for (int team0 = 0; team0 < T358SpriteImage.Teams; team0 += 2)
+        {
+            int team1 = team0 + 1;
+            var m = new T358Machine(rom) { PlanarSprites = true, LatchedOuter = true };
+            bool poked = false;
+            long first = -1;
+            while (first < 0 || m.Frames < first + 240)
+            {
+                Assert.True(m.Frames < 6000, "no presentation screen");
+                int screen = m.Ram[0x58] << 8 | m.Ram[0x59];
+                long f = m.Frames;
+                m.Pads[0] = m.Pads[1] = 0;
+                if (screen == 0x0286 && !poked) { m.Poke(0x52C, (byte)team0); m.Poke(0x52D, (byte)team1); poked = true; }
+                bool press = f % 60 < 6;
+                if (f is >= 350 and < 356 || f is >= 450 and < 456) m.Pads[0] = T358Menus.Start;
+                else if (screen == 0x0281 && f >= 560 && press) m.Pads[0] = T358Menus.A;
+                else if (screen == 0x0285 && press) m.Pads[0] = m.Pads[1] = T358Menus.A;
+                else if (screen == 0x0286 && press) m.Pads[0] = T358Menus.A;
+                m.RunFrame();
+                if (screen == 0x0283 && first < 0) first = m.Frames;
+            }
+
+            foreach (var (team, left) in new[] { (team0, 32), (team1, 160) })
+            {
+                Assert.True(image.Emblem(team, own));
+                int bad = 0;
+                for (int y = 0; y < T358SpriteImage.EmblemSize; y++)
+                    for (int x = 0; x < T358SpriteImage.EmblemSize; x++)
+                    {
+                        int v = m.FrameRaw[(48 + y) * 256 + left + x];
+                        for (int k = 0; k < 3; k++)
+                            if (m.Colours[v * 3 + k] != own[(y * T358SpriteImage.EmblemSize + x) * 3 + k]) { bad++; break; }
+                    }
+
+                Assert.True(bad == 0, $"team {team}: {bad} pixels differ");
+            }
+        }
+    }
 }

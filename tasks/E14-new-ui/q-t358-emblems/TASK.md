@@ -1,10 +1,10 @@
 ---
 id: E14.q
 title: Team emblems (and names on the versus screen) as T358 draws them
-status: todo
+status: done
 estimate: 60m
 depends: E14.m
-scope: src/Game.Content/Packs/; godot/Scripts/Ui/; E14-new-ui/q-t358-emblems/
+scope: src/Game.Core/Sprites/T358SpriteImage.cs; src/Game.Content/Packs/; godot/Scripts/Ui/VersusArt.cs; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Boot/RomPicker.cs; tests/Nes.Oracle.Tests/T358SpriteImageTests.cs; research/T358Sprites/; research/notes/T358-SPRITES.md; docs/CONTENT_PACKS.md; E14-new-ui/q-t358-emblems/
 owner:
 assignee: claude
 needs: rom
@@ -35,4 +35,4 @@ Developer, 2026-12-02: "7. Несоответствия выбранной ко�
 Filtered tests of the touched classes and `./scripts/Test-GodotClient.ps1` (developer, 2026-12-02: short runs).
 
 ## Done when
-- [ ] Goal works; `NOTES.md` written; `status: done`.
+- [x] Goal works; `NOTES.md` written; `status: done`.

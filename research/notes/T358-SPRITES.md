@@ -161,3 +161,25 @@ Tools: `research/tools/t358_dis.py <rom> <banks 8000,A000,C000,E000> <start> [n]
 ### Consequence for the remake
 The hack's frame of a player follows from the original's state: run T358's script `$0459,X` (direction `$046C,X`) in step with
 the original's interpreter (same step and timer where the shape is equal), mirror by `$04A3,X`.
+
+## Presentation screen 02/83: emblems and flags (E14.q, 2026-12-03)
+Found with `research/T358Sprites versus <team0> <team1> <frames> <every>` (PNG frames of 02/83 with the planar sprites, objects and
+palette rows) and `research/tools/t358_dis.py`.
+
+### Confirmed
+- The screen draws with type-6 objects (20:$8210: record pointer 20:$8970 high / 20:$8A70 low by frame & $7F, record in bank $28 at
+  `$A000`): objects 0/1 the flags (frames 0-7, 4 × 4 pieces), 2/5 the emblems (frames 8-B, 7 × 7 pieces, 56 × 56), 8 the vehicle
+  (frames from $0C).
+- Tiles (20:$92A0, mapper nibble $11): flags frame (team & 3) + 4 × side, R4 = $70 + team / 4; emblems frame 8 + (team & 1) + 2 × side,
+  R0 = $7C + (team & $FE) (tiles $40-$7F from the next bank); frames from $0C, R0 = $44 + 2 × frame. The copier 20:$9400 puts tile t at
+  PPU t × 32.
+- The emblem records' X offsets count leftwards: drawn at x = -X - 8 (tiles not flipped). Every emblem pixel is opaque (its white box
+  included).
+- Colours: the emblems use palette rows 8/9 (left/right team), the flags rows 4/5: slot 1 the stage colour $31 (black), slot 2 $32
+  (white), slots 3-15 the team's colours at 1A:$8930 + team × $30 (3 bytes each).
+- The left box is at x 32 in the hack (the original's at 40), the right at 160, both at y 48.
+- All 14 emblems from the ROM alone equal the hack's frame pixel for pixel (`T358SpriteImageTests.EmblemsMatchThePresentationScreen`).
+
+### Open
+- The flags of the hack were not compared with the original's (the developer found them right) and are not drawn.
+- The header ("ПЛЫВЕМ В АЗИЮ" with the ship) and the VS logo of the hack are not taken.

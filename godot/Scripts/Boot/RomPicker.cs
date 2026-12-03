@@ -528,6 +528,11 @@ public partial class RomPicker : Control
                         while (vs.TryTake(newest)) newest.CopyTo(indices, 0);
                         var rgb = new byte[indices.Length * 3];
                         new Kunio.Client.Video.NesPalette(pal).ToRgb(indices, rgb);
+                        // E14.q: the hack's emblems and the language's names, as the match runner draws them.
+                        var art = Kunio.Client.Ui.VersusArt.Create(KunioSession.SpriteImage, config,
+                            Kunio.Client.Settings.ClientText.For(new Kunio.Client.Settings.SettingsStore().Load()), Kunio.Client.Settings.ClientText.Font());
+                        art?.Draw(rgb, vs.Width, vs.Height);
+                        GD.Print($"KUNIO SMOKE VERSUS art {(art != null ? "T358 emblems" : "none (pack without emblems)")}");
                         Image.CreateFromData(vs.Width, vs.Height, false, Image.Format.Rgb8, rgb).SavePng(Path.Combine(shots, "e14m-versus.png"));
                     }
                     vs.DropQueued();
