@@ -140,20 +140,39 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>Colour group of a player object: side + 2 × keeper.</summary>
         public static int Group(int o) => (o & 1) + (o >= 10 ? 2 : 0);
 
-        /// <summary>Resolves the kits of this frame's players; once per frame before rendering. Only the match screen in play
-        /// (<see cref="T358Players.InPlay"/>), where the field view is drawn; elsewhere the last colours stay.</summary>
-        public void Update(Span<byte> ram, ClassicPrgRom rom, PpuState ppu)
+        /// <summary>Resolves the kits of this frame's players; once per frame before rendering (every frame: the field view can be drawn
+        /// in a frame whose step began outside play; the team map takes any RAM).</summary>
+        public void Update(Span<byte> ram, ClassicPrgRom rom, PpuState ppu) => Update(ram, rom, ppu, null);
+
+        /// <summary>As above. With <paramref name="sheets"/> (only while T358's players are not drawn) the rows hold the sheets' colours
+        /// instead of T358's kit slots: slot 1-8 = <see cref="KitRole"/> 0-7, slots 9-15 the sheets' own colours.</summary>
+        public void Update(Span<byte> ram, ClassicPrgRom rom, PpuState ppu, SpriteSheets? sheets)
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (ppu is null) throw new ArgumentNullException(nameof(ppu));
-            if (!T358Players.InPlay(ram)) return;
             for (int o = 0; o < Objects; o++)
             {
-                byte kitNes = KitNes(ram, rom, ppu, o);
+                int palette = ClassicCpuSpace.Read(ram, rom, 0x83BC + o, 4) & 3;
+                byte kitNes = ppu.PaletteColor(0x10 + palette * 4 + 2);
                 Kit kit = KitOf(TeamOf(ram, o), o >= 10);
                 Span<byte> row = Row(o);
-                Shade(kit[KitRole.Shirt], kit[KitRole.ShirtShade], kitNes, row.Slice(9), row.Slice(12));
-                Shade(kit[KitRole.Shorts], kit[KitRole.ShortsShade], kitNes, row.Slice(15), row.Slice(18));
+                if (sheets == null)
+                {
+                    Shade(kit[KitRole.Shirt], kit[KitRole.ShirtShade], kitNes, row.Slice(9), row.Slice(12));
+                    Shade(kit[KitRole.Shorts], kit[KitRole.ShortsShade], kitNes, row.Slice(15), row.Slice(18));
+                    continue;
+                }
+                // Defaults for art with more colours (this project's choice): outline and hair colour 1 of the side's palette, skin
+                // colour 3, shirt and shorts colour 2 with their shades as above, socks the shirt's colour.
+                byte outline = ppu.PaletteColor(0x10 + palette * 4 + 1), skin = ppu.PaletteColor(0x10 + palette * 4 + 3);
+                Single(kit[KitRole.Outline], outline, Slot(row, KitRole.Outline));
+                Single(kit[KitRole.Skin], skin, Slot(row, KitRole.Skin));
+                Single(kit[KitRole.Hair], outline, Slot(row, KitRole.Hair));
+                Shade(kit[KitRole.Shirt], kit[KitRole.ShirtShade], kitNes, Slot(row, KitRole.Shirt), Slot(row, KitRole.ShirtShade));
+                Shade(kit[KitRole.Shorts], kit[KitRole.ShortsShade], kitNes, Slot(row, KitRole.Shorts), Slot(row, KitRole.ShortsShade));
+                if (kit[KitRole.Socks].IsDefault) Slot(row, KitRole.Shirt).CopyTo(Slot(row, KitRole.Socks));
+                else Put(kit[KitRole.Socks], Slot(row, KitRole.Socks));
+                sheets.OwnColours.CopyTo(row.Slice((Kit.Roles + 1) * 3));
             }
 
             for (int g = 0; g < 4; g++)
@@ -193,11 +212,15 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>The team (new modes' numbering) of player object <paramref name="o"/>.</summary>
         public static int TeamOf(ReadOnlySpan<byte> ram, int o) => Teams.FromEngine(ram[0x52C + (o & 1)], ram[0x532 + o] % 12).Team;
 
-        // The kit colour the original draws player o with: colour 2 of its sprite palette (04:83BC).
-        private static byte KitNes(Span<byte> ram, ClassicPrgRom rom, PpuState ppu, int o)
+        /// <summary>The colour index of sheet index <paramref name="value"/> (1-15) of player <paramref name="owner"/> (row slot = index).</summary>
+        public static int SheetColour(int owner, int value) => FirstColour + owner * RowColours + value;
+
+        private static Span<byte> Slot(Span<byte> row, KitRole role) => row.Slice(((int)role + 1) * 3, 3);
+
+        private void Single(KitColour colour, byte nes, Span<byte> rgb)
         {
-            int palette = ClassicCpuSpace.Read(ram, rom, 0x83BC + o, 4) & 3;
-            return ppu.PaletteColor(0x10 + palette * 4 + 2);
+            if (colour.IsDefault) Nes(nes, rgb);
+            else Put(colour, rgb);
         }
 
         // A light colour and its dark shade. Default light: the original's kit colour; default shade: the NES colour a row darker (E16.c)

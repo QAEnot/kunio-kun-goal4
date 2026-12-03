@@ -151,6 +151,25 @@ public sealed class ContentPackTests : IDisposable
     }
 
     [Fact]
+    public void SpriteSheetsReachTheSetAndNeedAChrTile()
+    {
+        string basePath = Base().Write();
+        string plain = ContentPack.LoadSet(basePath).PresentationHash;
+        byte[] png = IndexedPng.Encode(16, 8, Enumerable.Range(0, 128).Select(i => (byte)(i % 16)).ToArray(), new byte[48], 4);
+        string a = Mod("art").File("graphics/a.png", "sprite-sheet", png, e => e["chrTile"] = 0x100).Write();
+        ResolvedContent set = ContentPack.LoadSet(basePath, a);
+        Assert.Equal((0x100, 2), (set.SpriteSheets.Single().FirstTile, set.SpriteSheets.Single().TileCount));
+        Assert.Equal(set.GameplayHash, ContentPack.LoadSet(basePath).GameplayHash);   // art is presentation only
+        Assert.NotEqual(plain, set.PresentationHash);
+        string moved = Mod("art-moved").File("graphics/a.png", "sprite-sheet", png, e => e["chrTile"] = 0x101).Write();
+        Assert.NotEqual(set.PresentationHash, ContentPack.LoadSet(basePath, moved).PresentationHash);
+
+        Fails(() => ContentPack.Load(Mod("no-tile").File("graphics/a.png", "sprite-sheet", png).Write()), PackError.ManifestInvalid);
+        Fails(() => ContentPack.Load(Mod("bad-tile").File("graphics/a.png", "sprite-sheet", png, e => e["chrTile"] = "1").Write()), PackError.ManifestInvalid);
+        Fails(() => ContentPack.Load(Mod("bad-png").File("graphics/a.png", "sprite-sheet", new byte[] { 1, 2 }, e => e["chrTile"] = 0).Write()), PackError.InvalidValue);
+    }
+
+    [Fact]
     public void InvalidTextFilesAreRejectedAtLoad()
     {
         string bad = Mod("bad-text").File("text/ru.json", "text", Text("en", "")).Write();

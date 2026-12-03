@@ -133,7 +133,7 @@ namespace Kunio.Game.Presentation
             if (_field != null) _field.CameraX = ram[0xEC] | ram[0xED] << 8;
         }
 
-        private void RenderField(ReadOnlySpan<byte> ram)
+        private void RenderField(Span<byte> ram)
         {
             FieldViewRendered = false;
             // The match screen in play: the score sub-screens ($59 = 5 or >= 8) draw their own pictures.
@@ -160,8 +160,10 @@ namespace Kunio.Game.Presentation
             bool wide = StepState.ViewRule == ClassicViewRule.Wide;
             Weather.AddParts(ram, wide, left, _viewParts);                      // weather sprites (OAM 0-11) first
             _viewParts.AddRange(Sprites.Parts);
+            // E16.a/b: kit and sheet colours with this frame's palette (the one the CHR parts are drawn with).
+            if (_rom != null) Sprites.Palettes?.Update(ram, _rom, State, Sprites.Players == null ? Sprites.Sheets : null);
             SpriteLayer.Render(State, _viewParts, offset, width, FieldLines, ViewPixels, FieldOpaque, !wide && (State.Mask & 0x04) == 0, Sprites.Players,
-                Sprites.Palettes);
+                Sprites.Palettes, Sprites.Sheets);
         }
 
         /// <summary>
@@ -278,7 +280,6 @@ namespace Kunio.Game.Presentation
             if (routine == ClassicMatchStep.Far(0x01))
             {
                 Sprites?.Players?.Update(ram, rom, State);                      // E16.c: T358's frames and colours of this frame
-                Sprites?.Palettes?.Update(ram, rom, State);                     // E16.a: the kits' colours of this frame
                 Sprites?.Build(ram, rom);                                       // before 8031 consumes $F4
                 ClassicSpriteOam.Run(ram, rom);
                 ClassicCpuSpace.FarCallEffects(ram, rom, 0x01);

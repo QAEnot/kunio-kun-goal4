@@ -295,6 +295,7 @@ public partial class MatchRunner : Node
             if (KunioSession.Palette is { } system && _view != null)
             {
                 if (KunioSession.Content?.Kits is { Count: > 0 } kits) _match.UseKits(kits, system);   // E16.a: the pack's kits
+                if (KunioSession.Content?.SpriteSheets is { Count: > 0 } art) _match.UseSheets(art, system);   // E16.b: art with more colours
                 if (KunioSession.SpriteImage is { } sprites) _match.UseT358Players(sprites, system); // E16.c: the players as T358 draws them
             }
         }

@@ -142,6 +142,17 @@ public sealed class PpuFrameSource : IDisposable
         sprites.Palettes = palettes;
     }
 
+    /// <summary>E16.b: draw the players' CHR tiles that have art in <paramref name="sheets"/> (the pack's, load order) with it, while
+    /// T358's players are not drawn. Set before the first step.</summary>
+    public void UseSheets(IReadOnlyList<Kunio.Game.Content.Packs.SpriteSheet> sheets, byte[] systemPalette)
+    {
+        if (_presentation.Sprites is not { } sprites || sheets.Count == 0) return;
+        var art = new SpriteSheets();
+        foreach (Kunio.Game.Content.Packs.SpriteSheet s in sheets) art.Add(s.FirstTile, s.TileCount, s.Pixels, s.Colours);
+        sprites.Sheets = art;
+        sprites.Palettes ??= new SpritePalettes(systemPalette);
+    }
+
     private static int IndexOf(IReadOnlyList<string> list, string value)
     {
         for (int i = 0; i < list.Count; i++) if (list[i] == value) return i;

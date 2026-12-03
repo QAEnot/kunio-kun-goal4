@@ -108,7 +108,10 @@ namespace Kunio.Game.Presentation.Ppu
         public bool RenderingEnabled => (Mask & 0x18) != 0;
 
         /// <summary>Pattern-memory byte at PPU address $0000-$1FFF through the MMC3 CHR mapping.</summary>
-        public byte ReadChr(int address)
+        public byte ReadChr(int address) => _chr.Span[ChrOffset(address)];
+
+        /// <summary>E16.b: the CHR ROM offset PPU address $0000-$1FFF maps to (MMC3 CHR mapping).</summary>
+        public int ChrOffset(int address)
         {
             int slot = (address >> 10) & 7;
             if ((BankSelect & 0x80) != 0) slot ^= 4;
@@ -120,7 +123,7 @@ namespace Kunio.Game.Presentation.Ppu
                 3 => ChrBanks[1] | 1,
                 _ => ChrBanks[slot - 2],
             };
-            return _chr.Span[((bank & _chrBankMask) << 10) | (address & 0x3FF)];
+            return ((bank & _chrBankMask) << 10) | (address & 0x3FF);
         }
 
         /// <summary>Offset in <see cref="Vram"/> of name-table address $2000-$3EFF under the current mirroring.</summary>
