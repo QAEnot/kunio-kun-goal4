@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 185 из 185 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 186 из 186 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -248,5 +248,6 @@
 | E8.d | &nbsp;&nbsp;&nbsp;&nbsp;[Godot client starts from the content pack (ROM only as a developer option)](tasks/E8-rom-free-data/d-client-pack/TASK.md) | ✅ | 60m | E8.c, E7.b, E4.4.b, E4.7.a | → claude |
 | E8.e | &nbsp;&nbsp;&nbsp;&nbsp;[DMC sample bytes in the classic pack](tasks/E8-classic-pack/e-dmc-samples/TASK.md) | ✅ | 45m | E4.6.c | → claude |
 | E8.g | &nbsp;&nbsp;&nbsp;&nbsp;[The sparse-ROM stop (05:8DBB) and the endless locker room: no step after a match with rules is over](tasks/E8-rom-free-data/g-pack-gap-and-over/TASK.md) | ✅ | 120m | E8.b | → claude |
+| E8.h | &nbsp;&nbsp;&nbsp;&nbsp;[The inventory generator keeps 05:8DBB (reads past a table's end)](tasks/E8-rom-free-data/h-inventory-read-past/TASK.md) | ✅ | 30m | E8.g | → claude |
 | E9 | **[Typed match state over the RAM image](tasks/E9-typed-state/GROUP.md)** | ⏸ |  |  |  |
 | E9.a | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and design: typed state with a RAM adapter](tasks/E9-typed-state/a-design/TASK.md) | ⏸ | 60m |  |  |
