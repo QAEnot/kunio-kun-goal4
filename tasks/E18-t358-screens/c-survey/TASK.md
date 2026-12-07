@@ -1,7 +1,7 @@
 ---
 id: E18.c
 title: Survey: compare client screens with T358 and split into one leaf per screen
-status: todo
+status: done
 estimate: 60m
 depends: E18.a, E18.b
 scope: tasks/E18-t358-screens/
@@ -42,5 +42,5 @@ on the menu screens, ex-E14.s) is a draft: rewrite or split it from the findings
 `python scripts/tasks.py --check` passes; the developer agreed with the list.
 
 ## Done when
-- [ ] Differences table for every screen in `NOTES.md`; leaves created; E18.d re-scoped.
-- [ ] `status: done`, owner cleared, committed with `E18.c: …`.
+- [x] Differences table for every screen in `NOTES.md`; leaves created; E18.d re-scoped.
+- [x] `status: done`, owner cleared, committed with `E18.c: …`.
