@@ -1,11 +1,11 @@
 ---
 id: E18.c
 title: Survey: compare client screens with T358 and split into one leaf per screen
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.a, E18.b
 scope: tasks/E18-t358-screens/
-owner:
+owner: claude
 assignee: claude
 needs: rom, user
 ---
