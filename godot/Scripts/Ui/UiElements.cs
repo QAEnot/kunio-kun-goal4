@@ -63,7 +63,7 @@ public sealed class UiHeader : UiElement
 
 /// <summary>
 /// A row of choices: an optional label, then the values one space apart; the chosen value is white, the others teal (T358). The row with the
-/// focus has a dotted line under its chosen value. Left/right change the choice (no wrap).
+/// focus has the marker left of its chosen value (E18.f, T358: no underline). Left/right change the choice (no wrap).
 /// </summary>
 public sealed class UiOptionRow : UiElement
 {
@@ -120,7 +120,7 @@ public sealed class UiOptionRow : UiElement
         {
             int w = UiCanvas.Measure(Values[i]);
             canvas.Text(x, Y, Values[i], i == _selected ? UiColors.Text : UiColors.Other);
-            if (focused && i == _selected) canvas.Dots(x, x + w, Y + 9, UiColors.Text);
+            if (focused && i == _selected) canvas.Marker(x - 8, Y);
             x += w + 8;
         }
     }
@@ -164,7 +164,7 @@ public sealed class UiOptionGrid : UiElement
         {
             (string text, int x, int y) = Values[i];
             canvas.Text(x, y, text, i == _selected ? UiColors.Text : UiColors.Other);
-            if (focused && i == _selected) canvas.Dots(x, x + UiCanvas.Measure(text), y + 9, UiColors.Text);
+            if (focused && i == _selected) canvas.Marker(x - 8, y);
         }
     }
 }
@@ -196,6 +196,6 @@ public sealed class UiToggle : UiElement
     public override void Draw(UiCanvas canvas, bool focused)
     {
         canvas.Text(X, Y, Text, !Enabled ? UiColors.Dim : On ? UiColors.Text : UiColors.Other);
-        if (focused) canvas.Dots(X, X + UiCanvas.Measure(Text), Y + 9, UiColors.Text);
+        if (focused) canvas.Marker(X - 8, Y);
     }
 }

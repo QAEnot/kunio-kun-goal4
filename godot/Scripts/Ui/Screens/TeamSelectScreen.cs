@@ -75,7 +75,6 @@ public sealed class TeamSelectScreen : UiScreen
         Elements.Add(new Bar(this) { Y = 44 });
         Elements.Add(new Lists(this) { Y = ListTop });
         Elements.Add(new UiLabel($"{Series.Wins(0):00}-{Series.Wins(1):00}") { Y = 152 });
-        Elements.Add(new UiLabel(t["teams.ready"], UiColors.Other) { Y = 200 });
     }
 
     /// <summary>The side pad <paramref name="pad"/> steers now, or -1.</summary>
@@ -189,7 +188,8 @@ public sealed class TeamSelectScreen : UiScreen
                     byte colour = _s.Series.IsUsed(side, team) ? UiColors.Used : offset == 0 ? UiColors.Text : UiColors.Other;
                     canvas.Text(ListX[side], y, t[$"team.{team}"], colour);
                     if (offset != 0) continue;
-                    canvas.Text(ListX[side] - 8, y, picked ? "★" : "▶", UiColors.Text);
+                    if (picked) canvas.Text(ListX[side] - 8, y, "★", UiColors.Text);
+                    else canvas.Marker(ListX[side] - 8, y, side);
                 }
             }
         }

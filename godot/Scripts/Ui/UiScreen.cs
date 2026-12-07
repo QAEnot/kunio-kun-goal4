@@ -159,10 +159,23 @@ public abstract class UiScreen
     /// <summary>Changes the focused row's value.</summary>
     public void Change(int delta) => Focused?.Step(delta);
 
+    /// <summary>E18.f: the side whose marker shows the focus: pad 0 plays the left side, pad 1 the right one (LockerRoomView.Captains), so
+    /// the lowest steering pad's parity.</summary>
+    public virtual int MarkerSide
+    {
+        get
+        {
+            for (int pad = 0; pad < PadBindings.Pads; pad++)
+                if ((Owners >> pad & 1) != 0) return pad & 1;
+            return 0;
+        }
+    }
+
     public void Render(UiCanvas canvas)
     {
         if (canvas is null) throw new ArgumentNullException(nameof(canvas));
         canvas.Clear();
+        canvas.Side = MarkerSide;
         for (int i = 0; i < Elements.Count; i++) Elements[i].Draw(canvas, i == Focus);
     }
 }

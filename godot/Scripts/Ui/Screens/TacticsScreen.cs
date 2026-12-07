@@ -213,7 +213,7 @@ public sealed class TacticsScreen : UiScreen
         canvas.Text(x + 8, y, da, active && yes ? UiColors.Text : UiColors.Other);
         int xn = x + 8 + UiCanvas.Measure(da + " ");
         canvas.Text(xn, y, net, active && !yes ? UiColors.Text : UiColors.Other);
-        if (active) canvas.Text(yes ? x : xn - 8, y, "▶", UiColors.Text);
+        if (active) canvas.Marker(yes ? x : xn - 8, y);
     }
 
     // The formation question, the field with the positions, the list.
@@ -253,7 +253,8 @@ public sealed class TacticsScreen : UiScreen
                 int fy = Y + 40 + 16 * f;
                 bool on = f == _s.Formation;
                 canvas.Text(192, fy, FormationNames[f], on ? UiColors.Text : UiColors.Other);
-                if (on) canvas.Text(184, fy, "▶", _s.Current == Stage.Formations ? UiColors.Text : UiColors.Other);
+                if (on && _s.Current == Stage.Formations) canvas.Marker(184, fy);
+                else if (on) canvas.Text(184, fy, "▶", UiColors.Other);
             }
         }
     }
@@ -281,7 +282,7 @@ public sealed class TacticsScreen : UiScreen
                 byte colour = used ? UiColors.Dim : UiColors.Text;
                 canvas.Text(x, y, $"{Teams.Number(_s._team, character)} {_s.NameOf(character)}", colour);
                 canvas.Text(x + 8, y + 9, $"{card.Hp} {card.Strength:00} {card.SpeedLetter} {card.BehaviourIcon}", used ? UiColors.Dim : UiColors.Other);
-                if (assign && c == _s.Card) canvas.Text(x - 10, y, "▶", UiColors.Text);
+                if (assign && c == _s.Card) canvas.Marker(x - 8, y);
             }
         }
 
@@ -298,7 +299,7 @@ public sealed class TacticsScreen : UiScreen
                     int x = 24 + 72 * v;
                     bool chosen = _s.PlanValue(row) == v;
                     canvas.Text(x, y + 10, t[PlanRows[row][v + 1]], chosen ? UiColors.Text : UiColors.Dim);
-                    if (on && chosen) canvas.Text(x - 10, y + 10, "▶", UiColors.Text);
+                    if (on && chosen) canvas.Marker(x - 8, y + 10);
                 }
             }
         }

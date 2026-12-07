@@ -81,7 +81,6 @@ public sealed class MainMenuScreen : UiScreen
         HostGrid.Changed += v => Host = v;
         Elements.Add(HostGrid);
         Elements.Add(new UiLabel(score) { Y = 172 });
-        Elements.Add(new UiLabel(t["menu.start"], UiColors.Other) { Y = 200 });
     }
 
     private void EnableToggles()
