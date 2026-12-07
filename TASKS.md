@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 189 из 205 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 190 из 205 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -125,9 +125,9 @@
 | E18.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 reference captures of every non-game screen (PNG + objects + palettes)](tasks/E18-t358-screens/a-t358-captures/TASK.md) | ✅ | 60m |  | → claude |
 | E18.b | &nbsp;&nbsp;&nbsp;&nbsp;[Client screenshots of every non-game screen (smoke switch)](tasks/E18-t358-screens/b-client-captures/TASK.md) | ✅ | 60m |  | → claude |
 | E18.c | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: compare client screens with T358 and split into one leaf per screen](tasks/E18-t358-screens/c-survey/TASK.md) | ✅ | 60m | E18.a, E18.b | → claude |
-| E18.d | &nbsp;&nbsp;&nbsp;&nbsp;[Pack: the hack's menu objects of types 5 and 7 (markers, coach, captain, cheerleader)](tasks/E18-t358-screens/d-menu-sprites/TASK.md) | ☐ ▶ | 60m | E18.c | → claude |
-| E18.e | &nbsp;&nbsp;&nbsp;&nbsp;[Pack: the hack's type-6 flags, VS logo and ship, type-9 monk](tasks/E18-t358-screens/e-presentation-sprites/TASK.md) | ☐ | 60m | E18.d | → claude |
-| E18.f | &nbsp;&nbsp;&nbsp;&nbsp;[Common look of the menus: T358 background, sprite layer, marker cursor](tasks/E18-t358-screens/f-common-look/TASK.md) | ☐ | 60m | E18.d | → claude |
+| E18.d | &nbsp;&nbsp;&nbsp;&nbsp;[Pack: the hack's menu objects of types 5 and 7 (markers, coach, captain, cheerleader)](tasks/E18-t358-screens/d-menu-sprites/TASK.md) | ✅ | 60m | E18.c | → claude |
+| E18.e | &nbsp;&nbsp;&nbsp;&nbsp;[Pack: the hack's type-6 flags, VS logo and ship, type-9 monk](tasks/E18-t358-screens/e-presentation-sprites/TASK.md) | ☐ ▶ | 60m | E18.d | → claude |
+| E18.f | &nbsp;&nbsp;&nbsp;&nbsp;[Common look of the menus: T358 background, sprite layer, marker cursor](tasks/E18-t358-screens/f-common-look/TASK.md) | ☐ ▶ | 60m | E18.d | → claude |
 | E18.g | &nbsp;&nbsp;&nbsp;&nbsp;[Main menu as T358 02/81](tasks/E18-t358-screens/g-main-menu/TASK.md) | ☐ | 60m | E18.f | → claude |
 | E18.h | &nbsp;&nbsp;&nbsp;&nbsp;[Team select as T358 02/85](tasks/E18-t358-screens/h-team-select/TASK.md) | ☐ | 60m | E18.f | → claude |
 | E18.i | &nbsp;&nbsp;&nbsp;&nbsp;[Match settings and weather as T358 02/86](tasks/E18-t358-screens/i-settings-weather/TASK.md) | ☐ | 60m | E18.f | → claude |

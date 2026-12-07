@@ -36,7 +36,10 @@ namespace Kunio.Game.Core.Sprites
 
         /// <summary>E14.q: banks an image may hold since then: the type-6 records ($28: emblems, flags, VS logo, vehicles). Older images
         /// lack them and draw no emblems.</summary>
-        public static readonly int[] OptionalPrgBanks = { 0x28 };
+        public static readonly int[] OptionalPrgBanks = { 0x28, 0x29, 0x2A };
+
+        /// <summary>E18.d: object types of the hack's menu screens (20:$800F record pointers, 20:$9040 tile uploaders by type).</summary>
+        public const int PlayerType = 0, MenuType = 5, VictoryType = 7;
 
         /// <summary>E14.q: a team emblem's size in pixels (7 × 7 pieces).</summary>
         public const int EmblemSize = 56;
@@ -116,6 +119,17 @@ namespace Kunio.Game.Core.Sprites
 
             for (int team = 0; team < Teams; team++)
                 foreach (int bank in EmblemBanks(team)) units.Add(full.Chr(EmblemOuter, bank, 0) / ChrUnit);
+
+            // E18.d: the menu objects' own tiles and the heads the small type-5 frames take.
+            foreach (int bank in MenuBanks) units.Add(full.Chr(MenuOuter, bank, 0) / ChrUnit);
+            for (int frame = 0; frame < MenuOwnFrames; frame++)
+            {
+                if (!full.ObjectFrame(MenuType, frame, pieces)) continue;
+                foreach (T358Piece p in pieces)
+                    if (p.Tile < 0x80)
+                        for (int team = 0; team < Teams; team++)
+                            for (int character = 0; character < PlayersPerTeam; character++) units.Add(full.ObjectTile(MenuType, frame, p.Tile, team, character, false) / ChrUnit);
+            }
 
             var file = new List<byte>(Magic);
             file.Add((byte)banks.Count);
@@ -228,7 +242,70 @@ namespace Kunio.Game.Core.Sprites
             if (pieces is null) throw new ArgumentNullException(nameof(pieces));
             pieces.Clear();
             m &= 0xFF;
-            int bank = B20(0x807C + (m >> 6)), ptr = B20(0x8500 + m) << 8 | B20(0x8600 + m);
+            return Record(B20(0x807C + (m >> 6)), B20(0x8500 + m) << 8 | B20(0x8600 + m), pieces);
+        }
+
+        /// <summary>
+        /// E18.d: the pieces of frame <paramref name="frame"/> of an object of <paramref name="type"/> (20:$800F):
+        /// <list type="bullet">
+        /// <item>players (0, 4) and the menu type 5 from frame $10 (20:$81D0 jumps to the players' $8050): <see cref="PlayerFrame"/>;</item>
+        /// <item>type 5 below $10 (markers "1"/"2" and other small menu pieces): record in bank $29, pointer 20:$8930/$8A30[frame];</item>
+        /// <item>type 7 (the cheerleader and the victory pictures, 20:$8240): the frame capped at $0C (the hack writes $0C back), bank
+        /// 20:$828C[frame / 64] = $2A, pointer 20:$8500/$8600[frame &amp; $7F] (the players' table read into another bank).</item>
+        /// </list>
+        /// False for other types and for an image without the banks (built before E18.d). Placing (as the players' OAM builder, checked
+        /// against the hack's OAM on the menus): every menu object has facing $7B70 = 0, mirrored, so a piece goes to x = -Dx - 8, y = Dy
+        /// from the object position, with attribute bit 6 toggled; its colour row is the attribute's low nibble, or the object's number
+        /// when that is 0.
+        /// </summary>
+        public bool ObjectFrame(int type, int frame, List<T358Piece> pieces)
+        {
+            if (pieces is null) throw new ArgumentNullException(nameof(pieces));
+            pieces.Clear();
+            frame &= 0xFF;
+            switch (type)
+            {
+                case 0: case 4: return PlayerFrame(frame, pieces);
+                case MenuType when frame >= MenuOwnFrames: return PlayerFrame(frame, pieces);
+                case MenuType: return Record(0x29, B20(0x8930 + frame) << 8 | B20(0x8A30 + frame), pieces);
+                case VictoryType:
+                    if (frame > 0x0C) frame = 0x0C;
+                    return Record(B20(0x828C + (frame >> 6)), B20(0x8500 + (frame & 0x7F)) << 8 | B20(0x8600 + (frame & 0x7F)), pieces);
+                default: return false;
+            }
+        }
+
+        /// <summary>
+        /// E18.d: the CHR offset of tile <paramref name="tile"/> of an object (the uploaders 20:$9120, $9260, $9310; the copier 20:$9400
+        /// reads tile t at PPU t × 32, from the second table when $07A6 is not 0 and t ≥ $07A6). Players and type 5 from $10:
+        /// <see cref="PlayerTile"/> (team $052C[object &amp; 1], character $0532[object], keeper body for objects 10 and 11). Type 5 below
+        /// $10 ($07A6 = 0): tiles below $80 the character's head as for a player (20:$915F), from $80 CHR bank $58 (mapper nibble 1).
+        /// Type 7 ($07A6 = 0, nibble 1): below $80 bank $54, from $80 bank $56. Each register maps 128 tiles (two 2 KiB banks).
+        /// </summary>
+        public int ObjectTile(int type, int frame, byte tile, int team, int character, bool keeper)
+        {
+            frame &= 0xFF;
+            switch (type)
+            {
+                case MenuType when frame < MenuOwnFrames:
+                    if (tile < 0x80) return PlayerTile(team, character, frame, tile, false);
+                    return Chr(MenuOuter, 0x58 | (tile >> 6 & 1), tile);
+                case VictoryType:
+                    return Chr(MenuOuter, (tile < 0x80 ? 0x54 : 0x56) | (tile >> 6 & 1), tile);
+                default:
+                    return PlayerTile(team, character, frame, tile, keeper);
+            }
+        }
+
+        /// <summary>E18.d: whether the image holds the menu objects (built since E18.d).</summary>
+        public bool HasMenuObjects => _prg.ContainsKey(0x29) && _prg.ContainsKey(0x2A) && MenuBanks.All(b => _hasChr(Chr(MenuOuter, b, 0)));
+
+        private const int MenuOuter = 1, MenuOwnFrames = 0x10;
+
+        private static readonly int[] MenuBanks = { 0x54, 0x55, 0x56, 0x57, 0x58, 0x59 };
+
+        private bool Record(int bank, int ptr, List<T358Piece> pieces)
+        {
             if (ptr < 0xA000 || ptr >= 0xC000 || !_prg.ContainsKey(bank)) return false;
             int n = Prg(bank, ptr);
             if (n == 0 || n >= 0x80) return false;

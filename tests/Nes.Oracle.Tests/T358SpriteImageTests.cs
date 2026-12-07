@@ -134,6 +134,104 @@ public sealed class T358SpriteImageTests
         Assert.Equal((Teams.Japan2, 1), Teams.FromEngine(12, 7));
     }
 
+    /// <summary>
+    /// E18.d: every tile the hack uploads for an object on the menus (main menu, team select, settings, presentation, locker room, music)
+    /// equals the image's <see cref="T358SpriteImage.ObjectTile"/> of the object's type, frame, team and character, and the tile list equals
+    /// <see cref="T358SpriteImage.ObjectFrame"/>'s pieces. Read at 20:$9408, after the copier 20:$9450 put the tile's 32 bytes at $0240.
+    /// </summary>
+    [SkippableFact]
+    public void MenuObjectsMatchTheUploader()
+    {
+        byte[] rom = Rom();
+        T358SpriteImage image = T358SpriteImage.Parse(T358Sprites.PackFile(rom));
+        Assert.True(image.HasMenuObjects);
+        var m = new T358Machine(rom) { LatchedOuter = true };
+        var pieces = new List<CorePiece>();
+        var counts = new Dictionary<string, int>();
+        var misses = new List<string>();
+        m.OnStep = mm =>
+        {
+            if (mm.Cpu.PC != 0x9408 || mm.PrgBank(0) != 0x20) return;
+            int obj = mm.Ram[0x7A1], index = mm.Ram[0x7A3], type = mm.Wram[0x1B50 + obj], frame = mm.Wram[0x1B60 + obj];
+            byte tile = mm.Ram[0x200 + index];
+            if (type is not (0 or 5 or 7)) return;
+            string kind = type == 5 ? (frame < 0x10 ? "menu" : "menu-player") : type == 7 ? "victory" : "player";
+            counts[kind] = counts.GetValueOrDefault(kind) + 1;
+            if (index == 0 && !image.ObjectFrame(type, frame, pieces) && misses.Count < 5) misses.Add($"type {type} frame {frame:X2} has no record");
+            if (index == 0 && pieces.Count > 0 && !pieces.Any(p => p.Tile == tile) && misses.Count < 5) misses.Add($"type {type} frame {frame:X2}: tile {tile:X2} not in the record");
+            int offset = image.ObjectTile(type, frame, tile, mm.Ram[0x52C + (obj & 1)], mm.Ram[0x532 + obj], obj >= 10);
+            for (int row = 0; row < 8; row++)
+                for (int col = 0; col < 8; col++)
+                {
+                    int bit = 7 - col, a = 0x240 + row;
+                    int theirs = (mm.Ram[a] >> bit & 1) | (mm.Ram[a + 8] >> bit & 1) << 1 | (mm.Ram[a + 16] >> bit & 1) << 2 | (mm.Ram[a + 24] >> bit & 1) << 3;
+                    if (theirs == image.Pixel(offset, row, col)) continue;
+                    if (misses.Count < 5) misses.Add($"{kind} object {obj} type {type} frame {frame:X2} tile {tile:X2}: pixel ({col},{row}) {theirs} vs {image.Pixel(offset, row, col)}");
+                    counts["miss"] = counts.GetValueOrDefault("miss") + 1;
+                    row = 8;
+                    break;
+                }
+        };
+        bool music = false;
+        while (m.Frames < 9000 && !(music && m.Ram[0x59] == 0x8B && m.Frames % 600 == 0))
+        {
+            long f = m.Frames;
+            int screen = m.Ram[0x58] << 8 | m.Ram[0x59];
+            bool press = f % 60 < 6;
+            m.Pads[0] = m.Pads[1] = 0;
+            if (f is >= 350 and < 356 || f is >= 450 and < 456) m.Pads[0] = T358Menus.Start;
+            else if (screen == 0x0281 && f >= 560 && press) m.Pads[0] = T358Menus.A;
+            else if (screen is 0x0285 or 0x0283 && press) m.Pads[0] = m.Pads[1] = T358Menus.A;
+            else if (screen == 0x0286 && press) m.Pads[0] = T358Menus.A;
+            else if (screen == 0x0284 && press) m.Pads[0] = m.Ram[0x5CA] == 6 ? T358Menus.A : m.Ram[0x5CA] < 3 ? (byte)0x80 : (byte)0x20;
+            else if (screen == 0x028B) music = true;
+            m.RunFrame();
+            if (m.Frames % 30 == 0) Placed(m, image, pieces, counts, misses);
+        }
+
+        Assert.True(music, "no music screen");
+        Assert.True(misses.Count == 0, $"{counts.GetValueOrDefault("miss")} tiles differ: {string.Join("; ", misses)}");
+        foreach (string kind in new[] { "menu", "menu-player", "victory", "player", "placed" })
+            Assert.True(counts.GetValueOrDefault(kind) > 0, $"no {kind} tiles uploaded ({string.Join(", ", counts)})");
+    }
+
+    // E18.d: the OAM of each shown type-5/7 object (tiles obj × 20 + record index, 20:$9530/$9540) against its record placed as the
+    // players' OAM builder places pieces (T358Players.Emit): facing $7B70 bit 7 clear = mirrored, X = -dx - 8 and attribute bit 6 toggled.
+    private static void Placed(T358Machine m, T358SpriteImage image, List<CorePiece> pieces, Dictionary<string, int> counts, List<string> misses)
+    {
+        for (int obj = 0; obj < 13; obj++)
+        {
+            int type = m.Wram[0x1B50 + obj], frame = m.Wram[0x1B60 + obj];
+            if (type is not (5 or 7) || m.Wram[0x1A40 + obj] == 0 || frame == 0x7F || !image.ObjectFrame(type, frame, pieces)) continue;
+            bool mirrored = (m.Wram[0x1B70 + obj] & 0x80) == 0;
+            var oam = new List<(int Tile, int X, int Y, int Attr)>();
+            for (int i = 0; i < 256; i++)
+            {
+                int tile = m.Oam[0x100 + i];
+                if (m.Oam[i] < 0xEF && tile >= obj * 20 && tile < obj * 20 + pieces.Count) oam.Add((tile, m.Oam[0x300 + i], m.Oam[i], m.Oam[0x200 + i]));
+            }
+            if (oam.Count == 0) continue;
+            oam.Sort((a, b) => a.Tile.CompareTo(b.Tile));
+            string what = $"type {type} frame {frame:X2} object {obj} facing {m.Wram[0x1B70 + obj]:X2}";
+            counts[$"facing {type}/{m.Wram[0x1B70 + obj] & 0x80:X2}"] = counts.GetValueOrDefault($"facing {type}/{m.Wram[0x1B70 + obj] & 0x80:X2}") + 1;
+            if (oam.Count != pieces.Count) { counts["ambiguous"] = counts.GetValueOrDefault("ambiguous") + 1; continue; }   // other sprites share the tile numbers
+            int? ox = null, oy = null;
+            for (int k = 0; k < pieces.Count; k++)
+            {
+                CorePiece p = pieces[k];
+                int dx = mirrored ? -p.Dx - 8 : p.Dx, attr = (p.Attributes ^ (mirrored ? 0x40 : 0)) & 0xC0;
+                ox ??= (oam[k].X - dx) & 0xFF;
+                oy ??= (oam[k].Y - p.Dy) & 0xFF;
+                if (((oam[k].X - dx) & 0xFF) != ox || ((oam[k].Y - p.Dy) & 0xFF) != oy || (oam[k].Attr & 0xC0) != attr)
+                {
+                    if (misses.Count < 5) misses.Add($"{what} piece {k}: OAM x {oam[k].X} y {oam[k].Y} attr {oam[k].Attr:X2}, dx {dx} dy {p.Dy} attr {attr:X2}");
+                    break;
+                }
+            }
+            counts["placed"] = counts.GetValueOrDefault("placed") + 1;
+        }
+    }
+
     /// <summary>E14.q: every team's emblem from the image equals the hack's presentation screen (02/83), 240 frames in: the left team's
     /// at (32, 48), the right team's at (160, 48).</summary>
     [SkippableFact]

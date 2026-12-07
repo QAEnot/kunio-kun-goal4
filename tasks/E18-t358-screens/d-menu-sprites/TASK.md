@@ -1,7 +1,7 @@
 ---
 id: E18.d
 title: Pack: the hack's menu objects of types 5 and 7 (markers, coach, captain, cheerleader)
-status: todo
+status: done
 estimate: 60m
 depends: E18.c
 scope: src/Game.Core/Sprites/T358SpriteImage.cs; tests/Nes.Oracle.Tests/T358SpriteImageTests.cs; research/T358Sprites/; research/notes/T358-SPRITES.md; tasks/E18-t358-screens/d-menu-sprites/
@@ -44,5 +44,5 @@ $DOTNET_ROOT/dotnet.exe test tests/Nes.Oracle.Tests -c Release --filter "FullyQu
 Expected: all pass, 0 skipped when the T358 ROM is present.
 
 ## Done when
-- [ ] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E18.d: …`.
+- [x] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E18.d: …`.
