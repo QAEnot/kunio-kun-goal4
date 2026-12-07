@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 186 из 191 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 187 из 191 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -121,8 +121,8 @@
 | E17.a | &nbsp;&nbsp;&nbsp;&nbsp;[Passes by press length: short to a teammate in the direction, lofted, strong; curl](tasks/E17-controls/a-pass-by-hold/TASK.md) | ✅ | 60m | E13.d | → claude |
 | E17.b | &nbsp;&nbsp;&nbsp;&nbsp;[How T358 passes (every pass but the kickoff's)](tasks/E17-controls/b-t358-passes/TASK.md) | ✅ | 60m | E17.a | → claude |
 | E17.c | &nbsp;&nbsp;&nbsp;&nbsp;[The T358 passes in the new modes (replaces E17.a's hold rule)](tasks/E17-controls/c-t358-passes-port/TASK.md) | ✅ | 120m | E17.b | → claude |
-| E18 | **[Non-game screens look like T358 (layout, sprites, backgrounds)](tasks/E18-t358-screens/GROUP.md)** | ☐ |  |  |  |
-| E18.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 reference captures of every non-game screen (PNG + objects + palettes)](tasks/E18-t358-screens/a-t358-captures/TASK.md) | ☐ ▶ | 60m |  | → claude |
+| E18 | **[Non-game screens look like T358 (layout, sprites, backgrounds)](tasks/E18-t358-screens/GROUP.md)** | ◐ |  |  |  |
+| E18.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 reference captures of every non-game screen (PNG + objects + palettes)](tasks/E18-t358-screens/a-t358-captures/TASK.md) | ✅ | 60m |  | → claude |
 | E18.b | &nbsp;&nbsp;&nbsp;&nbsp;[Client screenshots of every non-game screen (smoke switch)](tasks/E18-t358-screens/b-client-captures/TASK.md) | ☐ ▶ | 60m |  | → claude |
 | E18.c | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: compare client screens with T358 and split into one leaf per screen](tasks/E18-t358-screens/c-survey/TASK.md) | ☐ | 60m | E18.a, E18.b | → claude |
 | E18.d | &nbsp;&nbsp;&nbsp;&nbsp;[Characters (sprites) on the locker room and the other menu screens](tasks/E18-t358-screens/d-menu-sprites/TASK.md) | ☐ | 60m | E18.c | → claude |
