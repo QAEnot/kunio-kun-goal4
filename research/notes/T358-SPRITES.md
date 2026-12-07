@@ -175,14 +175,16 @@ palette rows) and `research/tools/t358_dis.py`.
   PPU t × 32.
 - The emblem records' X offsets count leftwards: drawn at x = -X - 8 (tiles not flipped). Every emblem pixel is opaque (its white box
   included).
-- Colours: the emblems use palette rows 8/9 (left/right team), the flags rows 4/5: slot 1 the stage colour $31 (black), slot 2 $32
+- Colours: the emblems and the flags use sprite palette rows 4/5 (left/right team; the capture TXT's `pal 08/09`, which count the four
+  background rows first; E18.e corrected this line): slot 1 the stage colour $31 (black), slot 2 $32
   (white), slots 3-15 the team's colours at 1A:$8930 + team × $30 (3 bytes each).
 - The left box is at x 32 in the hack (the original's at 40), the right at 160, both at y 48.
 - All 14 emblems from the ROM alone equal the hack's frame pixel for pixel (`T358SpriteImageTests.EmblemsMatchThePresentationScreen`).
 
 ### Open
 - The flags of the hack were not compared with the original's (the developer found them right) and are not drawn.
-- The header ("ПЛЫВЕМ В АЗИЮ" with the ship) and the VS logo of the hack are not taken.
+- The header ("ПЛЫВЕМ В АЗИЮ" with the ship) and the VS logo of the hack are not taken. (E18.e: the vehicles and the VS logo are in the
+  image now; the header's text is background.)
 
 ## Menu objects: types 5 and 7 (E18.d, 2026-12-07)
 
@@ -244,8 +246,52 @@ Found with `research/tools/t358_dis.py` (bank 20) and checked by `T358SpriteImag
   - Slots 7-11: the colours of the object's character (`CharacterColours(team $052C[o & 1], character $0532[o])`, values $44 + 5o).
   - Slots 12-15: values $1F-$2F, which vary from screen to screen.
   - On 02/8B row 4 (the cheerleader) holds the block at 1A:$92FC: slots 7-11 FFCA96 FCB482 DD9665 353433 4D4D4B, and slots 12-15 at 1A:$930B (A3FFFF FFFF00 FFAC00 000000).
-  - The 48-byte blocks at 1A:$9287, $92B7 and $92E7 look like 16-slot rows with FF = keep (hypothesis).
+  - ~~The 48-byte blocks at 1A:$9287, $92B7 and $92E7 look like 16-slot rows with FF = keep~~: wrong, see E18.e (colour blocks).
+
+### Open (answered by E18.e)
+- ~~Who loads the 1A:$92xx colour blocks~~: the palette loader, from `$05AE`, see E18.e.
+- ~~The kit colours of side 1 on the menus are not stored as-is~~: they are; the search looked for 12 bytes in a row, but the shirt and
+  the shorts are separate 6-byte blocks (E18.e).
+
+## Presentation objects, colour blocks and kits (E18.e, 2026-12-07)
+
+Found with `research/tools/t358_dis.py` (banks 1A, 16, 08, 20) and emulator probes (writes to `$401B`, OAM, palette rows). Checked by
+`T358SpriteImageTests.MenuObjectsMatchTheUploader` (tiles and placing of types 6 and 9 too) and
+`T358SpriteImageTests.PresentationAndMenuColoursMatchTheHack`.
+
+### Confirmed
+- **Type 6** (20:$8210): records in bank `$28`, pointers 20:`$8970`/`$8A70`[frame & $7F].
+  - Frames 0-7: flags, 4 × 4 pieces, attribute `$54` (left) / `$55` (right). Frames 8-B: emblems (E14.q).
+  - Frames `$0C`-`$0E`: ship; `$0F`-`$11`: jeep; `$12`-`$14`: a second ship. Attribute `$5A` (row A). Frame `$15` and later: no record.
+- **Type 6 tiles** (20:$92A0): `$07A6` = `$80` (tiles from `$80` from the second table), `$4567` = `$11`.
+  - Flags: R4 = `$70` + team / 4 (team `$052C[object & 1]`), tiles `$80`-`$BF`.
+  - Emblems: R0 = `$7C` + (team & `$FE`), the team `$052C` for object 2, else `$052D` (20:$92ED).
+  - Vehicles: R0 = `$44` + 2 × frame.
+- **Second table** (the copier's PPU `$8000`, `T358Machine.ChrOffset`): tiles `$00`-`$3F` R2, `$40`-`$7F` R3, `$80`-`$BF` R4,
+  `$C0`-`$FF` R5, each a plain 2 KiB bank, the outer nibble from `$4567`'s high nibble.
+- **Type 9** (20:$82D0): the intro's monk, frames 0-3, bank `$28`, pointers 20:`$89D0`/`$8AD0`; attribute `$14` (row 4). Tiles
+  (20:$93C0): `$07A6` = `$FF` (all from the second table), `$4567` = `$10`, R2 = `$50` + (frame & `$7C`) / 4.
+- **Placing**: types 6 and 9 follow the menu rule (mirrored, x = −dx − 8, attribute ^ `$40`): every object on 01/03 and 02/83 placed
+  as the OAM shows. The OAM builder (08:$8138) writes attribute = record ^ `$21`, or'd with `$24` when its low nibble is 0
+  (08:$6BC5); `$21` = (facing bit 7 ^ `$80`) >> 1 | `$25`.
+- **Vehicle** (16:$9365, run on 02/83): by the left team `$052C`, `$0461` = 16:`$93E0`[team] (4, 3 or 2) and `$05B0` = 16:`$9410`[team]
+  (`$32`, `$33`, `$34`); `$7B3B` = 7. First frame `$0C` + 3 × (4 − `$0461`), checked for teams 0, 6 and 2.
+- **Palette loader** (1A:$8000) for the rows 0-15 (`$7B37`), values from 1A:`$8800`[row × 16 + i] until `$FF`, three RGB bytes each
+  from the pointer `$30`/`$31` (1A:$8390, faded by 1A:$8200):
+  - Rows 0-11: the character's colours (1A:$8090: `$052C[row & 1]` × 6 + `$0532[row]`, pointer 1A:`$8400`/`$8500`).
+  - Rows 4, 5, A, B (1A:`$8080` → side index 0-3): when `$05AE`[index] ≠ 0, a **colour block** instead (1A:$810D): the values from
+    slot 7 on (row 4: `$58`-`$5C` then `$1F`-`$22`), RGB from pointer 1A:`$8600`/`$8640`[block].
+  - Rows C-F (the kit values `$33`-`$43`): the kit (1A:$80BC: `$07AC/$07AD`, keepers `$07AE/$07AF`); when `$7B3B` & 1A:`$80D4`[row]
+    and `$05A2`[row] ≠ 0 (that is `$05AE`-`$05B1` again), the 12 bytes before that block's pointer (1A:$811F).
+  - Block b's pointer is 1A:`$893C` + `$30` × (b − 1): block team + 1 is the team's colours, slots 3-15 at 1A:`$8930` + `$30` × team
+    (the emblems' and flags').
+- **Blocks per screen** (code writing `$05AE`): 02/83 left team + 1, right team + 1, the vehicle's block, `$7B3B` = 7; 01/03 the monk
+  `$31` (05:$8BA0); 02/8B the cheerleader `$35` (0B:$85AA, `$7B3B` = 0, so the kit slots stay the menu kit).
+- **Kits** (1A:$80BC, $9E2F): shirt k: pointer 1A:`$8BF0`/`$8CF0`[k] → 6 bytes (light, dark), shorts k: 1A:`$8C60`/`$8D60`[k] → 6
+  bytes, in bank `$1B` (`$AA10` + 16k, `$AA16` + 16k). The menus' kit bytes are `$00` and `$3A` (boot): side 1 = shirt A + shorts 3 =
+  34C0DD 14A0BD / 004040 003030.
+- **VS logo** (02/83): background, cells 13-18 of rows 9-11, 32-byte tiles from CHR offset cell × 16, cells `$1C14` + 2 × column +
+  `$20` × row (CHR unit `$38`). Slot 0 black, 1 white, 2 the menu background: equal to the hack's frame.
 
 ### Open
-- Who loads the 1A:$92xx colour blocks, and their index per screen.
-- The kit colours of side 1 on the menus (34C0DD 14A0BD 004040 003030 for Japan 2) are not stored as-is in the ROM.
+- Type 9's registers after R2 (tiles `$40`+): not set by the hack; the image assumes R3 = R2 + 1.

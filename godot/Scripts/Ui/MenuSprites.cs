@@ -8,9 +8,10 @@ namespace Kunio.Client.Ui;
 /// E18.f: draws the T358 hack's menu objects (<see cref="UiObject"/>, E18.d) over a UI canvas's RGB picture, as the hack's OAM builder
 /// places them (research/notes/T358-SPRITES.md, "Menu objects"): every menu object is mirrored, so a piece of record offset (dx, dy) goes
 /// to (X - dx - 8, Y + dy) with its attribute's bit 6 toggled (bit 6: mirror, bit 7: flip). The first piece and the first object are on
-/// top, as the lower OAM entry on the NES. Colour 0 is transparent; slots 1-2 are the stage colours $31/$32 (black, white), 7-11 the
-/// object's character (<see cref="T358SpriteImage.CharacterColours"/>), 12-15 the stage colours $23-$26. The kit slots 3-6 stay black
-/// here (the markers do not use them; E18.e).
+/// top, as the lower OAM entry on the NES. Colour 0 is transparent; slots 1-2 are the stage colours $31/$32 (black, white), 3-6 the kit
+/// (<see cref="T358SpriteImage.KitColours"/>, E18.e), 7-11 the object's character (<see cref="T358SpriteImage.CharacterColours"/>),
+/// 12-15 the stage colours $23-$26; an object's colour block (E18.e: flags, vehicles, the monk, the cheerleader) gives 7-15, with
+/// <see cref="UiObject.BlockKit"/> 3-6 too, as the hack's loader 1A:$8000 does for the rows it overrides.
 /// </summary>
 public sealed class MenuSprites
 {
@@ -67,9 +68,15 @@ public sealed class MenuSprites
         Span<byte> row = _row;
         Stage(0x31, row.Slice(3));
         Stage(0x32, row.Slice(6));
+        _image.KitColours(o.Kit, row.Slice(9, 12));
         if (o.Team >= 0 && o.Team < T358SpriteImage.Teams && o.Character >= 0 && o.Character < T358SpriteImage.PlayersPerTeam)
             _image.CharacterColours(o.Team, o.Character, row.Slice(21, 15));
         for (int k = 0; k < 4; k++) Stage((byte)(0x23 + k), row.Slice(36 + 3 * k));
+        if (o.Block == 0) return;
+        Span<byte> block = stackalloc byte[39];
+        if (!_image.ColourBlock(o.Block, block)) return;
+        block.Slice(12).CopyTo(row.Slice(21));
+        if (o.BlockKit) block.Slice(0, 12).CopyTo(row.Slice(9));
     }
 
     private void Stage(byte value, Span<byte> rgb)
