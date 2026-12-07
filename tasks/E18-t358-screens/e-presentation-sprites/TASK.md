@@ -1,11 +1,11 @@
 ---
 id: E18.e
 title: Pack: the hack's type-6 flags, VS logo and ship, type-9 monk
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.d
-scope: src/Game.Core/Sprites/T358SpriteImage.cs; tests/Nes.Oracle.Tests/T358SpriteImageTests.cs; research/T358Sprites/; research/notes/T358-SPRITES.md; tasks/E18-t358-screens/e-presentation-sprites/
-owner:
+scope: src/Game.Core/Sprites/T358SpriteImage.cs; tests/Nes.Oracle.Tests/T358SpriteImageTests.cs; research/T358Sprites/; research/notes/T358-SPRITES.md; tasks/E18-t358-screens/e-presentation-sprites/; godot/Scripts/Ui/MenuSprites.cs; godot/Scripts/Ui/UiCanvas.cs
+owner: claude
 assignee: claude
 needs: rom
 ---
