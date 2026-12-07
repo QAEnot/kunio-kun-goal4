@@ -12,6 +12,8 @@ namespace Kunio.Client.Debug;
 /// (1 against CPU), team select, settings, weather, the versus screen, the locker room before each half (В игру), the match (random pads,
 /// <see cref="AutoPads"/>), the results. It lives on the scene tree's root, so it survives the scene changes; it prints the screens it saw
 /// and quits with 0 when the results screen shows, 1 on a timeout.
+/// E18.b (<c>--smoke-shots</c> with <c>KUNIO_SCREENSHOTS</c>): saves every screen it visits (<c>flow-NN-Scene[-pK].png</c>, the first
+/// visit of a scene before each of its first presses, every locker room once) and opens the locker room's sub-screens on the first visit.
 /// </summary>
 public partial class FlowPilot : Node
 {
@@ -23,8 +25,20 @@ public partial class FlowPilot : Node
     private ulong _start;
     private long _frame;
     private int _press;
+    private int _shots;
+    private readonly HashSet<string> _shot = new();
+    private readonly Queue<LockerRoomScreen.Item> _tour = new();
 
-    public override void _Ready() => _start = Time.GetTicksMsec();
+    /// <summary>E18.b: shots of every screen and a tour of the locker room's sub-screens.</summary>
+    public static bool Shots { get; set; }
+
+    private static string? ShotDir => System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+
+    public override void _Ready()
+    {
+        _start = Time.GetTicksMsec();
+        if (Shots) foreach (var item in new[] { LockerRoomScreen.Item.Tactics, LockerRoomScreen.Item.Weather, LockerRoomScreen.Item.Music }) _tour.Enqueue(item);
+    }
 
     public override void _Process(double delta)
     {
@@ -59,12 +73,23 @@ public partial class FlowPilot : Node
                 System.IO.Directory.CreateDirectory(shots);
                 results.Redraw();
                 results.SavePng(System.IO.Path.Combine(shots, "e14g-results.png"));
+                if (Shots) results.SavePng(System.IO.Path.Combine(shots, $"flow-{_shots++:D2}-{name}.png"));
             }
             GD.Print($"KUNIO SMOKE FLOW {(ok ? "ok" : "FAILED")}: {goals[0]}-{goals[1]}, winner {winner + 1}, locker rooms {lockers}; screens {string.Join(" > ", _seen)}");
             GetTree().Quit(ok ? 0 : 1);
             return;
         }
         if (scene is not UiScreenView view || ++_frame % Every != 0) return;
+        Shot(view, name);
+        if (view is LockerRoomView && _tour.Count > 0 && view.Screen is LockerRoomScreen locker)
+        {
+            // E18.b: walk the cursor to the next sub-screen (Down within a column, Right across) and open it.
+            int target = (int)_tour.Peek();
+            if (locker.Cursor == target) { _tour.Dequeue(); Press(view, PadBits.A); }
+            else Press(view, (locker.Cursor < 3) == (target < 3) ? PadBits.Down : PadBits.Right);
+            _press++;
+            return;
+        }
         if (view is TeamSelectView && view.Screen is TeamSelectScreen { Autoban: false } select && Teams() is { } teams && TeamSelectView.Series is { } series)
         {
             // KUNIO_FLOW_TEAMS="a,b": pick these teams (T358 ids) for sides 0 and 1 (E16.c screenshots), then start.
@@ -79,6 +104,17 @@ public partial class FlowPilot : Node
             : _press % 2 == 0 ? PadBits.A : PadBits.Start;
         _press++;
         Press(view, bits);
+    }
+
+    private void Shot(UiScreenView view, string name)
+    {
+        if (!Shots || ShotDir is not { } dir) return;
+        bool first = _seen.IndexOf(name) == _seen.Count - 1;                    // the first visit of this scene
+        string key = name == "LockerRoom" ? $"{name}{_seen.Count}" : name;
+        if (!(first && _press < 6) && !(name == "LockerRoom" && _shot.Add(key))) return;
+        System.IO.Directory.CreateDirectory(dir);
+        view.Redraw();
+        view.SavePng(System.IO.Path.Combine(dir, $"flow-{_shots++:D2}-{name}-p{_press}.png"));
     }
 
     private void Press(UiScreenView view, byte bits)

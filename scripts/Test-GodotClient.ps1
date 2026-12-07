@@ -7,7 +7,8 @@ param(
     [switch]$Autoplay,
     [ValidateSet('', 'classic', 'wide')][string]$Screen = '',  # E11.e: the screen format instead of the saved setting
     [switch]$Perf,             # E11.f: 60 s from power-on with autoplay; fails when a host frame's work exceeds 8 ms
-    [switch]$Flow              # E14.g: a whole game through the new menus (1 against CPU, random pads), sped up (--fixed-fps 15)
+    [switch]$Flow,             # E14.g: a whole game through the new menus (1 against CPU, random pads), sped up (--fixed-fps 15)
+    [string]$Shots = ''        # E18.b: with the flow, a PNG of every screen visited (and the locker room's sub-screens) into this folder
 )
 # Builds the Godot client and runs its headless smoke test (RomPicker): the game data loads (the content pack with
 # -Pack, else the ROM), the software PPU renders a frame, the clock and the settings store self-check. With -Capture
@@ -34,6 +35,12 @@ elseif ($Play) { $source += @('--smoke-play', '--smoke-skip', "$Skip"); if ($Aut
 if ($Perf) { $Play = $true; $Autoplay = $true; $source = @($source | Where-Object { $_ -ne '--smoke-play' }); $source += @('--smoke-play', '--smoke-skip', '1', '--smoke-autoplay', '--smoke-seconds', '60', '--smoke-perf') }
 if ($Screen -ne '') { $source += @('--smoke-screen', $Screen) }
 $engine = @()
+if ($Shots -ne '') {
+    $Flow = $true
+    $null = New-Item -ItemType Directory -Force -Path $Shots
+    $env:KUNIO_SCREENSHOTS = (Resolve-Path -LiteralPath $Shots).Path
+    $source += '--smoke-shots'
+}
 if ($Flow) { $source += '--smoke-flow'; $engine = @('--fixed-fps', '15') }   # 4 console frames a Godot frame, as fast as it runs
 & dotnet build (Join-Path $KunioGodotProject 'Kunio.Client.csproj') --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Client build failed.' }

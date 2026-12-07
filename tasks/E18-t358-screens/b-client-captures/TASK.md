@@ -1,10 +1,10 @@
 ---
 id: E18.b
 title: Client screenshots of every non-game screen (smoke switch)
-status: todo
+status: done
 estimate: 60m
 depends: 
-scope: godot/Scripts/Boot/; scripts/Test-GodotClient.ps1; tasks/E18-t358-screens/b-client-captures/
+scope: godot/Scripts/Boot/; godot/Scripts/Debug/FlowPilot.cs; scripts/Test-GodotClient.ps1; tasks/E18-t358-screens/b-client-captures/
 owner:
 assignee: claude
 needs: rom

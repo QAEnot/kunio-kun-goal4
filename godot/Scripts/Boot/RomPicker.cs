@@ -849,6 +849,7 @@ public partial class RomPicker : Control
             GD.Print($"KUNIO SMOKE OK: {source}, frame {frame.Pixels.Length} pixels, .NET {System.Environment.Version}.");
             if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-flow") >= 0)
             {
+                Kunio.Client.Debug.FlowPilot.Shots = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-shots") >= 0;   // E18.b
                 // E14.g: a whole game through the new menus (FlowPilot quits with the result).
                 KunioSession.SmokeAutoplay = true;
                 Kunio.Client.Ui.Screens.MainMenuView.Chosen = new Kunio.Game.Core.Flow.MatchConfig(1, 0, overtime: false, penalties: false);
