@@ -183,3 +183,69 @@ palette rows) and `research/tools/t358_dis.py`.
 ### Open
 - The flags of the hack were not compared with the original's (the developer found them right) and are not drawn.
 - The header ("ПЛЫВЕМ В АЗИЮ" with the ship) and the VS logo of the hack are not taken.
+
+## Menu objects: types 5 and 7 (E18.d, 2026-12-07)
+
+Found with `research/tools/t358_dis.py` (bank 20) and checked by `T358SpriteImageTests.MenuObjectsMatchTheUploader`. That test drives the menus to the music screen and compares every tile the hack uploads at 20:$9408, plus the OAM placement every 30 frames.
+
+### Confirmed
+- **Record pointers (20:$800F)** by type, from the tables $8030 (high) and $8040 (low):
+
+  | Type | Routine |
+  |---|---|
+  | 0, 4 | $8050 |
+  | 1 | $8090 |
+  | 5 | $81D0 |
+  | 6 | $8210 |
+  | 7 | $8240 |
+  | 8 | $82A0 |
+  | 9 | $82D0 |
+
+- **Type 5**:
+  - From frame $10 it jumps to the players' $8050: the record comes from the player tables.
+  - Below $10 the record is in bank $29, pointer 20:$8930 (high) / $8A30 (low) [frame].
+- **Type 7**:
+  - The frame is capped at $0C, and the hack writes $0C back.
+  - Bank 20:$828C[frame / 64] = $2A.
+  - Pointer 20:$8500/$8600[frame & $7F]: the players' table, read into bank $2A.
+- **Tile uploaders (20:$9040)**: dispatch through $90B0 (high) / $90C0 (low) by type.
+
+  | Type | Uploader |
+  |---|---|
+  | 0, 4 | $9120 |
+  | 1 | $91A0 |
+  | 5 | $9260 |
+  | 6 | $92A0 |
+  | 7 | $9310 |
+  | 8 | $9380 |
+  | 9 | $93C0 |
+
+- **The copier 20:$9450** reads tile t at PPU t × 32. It reads from the second table (high byte | $80) when $07A6 is not 0 and t ≥ $07A6, or when $07A6 = $FF.
+  - In the first table, R0 maps tiles $00-$7F and R1 maps $80-$FF.
+  - Each register value names a 2 KiB bank of 64 tiles; the register's 128 tiles are (value & $FE) | (t >> 6 & 1).
+- **Type 5 below $10** (20:$9260): $07A6 = 0.
+  - R0 is the character's head, as for a player (20:$915F, $9700[frame]).
+  - R1 = $58, mapper nibble 1.
+  - So tiles $80+ come from CHR $1_58/$1_59.
+- **Type 5 from $10** (20:$9120): exactly a player.
+  - Team $052C[object & 1], character $0532[object], keeper body for objects 10 and 11.
+- **Type 7** (20:$9310): $07A6 = 0, nibble 1, R0 = $54, R1 = $56.
+- **Frames seen on the menus**:
+  - Type 5 frame 0: the marker "1". Frame 1: the marker "2". Frame 2: the arrow ▶. Frame 3: "GK". Frames 4-7: the other tactics labels.
+  - Type 5 frames D0-D3: the locker room coach and captain (player frames).
+  - Type 7 frame 2: the cheerleader on 02/8B.
+- **Placement**:
+  - Every menu object has facing $7B70 = 0 (mirrored). Its pieces go to x = -dx - 8 with attribute bit 6 toggled, the rule `T358Players.Emit` uses.
+  - 30 objects were placed exactly as the OAM shows. 3 more were ambiguous because other sprites share their tile numbers.
+- **Colours**:
+  - Sprite row r is palette $40 + 16r, the same on every menu screen.
+  - Slots 1-2: stage colours $31/$32 (black, white). The markers use only these.
+  - Slots 3-6: the side's kit ($33-$36 for even rows, $37-$3A for odd rows).
+  - Slots 7-11: the colours of the object's character (`CharacterColours(team $052C[o & 1], character $0532[o])`, values $44 + 5o).
+  - Slots 12-15: values $1F-$2F, which vary from screen to screen.
+  - On 02/8B row 4 (the cheerleader) holds the block at 1A:$92FC: slots 7-11 FFCA96 FCB482 DD9665 353433 4D4D4B, and slots 12-15 at 1A:$930B (A3FFFF FFFF00 FFAC00 000000).
+  - The 48-byte blocks at 1A:$9287, $92B7 and $92E7 look like 16-slot rows with FF = keep (hypothesis).
+
+### Open
+- Who loads the 1A:$92xx colour blocks, and their index per screen.
+- The kit colours of side 1 on the menus (34C0DD 14A0BD 004040 003030 for Japan 2) are not stored as-is in the ROM.
