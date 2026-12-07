@@ -1,11 +1,11 @@
 ---
 id: E18.f
 title: Common look of the menus: T358 background, sprite layer, marker cursor
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.d
 scope: godot/Scripts/Ui/UiCanvas.cs; godot/Scripts/Ui/UiElements.cs; godot/Scripts/Ui/UiScreen.cs; godot/Scripts/Ui/UiScreenView.cs; godot/Scripts/Ui/MenuSprites.cs; tasks/E18-t358-screens/f-common-look/
-owner:
+owner: claude
 assignee: claude
 needs: rom
 ---
