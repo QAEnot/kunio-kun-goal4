@@ -58,7 +58,6 @@ public sealed class MatchSettingsScreen : UiScreen
         HumidityRow = new UiOptionRow(Enumerable.Range(0, 6).Select(i => t.Format("match.percent", i * 20)), Humidity) { Y = 176 };
         HumidityRow.Changed += v => Humidity = v;
         Elements.Add(HumidityRow);
-        Elements.Add(new UiLabel(t["settings.start"], UiColors.Other) { Y = 204 });
     }
 
     protected override void OnBack(int pad) => GoBack?.Invoke();
@@ -119,8 +118,8 @@ public sealed class MatchSettingsScreen : UiScreen
                 if (i == _s.HalfChoice && focused)
                 {
                     int digits = UiCanvas.Measure(_s.Custom.ToString());
+                    canvas.Marker(x - 8, Y);                                                  // E18.f: T358's cursor
                     if (Editing) canvas.Dots(x, x + digits, Y + 9, UiColors.Text);           // the digit being edited
-                    else canvas.Dots(x, x + w, Y + 9, UiColors.Text);
                 }
                 x += w + 8;
             }

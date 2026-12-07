@@ -48,7 +48,6 @@ public sealed class WeatherScreen : UiScreen
         Row(t["weather.surface"], 96, new[] { t["weather.grass"], t["weather.ground"], t["weather.sand"] }, Surface, v => Surface = v);
         Row(t["weather.lightning"], 130, new[] { off, rare, medium, often }, Lightning, v => Lightning = v);
         Row(t["weather.tornado"], 164, new[] { off, rare, medium, often }, Tornado, v => Tornado = v);
-        Elements.Add(new UiLabel(t["weather.start"], UiColors.Other) { Y = 200 });
         Elements.Add(new MessageLine(this) { Y = 212 });
     }
 

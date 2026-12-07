@@ -95,7 +95,7 @@ public sealed class LockerRoomScreen : UiScreen
         }
     }
 
-    // The box with the seven items at the original's cursor places; the cursor ▶ before the chosen one.
+    // The box with the seven items at the original's cursor places; the cursor (the marker, E18.f) before the chosen one.
     private sealed class Menu : UiElement
     {
         private readonly LockerRoomScreen _s;
@@ -110,7 +110,7 @@ public sealed class LockerRoomScreen : UiScreen
                 bool on = _s.Enabled.Contains((Item)i);
                 byte colour = !on ? UiColors.Dim : i == _s.Cursor ? UiColors.Text : UiColors.Other;
                 canvas.Text(column * 8 + 8, LockerRoomScreen.Y(row), _s.Text[Ids[i]], colour);
-                if (i == _s.Cursor) canvas.Text(column * 8, LockerRoomScreen.Y(row), "▶", UiColors.Text);
+                if (i == _s.Cursor) canvas.Marker(column * 8, LockerRoomScreen.Y(row));
             }
         }
     }

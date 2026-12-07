@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Kunio.Game.Content.Text;
 
 namespace Kunio.Client.Ui;
@@ -7,11 +8,25 @@ namespace Kunio.Client.Ui;
 /// navy background, white for the chosen value and headers, teal for the other values.</summary>
 public static class UiColors
 {
-    public const byte Background = 0x01, Text = 0x30, Other = 0x1C, Dim = 0x2D;
+    public const byte Text = 0x30, Other = 0x1C, Dim = 0x2D;
+
+    /// <summary>E18.f: T358's menu background, RGB (24, 60, 92) of the hack's extended palette, not a NES colour: the first index past the
+    /// NES colours, which <see cref="UiScreenView"/> maps to <see cref="BackgroundRgb"/>.</summary>
+    public const byte Background = 0x40;
+
+    public static readonly byte[] BackgroundRgb = { 24, 60, 92 };
 
     /// <summary>Teams already played in the series (developer: red text).</summary>
     public const byte Used = 0x16;
 }
+
+/// <summary>
+/// E18.f: a hack object (<see cref="Kunio.Game.Core.Sprites.T358SpriteImage.ObjectFrame"/>) on a UI canvas. <see cref="X"/>, <see cref="Y"/>:
+/// the object's position as the hack's OAM builder uses it, in canvas pixels (a piece goes to X - dx - 8, Y + dy: every menu object is
+/// mirrored); Y includes the line the NES draws sprites lower. <see cref="Team"/>, <see cref="Character"/>: the hack's numbering
+/// ($052C, $0532), for heads and colours.
+/// </summary>
+public readonly record struct UiObject(int Type, int Frame, int X, int Y, int Team = 0, int Character = 0, bool Keeper = false);
 
 /// <summary>
 /// A screen at NES pixel scale (E14.a): colour indices drawn with the interface font (<see cref="PixelFont"/>, E15.b). Plain C#, no Godot
@@ -35,7 +50,31 @@ public sealed class UiCanvas
     public int Height { get; }
     public byte[] Pixels { get; }
 
-    public void Clear(byte colour = UiColors.Background) => Array.Fill(Pixels, colour);
+    /// <summary>E18.f: the hack objects drawn over the pixels, in order (the first on top).</summary>
+    public List<UiObject> Objects { get; } = new();
+
+    /// <summary>E18.f: the view draws <see cref="Objects"/> (a pack with the hack's menu objects); else markers fall back to text.</summary>
+    public bool Sprites { get; set; }
+
+    /// <summary>E18.f: the side (0, 1) whose marker shows the focus: the pad that steers the screen.</summary>
+    public int Side { get; set; }
+
+    public void Clear(byte colour = UiColors.Background)
+    {
+        Array.Fill(Pixels, colour);
+        Objects.Clear();
+    }
+
+    /// <summary>E18.f: T358's cursor, the marker "1" (side 0) or "2" (side 1) (type 5 frames 0 and 1, one piece at dx = dy = -8) in the
+    /// font cell at (<paramref name="x"/>, <paramref name="y"/>), left of the chosen value; without the hack's objects the old ▶.</summary>
+    public void Marker(int x, int y, int side)
+    {
+        if (Sprites) Objects.Add(new UiObject(Kunio.Game.Core.Sprites.T358SpriteImage.MenuType, side & 1, x, y + 8));
+        else Text(x, y, "▶", UiColors.Text);
+    }
+
+    /// <summary>The marker of <see cref="Side"/>.</summary>
+    public void Marker(int x, int y) => Marker(x, y, Side);
 
     /// <summary>Width of <paramref name="text"/> in pixels.</summary>
     public static int Measure(string text) => text.Length == 0 ? 0 : PixelFont.Measure(text);

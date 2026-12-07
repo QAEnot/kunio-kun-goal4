@@ -8,7 +8,8 @@ using Kunio.Client.Video;
 namespace Kunio.Client.Ui;
 
 /// <summary>
-/// Shows a <see cref="UiScreen"/> (E14.a): the canvas in NES colours of the pack's palette, scaled by a whole number and centred on a black
+/// Shows a <see cref="UiScreen"/> (E14.a): the canvas in NES colours of the pack's palette (and T358's navy background, E18.f), the hack's
+/// menu objects over it (<see cref="MenuSprites"/>, E18.f), scaled by a whole number and centred on a black
 /// window; the pads (keyboard or gamepads, <see cref="PadReader"/>) drive it once a frame. No Godot theme or font: all text is the pack font.
 /// Subclasses create the screen in <see cref="CreateScreen"/>.
 /// </summary>
@@ -21,6 +22,8 @@ public abstract partial class UiScreenView : Control
     private Image _image = null!;
     private ImageTexture _texture = null!;
     private byte[] _rgb = Array.Empty<byte>();
+    private readonly byte[] _extra = new byte[192 * 3];                     // E18.f: RGB of the indices 64-255 (the navy background)
+    private MenuSprites? _sprites;
     private readonly byte[] _pads = new byte[PadBindings.Pads];
 
     public UiScreen Screen { get; private set; } = null!;
@@ -41,6 +44,9 @@ public abstract partial class UiScreenView : Control
         AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
         _canvas = new UiCanvas(ClientText.Font());
         _palette = new NesPalette(KunioSession.Palette ?? FallbackPalette());
+        UiColors.BackgroundRgb.CopyTo(_extra, (UiColors.Background - 64) * 3);
+        _sprites = MenuSprites.Create(KunioSession.SpriteImage);              // E18.f: the hack's markers and figures
+        _canvas.Sprites = _sprites != null;
         _reader = new PadReader(PadBindings.Load());
         _reader.IgnoreHeld();                                                   // the press that opened this screen
         _rgb = new byte[_canvas.Width * _canvas.Height * 3];
@@ -69,7 +75,8 @@ public abstract partial class UiScreenView : Control
     public void Redraw()
     {
         Screen.Render(_canvas);
-        _palette.ToRgb(_canvas.Pixels, _rgb);
+        _palette.ToRgb(_canvas.Pixels, _rgb, _extra);
+        _sprites?.Draw(_rgb, _canvas.Width, _canvas.Height, _canvas.Objects);
         _image.SetData(_canvas.Width, _canvas.Height, false, Image.Format.Rgb8, _rgb);
         _texture.Update(_image);
     }

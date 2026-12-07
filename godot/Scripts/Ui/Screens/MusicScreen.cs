@@ -96,7 +96,7 @@ public sealed class MusicScreen : UiScreen
                 string name = row is > 0 and < Left ? _s.Text.Format("music.romhack", row) : _s.Text[NameId(row)];
                 byte colour = !_s.Available(row) ? UiColors.Dim : row == _s.Row ? UiColors.Text : UiColors.Other;
                 canvas.Text(x, y, name, colour);
-                if (row == _s.Row) canvas.Text(x - 10, y, "▶", UiColors.Text);
+                if (row == _s.Row) canvas.Marker(x - 8, y);
             }
         }
     }
