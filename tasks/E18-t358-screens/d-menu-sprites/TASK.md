@@ -1,16 +1,16 @@
 ---
-id: E14.s
+id: E18.d
 title: Characters (sprites) on the locker room and the other menu screens
-status: deferred
+status: todo
 estimate: 60m
-depends: E14.r
-scope: godot/Scripts/Ui/; E14-new-ui/s-menu-sprites/
+depends: E18.c
+scope: godot/Scripts/Ui/; tasks/E18-t358-screens/d-menu-sprites/
 owner:
 assignee: claude
 needs: rom
 ---
 
-# E14.s Characters (sprites) on the locker room and the other menu screens
+# E18.d Characters (sprites) on the locker room and the other menu screens
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules") and `AGENTS.md`.
 
@@ -18,7 +18,7 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 The menu screens that show characters in T358 show them (the locker room figures, the team select).
 
 ## Context
-Developer, 2026-12-02: "6. Экраны раздевалки и другие меню со спрайтами должны отображаться с персонажами (можем отложить на потом)". Deferred by the developer.
+Developer, 2026-12-02: "6. Экраны раздевалки и другие меню со спрайтами должны отображаться с персонажами (можем отложить на потом)". Deferred by the developer; moved from E14.s into E18 on 2026-12-07 (all non-game screens as in T358). E18.c rewrites or splits this card from its comparison.
 
 ## Read first
 - The developer's message of 2026-12-02 (review after E14.g), quoted in Context.

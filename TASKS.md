@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 186 из 186 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 186 из 191 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -108,7 +108,6 @@
 | E14.o | &nbsp;&nbsp;&nbsp;&nbsp;[Menu music as in the original; the chosen tune plays in the menus](tasks/E14-new-ui/o-menu-music/TASK.md) | ✅ | 60m | E14.h.5 | → claude |
 | E14.q | &nbsp;&nbsp;&nbsp;&nbsp;[Team emblems (and names on the versus screen) as T358 draws them](tasks/E14-new-ui/q-t358-emblems/TASK.md) | ✅ | 60m | E14.m | → claude |
 | E14.r | &nbsp;&nbsp;&nbsp;&nbsp;[Tactics as in T358: characters assigned to field positions, faces, then bot behaviour](tasks/E14-new-ui/r-tactics-t358/TASK.md) | ✅ | 60m | E14.h.2 | → claude |
-| E14.s | &nbsp;&nbsp;&nbsp;&nbsp;[Characters (sprites) on the locker room and the other menu screens](tasks/E14-new-ui/s-menu-sprites/TASK.md) | ⏸ | 60m | E14.r | → claude |
 | E15 | **[Russian and English](tasks/E15-localization/GROUP.md)** | ✅ |  |  |  |
 | E15.a | &nbsp;&nbsp;&nbsp;&nbsp;[String tables and the language setting](tasks/E15-localization/a-strings/TASK.md) | ✅ | 60m | E12.a, E11.e | → claude |
 | E15.b | &nbsp;&nbsp;&nbsp;&nbsp;[Pixel font with Latin and Cyrillic](tasks/E15-localization/b-font/TASK.md) | ✅ | 60m | E15.a | → claude |
@@ -122,6 +121,13 @@
 | E17.a | &nbsp;&nbsp;&nbsp;&nbsp;[Passes by press length: short to a teammate in the direction, lofted, strong; curl](tasks/E17-controls/a-pass-by-hold/TASK.md) | ✅ | 60m | E13.d | → claude |
 | E17.b | &nbsp;&nbsp;&nbsp;&nbsp;[How T358 passes (every pass but the kickoff's)](tasks/E17-controls/b-t358-passes/TASK.md) | ✅ | 60m | E17.a | → claude |
 | E17.c | &nbsp;&nbsp;&nbsp;&nbsp;[The T358 passes in the new modes (replaces E17.a's hold rule)](tasks/E17-controls/c-t358-passes-port/TASK.md) | ✅ | 120m | E17.b | → claude |
+| E18 | **[Non-game screens look like T358 (layout, sprites, backgrounds)](tasks/E18-t358-screens/GROUP.md)** | ☐ |  |  |  |
+| E18.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 reference captures of every non-game screen (PNG + objects + palettes)](tasks/E18-t358-screens/a-t358-captures/TASK.md) | ☐ ▶ | 60m |  | → claude |
+| E18.b | &nbsp;&nbsp;&nbsp;&nbsp;[Client screenshots of every non-game screen (smoke switch)](tasks/E18-t358-screens/b-client-captures/TASK.md) | ☐ ▶ | 60m |  | → claude |
+| E18.c | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: compare client screens with T358 and split into one leaf per screen](tasks/E18-t358-screens/c-survey/TASK.md) | ☐ | 60m | E18.a, E18.b | → claude |
+| E18.d | &nbsp;&nbsp;&nbsp;&nbsp;[Characters (sprites) on the locker room and the other menu screens](tasks/E18-t358-screens/d-menu-sprites/TASK.md) | ☐ | 60m | E18.c | → claude |
+| E19 | **[Fill view: the field fills the client window (third screen setting)](tasks/E19-fill-view/GROUP.md)** | ☐ |  | E18 |  |
+| E19.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design: fill view sizes, cap and frame, and its relation to the match's view rule](tasks/E19-fill-view/a-design/TASK.md) | ☐ | 60m |  | → claude |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |
 | E2.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Mode and option captures](tasks/E2-coverage/E2.1-mode-captures/GROUP.md)** | ✅ |  |  |  |
 | E2.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Capture plan for modes, weather and teams](tasks/E2-coverage/E2.1-mode-captures/a-plan/TASK.md) | ✅ | 45m | E3.1.b |  |
