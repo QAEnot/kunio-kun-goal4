@@ -1,7 +1,7 @@
 ---
 id: E18.a
 title: T358 reference captures of every non-game screen (PNG + objects + palettes)
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: research/T358Sprites/; tasks/E18-t358-screens/a-t358-captures/
