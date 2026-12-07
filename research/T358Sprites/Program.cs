@@ -6,6 +6,7 @@ using Kunio.Research.T358Sprites;
 //   T358Sprites <t358.nes> <out-dir> verify <team0> <team1> <frames>         random play; static model vs uploaded tiles
 //   T358Sprites <t358.nes> <out-dir> map <team0> <team1> <frames>            hack frame ids against the original's $61/$74
 //   T358Sprites <t358.nes> <out-dir> probe [frames] [--teams a b]            match frames (RGB), OAM, RAM, palette dumps
+//   T358Sprites <t358.nes> <out-dir> screens [menus|locker|match|pk]          E18.a: every non-game screen as PNG + TXT
 if (args.Length < 3)
 {
     Console.Error.WriteLine("Usage: T358Sprites <t358.nes> <out-dir> extract|verify|probe ...");
@@ -44,6 +45,9 @@ switch (args[2])
         return 0;
     case "versus":
         Versus.Run(file, outDir, Convert.ToInt32(args[3], 16), Convert.ToInt32(args[4], 16), int.Parse(args[5]), int.Parse(args[6]));
+        return 0;
+    case "screens":
+        Screens.Run(file, outDir, args.Length > 3 ? args[3] : null);
         return 0;
     case "probe":
         int ta = Array.IndexOf(args, "--teams");
