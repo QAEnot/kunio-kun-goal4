@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 187 из 191 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 188 из 191 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -123,8 +123,8 @@
 | E17.c | &nbsp;&nbsp;&nbsp;&nbsp;[The T358 passes in the new modes (replaces E17.a's hold rule)](tasks/E17-controls/c-t358-passes-port/TASK.md) | ✅ | 120m | E17.b | → claude |
 | E18 | **[Non-game screens look like T358 (layout, sprites, backgrounds)](tasks/E18-t358-screens/GROUP.md)** | ◐ |  |  |  |
 | E18.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 reference captures of every non-game screen (PNG + objects + palettes)](tasks/E18-t358-screens/a-t358-captures/TASK.md) | ✅ | 60m |  | → claude |
-| E18.b | &nbsp;&nbsp;&nbsp;&nbsp;[Client screenshots of every non-game screen (smoke switch)](tasks/E18-t358-screens/b-client-captures/TASK.md) | ☐ ▶ | 60m |  | → claude |
-| E18.c | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: compare client screens with T358 and split into one leaf per screen](tasks/E18-t358-screens/c-survey/TASK.md) | ☐ | 60m | E18.a, E18.b | → claude |
+| E18.b | &nbsp;&nbsp;&nbsp;&nbsp;[Client screenshots of every non-game screen (smoke switch)](tasks/E18-t358-screens/b-client-captures/TASK.md) | ✅ | 60m |  | → claude |
+| E18.c | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: compare client screens with T358 and split into one leaf per screen](tasks/E18-t358-screens/c-survey/TASK.md) | ☐ ▶ | 60m | E18.a, E18.b | → claude |
 | E18.d | &nbsp;&nbsp;&nbsp;&nbsp;[Characters (sprites) on the locker room and the other menu screens](tasks/E18-t358-screens/d-menu-sprites/TASK.md) | ☐ | 60m | E18.c | → claude |
 | E19 | **[Fill view: the field fills the client window (third screen setting)](tasks/E19-fill-view/GROUP.md)** | ☐ |  | E18 |  |
 | E19.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design: fill view sizes, cap and frame, and its relation to the match's view rule](tasks/E19-fill-view/a-design/TASK.md) | ☐ | 60m |  | → claude |
