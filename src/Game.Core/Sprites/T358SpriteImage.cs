@@ -34,12 +34,23 @@ namespace Kunio.Game.Core.Sprites
         /// <summary>The PRG banks the image holds: colours ($1A, $1B), scripts ($1C, $1D, $1E), tables ($20), records ($21-$24).</summary>
         public static readonly int[] PrgBanks = { 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x20, 0x21, 0x22, 0x23, 0x24 };
 
-        /// <summary>E14.q: banks an image may hold since then: the type-6 records ($28: emblems, flags, VS logo, vehicles). Older images
-        /// lack them and draw no emblems.</summary>
-        public static readonly int[] OptionalPrgBanks = { 0x28, 0x29, 0x2A };
+        /// <summary>E14.q: banks an image may hold since then: the type-6 and type-9 records ($28: emblems, flags, vehicles, the monk), the
+        /// menu records ($29, $2A, E18.d) and the presentation screen's tables ($16, E18.e). Older images lack them and draw none of these.</summary>
+        public static readonly int[] OptionalPrgBanks = { 0x16, 0x28, 0x29, 0x2A };
 
         /// <summary>E18.d: object types of the hack's menu screens (20:$800F record pointers, 20:$9040 tile uploaders by type).</summary>
-        public const int PlayerType = 0, MenuType = 5, VictoryType = 7;
+        public const int PlayerType = 0, MenuType = 5, PresentationType = 6, VictoryType = 7, MonkType = 9;
+
+        /// <summary>E18.e: the kit bytes the menus use ($07AC/$07AD, set at boot, not by the team): side 0 shirt 0 shorts 0, side 1 shirt
+        /// $A shorts 3.</summary>
+        public static readonly byte[] MenuKits = { 0x00, 0x3A };
+
+        /// <summary>E18.e: the colour blocks (<see cref="ColourBlock"/>) the screens' code writes to $05AE: the intro's monk (05:$8BA0, 01/03)
+        /// and the cheerleader of the music screen (0B:$85AA, 02/8B).</summary>
+        public const int MonkBlock = 0x31, CheerleaderBlock = 0x35;
+
+        /// <summary>E18.e: the VS logo of the presentation screen (02/83): background tiles, 6 × 3 cells.</summary>
+        public const int VersusWidth = 48, VersusHeight = 24;
 
         /// <summary>E14.q: a team emblem's size in pixels (7 × 7 pieces).</summary>
         public const int EmblemSize = 56;
@@ -119,6 +130,9 @@ namespace Kunio.Game.Core.Sprites
 
             for (int team = 0; team < Teams; team++)
                 foreach (int bank in EmblemBanks(team)) units.Add(full.Chr(EmblemOuter, bank, 0) / ChrUnit);
+
+            // E18.e: the flags, vehicles, monk and VS logo.
+            foreach (int unit in full.PresentationUnits()) units.Add(unit);
 
             // E18.d: the menu objects' own tiles and the heads the small type-5 frames take.
             foreach (int bank in MenuBanks) units.Add(full.Chr(MenuOuter, bank, 0) / ChrUnit);
@@ -252,6 +266,8 @@ namespace Kunio.Game.Core.Sprites
         /// <item>type 5 below $10 (markers "1"/"2" and other small menu pieces): record in bank $29, pointer 20:$8930/$8A30[frame];</item>
         /// <item>type 7 (the cheerleader and the victory pictures, 20:$8240): the frame capped at $0C (the hack writes $0C back), bank
         /// 20:$828C[frame / 64] = $2A, pointer 20:$8500/$8600[frame &amp; $7F] (the players' table read into another bank).</item>
+        /// <item>E18.e, type 6 (20:$8210: flags 0-7, emblems 8-B, vehicles $0C-$14) and type 9 (20:$82D0: the monk, 0-3): records in bank
+        /// $28, pointers 20:$8970/$8A70 and 20:$89D0/$8AD0[frame &amp; $7F]. Their placing is the menu objects' (checked against the OAM).</item>
         /// </list>
         /// False for other types and for an image without the banks (built before E18.d). Placing (as the players' OAM builder, checked
         /// against the hack's OAM on the menus): every menu object has facing $7B70 = 0, mirrored, so a piece goes to x = -Dx - 8, y = Dy
@@ -271,6 +287,10 @@ namespace Kunio.Game.Core.Sprites
                 case VictoryType:
                     if (frame > 0x0C) frame = 0x0C;
                     return Record(B20(0x828C + (frame >> 6)), B20(0x8500 + (frame & 0x7F)) << 8 | B20(0x8600 + (frame & 0x7F)), pieces);
+                case PresentationType when (frame & 0x7F) < FirstVehicleFrame + 3 * VehicleFrames:
+                    return Record(0x28, B20(0x8970 + (frame & 0x7F)) << 8 | B20(0x8A70 + (frame & 0x7F)), pieces);
+                case MonkType when (frame & 0x7F) < MonkFrames:
+                    return Record(0x28, B20(0x89D0 + (frame & 0x7F)) << 8 | B20(0x8AD0 + (frame & 0x7F)), pieces);
                 default: return false;
             }
         }
@@ -281,6 +301,10 @@ namespace Kunio.Game.Core.Sprites
         /// <see cref="PlayerTile"/> (team $052C[object &amp; 1], character $0532[object], keeper body for objects 10 and 11). Type 5 below
         /// $10 ($07A6 = 0): tiles below $80 the character's head as for a player (20:$915F), from $80 CHR bank $58 (mapper nibble 1).
         /// Type 7 ($07A6 = 0, nibble 1): below $80 bank $54, from $80 bank $56. Each register maps 128 tiles (two 2 KiB banks).
+        /// E18.e, type 6 (20:$92A0: $07A6 = $80, nibbles $11): flags (frames 0-7, tiles $80-$BF from the second table) bank R4 = $70 +
+        /// <paramref name="team"/> / 4, the team $052C[object &amp; 1]; emblems (8-B) R0 = $7C + (team &amp; $FE), the team $052C for object 2,
+        /// else $052D; vehicles (from $0C) R0 = $44 + 2 × frame. Type 9 (20:$93C0: $07A6 = $FF, every tile from the second table, nibble 1):
+        /// R2 = $50 + (frame &amp; $7C) / 4 for tiles $00-$3F (the monk's), the next registers after it (not set by the hack: assumed).
         /// </summary>
         public int ObjectTile(int type, int frame, byte tile, int team, int character, bool keeper)
         {
@@ -292,6 +316,14 @@ namespace Kunio.Game.Core.Sprites
                     return Chr(MenuOuter, 0x58 | (tile >> 6 & 1), tile);
                 case VictoryType:
                     return Chr(MenuOuter, (tile < 0x80 ? 0x54 : 0x56) | (tile >> 6 & 1), tile);
+                case PresentationType when frame < 8:
+                    return Chr(1, 0x70 + (team >> 2), tile);
+                case PresentationType when frame < FirstVehicleFrame:
+                    return Chr(EmblemOuter, ((0x7C + (team & 0xFE)) & 0xFE) | (tile >> 6 & 1), tile);
+                case PresentationType:
+                    return Chr(1, ((0x44 + 2 * frame) & 0xFE) | (tile >> 6 & 1), tile);
+                case MonkType:
+                    return Chr(1, 0x50 + ((frame & 0x7C) >> 2) + (tile >> 6), tile);
                 default:
                     return PlayerTile(team, character, frame, tile, keeper);
             }
@@ -299,6 +331,93 @@ namespace Kunio.Game.Core.Sprites
 
         /// <summary>E18.d: whether the image holds the menu objects (built since E18.d).</summary>
         public bool HasMenuObjects => _prg.ContainsKey(0x29) && _prg.ContainsKey(0x2A) && MenuBanks.All(b => _hasChr(Chr(MenuOuter, b, 0)));
+
+        /// <summary>E18.e: whether the image holds the flags, the vehicles, the VS logo and the monk (built since E18.e).</summary>
+        public bool HasPresentationObjects => _prg.ContainsKey(0x16) && _prg.ContainsKey(0x28) && PresentationUnits().All(u => _hasChr(u * ChrUnit));
+
+        // The CHR units of the flags (R4 = $70-$73), the vehicles (R0 = $44 + 2 × frame, frames $0C-$14), the monk (R2 = $50) and the VS logo.
+        private IEnumerable<int> PresentationUnits()
+        {
+            for (int bank = 0x70; bank <= 0x73; bank++) yield return Chr(1, bank, 0) / ChrUnit;
+            for (int frame = FirstVehicleFrame; frame < FirstVehicleFrame + 3 * VehicleFrames; frame++)
+            {
+                yield return Chr(1, (0x44 + 2 * frame) & 0xFE, 0) / ChrUnit;
+                yield return Chr(1, ((0x44 + 2 * frame) & 0xFE) | 1, 0) / ChrUnit;
+            }
+            for (int frame = 0; frame < MonkFrames; frame++) yield return Chr(1, 0x50 + ((frame & 0x7C) >> 2), 0) / ChrUnit;
+            yield return VersusCell(0) * 16 / ChrUnit;
+        }
+
+        /// <summary>E18.e: the vehicles' first frame (type 6: ship $0C-$0E, jeep $0F-$11, second ship $12-$14) and frames per vehicle; the
+        /// monk's frames (type 9).</summary>
+        public const int FirstVehicleFrame = 0x0C, VehicleFrames = 3, MonkFrames = 4;
+
+        /// <summary>
+        /// E18.e: the vehicle of the presentation screen (02/83, 16:$9365): by the left team $052C, $0461 = 16:$93E0[team] (4, 3 or 2)
+        /// and the colour block of palette row A, $05B0 = 16:$9410[team]. The first frame is $0C + 3 × (4 - $0461): 4 the ship, 3 the
+        /// jeep, 2 the second ship (checked for each value against the hack).
+        /// </summary>
+        public (int Frame, int Block) Vehicle(int team)
+        {
+            if (team < 0 || team >= Teams) throw new ArgumentOutOfRangeException(nameof(team));
+            int kind = Prg(0x16, 0x93E0 + team) & 0x7F;
+            return (FirstVehicleFrame + VehicleFrames * (4 - kind), Prg(0x16, 0x9410 + team));
+        }
+
+        /// <summary>
+        /// E18.e: the kit colours (RGB, 12 bytes: shirt light and dark, shorts light and dark) of kit byte <paramref name="kit"/> (low nibble
+        /// shirt, high nibble shorts), as the loader 1A:$80BC writes palette slots 3-6: pointers 1A:$8BF0/$8CF0[shirt] and $8C60/$8D60[shorts]
+        /// (1A:$9E2F), 6 bytes each, in bank $1B.
+        /// </summary>
+        public void KitColours(int kit, Span<byte> rgb12)
+        {
+            if (rgb12.Length < 12) throw new ArgumentException("Too small.", nameof(rgb12));
+            int shirt = B1A(0x8BF0 + (kit & 0x0F)) << 8 | B1A(0x8CF0 + (kit & 0x0F));
+            int shorts = B1A(0x8C60 + (kit >> 4 & 0x0F)) << 8 | B1A(0x8D60 + (kit >> 4 & 0x0F));
+            for (int i = 0; i < 6; i++)
+            {
+                rgb12[i] = B1A(shirt + i);
+                rgb12[6 + i] = B1A(shorts + i);
+            }
+        }
+
+        /// <summary>
+        /// E18.e: colour block <paramref name="block"/> (1-$3F), palette slots 3-15 (RGB, 39 bytes). The loader 1A:$8000 takes it for the
+        /// rows 4, 5, A and B when $05AE + side (rows 4, 5; A, B: + 2) is not 0, slots 7-15 from pointer 1A:$8600/$8640[block] (1A:$810D),
+        /// and, when $7B3B allows (1A:$80A0), the kit slots 3-6 of those rows from 12 bytes before it (1A:$811F). Block team + 1 is the
+        /// team's colours (its flag and emblem). False for 0 or a block without a pointer.
+        /// </summary>
+        public bool ColourBlock(int block, Span<byte> rgb39)
+        {
+            if (rgb39.Length < 39) throw new ArgumentException("Too small.", nameof(rgb39));
+            if (block <= 0 || block >= 0x40) return false;
+            int pointer = B1A(0x8600 + block) << 8 | B1A(0x8640 + block);
+            if (pointer == 0xFFFF || pointer < 0x800C) return false;
+            for (int i = 0; i < 39; i++) rgb39[i] = B1A(pointer - 12 + i);
+            return true;
+        }
+
+        /// <summary>
+        /// E18.e: the VS logo of the presentation screen as colour slots (<see cref="VersusWidth"/> × <see cref="VersusHeight"/>): background
+        /// cells 13-18 of rows 9-11, 32-byte tiles from CHR offset cell × 16 (cells $1C14 + 2 column + $20 row). On 02/83 slot 0 is black,
+        /// 1 white and 2 the menu background (checked against the hack's frame). False without the tiles.
+        /// </summary>
+        public bool VersusLogo(Span<byte> slots)
+        {
+            if (slots.Length < VersusWidth * VersusHeight) throw new ArgumentException("Too small.", nameof(slots));
+            if (!_hasChr(VersusCell(0) * 16)) return false;
+            for (int row = 0; row < 3; row++)
+                for (int column = 0; column < 6; column++)
+                {
+                    int offset = VersusCell(row * 6 + column) * 16;
+                    for (int y = 0; y < 8; y++)
+                        for (int x = 0; x < 8; x++) slots[(row * 8 + y) * VersusWidth + column * 8 + x] = (byte)Pixel(offset, y, x);
+                }
+
+            return true;
+        }
+
+        private static int VersusCell(int index) => 0x1C14 + 2 * (index % 6) + 0x20 * (index / 6);
 
         private const int MenuOuter = 1, MenuOwnFrames = 0x10;
 

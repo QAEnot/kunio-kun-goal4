@@ -24,9 +24,12 @@ public static class UiColors
 /// E18.f: a hack object (<see cref="Kunio.Game.Core.Sprites.T358SpriteImage.ObjectFrame"/>) on a UI canvas. <see cref="X"/>, <see cref="Y"/>:
 /// the object's position as the hack's OAM builder uses it, in canvas pixels (a piece goes to X - dx - 8, Y + dy: every menu object is
 /// mirrored); Y includes the line the NES draws sprites lower. <see cref="Team"/>, <see cref="Character"/>: the hack's numbering
-/// ($052C, $0532), for heads and colours.
+/// ($052C, $0532), for heads and colours. E18.e: <see cref="Kit"/> the kit byte of slots 3-6 (the menus':
+/// <see cref="Kunio.Game.Core.Sprites.T358SpriteImage.MenuKits"/>); <see cref="Block"/> a colour block for slots 7-15 instead of the
+/// character's (0: none), also for slots 3-6 with <see cref="BlockKit"/> (<see cref="Kunio.Game.Core.Sprites.T358SpriteImage.ColourBlock"/>).
 /// </summary>
-public readonly record struct UiObject(int Type, int Frame, int X, int Y, int Team = 0, int Character = 0, bool Keeper = false);
+public readonly record struct UiObject(int Type, int Frame, int X, int Y, int Team = 0, int Character = 0, bool Keeper = false, int Kit = 0,
+    int Block = 0, bool BlockKit = false);
 
 /// <summary>
 /// A screen at NES pixel scale (E14.a): colour indices drawn with the interface font (<see cref="PixelFont"/>, E15.b). Plain C#, no Godot

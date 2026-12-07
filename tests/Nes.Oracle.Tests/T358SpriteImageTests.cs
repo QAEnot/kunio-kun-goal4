@@ -154,12 +154,21 @@ public sealed class T358SpriteImageTests
             if (mm.Cpu.PC != 0x9408 || mm.PrgBank(0) != 0x20) return;
             int obj = mm.Ram[0x7A1], index = mm.Ram[0x7A3], type = mm.Wram[0x1B50 + obj], frame = mm.Wram[0x1B60 + obj];
             byte tile = mm.Ram[0x200 + index];
-            if (type is not (0 or 5 or 7)) return;
-            string kind = type == 5 ? (frame < 0x10 ? "menu" : "menu-player") : type == 7 ? "victory" : "player";
+            if (type is not (0 or 5 or 6 or 7 or 9)) return;
+            string kind = type switch
+            {
+                5 => frame < 0x10 ? "menu" : "menu-player",
+                6 => frame < 8 ? "flag" : frame < 0x0C ? "emblem" : "vehicle",
+                7 => "victory",
+                9 => "monk",
+                _ => "player",
+            };
             counts[kind] = counts.GetValueOrDefault(kind) + 1;
             if (index == 0 && !image.ObjectFrame(type, frame, pieces) && misses.Count < 5) misses.Add($"type {type} frame {frame:X2} has no record");
             if (index == 0 && pieces.Count > 0 && !pieces.Any(p => p.Tile == tile) && misses.Count < 5) misses.Add($"type {type} frame {frame:X2}: tile {tile:X2} not in the record");
-            int offset = image.ObjectTile(type, frame, tile, mm.Ram[0x52C + (obj & 1)], mm.Ram[0x532 + obj], obj >= 10);
+            // E18.e: the emblems' uploader reads $052C for object 2, else $052D (20:$92ED); the rest the object's side.
+            int team = type == 6 && frame is >= 8 and < 0x0C ? mm.Ram[obj == 2 ? 0x52C : 0x52D] : mm.Ram[0x52C + (obj & 1)];
+            int offset = image.ObjectTile(type, frame, tile, team, mm.Ram[0x532 + obj], obj >= 10);
             for (int row = 0; row < 8; row++)
                 for (int col = 0; col < 8; col++)
                 {
@@ -191,7 +200,7 @@ public sealed class T358SpriteImageTests
 
         Assert.True(music, "no music screen");
         Assert.True(misses.Count == 0, $"{counts.GetValueOrDefault("miss")} tiles differ: {string.Join("; ", misses)}");
-        foreach (string kind in new[] { "menu", "menu-player", "victory", "player", "placed" })
+        foreach (string kind in new[] { "menu", "menu-player", "victory", "player", "placed", "flag", "emblem", "vehicle", "monk", "placed 6", "placed 9" })
             Assert.True(counts.GetValueOrDefault(kind) > 0, $"no {kind} tiles uploaded ({string.Join(", ", counts)})");
     }
 
@@ -202,7 +211,7 @@ public sealed class T358SpriteImageTests
         for (int obj = 0; obj < 13; obj++)
         {
             int type = m.Wram[0x1B50 + obj], frame = m.Wram[0x1B60 + obj];
-            if (type is not (5 or 7) || m.Wram[0x1A40 + obj] == 0 || frame == 0x7F || !image.ObjectFrame(type, frame, pieces)) continue;
+            if (type is not (5 or 6 or 7 or 9) || m.Wram[0x1A40 + obj] == 0 || frame == 0x7F || !image.ObjectFrame(type, frame, pieces)) continue;
             bool mirrored = (m.Wram[0x1B70 + obj] & 0x80) == 0;
             var oam = new List<(int Tile, int X, int Y, int Attr)>();
             for (int i = 0; i < 256; i++)
@@ -229,6 +238,7 @@ public sealed class T358SpriteImageTests
                 }
             }
             counts["placed"] = counts.GetValueOrDefault("placed") + 1;
+            counts[$"placed {type}"] = counts.GetValueOrDefault($"placed {type}") + 1;
         }
     }
 
@@ -277,5 +287,129 @@ public sealed class T358SpriteImageTests
                 Assert.True(bad == 0, $"team {team}: {bad} pixels differ");
             }
         }
+    }
+
+    /// <summary>
+    /// E18.e: the colours, vehicles and VS logo of the image against the running hack. Palette rows are read from the hack's palette
+    /// ($40 + 16 r) and colour table once a screen has faded in: the monk's row 4 on 01/03 (block <see cref="T358SpriteImage.MonkBlock"/>),
+    /// the kit rows C/D on 02/84 (<see cref="T358SpriteImage.MenuKits"/>), the cheerleader's row 4 on 02/8B, and on 02/83 for three left
+    /// teams (one per vehicle) the rows 4/5/A (blocks team + 1 and the vehicle's), the vehicle frames of object 8 and the VS logo's pixels.
+    /// </summary>
+    [SkippableFact]
+    public void PresentationAndMenuColoursMatchTheHack()
+    {
+        byte[] rom = Rom();
+        T358SpriteImage image = T358SpriteImage.Parse(T358Sprites.PackFile(rom));
+        Assert.True(image.HasPresentationObjects);
+        var misses = new List<string>();
+        var checks = new Dictionary<string, int>();
+        Span<byte> block = stackalloc byte[39];
+        Span<byte> kit = stackalloc byte[12];
+
+        // Row r's slots from..to (1-15) against rgb (3 bytes a slot, starting at slot from).
+        void Row(T358Machine m, string what, int row, int from, int to, ReadOnlySpan<byte> rgb)
+        {
+            checks[what] = checks.GetValueOrDefault(what) + 1;
+            for (int slot = from; slot <= to; slot++)
+            {
+                int v = m.Palette[0x40 + 16 * row + slot];
+                for (int k = 0; k < 3; k++)
+                    if (m.Colours[v * 3 + k] != rgb[(slot - from) * 3 + k])
+                    {
+                        if (misses.Count < 8) misses.Add($"{what}: row {row:X} slot {slot} value {v:X2} = {m.Colours[v * 3]:X2}{m.Colours[v * 3 + 1]:X2}{m.Colours[v * 3 + 2]:X2}");
+                        return;
+                    }
+            }
+        }
+
+        foreach (int left in new[] { 0, 6, 2 })
+        {
+            (int vehicle, int vehicleBlock) = image.Vehicle(left);
+            var m = new T358Machine(rom) { LatchedOuter = true, PlanarSprites = true };
+            bool poked = false, music = left != 0, monk = false, kits = false, presentation = false;
+            long since = -1;
+            var frames = new HashSet<int>();
+            while (m.Frames < 9000 && !(presentation && music))
+            {
+                long f = m.Frames;
+                int screen = m.Ram[0x58] << 8 | m.Ram[0x59];
+                bool press = f % 60 < 6;
+                m.Pads[0] = m.Pads[1] = 0;
+                if (screen == 0x0286 && !poked) { m.Poke(0x52C, (byte)left); m.Poke(0x52D, 3); poked = true; }
+                if (f is >= 350 and < 356 || f is >= 450 and < 456) m.Pads[0] = T358Menus.Start;
+                else if (screen == 0x0281 && f >= 560 && press) m.Pads[0] = T358Menus.A;
+                else if (screen == 0x0285 && press) m.Pads[0] = m.Pads[1] = T358Menus.A;
+                else if (screen == 0x0283 && press && since >= 0 && f > since + 200) m.Pads[0] = m.Pads[1] = T358Menus.A;
+                else if (screen == 0x0286 && press) m.Pads[0] = T358Menus.A;
+                else if (screen == 0x0284 && press && kits) m.Pads[0] = m.Ram[0x5CA] == 6 ? T358Menus.A : m.Ram[0x5CA] < 3 ? (byte)0x80 : (byte)0x20;
+                m.RunFrame();
+                int now = m.Ram[0x58] << 8 | m.Ram[0x59];
+                if (now == 0x0103 && !monk && f == 300)
+                {
+                    Assert.True(image.ColourBlock(T358SpriteImage.MonkBlock, block));
+                    Row(m, "monk", 4, 7, 15, block.Slice(12));
+                    monk = true;
+                }
+                if (now == 0x0283)
+                {
+                    if (since < 0) since = m.Frames;
+                    if (m.Wram[0x1A40 + 8] != 0 && m.Wram[0x1B50 + 8] == 6 && m.Wram[0x1B60 + 8] >= 0x0C) frames.Add(m.Wram[0x1B60 + 8]);   // before set up: frame 0
+                    if (m.Frames == since + 120)
+                    {
+                        Assert.True(image.ColourBlock(left + 1, block));
+                        Row(m, "left team", 4, 3, 15, block);
+                        Assert.True(image.ColourBlock(3 + 1, block));
+                        Row(m, "right team", 5, 3, 15, block);
+                        Assert.Equal(vehicleBlock, m.Ram[0x5B0]);
+                        Assert.True(image.ColourBlock(vehicleBlock, block));
+                        Row(m, "vehicle", 0x0A, 3, 15, block);
+                        var logo = new byte[T358SpriteImage.VersusWidth * T358SpriteImage.VersusHeight];
+                        Assert.True(image.VersusLogo(logo));
+                        int bad = 0;
+                        for (int y = 0; y < T358SpriteImage.VersusHeight; y++)
+                            for (int x = 0; x < T358SpriteImage.VersusWidth; x++)
+                            {
+                                int v = m.FrameRaw[(72 + y) * 256 + 104 + x];
+                                byte[] want = logo[y * T358SpriteImage.VersusWidth + x] switch { 0 => new byte[] { 0, 0, 0 }, 1 => new byte[] { 252, 252, 252 }, _ => new byte[] { 24, 60, 92 } };
+                                if (m.Colours[v * 3] != want[0] || m.Colours[v * 3 + 1] != want[1] || m.Colours[v * 3 + 2] != want[2]) bad++;
+                            }
+                        Assert.True(bad == 0, $"VS logo: {bad} pixels differ");
+                        checks["logo"] = 1;
+                    }
+                }
+                if (now == 0x0284 && !kits && m.Frames % 60 == 0 && since >= 0)
+                {
+                    for (int side = 0; side < 2; side++)                                   // rows 0/1 slots 3-6: values $33-$36 / $37-$3A
+                    {
+                        image.KitColours(T358SpriteImage.MenuKits[side], kit);
+                        checks["kit"] = checks.GetValueOrDefault("kit") + 1;
+                        for (int k = 0; k < 4; k++)
+                        {
+                            int v = m.Palette[0x40 + 16 * side + 3 + k];
+                            for (int c = 0; c < 3; c++)
+                                if (m.Colours[v * 3 + c] != kit[k * 3 + c] && misses.Count < 8) misses.Add($"kit side {side} slot {3 + k}");
+                        }
+                    }
+                    kits = true;
+                }
+                if (now == 0x0284 && since >= 0) presentation = true;
+                if (now == 0x028B && !music && m.Frames % 60 == 0)
+                {
+                    Assert.True(image.ColourBlock(T358SpriteImage.CheerleaderBlock, block));
+                    Row(m, "cheerleader", 4, 7, 15, block.Slice(12));
+                    image.KitColours(T358SpriteImage.MenuKits[0], kit);
+                    Row(m, "cheerleader kit", 4, 3, 6, kit);
+                    music = true;
+                }
+            }
+
+            Assert.True(presentation && music, $"left team {left}: screens not reached");
+            int[] expected = Enumerable.Range(vehicle, T358SpriteImage.VehicleFrames).ToArray();
+            Assert.True(frames.SetEquals(expected), $"left team {left}: vehicle frames {string.Join(",", frames.Select(x => x.ToString("X2")))}, expected from {vehicle:X2}");
+        }
+
+        Assert.True(misses.Count == 0, string.Join("; ", misses));
+        foreach (string what in new[] { "monk", "left team", "right team", "vehicle", "logo", "kit", "cheerleader", "cheerleader kit" })
+            Assert.True(checks.GetValueOrDefault(what) > 0, $"no {what} check ({string.Join(", ", checks)})");
     }
 }
