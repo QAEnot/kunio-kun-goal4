@@ -1,11 +1,11 @@
 ---
 id: E18.d
 title: Pack: the hack's menu objects of types 5 and 7 (markers, coach, captain, cheerleader)
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.c
 scope: src/Game.Core/Sprites/T358SpriteImage.cs; tests/Nes.Oracle.Tests/T358SpriteImageTests.cs; research/T358Sprites/; research/notes/T358-SPRITES.md; tasks/E18-t358-screens/d-menu-sprites/
-owner:
+owner: claude
 assignee: claude
 needs: rom
 ---
