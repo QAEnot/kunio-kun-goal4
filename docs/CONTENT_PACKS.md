@@ -102,6 +102,7 @@ Unknown top-level fields: rejected (`UnknownField`), so typos fail loudly; futur
 | `kits` | base, mod | no | team kit colours of the modern view | this spec, §3.14 (E16.a) |
 | `sprite-sheet` | base, mod | no | player art with up to 15 colour indices for CHR tiles | this spec, §3.15 (E16.b) |
 | `title-image` | base, mod | no | T358's title screen background as NES colours | this spec, §3.16 (E18.p) |
+| `intro-image` | base, mod | no | T358's intro screens (logo, story page) and their colours | this spec, §3.17 (E18.q) |
 
 ¹ CHR holds the compressed screen streams that Core reads (screen loader 07:E8E6), so the CHR bytes are part of the
 gameplay hash. ² Graphics mods that touch the CHR banks holding screen streams are rejected (§3.7). ³ The sound driver's state is
@@ -348,6 +349,19 @@ right, then top to bottom; all inside the 8 192 tiles) in the players of the mod
 - A later pack's image replaces an earlier one's. One per pack. Errors: `InvalidValue`, `ManifestInvalid`.
 - In the presentation hash after the sprite sheets (`title-image 0 <length>`).
 
+### 3.17 Intro image (E18.q)
+
+`graphics/<name>.bin` (kind `intro-image`): the backgrounds of the T358 hack's intro screens before the title, the logo 01/01 and the
+story page 01/03, shown by the client's intro screen.
+- "KT358IN1"; the logo, then the story: 256 × 240 bytes, one colour index (0-15, a tile's 4-plane pixel) per pixel, rows top to bottom,
+  then the screen's 64 attribute bytes (palette row of each 16 × 16 area, as the NES); then 7 colour sets of 64 × RGB, the colour of
+  palette entry row × 16 + index (index 0: entry 0): the logo's flash steps 0-4, the logo on white, the story page.
+- The classic pack's `graphics/t358-intro.bin` is built by `Kunio.PackBuilder ... --t358` from the developer's own T358 ROM (SHA-256
+  checked, `T358Intro`): name tables, attributes, tiles and colour tables at fixed offsets. ROM-derived: never committed. The timeline
+  (fades, the shine, the boy's and the monk's frames) is the client's code (`T358Intro`).
+- A later pack's image replaces an earlier one's. One per pack. Errors: `InvalidValue`, `ManifestInvalid`.
+- In the presentation hash after the title image (`intro-image 0 <length>`).
+
 ## 4. Loading
 
 1. Read every pack's `manifest.json`; validate fields (§2) and paths (§1).
@@ -388,7 +402,7 @@ present the same gameplay hash; the server refuses a client whose hash differs
 used).
 
 **Presentation hash** (display only): SHA-256 of `"KNPK-PRESENT-1\n"`, then for every presentation asset in a
-fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`; font files in load order, `font 0 <length>`; the sound image, `sound-image 0 <length>`; the sprite image, `sprite-image 0 <length>`; kit files in load order, `kits 0 <length>`; sprite sheets in load order, `sprite-sheet <chrTile> <length>`; the title image, `title-image 0 <length>`) a line
+fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`; font files in load order, `font 0 <length>`; the sound image, `sound-image 0 <length>`; the sprite image, `sprite-image 0 <length>`; kit files in load order, `kits 0 <length>`; sprite sheets in load order, `sprite-sheet <chrTile> <length>`; the title image, `title-image 0 <length>`; the intro image, `intro-image 0 <length>`) a line
 `<kind> <id> <length>\n` followed by its bytes. Peers may differ; the lobby shows a notice, not an error.
 
 **Pack list** (display, diagnostics): `id@version` of every loaded pack in load order, e.g.

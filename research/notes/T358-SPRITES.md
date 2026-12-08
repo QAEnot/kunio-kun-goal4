@@ -373,3 +373,22 @@ Found with an emulator probe on 02/84, both sides, 450 frames each.
 ### Open
 - With a changed line-up, are `$0532` + 0 and + 10 still positions 0 and 5? Not probed.
 
+
+## Intro logo boy: type 8 (E18.q, 2026-12-08)
+
+Found with `research/tools/t358_dis.py` (bank 20) and emulator probes on 01/01. Checked by `T358IntroTests.TheBoyAndTheMonkAreTheHacks`
+(every uploaded tile, the OAM placement every 4 frames, the colours of row 4).
+
+### Confirmed
+- **Records** (20:$82A0): bank `$28`, pointers 20:`$89B0`/`$8AB0`[frame & $7F]; frames 0-7 (the punch).
+- **Tiles** (20:$9380): `$07A6` = 0 (first table), `$4567` = `$01`, R0 = `$40` + (frame & `$7E`); R1 is not set (the boy's tiles are all
+  below `$80`).
+- **Placing**: the menu rule (mirrored, x = −dx − 8, attribute ^ `$40`); attribute `$54`, row 4.
+- **On 01/01**: object 0 at (144, 86), frames 0-7 from 01/01's frames 1, 13, 19, 25, 31, 37, 43, 47 (then 7). Colour block `$30`
+  (`$05AE`), `$7B3B` = 1: slots 3-15 of row 4 are the block's.
+- **Monk on 01/03** (type 9, object 1 at (192, 203)): frame 0 for 48, 3 for 24, 0 for 48, then series of blinks (1 for 6, 0 for 6)
+  of 2, 8, 16, 16, 16, 2, 4 blinks with pauses 48, 54, 54, 54, 70, 54, 86, then frame 2 until the screen ends (run from power-on, no
+  input).
+
+### Open
+- What chooses the monk's series lengths (they look random; not traced).

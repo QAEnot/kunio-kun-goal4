@@ -79,13 +79,22 @@ public abstract partial class UiScreenView : Control
     public void Redraw()
     {
         Screen.Render(_canvas);
+        Recolour(_extra);
         _palette.ToRgb(_canvas.Pixels, _rgb, _extra);
         _sprites?.Draw(_rgb, _canvas.Width, _canvas.Height, _canvas.Objects);
+        Finish(_rgb);
         _image.SetData(_canvas.Width, _canvas.Height, false, Image.Format.Rgb8, _rgb);
         _texture.Update(_image);
     }
 
     public UiCanvas Canvas => _canvas;
+
+    /// <summary>E18.q: sets this frame's RGB of canvas indices 64-255 (<paramref name="extra"/>: 3 bytes each from index 64) before the
+    /// canvas is coloured; the fixed ones (<see cref="UiColors"/>) are already there.</summary>
+    protected virtual void Recolour(byte[] extra) { }
+
+    /// <summary>E18.q: changes the finished picture (RGB, sprites included) before it is shown, e.g. the hack's fades.</summary>
+    protected virtual void Finish(byte[] rgb) { }
 
     /// <summary>Saves the last drawn picture (development and smoke screenshots).</summary>
     public void SavePng(string path) => _image.SavePng(path);

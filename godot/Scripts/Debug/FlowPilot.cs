@@ -81,6 +81,16 @@ public partial class FlowPilot : Node
         }
         if (scene is not UiScreenView view || ++_frame % Every != 0) return;
         if (view.Screen is TitleScreen { Frame: < 150 }) return;                 // E18.p: the player has walked in and pushed the ball
+        if (view.Screen is IntroScreen intro)                                   // E18.q: the logo on white, then the story page with the monk
+        {
+            if (intro.Frame is >= 100 and < 140 && _shot.Add("IntroLogo") && Shots && ShotDir is { } logoDir)
+            {
+                System.IO.Directory.CreateDirectory(logoDir);
+                view.Redraw();
+                view.SavePng(System.IO.Path.Combine(logoDir, $"flow-{_shots++:D2}-IntroLogo.png"));
+            }
+            if (intro.Frame < 400 || intro.PressedAt >= 0) return;
+        }
         Shot(view, name);
         if (view is LockerRoomView && _tour.Count > 0 && view.Screen is LockerRoomScreen locker)
         {
