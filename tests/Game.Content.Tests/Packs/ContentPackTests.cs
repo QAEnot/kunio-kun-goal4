@@ -151,6 +151,34 @@ public sealed class ContentPackTests : IDisposable
     }
 
     [Fact]
+    public void NamedKitsMergeByNameAndListPerTeam()
+    {
+        // E20.b: entries merge by (team, keeper, name) role by role in load order; Kits keeps only the default kits (the client's
+        // pack kits of E16.a); KitNames lists the default first, then names by first appearance; a missing keeper kit is the default one.
+        string basePath = Base().Write();
+        byte[] kitsA = Encoding.UTF8.GetBytes("{\"kits\":[{\"team\":3,\"colours\":{\"shirt\":\"#102030\"}}," +
+            "{\"team\":3,\"name\":\"away\",\"colours\":{\"shirt\":\"#FFFFFF\",\"shorts\":\"nes:0F\"}}," +
+            "{\"team\":3,\"keeper\":true,\"colours\":{\"shirt\":\"nes:2A\"}}]}");
+        byte[] kitsB = Encoding.UTF8.GetBytes("{\"kits\":[{\"team\":3,\"name\":\"retro\",\"colours\":{}}," +
+            "{\"team\":3,\"name\":\"away\",\"colours\":{\"shirt\":\"nes:30\"}},{\"team\":4,\"name\":\"away\",\"colours\":{}}]}");
+        string a = Mod("kits-a").File("kits/a.json", "kits", kitsA).Write();
+        string b = Mod("kits-b").File("kits/b.json", "kits", kitsB).Write();
+        ResolvedContent set = ContentPack.LoadSet(basePath, a, b);
+        Assert.Equal(6, set.AllKits.Count);
+        Assert.Equal(new[] { (3, false), (3, true) }, set.Kits.Select(k => (k.Team, k.Keeper)));
+        Assert.Equal(new[] { "", "away", "retro" }, set.KitNames(3));
+        Assert.Equal(new[] { "", "away" }, set.KitNames(4));
+        Assert.Equal(new[] { "" }, set.KitNames(0));
+        var away = set.KitOf(3, false, "away");
+        Assert.Equal(Kunio.Game.Content.Kits.KitValue.Nes(0x30), away["shirt"]);           // b's role replaces a's
+        Assert.Equal(Kunio.Game.Content.Kits.KitValue.Nes(0x0F), away["shorts"]);          // a's other role stays
+        Assert.Equal(Kunio.Game.Content.Kits.KitValue.Rgb(0x10, 0x20, 0x30), set.KitOf(3, false, "")["shirt"]);
+        Assert.Equal(Kunio.Game.Content.Kits.KitValue.Nes(0x2A), set.KitOf(3, true, "away")["shirt"]);   // no "away" keeper: the default one
+        Assert.Empty(set.KitOf(3, false, "retro"));
+        Assert.Empty(set.KitOf(9, false, ""));
+    }
+
+    [Fact]
     public void SpriteSheetsReachTheSetAndNeedAChrTile()
     {
         string basePath = Base().Write();

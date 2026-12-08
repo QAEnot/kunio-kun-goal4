@@ -300,12 +300,17 @@ player sprites in the new modes (`T358SpriteImage`, research/notes/T358-SPRITES.
 game keeps the original's colours.
 
 ```json
-{ "kits": [ { "team": 2, "keeper": false, "colours": { "shirt": "#E02020", "shirtShade": "#901010", "shorts": "nes:30" } } ] }
+{ "kits": [ { "team": 2, "keeper": false, "colours": { "shirt": "#E02020", "shirtShade": "#901010", "shorts": "nes:30" } },
+            { "team": 2, "name": "away", "colours": { "shirt": "#F0F0F0", "shorts": "nes:0F" } } ] }
 ```
 
 - `team`: the team in the numbering of the new modes, 0-13 (`Kunio.Game.Core.Flow.Teams`: T358's order; 0 Japan 1, 1 Japan 2).
-  `keeper` (optional, default `false`): the kit of the keeper (objects 10 and 11) instead of the field players'. Each team and keeper
-  flag at most once per file; at most 28 entries.
+  `keeper` (optional, default `false`): the kit of the keeper (objects 10 and 11) instead of the field players'.
+- `name` (optional, E20.b): a kit variant of the team, 1-16 characters `a-z`, `0-9`, `-`; without it the entry is the team's
+  default kit. Each (team, keeper, name) at most once per file; at most 8 kits per team and keeper flag and 224 entries per file.
+  A team offers its default kit and the names of its field-player entries (in order of first appearance in load order); a name
+  without a keeper entry uses the default keeper kit. Which kit a match uses is the match's choice (E20); without a choice, the
+  default.
 - `colours`: role → colour. Roles: `outline`, `skin`, `hair`, `shirt`, `shirtShade`, `shorts`, `shortsShade`, `socks`. A colour is
   `"#rrggbb"` or `"nes:XX"` (an NES colour $00-$3F, hex, shown through the system palette). A role left out keeps the original's
   colour, which follows the live sprite palette (fades included).
@@ -316,8 +321,8 @@ game keeps the original's colours.
     light colour: colour 2 of the side's sprite palette; default shade: that NES colour a row darker, or 5/8 of an RGB light colour.
     Skin and hair stay the character's own colours (slots 7-11).
   - `hair` and `socks` are for art with more colours (E16.b); no current renderer uses them.
-- Entries of all packs apply in load order, role by role: a later entry's colour replaces an earlier one's for the same team and
-  keeper flag. Errors: `InvalidValue`, `UnknownField`, `ManifestInvalid`, `LimitExceeded`.
+- Entries of all packs apply in load order, role by role: a later entry's colour replaces an earlier one's for the same team,
+  keeper flag and name. Errors: `InvalidValue`, `UnknownField`, `ManifestInvalid`, `LimitExceeded`.
 - The classic pack has no kit file. Display only (not in the gameplay hash); in the presentation hash after the sprite image, in load
   order (`kits 0 <length>`).
 

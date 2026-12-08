@@ -1,7 +1,7 @@
 ---
 id: E20.b
 title: Content: named kit variants per team in kit files
-status: todo
+status: done
 estimate: 60m
 depends: E20.a
 scope: src/Game.Content/Kits/; src/Game.Content/Packs/; tests/Game.Content.Tests/; docs/CONTENT_PACKS.md; tasks/E20-kit-colours/b-kit-names/
