@@ -38,7 +38,7 @@ public partial class WeatherView : UiScreenView
         {
             ushort seed = (ushort)(System.Environment.TickCount64 % 0xFFFF + 1);
             MatchStart start = MatchStarter.Start(config, KunioSession.Prg, seed);
-            if (start.Extended) { error = "humans on other positions than the four pads' need E6.h"; return null; }   // the client steps 4 pads
+            if (start.Extended && Kunio.Client.Input.LocalHumans.Check(config) is { } local) { error = local; return null; }   // E6.h
             return start;
         }
         catch (NotSupportedException e) { error = e.Message; return null; }
@@ -50,8 +50,16 @@ public partial class WeatherView : UiScreenView
         KunioSession.Config = config;
         KunioSession.StartState = start.Ram.ToArray();
         KunioSession.PadHumans = start.PadHumans.ToArray();
+        KunioSession.StartHumans = start.Extended ? Save(start.Humans()!) : null;     // E6.h
         KunioSession.PowerOn = false;
         // E14.m: the versus screen first, with the same teams (its RNG does not matter: the match starts from start's own state).
         KunioSession.VersusState = MatchStarter.Versus(config, KunioSession.Prg!, 0x1234);
+    }
+
+    private static byte[] Save(HumanControl humans)
+    {
+        var bytes = new byte[HumanControl.Size];
+        humans.Save(bytes);
+        return bytes;
     }
 }

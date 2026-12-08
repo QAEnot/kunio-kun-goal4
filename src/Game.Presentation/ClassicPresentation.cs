@@ -226,13 +226,21 @@ namespace Kunio.Game.Presentation
         /// <summary>What the steps leave besides RAM (the pad 3 freeze, E4.10).</summary>
         public ClassicStepState StepState { get; } = new ClassicStepState();
 
-        /// <summary>Runs one logic step; <paramref name="frame"/> receives each frame (the same object every time).</summary>
+        /// <summary>Runs one logic step; <paramref name="frame"/> receives each frame (the same object every time). Four pad bytes, or with
+        /// <see cref="ClassicStepState.Humans"/> (E6.h, as <see cref="ClassicMatch.Step"/>) twelve by human number.</summary>
         public void Step(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> pads, Action<PpuFrame>? frame, ClassicApu? apu = null)
         {
-            if (pads.Length != ClassicPadPoll.PadCount) throw new ArgumentException("Four pad bytes are required.", nameof(pads));
+            Kunio.Game.Core.Flow.HumanControl? humans = StepState.Humans;
+            if (humans == null && pads.Length != ClassicPadPoll.PadCount) throw new ArgumentException("Four pad bytes are required.", nameof(pads));
+            if (humans != null && pads.Length != Kunio.Game.Core.Flow.HumanControl.Humans) throw new ArgumentException("Twelve pad bytes are required.", nameof(pads));
             _rom = rom ?? throw new ArgumentNullException(nameof(rom));
             _output = frame;
-            pads.CopyTo(_headless.Pads);
+            if (humans == null) pads.CopyTo(_headless.Pads);
+            else
+            {
+                Kunio.Game.Core.Flow.HumanWindow.Poll(humans, pads);
+                Kunio.Game.Core.Flow.HumanWindow.SlotPads(ram, humans, pads, _headless.Pads);
+            }
             ClassicMatchStep.Run(ram, rom, this, apu, this, StepState);
         }
 

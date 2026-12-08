@@ -234,7 +234,7 @@ namespace Kunio.Game.Presentation.Modern
             Box(canvas, width, left + Width - 2 - PanelWidth, top + 1, PanelWidth, Height - 2);
             Box(canvas, width, left + MapLeft - 1, top + MapTop - 1, MapWidth + 2, MapHeight + 2);
             Clock(ram, state, canvas, width, left + 8, top + 4);
-            MiniMap(ram, canvas, width, left + MapLeft, top + MapTop);
+            MiniMap(ram, state.Humans, canvas, width, left + MapLeft, top + MapTop);
             Weather(ram, canvas, width, left + Width - 2 - PanelWidth + 6, top + 4);
         }
 
@@ -248,7 +248,8 @@ namespace Kunio.Game.Presentation.Modern
             else if (pause != 0)
             {
                 first = Labels.Pause;
-                if (owner >= 0 && PadHumans[owner] != 0) first += " " + PadHumans[owner].ToString(CultureInfo.InvariantCulture);
+                int human = owner >= 0 ? HumanMarkers.PadHuman(ram, state.Humans, PadHumans, owner) : 0;
+                if (human != 0) first += " " + human.ToString(CultureInfo.InvariantCulture);
             }
             Draw(canvas, width, x, y, first, Text);
 
@@ -270,15 +271,11 @@ namespace Kunio.Game.Presentation.Modern
         // Centre: the field at 1/8, the players and the ball. Object position: X $0314/$0327, ground Y $034D/$0360 (field pixels).
         // Bots: 2 x 2 dots in a dark rim; the ball: 3 x 3 with a dark rim; a human's player: only the human's number, white in a black outline, centred on
         // the player. Sizes: developer 2026-12-02 (the ball and the own player a little larger).
-        private void MiniMap(ReadOnlySpan<byte> ram, Span<byte> canvas, int width, int x0, int y0)
+        private void MiniMap(ReadOnlySpan<byte> ram, HumanControl? humans, Span<byte> canvas, int width, int x0, int y0)
         {
             for (int y = 0; y < MapHeight; y++) _map.AsSpan(y * MapWidth, MapWidth).CopyTo(canvas.Slice((y0 + y) * width + x0, MapWidth));
             Span<int> human = stackalloc int[12];
-            for (int pad = 0; pad < PadHumans.Length; pad++)
-            {
-                int o = ram[0x568 + pad];
-                if (o < 12 && PadHumans[pad] != 0) human[o] = PadHumans[pad];
-            }
+            HumanMarkers.Fill(ram, humans, PadHumans, human);                   // E6.h: every human, also those outside the RAM's slots
             for (int o = 0; o < 12; o++)
             {
                 if (human[o] != 0) continue;
