@@ -95,9 +95,9 @@ public class WideVisibilityTests(ITestOutputHelper output)
         Assert.Equal(match.Hash(), other.Hash());
         other.LoadState(new byte[ClassicMatch.StateSize]);           // bare RAM keeps the rule
         Assert.Equal(ClassicViewRule.Wide, other.ViewRule);
-        snapshot[ClassicMatch.StateSize] = 8;
+        snapshot[ClassicMatch.StateSize] = 16;
         Assert.Throws<ArgumentException>(() => other.LoadState(snapshot));
-        Assert.Throws<ArgumentOutOfRangeException>(() => match.ViewRule = (ClassicViewRule)2);
+        Assert.Throws<ArgumentOutOfRangeException>(() => match.ViewRule = (ClassicViewRule)3);
     }
 
     /// <summary>A whole match with random pads on a wet field: under Wide some players outside the original window

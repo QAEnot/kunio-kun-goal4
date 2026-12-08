@@ -16,7 +16,7 @@ namespace Kunio.Game.Core
 
         /// <summary>A snapshot: the RAM, then one byte of <see cref="ClassicStepState"/> flags (bit 0: inside the pad 3
         /// freeze, E4.10; bit 1: <see cref="ClassicViewRule.Wide"/>, E11.g;
-        /// bit 2: <see cref="HalfBreak"/>), then the pause byte (<see cref="Flow.PauseFlow"/>, E13.f), then the shootout's kick number
+        /// bit 2: <see cref="HalfBreak"/>; bit 3: <see cref="ClassicViewRule.Fill"/>, E19.b, never with bit 1), then the pause byte (<see cref="Flow.PauseFlow"/>, E13.f), then the shootout's kick number
         /// (<see cref="Flow.Penalties"/>, E13.e), then the T358 passes (<see cref="Flow.T358Passes.Size"/> bytes, E17.c; E17.a had its own held passes there). <see cref="LoadState"/>
         /// also takes a bare RAM image (not frozen, the rule unchanged) and the older snapshots: without the kick number
         /// (<see cref="StateSize"/> + 2 bytes, E13.f) and without the pass state (<see cref="StateSize"/> + 3, E13.e).
@@ -145,7 +145,7 @@ namespace Kunio.Game.Core
             get => _state.ViewRule;
             set
             {
-                if (value != ClassicViewRule.Classic && value != ClassicViewRule.Wide) throw new ArgumentOutOfRangeException(nameof(value));
+                if (value != ClassicViewRule.Classic && value != ClassicViewRule.Wide && value != ClassicViewRule.Fill) throw new ArgumentOutOfRangeException(nameof(value));
                 _state.ViewRule = value;
             }
         }
@@ -161,7 +161,8 @@ namespace Kunio.Game.Core
             set => _state.Humans = value;
         }
 
-        private byte Flags => (byte)((_state.Pad3Freeze ? 1 : 0) | (_state.ViewRule == ClassicViewRule.Wide ? 2 : 0) | (_state.HalfBreak ? 4 : 0));
+        private byte Flags => (byte)((_state.Pad3Freeze ? 1 : 0) | (_state.ViewRule == ClassicViewRule.Wide ? 2 : 0) | (_state.HalfBreak ? 4 : 0)
+            | (_state.ViewRule == ClassicViewRule.Fill ? 8 : 0));
 
         /// <summary>The RAM and the step-state flags (<see cref="SnapshotSize"/> bytes; <see cref="ExtendedSnapshotSize"/> with <see cref="Humans"/>).</summary>
         public byte[] SaveState()
@@ -184,7 +185,7 @@ namespace Kunio.Game.Core
                 throw new ArgumentException($"A state is {StateSize} bytes of RAM or a {SnapshotSize}- or {ExtendedSnapshotSize}-byte snapshot.", nameof(state));
             if (state.Length > StateSize)
             {
-                if ((state[StateSize] & ~7) != 0 || state[StateSize + 1] > Flow.PauseFlow.Last
+                if ((state[StateSize] & ~0x0F) != 0 || (state[StateSize] & 0x0A) == 0x0A || state[StateSize + 1] > Flow.PauseFlow.Last
                     || state.Length >= StateSize + 3 && state[StateSize + 2] > Flow.Penalties.LastKick)
                     throw new ArgumentException("Unknown step-state flags.", nameof(state));
             }
@@ -196,7 +197,8 @@ namespace Kunio.Game.Core
             if (state.Length > StateSize)
             {
                 _state.Pad3Freeze = (state[StateSize] & 1) != 0;
-                _state.ViewRule = (state[StateSize] & 2) != 0 ? ClassicViewRule.Wide : ClassicViewRule.Classic;
+                _state.ViewRule = (state[StateSize] & 2) != 0 ? ClassicViewRule.Wide
+                    : (state[StateSize] & 8) != 0 ? ClassicViewRule.Fill : ClassicViewRule.Classic;
                 _state.HalfBreak = (state[StateSize] & 4) != 0;
                 _state.Pause = state[StateSize + 1];
                 _state.Kick = state.Length >= StateSize + 3 ? state[StateSize + 2] : (byte)0;
