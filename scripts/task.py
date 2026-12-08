@@ -9,8 +9,9 @@
       "FullyQualifiedName~Fill|FullyQualifiedName~Wide".
   python scripts/task.py finish <id> -m "<summary>" [--test <Project>[:<filter>]]... [--no-tests] [--no-client]
                                      [--co-author "Name <mail>"] [--agent claude]
-      in the worktree: tests, NOTES.md present, card done, tasks/NOW.md and TASKS.md regenerated, board checked,
-      commit "<id>: <summary>"; in the main checkout: merge --no-ff, board refresh, worktree and branch removed,
+      in the worktree: tests, NOTES.md present, card done, TASKS.md regenerated, board checked, commit
+      "<id>: <summary>"; in the main checkout: merge --no-ff with tasks/NOW.md and TASKS.md refreshed in the merge
+      commit, worktree and branch removed,
       and when src/ or godot/ changed the client is rebuilt and smoke-tested (scripts/Test-GodotClient.ps1).
   python scripts/task.py now [--agent claude]
       rewrites the generated part of tasks/NOW.md (recent merges, in progress, ready, waiting on the developer).
@@ -236,7 +237,6 @@ def cmd_finish(a):
     if not (card.parent / "NOTES.md").exists():
         fail(f"write {card.parent / 'NOTES.md'} first")
     set_front(card, status="done", owner="")
-    write_now(wt, a.agent, (a.id, a.m))
     run([sys.executable, "scripts/tasks.py"], wt)
     check = run([sys.executable, "scripts/tasks.py", "--check"], wt)
     errors = [l for l in check.stdout.splitlines() if l.startswith("error")]
@@ -261,13 +261,16 @@ def cmd_finish(a):
             fail(f"merge conflict in {sorted(conflicts) or r.stdout.strip()}; merge aborted, worktree kept")
     merge_head = git(main, "rev-parse", "HEAD").stdout.strip()
     merged_files = git(main, "diff", "--name-only", f"{merge_head}^1", merge_head).stdout.split()
-    # 5. board refresh after other merges
+    # 5. NOW.md and the board as of the merge (recent merges include this one), folded into the merge commit
     write_now(main, a.agent)
     run([sys.executable, "scripts/tasks.py"], main)
     changed = git(main, "status", "--porcelain", "--", *SHARED).stdout.strip()
     if changed:
         git(main, "add", "--", *SHARED)
-        git(main, "commit", "-q", "-m", f"Board: after {a.id}")
+        staged = set(git(main, "diff", "--cached", "--name-only").stdout.split())
+        if not staged <= SHARED:
+            fail(f"main checkout has other staged files {sorted(staged - SHARED)}; board left staged, commit it by hand")
+        git(main, "commit", "-q", "--amend", "--no-edit")  # our own merge commit, not pushed yet
     head = git(main, "log", "-1", "--format=%h %s").stdout.strip()
     print(f"merged: {head}")
     # 6. cleanup
