@@ -26,7 +26,7 @@ public partial class OptionsScreen : Control
         (WindowMode.Borderless, "options.window_mode.borderless"),
     };
     private static readonly (AspectMode Mode, string Text)[] Aspects = { (AspectMode.Nes8x7, "options.aspect.nes"), (AspectMode.SquarePixels, "options.aspect.square") };
-    private static readonly (ScreenFormat Mode, string Text)[] Screens = { (ScreenFormat.Wide, "options.screen.wide"), (ScreenFormat.Classic, "options.screen.classic") };
+    private static readonly (ScreenFormat Mode, string Text)[] Screens = { (ScreenFormat.Wide, "options.screen.wide"), (ScreenFormat.Classic, "options.screen.classic"), (ScreenFormat.Fill, "options.screen.fill") };
     private static readonly (ScreenFilter Mode, string Text)[] Filters = { (ScreenFilter.Nearest, "options.filter.nearest"), (ScreenFilter.Linear, "options.filter.linear") };
     private static readonly string[] ButtonNames = { "button.a", "button.b", "button.select", "button.start", "button.up", "button.down", "button.left", "button.right" };
 

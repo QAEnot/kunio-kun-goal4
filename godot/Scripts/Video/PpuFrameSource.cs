@@ -28,7 +28,8 @@ public sealed class PpuFrameSource : IDisposable
 {
     private const int MaxPixels = PpuFrame.Width * PpuFrame.Height;
     private readonly int _pixels;
-    private readonly bool _modern;
+    private readonly bool _modern, _fill;
+    private int _canvas = ModernView.WideWidth << 16 | ModernView.WideHeight;   // E19.g: the fill canvas (width << 16 | height), any thread
     private readonly ClassicPresentation _presentation;
     private readonly ClassicPrgRom _rom;
     private readonly byte[] _ram;
@@ -54,6 +55,7 @@ public sealed class PpuFrameSource : IDisposable
         _ram = state.ToArray();
         _presentation = new ClassicPresentation(chr);
         (_modern, _pixels) = Modern(_presentation, view);
+        _fill = view == ClassicViewRule.Fill;
         _presentation.RenderProbe = PublishBeforeRender;
         _presentation.InterruptsFromState(_ram);
         _ram.CopyTo(_doneRam, 0);
@@ -79,6 +81,7 @@ public sealed class PpuFrameSource : IDisposable
         _ram = new byte[ClassicMatch.StateSize];
         _presentation = new ClassicPresentation(chr);
         (_modern, _pixels) = Modern(_presentation, view);
+        _fill = view == ClassicViewRule.Fill;
         _presentation.RenderProbe = PublishBeforeRender;
         _writeTarget = _carry;
         _apu.Write = (address, value) => _writeTarget.Add(address << 8 | value);
@@ -93,12 +96,30 @@ public sealed class PpuFrameSource : IDisposable
         presentation.Sprites = new SpriteLayer();
         presentation.StepState.ViewRule = rule;
         presentation.ConsoleFieldLines = false;                             // the view draws them (E11.f)
+        if (rule == ClassicViewRule.Fill) return (true, ModernView.WideWidth * ModernView.WideHeight);
         return (true, ModernView.Width(rule) * ModernView.Height(rule));
     }
 
-    /// <summary>Frame size in pixels: <see cref="ModernView"/>'s for the modern view, else 256 × 240.</summary>
-    public int Width => _modern ? ModernView.Width(_presentation.StepState.ViewRule) : PpuFrame.Width;
-    public int Height => _modern ? ModernView.Height(_presentation.StepState.ViewRule) : PpuFrame.Height;
+    /// <summary>Frame size in pixels: the fill canvas (<see cref="SetCanvas"/>), <see cref="ModernView"/>'s for the other modern
+    /// views, else 256 × 240. A frame already queued keeps the size it was composed at (<see cref="TakenWidth"/>).</summary>
+    public int Width => _fill ? Volatile.Read(ref _canvas) >> 16 : _modern ? ModernView.Width(_presentation.StepState.ViewRule) : PpuFrame.Width;
+    public int Height => _fill ? Volatile.Read(ref _canvas) & 0xFFFF : _modern ? ModernView.Height(_presentation.StepState.ViewRule) : PpuFrame.Height;
+
+    /// <summary>E19.g: the fill canvas for the next frames (at least 416 × 234, <see cref="ModernView.FillCanvas"/>); any thread, at any
+    /// time (the window was resized). Ignored by the other views.</summary>
+    public void SetCanvas(int width, int height)
+    {
+        if (width < ModernView.WideWidth || height < ModernView.WideHeight || width > 0xFFFF || height > 0xFFFF)
+            throw new ArgumentOutOfRangeException(nameof(width), $"A fill canvas is 416 x 234 to 65535 x 65535, not {width} x {height}.");
+        Volatile.Write(ref _canvas, width << 16 | height);
+    }
+
+    /// <summary>Size of the frame <see cref="TryTake(ref byte[], List{int}?, byte[]?)"/> took last.</summary>
+    public int TakenWidth { get; private set; }
+    public int TakenHeight { get; private set; }
+    /// <summary>The part of the frame taken last that is not frame (border): the whole frame except in a fill canvas
+    /// (<see cref="ModernView.FillContent"/>).</summary>
+    public (int X, int Y, int Width, int Height) TakenContent { get; private set; }
 
     /// <summary>The match's visibility rule (E11.g), fixed for the match.</summary>
     public ClassicViewRule ViewRule => _presentation.StepState.ViewRule;
@@ -285,7 +306,13 @@ public sealed class PpuFrameSource : IDisposable
     public bool TryTake(byte[] indices, List<int>? writes = null) => TryTake(indices, writes, null);
 
     /// <summary>As above; <paramref name="colours"/> (<see cref="ExtraColours"/> bytes) takes the RGB of the frame's indices 64-255 (E16.c).</summary>
-    public bool TryTake(byte[] indices, List<int>? writes, byte[]? colours)
+    public bool TryTake(byte[] indices, List<int>? writes, byte[]? colours) => TryTake(ref indices, writes, colours, false);
+
+    /// <summary>As above; <paramref name="indices"/> grows when the frame is larger (a fill canvas after a resize). The frame's size is
+    /// <see cref="TakenWidth"/> × <see cref="TakenHeight"/>.</summary>
+    public bool TryTake(ref byte[] indices, List<int>? writes, byte[]? colours) => TryTake(ref indices, writes, colours, true);
+
+    private bool TryTake(ref byte[] indices, List<int>? writes, byte[]? colours, bool grow)
     {
         writes?.Clear();
         Frame f;
@@ -294,7 +321,16 @@ public sealed class PpuFrameSource : IDisposable
             if (_frames.Count == 0) return false;
             f = _frames.Dequeue();
         }
-        Buffer.BlockCopy(f.Pixels, 0, indices, 0, _pixels);
+        int pixels = f.Width * f.Height;
+        if (indices.Length < pixels)
+        {
+            if (!grow) { Release(f); throw new ArgumentException($"A {f.Width} x {f.Height} frame does not fit {indices.Length} indices.", nameof(indices)); }
+            indices = new byte[pixels];
+        }
+        Buffer.BlockCopy(f.Pixels, 0, indices, 0, pixels);
+        TakenWidth = f.Width;
+        TakenHeight = f.Height;
+        TakenContent = f.Content;
         if (colours != null) Buffer.BlockCopy(f.Colours, 0, colours, 0, ExtraColours);
         writes?.AddRange(f.Writes);
         Release(f);
@@ -437,8 +473,23 @@ public sealed class PpuFrameSource : IDisposable
         Frame? f;
         lock (_gate) _free.TryPop(out f);
         f ??= new Frame(_pixels);
-        if (_modern) ModernView.Compose(_presentation, frame, f.Pixels, Hud);
-        else Buffer.BlockCopy(frame.Pixels, 0, f.Pixels, 0, _pixels);
+        if (_fill)
+        {
+            int canvas = Volatile.Read(ref _canvas), cw = canvas >> 16, ch = canvas & 0xFFFF;
+            if (f.Pixels.Length < cw * ch) f.Pixels = new byte[cw * ch];
+            ModernView.Compose(_presentation, frame, f.Pixels, cw, ch, Hud);
+            f.Width = cw;
+            f.Height = ch;
+            f.Content = ModernView.FillContent(_presentation, cw, ch);
+        }
+        else
+        {
+            if (_modern) ModernView.Compose(_presentation, frame, f.Pixels, Hud);
+            else Buffer.BlockCopy(frame.Pixels, 0, f.Pixels, 0, _pixels);
+            f.Width = Width;
+            f.Height = Height;
+            f.Content = (0, 0, f.Width, f.Height);
+        }
         if (_presentation.Sprites?.Palettes is { } palettes) palettes.Colours.CopyTo(f.Colours);
         f.Writes.AddRange(_carry);
         _carry.Clear();
@@ -450,7 +501,9 @@ public sealed class PpuFrameSource : IDisposable
     {
         public Frame(int pixels) => Pixels = new byte[pixels];
 
-        public readonly byte[] Pixels;
+        public byte[] Pixels;
+        public int Width, Height;
+        public (int X, int Y, int Width, int Height) Content;
         public readonly byte[] Colours = new byte[ExtraColours];       // E16.c: RGB of the indices 64-255 (T358 players)
         public readonly List<int> Writes = new();
     }

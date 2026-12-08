@@ -20,6 +20,7 @@
     "options.screen": "Screen",
     "options.screen.wide": "16:9 (wide field)",
     "options.screen.classic": "4:3 (original window)",
+    "options.screen.fill": "Fill the window",
     "options.aspect": "Pixel shape (4:3)",
     "options.aspect.nes": "8:7 (NES pixels)",
     "options.aspect.square": "Square pixels",

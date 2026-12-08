@@ -871,7 +871,16 @@ public partial class RomPicker : Control
                 KunioSession.SmokePerf = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-perf") >= 0;
                 int screenArg = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-screen");
                 if (screenArg >= 0 && screenArg + 1 < OS.GetCmdlineUserArgs().Length)
-                    KunioSession.SmokeScreen = OS.GetCmdlineUserArgs()[screenArg + 1] == "classic" ? ScreenFormat.Classic : ScreenFormat.Wide;
+                    KunioSession.SmokeScreen = OS.GetCmdlineUserArgs()[screenArg + 1] switch
+                    {
+                        "classic" => ScreenFormat.Classic,
+                        "fill" => ScreenFormat.Fill,
+                        _ => ScreenFormat.Wide,
+                    };
+                int windowArg = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-window");
+                if (windowArg >= 0 && windowArg + 1 < OS.GetCmdlineUserArgs().Length)
+                    KunioSession.SmokeWindows = OS.GetCmdlineUserArgs()[windowArg + 1].Split(',').Select(size => size.Split('x'))
+                        .Select(wh => (int.Parse(wh[0], System.Globalization.CultureInfo.InvariantCulture), int.Parse(wh[1], System.Globalization.CultureInfo.InvariantCulture))).ToArray();
                 int skip = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-skip");
                 KunioSession.SmokeSkipSteps = skip >= 0 && skip + 1 < OS.GetCmdlineUserArgs().Length
                     && int.TryParse(OS.GetCmdlineUserArgs()[skip + 1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int k) && k > 0 ? k : 0;

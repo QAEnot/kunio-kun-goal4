@@ -5,7 +5,7 @@ param(
     [int]$Skip = 450,
     [switch]$Play,             # E4.8: the game from power-on (title) instead of a capture; -Skip steps first, with -Autoplay random pads
     [switch]$Autoplay,
-    [ValidateSet('', 'classic', 'wide')][string]$Screen = '',  # E11.e: the screen format instead of the saved setting
+    [ValidateSet('', 'classic', 'wide', 'fill')][string]$Screen = '',  # E11.e, E19.g: the screen format instead of the saved setting
     [switch]$Perf,             # E11.f: 60 s from power-on with autoplay; fails when a host frame's work exceeds 8 ms
     [switch]$Flow,             # E14.g: a whole game through the new menus (1 against CPU, random pads), sped up (--fixed-fps 15)
     [string]$Shots = ''        # E18.b: with the flow, a PNG of every screen visited (and the locker room's sub-screens) into this folder
@@ -34,6 +34,8 @@ if ($Capture -ne '') { $source += @('--smoke-capture', (Resolve-Path -LiteralPat
 elseif ($Play) { $source += @('--smoke-play', '--smoke-skip', "$Skip"); if ($Autoplay) { $source += '--smoke-autoplay' } }
 if ($Perf) { $Play = $true; $Autoplay = $true; $source = @($source | Where-Object { $_ -ne '--smoke-play' }); $source += @('--smoke-play', '--smoke-skip', '1', '--smoke-autoplay', '--smoke-seconds', '60', '--smoke-perf') }
 if ($Screen -ne '') { $source += @('--smoke-screen', $Screen) }
+# E19.g: headless has no window to resize: the fill match takes these window sizes, one a second (canvases 480x270, 854x240, 427x342).
+if ($Screen -eq 'fill') { $source += @('--smoke-window', '1920x1080,5120x1440,1280x1024') }
 $engine = @()
 if ($Shots -ne '') {
     $Flow = $true
@@ -58,6 +60,12 @@ if (($Capture -ne '' -or $Play) -and $ppu -and $Skip -gt 0) {
     $minColours = if ($Play) { 4 } else { 8 }                 # title and menus use fewer colours than a match frame
     if ([int]$Matches[1] -le 10000 -or [int]$Matches[2] -lt $minColours) { throw "The match frame shows no picture: $ppu" }
     if ($Screen -eq 'wide' -and "$ppu" -notmatch 'size=416x234') { throw "The 16:9 frame is not 416x234: $ppu" }
+    if ($Screen -eq 'fill') {
+        # E19.g: the canvas follows the --smoke-window sizes: three canvases, the last one in the final frame.
+        $canvases = @($output | Where-Object { $_ -match 'KUNIO SMOKE CANVAS (\d+x\d+)' } | ForEach-Object { "$_" -replace '.*CANVAS ', '' })
+        if (($canvases -join ',') -ne '480x270,854x240,427x342' -or "$ppu" -notmatch 'size=427x342') { throw "The fill canvas did not follow the window: $($canvases -join ',') / $ppu" }
+        Write-Output "Fill canvases: $($canvases -join ', ')"
+    }
 }
 if ($Flow -and -not ($output | Where-Object { $_ -match 'KUNIO SMOKE FLOW ok' })) { throw 'The whole-game flow did not reach the results.' }
 if ($Perf) {

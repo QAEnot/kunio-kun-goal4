@@ -1,7 +1,7 @@
 ---
 id: E19.g
 title: Client: the fill screen setting, scale rule and a canvas that follows the window
-status: todo
+status: done
 estimate: 60m
 depends: E19.c, E19.f
 scope: godot/Scripts/Settings/; godot/Scripts/Video/PpuFrameSource.cs; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Boot/; godot/Scenes/Options.tscn; scripts/Test-GodotClient.ps1; tasks/E19-fill-view/g-client-fill-setting/

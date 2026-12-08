@@ -162,9 +162,7 @@ namespace Kunio.Game.Presentation.Modern
             ClassicViewRule rule = presentation.StepState.ViewRule;
             FillLayout l = Layout(canvasWidth, canvasHeight, rule);
             canvas.Slice(0, canvasWidth * canvasHeight).Fill(FrameIndex);
-            bool field = rule == ClassicViewRule.Fill && presentation.FieldViewRendered && presentation.Sprites != null
-                && presentation.FieldViewWidth == FillView.Width
-                && presentation.ViewPixels.Length == FillView.Width * FillView.Height;
+            bool field = FillField(presentation);
             if (rule != ClassicViewRule.Fill)
             {
                 int w = Width(rule), h = Height(rule);
@@ -199,6 +197,24 @@ namespace Kunio.Game.Presentation.Modern
             }
             Blit(hudPixels, l.Width, 0, 0, l.Width, HudBand, canvas, canvasWidth, l.X, band);
         }
+
+        /// <summary>The rectangle of a fill canvas that <see cref="Compose(ClassicPresentation, PpuFrame, Span{byte}, int, int, Hud?)"/>
+        /// draws for the frame just rendered; the rest is the frame. The client paints the frame by this rectangle, not by
+        /// <see cref="FrameIndex"/>: index 0xFF is also a colour of the T358 players (<see cref="SpritePalettes"/>).</summary>
+        public static (int X, int Y, int Width, int Height) FillContent(ClassicPresentation presentation, int canvasWidth, int canvasHeight)
+        {
+            if (presentation is null) throw new ArgumentNullException(nameof(presentation));
+            ClassicViewRule rule = presentation.StepState.ViewRule;
+            if (rule == ClassicViewRule.Fill && !FillField(presentation))
+                return ((canvasWidth - PpuFrame.Width) / 2, (canvasHeight - WideHeight) / 2, PpuFrame.Width, WideHeight);
+            FillLayout l = Layout(canvasWidth, canvasHeight, rule);
+            return (l.X, l.Y, l.Width, l.Height);
+        }
+
+        private static bool FillField(ClassicPresentation presentation) =>
+            presentation.StepState.ViewRule == ClassicViewRule.Fill && presentation.FieldViewRendered && presentation.Sprites != null
+            && presentation.FieldViewWidth == FillView.Width
+            && presentation.ViewPixels.Length == FillView.Width * FillView.Height;
 
         private static void Blit(byte[] source, int sourceWidth, int sx, int sy, int w, int h, Span<byte> target, int targetWidth, int tx, int ty)
         {
