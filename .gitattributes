@@ -1,0 +1,2 @@
+# Godot writes its import files with LF; keep them LF so a rebuild does not mark them changed.
+*.import text eol=lf
