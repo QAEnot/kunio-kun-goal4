@@ -295,3 +295,29 @@ Found with `research/tools/t358_dis.py` (banks 1A, 16, 08, 20) and emulator prob
 
 ### Open
 - Type 9's registers after R2 (tiles `$40`+): not set by the hack; the image assumes R3 = R2 + 1.
+
+## Main menu objects and the ball (E18.g, 2026-12-08)
+
+Found with an emulator probe on 02/81 (frame 600) and checked by `T358SpriteImageTests.MenuObjectsMatchTheUploader` (kind "ball", "placed 1").
+
+### Confirmed
+- **Object positions**: X `$78A0 + object`, Y `$7900 + object` (WRAM). On 02/81:
+
+  | Object | Type / frame | Position | What |
+  |---|---|---|---|
+  | 0 | 0 / 0 | (128, 172) | The boy: team `$052C` = 0, character `$0532` = 0, kit `$07AC` = `$00`, facing `$7B70` = 0 (mirrored) |
+  | 2 | 5 / 0 | (96, 39) | The marker of the row with the focus |
+  | 12 | 1 / 0 | (140, 173) | The ball, facing 0 (mirrored), on top of the boy (lower OAM) |
+
+- The marker's OAM is at Y + dy = 31 and shows at line 32 (the NES draws a sprite one line below its OAM y). So the client's object y is the hack's y − 7, because the client's lines are the hack's lines − 8.
+- **Ball records**: bank 20:`$810D`[(m ≥ `$55`) + (m ≥ `$AA`)] = `$25`/`$26`/`$27`, pointer 20:`$8700`/`$8800`[m]. The image holds bank `$25`, so frames below `$55`.
+- **Ball tiles** (20:`$91A0`): `$07A6` = 0, every tile from the first table, nibble 1. Tiles below `$80` come from R0 = (m & `$F0`) / 4, the rest from R1 = R0 + 2.
+- **Ball colours**:
+  - Frame 0's four pieces have attribute `$10`, so palette row 0. Their pixels use slots 12-15, which are `$1F`-`$22`.
+  - Its other pieces (attribute `$13`) are empty in frame 0.
+  - `$1F`-`$22` follow the ball frame (1A:`$9F00`). For frame 0 that is bank `$30` `$B810`: y = 0, x = (0 − `$C0`) & `$FF` = `$40`, pointer (`$A0` + 8 × 3, `$10`).
+  - These 12 bytes (FEC4A7 FA856B FCFCFC 000000) equal the stage table's first four colours (1A:`$81A0` = `$1F`-`$22`, RGB at `$81C0`).
+- **Slots 12-15 by palette row**: rows 0-11 take the stage values by row & 3: `$1F`-`$22`, `$23`-`$26`, `$27`-`$2A`, `$2B $2C $2E $2F`. The palette dump of 02/81 shows this; `MenuSprites` now follows it.
+
+### Open
+- Ball frames from `$10` have other `$1F`-`$22` colours (banks `$30`-`$33`, not in the image). The menus only use frame 0.

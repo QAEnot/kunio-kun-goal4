@@ -145,6 +145,7 @@ public sealed class T358SpriteImageTests
         byte[] rom = Rom();
         T358SpriteImage image = T358SpriteImage.Parse(T358Sprites.PackFile(rom));
         Assert.True(image.HasMenuObjects);
+        Assert.True(image.HasMenuBall);
         var m = new T358Machine(rom) { LatchedOuter = true };
         var pieces = new List<CorePiece>();
         var counts = new Dictionary<string, int>();
@@ -154,13 +155,14 @@ public sealed class T358SpriteImageTests
             if (mm.Cpu.PC != 0x9408 || mm.PrgBank(0) != 0x20) return;
             int obj = mm.Ram[0x7A1], index = mm.Ram[0x7A3], type = mm.Wram[0x1B50 + obj], frame = mm.Wram[0x1B60 + obj];
             byte tile = mm.Ram[0x200 + index];
-            if (type is not (0 or 5 or 6 or 7 or 9)) return;
+            if (type is not (0 or 1 or 5 or 6 or 7 or 9) || (type == 1 && frame >= T358SpriteImage.MenuBallFrames)) return;
             string kind = type switch
             {
                 5 => frame < 0x10 ? "menu" : "menu-player",
                 6 => frame < 8 ? "flag" : frame < 0x0C ? "emblem" : "vehicle",
                 7 => "victory",
                 9 => "monk",
+                1 => "ball",
                 _ => "player",
             };
             counts[kind] = counts.GetValueOrDefault(kind) + 1;
@@ -200,7 +202,7 @@ public sealed class T358SpriteImageTests
 
         Assert.True(music, "no music screen");
         Assert.True(misses.Count == 0, $"{counts.GetValueOrDefault("miss")} tiles differ: {string.Join("; ", misses)}");
-        foreach (string kind in new[] { "menu", "menu-player", "victory", "player", "placed", "flag", "emblem", "vehicle", "monk", "placed 6", "placed 9" })
+        foreach (string kind in new[] { "menu", "menu-player", "victory", "player", "placed", "flag", "emblem", "vehicle", "monk", "ball", "placed 1", "placed 6", "placed 9" })
             Assert.True(counts.GetValueOrDefault(kind) > 0, $"no {kind} tiles uploaded ({string.Join(", ", counts)})");
     }
 
@@ -211,7 +213,7 @@ public sealed class T358SpriteImageTests
         for (int obj = 0; obj < 13; obj++)
         {
             int type = m.Wram[0x1B50 + obj], frame = m.Wram[0x1B60 + obj];
-            if (type is not (5 or 6 or 7 or 9) || m.Wram[0x1A40 + obj] == 0 || frame == 0x7F || !image.ObjectFrame(type, frame, pieces)) continue;
+            if (type is not (1 or 5 or 6 or 7 or 9) || (type == 1 && frame >= T358SpriteImage.MenuBallFrames) || m.Wram[0x1A40 + obj] == 0 || frame == 0x7F || !image.ObjectFrame(type, frame, pieces)) continue;
             bool mirrored = (m.Wram[0x1B70 + obj] & 0x80) == 0;
             var oam = new List<(int Tile, int X, int Y, int Attr)>();
             for (int i = 0; i < 256; i++)

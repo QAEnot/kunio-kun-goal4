@@ -10,7 +10,7 @@ namespace Kunio.Client.Ui;
 /// to (X - dx - 8, Y + dy) with its attribute's bit 6 toggled (bit 6: mirror, bit 7: flip). The first piece and the first object are on
 /// top, as the lower OAM entry on the NES. Colour 0 is transparent; slots 1-2 are the stage colours $31/$32 (black, white), 3-6 the kit
 /// (<see cref="T358SpriteImage.KitColours"/>, E18.e), 7-11 the object's character (<see cref="T358SpriteImage.CharacterColours"/>),
-/// 12-15 the stage colours $23-$26; an object's colour block (E18.e: flags, vehicles, the monk, the cheerleader) gives 7-15, with
+/// 12-15 stage colours by the piece's palette row (E18.g: <see cref="StageSets"/>); an object's colour block (E18.e: flags, vehicles, the monk, the cheerleader) gives 7-15, with
 /// <see cref="UiObject.BlockKit"/> 3-6 too, as the hack's loader 1A:$8000 does for the rows it overrides.
 /// </summary>
 public sealed class MenuSprites
@@ -20,7 +20,22 @@ public sealed class MenuSprites
     private readonly List<T358Piece> _pieces = new();
     private readonly byte[] _row = new byte[Slots * 3];
 
-    private MenuSprites(T358SpriteImage image) => _image = image;
+    // E18.g: slots 12-15 by the piece's palette row & 3 (T358-SPRITES.md, "Colours"): $1F-$22, $23-$26, $27-$2A, $2B $2C $2E $2F. $1F-$22
+    // follow the ball frame in a match (1A:$9F00, banks $30-$33); for frame 0 (the menus' ball) bank $30's colours equal the stage table's.
+    private static readonly byte[][] StageSets =
+    {
+        new byte[] { 0x1F, 0x20, 0x21, 0x22 }, new byte[] { 0x23, 0x24, 0x25, 0x26 },
+        new byte[] { 0x27, 0x28, 0x29, 0x2A }, new byte[] { 0x2B, 0x2C, 0x2E, 0x2F },
+    };
+
+    private readonly byte[] _sets = new byte[4 * 12];
+
+    private MenuSprites(T358SpriteImage image)
+    {
+        _image = image;
+        for (int set = 0; set < 4; set++)
+            for (int k = 0; k < 4; k++) Stage(StageSets[set][k], _sets.AsSpan(12 * set + 3 * k));
+    }
 
     /// <summary>The layer of <paramref name="image"/>; null without one or with an image built before E18.d (no menu objects).</summary>
     public static MenuSprites? Create(T358SpriteImage? image) => image is { HasMenuObjects: true } ? new MenuSprites(image) : null;
@@ -39,6 +54,7 @@ public sealed class MenuSprites
         for (int k = _pieces.Count - 1; k >= 0; k--)
         {
             T358Piece p = _pieces[k];
+            if (o.Block == 0) Array.Copy(_sets, 12 * (p.Attributes & 3), _row, 36, 12);
             int attribute = p.Attributes ^ 0x40;
             bool mirror = (attribute & 0x40) != 0, flip = (attribute & 0x80) != 0;
             int left = o.X - p.Dx - 8, top = o.Y + p.Dy;
@@ -71,7 +87,6 @@ public sealed class MenuSprites
         _image.KitColours(o.Kit, row.Slice(9, 12));
         if (o.Team >= 0 && o.Team < T358SpriteImage.Teams && o.Character >= 0 && o.Character < T358SpriteImage.PlayersPerTeam)
             _image.CharacterColours(o.Team, o.Character, row.Slice(21, 15));
-        for (int k = 0; k < 4; k++) Stage((byte)(0x23 + k), row.Slice(36 + 3 * k));
         if (o.Block == 0) return;
         Span<byte> block = stackalloc byte[39];
         if (!_image.ColourBlock(o.Block, block)) return;

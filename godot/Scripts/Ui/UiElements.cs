@@ -50,10 +50,14 @@ public sealed class UiHeader : UiElement
     public string? Icon { get; set; }
     public bool Rules { get; set; }
 
+    /// <summary>Left edge (E18.g: T358's tile column); null: centred.</summary>
+    public int? X { get; set; }
+
     public override void Draw(UiCanvas canvas, bool focused)
     {
         string line = Icon == null ? Text : Icon + " " + Text;
-        int x = canvas.Centred(Y, line, UiColors.Text);
+        int x = X ?? canvas.Centred(Y, line, UiColors.Text);
+        if (X != null) canvas.Text(x, Y, line, UiColors.Text);
         if (!Rules) return;
         int right = x + UiCanvas.Measure(line);
         canvas.Dots(0, x - 8, Y + 4, UiColors.Text);
@@ -80,6 +84,9 @@ public sealed class UiOptionRow : UiElement
 
     /// <summary>Left edge of the label (or of the values without one); null: the row is centred.</summary>
     public int? X { get; set; }
+
+    /// <summary>E18.g: every value white, as on T358's main menu (the marker alone shows the choice); else the chosen one only.</summary>
+    public bool Bright { get; set; }
 
     /// <summary>Gap between the label and the first value, pixels.</summary>
     public int LabelGap { get; set; } = 16;
@@ -119,7 +126,7 @@ public sealed class UiOptionRow : UiElement
         for (int i = 0; i < Values.Count; i++)
         {
             int w = UiCanvas.Measure(Values[i]);
-            canvas.Text(x, Y, Values[i], i == _selected ? UiColors.Text : UiColors.Other);
+            canvas.Text(x, Y, Values[i], Bright || i == _selected ? UiColors.Text : UiColors.Other);
             if (focused && i == _selected) canvas.Marker(x - 8, Y);
             x += w + 8;
         }
@@ -137,6 +144,9 @@ public sealed class UiOptionGrid : UiElement
     }
 
     public IReadOnlyList<(string Text, int X, int Y)> Values { get; }
+
+    /// <summary>E18.g: every value white, as on T358's main menu (the marker alone shows the choice); else the chosen one only.</summary>
+    public bool Bright { get; set; }
 
     private int _selected;
     public int Selected
@@ -163,7 +173,7 @@ public sealed class UiOptionGrid : UiElement
         for (int i = 0; i < Values.Count; i++)
         {
             (string text, int x, int y) = Values[i];
-            canvas.Text(x, y, text, i == _selected ? UiColors.Text : UiColors.Other);
+            canvas.Text(x, y, text, Bright || i == _selected ? UiColors.Text : UiColors.Other);
             if (focused && i == _selected) canvas.Marker(x - 8, y);
         }
     }
@@ -196,6 +206,7 @@ public sealed class UiToggle : UiElement
     public override void Draw(UiCanvas canvas, bool focused)
     {
         canvas.Text(X, Y, Text, !Enabled ? UiColors.Dim : On ? UiColors.Text : UiColors.Other);
+        if (Enabled && Text.StartsWith('+')) canvas.Text(X, Y, "+", UiColors.Text);           // E18.g: T358's "+" is white either way
         if (focused) canvas.Marker(X - 8, Y);
     }
 }

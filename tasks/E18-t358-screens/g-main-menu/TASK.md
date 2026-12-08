@@ -1,10 +1,10 @@
 ---
 id: E18.g
 title: Main menu as T358 02/81
-status: todo
+status: done
 estimate: 60m
 depends: E18.f
-scope: godot/Scripts/Ui/Screens/MainMenuScreen.cs; godot/Scripts/Ui/Screens/MainMenuView.cs; tasks/E18-t358-screens/g-main-menu/
+scope: godot/Scripts/Ui/Screens/MainMenuScreen.cs; godot/Scripts/Ui/Screens/MainMenuView.cs; tasks/E18-t358-screens/g-main-menu/; godot/Scripts/Ui/UiElements.cs; godot/Scripts/Ui/MenuSprites.cs; data/text/ru.json; data/text/en.json; src/Game.Core/Sprites/T358SpriteImage.cs; tests/Nes.Oracle.Tests/T358SpriteImageTests.cs; research/notes/T358-SPRITES.md
 owner:
 assignee: claude
 needs: rom
@@ -42,5 +42,5 @@ Then compare the new `flow-*` shot of the screen with the T358 capture (or rebui
 Expected: flow ok; the screen's shot matches the E18.c table (positions within 1-2 px).
 
 ## Done when
-- [ ] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E18.g: …`.
+- [x] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E18.g: …`.
