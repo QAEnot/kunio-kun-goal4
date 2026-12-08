@@ -63,6 +63,8 @@ public partial class MatchRunner : Node
     private string _perfMaxScreen = "";
     private int _perfGcFrames, _perfGcSlow;
     private double _perfGcMs;
+    private ulong _perfUpload, _perfUploadMax, _perfWait, _perfWaitMax;      // E19.i: frame upload (RGB, frame, texture) and worker wait
+    private ulong _upload;
     private readonly long[] _perfWeather = new long[7];
     private readonly ulong[] _perfWeatherMax = new ulong[7];
     private readonly int[] _perfHistogram = new int[6];                       // < 2, 4, 8, 16, 32, more ms
@@ -211,13 +213,14 @@ public partial class MatchRunner : Node
             Stop(CoreStopped(e));
             return;
         }
+        ulong u0 = Time.GetTicksUsec();
         if (frames > 0)
         {
             if (_palette != null && _shown)
             {
                 Resize(_match.TakenWidth, _match.TakenHeight);
-                _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _match.HasExtraColours ? _colours : null);
-                if (_fill) PaintFrame(_match.TakenContent);
+                if (_fill) FillToRgb(_match.TakenContent, _match.HasExtraColours);
+                else _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _match.HasExtraColours ? _colours : null);
                 if (_versus) _versusArt?.Draw(_rgb, _width, _height, _versusFrames - 1);
             }
             else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
@@ -226,6 +229,7 @@ public partial class MatchRunner : Node
             ScoreboardShot();
             _texture!.Update(_image);
         }
+        _upload = Time.GetTicksUsec() - u0;
         ulong work = Time.GetTicksUsec() - t0;
         if (KunioSession.SmokePerf && _elapsedUsec > 1_000_000)
         {
@@ -235,12 +239,14 @@ public partial class MatchRunner : Node
             double gcMs = (GC.GetTotalPauseDuration() - gcPause0).TotalMilliseconds;
             if (gcCount > 0) { _perfGcFrames++; _perfGcMs += gcMs; if (work > 8000) _perfGcSlow++; }
             _perfTotal += work;
+            _perfUpload += _upload; if (_upload > _perfUploadMax) _perfUploadMax = _upload;
+            _perfWait += wait; if (wait > _perfWaitMax) _perfWaitMax = wait;
             if (weather < _perfWeather.Length) { _perfWeather[weather]++; if (work > _perfWeatherMax[weather]) _perfWeatherMax[weather] = work; }
             if (work > 8000) _perfOver++;
             int bucket = work < 2000 ? 0 : work < 4000 ? 1 : work < 8000 ? 2 : work < 16000 ? 3 : work < 32000 ? 4 : 5;
             _perfHistogram[bucket]++;
             if (work > _perfMax) { _perfMax = work; _perfMaxAt = _elapsedUsec / 1000; _perfMaxSteps = _match.Steps - stepsBefore; _perfMaxScreen = $"{_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} queued {_match.Queued}"; }
-            if (work > 8000) GD.Print($"KUNIO PERF SLOW t={_elapsedUsec / 1000} work={work / 1000.0:F1} steps={_match.Steps - stepsBefore} frames={frames} screen={_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} queued={_match.Queued} gc={GC.CollectionCount(0) - gc0}/{GC.CollectionCount(1) - gc1}/{GC.CollectionCount(2) - gc2} gcpause={gcMs:F1} wait={wait / 1000.0:F1}");
+            if (work > 8000) GD.Print($"KUNIO PERF SLOW t={_elapsedUsec / 1000} work={work / 1000.0:F1} steps={_match.Steps - stepsBefore} frames={frames} screen={_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} queued={_match.Queued} gc={GC.CollectionCount(0) - gc0}/{GC.CollectionCount(1) - gc1}/{GC.CollectionCount(2) - gc2} gcpause={gcMs:F1} wait={wait / 1000.0:F1} upload={_upload / 1000.0:F1}");
         }
         // --audio-log also reports host frames that took long (work) or came late (delta): E4.11.
         if (_audio!.Log && (work > 8000 || micros > 25000))
@@ -280,18 +286,38 @@ public partial class MatchRunner : Node
         if (KunioSession.SmokeMatchSeconds > 0) GD.Print($"KUNIO SMOKE CANVAS {width}x{height}");
     }
 
-    /// <summary>The frame of a fill canvas: black outside the drawn rectangle (placeholder; E19.h draws the frame).</summary>
-    private void PaintFrame((int X, int Y, int Width, int Height) content)
+    /// <summary>RGB of a fill canvas (E19.i): only the drawn rectangle is converted, through a 256-colour table (the NES colours,
+    /// indices from 64 the frame's extra colours as in <see cref="NesPalette.ToRgb(ReadOnlySpan{byte}, byte[], byte[])"/>); the
+    /// frame outside it is black (placeholder; E19.h draws the frame). An 800 × 600 canvas converted whole cost 0.76 ms a host frame.</summary>
+    private void FillToRgb((int X, int Y, int Width, int Height) content, bool extra)
     {
+        byte[] system = KunioSession.Palette!;
+        for (int i = 0; i < 256; i++)
+        {
+            if (extra && i >= 64) Buffer.BlockCopy(_colours, (i - 64) * 3, _lut, i * 3, 3);
+            else Buffer.BlockCopy(system, (i & 0x3F) * 3, _lut, i * 3, 3);
+        }
         int stride = _width * 3;
+        ReadOnlySpan<byte> lut = _lut;
         for (int y = 0; y < _height; y++)
         {
             Span<byte> line = _rgb.AsSpan(y * stride, stride);
             if (y < content.Y || y >= content.Y + content.Height) { line.Clear(); continue; }
             line.Slice(0, content.X * 3).Clear();
             line.Slice((content.X + content.Width) * 3).Clear();
+            ReadOnlySpan<byte> row = _indices.AsSpan(y * _width + content.X, content.Width);
+            Span<byte> rgb = line.Slice(content.X * 3, content.Width * 3);
+            for (int x = 0, o = 0; x < row.Length; x++, o += 3)
+            {
+                int c = row[x] * 3;
+                rgb[o] = lut[c]; rgb[o + 1] = lut[c + 1]; rgb[o + 2] = lut[c + 2];
+            }
         }
     }
+
+    private readonly byte[] _lut = new byte[256 * 3];
+
+    private string Mean(ulong total) => (_perfFrames == 0 ? 0 : total / (double)_perfFrames / 1000).ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
 
     private void SmokeEnd()
     {
@@ -322,7 +348,8 @@ public partial class MatchRunner : Node
             GD.Print($"KUNIO SMOKE PERF frames={_perfFrames} mean={(_perfFrames == 0 ? 0 : _perfTotal / (double)_perfFrames / 1000):F2}ms " +
                 $"max={_perfMax / 1000.0:F1}ms at={_perfMaxAt}ms steps={_perfMaxSteps} screen={_perfMaxScreen} over8ms={_perfOver} " +
                 $"histogram(<2,<4,<8,<16,<32,more)={string.Join(",", _perfHistogram)} size={_width}x{_height} " +
-                $"weather(0-6)={string.Join(",", _perfWeather)} maxms={string.Join(",", Array.ConvertAll(_perfWeatherMax, m => (m / 1000.0).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))} gcrun={GC.CollectionCount(0)} gcframes={_perfGcFrames} gcslow={_perfGcSlow} gcpause={_perfGcMs:F1}ms allocated={GC.GetTotalAllocatedBytes() / 1048576}MB");
+                $"weather(0-6)={string.Join(",", _perfWeather)} maxms={string.Join(",", Array.ConvertAll(_perfWeatherMax, m => (m / 1000.0).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))} gcrun={GC.CollectionCount(0)} gcframes={_perfGcFrames} gcslow={_perfGcSlow} gcpause={_perfGcMs:F1}ms allocated={GC.GetTotalAllocatedBytes() / 1048576}MB " +
+                $"upload={Mean(_perfUpload)}/{_perfUploadMax / 1000.0:F1}ms wait={Mean(_perfWait)}/{_perfWaitMax / 1000.0:F1}ms");
         if (KunioSession.SmokePerf && KunioSession.PowerOn)
         {
             // After the measurement, so that it does not warm up the JIT for it.
