@@ -159,6 +159,8 @@
 | E2.3 | &nbsp;&nbsp;&nbsp;&nbsp;[Determinism and speed of headless steps](tasks/E2-coverage/E2.3-determinism-performance/TASK.md) | ✅ | 45m | E1.5.a |  |
 | E2.3.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Remove captured animation callbacks from Step](tasks/E2-coverage/E2.3-determinism-performance/a-allocation-callbacks/TASK.md) | ✅ | 60m |  |  |
 | E2.3.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Full-match determinism and allocation acceptance](tasks/E2-coverage/E2.3-determinism-performance/b-full-match-acceptance/TASK.md) | ✅ | 60m | E1.5.b, E2.3.1 |  |
+| E20 | **[Kit colours chosen for a match and seen by every player](tasks/E20-kit-colours/GROUP.md)** | ⏸ |  | E16, E5 |  |
+| E20.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design: a match's kits shared with every client (option b), chosen from pack and mod kit files](tasks/E20-kit-colours/a-design/TASK.md) | ⏸ | 60m | E5.e |  |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ✅ |  |  |  |
 | E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ✅ |  |  |  |
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |
