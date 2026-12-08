@@ -72,6 +72,17 @@ After completing each task, report:
 
 Communicate with the developer in Russian. Use English for code identifiers and technical documentation where appropriate.
 
+## Session start (read in this order, nothing more until needed)
+
+1. `tasks/NOW.md`: focus, open questions, recent merges, ready tasks (generated tail).
+2. `docs/DECISIONS.md`: the developer's decisions, one line each with a link to the full text.
+3. The card you take, its `GROUP.md`/`CONTEXT.md` (`python scripts/task.py start <id>` prints the paths).
+
+Do not read `TASKS.md` whole (about 15k tokens): use `python scripts/tasks.py --ready --agent <you>` or grep it.
+Lifecycle: `python scripts/task.py start <id>` → work → `python scripts/task.py finish <id> -m "<summary>" --test
+<Project>:<filter>` (tests, commit, merge, cleanup, client rebuild and smoke). Quiet tests: `python scripts/task.py
+test <Project> "<Name>|<Name>"`. Reports to the developer: about 15 lines, details in the task's `NOTES.md`.
+
 ## Task board
 
 Work is organised as small tasks in `tasks/` (board: `TASKS.md`, generated). Every agent follows

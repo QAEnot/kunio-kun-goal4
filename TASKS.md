@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 219 из 224 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 220 из 225 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -161,6 +161,8 @@
 | E2.3.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Full-match determinism and allocation acceptance](tasks/E2-coverage/E2.3-determinism-performance/b-full-match-acceptance/TASK.md) | ✅ | 60m | E1.5.b, E2.3.1 |  |
 | E20 | **[Kit colours chosen for a match and seen by every player](tasks/E20-kit-colours/GROUP.md)** | ⏸ |  | E16, E5 |  |
 | E20.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design: a match's kits shared with every client (option b), chosen from pack and mod kit files](tasks/E20-kit-colours/a-design/TASK.md) | ⏸ | 60m | E5.e |  |
+| E21 | **[Agent workflow: fewer tool calls, context that survives a new session](tasks/E21-agent-workflow/GROUP.md)** | ✅ |  |  |  |
+| E21.a | &nbsp;&nbsp;&nbsp;&nbsp;[scripts/task.py (start, test, finish, now, clean), tasks/NOW.md, docs/DECISIONS.md](tasks/E21-agent-workflow/a-task-script/TASK.md) | ✅ | 60m |  | → claude |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ✅ |  |  |  |
 | E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ✅ |  |  |  |
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |

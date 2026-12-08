@@ -33,6 +33,13 @@ from its leaves; only `TASK.md` files carry `status` and `owner`.
 
 ## Working on a task (agents)
 
+Short path: `python scripts/task.py start <id>` does steps 2-3 (worktree, private files, claim) and prints what to
+read; `python scripts/task.py finish <id> -m "<summary>" --test <Project>[:<filter>]` does steps 6-7 and the
+merge (tests, card done, `tasks/NOW.md` and `TASKS.md` regenerated, commit, merge into the main checkout's branch,
+worktree and branch removed, client rebuilt and smoke-tested when `src/` or `godot/` changed). It stops at the first
+failure and never resets or force-deletes. `python scripts/task.py clean` removes leftover empty worktree folders and
+merged `task/*` branches. The steps below describe what the script does.
+
 1. **Pick** a leaf from `python scripts/tasks.py --ready` (or the one you were given). Read its
    `TASK.md`, the group `GROUP.md` and the epic `CONTEXT.md`. Read `AGENTS.md` in the root: the
    project rules (no ROM bytes in the repo, evidence before assumptions, tests for verified mechanics,

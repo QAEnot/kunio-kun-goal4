@@ -1,0 +1,46 @@
+# Developer decisions (index)
+
+One line per decision, newest topic last, with the file that holds the full text. Add a line whenever the developer
+decides something (the coordinator does it in the task that records the decision). Russian quotes stay verbatim in
+the linked file.
+
+## Scope, distribution, platform
+- 2026-11-18/19: native port, no ROM at run time; the classic pack is built locally from the developer's ROM and shared
+  non-commercially; nothing from the ROM in git. Windows 10+, Godot 4.7.2 .NET (Compatibility), Linux .NET 8 server;
+  Unity rejected. [EXECUTION_PLAN.md "Roadmap 2026-11"](EXECUTION_PLAN.md), [AGENTS.md](../AGENTS.md)
+- 2026-11-25: milestone M1.5 (16:9, new UI and modes after the T358 hack, RU/EN, kits) before netplay M2; the original
+  menus are replaced in the client, their Core code stays for ROM tests. [EXECUTION_PLAN.md](EXECUTION_PLAN.md)
+- 2026-11-25: platform limits (flicker, 8 sprites a line, lag) are removed; the simulation does not change except the
+  visibility rule. [EXECUTION_PLAN.md](EXECUTION_PLAN.md)
+- T358 is used selectively: ask the developer about a mechanic first, read the hack only if they do not know.
+- 2026-12-02: short test runs (filtered tests + Godot smoke); full suites only at milestones.
+
+## View
+- 2026-11-26: visibility is a match rule (`ClassicViewRule`), Wide = 416 px with all traits of visible objects;
+  Classic stays ROM-equal. [research/notes/MODERN_VIEW.md](../research/notes/MODERN_VIEW.md), [E11](../tasks/E11-modern-view/GROUP.md)
+- 2026-12-07: visual layout after T358 (sprites, screens). [E18](../tasks/E18-t358-screens/GROUP.md)
+- 2026-12-07/08: Fill view, a third screen setting: fixed area 640x256 (a rule value, in the gameplay hash), integer
+  scale k = largest with W/k >= 416 and H/k >= 234, fractional below 416x234, decorative frame past the cap.
+  [E19](../tasks/E19-fill-view/GROUP.md), [E19.a NOTES](../tasks/E19-fill-view/a-design/NOTES.md)
+
+## Game flow, modes, UI
+- 2026-11-25: series pool (12 teams + Japan split into Japan 1/2), autoban, player stats on the lineup screen.
+  [E13](../tasks/E13-game-flow/GROUP.md), [E14](../tasks/E14-new-ui/GROUP.md)
+- 2026-12-01: half 120-600 s, overtime half 30-600 s; no win limit; used teams marked, not blocked; pause shows its
+  owner and counts 4-3-2-1. [E13.a](../tasks/E13-game-flow/a-match-config/TASK.md), [E13.c](../tasks/E13-game-flow/c-series-autoban/TASK.md)
+- 2026-12-02: font, music and player names come from the developer's T358 ROM into the local pack (not committed);
+  half settings before every half as in T358. [E15.b](../tasks/E15-localization/b-font/TASK.md), [E14.h](../tasks/E14-new-ui/h-lineup-screen/TASK.md)
+- 2026-12-08: penalties are shot by humans only; the AI takes set pieces as the original does for keepers.
+  [E13.i](../tasks/E13-game-flow/i-penalties-humans-only/TASK.md)
+
+## Players and netplay
+- 2026-11-19: gameplay mods are allowed in netplay; clients compare gameplay hashes. [docs/NETPLAY.md](NETPLAY.md)
+- 2026-11-27: up to 12 humans; free and disconnected places are played by the AI; changes only in a pause or the
+  half break. Server easy to deploy on any VDS. [docs/NETPLAY.md](NETPLAY.md), [research/notes/TWELVE_PLAYERS.md](../research/notes/TWELVE_PLAYERS.md)
+- 2026-12-08: local play up to 4 pads; more humans only over the network. [E6](../tasks/E6-twelve-players/GROUP.md)
+- 2026-12-08: kit colours: the captain's/host's choice is shared (everyone sees the same kits), chosen through pack/mod
+  `kits/*.json` for now; deferred until E5. [E20](../tasks/E20-kit-colours/GROUP.md)
+
+## Workflow
+- 2026-12-08: token-economy flow: `scripts/task.py start/finish`, `tasks/NOW.md` read first, this file, short
+  reports (about 15 lines) linking NOTES.md, related small leaves taken together. [E21](../tasks/E21-agent-workflow/GROUP.md)
