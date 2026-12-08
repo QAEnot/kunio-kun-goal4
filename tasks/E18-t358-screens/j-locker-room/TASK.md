@@ -1,11 +1,11 @@
 ---
 id: E18.j
 title: Locker room as T358 02/84
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.f
-scope: godot/Scripts/Ui/Screens/LockerRoomScreen.cs; godot/Scripts/Ui/Screens/LockerRoomView.cs; tasks/E18-t358-screens/j-locker-room/
-owner:
+scope: godot/Scripts/Ui/Screens/LockerRoomScreen.cs; godot/Scripts/Ui/Screens/LockerRoomView.cs; tasks/E18-t358-screens/j-locker-room/; src/Game.Content/Packs/T358Font.cs (the ♪ glyph); data/text/ru.json; data/text/en.json; research/notes/T358-SPRITES.md
+owner: claude
 assignee: claude
 needs: rom
 ---
