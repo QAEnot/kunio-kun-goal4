@@ -21,18 +21,17 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E19.e: weather over the whole Fill area (2026-12-08)
 - E21.b: board and NOW.md folded into the merge commit (2026-12-08)
 - E21.a: task.py lifecycle script, tasks/NOW.md, docs/DECISIONS.md (2026-12-08)
 - E19.d: Fill field view and sprites (2026-12-08)
 - E19.c: match config view-rule byte (and the deferred E20 card) (2026-12-08)
 - E19.b: Fill view rule in Core (2026-12-08)
-- E19.a: fill view design (2026-12-08)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E19.e 60m: [Presentation: weather over the whole Fill area](E19-fill-view/e-fill-weather/TASK.md)
 - E19.f 60m: [Presentation: fill canvas composition (drawn area, HUD band, frame mask, pillarbox)](E19-fill-view/f-fill-canvas/TASK.md)
 
 ## Waiting on the developer (needs: user)

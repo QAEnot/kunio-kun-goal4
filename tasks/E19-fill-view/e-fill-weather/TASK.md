@@ -1,10 +1,10 @@
 ---
 id: E19.e
 title: Presentation: weather over the whole Fill area
-status: todo
+status: done
 estimate: 60m
 depends: E19.d
-scope: src/Game.Presentation/Modern/WideWeather.cs; tests/Game.Presentation.Tests/Modern/WideWeatherTests.cs; tasks/E19-fill-view/e-fill-weather/
+scope: src/Game.Presentation/Modern/WideWeather.cs; src/Game.Presentation/ClassicPresentation.cs; tests/Game.Presentation.Tests/Modern/WideWeatherTests.cs; tasks/E19-fill-view/e-fill-weather/
 owner:
 assignee: claude
 needs: rom

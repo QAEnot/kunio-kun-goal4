@@ -168,8 +168,7 @@ namespace Kunio.Game.Presentation
             Array.Copy(FieldPixels, ViewPixels, FieldPixels.Length);
             _viewParts.Clear();
             int offset = camera - left;                                         // parts are relative to $F0; OAM X to the scroll $EC
-            bool wide = rule == ClassicViewRule.Wide;
-            Weather.AddParts(ram, wide, left, _viewParts);                      // weather sprites (OAM 0-11) first; Fill: E19.e
+            Weather.AddParts(ram, rule, left, top, _viewParts);                 // weather sprites (OAM 0-11) first
             _viewParts.AddRange(Sprites.Parts);
             // E16.a/b: kit and sheet colours with this frame's palette (the one the CHR parts are drawn with).
             if (_rom != null) Sprites.Palettes?.Update(ram, _rom, State, Sprites.Players == null ? Sprites.Sheets : null);
@@ -345,7 +344,7 @@ namespace Kunio.Game.Presentation
             // Core runs this NMI's weather right after the sink (07:FCAF); the second precipitation set takes the same
             // step here, so both sets are one frame ahead of the frame just drawn, as OAM is.
             if (flag == 0xC0) Weather.CaptureWind(ram);
-            if (flag == 0xC0 && Sprites != null && StepState.ViewRule == ClassicViewRule.Wide) Weather.Nmi(ram, rom);
+            if (flag == 0xC0 && Sprites != null && StepState.ViewRule != ClassicViewRule.Classic) Weather.Nmi(ram, rom);
         }
 
         public void WaitNmi(Span<byte> ram)
