@@ -15,6 +15,8 @@ namespace Kunio.Game.Core.Flow
     /// 7 gesture bytes and `$0568+slot` are swapped in, the router runs, they are swapped back; then the resident records go in.</item>
     /// <item>Kickoff (`$5C` bit 0): the ball owner's human alone, in slot owner &amp; 1 (the by-pad write of 04:B850 lands on `$0479+slot`;
     /// at a kickoff the owner is object 0 or 1).</item>
+    /// <item>Shootout (`$57` bit 5, E6.f): a slot's resident is the human of its object (<see cref="Penalties"/> puts the kicker and
+    /// keeper there); the original's routing runs on the four slots, the other humans rest.</item>
     /// </list>
     /// </summary>
     public static class HumanWindow
@@ -50,6 +52,12 @@ namespace Kunio.Game.Core.Flow
         /// <summary>The human whose record a RAM slot holds between routings (0: none).</summary>
         public static int Resident(ReadOnlySpan<byte> ram, HumanControl humans, int slot)
         {
+            if (Shootout(ram))
+            {
+                byte assigned = ram[Assignment + slot];
+                return assigned <= HumanControl.LastObject ? humans.HumanOf(assigned) : 0;
+            }
+
             int team = slot & 1;
             int captain = Captain(ram, humans, team);
             if (slot < 2) return captain;
@@ -102,8 +110,26 @@ namespace Kunio.Game.Core.Flow
             if (humans is null) throw new ArgumentNullException(nameof(humans));
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             ClassicRam.Validate(ram);
-            if ((ram[0x5C] & 1) != 0) Kickoff(ram, humans, rom);
+            if (Shootout(ram)) Series(ram, humans, rom);
+            else if ((ram[0x5C] & 1) != 0) Kickoff(ram, humans, rom);
             else Open(ram, humans, rom);
+        }
+
+        // `$57` bit 5: a penalty series.
+        private static bool Shootout(ReadOnlySpan<byte> ram) => (ram[0x57] & 0x20) != 0;
+
+        // E6.f: in a shootout the slots are the kick's (Penalties.Setup): the residents are the humans of the slots' objects, the
+        // original's routing runs on them as on four pads, and the other humans rest.
+        private static void Series(Span<byte> ram, HumanControl humans, ClassicPrgRom rom)
+        {
+            Settle(ram, humans);
+            if ((ram[0x5C] & 1) != 0) ClassicKickoffInput.Route(ram, rom);
+            else for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++) ClassicPadRouter.Route(ram, pad, rom);
+            for (int slot = 0; slot < ClassicPadPoll.PadCount; slot++)
+            {
+                int h = Resident(ram, humans, slot);
+                if (h != 0) Take(ram, slot, humans.Record(h));
+            }
         }
 
         private static void Open(Span<byte> ram, HumanControl humans, ClassicPrgRom rom)

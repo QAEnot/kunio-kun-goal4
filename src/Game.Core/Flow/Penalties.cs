@@ -13,6 +13,8 @@ namespace Kunio.Game.Core.Flow
     /// the human and a bot in turn, the bots in slot order without the human's (developer, 2026-12-02); two or more: the humans only, in
     /// the order of their numbers, in a circle. Humans are the pads' objects, so a human goalkeeper kicks in turn.</item>
     /// <item>The defending goalkeeper is played by the human of that position, else by the AI (developer); the other pads rest.</item>
+    /// <item>E6.f, a match with <see cref="HumanControl"/>: the same order with humans by number; the kicker's and keeper's humans get the
+    /// slots, the other humans rest (<see cref="HumanWindow"/>, a shootout).</item>
     /// <item>10 s a kick (T358: 8 s, the original's); training: T358's clock bytes, 9:59 after the first tick.</item>
     /// <item>A goalkeeper who kicks stands on the spot: X = $02E8 (T358 6E20, called from 00:BD40).</item>
     /// </list>
@@ -84,22 +86,28 @@ namespace Kunio.Game.Core.Flow
             }
 
             int team = kick & 1;
-            Span<int> humans = stackalloc int[ClassicPadPoll.PadCount];
-            int count = 0;
-            for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
+            int keeper = (team ^ 1) | 0x0A;
+            int kicker;
+            if (state.Humans is { } control) kicker = Extended(ram, control, team, kick >> 1, keeper);
+            else
             {
-                int obj = ram[0x568 + pad];
-                if (obj < 0x0C && (obj & 1) == team) humans[count++] = obj;
+                Span<int> humans = stackalloc int[ClassicPadPoll.PadCount];
+                int count = 0;
+                for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
+                {
+                    int obj = ram[0x568 + pad];
+                    if (obj < 0x0C && (obj & 1) == team) humans[count++] = obj;
+                }
+
+                kicker = Kicker(team, kick >> 1, humans.Slice(0, count));
+                for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
+                {
+                    int obj = ram[0x568 + pad];
+                    if (obj != kicker && obj != keeper) ram[0x568 + pad] = 0xFF;
+                }
             }
 
-            int kicker = Kicker(team, kick >> 1, humans.Slice(0, count));
-            int keeper = (team ^ 1) | 0x0A;
             ram[0x5CC] = (byte)kicker;
-            for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
-            {
-                int obj = ram[0x568 + pad];
-                if (obj != kicker && obj != keeper) ram[0x568 + pad] = 0xFF;
-            }
 
             for (int x = 0; x < 0x0C; x++)
             {
@@ -120,6 +128,27 @@ namespace Kunio.Game.Core.Flow
                 ram[0x5BF] = 0xFF;
             }
             else MatchStarter.SetClock(ram, KickSeconds);
+        }
+
+        /// <summary>E6.f: the kicker of a match with <see cref="HumanControl"/>: the team's humans are the objects of its humans in the order
+        /// of their numbers; the slots hold the kicker's object (slot <paramref name="team"/>) and the keeper's (slot team ^ 1) when a human
+        /// drives them, every other slot `$FF`. <see cref="HumanWindow"/> lends a slot's record to the human of its object for the kick,
+        /// so every other human rests (their objects are the AI's).</summary>
+        private static int Extended(Span<byte> ram, HumanControl control, int team, int teamKick, int keeper)
+        {
+            Span<int> humans = stackalloc int[TeamLineup.Positions];
+            int count = 0;
+            for (int h = 1; h <= HumanControl.Humans; h++)
+            {
+                byte obj = control.Object(h);
+                if (obj != HumanControl.None && (obj & 1) == team) humans[count++] = obj;
+            }
+
+            int kicker = Kicker(team, teamKick, humans.Slice(0, count));
+            ram.Slice(0x568, ClassicPadPoll.PadCount).Fill(HumanControl.None);
+            if (control.HumanOf(kicker) != 0) ram[0x568 + team] = (byte)kicker;
+            if (control.HumanOf(keeper) != 0) ram[0x568 + (team ^ 1)] = (byte)keeper;
+            return kicker;
         }
 
         /// <summary>T358 6E20 (00:BD40): the kicking team's goalkeeper object stands on the spot.</summary>

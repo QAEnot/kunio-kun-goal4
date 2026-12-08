@@ -78,6 +78,8 @@ The random runs are coverage, not proof that every AI path is right with humans 
 ### 3.6 Penalties
 - Kicker/keeper order is the developer's (2026-12-01); `Penalties` maps them to the four RAM slots per kick. Extended: map the kicker's
   and keeper's humans through the window (or the resident slots) instead of pads 0-3.
+- Done (E6.f): the team's humans by number; `$0568+team` = kicker, `$0568+(team^1)` = keeper when a human drives them; in a shootout
+  the window's residents are the humans of the slots' objects and the original's routing runs on the slots; the other humans rest.
 
 ### 3.7 Client
 - Local play: up to 4 pads (developer 2026-12-08); more humans only over the network (E5). Extended line-ups with ≤ 4 local humans on

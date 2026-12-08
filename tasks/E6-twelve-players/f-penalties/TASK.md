@@ -1,7 +1,7 @@
 ---
 id: E6.f
 title: Penalties with humans on any position
-status: todo
+status: done
 estimate: 60m
 depends: E6.d
 scope: src/Game.Core/Flow/Penalties.cs; tests/Game.Core.Tests/Flow/HumanPenaltyTests.cs; tasks/E6-twelve-players/f-penalties/
@@ -40,6 +40,6 @@ $DOTNET_ROOT/dotnet.exe test tests/Game.Core.Tests -c Release --filter "FullyQua
 Expected: all pass.
 
 ## Done when
-- [ ] Verify passes; classic tests named there unchanged.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E6.f: …`.
+- [x] Verify passes; classic tests named there unchanged.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E6.f: …`.
