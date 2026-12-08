@@ -49,6 +49,10 @@ namespace Kunio.Game.Core
         /// <summary>E17.c: the T358 hack's passes in a match with rules (<see cref="Flow.T358Passes"/>).</summary>
         public Flow.T358Passes Passes { get; } = new Flow.T358Passes();
 
+        /// <summary>E6.b: the humans of a match outside the four-pad line-up (<see cref="Flow.HumanControl"/>); null: the classic line-up,
+        /// whose pads are the RAM's four. Part of the snapshot while set.</summary>
+        public Flow.HumanControl? Humans { get; set; }
+
         /// <summary>The passes of the step running on this thread, when its match has rules; null otherwise.</summary>
         internal static Flow.T358Passes? CurrentPasses => t_current is { Rules: { } } state ? state.Passes : null;
 

@@ -1,7 +1,7 @@
 ---
 id: E6.b
 title: `HumanControl` state, snapshot and hash
-status: todo
+status: done
 estimate: 60m
 depends: E6.a
 scope: src/Game.Core/Flow/HumanControl.cs; src/Game.Core/ClassicMatch.cs; src/Game.Core/ClassicPadPoll.cs; tests/Game.Core.Tests/Flow/HumanControlTests.cs; tasks/E6-twelve-players/b-human-control/
@@ -43,6 +43,6 @@ $DOTNET_ROOT/dotnet.exe test tests/Game.Core.Tests -c Release --filter "FullyQua
 Expected: all pass; the classic hash test proves no change.
 
 ## Done when
-- [ ] Verify passes; classic tests named there unchanged.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E6.b: …`.
+- [x] Verify passes; classic tests named there unchanged.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E6.b: …`.
