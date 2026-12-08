@@ -1,7 +1,7 @@
 ---
 id: E19.h
 title: Client: decorative frame around the fill canvas (placeholder until the art is given)
-status: todo
+status: done
 estimate: 60m
 depends: E19.g
 scope: godot/Scripts/Video/; godot/Assets/Frame/; tasks/E19-fill-view/h-decorative-frame/

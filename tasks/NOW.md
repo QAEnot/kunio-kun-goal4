@@ -21,18 +21,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E19.h: fill frame as its own tiled node (placeholder tile), picture is the drawn rectangle (2026-12-08)
 - E19.i: fill frame time measured; only the drawn rectangle converted to RGB (2026-12-08)
 - E19.g: client fill setting, scale rule, canvas follows the window (2026-12-08)
 - E19.f: fill canvas composition (layout, drawn area, HUD band, frame) (2026-12-08)
 - E21.c: task.py: stderr apart from output, failed tests with messages (2026-12-08)
 - E19.e: weather over the whole Fill area (2026-12-08)
-- E21.b: board and NOW.md folded into the merge commit (2026-12-08)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E19.h 60m: [Client: decorative frame around the fill canvas (placeholder until the art is given)](E19-fill-view/h-decorative-frame/TASK.md)
+- none
 
 ## Waiting on the developer (needs: user)
-- E19.h 60m: [Client: decorative frame around the fill canvas (placeholder until the art is given)](E19-fill-view/h-decorative-frame/TASK.md)
+- none

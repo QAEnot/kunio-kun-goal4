@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 226 из 227 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 227 из 227 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -141,7 +141,7 @@
 | E18.p | &nbsp;&nbsp;&nbsp;&nbsp;[Title screen as T358 01/0A](tasks/E18-t358-screens/p-title/TASK.md) | ✅ | 60m | E18.e, E18.f, E18.k | → claude |
 | E18.q | &nbsp;&nbsp;&nbsp;&nbsp;[Intro screens as T358 01/01 and 01/03](tasks/E18-t358-screens/q-intro/TASK.md) | ✅ | 60m | E18.p | → claude |
 | E18.r | &nbsp;&nbsp;&nbsp;&nbsp;[Halftime scoreboard and tie screen texts as T358 00/08, 00/0C](tasks/E18-t358-screens/r-halftime/TASK.md) | ✅ | 60m | E18.o, E18.k | → claude |
-| E19 | **[Fill view: the field fills the client window (third screen setting)](tasks/E19-fill-view/GROUP.md)** | ◐ |  | E18 |  |
+| E19 | **[Fill view: the field fills the client window (third screen setting)](tasks/E19-fill-view/GROUP.md)** | ✅ |  | E18 |  |
 | E19.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design: fill view sizes, cap and frame, and its relation to the match's view rule](tasks/E19-fill-view/a-design/TASK.md) | ✅ | 60m |  | → claude |
 | E19.b | &nbsp;&nbsp;&nbsp;&nbsp;[Core: the Fill view rule (640 x 256 area), visibility, markers and snapshot flag](tasks/E19-fill-view/b-core-fill-rule/TASK.md) | ✅ | 60m |  | → claude |
 | E19.c | &nbsp;&nbsp;&nbsp;&nbsp;[Core: match config version 2 with a view-rule byte (Classic, Wide, Fill)](tasks/E19-fill-view/c-config-fill/TASK.md) | ✅ | 60m | E19.b | → claude |
@@ -149,7 +149,7 @@
 | E19.e | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation: weather over the whole Fill area](tasks/E19-fill-view/e-fill-weather/TASK.md) | ✅ | 60m | E19.d | → claude |
 | E19.f | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation: fill canvas composition (drawn area, HUD band, frame mask, pillarbox)](tasks/E19-fill-view/f-fill-canvas/TASK.md) | ✅ | 60m | E19.d | → claude |
 | E19.g | &nbsp;&nbsp;&nbsp;&nbsp;[Client: the fill screen setting, scale rule and a canvas that follows the window](tasks/E19-fill-view/g-client-fill-setting/TASK.md) | ✅ | 60m | E19.c, E19.f | → claude |
-| E19.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client: decorative frame around the fill canvas (placeholder until the art is given)](tasks/E19-fill-view/h-decorative-frame/TASK.md) | ☐ ▶ | 60m | E19.g | → claude |
+| E19.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client: decorative frame around the fill canvas (placeholder until the art is given)](tasks/E19-fill-view/h-decorative-frame/TASK.md) | ✅ | 60m | E19.g | → claude |
 | E19.i | &nbsp;&nbsp;&nbsp;&nbsp;[Frame-time check of the fill views, as E11.f](tasks/E19-fill-view/i-fill-performance/TASK.md) | ✅ | 60m | E19.e, E19.g | → claude |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |
 | E2.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Mode and option captures](tasks/E2-coverage/E2.1-mode-captures/GROUP.md)** | ✅ |  |  |  |
