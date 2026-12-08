@@ -1,0 +1,287 @@
+using System.Text;
+using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
+using Kunio.Game.Net.Messages;
+using Kunio.Nes.Oracle;
+using Xunit.Abstractions;
+
+namespace Kunio.Game.Net.Tests.Messages;
+
+/// <summary>E5.c: the binary form of every message of NETPLAY.md §3.</summary>
+public sealed class MessageCodecTests
+{
+    private readonly ITestOutputHelper _output;
+
+    public MessageCodecTests(ITestOutputHelper output) => _output = output;
+
+    private static byte[] Bytes(Random random, int length)
+    {
+        var bytes = new byte[length];
+        random.NextBytes(bytes);
+        return bytes;
+    }
+
+    /// <summary>Up to 32 UTF-8 bytes, Latin and Cyrillic (2-byte) letters mixed.</summary>
+    private static string Text(Random random, bool full = false)
+    {
+        var text = new StringBuilder();
+        while (true)
+        {
+            char c = random.Next(3) == 0 ? (char)('А' + random.Next(32)) : (char)('a' + random.Next(26));
+            if (Encoding.UTF8.GetByteCount(text.ToString() + c) > 32) break;
+            text.Append(c);
+            if (!full && random.Next(8) == 0) break;
+        }
+        return text.ToString();
+    }
+
+    private static MatchConfig Config(Random random)
+    {
+        int team0 = random.Next(MatchConfig.TeamCount), team1 = (team0 + 1 + random.Next(MatchConfig.TeamCount - 1)) % MatchConfig.TeamCount;
+        return new MatchConfig(humans0: random.Next(7), humans1: random.Next(7), overtimeSeconds: random.Next(30, 601),
+            halfSeconds: random.Next(120, 601), humidity: 20 * random.Next(6), rain: random.Next(5), wind: random.Next(5),
+            team0: team0, team1: team1, viewRule: (ClassicViewRule)random.Next(3));
+    }
+
+    private static Command NewCommand(Random random) =>
+        new((CommandId)random.Next(1, 5), Bytes(random, random.Next(Command.MaxArgs + 1)));
+
+    private static readonly Dictionary<MessageType, Func<Random, Message>> Generators = new()
+    {
+        [MessageType.Hello] = r => new Hello((ushort)r.Next(65536), Text(r), Text(r)),
+        [MessageType.Challenge] = r => new Challenge(Bytes(r, 16), (uint)r.Next()),
+        [MessageType.Auth] = r => new Auth(Bytes(r, 16), Bytes(r, 32)),
+        [MessageType.Welcome] = r => new Welcome(r.Next(1, 33), Bytes(r, 32), Bytes(r, 16)),
+        [MessageType.Reject] = r => new Reject((CloseReason)r.Next(1, 10), Text(r)),
+        [MessageType.LobbyState] = r => new LobbyState((ushort)r.Next(65536),
+            Enumerable.Range(0, 12).Select(_ => new LobbySlot(r.Next(33), r.Next(4))).ToArray(), r.Next(33), Bytes(r, 32),
+            Config(r), new Series((uint)r.Next(), r.Next(2) == 1), (LobbyPhase)r.Next(5), Text(r)),
+        [MessageType.LobbyRequest] = r => new LobbyRequest((LobbyAction)r.Next(1, 7), r.Next(13), r.Next(33)),
+        [MessageType.PeerInfo] = r => new PeerInfo(Bytes(r, 32), Text(r)),
+        [MessageType.MenuEdit] = r => new MenuEdit((MenuEditKind)r.Next(1, 7), (ushort)r.Next(65536), Bytes(r, r.Next(256))),
+        [MessageType.Start] = r => new Start(Config(r), new Series((uint)r.Next()), (ushort)r.Next(65536),
+            (ulong)r.NextInt64(), (uint)r.Next()),
+        [MessageType.Input] = r => new Input(r.Next(1, 13), r.Next(1 << 20), Bytes(r, r.Next(1, 17)), r.Next(-1, 1 << 20)),
+        [MessageType.Confirmed] = r => new Confirmed(r.Next(1 << 20),
+            Enumerable.Range(0, r.Next(1, 9)).Select(_ => new ConfirmedStep(Bytes(r, 12),
+                Enumerable.Range(0, r.Next(4) == 0 ? r.Next(1, 4) : 0).Select(_ => NewCommand(r)).ToArray())).ToArray(),
+            r.Next(2) == 0 ? null : new StepHash(r.Next(1 << 20), (ulong)r.NextInt64())),
+        [MessageType.Ping] = r => new Ping((uint)r.Next(), (uint)r.Next(), r.Next(int.MinValue, int.MaxValue)),
+        [MessageType.CommandRequest] = r => new CommandRequest(NewCommand(r)),
+        [MessageType.ResyncRequest] = r => new ResyncRequest(r.Next()),
+        [MessageType.State] = r => new State(r.Next(), Bytes(r, r.Next(2) == 0 ? ClassicMatch.SnapshotSize : ClassicMatch.ExtendedSnapshotSize)),
+        [MessageType.Leave] = r => new Leave((CloseReason)r.Next(10)),
+        [MessageType.Reconnect] = r => new Reconnect(Bytes(r, 16), r.Next(-1, 1 << 20)),
+    };
+
+    public static IEnumerable<object[]> Types() => Enum.GetValues<MessageType>().Select(t => new object[] { t });
+
+    [Theory]
+    [MemberData(nameof(Types))]
+    public void EveryMessageRoundTrips(MessageType type)
+    {
+        var random = new Random(1000 + (int)type);
+        int iterations = type == MessageType.State ? 100 : 1000;            // random snapshots deflate slowly
+        for (int i = 0; i < iterations; i++)
+        {
+            Message message = Generators[type](random);
+            Assert.Equal(type, message.Type);
+            byte[] bytes = MessageCodec.ToBytes(message);
+            Message read = MessageCodec.Read(bytes);
+            Assert.Equal(type, read.Type);
+            Assert.Equal(bytes, MessageCodec.ToBytes(read));
+        }
+    }
+
+    [Fact]
+    public void FieldsSurviveTheRoundTrip()
+    {
+        var hello = (Hello)MessageCodec.Read(MessageCodec.ToBytes(new Hello(1, "0.9.0", "Кунио")));
+        Assert.Equal((1, "0.9.0", "Кунио"), (hello.Protocol, hello.GameVersion, hello.PlayerName));
+
+        var config = new MatchConfig(humans0: 2, team0: 5, team1: 9, viewRule: ClassicViewRule.Fill);
+        var series = new Series(77);
+        byte[] hash = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
+        var slots = Enumerable.Range(0, 12).Select(i => new LobbySlot(i == 2 ? 7 : 0, i == 2 ? 3 : 0)).ToArray();
+        var lobby = (LobbyState)MessageCodec.Read(MessageCodec.ToBytes(
+            new LobbyState(513, slots, 7, hash, config, series, LobbyPhase.Tactics, "room")));
+        Assert.Equal(513, lobby.Revision);
+        Assert.Equal(7, lobby.Slots[2].PlayerId);
+        Assert.True(lobby.Slots[2].Ready && lobby.Slots[2].Captain);
+        Assert.Equal(0, lobby.Slots[3].PlayerId);
+        Assert.Equal(hash, lobby.GameplayHash.ToArray());
+        Assert.Equal(config.ToBytes(), lobby.Config.ToBytes());
+        Assert.Equal(series.ToBytes(), lobby.Series.ToBytes());
+        Assert.Equal((LobbyPhase.Tactics, "room"), (lobby.Phase, lobby.RoomName));
+
+        var confirmed = (Confirmed)MessageCodec.Read(MessageCodec.ToBytes(new Confirmed(40,
+            new[] { new ConfirmedStep(new byte[12]), new ConfirmedStep(Enumerable.Repeat((byte)0x81, 12).ToArray(),
+                new[] { new Command(CommandId.SetController, new byte[] { 3, 0 }) }) },
+            new StepHash(40, 0x0123456789ABCDEF))));
+        Assert.Equal(40, confirmed.FirstStep);
+        Assert.Equal(2, confirmed.Steps.Count);
+        Assert.Empty(confirmed.Steps[0].Commands);
+        Assert.Equal(0x81, confirmed.Steps[1].Inputs[11]);
+        Assert.Equal(CommandId.SetController, confirmed.Steps[1].Commands[0].Id);
+        Assert.Equal(new byte[] { 3, 0 }, confirmed.Steps[1].Commands[0].Args.ToArray());
+        Assert.Equal((40, 0x0123456789ABCDEFUL), (confirmed.Hash!.Value.Step, confirmed.Hash.Value.Hash));
+    }
+
+    [Fact]
+    public void LayoutIsLittleEndianAsSpecified()
+    {
+        Assert.Equal(new byte[] { 0x20, 3, 0x04, 0x03, 0x02, 0x01, 2, 0xAA, 0xBB, 0xFF, 0xFF, 0xFF, 0xFF },
+            MessageCodec.ToBytes(new Input(3, 0x01020304, new byte[] { 0xAA, 0xBB }, -1)));
+        Assert.Equal(new byte[] { 0x22, 1, 0, 0, 0, 2, 0, 0, 0, 0xFE, 0xFF, 0xFF, 0xFF }, MessageCodec.ToBytes(new Ping(1, 2, -2)));
+
+        byte[] confirmed = MessageCodec.ToBytes(new Confirmed(0x10, new[]
+            { new ConfirmedStep(Enumerable.Range(1, 12).Select(i => (byte)i).ToArray(), new[] { new Command(CommandId.EndBreak, new byte[] { 9 }) }) },
+            new StepHash(0x10, 0x8877665544332211)));
+        Assert.Equal(new byte[] { 0x21, 0x10, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 1, 9, 1, 0x10, 0, 0, 0,
+            0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88 }, confirmed);
+    }
+
+    [Fact]
+    public void SizesMatchTheSpec()
+    {
+        var random = new Random(5);
+        int Size(Message m) => MessageCodec.ToBytes(m).Length;
+
+        Assert.Equal(21, Size(new Challenge(new byte[16], 7)));
+        Assert.Equal(49, Size(new Auth(new byte[16], new byte[32])));
+        Assert.Equal(50, Size(new Welcome(1, new byte[32], new byte[16])));
+        Assert.Equal(4, Size(new LobbyRequest(LobbyAction.Ready, 1, 1)));
+        Assert.Equal(13, Size(new Ping(0, 0, 0)));
+        Assert.Equal(5, Size(new ResyncRequest(0)));
+        Assert.Equal(2, Size(new Leave(CloseReason.Quit)));
+        Assert.Equal(21, Size(new Reconnect(new byte[16], -1)));
+        Assert.Equal(1 + MatchConfig.Size + Series.Size + 2 + 8 + 4, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0)));
+        Assert.Equal(81, 1 + MatchConfig.Size + Series.Size + 2 + 8 + 4);
+        for (int n = 1; n <= Input.MaxPads; n++) Assert.Equal(11 + n, Size(new Input(1, 0, new byte[n], -1)));
+        for (int n = 1; n <= Confirmed.MaxSteps; n++)
+        {
+            ConfirmedStep[] steps = Enumerable.Range(0, n).Select(_ => new ConfirmedStep(new byte[12])).ToArray();
+            Assert.Equal(7 + 13 * n, Size(new Confirmed(0, steps)));
+            Assert.Equal(7 + 13 * n + 12, Size(new Confirmed(0, steps, new StepHash(0, 0))));
+        }
+
+        // Upper bounds with the longest strings and payloads.
+        string longest = new('x', 32);
+        Assert.Equal(69, Size(new Hello(1, longest, longest)));
+        Assert.Equal(35, Size(new Reject(CloseReason.Full, longest)));
+        Assert.Equal(66, Size(new PeerInfo(new byte[32], longest)));
+        Assert.Equal(260, Size(new MenuEdit(MenuEditKind.Lineup, 0, new byte[MenuEdit.MaxPayload])));
+        Assert.Equal(64, Size(new CommandRequest(new Command(CommandId.SwapPositions, new byte[Command.MaxArgs]))));
+        Assert.Equal(160, Size(new LobbyState(0, new LobbySlot[12], 0, new byte[32], new MatchConfig(), new Series(1), LobbyPhase.Room, longest)));
+        _output.WriteLine($"Start {1 + MatchConfig.Size + Series.Size + 14}, LobbyState ≤ 160 (MatchConfig {MatchConfig.Size}, Series {Series.Size})");
+
+        Assert.Equal(Generators.Count, Enum.GetValues<MessageType>().Length);
+        var unreliable = new[] { MessageType.Input, MessageType.Confirmed, MessageType.Ping };
+        foreach (var (type, generate) in Generators)
+            Assert.Equal(unreliable.Contains(type) ? 1 : 0, generate(random).Channel);
+    }
+
+    [Theory]
+    [MemberData(nameof(Types))]
+    public void MalformedIsRejected(MessageType type)
+    {
+        var random = new Random(2000 + (int)type);
+        for (int i = 0; i < 20; i++)
+        {
+            byte[] bytes = MessageCodec.ToBytes(Generators[type](random));
+            for (int length = 0; length < bytes.Length; length++)
+                Assert.Throws<FormatException>(() => MessageCodec.Read(bytes.AsSpan(0, length)));
+            Assert.Throws<FormatException>(() => MessageCodec.Read(bytes.Concat(new byte[] { 0 }).ToArray()));
+        }
+    }
+
+    [Fact]
+    public void FieldsOutOfRangeAreRejected()
+    {
+        var known = Enum.GetValues<MessageType>().Select(t => (int)t).ToHashSet();
+        for (int t = 0; t < 256; t++)
+            if (!known.Contains(t)) Assert.Throws<FormatException>(() => MessageCodec.Read(new[] { (byte)t, (byte)0, (byte)0, (byte)0, (byte)0 }));
+
+        // Input count 0 and 17, human 0 and 13.
+        byte[] input = MessageCodec.ToBytes(new Input(1, 0, new byte[1], -1));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(input, 6, 0)));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x20, 1, 0, 0, 0, 0, 17 }.Concat(new byte[17 + 4]).ToArray()));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(input, 1, 0)));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(input, 1, 13)));
+
+        // Confirmed count 0 and 9, has-hash 2.
+        byte[] confirmed = MessageCodec.ToBytes(new Confirmed(0, new[] { new ConfirmedStep(new byte[12]) }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(confirmed, 5, 0)));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x21, 0, 0, 0, 0, 9 }.Concat(new byte[9 * 13 + 1]).ToArray()));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(confirmed, confirmed.Length - 1, 2)));
+
+        // Reasons, actions, kinds, commands, phases out of range.
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x05, 0, 0 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x05, 10, 0 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x40, 10 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x11, 7, 1, 1 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x11, 1, 13, 1 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x13, 7, 0, 0, 0 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x23, 5, 0 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x23, 1, 62 }.Concat(new byte[62]).ToArray()));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x04, 0 }.Concat(new byte[48]).ToArray()));
+        byte[] lobby = MessageCodec.ToBytes(new LobbyState(0, new LobbySlot[12], 0, new byte[32], new MatchConfig(), new Series(1), LobbyPhase.Room, ""));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, lobby.Length - 2, 5)));      // phase
+        Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, 4, 4)));                     // slot flags
+        Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, 28 + 32, 1)));                // config version
+
+        // Strings: longer than 32 bytes, invalid UTF-8.
+        Assert.Throws<ArgumentException>(() => new Hello(1, new string('я', 17), ""));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x05, 1, 33 }.Concat(new byte[33]).ToArray()));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x05, 1, 2, 0xC3, 0x28 }));
+
+        // Snapshots: bad deflate, wrong inflated length.
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x31, 0, 0, 0, 0, 3, 0, 0xFF, 0xFF, 0xFF }));
+        byte[] state = MessageCodec.ToBytes(new State(0, new byte[ClassicMatch.SnapshotSize]));
+        byte[] shortDeflate = Deflate(new byte[ClassicMatch.SnapshotSize - 1]);
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x31, 0, 0, 0, 0, (byte)shortDeflate.Length, (byte)(shortDeflate.Length >> 8) }
+            .Concat(shortDeflate).ToArray()));
+        byte[] bomb = Deflate(new byte[1 << 20]);
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x31, 0, 0, 0, 0, (byte)bomb.Length, (byte)(bomb.Length >> 8) }
+            .Concat(bomb).ToArray()));
+        Assert.IsType<State>(MessageCodec.Read(state));
+    }
+
+    private static byte[] Patched(byte[] bytes, int at, byte value)
+    {
+        byte[] copy = (byte[])bytes.Clone();
+        copy[at] = value;
+        return copy;
+    }
+
+    private static byte[] Deflate(byte[] raw)
+    {
+        using var output = new MemoryStream();
+        using (var deflate = new System.IO.Compression.DeflateStream(output, System.IO.Compression.CompressionLevel.Optimal, true))
+            deflate.Write(raw);
+        return output.ToArray();
+    }
+
+    /// <summary>A match state after a minute and a half of play compresses to at most 1200 bytes on the wire.</summary>
+    [SkippableFact]
+    public void StateCompresses()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var config = new MatchConfig(team0: 0, team1: 3);
+        var match = new ClassicMatch(rom, MatchStarter.Start(config, rom, 0x2468).Ram) { Rules = new MatchRules(config, false) };
+        var random = new Random(9);
+        int worst = 0;
+        for (int step = 1; step <= 1800; step++)
+        {
+            byte pad = (byte)(random.Next(8) == 0 ? 0x80 : 1 << random.Next(4));
+            match.Step(new byte[] { pad, (byte)random.Next(256), 0, 0 });
+            if (step % 300 != 0) continue;
+            byte[] wire = MessageCodec.ToBytes(new State(step, match.SaveState()));
+            worst = Math.Max(worst, wire.Length);
+            _output.WriteLine($"step {step}: snapshot {ClassicMatch.SnapshotSize} B -> message {wire.Length} B");
+        }
+
+        Assert.InRange(worst, 1, 1200);
+    }
+}

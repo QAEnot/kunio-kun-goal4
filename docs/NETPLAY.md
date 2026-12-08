@@ -25,7 +25,7 @@ Words *must*, *should* as in RFC 2119. All integers little-endian; sizes in byte
 
 ## 2. Transport
 
-UDP through LiteNetLib (MIT), wrapped by `ITransport` (E5.b) so tests run on an in-memory transport with simulated latency, jitter
+UDP through LiteNetLib 2.x (MIT; pinned 2.1.5 since E5.c), wrapped by `ITransport` (E5.b) so tests run on an in-memory transport with simulated latency, jitter
 and loss. Channels:
 
 | Channel | Delivery | Messages |
@@ -42,7 +42,10 @@ has not completed authentication after 5 s is dropped.
 
 Every message starts with a 1-byte type. "B" = byte, "U16/U32/I32/U64" = integers, "S" = string (U8 length + UTF-8, ≤ 32 bytes for
 names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 2: the last byte is the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c)), "Ser" = `Series`
-binary form (`Series.Size` bytes, version 2).
+binary form (`Series.Size` bytes, version 2). "Cmd" = a command (§8): B id (1..4), B length (0..61), argument bytes.
+
+The serializer is `Kunio.Game.Net.Messages.MessageCodec` (E5.c). A message is exactly its layout: trailing bytes, a truncated
+message, an unknown type, a field out of range, a string over 32 bytes, invalid UTF-8 or deflate are rejected (`FormatException`).
 
 | Type | Name | Dir | Ch | Layout (after type) | Size |
 |---|---|---|---|---|---|
@@ -51,19 +54,19 @@ binary form (`Series.Size` bytes, version 2).
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..32), H32 server proof, 16 B reconnect token | 50 |
 | 0x05 | Reject | S→C | 0 | B reason (§10), S text | ≤ 35 |
-| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id, H32 gameplay hash, Cfg, Ser, B phase (§5), S room name | ~170 |
-| 0x11 | LobbyRequest | C→S | 0 | B action (1 take human number, 2 leave it, 3 ready, 4 not ready, 5 make captain [host], 6 kick [host]), B human number, B player id | 4 |
+| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, B phase (§5), S room name | ≤ 160 |
+| 0x11 | LobbyRequest | C→S | 0 | B action (1 take human number, 2 leave it, 3 ready, 4 not ready, 5 make captain [host], 6 kick [host]), B human number (0..12), B player id (0..32) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
-| 0x13 | MenuEdit | C→S | 0 | B kind (§5), U16 base revision, B length, bytes | ≤ 260 |
-| 0x14 | Start | S→C | 0 | Cfg, Ser, U16 seed, U64 start state hash, U32 server time of step 0 (ms) | ~100 |
-| 0x20 | Input | C→S | 1 | B human number, I32 first step, B count n (1..16), n × B pad byte, I32 last confirmed step seen | 11 + n |
-| 0x21 | Confirmed | S→C | 1 | I32 first step, B count n (1..8), n × (12 B inputs, B command count, commands), B has hash, [I32 step, U64 hash] | 7 + 13n (+12) |
+| 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..6), U16 base revision, B length, bytes | ≤ 260 |
+| 0x14 | Start | S→C | 0 | Cfg, Ser, U16 seed, U64 start state hash, U32 server time of step 0 (ms) | 81 |
+| 0x20 | Input | C→S | 1 | B human number (1..12), I32 first step, B count n (1..16), n × B pad byte, I32 last confirmed step seen (-1: none) | 11 + n |
+| 0x21 | Confirmed | S→C | 1 | I32 first step, B count n (1..8), n × (12 B inputs, B command count (0..12), commands as Cmd), B has hash (0/1), [I32 step, U64 hash] | 7 + 13n (+12) (+ commands) |
 | 0x22 | Ping | either | 1 | U32 sender time (ms), U32 echo time, I32 sender current step | 13 |
-| 0x23 | CommandRequest | C→S | 0 | B command (§8), bytes | ≤ 64 |
+| 0x23 | CommandRequest | C→S | 0 | Cmd | ≤ 64 |
 | 0x30 | ResyncRequest | C→S | 0 | I32 step of the mismatch | 5 |
-| 0x31 | State | S→C | 0 | I32 step, U16 length, snapshot (deflate) (§7.3) | ≤ ~2300 |
-| 0x40 | Leave | either | 0 | B reason | 2 |
-| 0x41 | Reconnect | C→S | 0 | 16 B token, I32 last confirmed step | 21 |
+| 0x31 | State | S→C | 0 | I32 step, U16 length, snapshot (deflate, RFC 1951) (§7.3); inflated: `SnapshotSize` or `ExtendedSnapshotSize` bytes | ≈ 900 (E5.c: 815-882 over 90 s of play) |
+| 0x40 | Leave | either | 0 | B reason (§10; 0 = quit) | 2 |
+| 0x41 | Reconnect | C→S | 0 | 16 B token, I32 last confirmed step (-1: none) | 21 |
 
 Bandwidth at 12 players: input ≈ 16 B × 20/s up per client; confirmed ≈ 120 B × 20/s down per client ⇒ server ≈ 29 KB/s up for 12
 clients. Resync ≈ 2.3 KiB.

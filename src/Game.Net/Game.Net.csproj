@@ -5,8 +5,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- E5.b: UDP transport (MIT), pinned; NETPLAY.md §2. -->
-    <PackageReference Include="LiteNetLib" Version="[1.3.5]" />
+    <!-- E5.b: UDP transport (MIT), pinned; 2.x since E5.c (developer: modern versions when stable); NETPLAY.md §2. -->
+    <PackageReference Include="LiteNetLib" Version="[2.1.5]" />
   </ItemGroup>
 
   <PropertyGroup>
