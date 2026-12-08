@@ -1,7 +1,7 @@
 ---
 id: E20
 title: Kit colours chosen for a match and seen by every player
-depends: E16, E5
+depends: E16
 ---
 
 # E20. Kit colours chosen for a match and seen by every player
@@ -17,4 +17,4 @@ Developer, 2026-12-08 (after E16): players will choose the kit colours later; fo
 What exists (E16.a-c): `Kit` with 8 roles (`SpritePalettes`), per team and keeper; the client applies the pack set's kits
 (`MatchRunner`, `KunioSession.Content.Kits`); `hair` and `socks` have no renderer.
 
-Order: a (design, splits the rest) → leaves. Deferred until netplay (E5) is in place, or earlier if the developer asks.
+Order: a (design, splits the rest) → leaves. Developer, 2026-12-08: the offline leaves (b-d) go now; only E20.e waits for the lobby (E5.c, E5.e).

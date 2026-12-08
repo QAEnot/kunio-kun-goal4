@@ -32,7 +32,8 @@ The top part is written by hand by the coordinator; the part below the marker is
 - none
 
 ## Ready for claude
-- none
+- E20.b 60m: [Content: named kit variants per team in kit files](E20-kit-colours/b-kit-names/TASK.md)
+- E20.c 60m: [Presentation: match kits per side (wire form), side kits in SpritePalettes, clash rule](E20-kit-colours/c-match-kits/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none
