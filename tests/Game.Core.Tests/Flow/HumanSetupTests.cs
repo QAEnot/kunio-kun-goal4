@@ -57,15 +57,6 @@ public sealed class HumanSetupTests(ITestOutputHelper output)
         {
             if (s % 4 == 0) for (int h = 0; h < 12; h++) pads[h] = (byte)(random.Next(256) & 0xCF);
             match.Step(pads);
-            int taker = match.Ram[0x4D6];
-            if (match.Ram[0x59] == 6 && taker < 12 && match.Ram[0x650 + taker] < 0x80)
-            {
-                // Until E6.e a human set-piece taker stalls the match (E6.a probe): the AI takes it, as E6.e will do.
-                byte[] state = match.SaveState();
-                state[0x650 + taker] |= 0x80;
-                match.LoadState(state);
-            }
-
             bool now = match.Ram[0x59] == 1 && (match.Ram[0x5C] & 1) != 0;       // after 00:BB13, waiting for the kickoff
             if (now && !waiting)
             {
