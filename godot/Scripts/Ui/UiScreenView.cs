@@ -45,6 +45,7 @@ public abstract partial class UiScreenView : Control
         _canvas = new UiCanvas(ClientText.Font());
         _palette = new NesPalette(KunioSession.Palette ?? FallbackPalette());
         UiColors.BackgroundRgb.CopyTo(_extra, (UiColors.Background - 64) * 3);
+        UiColors.BoardRgb.CopyTo(_extra, (UiColors.Board - 64) * 3);
         _sprites = MenuSprites.Create(KunioSession.SpriteImage);              // E18.f: the hack's markers and figures
         _canvas.Sprites = _sprites != null;
         _reader = new PadReader(PadBindings.Load());

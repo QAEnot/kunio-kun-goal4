@@ -42,6 +42,7 @@ namespace Kunio.Game.Content.Packs
             Run("'", 0x4000, 117);
             Run(":", 0x6000, 100);
             Run("⚽", 0x4000, 4);                                              // the ball of the menu headers (E14.a)
+            Run("♪", 0x4000, 32);                                             // the locker room's "Музыка ♪" (E18.j, 02/84 cell $440)
             return map;
         }
 

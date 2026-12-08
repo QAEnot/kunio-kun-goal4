@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Kunio.Client.Input;
 using Kunio.Game.Content.Text;
+using Kunio.Game.Core.Sprites;
 
 namespace Kunio.Client.Ui.Screens;
 
@@ -14,6 +15,9 @@ namespace Kunio.Client.Ui.Screens;
 /// <item>A or Start on an enabled item raises <see cref="Chosen"/>; on a disabled one nothing happens (05:92BF $FF: Игроки, Информация,
 /// Характ—ки in a team match). B puts the cursor on В игру (the original resets it to 2).</item>
 /// </list>
+/// E18.j: the layout of the hack's 02/84 (capture <c>locker-00</c>, background cells, client y = 8 × row − 8): the title from column 9, the
+/// half centred over the board on a tile, the board drawn as the hack's tiles show it, the coach and the captain of the side whose turn
+/// it is (<see cref="Figures"/>), items white when enabled and teal when not, no team name.
 /// </summary>
 public sealed class LockerRoomScreen : UiScreen
 {
@@ -30,24 +34,28 @@ public sealed class LockerRoomScreen : UiScreen
     // NES rows are 8 lines; the UI canvas (224 lines) starts at NES line 8.
     private static int Y(int row) => row * 8 - 8;
 
-    private readonly string _team;
     private readonly int _half;
+    private readonly LockerFigures? _figures;
 
     /// <param name="half">1-4 (overtime 3-4).</param>
-    /// <param name="team">The team's name, shown under the title (whose captain steers).</param>
     /// <param name="pad">The captain's pad.</param>
-    public LockerRoomScreen(Strings text, int half, string team, int pad) : base(text)
+    /// <param name="figures">E18.j: the coach and captain of the side at the menu; null: none.</param>
+    public LockerRoomScreen(Strings text, int half, int pad, LockerFigures? figures = null) : base(text)
     {
         if (half < 1 || half > 4) throw new ArgumentOutOfRangeException(nameof(half));
         if (pad < 0 || pad >= PadBindings.Pads) throw new ArgumentOutOfRangeException(nameof(pad));
         _half = half;
-        _team = team ?? throw new ArgumentNullException(nameof(team));
+        _figures = figures;
         Owners = 1 << pad;
         Init();
     }
 
-    /// <summary>The cursor 0-6 (<see cref="Item"/>).</summary>
-    public int Cursor { get; private set; }
+    /// <summary>E18.j: frames since the screen opened, from 1 (the figures' animation).</summary>
+    public long Frame { get; set; } = 1;
+
+    /// <summary>The cursor 0-6 (<see cref="Item"/>). E18.j: В игру when the screen opens, as the hack's <c>$05CA</c> = 2 on 02/84 for each
+    /// side (emulator probe).</summary>
+    public int Cursor { get; private set; } = (int)Item.Play;
 
     /// <summary>Items that can be chosen. The original's team match: Тактика, В игру, Погода, Музыка; the host enables the ones whose
     /// screens exist (Тактика: E14.h.2; Погода, Музыка: E14.h.4, E14.h.5). Default: В игру.</summary>
@@ -59,8 +67,9 @@ public sealed class LockerRoomScreen : UiScreen
     protected override void Build()
     {
         Strings t = Text;
-        Elements.Add(new UiHeader(t["locker.title"]) { Y = Y(3) });
+        Elements.Add(new UiHeader(t["locker.title"]) { Y = Y(3), X = 72 });
         Elements.Add(new Board(this) { Y = Y(5) });
+        if (_figures != null) Elements.Add(new Figures(this, _figures.Value));
         Elements.Add(new Menu(this) { Y = Y(16) });
     }
 
@@ -73,29 +82,82 @@ public sealed class LockerRoomScreen : UiScreen
         return true;
     }
 
-    // The half and the team, and the tactics board (a field on a stand, as T358's picture).
+    // E18.j: the half and the tactics board, as the hack's background tiles 02/84 draw them (columns 16-25, rows 5-14): a black edge, a
+    // white band of 2 px, a black line, the green field with 2-px white lines (outline, halfway line, centre circle, two boxes), and two
+    // legs with feet. Y is the half's line; the board starts 8 lines lower.
     private sealed class Board : UiElement
     {
+        private const int Left = 128, Width = 80, Black = 0x0F;
+
+        // The centre circle's rows from its top (x from the circle's left edge, pairs of first and last pixel; 14 rows, 14 px wide).
+        private static readonly (int From, int To)[][] Circle =
+        {
+            new[] { (4, 9) }, new[] { (2, 11) }, new[] { (1, 3), (6, 7), (10, 12) }, new[] { (1, 2), (6, 7), (11, 12) },
+            new[] { (0, 1), (6, 7), (12, 13) }, new[] { (0, 1), (6, 7), (12, 13) }, new[] { (0, 1), (6, 7), (12, 13) },
+            new[] { (0, 1), (6, 7), (12, 13) }, new[] { (0, 1), (6, 7), (12, 13) }, new[] { (0, 1), (6, 7), (12, 13) },
+            new[] { (1, 2), (6, 7), (11, 12) }, new[] { (1, 3), (6, 7), (10, 12) }, new[] { (2, 11) }, new[] { (4, 9) },
+        };
+
         private readonly LockerRoomScreen _s;
         public Board(LockerRoomScreen s) => _s = s;
 
         public override void Draw(UiCanvas canvas, bool focused)
         {
-            canvas.Text(24, Y, _s.Text.Format("locker.half", _s._half), UiColors.Text);
-            canvas.Text(24, Y + 16, _s._team, UiColors.Other);
-            int x = 128, y = Y + 8, w = 80, h = 56;
-            canvas.Fill(x, y, w, h, 0x2A);
-            canvas.Frame(x, y, w, h, UiColors.Text);
-            canvas.Frame(x + 4, y + 4, w - 8, h - 8, UiColors.Text);
-            canvas.Fill(x + w / 2, y + 4, 1, h - 8, UiColors.Text);
-            canvas.Frame(x + 4, y + h / 2 - 10, 10, 20, UiColors.Text);
-            canvas.Frame(x + w - 14, y + h / 2 - 10, 10, 20, UiColors.Text);
-            canvas.Fill(x + 4, y + h, 2, 6, UiColors.Text);                    // the stand's legs
-            canvas.Fill(x + w - 6, y + h, 2, 6, UiColors.Text);
+            string half = _s.Text.Format("locker.half", _s._half);
+            canvas.Text((Left + Width / 2 - UiCanvas.Measure(half) / 2) & ~7, Y, half, UiColors.Text);
+            byte white = UiColors.Text;
+            int x = Left, y = Y + 8;
+            canvas.Fill(x, y, Width, 56, Black);
+            canvas.Fill(x + 1, y + 1, Width - 2, 54, white);
+            canvas.Fill(x + 3, y + 3, Width - 6, 50, Black);
+            canvas.Fill(x + 4, y + 4, Width - 8, 48, UiColors.Board);
+            int fx = x + 8, fy = y + 8, fw = 64, fh = 40;                         // the field's outline
+            Box(canvas, fx, fy, fw, fh);
+            canvas.Fill(fx + 30, fy, 2, fh, white);                               // the halfway line
+            Box(canvas, fx, fy + 8, 10, 24);                                      // the boxes
+            Box(canvas, fx + fw - 10, fy + 8, 10, 24);
+            for (int row = 0; row < Circle.Length; row++)
+                foreach ((int from, int to) in Circle[row]) canvas.Fill(fx + 24 + from, fy + 13 + row, to - from + 1, 1, white);
+            foreach (int leg in new[] { x, x + Width - 8 })
+            {
+                canvas.Fill(leg, y + 64, 8, 4, Black);                            // the foot
+                canvas.Fill(leg + 1, y + 65, 6, 2, white);
+                canvas.Fill(leg + 2, y + 56, 4, 8, Black);                        // the leg, white into the foot's top line
+                canvas.Fill(leg + 3, y + 56, 2, 9, white);
+            }
+        }
+
+        private static void Box(UiCanvas canvas, int x, int y, int w, int h)
+        {
+            canvas.Fill(x, y, w, 2, UiColors.Text);
+            canvas.Fill(x, y + h - 2, w, 2, UiColors.Text);
+            canvas.Fill(x, y, 2, h, UiColors.Text);
+            canvas.Fill(x + w - 2, y, 2, h, UiColors.Text);
         }
     }
 
-    // The box with the seven items at the original's cursor places; the cursor (the marker, E18.f) before the chosen one.
+    // E18.j: the coach (T358 object 0 or 1: the side's position-0 character, frames D0/D1, each 9 frames) at (100, 114) and the captain
+    // (object 10 or 11: the side's goalkeeper body, frames D2/D3: D3 for 6 frames three times a 62-frame round, from its 33rd frame) at
+    // (60, 116), object y − 7 on the canvas (emulator probe, E18.j NOTES). The coach is drawn on top (the lower object).
+    private sealed class Figures : UiElement
+    {
+        private readonly LockerRoomScreen _s;
+        private readonly LockerFigures _f;
+        public Figures(LockerRoomScreen s, LockerFigures f) { _s = s; _f = f; }
+
+        public override void Draw(UiCanvas canvas, bool focused)
+        {
+            long t = Math.Max(0, _s.Frame - 1);
+            int coach = 0xD0 + (int)(t / 9 % 2), round = (int)(t % 62);
+            int captain = round >= 32 && (round - 32) % 12 < 6 ? 0xD3 : 0xD2;
+            int kit = T358SpriteImage.MenuKits[_f.Side & 1];
+            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, coach, 100, 114 - 7, _f.Team, _f.Coach, Kit: kit));
+            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, captain, 60, 116 - 7, _f.Team, _f.Captain, Keeper: true, Kit: kit));
+        }
+    }
+
+    // The box with the seven items at the original's cursor places; the cursor (the marker, E18.f) before the chosen one. E18.j: "Музыка ♪"
+    // (the note is the hack's tile $4000/32).
     private sealed class Menu : UiElement
     {
         private readonly LockerRoomScreen _s;
@@ -103,15 +165,20 @@ public sealed class LockerRoomScreen : UiScreen
 
         public override void Draw(UiCanvas canvas, bool focused)
         {
-            canvas.Frame(24, Y, 208, 88, UiColors.Text);
+            canvas.Frame(24, Y, 208, 88, UiColors.Text);                       // E18.j: 2 px, as the hack's tiles 40C-41A
+            canvas.Frame(25, Y + 1, 206, 86, UiColors.Text);
             for (int i = 0; i < Places.Length; i++)
             {
                 (int column, int row) = Places[i];
-                bool on = _s.Enabled.Contains((Item)i);
-                byte colour = !on ? UiColors.Dim : i == _s.Cursor ? UiColors.Text : UiColors.Other;
+                byte colour = _s.Enabled.Contains((Item)i) ? UiColors.Text : UiColors.Other;     // E18.j: T358's white and teal
                 canvas.Text(column * 8 + 8, LockerRoomScreen.Y(row), _s.Text[Ids[i]], colour);
                 if (i == _s.Cursor) canvas.Marker(column * 8, LockerRoomScreen.Y(row));
             }
         }
     }
 }
+
+/// <summary>E18.j: the locker room's figures: <paramref name="Team"/> the hack's team id, <paramref name="Side"/> 0/1 (the menus' kit
+/// <see cref="T358SpriteImage.MenuKits"/>), <paramref name="Coach"/> the character at position 0 and <paramref name="Captain"/> the
+/// goalkeeper's (<c>$0532</c> + object).</summary>
+public readonly record struct LockerFigures(int Team, int Side, int Coach, int Captain);

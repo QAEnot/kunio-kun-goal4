@@ -562,14 +562,14 @@ public partial class RomPicker : Control
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14h1-locker-room.png")); }
-            var s = new Kunio.Client.Ui.Screens.LockerRoomScreen(Kunio.Game.Content.Text.Strings.Create("ru"), 2, "Италия", 1);
+            var s = new Kunio.Client.Ui.Screens.LockerRoomScreen(Kunio.Game.Content.Text.Strings.Create("ru"), 2, 1);
             var pads = new byte[4];
             void Tap(int pad, byte bits) { pads[pad] = bits; s.Update(pads); pads[pad] = 0; s.Update(pads); }
             var chosen = new System.Collections.Generic.List<Kunio.Client.Ui.Screens.LockerRoomScreen.Item>();
             s.Chosen += chosen.Add;
             Tap(0, PadBits.Down);                                               // pad 0 is not this captain
-            bool owner = s.Cursor == 0;
-            Tap(1, PadBits.Down); Tap(1, PadBits.Right);                         // 0 -> 1 (Игроки) -> 4 (Информация): 05:90D2
+            bool owner = s.Cursor == 2;                                         // E18.j: opens on В игру
+            Tap(1, PadBits.Up); Tap(1, PadBits.Right);                           // 2 -> 1 (Игроки) -> 4 (Информация): 05:90D2
             bool moves = s.Cursor == 4;
             Tap(1, PadBits.Left); Tap(1, PadBits.A);                             // -> 1, disabled: nothing
             bool disabled = s.Cursor == 1 && chosen.Count == 0;

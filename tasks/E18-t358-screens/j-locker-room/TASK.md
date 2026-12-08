@@ -1,10 +1,10 @@
 ---
 id: E18.j
 title: Locker room as T358 02/84
-status: todo
+status: done
 estimate: 60m
 depends: E18.f
-scope: godot/Scripts/Ui/Screens/LockerRoomScreen.cs; godot/Scripts/Ui/Screens/LockerRoomView.cs; tasks/E18-t358-screens/j-locker-room/
+scope: godot/Scripts/Ui/Screens/LockerRoomScreen.cs; godot/Scripts/Ui/Screens/LockerRoomView.cs; tasks/E18-t358-screens/j-locker-room/; src/Game.Content/Packs/T358Font.cs (the ♪ glyph); data/text/ru.json; data/text/en.json; research/notes/T358-SPRITES.md; godot/Scripts/Ui/UiCanvas.cs (board colour); godot/Scripts/Ui/UiScreenView.cs; godot/Scripts/Boot/RomPicker.cs (smoke)
 owner:
 assignee: claude
 needs: rom
@@ -42,5 +42,5 @@ Then compare the new `flow-*` shot of the screen with the T358 capture (or rebui
 Expected: flow ok; the screen's shot matches the E18.c table (positions within 1-2 px).
 
 ## Done when
-- [ ] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E18.j: …`.
+- [x] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E18.j: …`.

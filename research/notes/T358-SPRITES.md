@@ -353,3 +353,23 @@ Found with an emulator probe of every frame of 02/83 for the pairs (0, 2), (2, 6
   So the vehicle written "second ship" in E18.e is a plane ("ЛЕТИМ").
 - The flag shadows are part of the flag records (no bg tiles under the flags). The emblem shadows are bg tiles: black cells 8 px right and down of each emblem.
 - The labels of the E18.a captures (`t030` ...) are 42 frames behind the probe's t (the ship's x in the captures).
+
+## Locker room figures 02/84 (E18.j, 2026-12-08)
+
+Found with an emulator probe on 02/84, both sides, 450 frames each.
+
+### Confirmed
+- The coach is object 0 (side 0) or 1 (side 1): type 5, frames D0/D1, at (100, 114), character `$0532[object]`.
+- The captain is object 10 or 11: type 5, frames D2/D3, at (60, 116), character `$0532[object]` with the goalkeeper body.
+- Both objects take team `$052C[object & 1]`, the menus' kit `$07AC/$07AD` (`$00` / `$3A`) and facing 0.
+- Animation from the side's first frame t = 1:
+  - coach: D0 for 9 frames, then D1 for 9;
+  - captain: D3 for 6 frames from t 33, 45 and 57 of each 62-frame round, D2 otherwise.
+  - Frame D0 points; frame D1 shouts with lines.
+- The marker (object 4, type 5, frame by side) sits at (40, 199) on В игру. `$05CA` = 2 when each side's menu opens.
+- The board's green is RGB (76, 220, 72): background row 1, slot 2, an extended colour.
+- The ♪ glyph is cell `$440`, page `$4000` tile 32.
+
+### Open
+- With a changed line-up, are `$0532` + 0 and + 10 still positions 0 and 5? Not probed.
+
