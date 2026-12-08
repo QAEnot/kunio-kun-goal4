@@ -5,4 +5,5 @@
   are staged there).
 - Found while doing E21.a: an agent shell whose current directory is inside the worktree keeps the folder locked, so
   `finish` leaves it empty; `task.py clean` removes it later. Run `finish` from the main checkout.
-- Verified by finishing this task with the script: see `git log` (task commit + merge, no "Board: after").
+- Not yet verified: this task was finished by the main checkout's previous `task.py` (the fix arrives with the
+  merge), so it still made "Board: after E21.b" (0f8e048). The first check is the next task's `finish`.
