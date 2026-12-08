@@ -74,6 +74,7 @@ The random runs are coverage, not proof that every AI path is right with humans 
 - Commands applied before a given step (server-authoritative, hashed): set a position's controller (human n / AI) — disconnect,
   SELECT held 10 s in pause; captain's position/formation changes in pause or half break (`MatchRules.WriteLineup`, E14.n).
 - Applying one: update `HumanControl`, `$0650` bit 7 (respecting a running set-piece force and `$068C/$068D`), resident slots.
+- Done (E6.g): `ClassicMatch.SetController` / `SwapControllers` (`HumanCommands`); open: only resident humans can pause (`PauseFlow`).
 
 ### 3.6 Penalties
 - Kicker/keeper order is the developer's (2026-12-01); `Penalties` maps them to the four RAM slots per kick. Extended: map the kicker's
