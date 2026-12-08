@@ -1,11 +1,11 @@
 ---
 id: E18.m
 title: Weather forecast as T358 02/88
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.f
-scope: godot/Scripts/Ui/Screens/ForecastScreen.cs; godot/Scripts/Ui/Screens/ForecastView.cs; tasks/E18-t358-screens/m-forecast/
-owner:
+scope: godot/Scripts/Ui/Screens/ForecastScreen.cs; godot/Scripts/Ui/Screens/ForecastView.cs; tasks/E18-t358-screens/m-forecast/; data/text/ru.json; data/text/en.json
+owner: claude
 assignee: claude
 needs: 
 ---
