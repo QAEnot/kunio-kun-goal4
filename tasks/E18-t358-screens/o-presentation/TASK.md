@@ -1,11 +1,11 @@
 ---
 id: E18.o
 title: Presentation screen as T358 02/83
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.e, E18.f
-scope: godot/Scripts/Ui/VersusArt.cs; godot/Scripts/Loop/MatchRunner.cs; tasks/E18-t358-screens/o-presentation/
-owner:
+scope: godot/Scripts/Ui/VersusArt.cs; godot/Scripts/Loop/MatchRunner.cs; tasks/E18-t358-screens/o-presentation/; godot/Scripts/Ui/MenuSprites.cs; data/text/ru.json; data/text/en.json; research/notes/T358-SPRITES.md
+owner: claude
 assignee: claude
 needs: rom
 ---
