@@ -1,11 +1,11 @@
 ---
 id: E18.h
 title: Team select as T358 02/85
-status: in-progress
+status: done
 estimate: 60m
 depends: E18.f
 scope: godot/Scripts/Ui/Screens/TeamSelectScreen.cs; godot/Scripts/Ui/Screens/TeamSelectView.cs; tasks/E18-t358-screens/h-team-select/; godot/Scripts/Ui/UiCanvas.cs, godot/Scripts/Ui/UiScreenView.cs (the tab colour, UiObject.Facing); godot/Scripts/Ui/MenuSprites.cs (Facing)
-owner: claude
+owner:
 assignee: claude
 needs: rom, user
 ---
@@ -42,5 +42,5 @@ Then compare the new `flow-*` shot of the screen with the T358 capture (or rebui
 Expected: flow ok; the screen's shot matches the E18.c table (positions within 1-2 px).
 
 ## Done when
-- [ ] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E18.h: …`.
+- [x] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E18.h: …`.
