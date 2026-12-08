@@ -8,20 +8,24 @@ namespace Kunio.Client.Ui.Screens;
 /// <summary>
 /// E14.h.4: the locker room's "Погода", the original's weather forecast 02/08 (<c>ClassicMenuScreen8</c>) restyled: the match's weather
 /// as set (rain, wind, surface, lightning, tornado) and the puddles of the half to come (developer, 2026-12-02: rain in the first half
-/// leaves puddles in the second, more in the third, a sea in the fourth), with a picture of the field. It only shows; A, B or Start of
-/// the captain goes back, as 02/08 does.
+/// leaves puddles in the second, more in the third, a sea in the fourth). It only shows; A, B or Start of the captain goes back, as 02/08 does.
+/// <para>E18.m: laid out as T358 02/88 (capture <c>locker-27-0288-row3</c>): the title at tile column 12, "Label:" at x 24 and the value at
+/// x 192, white, on a 24-px step from y 41 (Влажность поля first), no picture; "Выход" with the marker at the bottom right, the only row.
+/// The client's puddles row stays last (a client setting).</para>
 /// </summary>
 public sealed class ForecastScreen : UiScreen
 {
     /// <summary>The puddle levels: <c>$05FB</c> &amp; $F0 / $10 (0 dry … 5 the sea).</summary>
     public const int Levels = 6;
 
-    private static readonly byte[] SurfaceColours = { 0x2A, 0x17, 0x37 };     // grass, earth, sand
-    private static readonly (int X, int Y, int W)[] Puddles = { (18, 10, 14), (70, 34, 16), (40, 22, 12), (96, 12, 14), (14, 38, 12), (60, 8, 10), (88, 40, 12), (30, 30, 10) };
+    /// <summary>T358 02/88: the first row, the row step, the label and value columns, the exit's text cell. The rows sit 1 px below the
+    /// tile grid (the capture's glyphs start at y 41, 65 …, 209 where the client's other screens have 40), and the exit's marker 2 px left
+    /// of its cell (x 198).</summary>
+    public const int Top = 41, Step = 24, LabelX = 24, ValueX = 192, ExitX = 208, ExitY = 209;
 
     private readonly MatchConfig _config;
-    private readonly int _half;
 
+    /// <param name="half">The half to come, 1-4 (checked; T358 does not show it).</param>
     /// <param name="wetness">The puddle level 0-5 of the half to come.</param>
     public ForecastScreen(Strings text, MatchConfig config, int half, int wetness, int pad) : base(text)
     {
@@ -29,7 +33,6 @@ public sealed class ForecastScreen : UiScreen
         if (half < 1 || half > 4) throw new ArgumentOutOfRangeException(nameof(half));
         if (wetness < 0 || wetness >= Levels) throw new ArgumentOutOfRangeException(nameof(wetness));
         if (pad < 0 || pad >= PadBindings.Pads) throw new ArgumentOutOfRangeException(nameof(pad));
-        _half = half;
         Wetness = wetness;
         Owners = 1 << pad;
         Init();
@@ -42,8 +45,9 @@ public sealed class ForecastScreen : UiScreen
 
     protected override void Build()
     {
-        Elements.Add(new UiHeader(Text["locker.weather"]) { Y = 16 });
-        Elements.Add(new Body(this) { Y = 36 });
+        Elements.Add(new UiHeader(UiHeader.Ball, icon: null) { Y = 16, X = 96 });    // T358: the ball at y 16, the title 1 px lower
+        Elements.Add(new UiHeader(Text["locker.weather"], icon: null) { Y = 17, X = 112 });
+        Elements.Add(new Body(this) { Y = Top });
     }
 
     protected override bool Handle(int pad, byte pressed)
@@ -61,11 +65,11 @@ public sealed class ForecastScreen : UiScreen
         {
             Strings t = _s.Text;
             MatchConfig c = _s._config;
-            canvas.Centred(Y, t.Format("locker.half", _s._half), UiColors.Text);
             string off = t["weather.off"], light = t["weather.light"], medium = t["weather.medium"], strong = t["weather.strong"];
             string rare = t["weather.rare"], often = t["weather.often"];
             (string, string)[] rows =
             {
+                (t["forecast.humidity"], c.Humidity + "%"),
                 (t["weather.rain"], new[] { off, light, medium, strong, t["weather.downpour"] }[c.Rain]),
                 (t["weather.wind"], new[] { off, light, medium, strong, t["weather.storm"] }[c.Wind]),
                 (t["weather.surface"], new[] { t["weather.grass"], t["weather.ground"], t["weather.sand"] }[(int)c.Surface]),
@@ -75,36 +79,13 @@ public sealed class ForecastScreen : UiScreen
             };
             for (int i = 0; i < rows.Length; i++)
             {
-                int y = Y + 18 + 14 * i;
-                canvas.Text(24, y, rows[i].Item1, UiColors.Other);
-                canvas.Text(144, y, rows[i].Item2, UiColors.Text);
+                int y = Y + ForecastScreen.Step * i;
+                canvas.Text(LabelX, y, rows[i].Item1 + ":", UiColors.Text);
+                string value = rows[i].Item2;                               // a long value (Очень много) ends 8 px from the edge
+                canvas.Text(Math.Min(ValueX, canvas.Width - 8 - UiCanvas.Measure(value)), y, value, UiColors.Text);
             }
-            Field(canvas, 72, Y + 108, c);
-        }
-
-        // The field: its surface, the puddles of the level (the whole field under water at 5), the rain over it.
-        private void Field(UiCanvas canvas, int x, int y, MatchConfig c)
-        {
-            const int w = 112, h = 52;
-            int level = _s.Wetness;
-            canvas.Fill(x, y, w, h, level == Levels - 1 ? (byte)0x11 : SurfaceColours[(int)c.Surface]);
-            if (level < Levels - 1)
-                for (int i = 0; i < Math.Min(Puddles.Length, level * 2); i++)
-                {
-                    var (px, py, pw) = Puddles[i];
-                    canvas.Fill(x + px + 2, y + py, pw - 4, 1, 0x21);              // a small oval
-                    canvas.Fill(x + px, y + py + 1, pw, 3, 0x21);
-                    canvas.Fill(x + px + 2, y + py + 4, pw - 4, 1, 0x21);
-                }
-            canvas.Frame(x, y, w, h, UiColors.Text);
-            canvas.Fill(x + w / 2, y, 1, h, UiColors.Text);
-            canvas.Frame(x, y + h / 2 - 10, 10, 20, UiColors.Text);
-            canvas.Frame(x + w - 10, y + h / 2 - 10, 10, 20, UiColors.Text);
-            for (int i = 0; i < c.Rain * 12; i++)                               // rain: short streaks, more with the level
-            {
-                int rx = x + 4 + i * 37 % (w - 8), ry = y + 2 + i * 23 % (h - 6);
-                canvas.Fill(rx, ry, 1, 3, 0x31);
-            }
+            canvas.Marker(ExitX - 10, ExitY);
+            canvas.Text(ExitX, ExitY, t["forecast.exit"], UiColors.Text);
         }
     }
 }
