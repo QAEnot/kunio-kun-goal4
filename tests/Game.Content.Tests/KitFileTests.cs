@@ -51,7 +51,36 @@ public sealed class KitFileTests
     [InlineData("{}", PackError.ManifestInvalid)]
     [InlineData("[]", PackError.ManifestInvalid)]
     [InlineData("{\"kits\":[", PackError.ManifestInvalid)]
+    [InlineData("{\"kits\":[{\"team\":1,\"name\":\"\",\"colours\":{}}]}", PackError.InvalidValue)]
+    [InlineData("{\"kits\":[{\"team\":1,\"name\":\"Away\",\"colours\":{}}]}", PackError.InvalidValue)]
+    [InlineData("{\"kits\":[{\"team\":1,\"name\":\"away kit\",\"colours\":{}}]}", PackError.InvalidValue)]
+    [InlineData("{\"kits\":[{\"team\":1,\"name\":\"abcdefghijklmnopq\",\"colours\":{}}]}", PackError.InvalidValue)]
+    [InlineData("{\"kits\":[{\"team\":1,\"name\":2,\"colours\":{}}]}", PackError.InvalidValue)]
+    [InlineData("{\"kits\":[{\"team\":1,\"name\":\"away\",\"colours\":{}},{\"team\":1,\"name\":\"away\",\"colours\":{}}]}", PackError.InvalidValue)]
     public void RejectsInvalidFiles(string json, PackError code) => Fails(json, code);
+
+    [Fact]
+    public void NamedKitsAreVariantsOfATeam()
+    {
+        // E20.b: (team, keeper, name) is the key; the same team may have a default kit and named ones, field and keeper alike.
+        IReadOnlyList<KitEntry> kits = Parse(
+            "{\"kits\":[{\"team\":2,\"colours\":{\"shirt\":\"nes:16\"}},{\"team\":2,\"name\":\"away\",\"colours\":{\"shirt\":\"#FFFFFF\"}}," +
+            "{\"team\":2,\"keeper\":true,\"name\":\"away\",\"colours\":{}},{\"team\":2,\"name\":\"third-1\",\"colours\":{}}]}");
+        Assert.Equal(new[] { "", "away", "away", "third-1" }, kits.Select(k => k.Name));
+        Assert.Equal(new[] { false, false, true, false }, kits.Select(k => k.Keeper));
+        Assert.Equal(KitValue.Rgb(0xFF, 0xFF, 0xFF), kits[1].Colours["shirt"]);
+        Assert.True(KitFile.IsName("abcdefghijklmnop"));                       // 16 characters
+        Assert.False(KitFile.IsName("abcdefghijklmnopq"));
+    }
+
+    [Fact]
+    public void AtMostEightKitsPerTeamAndKeeperFlag()
+    {
+        string Kits(int n) => "{\"kits\":[" + string.Join(",", Enumerable.Range(0, n).Select(i => i == 0 ? "{\"team\":5,\"colours\":{}}" : $"{{\"team\":5,\"name\":\"k{i}\",\"colours\":{{}}}}")) + "]}";
+        Assert.Equal(KitFile.MaxKitsPerTeam, Parse(Kits(KitFile.MaxKitsPerTeam)).Count);
+        Fails(Kits(KitFile.MaxKitsPerTeam + 1), PackError.LimitExceeded);
+        Assert.Equal(224, KitFile.MaxEntries);
+    }
 
     [Fact]
     public void RejectsTooManyKits()

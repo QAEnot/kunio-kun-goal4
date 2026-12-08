@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 228 из 232 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 229 из 232 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -161,7 +161,7 @@
 | E2.3.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Full-match determinism and allocation acceptance](tasks/E2-coverage/E2.3-determinism-performance/b-full-match-acceptance/TASK.md) | ✅ | 60m | E1.5.b, E2.3.1 |  |
 | E20 | **[Kit colours chosen for a match and seen by every player](tasks/E20-kit-colours/GROUP.md)** | ◐ |  | E16 |  |
 | E20.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design: a match's kits shared with every client (option b), chosen from pack and mod kit files](tasks/E20-kit-colours/a-design/TASK.md) | ✅ | 60m | E5.e |  |
-| E20.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content: named kit variants per team in kit files](tasks/E20-kit-colours/b-kit-names/TASK.md) | ☐ ▶ | 60m | E20.a | → claude |
+| E20.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content: named kit variants per team in kit files](tasks/E20-kit-colours/b-kit-names/TASK.md) | ✅ | 60m | E20.a | → claude |
 | E20.c | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation: match kits per side (wire form), side kits in SpritePalettes, clash rule](tasks/E20-kit-colours/c-match-kits/TASK.md) | ☐ ▶ | 60m | E20.a | → claude |
 | E20.d | &nbsp;&nbsp;&nbsp;&nbsp;[Client: kit choice in the locker room before the match; the match draws the match kits](tasks/E20-kit-colours/d-client-kit-choice/TASK.md) | ☐ | 60m | E20.b, E20.c | → claude |
 | E20.e | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay: match kits in LobbyState and Start, captain MenuEdit "kit"](tasks/E20-kit-colours/e-netplay-kits/TASK.md) | ☐ | 60m | E20.c, E5.c, E5.e | → claude |

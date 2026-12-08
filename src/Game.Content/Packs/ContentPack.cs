@@ -265,7 +265,8 @@ namespace Kunio.Game.Content.Packs
                 SpriteImage = sprites,
                 TitleImage = title,
                 IntroImage = intro,
-                Kits = kits.SelectMany(k => k.Kits).ToList(),
+                Kits = kits.SelectMany(k => k.Kits).Where(k => k.Name.Length == 0).ToList(),
+                AllKits = kits.SelectMany(k => k.Kits).ToList(),
                 SpriteSheets = sheets.Select(s => s.Sheet).ToList(),
             };
         }
@@ -541,8 +542,36 @@ namespace Kunio.Game.Content.Packs
         /// <summary>E18.q: the intro image file (§3.17, <see cref="T358Intro"/>), or null.</summary>
         public byte[]? IntroImage { get; internal set; }
 
-        /// <summary>E16.a: the packs' kit entries (§3.14) in load order; a later entry's colours replace an earlier one's role by role.</summary>
+        /// <summary>E16.a: the packs' default kit entries (§3.14, no <c>name</c>) in load order; a later entry's colours replace an earlier
+        /// one's role by role. E20.b: named kits are in <see cref="AllKits"/>.</summary>
         public IReadOnlyList<KitEntry> Kits { get; internal set; } = Array.Empty<KitEntry>();
+
+        /// <summary>E20.b: every kit entry of the packs, default and named, in load order.</summary>
+        public IReadOnlyList<KitEntry> AllKits { get; internal set; } = Array.Empty<KitEntry>();
+
+        /// <summary>E20.b: the kits team <paramref name="team"/> offers (its field-player kits): "" (the default) first, then the named
+        /// ones in order of first appearance in load order.</summary>
+        public IReadOnlyList<string> KitNames(int team)
+        {
+            var names = new List<string> { "" };
+            foreach (KitEntry e in AllKits)
+                if (e.Team == team && !e.Keeper && !names.Contains(e.Name)) names.Add(e.Name);
+            return names;
+        }
+
+        /// <summary>E20.b: the colours of kit <paramref name="name"/> of a team's field players or keeper: its entries merged role by
+        /// role in load order (a role no entry sets is absent: the original's colour). A keeper kit the team does not have by that name
+        /// is its default keeper kit.</summary>
+        public IReadOnlyDictionary<string, KitValue> KitOf(int team, bool keeper, string name)
+        {
+            if (name is null) throw new ArgumentNullException(nameof(name));
+            if (keeper && name.Length > 0 && !AllKits.Any(e => e.Team == team && e.Keeper && e.Name == name)) name = "";
+            var colours = new Dictionary<string, KitValue>(StringComparer.Ordinal);
+            foreach (KitEntry e in AllKits)
+                if (e.Team == team && e.Keeper == keeper && e.Name == name)
+                    foreach (KeyValuePair<string, KitValue> c in e.Colours) colours[c.Key] = c.Value;
+            return colours;
+        }
 
         /// <summary>E16.b: the packs' sprite sheets (§3.15) in load order; a later sheet's tile replaces an earlier one's.</summary>
         public IReadOnlyList<SpriteSheet> SpriteSheets { get; internal set; } = Array.Empty<SpriteSheet>();
