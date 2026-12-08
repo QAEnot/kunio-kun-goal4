@@ -1,11 +1,11 @@
 ---
 id: E18.k
 title: Information screen (T358 02/89)
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.j
-scope: godot/Scripts/Ui/Screens/InformationScreen.cs; godot/Scripts/Ui/Screens/InformationView.cs; godot/Scripts/Ui/Screens/LockerRoomScreen.cs; godot/Scripts/Ui/Screens/LockerRoomView.cs; godot/Scenes/; godot/Scripts/Debug/FlowPilot.cs; tasks/E18-t358-screens/k-information/
-owner:
+scope: godot/Scripts/Ui/Screens/InformationScreen.cs; godot/Scripts/Ui/Screens/InformationView.cs; godot/Scripts/Ui/Screens/LockerRoomScreen.cs; godot/Scripts/Ui/Screens/LockerRoomView.cs; godot/Scenes/; godot/Scripts/Debug/FlowPilot.cs; tasks/E18-t358-screens/k-information/; data/text/ru.json; data/text/en.json
+owner: claude
 assignee: claude
 needs: 
 ---
