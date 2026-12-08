@@ -321,3 +321,35 @@ Found with an emulator probe on 02/81 (frame 600) and checked by `T358SpriteImag
 
 ### Open
 - Ball frames from `$10` have other `$1F`-`$22` colours (banks `$30`-`$33`, not in the image). The menus only use frame 0.
+
+## Presentation screen 02/83: layout and motion (E18.o, 2026-12-08)
+
+Found with an emulator probe of every frame of 02/83 for the pairs (0, 2), (2, 6), (6, 4), (4, 13), (13, 0), plus the header cells for 16 pairs. t counts from the first frame with `$58/$59` = 02/83. The screen lasts 858 frames, then 02/04.
+
+### Confirmed
+- **Header** (bg rows 2-3, font tiles): chosen by the **left** team `$052C` only. The right team does not change it. The four headers:
+
+  | Left teams | Header | Columns (⚽, line 1, line 2) |
+  |---|---|---|
+  | 0, 1, 8, 9, 13 (Asia) | ПЛЫВЁМ / В АЗИЮ | 10, 13, 13 |
+  | 2, 3, 10 (Europe) | ЛЕТИМ / В ЕВРОПУ | 9, 13, 12 |
+  | 4, 5, 7 (America) | ПЛЫВЁМ / В АМЕРИКУ | 9, 12, 11 |
+  | 6, 11, 12 (Africa) | ЕДЕМ / В АФРИКУ | 9, 14, 12 |
+
+  - The dots of Ё sit in row 1.
+  - The texts are not stored as plain codes (searched by code differences, strides 1-4, CP1251/KOI8/CP866: no hit). The client keeps them in `Strings` (`versus.<continent>.1/2`).
+- **Objects** (X `$78A0`, Y `$7900`, facing 0 = mirrored):
+  - flags at (64, 151) and (192, 151), type 6, frame (team & 3) + 4 × side;
+  - emblems at (60, 95) and (188, 95), frame 8 + (team & 1) + 2 × side;
+  - the vehicle, object 8, at y 200.
+- **Vehicle motion**: chosen by the left team (`Vehicle`). x is a byte that starts at 254 at t = 1 and wraps past 0. Each record frame lasts 8 frames: base + ((t − 1) / 8) mod 3. Speeds:
+
+  | Vehicle | First frame | x |
+  |---|---|---|
+  | Ship | `$0C` | 254 − t / 4 |
+  | Jeep | `$0F` | 254 − 3 (t + 1) / 8 |
+  | Plane | `$12` | 254 − t / 2 |
+
+  So the vehicle written "second ship" in E18.e is a plane ("ЛЕТИМ").
+- The flag shadows are part of the flag records (no bg tiles under the flags). The emblem shadows are bg tiles: black cells 8 px right and down of each emblem.
+- The labels of the E18.a captures (`t030` ...) are 42 frames behind the probe's t (the ship's x in the captures).

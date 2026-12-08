@@ -1,10 +1,10 @@
 ---
 id: E18.o
 title: Presentation screen as T358 02/83
-status: todo
+status: done
 estimate: 60m
 depends: E18.e, E18.f
-scope: godot/Scripts/Ui/VersusArt.cs; godot/Scripts/Loop/MatchRunner.cs; tasks/E18-t358-screens/o-presentation/
+scope: godot/Scripts/Ui/VersusArt.cs; godot/Scripts/Loop/MatchRunner.cs; tasks/E18-t358-screens/o-presentation/; godot/Scripts/Ui/MenuSprites.cs; data/text/ru.json; data/text/en.json; research/notes/T358-SPRITES.md; godot/Scripts/Boot/RomPicker.cs
 owner:
 assignee: claude
 needs: rom
@@ -43,5 +43,5 @@ Then compare the new `flow-*` shot of the screen with the T358 capture (or rebui
 Expected: flow ok; the screen's shot matches the E18.c table (positions within 1-2 px).
 
 ## Done when
-- [ ] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E18.o: …`.
+- [x] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E18.o: …`.

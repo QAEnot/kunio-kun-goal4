@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Core.Sprites;
@@ -6,89 +8,161 @@ using Kunio.Game.Core.Sprites;
 namespace Kunio.Client.Ui;
 
 /// <summary>
-/// E14.q: the versus screen (the original's 02/03, E14.m) with the T358 hack's team emblems and the team names of the language: each
-/// team's emblem (<see cref="T358SpriteImage.Emblem"/>) over the original's box, the name centred under it in capitals, both dimmed
-/// with the screen's fades (by the brightness of the box's corner). The original reuses other teams' emblems for five teams and shows
-/// Japanese names; the hack draws its own. Drawn into the RGB frame (NES coordinates: pillarboxed in 16:9).
+/// E18.o: the T358 hack's presentation screen (02/83) drawn over the original's versus screen (02/03, E14.m), whose timing, music and
+/// fades stay: the picture is the hack's, dimmed by the brightness of the original's emblem box corner. NES coordinates (240 lines), the
+/// hack's capture `menus-40-0283-t300` and an emulator probe of every frame (E18.o NOTES):
+/// <list type="bullet">
+/// <item>the menu navy; the header in two lines from column 9 (rows 2-3), by the left team's continent;</item>
+/// <item>the emblems (<see cref="T358SpriteImage.Emblem"/>) at (32, 48) and (160, 48), a black shadow 8 px right and down;</item>
+/// <item>the VS logo at (104, 72); the names (no variant digit) on row 15, centred over emblem and shadow;</item>
+/// <item>the flags: type 6, frame (team &amp; 3) + 4 × side, at (64, 151) / (192, 151), colour block team + 1;</item>
+/// <item>the vehicle of the left team (<see cref="T358SpriteImage.Vehicle"/>) at y 200, x = 254 − speed × t / 8 (a byte: it wraps), its
+/// three frames 8 frames each.</item>
+/// </list>
 /// </summary>
 public sealed class VersusArt
 {
-    private const int Size = T358SpriteImage.EmblemSize, Top = 48, NameTop = 120;
-    private static readonly int[] BoxLeft = { 40, 160 };
+    private const int Width = 256, Height = 240, Size = T358SpriteImage.EmblemSize, Top = 48, NameTop = 120, VehicleY = 200;
+    private const int HeaderColumn = 9, HeaderTop = 16, LogoLeft = 104, LogoTop = 72, FlagY = 151;
+    private static readonly int[] BoxLeft = { 32, 160 }, FlagX = { 64, 192 };
+    private static readonly byte[] Navy = UiColors.BackgroundRgb, White = { 252, 252, 252 };
+
+    /// <summary>The header by the left team (T358 ids): its continent, as the hack shows it for each of the 14 left teams (emulator probe).
+    /// 0 Asia (Japan 1/2, Mongolia, Thailand, Korea), 1 Europe (Italy, Germany, England), 2 America (Argentina, Brazil, Mexico), 3 Africa
+    /// (Cameroon, Guinea, Senegal).</summary>
+    private static readonly int[] Continent = { 0, 0, 1, 1, 2, 2, 3, 2, 0, 0, 1, 3, 3, 0 };
+    private static readonly string[] ContinentKeys = { "asia", "europe", "america", "africa" };
+
+    // The vehicle's speed in 1/8 px a frame and the frame offset of its sub-pixel count, by its first frame (ship, jeep, plane).
+    private static readonly Dictionary<int, (int Speed, int Offset)> Motion = new() { [0x0C] = (2, 0), [0x0F] = (3, 1), [0x12] = (4, 0) };
+
+    private readonly MenuSprites _sprites;
+    private readonly PixelFont _font;
     private readonly byte[][] _emblems;
     private readonly string[] _names;
-    private readonly PixelFont _font;
-    private readonly byte[] _text;
-    private readonly int _textWidth;
+    private readonly string[] _header;
+    private readonly int[] _teams;
+    private readonly byte[] _logo;
+    private readonly int _vehicle, _vehicleBlock;
+    private readonly byte[] _screen = new byte[Width * Height * 3];
+    private readonly byte[] _text = new byte[Width * PixelFont.Size];
+    private readonly List<UiObject> _objects = new();
 
-    private VersusArt(byte[][] emblems, string[] names, PixelFont font)
+    private VersusArt(MenuSprites sprites, PixelFont font, byte[][] emblems, string[] names, string[] header, int[] teams, byte[] logo,
+        (int Frame, int Block) vehicle)
     {
+        _sprites = sprites;
+        _font = font;
         _emblems = emblems;
         _names = names;
-        _font = font;
-        _textWidth = 128;
-        _text = new byte[_textWidth * PixelFont.Size];
+        _header = header;
+        _teams = teams;
+        _logo = logo;
+        (_vehicle, _vehicleBlock) = vehicle;
     }
 
-    /// <summary>The art for <paramref name="config"/>'s two teams; null when the sprite image has no emblems (a pack before E14.q).</summary>
+    /// <summary>The art for <paramref name="config"/>'s two teams; null when the sprite image lacks the hack's emblems, flags, vehicles or
+    /// logo (a pack before E18.e): the original's screen is shown as it is.</summary>
     public static VersusArt? Create(T358SpriteImage? image, MatchConfig config, Strings text, PixelFont font)
     {
-        if (image == null) return null;
+        if (image is not { HasPresentationObjects: true } || MenuSprites.Create(image) is not { } sprites) return null;
         var emblems = new byte[2][];
         var names = new string[2];
+        var teams = new int[2];
         for (int side = 0; side < 2; side++)
         {
+            teams[side] = config.Team(side);
+            if (teams[side] < 0 || teams[side] >= T358SpriteImage.Teams) return null;
             emblems[side] = new byte[Size * Size * 3];
-            if (!image.Emblem(config.Team(side), emblems[side])) return null;
-            names[side] = text[$"team.{config.Team(side)}"].ToUpperInvariant();
+            if (!image.Emblem(teams[side], emblems[side])) return null;
+            names[side] = Regex.Replace(text[$"team.{teams[side]}"], @"\s+\d+$", "").ToUpperInvariant();     // "Япония 1": no variant digit
         }
 
-        return new VersusArt(emblems, names, font);
+        var logo = new byte[T358SpriteImage.VersusWidth * T358SpriteImage.VersusHeight];
+        if (!image.VersusLogo(logo)) return null;
+        string key = ContinentKeys[Continent[teams[0]]];
+        string[] header = { text[$"versus.{key}.1"], text[$"versus.{key}.2"] };
+        return new VersusArt(sprites, font, emblems, names, header, teams, logo, image.Vehicle(teams[0]));
     }
 
-    /// <summary>Draws over <paramref name="rgb"/> (<paramref name="width"/> × <paramref name="height"/>, 3 bytes a pixel).</summary>
-    public void Draw(byte[] rgb, int width, int height)
+    /// <summary>Draws the screen of frame <paramref name="frame"/> (0: the first of the versus screen) over <paramref name="rgb"/>
+    /// (<paramref name="width"/> × <paramref name="height"/>, 3 bytes a pixel, the original's picture: the 256 middle columns, the lines
+    /// centred).</summary>
+    public void Draw(byte[] rgb, int width, int height, long frame)
     {
-        int ox = (width - 256) / 2, oy = -(240 - height) / 2;
+        int ox = (width - Width) / 2, oy = -(Height - height) / 2;
+        int corner = ((Top + oy) * width + 40 + ox) * 3;                         // the original's emblem box corner (40, 48), as E14.q
+        int light = Math.Min(256, (rgb[corner] + rgb[corner + 1] + rgb[corner + 2]) / 3 * 256 / 250);
+        Render(frame);
+        for (int y = 0; y < height; y++)
+        {
+            int sy = y - oy;
+            if (sy < 0 || sy >= Height) continue;
+            for (int x = 0; x < Width; x++)
+            {
+                int from = (sy * Width + x) * 3, at = (y * width + ox + x) * 3;
+                for (int k = 0; k < 3; k++) rgb[at + k] = (byte)(_screen[from + k] * light >> 8);
+            }
+        }
+    }
+
+    private void Render(long frame)
+    {
+        for (int i = 0; i < _screen.Length; i += 3) { _screen[i] = Navy[0]; _screen[i + 1] = Navy[1]; _screen[i + 2] = Navy[2]; }
+
+        // The header: text from column 9; the strings carry the hack's spacing.
+        for (int line = 0; line < 2; line++) Text(8 * HeaderColumn, HeaderTop + 8 * line, _header[line]);
+
         for (int side = 0; side < 2; side++)
         {
-            int left = BoxLeft[side] + ox, top = Top + oy;
-            int corner = (top * width + left) * 3;
-            int light = Math.Min(255, (rgb[corner] + rgb[corner + 1] + rgb[corner + 2]) / 3 * 256 / 250);
+            int left = BoxLeft[side];
+            Fill(left + 8, Top + 8, Size, Size, 0, 0, 0);
             byte[] emblem = _emblems[side];
-            for (int y = 0; y < Size; y++)
+            for (int y = 0; y < Size; y++) Array.Copy(emblem, y * Size * 3, _screen, ((Top + y) * Width + left) * 3, Size * 3);
+            int nameWidth = PixelFont.Measure(_names[side]);
+            Text((left + (Size + 8) / 2 - nameWidth / 2) & ~7, NameTop, _names[side]);
+        }
+
+        for (int y = 0; y < T358SpriteImage.VersusHeight; y++)
+            for (int x = 0; x < T358SpriteImage.VersusWidth; x++)
             {
-                int fy = top + y;
-                if (fy < 0 || fy >= height) continue;
-                for (int x = 0; x < Size; x++)
-                {
-                    int at = (fy * width + left + x) * 3, from = (y * Size + x) * 3;
-                    for (int k = 0; k < 3; k++) rgb[at + k] = (byte)(emblem[from + k] * light >> 8);
-                }
+                byte slot = _logo[y * T358SpriteImage.VersusWidth + x];
+                if (slot >= 2) continue;
+                byte v = slot == 0 ? (byte)0 : White[0];
+                Fill(LogoLeft + x, LogoTop + y, 1, 1, v, v, v);
             }
 
-            // The original's name (one tile row, its dakuten above): cleared with the backdrop beside the box, then the language's.
-            int backdrop = ((NameTop - 6 + oy) * width + left - 6) * 3;
-            byte br = rgb[backdrop], bg = rgb[backdrop + 1], bb = rgb[backdrop + 2];
-            for (int fy = NameTop - 4 + oy; fy < NameTop + 8 + oy; fy++)
-                for (int fx = left - 8; fx < left + Size + 8; fx++)
-                {
-                    int at = (fy * width + fx) * 3;
-                    rgb[at] = br; rgb[at + 1] = bg; rgb[at + 2] = bb;
-                }
+        // The objects: the OAM y is the line above the sprite, hence + 1. First in the list is on top.
+        _objects.Clear();
+        long t = Math.Max(1, frame);
+        (int speed, int offset) = Motion.TryGetValue(_vehicle, out var m) ? m : (2, 0);
+        int vx = (int)((254 - (t + offset) * speed / 8) & 0xFF);
+        int vehicleFrame = _vehicle + (int)((t - 1) / 8 % T358SpriteImage.VehicleFrames);
+        for (int side = 0; side < 2; side++)
+            _objects.Add(new UiObject(T358SpriteImage.PresentationType, (_teams[side] & 3) + 4 * side, FlagX[side], FlagY + 1, _teams[side],
+                Block: _teams[side] + 1, BlockKit: true));
+        _objects.Add(new UiObject(T358SpriteImage.PresentationType, vehicleFrame, vx, VehicleY + 1, Block: _vehicleBlock, BlockKit: true));
+        _sprites.WrapX = true;
+        _sprites.Draw(_screen, Width, Height, _objects);
+    }
 
-            string name = _names[side];
-            Array.Clear(_text);
-            _font.Draw(_text, _textWidth, 0, 0, name, 1);
-            int nameWidth = Math.Min(_textWidth, PixelFont.Measure(name)), nx = left + Size / 2 - nameWidth / 2;
-            byte white = (byte)(252 * light >> 8);
-            for (int y = 0; y < PixelFont.Size; y++)
-                for (int x = 0; x < nameWidth; x++)
-                {
-                    if (_text[y * _textWidth + x] == 0) continue;
-                    int at = ((NameTop + oy + y) * width + nx + x) * 3;
-                    rgb[at] = rgb[at + 1] = rgb[at + 2] = white;
-                }
-        }
+    private void Fill(int x, int y, int w, int h, byte r, byte g, byte b)
+    {
+        for (int row = Math.Max(0, y); row < Math.Min(Height, y + h); row++)
+            for (int col = Math.Max(0, x); col < Math.Min(Width, x + w); col++)
+            {
+                int at = (row * Width + col) * 3;
+                _screen[at] = r; _screen[at + 1] = g; _screen[at + 2] = b;
+            }
+    }
+
+    private void Text(int x, int y, string text)
+    {
+        Array.Clear(_text);
+        _font.Draw(_text, Width, 0, 0, text, 1);
+        int w = Math.Min(Width - x, PixelFont.Measure(text));
+        for (int row = 0; row < PixelFont.Size; row++)
+            for (int col = 0; col < w; col++)
+                if (_text[row * Width + col] != 0) Fill(x + col, y + row, 1, 1, White[0], White[1], White[2]);
     }
 }
