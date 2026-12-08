@@ -708,12 +708,13 @@ public partial class RomPicker : Control
             s.Preview += played.Add;
             void Tap(int pad, byte bits) { pads[pad] = bits; s.Update(pads); pads[pad] = 0; s.Update(pads); }
             bool t358 = KunioSession.SoundImage != null;
-            bool first = s.Row == Kunio.Client.Ui.Screens.MusicScreen.Left;     // Карнавал Nekketsu
+            bool first = s.Row == 0;                                            // E18.n: Рандом, as the hack's $05CA
             Tap(1, PadBits.Down);                                               // not the captain
-            Tap(0, PadBits.Down);                                               // Гимн Кубка Technos: $06
-            Tap(0, PadBits.Left);                                               // the left column starts two lines lower: line 1 -> Рандом
-            Tap(0, PadBits.Down);                                               // Ромхак1 ($51) with the image, else back on Рандом
-            bool moves = played.Count == (t358 ? 3 : 2) && played[0] == 0x06 && played[1] == 0x02 && (!t358 || played[2] == 0x51);
+            Tap(0, PadBits.Right);                                              // the same line of the right column: УнбаБиБонба $03
+            Tap(0, PadBits.Up);                                                 // Гимн Кубка Technos: $06
+            Tap(0, PadBits.Up);                                                 // Карнавал Nekketsu: $04
+            Tap(0, PadBits.Up);                                                 // Ромхак5 ($55) with the image, else back on Рандом
+            bool moves = played.Count == 4 && played[0] == 0x03 && played[1] == 0x06 && played[2] == 0x04 && played[3] == (t358 ? 0x55 : 0x02);
             long before = view.Player.Frames;
             for (int i = 0; i < 30; i++) view.Player._Process(1 / 60.0);
             bool preview = view.Player.Frames - before >= 25 && view.Player.Current == played[^1];
