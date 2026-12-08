@@ -127,6 +127,15 @@ namespace Kunio.Game.Core
             if (Flow.PauseFlow.Owner(_state.Pause) >= 0) _state.Pause = Flow.PauseFlow.Released;
         }
 
+        /// <summary>E6.g: position <paramref name="position"/> (0-5) of engine side <paramref name="side"/> to human <paramref name="human"/>
+        /// (1-12; only in a pause or a half break) or to the AI (0; any time). A match with <see cref="Humans"/> only; like a pad input, all
+        /// peers do it before the same step (<see cref="Flow.HumanCommands"/>).</summary>
+        public void SetController(int side, int position, int human) => Flow.HumanCommands.SetController(_ram, _state, side, position, human);
+
+        /// <summary>E6.g: the controllers of two positions of <paramref name="side"/> change places (the captain's change; a pause or a half
+        /// break only).</summary>
+        public void SwapControllers(int side, int a, int b) => Flow.HumanCommands.Swap(_ram, _state, side, a, b);
+
         /// <summary>A match with <see cref="Rules"/> is over; further steps change nothing.</summary>
         public bool Over => _state.Rules != null && Flow.MatchRules.IsOver(_ram);
 

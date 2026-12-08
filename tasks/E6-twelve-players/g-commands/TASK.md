@@ -1,7 +1,7 @@
 ---
 id: E6.g
 title: Controller changes during a match as step commands
-status: todo
+status: done
 estimate: 60m
 depends: E6.d
 scope: src/Game.Core/Flow/HumanCommands.cs; src/Game.Core/ClassicMatch.cs; tests/Game.Core.Tests/Flow/HumanCommandsTests.cs; tasks/E6-twelve-players/g-commands/
@@ -41,6 +41,6 @@ $DOTNET_ROOT/dotnet.exe test tests/Game.Core.Tests -c Release --filter "FullyQua
 Expected: all pass.
 
 ## Done when
-- [ ] Verify passes; classic tests named there unchanged.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E6.g: …`.
+- [x] Verify passes; classic tests named there unchanged.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E6.g: …`.

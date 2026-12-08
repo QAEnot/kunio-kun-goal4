@@ -77,7 +77,7 @@ namespace Kunio.Game.Core.Flow
         }
 
         // The residents' gesture bytes (RAM) into their records.
-        private static void Sync(ReadOnlySpan<byte> ram, HumanControl humans)
+        internal static void Sync(ReadOnlySpan<byte> ram, HumanControl humans)
         {
             for (int slot = 0; slot < ClassicPadPoll.PadCount; slot++)
             {
@@ -89,7 +89,7 @@ namespace Kunio.Game.Core.Flow
         }
 
         // Each slot's resident record (hold, press, gestures) into the RAM.
-        private static void Put(Span<byte> ram, HumanControl humans)
+        internal static void Put(Span<byte> ram, HumanControl humans)
         {
             for (int slot = 0; slot < ClassicPadPoll.PadCount; slot++)
             {
