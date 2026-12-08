@@ -5,6 +5,7 @@ param(
     [int]$Skip = 450,
     [switch]$Play,             # E4.8: the game from power-on (title) instead of a capture; -Skip steps first, with -Autoplay random pads
     [switch]$Autoplay,
+    [switch]$SameTeam,         # E20.d: with -Play, a match of the new menus of team 0 against itself (computer sides): two kits
     [ValidateSet('', 'classic', 'wide', 'fill')][string]$Screen = '',  # E11.e, E19.g: the screen format instead of the saved setting
     [string]$Window = '',      # E19.i: with -Screen fill, one window size (e.g. 5120x1440) instead of the three-size resize check
     [switch]$Perf,             # E11.f: 60 s from power-on with autoplay; fails when a host frame's work exceeds 8 ms
@@ -32,7 +33,7 @@ else {
     $source = @('--smoke-rom', (Resolve-Path -LiteralPath $romFile).Path)
 }
 if ($Capture -ne '') { $source += @('--smoke-capture', (Resolve-Path -LiteralPath $Capture).Path, '--smoke-input', '--smoke-skip', "$Skip") }
-elseif ($Play) { $source += @('--smoke-play', '--smoke-skip', "$Skip"); if ($Autoplay) { $source += '--smoke-autoplay' } }
+elseif ($Play) { $source += @('--smoke-play', '--smoke-skip', "$Skip"); if ($Autoplay) { $source += '--smoke-autoplay' }; if ($SameTeam) { $source += '--smoke-same-team' } }
 if ($Perf) { $Play = $true; $Autoplay = $true; $source = @($source | Where-Object { $_ -ne '--smoke-play' }); $source += @('--smoke-play', '--smoke-skip', '1', '--smoke-autoplay', '--smoke-seconds', '60', '--smoke-perf') }
 if ($Screen -ne '') { $source += @('--smoke-screen', $Screen) }
 # E19.g: headless has no window to resize: the fill match takes these window sizes, one a second (canvases 480x270, 854x240, 427x342).
@@ -53,7 +54,7 @@ $importLog = Join-Path ([System.IO.Path]::GetTempPath()) 'kunio-godot-import.log
 $import = Start-Process -FilePath $KunioGodot -ArgumentList @('--headless', '--path', $KunioGodotProject, '--import') -NoNewWindow -PassThru -RedirectStandardOutput $importLog -RedirectStandardError "$importLog.err"
 if (-not $import.WaitForExit(180000)) { $import.Kill(); Write-Warning 'Godot import timed out after 3 minutes.' }
 $output = & $KunioGodot --headless --path $KunioGodotProject @engine -- @source 2>&1
-$output | Where-Object { $_ -match 'KUNIO SMOKE|KUNIO PERF|KUNIO FLOW' } | Write-Output
+$output | Where-Object { $_ -match 'KUNIO SMOKE|KUNIO PERF|KUNIO FLOW|^Match kits' } | Write-Output
 if ($LASTEXITCODE -ne 0) { throw "Godot smoke test failed (exit $LASTEXITCODE)." }
 $ppu = $output | Where-Object { $_ -match 'KUNIO SMOKE PPU nonblack=(\d+) colours=(\d+)' } | Select-Object -Last 1
 if (($Capture -ne '' -or $Play) -and $ppu -and $Skip -gt 0) {

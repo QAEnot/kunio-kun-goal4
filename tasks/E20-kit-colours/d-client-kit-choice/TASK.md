@@ -1,10 +1,10 @@
 ---
 id: E20.d
 title: Client: kit choice in the locker room before the match; the match draws the match kits
-status: todo
+status: done
 estimate: 60m
 depends: E20.b, E20.c
-scope: godot/Scripts/Ui/Screens/; godot/Scripts/Boot/; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Video/PpuFrameSource.cs; data/text/; scripts/Test-GodotClient.ps1; tasks/E20-kit-colours/d-client-kit-choice/
+scope: godot/Scripts/Ui/Screens/; godot/Scenes/Ui/Kit.tscn; godot/Scripts/Debug/FlowPilot.cs; godot/Scripts/Boot/; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Video/PpuFrameSource.cs; data/text/; scripts/Test-GodotClient.ps1; tasks/E20-kit-colours/d-client-kit-choice/
 owner:
 assignee: claude
 needs: rom
@@ -41,6 +41,6 @@ E20.a NOTES §4 (developer: the captain chooses, before the match only, the gues
 Expected: `KUNIO SMOKE OK`; the flow reaches the results; screenshots made.
 
 ## Done when
-- [ ] Human captains choose their team's kit in the locker room before the first half; AI sides get the default; the match draws `MatchKits` after the clash rule.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E20.d: …`.
+- [x] Human captains choose their team's kit in the locker room before the first half; AI sides get the default; the match draws `MatchKits` after the clash rule.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E20.d: …`.

@@ -170,6 +170,15 @@ public sealed class PpuFrameSource : IDisposable
         sprites.Palettes = palettes;
     }
 
+    /// <summary>E20.d: colour the players by side with the match's kits (<see cref="MatchKits"/>, the clash rule applied): they replace
+    /// the per-team kits of <see cref="UseKits"/>, so a team playing itself wears two kits. Set before the first step.</summary>
+    public void SetMatchKits(MatchKits? kits, byte[] systemPalette)
+    {
+        if (_presentation.Sprites is not { } sprites) return;
+        sprites.Palettes ??= new SpritePalettes(systemPalette);
+        sprites.Palettes.Match = kits;
+    }
+
     /// <summary>E16.b: draw the players' CHR tiles that have art in <paramref name="sheets"/> (the pack's, load order) with it, while
     /// T358's players are not drawn. Set before the first step.</summary>
     public void UseSheets(IReadOnlyList<Kunio.Game.Content.Packs.SpriteSheet> sheets, byte[] systemPalette)
