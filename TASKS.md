@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 211 из 215 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 212 из 215 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -259,9 +259,9 @@
 | E6.d | &nbsp;&nbsp;&nbsp;&nbsp;[`MatchStarter` and setups: any line-up, `$0650` bits, resident captain slots](tasks/E6-twelve-players/d-starter/TASK.md) | ✅ | 60m | E6.c | → claude |
 | E6.e | &nbsp;&nbsp;&nbsp;&nbsp;[Set pieces: a human taker is handed to the AI for the set piece](tasks/E6-twelve-players/e-set-pieces/TASK.md) | ✅ | 60m | E6.d | → claude |
 | E6.f | &nbsp;&nbsp;&nbsp;&nbsp;[Penalties with humans on any position](tasks/E6-twelve-players/f-penalties/TASK.md) | ✅ | 60m | E6.d | → claude |
-| E6.g | &nbsp;&nbsp;&nbsp;&nbsp;[Controller changes during a match as step commands](tasks/E6-twelve-players/g-commands/TASK.md) | ☐ ▶ | 60m | E6.d | → claude |
+| E6.g | &nbsp;&nbsp;&nbsp;&nbsp;[Controller changes during a match as step commands](tasks/E6-twelve-players/g-commands/TASK.md) | ✅ | 60m | E6.d | → claude |
 | E6.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client: extended line-ups with local pads; markers for every human](tasks/E6-twelve-players/h-client/TASK.md) | ☐ ▶ | 60m | E6.d | → claude |
-| E6.i | &nbsp;&nbsp;&nbsp;&nbsp;[Soak: 12-human matches to the end, determinism and snapshot round trips](tasks/E6-twelve-players/i-soak/TASK.md) | ☐ | 60m | E6.e, E6.f, E6.g | → claude |
+| E6.i | &nbsp;&nbsp;&nbsp;&nbsp;[Soak: 12-human matches to the end, determinism and snapshot round trips](tasks/E6-twelve-players/i-soak/TASK.md) | ☐ ▶ | 60m | E6.e, E6.f, E6.g | → claude |
 | E7 | **[Content packs and mods (teams, players, shots, graphics, music)](tasks/E7-content-mods/GROUP.md)** | ✅ |  |  |  |
 | E7.a | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack format specification](tasks/E7-content-mods/a-pack-format/TASK.md) | ✅ | 60m |  | → claude |
 | E7.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack loader and validator](tasks/E7-content-mods/b-pack-loader/TASK.md) | ✅ | 60m | E7.a, E8.b | → claude |
