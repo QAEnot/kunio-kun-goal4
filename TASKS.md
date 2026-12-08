@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 208 из 215 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 209 из 215 листовых задач (отложенные не считаются). Свободны и готовы к старту: 5.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -256,11 +256,11 @@
 | E6.a | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and design: one human per player](tasks/E6-twelve-players/a-control-design/TASK.md) | ✅ | 60m | E5.a |  |
 | E6.b | &nbsp;&nbsp;&nbsp;&nbsp;[`HumanControl` state, snapshot and hash](tasks/E6-twelve-players/b-human-control/TASK.md) | ✅ | 60m | E6.a | → claude |
 | E6.c | &nbsp;&nbsp;&nbsp;&nbsp;[12-pad step: the pad window for router, gestures, kickoff input, T358 press counters](tasks/E6-twelve-players/c-pad-window/TASK.md) | ✅ | 60m | E6.b | → claude |
-| E6.d | &nbsp;&nbsp;&nbsp;&nbsp;[`MatchStarter` and setups: any line-up, `$0650` bits, resident captain slots](tasks/E6-twelve-players/d-starter/TASK.md) | ☐ ▶ | 60m | E6.c | → claude |
-| E6.e | &nbsp;&nbsp;&nbsp;&nbsp;[Set pieces: a human taker is handed to the AI for the set piece](tasks/E6-twelve-players/e-set-pieces/TASK.md) | ☐ | 60m | E6.d | → claude |
-| E6.f | &nbsp;&nbsp;&nbsp;&nbsp;[Penalties with humans on any position](tasks/E6-twelve-players/f-penalties/TASK.md) | ☐ | 60m | E6.d | → claude |
-| E6.g | &nbsp;&nbsp;&nbsp;&nbsp;[Controller changes during a match as step commands](tasks/E6-twelve-players/g-commands/TASK.md) | ☐ | 60m | E6.d | → claude |
-| E6.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client: extended line-ups with local pads; markers for every human](tasks/E6-twelve-players/h-client/TASK.md) | ☐ | 60m | E6.d | → claude |
+| E6.d | &nbsp;&nbsp;&nbsp;&nbsp;[`MatchStarter` and setups: any line-up, `$0650` bits, resident captain slots](tasks/E6-twelve-players/d-starter/TASK.md) | ✅ | 60m | E6.c | → claude |
+| E6.e | &nbsp;&nbsp;&nbsp;&nbsp;[Set pieces: a human taker is handed to the AI for the set piece](tasks/E6-twelve-players/e-set-pieces/TASK.md) | ☐ ▶ | 60m | E6.d | → claude |
+| E6.f | &nbsp;&nbsp;&nbsp;&nbsp;[Penalties with humans on any position](tasks/E6-twelve-players/f-penalties/TASK.md) | ☐ ▶ | 60m | E6.d | → claude |
+| E6.g | &nbsp;&nbsp;&nbsp;&nbsp;[Controller changes during a match as step commands](tasks/E6-twelve-players/g-commands/TASK.md) | ☐ ▶ | 60m | E6.d | → claude |
+| E6.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client: extended line-ups with local pads; markers for every human](tasks/E6-twelve-players/h-client/TASK.md) | ☐ ▶ | 60m | E6.d | → claude |
 | E6.i | &nbsp;&nbsp;&nbsp;&nbsp;[Soak: 12-human matches to the end, determinism and snapshot round trips](tasks/E6-twelve-players/i-soak/TASK.md) | ☐ | 60m | E6.e, E6.f, E6.g | → claude |
 | E7 | **[Content packs and mods (teams, players, shots, graphics, music)](tasks/E7-content-mods/GROUP.md)** | ✅ |  |  |  |
 | E7.a | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack format specification](tasks/E7-content-mods/a-pack-format/TASK.md) | ✅ | 60m |  | → claude |
