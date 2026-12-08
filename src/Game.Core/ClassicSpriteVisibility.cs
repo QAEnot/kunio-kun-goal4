@@ -29,20 +29,24 @@ namespace Kunio.Game.Core
 
         /// <summary>Far $14 under a view rule. <see cref="ClassicViewRule.Wide"/> (E11.g, not in the ROM): the
         /// horizontal test is "X inside <see cref="WideView"/>" instead of "screen X in 8..$FF"; everything else,
-        /// including the 8-bit $03AF value and the vertical test, is the original's.</summary>
+        /// including the 8-bit $03AF value and the vertical test, is the original's. <see cref="ClassicViewRule.Fill"/> (E19,
+        /// not in the ROM): X inside <see cref="FillView"/>, and the vertical page reaches <see cref="FillView.Up"/> lines above
+        /// the camera's top; the RAM bytes written are the original's.</summary>
         public static void Update(Span<byte> ram, ClassicViewRule rule)
         {
             ClassicRam.Validate(ram);
-            Cull(ram, rule == ClassicViewRule.Wide);
+            Cull(ram, rule);
             Sort(ram);
         }
 
         // B26E
-        private static void Cull(Span<byte> ram, bool wide)
+        private static void Cull(Span<byte> ram, ClassicViewRule rule)
         {
             for (int i = 0x12; i >= 0; i--) ram[Visible + i] = 0;
             ram[0xF5] = ram[0xF3] != 0 ? (byte)0x10 : (byte)0;
             if (ram[Count] == 0) return;
+            int cameraX = ram[0xF0] | ram[0xF1] << 8;
+            int up = rule == ClassicViewRule.Fill ? FillView.Up(ram[0xF2] | ram[0xF3] << 8) : 0;
             int x = 0;
             while (true)
             {
@@ -51,9 +55,13 @@ namespace Kunio.Game.Core
                 bool remove;
                 int screenX = ((ram[0x314 + y] | ram[0x327 + y] << 8) - (ram[0xF0] | ram[0xF1] << 8)) & 0xFFFF;
                 ram[0x3AF + y] = (byte)screenX;
-                bool outside = wide
-                    ? !WideView.Contains(ram[0xF0] | ram[0xF1] << 8, ram[0x314 + y] | ram[0x327 + y] << 8)
-                    : (screenX >> 8) != 0 || (screenX & 0xFF) < 0x08;
+                int objectX = ram[0x314 + y] | ram[0x327 + y] << 8;
+                bool outside = rule switch
+                {
+                    ClassicViewRule.Wide => !WideView.Contains(cameraX, objectX),
+                    ClassicViewRule.Fill => !FillView.Contains(cameraX, objectX),
+                    _ => (screenX >> 8) != 0 || (screenX & 0xFF) < 0x08,
+                };
                 if (outside) remove = true;
                 else
                 {
@@ -65,9 +73,11 @@ namespace Kunio.Game.Core
                     int raised = (s - (ram[0x386 + y] | ram[0x399 + y] << 8)) & 0xFFFF;
                     ram[0x3C2 + y] = (byte)raised;
                     bool flagged;
-                    if ((raised >> 8) == 0)
+                    // On the page: the high byte is 0 (16-bit 0..255); under Fill also up to `up` lines above it.
+                    bool sOnPage = OnPage(s, up);
+                    if (OnPage(raised, up))
                     {
-                        if (ram[0x2D] != 0) ram[0x3D5 + y] = 0xFF;
+                        if (ram[0x2D] != 0) ram[0x3D5 + y] = 0xFF;                      // renderer byte, as the ROM
                         ram[Visible + y] = 1;                                   // B2DF
                         flagged = (ram[List + x] & 0x20) != 0;
                         if (!flagged) { remove = false; goto Next; }
@@ -75,7 +85,7 @@ namespace Kunio.Game.Core
                     // B2EB
                     flagged = (ram[List + x] & 0x20) != 0;
                     if (!flagged) remove = true;
-                    else if (ram[0x2D] == 0) remove = false;
+                    else if (sOnPage) remove = false;
                     else { ram[0x3D5 + y] = 0xFF; remove = true; }
                 }
             Next:
@@ -94,6 +104,12 @@ namespace Kunio.Game.Core
                 x = (x + 1) & 0xFF;                                              // B30D
                 if (x >= ram[Count]) return;
             }
+        }
+
+        private static bool OnPage(int value, int up)
+        {
+            int v = (short)value;
+            return v >= -up && v < 0x100;
         }
 
         // B20D

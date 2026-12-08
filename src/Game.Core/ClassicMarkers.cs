@@ -89,8 +89,11 @@ namespace Kunio.Game.Core
             carry = d < 0 ? 0 : 1;
             ram[0x327 + x] = ram[0x327 + y];
             d = ram[0x327 + y] - ram[0xF1] - (1 - carry);
-            bool outside = ClassicStepState.CurrentRule == ClassicViewRule.Wide              // E11.g: the 16:9 view
+            ClassicViewRule rule = ClassicStepState.CurrentRule;
+            bool outside = rule == ClassicViewRule.Wide                                       // E11.g: the 16:9 view
                 ? !WideView.Contains(ram[0xF0] | ram[0xF1] << 8, ram[0x314 + y] | ram[0x327 + y] << 8)
+                : rule == ClassicViewRule.Fill                                                  // E19.b: the fill area
+                ? !FillView.Contains(ram[0xF0] | ram[0xF1] << 8, ram[0x314 + y] | ram[0x327 + y] << 8)
                 : (d & 0xFF) != 0 || ram[0x1C] < 0x08;
             if (outside) { Overview(ram, x, y, rom); return; }
             ram[0x34D + x] = ram[0x34D + y];
@@ -99,7 +102,16 @@ namespace Kunio.Game.Core
             carry = d < 0 ? 0 : 1;
             ram[0x360 + x] = ram[0x360 + y];
             d = ram[0x360 + y] - ram[0xF3] - (1 - carry);
-            if ((d & 0xFF) != 0 || ram[0x1C] < 0x18 || ram[0x1C] >= 0xE0) { Overview(ram, x, y, rom); return; }
+            bool above;
+            if (rule == ClassicViewRule.Fill)
+            {
+                // E19.b: the window's top moves up with the fill area's (camera Y − FillView.Top lines); the bottom stays.
+                int camera = ram[0xF2] | ram[0xF3] << 8;
+                int rel = (ram[0x34D + y] | ram[0x360 + y] << 8) - camera;
+                above = rel < 0x18 - FillView.Up(camera) || rel >= 0xE0;
+            }
+            else above = (d & 0xFF) != 0 || ram[0x1C] < 0x18 || ram[0x1C] >= 0xE0;
+            if (above) { Overview(ram, x, y, rom); return; }
             int z = (ram[0x386 + y] | ram[0x399 + y] << 8) + 0x20;
             ram[0x386 + x] = (byte)z;
             ram[0x399 + x] = (byte)(z >> 8);

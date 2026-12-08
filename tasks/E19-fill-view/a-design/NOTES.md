@@ -51,7 +51,7 @@
 - **Visibility under Fill:**
   - horizontal: X inside `[R.Left, R.Left + 640)`;
   - vertical: `(Y − Z)` inside `[R.Top, camY + 256)`. This is the original page extended upward by
-    `camY − R.Top` (0..36 lines). Since `R.Top + 256 ≤ camY + 256` for every camY in 0..175, R's bottom is always
+    `camY − R.Top` (0..36 lines; up to 63 at camY > 148, where R is clamped to the field's bottom; corrected in E19.b). Since `R.Top + 256 ≤ camY + 256` for every camY in 0..175, R's bottom is always
     inside the page.
 
   So Fill visibility ⊇ Wide ⊇ Classic in both directions: Fill never hides an object that Wide shows.
@@ -127,7 +127,7 @@ scaling".
   it is generalised.
 
 ## Hypotheses / open
-- The upward extension of visibility (0..36 lines) and the wider horizontal area change AI, contact and terrain in
+- The upward extension of visibility (0..63 lines) and the wider horizontal area change AI, contact and terrain in
   the margins, as Wide did. It is a new gameplay rule, not the ROM.
 - The frame's art is not decided; leaf h uses a placeholder pattern from original (not ROM) graphics until the
   developer gives the art.

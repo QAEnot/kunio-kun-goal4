@@ -1,10 +1,10 @@
 ---
 id: E19.b
 title: Core: the Fill view rule (640 x 256 area), visibility, markers and snapshot flag
-status: todo
+status: done
 estimate: 60m
 depends: 
-scope: src/Game.Core/Modern/; src/Game.Core/ClassicSpriteVisibility.cs; src/Game.Core/ClassicMarkers.cs; src/Game.Core/ClassicMatch.cs; tests/Game.Core.Tests/Modern/FillVisibilityTests.cs; tasks/E19-fill-view/b-core-fill-rule/
+scope: src/Game.Core/Modern/; tests/Game.Core.Tests/Modern/WideVisibilityTests.cs; src/Game.Core/ClassicSpriteVisibility.cs; src/Game.Core/ClassicMarkers.cs; src/Game.Core/ClassicMatch.cs; tests/Game.Core.Tests/Modern/FillVisibilityTests.cs; tasks/E19-fill-view/b-core-fill-rule/
 owner:
 assignee: claude
 needs: rom
@@ -44,6 +44,6 @@ $DOTNET_ROOT/dotnet.exe test tests/Game.Core.Tests -c Release --filter "FullyQua
 Expected: all pass; Wide tests unchanged.
 
 ## Done when
-- [ ] `ClassicViewRule.Fill` exists in Core with the rule area R (`FillView`, 640 × 256) as designed in E19.a.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E19.b: …`.
+- [x] `ClassicViewRule.Fill` exists in Core with the rule area R (`FillView`, 640 × 256) as designed in E19.a.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E19.b: …`.
