@@ -46,7 +46,7 @@ namespace Kunio.Game.Core.Flow
         /// <summary>`$7BCD`: the teammate the last pass searched for (0D:A385), $FF none.</summary>
         public byte Target { get; private set; } = None;
 
-        /// <summary>A pad's press counter (`$7BB0` low nibble).</summary>
+        /// <summary>A pad's press counter (`$7BB0` low nibble); a match with <see cref="HumanControl"/> keeps them per human (E6.c).</summary>
         public int Presses(int pad) => _presses[pad];
 
         /// <summary>The set-piece timer `$072C` runs.</summary>
@@ -116,6 +116,20 @@ namespace Kunio.Game.Core.Flow
             for (int side = 0; side < 2; side++)
                 if (_guard[side] != 0) _guard[side]--;
             if ((ram[0x300] & 3) != 0) return;                                   // the counter's pace: one in 4 frames
+            if (ClassicStepState.Current?.Humans is { } humans)
+            {
+                // E6.c: a counter per human (HumanControl record byte 9), by the same rule.
+                for (int h = 1; h <= HumanControl.Humans; h++)
+                {
+                    Span<byte> record = humans.Record(h);
+                    if (record[1] != 0) continue;
+                    if ((record[0] & 0x80) == 0) record[HumanControl.RecordSize - 1] = 0;
+                    else if (record[HumanControl.RecordSize - 1] < 0x0F) record[HumanControl.RecordSize - 1]++;
+                }
+
+                return;
+            }
+
             for (int pad = 0; pad < 4; pad++)
             {
                 if (ram[0x08 + pad] != 0) continue;
@@ -169,11 +183,27 @@ namespace Kunio.Game.Core.Flow
             Float = 0;
             if (ram[0x5C] != 0 || _restart != 0) return;                         // $0759: open play (12:8709)
             if (ram[0x459 + Ball] != 0x84) return;
-            int owner = ram[0x4D6], pad = -1;
-            for (int p = 0; p < 4; p++)
-                if (ram[0x568 + p] == owner) { pad = p; break; }
-            if (pad < 0 || _presses[pad] < ShotPresses) return;
-            int direction = ram[0x04 + pad] & 0x0F;
+            int owner = ram[0x4D6], presses, hold;
+            if (ClassicStepState.Current?.Humans is { } humans)
+            {
+                // E6.c: the owner's human, its counter and its hold.
+                int human = owner <= HumanControl.LastObject ? humans.HumanOf(owner) : 0;
+                if (human == 0) return;
+                presses = humans.Record(human)[HumanControl.RecordSize - 1];
+                hold = humans.Record(human)[0];
+            }
+            else
+            {
+                int pad = -1;
+                for (int p = 0; p < 4; p++)
+                    if (ram[0x568 + p] == owner) { pad = p; break; }
+                if (pad < 0) return;
+                presses = _presses[pad];
+                hold = ram[0x04 + pad];
+            }
+
+            if (presses < ShotPresses) return;
+            int direction = hold & 0x0F;
             int preset = (ram[0x4B0 + owner] >= 0x80 ? DownOrLeft : UpOrRight)[direction];
             if (preset >= 0x80) return;
             int at = (preset >> 3) * 7;
