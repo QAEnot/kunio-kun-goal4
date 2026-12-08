@@ -1,11 +1,11 @@
 ---
 id: E18.l
 title: Tactics as T358 02/87 (faces on the board, substitutes box)
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.f
-scope: godot/Scripts/Ui/Screens/TacticsScreen.cs; godot/Scripts/Ui/Screens/TacticsView.cs; tasks/E18-t358-screens/l-tactics/
-owner:
+scope: godot/Scripts/Ui/Screens/TacticsScreen.cs; godot/Scripts/Ui/Screens/TacticsView.cs; tasks/E18-t358-screens/l-tactics/; src/Game.Content/Packs/T358Font.cs (squares, markers, the card face); godot/Scripts/Ui/UiCanvas.cs, godot/Scripts/Ui/UiScreenView.cs (card colours)
+owner: claude
 assignee: claude
 needs: rom
 ---
