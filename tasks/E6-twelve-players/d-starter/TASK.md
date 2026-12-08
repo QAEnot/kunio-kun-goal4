@@ -1,7 +1,7 @@
 ---
 id: E6.d
 title: `MatchStarter` and setups: any line-up, `$0650` bits, resident captain slots
-status: todo
+status: done
 estimate: 60m
 depends: E6.c
 scope: src/Game.Core/Flow/MatchStarter.cs; src/Game.Core/Flow/HumanSetup.cs; src/Game.Core/ClassicKickoffSetup.cs; src/Game.Core/ClassicSecondHalfSetup.cs; tests/Game.Core.Tests/Flow/HumanSetupTests.cs; tasks/E6-twelve-players/d-starter/
@@ -44,6 +44,6 @@ $DOTNET_ROOT/dotnet.exe test tests/Game.Core.Tests -c Release --filter "FullyQua
 Expected: all pass.
 
 ## Done when
-- [ ] Verify passes; classic tests named there unchanged.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E6.d: …`.
+- [x] Verify passes; classic tests named there unchanged.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E6.d: …`.

@@ -37,7 +37,9 @@ public partial class WeatherView : UiScreenView
         try
         {
             ushort seed = (ushort)(System.Environment.TickCount64 % 0xFFFF + 1);
-            return MatchStarter.Start(config, KunioSession.Prg, seed);
+            MatchStart start = MatchStarter.Start(config, KunioSession.Prg, seed);
+            if (start.Extended) { error = "humans on other positions than the four pads' need E6.h"; return null; }   // the client steps 4 pads
+            return start;
         }
         catch (NotSupportedException e) { error = e.Message; return null; }
     }

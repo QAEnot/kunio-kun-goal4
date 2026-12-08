@@ -71,9 +71,10 @@ public sealed class HumanWindowTests(ITestOutputHelper output)
 
     private static string Diff(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
     {
+        var all = new System.Text.StringBuilder();
         for (int i = 0; i < a.Length; i++)
-            if (a[i] != b[i]) return $"${i:X4} classic {a[i]:X2} window {b[i]:X2}";
-        return "same";
+            if (a[i] != b[i]) all.Append($" ${i:X4} {a[i]:X2}/{b[i]:X2}");
+        return all.Length == 0 ? "same" : all.ToString();
     }
 
     /// <summary>A human on object 4 (a team 0 outfield player, AI in the classic 2 v 2's line-up) holding Right runs right, as the E6.a

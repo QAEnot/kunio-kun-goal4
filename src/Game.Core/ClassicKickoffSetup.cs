@@ -76,6 +76,7 @@ namespace Kunio.Game.Core
             }
             Objects(ram, rom);
             Camera(ram, rom);
+            Flow.HumanSetup.AfterSetup(ram);                                    // E6.d: a match with humans keeps its controllers
         }
 
         // BBE7..BCA7

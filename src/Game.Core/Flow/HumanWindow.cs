@@ -7,9 +7,10 @@ namespace Kunio.Game.Core.Flow
     /// keeps every human's pad record outside it and lends a slot to one human at a time around the literal ports
     /// (<see cref="ClassicPadRouter"/>, <see cref="ClassicKickoffInput"/>), which stay unchanged.
     /// <list type="bullet">
-    /// <item>Resident slots: slot t (0/1) holds the record of team t's captain, the human driving `$0568+t`; slot 2+t holds the record of
-    /// team t's lowest-numbered other human with an object (none: the slot keeps what the poll gave it). Team requests (`$0570+team`)
-    /// and the AI's leader (`$0568+team`) so read the captain.</item>
+    /// <item>Resident slots: slot t (0/1) holds the record of side t's captain (<see cref="HumanControl.Captain"/>; with none, or one
+    /// without an object of the side: the side's lowest-numbered human with an object); slot 2+t holds the record of the side's
+    /// lowest-numbered other human with an object (none: the slot keeps what the poll gave it). Team requests (`$0570+team`) and the
+    /// AI's leader (`$0568+team`, which <see cref="HumanSetup"/> keeps on the captain's object) so read the captain.</item>
     /// <item>Open play: humans in ascending number; the captain in its team's slot, the others in slot 2+team; the slot's hold, press and
     /// 7 gesture bytes and `$0568+slot` are swapped in, the router runs, they are swapped back; then the resident records go in.</item>
     /// <item>Kickoff (`$5C` bit 0): the ball owner's human alone, in slot owner &amp; 1 (the by-pad write of 04:B850 lands on `$0479+slot`;
@@ -52,10 +53,12 @@ namespace Kunio.Game.Core.Flow
             int team = slot & 1;
             int captain = Captain(ram, humans, team);
             if (slot < 2) return captain;
-            for (int h = team + 1; h <= HumanControl.Humans; h += 2)
-                if (h != captain && humans.Object(h) != HumanControl.None) return h;
+            for (int h = 1; h <= HumanControl.Humans; h++)
+                if (h != captain && OnSide(humans, h, team)) return h;
             return 0;
         }
+
+        private static bool OnSide(HumanControl humans, int h, int side) => humans.Object(h) != HumanControl.None && (humans.Object(h) & 1) == side;
 
         /// <summary>After the poll: the residents' gesture bytes from the RAM into their records (code outside the router, such as the
         /// score screen's input 04:B8B0, updates the slots' gestures in place), then each slot's resident record into the RAM.</summary>
@@ -148,15 +151,13 @@ namespace Kunio.Game.Core.Flow
             assigned.CopyTo(ram.Slice(Assignment));
         }
 
-        // The human driving `$0568+team`; when that names none of the team's humans (before the first kickoff setup writes it), the
-        // team's lowest-numbered human with an object.
+        // The side's captain; with none, or one without an object of the side, the side's lowest-numbered human with an object.
         private static int Captain(ReadOnlySpan<byte> ram, HumanControl humans, int team)
         {
-            int obj = ram[Assignment + team];
-            int h = obj <= HumanControl.LastObject && (obj & 1) == team ? humans.HumanOf(obj) : 0;
-            if (h != 0) return h;
-            for (h = team + 1; h <= HumanControl.Humans; h += 2)
-                if (humans.Object(h) != HumanControl.None) return h;
+            int h = humans.Captain(team);
+            if (h != 0 && OnSide(humans, h, team)) return h;
+            for (h = 1; h <= HumanControl.Humans; h++)
+                if (OnSide(humans, h, team)) return h;
             return 0;
         }
 
