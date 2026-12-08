@@ -1,11 +1,11 @@
 ---
 id: E18.g
 title: Main menu as T358 02/81
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.f
-scope: godot/Scripts/Ui/Screens/MainMenuScreen.cs; godot/Scripts/Ui/Screens/MainMenuView.cs; tasks/E18-t358-screens/g-main-menu/
-owner:
+scope: godot/Scripts/Ui/Screens/MainMenuScreen.cs; godot/Scripts/Ui/Screens/MainMenuView.cs; tasks/E18-t358-screens/g-main-menu/; godot/Scripts/Ui/UiElements.cs; godot/Scripts/Ui/MenuSprites.cs; data/text/ru.json; data/text/en.json; src/Game.Core/Sprites/T358SpriteImage.cs; tests/Nes.Oracle.Tests/T358SpriteImageTests.cs; research/notes/T358-SPRITES.md
+owner: claude
 assignee: claude
 needs: rom
 ---
