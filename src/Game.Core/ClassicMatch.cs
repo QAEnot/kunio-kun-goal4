@@ -19,8 +19,12 @@ namespace Kunio.Game.Core
         /// bit 2: <see cref="HalfBreak"/>), then the pause byte (<see cref="Flow.PauseFlow"/>, E13.f), then the shootout's kick number
         /// (<see cref="Flow.Penalties"/>, E13.e), then the T358 passes (<see cref="Flow.T358Passes.Size"/> bytes, E17.c; E17.a had its own held passes there). <see cref="LoadState"/>
         /// also takes a bare RAM image (not frozen, the rule unchanged) and the older snapshots: without the kick number
-        /// (<see cref="StateSize"/> + 2 bytes, E13.f) and without the pass state (<see cref="StateSize"/> + 3, E13.e).</summary>
+        /// (<see cref="StateSize"/> + 2 bytes, E13.f) and without the pass state (<see cref="StateSize"/> + 3, E13.e).
+        /// A match with <see cref="Humans"/> (E6.b) appends their state: <see cref="ExtendedSnapshotSize"/> bytes.</summary>
         public const int SnapshotSize = StateSize + 3 + Flow.T358Passes.Size;
+
+        /// <summary>The snapshot of a match with <see cref="Humans"/>: <see cref="SnapshotSize"/>, then <see cref="Flow.HumanControl.Size"/> bytes.</summary>
+        public const int ExtendedSnapshotSize = SnapshotSize + Flow.HumanControl.Size;
 
         /// <summary>
         /// Creates the state of the first match step ($58 = $59 = 0 at 07:C478, before kickoff setup) for menu inputs:
@@ -131,32 +135,44 @@ namespace Kunio.Game.Core
         /// <summary>E17.c: the T358 pass state of a match with rules.</summary>
         public Flow.T358Passes Passes => _state.Passes;
 
+        /// <summary>E6.b: the humans outside the four-pad line-up; null for the classic line-up. Set by the match's start (E6.d) or by
+        /// an <see cref="ExtendedSnapshotSize"/>-byte snapshot; a classic snapshot clears it.</summary>
+        public Flow.HumanControl? Humans
+        {
+            get => _state.Humans;
+            set => _state.Humans = value;
+        }
+
         private byte Flags => (byte)((_state.Pad3Freeze ? 1 : 0) | (_state.ViewRule == ClassicViewRule.Wide ? 2 : 0) | (_state.HalfBreak ? 4 : 0));
 
-        /// <summary>The RAM and the step-state flags (<see cref="SnapshotSize"/> bytes).</summary>
+        /// <summary>The RAM and the step-state flags (<see cref="SnapshotSize"/> bytes; <see cref="ExtendedSnapshotSize"/> with <see cref="Humans"/>).</summary>
         public byte[] SaveState()
         {
-            byte[] snapshot = new byte[SnapshotSize];
+            byte[] snapshot = new byte[_state.Humans != null ? ExtendedSnapshotSize : SnapshotSize];
             _ram.CopyTo(snapshot, 0);
             snapshot[StateSize] = Flags;
             snapshot[StateSize + 1] = _state.Pause;
             snapshot[StateSize + 2] = _state.Kick;
             _state.Passes.Save(snapshot.AsSpan(StateSize + 3));
+            _state.Humans?.Save(snapshot.AsSpan(SnapshotSize));
             return snapshot;
         }
 
         /// <summary>A snapshot from <see cref="SaveState"/>, or a bare RAM image (<see cref="StateSize"/> bytes, not frozen).</summary>
         public void LoadState(ReadOnlySpan<byte> state)
         {
-            if (state.Length != StateSize && state.Length != StateSize + 2 && state.Length != StateSize + 3 && state.Length != SnapshotSize)
-                throw new ArgumentException($"A state is {StateSize} bytes of RAM or a {SnapshotSize}-byte snapshot.", nameof(state));
+            if (state.Length != StateSize && state.Length != StateSize + 2 && state.Length != StateSize + 3 && state.Length != SnapshotSize
+                && state.Length != ExtendedSnapshotSize)
+                throw new ArgumentException($"A state is {StateSize} bytes of RAM or a {SnapshotSize}- or {ExtendedSnapshotSize}-byte snapshot.", nameof(state));
             if (state.Length > StateSize)
             {
                 if ((state[StateSize] & ~7) != 0 || state[StateSize + 1] > Flow.PauseFlow.Last
                     || state.Length >= StateSize + 3 && state[StateSize + 2] > Flow.Penalties.LastKick)
                     throw new ArgumentException("Unknown step-state flags.", nameof(state));
             }
-            if (state.Length == SnapshotSize) new Flow.T358Passes().Load(state.Slice(StateSize + 3));   // throws before anything changes
+            if (state.Length >= SnapshotSize) new Flow.T358Passes().Load(state.Slice(StateSize + 3));   // throws before anything changes
+            var humans = state.Length == ExtendedSnapshotSize ? new Flow.HumanControl() : null;
+            humans?.Load(state.Slice(SnapshotSize));
 
             state.Slice(0, StateSize).CopyTo(_ram);
             if (state.Length > StateSize)
@@ -166,7 +182,7 @@ namespace Kunio.Game.Core
                 _state.HalfBreak = (state[StateSize] & 4) != 0;
                 _state.Pause = state[StateSize + 1];
                 _state.Kick = state.Length >= StateSize + 3 ? state[StateSize + 2] : (byte)0;
-                if (state.Length == SnapshotSize) _state.Passes.Load(state.Slice(StateSize + 3));
+                if (state.Length >= SnapshotSize) _state.Passes.Load(state.Slice(StateSize + 3));
                 else _state.Passes.Clear();
             }
             else
@@ -176,13 +192,15 @@ namespace Kunio.Game.Core
                 _state.Passes.Clear();
             }
 
+            _state.Humans = humans;
             Steps = 0;
         }
 
         /// <summary>FNV-1a 64 over the RAM, and over the step-state flags only while one is set (so Classic hashes
         /// outside the pad 3 freeze are the RAM hashes; a Wide match always hashes its rule); the pause byte while it or the kick number is
-        /// set, the kick number while it is set; the pass state while it differs from a new match's (E17.c).</summary>
-        public ulong Hash() => _state.Passes.Active ? Hash(SaveState())
+        /// set, the kick number while it is set; the pass state while it differs from a new match's (E17.c); the whole
+        /// <see cref="ExtendedSnapshotSize"/>-byte snapshot while <see cref="Humans"/> is set (E6.b).</summary>
+        public ulong Hash() => _state.Humans != null || _state.Passes.Active ? Hash(SaveState())
             : _state.Kick != 0 ? Hash(SaveState().AsSpan(0, StateSize + 3))
             : _state.Pause != 0 ? Hash(SaveState().AsSpan(0, StateSize + 2))
             : Flags != 0 ? Hash(SaveState().AsSpan(0, StateSize + 1)) : Hash(_ram);
