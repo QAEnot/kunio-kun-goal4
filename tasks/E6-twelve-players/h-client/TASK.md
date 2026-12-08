@@ -1,7 +1,7 @@
 ---
 id: E6.h
 title: Client: extended line-ups with local pads; markers for every human
-status: todo
+status: done
 estimate: 60m
 depends: E6.d
 scope: godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Input/; src/Game.Presentation/Modern/HumanMarkers.cs; tests/Game.Presentation.Tests/HumanMarkerTests.cs; tasks/E6-twelve-players/h-client/
@@ -43,6 +43,6 @@ $DOTNET_ROOT/dotnet.exe test tests/Game.Presentation.Tests -c Release --filter "
 Expected: all pass; the developer checks a 2 v 2 with humans on positions 2/4.
 
 ## Done when
-- [ ] Verify passes; classic tests named there unchanged.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] Verify passes; classic tests named there unchanged.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
 - [ ] `status: done`, owner cleared, committed with `E6.h: …`.

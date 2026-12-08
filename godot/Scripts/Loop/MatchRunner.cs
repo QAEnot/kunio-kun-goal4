@@ -28,6 +28,7 @@ public partial class MatchRunner : Node
 
     private readonly NesClock _clock = new();
     private readonly byte[] _pads = new byte[4];
+    private readonly byte[] _humanPads = new byte[HumanControl.Humans];       // E6.h: the steps' bytes by human number (extended line-ups)
     private byte[] _rgb = new byte[256 * 240 * 3];
     private byte[] _indices = new byte[256 * 240];
     private readonly byte[] _colours = new byte[PpuFrameSource.ExtraColours];   // E16.c: RGB of the indices 64-255 of the last frame
@@ -117,7 +118,7 @@ public partial class MatchRunner : Node
             var skipPads = new AutoPads(12345);
             try
             {
-                for (int i = 0; i < KunioSession.SmokeSkipSteps; i++) { skipPads.Next(_pads); _match.Step(_pads); }
+                for (int i = 0; i < KunioSession.SmokeSkipSteps; i++) { skipPads.Next(_pads); _match.Step(StepPads()); }
                 _match.DropQueued(_writes);
                 _audio.Apply(_writes);
                 Array.Clear(_pads);
@@ -169,7 +170,7 @@ public partial class MatchRunner : Node
                     if (_auto != null) _auto.Next(_pads); else _reader.Read(_pads);
                     if (_auto != null && s_shotsDir != null && _match.Ram[0x58] == 0 && _match.Ram[0x59] is 0x08 or 0x0C) Array.Clear(_pads);   // E18.r
                     if ((_pads[0] & PadBits.Right) != 0) _smokeRightPolls++;
-                    _match.Begin(_pads);
+                    _match.Begin(StepPads());
                 }
                 wait += Time.GetTicksUsec() - w0;
                 _shown = _match.TryTake(_indices, _writes, _colours);
@@ -306,6 +307,14 @@ public partial class MatchRunner : Node
     }
 
     // The match's frame source with its rules and HUD (E14.e, E14.f).
+    // The local pads, or with an extended line-up the twelve bytes by human number (pad k = human k + 1).
+    private byte[] StepPads()
+    {
+        if (_match?.Humans == null) return _pads;
+        LocalHumans.Spread(_pads, _humanPads);
+        return _humanPads;
+    }
+
     private void OpenMatch()
     {
         byte[] chr = KunioSession.Chr!;
@@ -315,6 +324,12 @@ public partial class MatchRunner : Node
         if (KunioSession.Config is { } config)
         {
             _match.Rules = new MatchRules(config, Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0);
+            if (KunioSession.StartHumans is { } saved)
+            {
+                var humans = new HumanControl();                                // E6.h: an extended line-up steps 12 bytes by human number
+                humans.Load(saved);
+                _match.Humans = humans;
+            }
             _match.Sound = KunioSession.SoundImage;                             // E14.h.5: T358's tunes ($055A $51-$56) can be chosen
             if (KunioSession.Palette is { } system && _view != null)
             {

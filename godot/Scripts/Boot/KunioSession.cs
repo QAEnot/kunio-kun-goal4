@@ -78,6 +78,9 @@ public static class KunioSession
     /// <summary>Human number (1-12) of each of the four pads in <see cref="Config"/>'s match, 0 = none.</summary>
     public static byte[] PadHumans { get; internal set; } = { 1, 2, 3, 4 };
 
+    /// <summary>E6.h: the humans of <see cref="Config"/>'s extended line-up (<c>HumanControl</c> bytes), null for the four pads' line-up.</summary>
+    public static byte[]? StartHumans { get; internal set; }
+
     /// <summary>Start the game from power-on (title, demo, menus, then the match; E4.8) instead of <see cref="StartState"/>.</summary>
     public static bool PowerOn { get; internal set; }
 

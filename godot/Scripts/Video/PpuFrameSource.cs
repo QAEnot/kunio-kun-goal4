@@ -39,7 +39,7 @@ public sealed class PpuFrameSource : IDisposable
     private List<int> _writeTarget;
     private readonly object _gate = new();                                  // _frames, _free, _running, _doneRam, _error, _quit
     private readonly byte[] _doneRam = new byte[ClassicMatch.StateSize], _viewRam = new byte[ClassicMatch.StateSize];
-    private readonly byte[] _pads = new byte[4];
+    private byte[] _pads = new byte[4];
     private Frame? _pending;                                                // queued, its APU writes may still come
     private Thread? _worker;
     private bool _running, _quit;
@@ -102,6 +102,13 @@ public sealed class PpuFrameSource : IDisposable
 
     /// <summary>The match's visibility rule (E11.g), fixed for the match.</summary>
     public ClassicViewRule ViewRule => _presentation.StepState.ViewRule;
+
+    /// <summary>E6.h: the humans of an extended line-up (<c>MatchStart.Humans</c>); the steps then take 12 pad bytes by human number.</summary>
+    public Kunio.Game.Core.Flow.HumanControl? Humans
+    {
+        get => _presentation.StepState.Humans;
+        set => _presentation.StepState.Humans = value;
+    }
 
     /// <summary>The rules of a match of the new menus (E13, E14.e); null: the original's. Set before the first step.</summary>
     public Kunio.Game.Core.Flow.MatchRules? Rules
@@ -230,6 +237,7 @@ public sealed class PpuFrameSource : IDisposable
     public void Begin(ReadOnlySpan<byte> pads)
     {
         WaitIdle();
+        if (_pads.Length != pads.Length) _pads = new byte[pads.Length];
         pads.CopyTo(_pads);
         Steps++;
         lock (_gate)
