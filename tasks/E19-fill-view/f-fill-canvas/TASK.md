@@ -1,7 +1,7 @@
 ---
 id: E19.f
 title: Presentation: fill canvas composition (drawn area, HUD band, frame mask, pillarbox)
-status: todo
+status: done
 estimate: 60m
 depends: E19.d
 scope: src/Game.Presentation/Modern/ModernView.cs; src/Game.Presentation/Modern/Hud.cs; tests/Game.Presentation.Tests/Modern/FillCanvasTests.cs; tasks/E19-fill-view/f-fill-canvas/
