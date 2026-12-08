@@ -134,6 +134,13 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>The kit of a team (<see cref="Kit.Original"/> when none was set).</summary>
         public Kit KitOf(int team, bool keeper) => _kits.TryGetValue((team, keeper), out Kit? kit) ? kit : Kit.Original;
 
+        /// <summary>E20.c: the match's kits by side. When set, player object o wears side (o &amp; 1)'s kit (keeper: o ≥ 10) and the
+        /// per-team kits (<see cref="SetKit"/>) are not used; null: the per-team kits.</summary>
+        public MatchKits? Match { get; set; }
+
+        // The kit of player object o in this frame.
+        private Kit KitOfObject(ReadOnlySpan<byte> ram, int o) => Match is { } match ? match.For(o & 1, o >= 10) : KitOf(TeamOf(ram, o), o >= 10);
+
         /// <summary>The colour index of the slot-0 entry of group <paramref name="group"/>, value <paramref name="value"/> (1-3).</summary>
         public static int ChrIndex(int group, int value) => FirstColour + (group * 3 + value - 1) * RowColours;
 
@@ -154,7 +161,7 @@ namespace Kunio.Game.Presentation.Modern
             {
                 int palette = ClassicCpuSpace.Read(ram, rom, 0x83BC + o, 4) & 3;
                 byte kitNes = ppu.PaletteColor(0x10 + palette * 4 + 2);
-                Kit kit = KitOf(TeamOf(ram, o), o >= 10);
+                Kit kit = KitOfObject(ram, o);
                 Span<byte> row = Row(o);
                 if (sheets == null)
                 {
@@ -178,7 +185,7 @@ namespace Kunio.Game.Presentation.Modern
             for (int g = 0; g < 4; g++)
             {
                 int o = (g & 1) + (g >= 2 ? 10 : 0);
-                Kit kit = KitOf(TeamOf(ram, o), g >= 2);
+                Kit kit = KitOfObject(ram, o);
                 for (int v = 1; v <= 3; v++)
                 {
                     KitColour c = kit[v == 1 ? KitRole.Outline : v == 2 ? KitRole.Shirt : KitRole.Skin];
