@@ -1,11 +1,11 @@
 ---
 id: E18.h
 title: Team select as T358 02/85
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.f
-scope: godot/Scripts/Ui/Screens/TeamSelectScreen.cs; godot/Scripts/Ui/Screens/TeamSelectView.cs; tasks/E18-t358-screens/h-team-select/
-owner:
+scope: godot/Scripts/Ui/Screens/TeamSelectScreen.cs; godot/Scripts/Ui/Screens/TeamSelectView.cs; tasks/E18-t358-screens/h-team-select/; godot/Scripts/Ui/UiCanvas.cs, godot/Scripts/Ui/UiScreenView.cs (the tab colour, UiObject.Facing); godot/Scripts/Ui/MenuSprites.cs (Facing)
+owner: claude
 assignee: claude
 needs: rom, user
 ---
