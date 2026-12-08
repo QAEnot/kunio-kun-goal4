@@ -37,7 +37,7 @@ public partial class FlowPilot : Node
     public override void _Ready()
     {
         _start = Time.GetTicksMsec();
-        if (Shots) foreach (var item in new[] { LockerRoomScreen.Item.Tactics, LockerRoomScreen.Item.Weather, LockerRoomScreen.Item.Music }) _tour.Enqueue(item);
+        if (Shots) foreach (var item in new[] { LockerRoomScreen.Item.Tactics, LockerRoomScreen.Item.Weather, LockerRoomScreen.Item.Info, LockerRoomScreen.Item.Music }) _tour.Enqueue(item);
     }
 
     public override void _Process(double delta)
@@ -100,7 +100,7 @@ public partial class FlowPilot : Node
         // The press of this screen: the locker room B (the cursor on В игру) then A; elsewhere A then Start (team select picks with A,
         // the settings advance with A and end with Start).
         byte bits = view is LockerRoomView ? (_press % 2 == 0 ? PadBits.B : PadBits.A)
-            : view is TacticsView or ForecastView or MusicView ? PadBits.B
+            : view is TacticsView or ForecastView or InformationView or MusicView ? PadBits.B
             : _press % 2 == 0 ? PadBits.A : PadBits.Start;
         _press++;
         Press(view, bits);

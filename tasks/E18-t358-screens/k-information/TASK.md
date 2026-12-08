@@ -1,10 +1,10 @@
 ---
 id: E18.k
 title: Information screen (T358 02/89)
-status: todo
+status: done
 estimate: 60m
 depends: E18.j
-scope: godot/Scripts/Ui/Screens/InformationScreen.cs; godot/Scripts/Ui/Screens/InformationView.cs; godot/Scripts/Ui/Screens/LockerRoomScreen.cs; godot/Scripts/Ui/Screens/LockerRoomView.cs; godot/Scenes/; godot/Scripts/Debug/FlowPilot.cs; tasks/E18-t358-screens/k-information/
+scope: godot/Scripts/Ui/Screens/InformationScreen.cs; godot/Scripts/Ui/Screens/InformationView.cs; godot/Scripts/Ui/Screens/LockerRoomScreen.cs; godot/Scripts/Ui/Screens/LockerRoomView.cs; godot/Scenes/; godot/Scripts/Debug/FlowPilot.cs; tasks/E18-t358-screens/k-information/; data/text/ru.json; data/text/en.json
 owner:
 assignee: claude
 needs: 
@@ -42,5 +42,5 @@ Then compare the new `flow-*` shot of the screen with the T358 capture (or rebui
 Expected: flow ok; the screen's shot matches the E18.c table (positions within 1-2 px).
 
 ## Done when
-- [ ] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E18.k: …`.
+- [x] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E18.k: …`.

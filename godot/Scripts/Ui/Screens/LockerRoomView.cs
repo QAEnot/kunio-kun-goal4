@@ -65,6 +65,7 @@ public partial class LockerRoomView : UiScreenView
         screen.Enabled.Add(LockerRoomScreen.Item.Tactics);                     // E14.h.2
         screen.Enabled.Add(LockerRoomScreen.Item.Music);                       // E14.h.5
         screen.Enabled.Add(LockerRoomScreen.Item.Weather);                     // E14.h.4
+        screen.Enabled.Add(LockerRoomScreen.Item.Info);                        // E18.k
         screen.Chosen += item =>
         {
             if (item == LockerRoomScreen.Item.Tactics)
@@ -84,6 +85,12 @@ public partial class LockerRoomView : UiScreenView
             {
                 ForecastView.Pad = pad;
                 if (ReadPads) GetTree().ChangeSceneToFile(ForecastView.ScenePath);
+                return;
+            }
+            if (item == LockerRoomScreen.Item.Info)
+            {
+                InformationView.Pad = pad;
+                if (ReadPads) GetTree().ChangeSceneToFile(InformationView.ScenePath);
                 return;
             }
             if (item != LockerRoomScreen.Item.Play) return;
