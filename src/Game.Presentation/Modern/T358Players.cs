@@ -114,7 +114,12 @@ namespace Kunio.Game.Presentation.Modern
 
         /// <summary>Adds the pieces of player <paramref name="o"/> as 04:8031 places the original's: X relative to the camera copy,
         /// Y the OAM Y byte, cut at <paramref name="limit"/> and the HUD line $56.</summary>
-        public void Emit(Span<byte> ram, int o, int x, int lifted, int limit, int flag, List<SpritePart> parts)
+        public void Emit(Span<byte> ram, int o, int x, int lifted, int limit, int flag, List<SpritePart> parts) =>
+            Emit(ram, o, x, lifted, limit, flag, parts, false);
+
+        /// <summary>As above; <paramref name="full"/> (E19.d): <paramref name="lifted"/> is a 16-bit Y relative to the camera's top and
+        /// nothing is cut at the HUD line.</summary>
+        public void Emit(Span<byte> ram, int o, int x, int lifted, int limit, int flag, List<SpritePart> parts, bool full)
         {
             byte m = _frame[o];
             if (!_image.PlayerFrame(m, _pieces)) return;
@@ -127,8 +132,8 @@ namespace Kunio.Game.Presentation.Modern
                 T358Piece p = _pieces[k];
                 int dy = (byte)p.Dy;
                 if (limit != 0xFF && dy >= limit) continue;
-                int y = (dy + lifted) & 0xFF;
-                if (y >= ram[0x56]) continue;
+                int y = full ? lifted + (sbyte)dy : (dy + lifted) & 0xFF;
+                if (!full && y >= ram[0x56]) continue;
                 int dx = (byte)p.Dx;
                 if ((facing & 0x80) == 0) dx = ((dx ^ 0xFF) - 7) & 0xFF;
                 int sdx = dx >= 0x80 ? dx - 0x100 : dx;
