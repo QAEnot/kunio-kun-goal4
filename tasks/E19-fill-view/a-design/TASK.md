@@ -1,7 +1,7 @@
 ---
 id: E19.a
 title: Design: fill view sizes, cap and frame, and its relation to the match's view rule
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: tasks/E19-fill-view/
@@ -50,5 +50,5 @@ E19 `GROUP.md` (the developer's decisions). Today: `ClassicViewRule { Classic, W
 `python scripts/tasks.py --check` passes; the developer agreed with the design.
 
 ## Done when
-- [ ] Design with numbers and the compatibility choice in `NOTES.md`; developer's answers recorded; leaves created.
-- [ ] `status: done`, owner cleared, committed with `E19.a: …`.
+- [x] Design with numbers and the compatibility choice in `NOTES.md`; developer's answers recorded; leaves created.
+- [x] `status: done`, owner cleared, committed with `E19.a: …`.
