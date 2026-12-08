@@ -1,8 +1,9 @@
 # E6.h notes
 
 ## Files
-- `godot/Scripts/Input/LocalHumans.cs` (new): local pad k plays human k + 1 (`Spread`: 4 bytes → 12 by human number, humans 5-12
-  get 0); `Check`: an extended line-up needs every human number ≤ 4 for local play.
+- `godot/Scripts/Input/LocalHumans.cs` (new): the local pads play the humans in number order (`Map`; fixed in E6.i: the first
+  version gave pad k human k + 1, which refused a 1 v 3, humans 1, 2, 4, 6); `Spread`: 4 bytes → 12 by human number (the others
+  get 0); `Check`: at most 4 humans for local play.
 - `godot/Scripts/Loop/MatchRunner.cs`: an extended match (`KunioSession.StartHumans`) gets its `HumanControl` and steps 12 bytes
   (`StepPads`), the smoke fast-forward too.
 - Outside `scope:` (needed for the client path):

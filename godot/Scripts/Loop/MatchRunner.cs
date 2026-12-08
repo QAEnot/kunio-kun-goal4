@@ -29,6 +29,7 @@ public partial class MatchRunner : Node
     private readonly NesClock _clock = new();
     private readonly byte[] _pads = new byte[4];
     private readonly byte[] _humanPads = new byte[HumanControl.Humans];       // E6.h: the steps' bytes by human number (extended line-ups)
+    private byte[]? _localHumans;                                             // E6.h: the human of each local pad
     private byte[] _rgb = new byte[256 * 240 * 3];
     private byte[] _indices = new byte[256 * 240];
     private readonly byte[] _colours = new byte[PpuFrameSource.ExtraColours];   // E16.c: RGB of the indices 64-255 of the last frame
@@ -307,11 +308,12 @@ public partial class MatchRunner : Node
     }
 
     // The match's frame source with its rules and HUD (E14.e, E14.f).
-    // The local pads, or with an extended line-up the twelve bytes by human number (pad k = human k + 1).
+    // The local pads, or with an extended line-up the twelve bytes by human number (LocalHumans: the humans in number order).
     private byte[] StepPads()
     {
         if (_match?.Humans == null) return _pads;
-        LocalHumans.Spread(_pads, _humanPads);
+        _localHumans ??= KunioSession.Config is { } config ? LocalHumans.Map(config) ?? new byte[4] : new byte[4];
+        LocalHumans.Spread(_pads, _localHumans, _humanPads);
         return _humanPads;
     }
 
