@@ -130,17 +130,23 @@ public sealed class MatchStarterTests(ITestOutputHelper output)
     }
 
     [SkippableFact]
-    public void UnsupportedConfigsAreRejected()
+    public void UnsupportedConfigsAreRejectedAndOthersExtended()
     {
         ClassicPrgRom rom = Rom();
         foreach (MatchConfig c in new[]
         {
-            new MatchConfig(0, 0), new MatchConfig(0, 1), new MatchConfig(1, 2), new MatchConfig(3, 2), new MatchConfig(1, 0, hostTeam: 1),
             new MatchConfig(botSpeed: BotSpeed.Fast),
-            new MatchConfig(lineup0: new TeamLineup(Formation.F212, new byte[] { 0, 1, 2, 3, 4, 5 }, new byte[] { 0, 1, 0, 0, 0, 0 }, 1)),
             new MatchConfig(1, 0, lineup1: new TeamLineup(Formation.F221, new byte[] { 0, 1, 2, 3, 4, 5 }, new byte[6], 0)),
         })
             Assert.Throws<NotSupportedException>(() => MatchStarter.Start(c, rom, 1));
+        // E6.d: the line-ups the four pads cannot play start as extended matches (HumanSetupTests).
+        foreach (MatchConfig c in new[]
+        {
+            new MatchConfig(0, 0), new MatchConfig(0, 1), new MatchConfig(1, 2), new MatchConfig(3, 2), new MatchConfig(1, 0, hostTeam: 1),
+            new MatchConfig(lineup0: new TeamLineup(Formation.F212, new byte[] { 0, 1, 2, 3, 4, 5 }, new byte[] { 0, 1, 0, 0, 0, 0 }, 1)),
+        })
+            Assert.True(MatchStarter.Start(c, rom, 1).Extended);
+        Assert.False(MatchStarter.Start(new MatchConfig(2, 1), rom, 1).Extended);
         Assert.Throws<ArgumentOutOfRangeException>(() => MatchStarter.Start(new MatchConfig(), rom, 0));
     }
 

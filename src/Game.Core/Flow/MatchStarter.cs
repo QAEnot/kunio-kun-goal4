@@ -6,18 +6,40 @@ namespace Kunio.Game.Core.Flow
     public sealed class MatchStart
     {
         private readonly byte[] _ram, _padHumans;
+        private readonly byte[]? _humans;
 
-        internal MatchStart(byte[] ram, byte[] padHumans)
+        internal MatchStart(byte[] ram, byte[] padHumans, HumanControl? humans)
         {
             _ram = ram;
             _padHumans = padHumans;
+            if (humans != null)
+            {
+                _humans = new byte[HumanControl.Size];
+                humans.Save(_humans);
+            }
         }
 
         /// <summary>RAM at the first match step ($58 = $59 = 0, before the kickoff setup).</summary>
         public ReadOnlySpan<byte> Ram => _ram;
 
-        /// <summary>Human number (1-12) of each of the four engine pads, 0 = none. Human numbers do not depend on the host side.</summary>
+        /// <summary>Human number (1-12) of each of the four engine pads, 0 = none (all 0 when <see cref="Extended"/>). Human numbers do not
+        /// depend on the host side.</summary>
         public ReadOnlySpan<byte> PadHumans => _padHumans;
+
+        /// <summary>E6.d: the line-up is not the four pads' (<see cref="Humans"/>): the match steps with 12 pad bytes by human number.</summary>
+        public bool Extended => _humans != null;
+
+        /// <summary>A new <see cref="HumanControl"/> for the match (<see cref="ClassicMatch.Humans"/>) when <see cref="Extended"/>, else null.</summary>
+        public HumanControl? Humans()
+        {
+            if (_humans == null) return null;
+            var humans = new HumanControl();
+            humans.Load(_humans);
+            return humans;
+        }
+
+        /// <summary>The match of this start (<paramref name="rules"/>: <see cref="ClassicMatch.Rules"/>), its humans set when <see cref="Extended"/>.</summary>
+        public ClassicMatch Match(ClassicPrgRom rom, MatchRules? rules) => new ClassicMatch(rom, _ram) { Rules = rules, Humans = Humans() };
     }
 
     /// <summary>
@@ -38,13 +60,14 @@ namespace Kunio.Game.Core.Flow
         /// <param name="seed">RNG state ($45 low, $46 high) before the setup; 0 is a fixed point of the generator.</param>
         public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed)
         {
-            byte[] ram = Prepare(config, rom, seed, out byte[] pads);
+            byte[] ram = Prepare(config, rom, seed, out byte[] pads, out HumanControl? humans);
             ClassicStartTransition.Run(ram, rom);
             ram[0x55A] = ClassicHalfTimeMenu.Read(ram, rom, 0xA6D1 + ram[0x529]);
             MenuRemains(ram);
             ram[0x496] = 0x40;                                                  // the last direction of object 0, from the menus
             SetClock(ram, config.HalfSeconds);                                  // a PK mode's first kickoff sets the kick's
-            return new MatchStart(ram, pads);
+            if (humans != null) HumanSetup.Apply(ram, humans);
+            return new MatchStart(ram, pads, humans);
         }
 
         /// <summary>
@@ -55,7 +78,7 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         public static byte[] Versus(MatchConfig config, ClassicPrgRom rom, ushort seed)
         {
-            byte[] ram = Prepare(config, rom, seed, out _);
+            byte[] ram = Prepare(config, rom, seed, out _, out _);
             ram[0x58] = 2;
             ram[0x59] = 3;
             return ram;
@@ -65,7 +88,7 @@ namespace Kunio.Game.Core.Flow
         public static bool VersusOver(ReadOnlySpan<byte> ram) => ram[0x58] != 2 || (ram[0x59] & 0x7F) != 3;
 
         // Power-on, the family $40 bytes, the teams and the weather, the match reset (05:BB47): the state at the end of the team choice.
-        private static byte[] Prepare(MatchConfig config, ClassicPrgRom rom, ushort seed, out byte[] pads)
+        private static byte[] Prepare(MatchConfig config, ClassicPrgRom rom, ushort seed, out byte[] pads, out HumanControl? humans)
         {
             if (config is null) throw new ArgumentNullException(nameof(config));
             if (rom is null) throw new ArgumentNullException(nameof(rom));
@@ -73,7 +96,9 @@ namespace Kunio.Game.Core.Flow
             Supported(config);
             // Engine team 0 (even objects) plays on the left. The host swaps the teams, not the human numbers.
             int left = config.HostTeam, right = left ^ 1;
-            pads = Pads(config, left, right, out int count);
+            humans = Classic(config, left, right) ? null : Humans(config, left, right);
+            int count = ExtendedPads;
+            pads = humans == null ? Pads(config, left, right, out count) : new byte[ClassicPadPoll.PadCount];
 
             var ram = new byte[ClassicMatch.StateSize];
             ClassicPowerOn.Run(ram, rom);
@@ -136,6 +161,36 @@ namespace Kunio.Game.Core.Flow
             ram[0x495] = (byte)(1 | c.Lightning << 2 | c.Tornado << 4);
         }
 
+        /// <summary>`$5D` (the pad count) of an extended match: the four slots of 00:BDB9 and 05:BD02 (more would run their loops past the
+        /// tables and the marker objects); <see cref="HumanSetup"/> rewrites what they set.</summary>
+        private const int ExtendedPads = 4;
+
+        // The four-pad line-up of today's path (E13.b): each team's humans on TeamLineup.Default's positions, at most 2 a side, the left
+        // side one more or as many.
+        private static bool Classic(MatchConfig c, int left, int right)
+        {
+            int a = c.Humans(left), b = c.Humans(right);
+            if (a + b == 0 || a > 2 || b > 2 || a - b < 0 || a - b > 1) return false;
+            for (int t = 0; t < 2; t++)
+                if (!c.Lineup(t).Controllers.SequenceEqual(TeamLineup.Default(t, c.Humans(t)).Controllers)) return false;
+            return true;
+        }
+
+        // E6.d: every human position's object (engine side + 2 · position; position 5 is the keeper, $0A/$0B) and the captains.
+        private static HumanControl Humans(MatchConfig c, int left, int right)
+        {
+            var humans = new HumanControl();
+            for (int side = 0; side < 2; side++)
+            {
+                TeamLineup lineup = c.Lineup(side == 0 ? left : right);
+                for (int i = 0; i < TeamLineup.Positions; i++)
+                    if (lineup.Controllers[i] != TeamLineup.Ai) humans.SetObject(lineup.Controllers[i], (byte)(side + 2 * i));
+                humans.SetCaptain(side, lineup.Captain);
+            }
+
+            return humans;
+        }
+
         // 05:BD04 / 00:BDB9 for family $40: pads 0-3 drive objects 0, 1, $0A, $0B: position 0 of the left and right team, then the
         // goalkeepers (E12.e).
         private static byte[] Pads(MatchConfig c, int left, int right, out int count)
@@ -157,8 +212,6 @@ namespace Kunio.Game.Core.Flow
                 TeamLineup lineup = c.Lineup(t);
                 if (c.Humans(t) == 0 && lineup.Formation != Formation.F212)
                     throw new NotSupportedException("A computer team plays its own formation (05:BD18).");
-                if (!lineup.Controllers.SequenceEqual(TeamLineup.Default(t, c.Humans(t)).Controllers))
-                    throw new NotSupportedException("Humans on other positions than the four pads' need E6.");
             }
         }
     }

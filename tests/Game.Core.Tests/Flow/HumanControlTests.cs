@@ -38,6 +38,8 @@ public sealed class HumanControlTests
         humans.SetObject(2, 0x01);
         humans.SetObject(3, 0x04);
         humans.SetObject(12, 0x0B);
+        humans.SetCaptain(0, 3);
+        humans.SetCaptain(1, 2);
         for (int h = 1; h <= HumanControl.Humans; h++)
         {
             Span<byte> record = humans.Record(h);
@@ -54,7 +56,9 @@ public sealed class HumanControlTests
         HumanControl a = Sample();
         var bytes = new byte[HumanControl.Size];
         a.Save(bytes);
-        Assert.Equal(132, HumanControl.Size);
+        Assert.Equal(134, HumanControl.Size);
+        Assert.Equal(3, a.Captain(0));
+        Assert.Equal(2, a.Captain(1));
         var b = new HumanControl();
         b.Load(bytes);
         var again = new byte[HumanControl.Size];
@@ -79,9 +83,9 @@ public sealed class HumanControlTests
                  {
                      (Obj(5), (byte)0x0C),                         // the ball
                      (Obj(5), (byte)0x80),
-                     (Obj(5), (byte)0x03),                         // human 5 is team 0: odd objects are team 1's
                      (Obj(5), (byte)0x00),                         // human 1 drives object 0
                      (Obj(1) + HumanControl.RecordSize, (byte)0x10), // press counter
+                     (HumanControl.Size - 1, (byte)13),            // captain
                  })
         {
             var bad = (byte[])good.Clone();
@@ -96,7 +100,9 @@ public sealed class HumanControlTests
         var humans = new HumanControl();
         humans.SetObject(1, 0x02);
         Assert.Throws<InvalidOperationException>(() => humans.SetObject(3, 0x02));
-        Assert.Throws<ArgumentException>(() => humans.SetObject(2, 0x02));
+        humans.SetObject(2, 0x05);                                  // E6.d: a human plays on its object's side (host side swaps)
+        Assert.Throws<ArgumentOutOfRangeException>(() => humans.SetCaptain(2, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => humans.SetCaptain(0, 13));
         Assert.Throws<ArgumentOutOfRangeException>(() => humans.SetObject(1, 0x0C));
         Assert.Throws<ArgumentOutOfRangeException>(() => humans.SetObject(13, 0x01));
         Assert.Throws<ArgumentOutOfRangeException>(() => humans.Record(0));

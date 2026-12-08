@@ -98,6 +98,7 @@ namespace Kunio.Game.Core
             ram[0x66A] = ram[0x66E] = 0x42;
             ram[0x66B] = ram[0x66F] = 0x41;
             ram[0x672] = ram[0x673] = 0x11;
+            Flow.HumanSetup.AfterSetup(ram);                                    // E6.d: a match with humans keeps its controllers
         }
 
         private static byte Read(Span<byte> ram, ClassicPrgRom rom, int address)
