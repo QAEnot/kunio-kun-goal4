@@ -52,6 +52,7 @@ namespace Kunio.Game.Core
                 ram[0x59] = 6;
                 ClassicCpuSpace.FarCallEffects(ram, rom, 0x29);
                 SetPieceSetup(ram, rom);
+                if (ClassicStepState.Current?.Humans is { } humans) Flow.HumanSetPiece.Take(ram, humans);   // E6.e: the AI takes it
                 return;
             }
 

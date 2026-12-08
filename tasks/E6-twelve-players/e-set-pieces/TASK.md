@@ -1,7 +1,7 @@
 ---
 id: E6.e
 title: Set pieces: a human taker is handed to the AI for the set piece
-status: todo
+status: done
 estimate: 60m
 depends: E6.d
 scope: src/Game.Core/Flow/HumanSetPiece.cs; src/Game.Core/ClassicFieldEvents.cs; src/Game.Core/ClassicMatchStep.cs; tests/Game.Core.Tests/Flow/HumanSetPieceTests.cs; tasks/E6-twelve-players/e-set-pieces/
@@ -43,6 +43,6 @@ $DOTNET_ROOT/dotnet.exe test tests/Game.Core.Tests -c Release --filter "FullyQua
 Expected: all pass.
 
 ## Done when
-- [ ] Verify passes; classic tests named there unchanged.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E6.e: …`.
+- [x] Verify passes; classic tests named there unchanged.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E6.e: …`.

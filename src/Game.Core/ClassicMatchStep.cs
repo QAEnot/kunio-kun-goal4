@@ -124,6 +124,14 @@ namespace Kunio.Game.Core
         {
             if (ram[0x58B] >= 0x80 && ClassicTitleAttract.Gate(ram, rom)) return;     // C506..C50B: JSR C4DB (demo gate)
             IndirectTarget(ram, rom, 0xC51F, ram[0x59]);
+            bool setPiece = ram[0x59] == 6;
+            SubScreen(ram, rom, host);
+            // E6.e: the set piece's taker goes back to its human when sub-screen 6 ends.
+            if (setPiece && ram[0x59] != 6 && ClassicStepState.Current?.Humans is { } humans) Flow.HumanSetPiece.GiveBack(ram, humans);
+        }
+
+        private static void SubScreen(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
+        {
             switch (ram[0x59])
             {
                 case 0: KickoffSetup(ram, rom, host); break;
