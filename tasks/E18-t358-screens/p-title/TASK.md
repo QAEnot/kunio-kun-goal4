@@ -1,11 +1,11 @@
 ---
 id: E18.p
 title: Title screen as T358 01/0A
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.e, E18.f, E18.k
-scope: src/Game.Content/Packs/T358Title.cs; tests/Game.Content.Tests/; godot/Scripts/Ui/Screens/TitleScreen.cs; godot/Scripts/Ui/Screens/TitleView.cs; godot/Scenes/; godot/Scripts/Boot/RomPicker.cs; tasks/E18-t358-screens/p-title/
-owner:
+scope: src/Game.Content/Packs/T358Title.cs; tests/Game.Content.Tests/; godot/Scripts/Ui/Screens/TitleScreen.cs; godot/Scripts/Ui/Screens/TitleView.cs; godot/Scenes/; godot/Scripts/Boot/RomPicker.cs; tasks/E18-t358-screens/p-title/; src/Game.Content/Packs/ClassicPackBuilder.cs; src/Game.Content/Packs/ContentPack.cs; docs/CONTENT_PACKS.md; godot/Scripts/Boot/KunioSession.cs; godot/Scripts/Debug/FlowPilot.cs; tests/Nes.Oracle.Tests/
+owner: claude
 assignee: claude
 needs: rom
 ---
