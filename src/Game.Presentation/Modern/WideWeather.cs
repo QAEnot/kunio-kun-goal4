@@ -92,31 +92,63 @@ namespace Kunio.Game.Presentation.Modern
         /// Adds the weather parts (highest priority first) in OAM screen X, relative to the scroll $EC: the caller shifts
         /// them by $EC − view left as the other sprites.
         /// </summary>
-        public void AddParts(ReadOnlySpan<byte> ram, bool wide, int viewLeft, List<SpritePart> parts)
+        public void AddParts(ReadOnlySpan<byte> ram, bool wide, int viewLeft, List<SpritePart> parts) =>
+            AddParts(ram, wide ? ClassicViewRule.Wide : ClassicViewRule.Classic, viewLeft, ram[0xEE] | ram[0xEF] << 8, parts);
+
+        /// <summary>
+        /// As above for any view rule; <paramref name="viewTop"/> is the view's top field line (E19.e: Fill reaches above
+        /// the camera). Part Y stays relative to the camera's top ($EE), so parts above it have negative Y.
+        /// <list type="bullet">
+        /// <item>Wide: the first set at 0 and the second at ±256 (E11.h).</item>
+        /// <item>Fill (640 × 256): the two sets alternate like a checkerboard over 256 px columns and rows of the
+        /// particles' vertical period (07:DB0D wraps effect 4 at Y $B2; effect 2 falls 4 lines a frame for at most 45
+        /// frames, D92E/D908, so Y 0..176 and a period of 180), for every column and row the view touches.</item>
+        /// <item>Tornado: shown while object 13 is inside the view; under Fill its particles are placed by the object's
+        /// 16-bit screen Y as well.</item>
+        /// </list>
+        /// </summary>
+        public void AddParts(ReadOnlySpan<byte> ram, ClassicViewRule rule, int viewLeft, int viewTop, List<SpritePart> parts)
         {
             if (parts is null) throw new ArgumentNullException(nameof(parts));
             int effect = ram[0x466];
             if (effect == 0) return;
-            if (effect == 3 && wide) { Tornado(ram, viewLeft, parts); return; }
+            if (effect == 3 && rule != ClassicViewRule.Classic) { Tornado(ram, rule, viewLeft, viewTop, parts); return; }
             if (effect != 2 && effect != 4)
             {
                 for (int i = 0; i < 12; i++) parts.Add(Oam(ram, i));
                 return;
             }
             int wind = _wind >= 0 ? _wind : ram[0x140];
-            Precipitation(ram, effect, wind, 0, parts);                         // also 4:3: all particles, no flicker
-            if (wide && _bEffect == effect)
+            bool second = _bEffect == effect;
+            if (rule == ClassicViewRule.Fill)
             {
-                Precipitation(_b, effect, wind, -256, parts);
-                Precipitation(_b, effect, wind, 256, parts);
+                int camera = ram[0xEC] | ram[0xED] << 8, cameraY = ram[0xEE] | ram[0xEF] << 8;
+                int x0 = viewLeft - camera, x1 = x0 + FillView.Width, y0 = viewTop - cameraY, y1 = y0 + FillView.Height;
+                int period = effect == 4 ? 0xB2 : 180;
+                for (int row = FloorDiv(y0 - 8, period); row <= FloorDiv(y1 - 1, period); row++)
+                    for (int column = FloorDiv(x0 - 8, 256); column <= FloorDiv(x1 - 1, 256); column++)
+                    {
+                        bool first = ((column + row) & 1) == 0;
+                        if (first) Precipitation(ram, effect, wind, column * 256, row * period, parts);
+                        else if (second) Precipitation(_b, effect, wind, column * 256, row * period, parts);
+                    }
+                return;
+            }
+            Precipitation(ram, effect, wind, 0, 0, parts);                      // also 4:3: all particles, no flicker
+            if (rule == ClassicViewRule.Wide && second)
+            {
+                Precipitation(_b, effect, wind, -256, 0, parts);
+                Precipitation(_b, effect, wind, 256, 0, parts);
             }
         }
+
+        private static int FloorDiv(int value, int divisor) => value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
 
         private static SpritePart Oam(ReadOnlySpan<byte> ram, int i) =>
             new SpritePart(ram[0x203 + i * 4], ram[0x200 + i * 4], ram[0x201 + i * 4], ram[0x202 + i * 4]);
 
         // D955-D97E (effect 2) and DB3F-DB63 (effect 4) for all twelve particles.
-        private static void Precipitation(ReadOnlySpan<byte> ram, int effect, int wind, int shift, List<SpritePart> parts)
+        private static void Precipitation(ReadOnlySpan<byte> ram, int effect, int wind, int shift, int shiftY, List<SpritePart> parts)
         {
             int tile = 7, attributes = 1;
             if (effect == 2)
@@ -131,26 +163,31 @@ namespace Kunio.Game.Presentation.Modern
                 int t = effect == 2 ? (ram[0x118 + i] >= 0x80 ? tile : 0x76) : 7;
                 int a = effect == 2 ? attributes : (ram[0x118 + i] & 0xC0) | 1;
                 // D8F4 / DAE3 add $80 to X every frame: 12 sprites show 24 drops at 30 Hz. Both halves every frame.
-                parts.Add(new SpritePart(ram[0x100 + i] + shift, ram[0x10C + i], (byte)t, (byte)a));
-                parts.Add(new SpritePart(((ram[0x100 + i] + 0x80) & 0xFF) + shift, ram[0x10C + i], (byte)t, (byte)a));
+                parts.Add(new SpritePart(ram[0x100 + i] + shift, ram[0x10C + i] + shiftY, (byte)t, (byte)a));
+                parts.Add(new SpritePart(((ram[0x100 + i] + 0x80) & 0xFF) + shift, ram[0x10C + i] + shiftY, (byte)t, (byte)a));
             }
         }
 
-        // DC64-DC95 with the particles around object 13 by its 16-bit screen X (01:BBCB keeps only the low byte, $013D).
-        private static void Tornado(ReadOnlySpan<byte> ram, int viewLeft, List<SpritePart> parts)
+        // DC64-DC95 with the particles around object 13 by its 16-bit screen X (01:BBCB keeps only the low byte, $013D);
+        // under Fill also by its 16-bit screen Y ($013E = screen Y − 8, low byte).
+        private static void Tornado(ReadOnlySpan<byte> ram, ClassicViewRule rule, int viewLeft, int viewTop, List<SpritePart> parts)
         {
-            int camera = ram[0xEC] | ram[0xED] << 8;
+            int camera = ram[0xEC] | ram[0xED] << 8, cameraY = ram[0xEE] | ram[0xEF] << 8;
             int dx = (ram[0x314 + 13] | ram[0x327 + 13] << 8) - camera;
-            int dy = (ram[0x34D + 13] | ram[0x360 + 13] << 8) - (ram[0xEE] | ram[0xEF] << 8);
+            int dy = (ram[0x34D + 13] | ram[0x360 + 13] << 8) - cameraY;
             int left = viewLeft - camera;
-            bool visible = dx >= left && dx < left + WideView.Width && dy >= 0 && dy < 0xF0;   // BBCB with the wide view
+            bool fill = rule == ClassicViewRule.Fill;
+            int width = fill ? FillView.Width : WideView.Width;
+            int top = fill ? viewTop - cameraY : 0, bottom = fill ? top + FillView.Height : 0xF0;
+            bool visible = dx >= left && dx < left + width && dy >= top && dy < bottom;   // BBCB with the modern view
             if (!visible) return;
             int centre = ram[0x13D];
             for (int i = 0; i < 12; i++)
             {
-                if (ram[0x10C + i] >= ram[0x56]) continue;
+                if (!fill && ram[0x10C + i] >= ram[0x56]) continue;
                 int offset = (sbyte)(byte)(ram[0x100 + i] - centre);
-                parts.Add(new SpritePart(dx + offset, ram[0x10C + i], 7, ram[0x124 + i] < 0x80 ? (byte)1 : (byte)0x41));
+                int y = fill ? dy - 8 + (sbyte)(byte)(ram[0x10C + i] - ram[0x13E]) : ram[0x10C + i];
+                parts.Add(new SpritePart(dx + offset, y, 7, ram[0x124 + i] < 0x80 ? (byte)1 : (byte)0x41));
             }
         }
     }
