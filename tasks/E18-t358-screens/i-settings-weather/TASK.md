@@ -1,11 +1,11 @@
 ---
 id: E18.i
 title: Match settings and weather as T358 02/86
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.f
 scope: godot/Scripts/Ui/Screens/MatchSettingsScreen.cs; godot/Scripts/Ui/Screens/MatchSettingsView.cs; godot/Scripts/Ui/Screens/WeatherScreen.cs; godot/Scripts/Ui/Screens/WeatherView.cs; tasks/E18-t358-screens/i-settings-weather/
-owner:
+owner: claude
 assignee: claude
 needs: 
 ---
