@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 201 из 205 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 202 из 205 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -139,7 +139,7 @@
 | E18.o | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation screen as T358 02/83](tasks/E18-t358-screens/o-presentation/TASK.md) | ✅ | 60m | E18.e, E18.f | → claude |
 | E18.p | &nbsp;&nbsp;&nbsp;&nbsp;[Title screen as T358 01/0A](tasks/E18-t358-screens/p-title/TASK.md) | ☐ ▶ | 60m | E18.e, E18.f, E18.k | → claude |
 | E18.q | &nbsp;&nbsp;&nbsp;&nbsp;[Intro screens as T358 01/01 and 01/03](tasks/E18-t358-screens/q-intro/TASK.md) | ☐ | 60m | E18.p | → claude |
-| E18.r | &nbsp;&nbsp;&nbsp;&nbsp;[Halftime scoreboard and tie screen texts as T358 00/08, 00/0C](tasks/E18-t358-screens/r-halftime/TASK.md) | ☐ ▶ | 60m | E18.o, E18.k | → claude |
+| E18.r | &nbsp;&nbsp;&nbsp;&nbsp;[Halftime scoreboard and tie screen texts as T358 00/08, 00/0C](tasks/E18-t358-screens/r-halftime/TASK.md) | ✅ | 60m | E18.o, E18.k | → claude |
 | E19 | **[Fill view: the field fills the client window (third screen setting)](tasks/E19-fill-view/GROUP.md)** | ☐ |  | E18 |  |
 | E19.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design: fill view sizes, cap and frame, and its relation to the match's view rule](tasks/E19-fill-view/a-design/TASK.md) | ☐ | 60m |  | → claude |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |
