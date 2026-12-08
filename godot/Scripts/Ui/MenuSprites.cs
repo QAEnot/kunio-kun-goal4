@@ -42,6 +42,10 @@ public sealed class MenuSprites
 
     /// <summary>Draws <paramref name="objects"/> over <paramref name="rgb"/> (<paramref name="width"/> × <paramref name="height"/>, 3 bytes a
     /// pixel).</summary>
+    /// <summary>E18.o: a piece's x is a byte, as in the OAM: pieces past the left edge come in at the right (the presentation screen's
+    /// vehicle). Off: they are clipped.</summary>
+    public bool WrapX { get; set; }
+
     public void Draw(byte[] rgb, int width, int height, IReadOnlyList<UiObject> objects)
     {
         for (int i = objects.Count - 1; i >= 0; i--) Draw(rgb, width, height, objects[i]);
@@ -58,6 +62,7 @@ public sealed class MenuSprites
             int attribute = p.Attributes ^ 0x40;
             bool mirror = (attribute & 0x40) != 0, flip = (attribute & 0x80) != 0;
             int left = o.X - p.Dx - 8, top = o.Y + p.Dy;
+            if (WrapX) left &= 0xFF;
             int tile = _image.ObjectTile(o.Type, o.Frame, p.Tile, o.Team, o.Character, o.Keeper);
             for (int row = 0; row < 8; row++)
             {

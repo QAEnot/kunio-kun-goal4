@@ -35,7 +35,8 @@ public partial class MatchRunner : Node
     private int _smokePlayer = -1, _smokeStartX, _smokeRightPolls;
     private PpuFrameSource? _match;
     private bool _versus;                                                     // E14.m: the versus screen runs before the match
-    private Kunio.Client.Ui.VersusArt? _versusArt;                            // E14.q: the hack's emblems and the language's names on it
+    private Kunio.Client.Ui.VersusArt? _versusArt;                            // E18.o: the hack's presentation screen over it
+    private long _versusFrames;                                               // E18.o: frames of the versus screen shown so far
     private ClassicViewRule? _view;
     private ClientSettings _settings = null!;
     private NesPalette? _palette;
@@ -171,6 +172,7 @@ public partial class MatchRunner : Node
                 }
                 wait += Time.GetTicksUsec() - w0;
                 _shown = _match.TryTake(_indices, _writes, _colours);
+                if (_versus && _shown) _versusFrames++;
                 _audio!.PushFrame(_writes);
                 if (KunioSession.SmokeMatchSeconds > 0 && !_audioReported && _audio.Frames == 60)
                 {
@@ -190,7 +192,7 @@ public partial class MatchRunner : Node
             if (_palette != null && _shown)
             {
                 _palette.ToRgb(_indices, _rgb, _match.HasExtraColours ? _colours : null);
-                if (_versus) _versusArt?.Draw(_rgb, _width, _height);
+                if (_versus) _versusArt?.Draw(_rgb, _width, _height, _versusFrames - 1);
             }
             else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
             _image!.SetData(_width, _height, false, Image.Format.Rgb8, _rgb);
