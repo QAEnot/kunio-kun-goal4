@@ -1,10 +1,10 @@
 ---
 id: E18.p
 title: Title screen as T358 01/0A
-status: todo
+status: done
 estimate: 60m
 depends: E18.e, E18.f, E18.k
-scope: src/Game.Content/Packs/T358Title.cs; tests/Game.Content.Tests/; godot/Scripts/Ui/Screens/TitleScreen.cs; godot/Scripts/Ui/Screens/TitleView.cs; godot/Scenes/; godot/Scripts/Boot/RomPicker.cs; tasks/E18-t358-screens/p-title/
+scope: src/Game.Content/Packs/T358Title.cs; tests/Game.Content.Tests/; godot/Scripts/Ui/Screens/TitleScreen.cs; godot/Scripts/Ui/Screens/TitleView.cs; godot/Scripts/Ui/UiCanvas.cs; godot/Scripts/Ui/UiScreenView.cs; godot/Scenes/; godot/Scripts/Boot/RomPicker.cs; tasks/E18-t358-screens/p-title/; src/Game.Content/Packs/ClassicPackBuilder.cs; src/Game.Content/Packs/ContentPack.cs; docs/CONTENT_PACKS.md; godot/Scripts/Boot/KunioSession.cs; godot/Scripts/Debug/FlowPilot.cs; tests/Nes.Oracle.Tests/; src/Game.Content/Packs/PackManifest.cs
 owner:
 assignee: claude
 needs: rom
@@ -42,5 +42,5 @@ Then compare the new `flow-*` shot of the screen with the T358 capture (or rebui
 Expected: flow ok; the screen's shot matches the E18.c table (positions within 1-2 px).
 
 ## Done when
-- [ ] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E18.p: …`.
+- [x] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E18.p: …`.

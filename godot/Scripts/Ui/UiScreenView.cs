@@ -48,6 +48,7 @@ public abstract partial class UiScreenView : Control
         UiColors.BoardRgb.CopyTo(_extra, (UiColors.Board - 64) * 3);
         UiColors.TabRgb.CopyTo(_extra, (UiColors.Tab - 64) * 3);
         UiColors.CardRgb.CopyTo(_extra, (UiColors.Stat - 64) * 3);
+        UiColors.TitleRgb.CopyTo(_extra, (UiColors.TitleBlue - 64) * 3);      // E18.p
         _sprites = MenuSprites.Create(KunioSession.SpriteImage);              // E18.f: the hack's markers and figures
         _canvas.Sprites = _sprites != null;
         _reader = new PadReader(PadBindings.Load());

@@ -52,7 +52,7 @@ public partial class RomPicker : Control
         _message = GetNode<Label>("%Message");
         _dialog = GetNode<FileDialog>("%Dialog");
         _play = GetNode<Button>("%Play");
-        _play.Pressed += () => GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.MainMenuView.ScenePath);   // E14.g: the new menus
+        _play.Pressed += () => GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.TitleView.ScenePath);   // E14.g: the new menus (E18.p: title first)
         var options = GetNode<Button>("%Options");
         options.Pressed += () => GetTree().ChangeSceneToFile(OptionsScreen.ScenePath);   // E4.7.c
         // E14.g: the original game from power-on (title, original menus; E4.8) stays a developer option.
@@ -108,7 +108,7 @@ public partial class RomPicker : Control
             _play.Disabled = false;
             _classic.Disabled = false;
             // E14.g: a player's build goes straight to the main menu; the boot screen stays for errors and the developer's options.
-            if (!OS.IsDebugBuild() && !s_started) GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.MainMenuView.ScenePath);
+            if (!OS.IsDebugBuild() && !s_started) GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.TitleView.ScenePath);
             s_started = true;
         }
         catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException)
@@ -856,7 +856,7 @@ public partial class RomPicker : Control
                 Kunio.Client.Ui.Screens.MainMenuView.Chosen = new Kunio.Game.Core.Flow.MatchConfig(1, 0, overtime: false, penalties: false);
                 Kunio.Client.Ui.Screens.TeamSelectView.Series = null;
                 GetTree().Root.CallDeferred(Node.MethodName.AddChild, new Kunio.Client.Debug.FlowPilot { Name = "FlowPilot" });
-                GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.MainMenuView.ScenePath);
+                GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.TitleView.ScenePath);   // E18.p
                 return;
             }
             bool play = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-play") >= 0;
