@@ -1,7 +1,7 @@
 ---
 id: E5.b
 title: Transport wrapper (LiteNetLib) and in-memory test transport
-status: todo
+status: done
 estimate: 60m
 depends: E5.a
 scope: src/Game.Net/Game.Net.csproj; src/Game.Net/Transport/; tests/Game.Net.Tests/Game.Net.Tests.csproj; tests/Game.Net.Tests/Transport/; Kunio.sln; tasks/E5-netplay/b-transport/
@@ -48,6 +48,6 @@ python scripts/tasks.py --check
 Expected: all transport tests pass; the solution still passes.
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E5.b: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E5.b: <summary>`.

@@ -4,6 +4,11 @@
     <ProjectReference Include="..\Game.Core\Game.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- E5.b: UDP transport (MIT), pinned; NETPLAY.md §2. -->
+    <PackageReference Include="LiteNetLib" Version="[1.3.5]" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
     <RootNamespace>Kunio.Game.Net</RootNamespace>
