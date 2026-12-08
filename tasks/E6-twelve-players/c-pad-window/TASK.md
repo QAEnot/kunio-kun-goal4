@@ -1,7 +1,7 @@
 ---
 id: E6.c
 title: 12-pad step: the pad window for router, gestures, kickoff input, T358 press counters
-status: todo
+status: done
 estimate: 60m
 depends: E6.b
 scope: src/Game.Core/ClassicInputDispatcher.cs; src/Game.Core/ClassicMatch.cs; src/Game.Core/ClassicMatchStep.cs; src/Game.Core/Flow/HumanWindow.cs; src/Game.Core/Flow/T358Passes.cs; tests/Game.Core.Tests/Flow/HumanWindowTests.cs; tasks/E6-twelve-players/c-pad-window/
@@ -46,6 +46,6 @@ $DOTNET_ROOT/dotnet.exe test tests/Game.Core.Tests -c Release --filter "FullyQua
 Expected: all pass; the classic-equivalence test compares 2000 steps.
 
 ## Done when
-- [ ] Verify passes; classic tests named there unchanged.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E6.c: …`.
+- [x] Verify passes; classic tests named there unchanged.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E6.c: …`.

@@ -92,6 +92,7 @@ namespace Kunio.Game.Core
             Span<byte> pads = stackalloc byte[ClassicPadPoll.PadCount];
             host.ReadPads(pads);
             ClassicPadPoll.Poll(ram, pads);
+            if (state?.Humans != null) Flow.HumanWindow.Settle(ram, state.Humans);   // E6.c: the slots hold their residents' records
             IndirectTarget(ram, rom, 0xC4A3, ram[0x58]);
             switch (ram[0x58])
             {
@@ -164,6 +165,7 @@ namespace Kunio.Game.Core
             ram[0x5FA] = ram[0x67C] = ram[0x67D] = ram[0x5F5] = 0xFF;
             host.Leaf(0xE7D9, 0, true); ClassicMatchFlow.FieldMap(ram, rom);
             host.Leaf(0xC326, 0, true); ClassicKickoffSetup.Run(ram, rom);
+            if (ClassicStepState.Current?.Humans is { } humans) Flow.HumanWindow.ClearGestures(humans);   // E6.c: BD9F for every human
             Shadow(ram, host, 0xEE9A);
             ram[0x5AC] = ram[0x5F4];
             ram[0x5AD] = 0x0F;

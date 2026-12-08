@@ -10,7 +10,8 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            if ((ram[0x5C] & 1) != 0) ClassicKickoffInput.Route(ram, rom);
+            if (ClassicStepState.Current?.Humans is { } humans) Flow.HumanWindow.Route(ram, humans, rom);   // E6.c: the pad window
+            else if ((ram[0x5C] & 1) != 0) ClassicKickoffInput.Route(ram, rom);
             else
                 for (int pad = 0; pad < 4; pad++) ClassicPadRouter.Route(ram, pad, rom);
         }

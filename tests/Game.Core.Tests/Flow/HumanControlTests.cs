@@ -21,7 +21,7 @@ public sealed class HumanControlTests
         var match = new ClassicMatch(rom, MatchStarter.Start(config, rom, 0x6B).Ram) { Rules = new MatchRules(config) };
         before?.Invoke(match);
         var random = new Random(0xE6B);
-        var pads = new byte[4];
+        var pads = new byte[match.Humans == null ? 4 : 12];                  // E6.c: a match with humans steps with 12 bytes
         for (int s = 0; s < 4000; s++)
         {
             if (s % 5 == 0) for (int p = 0; p < 4; p++) pads[p] = (byte)(random.Next(256) & 0xCF);
