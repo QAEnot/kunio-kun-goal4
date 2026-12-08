@@ -16,7 +16,8 @@ namespace Kunio.Game.Core.Flow
     /// <item>Kickoff (`$5C` bit 0): the ball owner's human alone, in slot owner &amp; 1 (the by-pad write of 04:B850 lands on `$0479+slot`;
     /// at a kickoff the owner is object 0 or 1).</item>
     /// <item>Shootout (`$57` bit 5, E6.f): a slot's resident is the human of its object (<see cref="Penalties"/> puts the kicker and
-    /// keeper there); the original's routing runs on the four slots, the other humans rest.</item>
+    /// keeper there; a goalkeeper without its own human: <see cref="Penalties.KeeperHuman"/>, E13.i); the original's routing runs on the
+    /// four slots, the other humans rest.</item>
     /// </list>
     /// </summary>
     public static class HumanWindow
@@ -55,11 +56,14 @@ namespace Kunio.Game.Core.Flow
             if (Shootout(ram))
             {
                 byte assigned = ram[Assignment + slot];
-                return assigned <= HumanControl.LastObject ? humans.HumanOf(assigned) : 0;
+                if (assigned > HumanControl.LastObject) return 0;
+                int owner = humans.HumanOf(assigned);
+                // E13.i: the defending goalkeeper without its own human is driven by the side's keeper human.
+                return owner == 0 && assigned >= 0x0A ? Penalties.KeeperHuman(humans, assigned & 1) : owner;
             }
 
             int team = slot & 1;
-            int captain = Captain(ram, humans, team);
+            int captain = Captain(humans, team);
             if (slot < 2) return captain;
             for (int h = 1; h <= HumanControl.Humans; h++)
                 if (h != captain && OnSide(humans, h, team)) return h;
@@ -141,7 +145,7 @@ namespace Kunio.Game.Core.Flow
                 byte obj = humans.Object(h);
                 if (obj == HumanControl.None) continue;
                 int team = obj & 1;
-                int slot = Captain(ram, humans, team) == h ? team : 2 + team;
+                int slot = Captain(humans, team) == h ? team : 2 + team;
                 byte assigned = ram[Assignment + slot];
                 Take(ram, slot, saved);
                 Put(ram, humans.Record(h), slot);
@@ -178,7 +182,7 @@ namespace Kunio.Game.Core.Flow
         }
 
         // The side's captain; with none, or one without an object of the side, the side's lowest-numbered human with an object.
-        private static int Captain(ReadOnlySpan<byte> ram, HumanControl humans, int team)
+        internal static int Captain(HumanControl humans, int team)
         {
             int h = humans.Captain(team);
             if (h != 0 && OnSide(humans, h, team)) return h;

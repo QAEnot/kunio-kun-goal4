@@ -35,11 +35,12 @@ public sealed class PenaltiesTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void OneHumanKicksEveryOtherKickBetweenTheOtherSlots()
+    public void OneHumanTakesEveryKickOfTheTeam()
     {
-        Assert.Equal(new[] { 0, 2, 0, 4, 0, 6, 0, 8, 0, 10, 0, 2 }, Order(0, 12, 0));
-        Assert.Equal(new[] { 5, 1, 5, 3, 5, 7, 5, 9, 5, 11, 5, 1 }, Order(1, 12, 5));
-        Assert.Equal(new[] { 10, 0, 10, 2, 10, 4, 10, 6, 10, 8, 10, 0 }, Order(0, 12, 10));
+        // E13.i (developer, 2026-12-08): bots never kick for a team with a human.
+        Assert.Equal(Enumerable.Repeat(0, 12), Order(0, 12, 0));
+        Assert.Equal(Enumerable.Repeat(5, 12), Order(1, 12, 5));
+        Assert.Equal(Enumerable.Repeat(10, 12), Order(0, 12, 10));
     }
 
     [Fact]
@@ -113,13 +114,12 @@ public sealed class PenaltiesTests(ITestOutputHelper output)
             if (k == 11) Poke(match, (0x52E, 2), (0x52F, 0));
         });
         Assert.True(match.Over);
-        Assert.Equal(new[] { 0, 1, 2, 3, 0, 1, 4, 5, 0, 1, 6, 7 }, kicks.Select(k => k.Kicker));
+        Assert.Equal(new[] { 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1 }, kicks.Select(k => k.Kicker));
         Assert.All(kicks, k => Assert.Equal("00000100", k.Clock));                     // 0:10
         Assert.All(kicks, k => Assert.Equal(0x2E8, k.KickerX));
-        Assert.All(kicks, k => Assert.Equal(1, k.KeeperAi));                           // the keepers' positions have no human
-        // The human kicks with their own pad, the other pads rest; a bot kicker is the AI's.
-        Assert.Equal(new[] { "00FFFFFF", "FF01FFFF", "FFFFFFFF" }, kicks.Take(3).Select(k => k.Pads));
-        Assert.Equal(new[] { 0, 0, 1, 1 }, kicks.Take(4).Select(k => k.KickerAi));
+        // Each human kicks every kick of their team and keeps goal against the other (E13.i); the other pads rest.
+        Assert.Equal(new[] { "000BFFFF", "0A01FFFF", "000BFFFF" }, kicks.Take(3).Select(k => k.Pads));
+        Assert.All(kicks, k => Assert.Equal((0, 0), (k.KickerAi, k.KeeperAi)));
         Assert.Equal(1, match.Ram[0x52A]);
         Assert.Equal(0, match.SaveState()[ClassicMatch.StateSize + 2]);
     }
@@ -133,18 +133,23 @@ public sealed class PenaltiesTests(ITestOutputHelper output)
             k => { if (k < 14 && (match.Ram[0x52E] | match.Ram[0x52F]) != 0) Poke(match, (0x52E, 0), (0x52F, 0)); });
         Assert.True(match.Over);
         Assert.Equal(16, kicks.Count);
-        Assert.Equal(new[] { 4, 5, 0, 1, 6, 7, 0, 1, 8, 9 }, kicks.Skip(6).Select(k => k.Kicker));
+        Assert.Equal(new[] { 0, 1, 0, 1, 0, 1, 0, 1, 0, 1 }, kicks.Skip(6).Select(k => k.Kicker));
     }
 
     [SkippableFact]
-    public void BotsKickInSlotOrderAndTheirGoalkeeperFromTheSpot()
+    public void AgainstTheCpuTheHumanTakesEveryKickAndKeepsGoal()
     {
+        // E13.i (developer, 2026-12-08): a human against the CPU kicks all six kicks of their team and keeps goal against the CPU's
+        // kicks; the CPU's bots kick in slot order, their goalkeeper sixth from the spot.
         ClassicMatch match = Start(Rom(), new MatchConfig(1, 0, mode: MatchMode.PenaltyTournament));
         List<Kick> kicks = Shootout(match, 12, k => Poke(match, (0x52E, 0), (0x52F, 0)));
-        Assert.Equal(new[] { 1, 3, 5, 7, 9, 11 }, kicks.Where(k => (k.Kicker & 1) == 1).Select(k => k.Kicker));
+        Assert.Equal(new[] { 0, 1, 0, 3, 0, 5, 0, 7, 0, 9, 0, 11 }, kicks.Select(k => k.Kicker));
+        foreach (Kick k in kicks.Where(k => k.Kicker == 0))
+            Assert.Equal(("00FFFFFF", 0, 1), (k.Pads, k.KickerAi, k.KeeperAi));                  // the human kicks, the CPU keeps
+        foreach (Kick k in kicks.Where(k => k.Kicker != 0))
+            Assert.Equal(("0AFFFFFF", 1, 0), (k.Pads, k.KickerAi, k.KeeperAi));                  // a bot kicks, the human keeps
         Kick keeper = kicks[11];
-        Assert.Equal((11, 1, 0x2E8), (keeper.Kicker, keeper.KickerAi, keeper.KickerX));
-        Assert.Equal("FFFFFFFF", keeper.Pads);
+        Assert.Equal((11, 0x2E8), (keeper.Kicker, keeper.KickerX));
     }
 
     [SkippableFact]
@@ -153,9 +158,10 @@ public sealed class PenaltiesTests(ITestOutputHelper output)
         // Team 0: humans 1 (pad 0, position 0) and 3 (pad 2, the goalkeeper); team 1: human 2 (pad 1).
         ClassicMatch match = Start(Rom(), new MatchConfig(2, 1, mode: MatchMode.PenaltyTournament));
         List<Kick> kicks = Shootout(match, 6, k => Poke(match, (0x52E, 0), (0x52F, 0)));
-        Assert.Equal(new[] { 0, 1, 10, 3, 0, 1 }, kicks.Select(k => k.Kicker));
-        Assert.Equal(new[] { "00FFFFFF", "FF010AFF", "FFFF0AFF", "FFFF0AFF" }, kicks.Take(4).Select(k => k.Pads));
-        Assert.Equal(new[] { 1, 0, 1, 0 }, kicks.Take(4).Select(k => k.KeeperAi));      // team 0 defends with its human keeper
+        Assert.Equal(new[] { 0, 1, 10, 1, 0, 1 }, kicks.Select(k => k.Kicker));
+        // Team 1's only human keeps goal from pad 1 (E13.i); team 0 defends with its human keeper's pad 2.
+        Assert.Equal(new[] { "000BFFFF", "FF010AFF", "FF0B0AFF", "FF010AFF" }, kicks.Take(4).Select(k => k.Pads));
+        Assert.All(kicks, k => Assert.Equal(0, k.KeeperAi));
         Assert.Equal((0, 0x2E8), (kicks[2].KickerAi, kicks[2].KickerX));
     }
 
@@ -175,7 +181,7 @@ public sealed class PenaltiesTests(ITestOutputHelper output)
         Assert.False(match.Over);
         Assert.Equal(16, kicks.Count);
         Assert.All(kicks, k => Assert.Equal("00FF0000", k.Clock));
-        Assert.Equal(new[] { 0, 1, 2, 3, 0, 5, 4, 7, 0, 9, 6, 11, 0, 1, 8, 3 }, kicks.Select(k => k.Kicker));
+        Assert.Equal(new[] { 0, 1, 0, 3, 0, 5, 0, 7, 0, 9, 0, 11, 0, 1, 0, 3 }, kicks.Select(k => k.Kicker));
     }
 
     [SkippableFact]
@@ -193,7 +199,7 @@ public sealed class PenaltiesTests(ITestOutputHelper output)
         Assert.NotEqual(0, match.Ram[0x57] & 0x20);
         Assert.Equal(0, match.SaveState()[ClassicMatch.StateSize + 2]);
         List<Kick> kicks = Shootout(match, 3);
-        Assert.Equal(new[] { 0, 1, 2 }, kicks.Select(k => k.Kicker));
+        Assert.Equal(new[] { 0, 1, 0 }, kicks.Select(k => k.Kicker));
         Assert.Equal(3, match.SaveState()[ClassicMatch.StateSize + 2] + 1);
     }
 

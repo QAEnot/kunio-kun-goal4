@@ -31,8 +31,8 @@ developer's (`docs/EXECUTION_PLAN.md`); this is how the hack does it.
 |---|---|---|
 | time of a kick | 8 s | 10 s |
 | order | slots 0-5, the sixth kick by the goalkeeper | by human numbers (1, 3, 5, ... / 2, 4, 6, ...) |
-| who kicks with one human | not established: the pad -> object table was not found | human and bot in turn |
-| keeper | the defending human | the human of that position, else AI |
+| who kicks with one human | not established: the pad -> object table was not found | the human, every kick (2026-12-08, E13.i; was: human and bot in turn) |
+| keeper | the defending human | the human of that position, else one of the team's humans (captain), else AI (2026-12-08, E13.i) |
 | 6 kicks, alternate, sudden death by pairs, no early end | same | same |
 
 ## The goalkeeper on the spot (E13.e, confirmed statically)

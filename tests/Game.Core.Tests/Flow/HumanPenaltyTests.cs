@@ -137,20 +137,19 @@ public sealed class HumanPenaltyTests(ITestOutputHelper output)
     }
 
     /// <summary>2 v 1: team 0's humans 1 and 3 (positions 2 and 4: objects 4 and 8) kick in turn; team 1's only human (2, position 1:
-    /// object 3) kicks every other kick between the bots in slot order; nobody keeps goal but the AI.</summary>
+    /// object 3) takes every kick of the team (E13.i); the defending side's captain keeps goal (humans 1 and 2: no human goalkeepers).</summary>
     [SkippableFact]
     public void TwoAgainstOneKickInACircle()
     {
         MatchConfig config = Config(2, 1, new byte[] { 0, 0, 1, 0, 3, 0 }, 1, new byte[] { 0, 2, 0, 0, 0, 0 }, 2);
         List<Kick> kicks = Shootout(Start(Rom(), config), 12);
-        Assert.Equal(new[] { 4, 3, 8, 1, 4, 3, 8, 5, 4, 3, 8, 7 }, kicks.Select(k => k.Kicker));
-        Assert.Equal(new[] { "04FFFFFF", "FF03FFFF", "08FFFFFF", "FFFFFFFF" }, kicks.Take(4).Select(k => k.Pads));
-        Assert.Equal(new[] { 0, 0, 0, 1 }, kicks.Take(4).Select(k => k.KickerAi));
-        Assert.All(kicks, k => Assert.Equal(1, k.KeeperAi));
+        Assert.Equal(new[] { 4, 3, 8, 3, 4, 3, 8, 3, 4, 3, 8, 3 }, kicks.Select(k => k.Kicker));
+        Assert.Equal(new[] { "040BFFFF", "0A03FFFF", "080BFFFF", "0A03FFFF" }, kicks.Take(4).Select(k => k.Pads));
+        Assert.All(kicks, k => Assert.Equal((0, 0), (k.KickerAi, k.KeeperAi)));
     }
 
     /// <summary>A human goalkeeper (human 2 on team 1's position 5, object $0B) keeps goal against team 0 and kicks in turn from the
-    /// spot; their pad moves the keeper.</summary>
+    /// spot; their pad moves the keeper. Team 0's only human (1, object 0) takes every kick and keeps goal against team 1 (E13.i).</summary>
     [SkippableFact]
     public void AHumanGoalkeeperKeepsGoalAndKicksFromTheSpot()
     {
@@ -158,12 +157,15 @@ public sealed class HumanPenaltyTests(ITestOutputHelper output)
         MatchConfig config = Config(1, 2, new byte[] { 1, 0, 0, 0, 0, 0 }, 1, new byte[] { 0, 0, 0, 4, 0, 2 }, 2);
         ClassicMatch match = Start(rom, config);
         byte[]? state = null;
-        List<Kick> kicks = Shootout(match, 8, k => { if (k == 0) state = match.SaveState(); });
-        Assert.Equal(new[] { 0, 0x0B, 2, 7, 0, 0x0B, 4, 7 }, kicks.Select(k => k.Kicker));
-        Assert.Equal(new[] { "000BFFFF", "FF0BFFFF", "FF0BFFFF", "FF07FFFF" }, kicks.Take(4).Select(k => k.Pads));
-        Assert.Equal(new[] { 0, 1, 0, 1 }, kicks.Take(4).Select(k => k.KeeperAi));
+        byte[]? second = null;
+        List<Kick> kicks = Shootout(match, 8, k => { if (k == 0) state = match.SaveState(); if (k == 1) second = match.SaveState(); });
+        Assert.Equal(new[] { 0, 0x0B, 0, 7, 0, 0x0B, 0, 7 }, kicks.Select(k => k.Kicker));
+        Assert.Equal(new[] { "000BFFFF", "0A0BFFFF", "000BFFFF", "0A07FFFF" }, kicks.Take(4).Select(k => k.Pads));
+        Assert.All(kicks, k => Assert.Equal((0, 0), (k.KickerAi, k.KeeperAi)));
         Assert.Equal((0, 0x2E8), (kicks[1].KickerAi, kicks[1].KickerX));
 
         Assert.NotEqual(Play(rom, config, state!, 150, (_, _) => 0), Play(rom, config, state!, 150, (_, h) => h == 2 ? (byte)0x08 : (byte)0));
+        // Kick 1 (human 2 kicks with the goalkeeper): human 1's pad moves team 0's goalkeeper, object $0A.
+        Assert.NotEqual(Play(rom, config, second!, 150, (_, _) => 0), Play(rom, config, second!, 150, (_, h) => h == 1 ? (byte)0x08 : (byte)0));
     }
 }
