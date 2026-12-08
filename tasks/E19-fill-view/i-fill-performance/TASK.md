@@ -1,7 +1,7 @@
 ---
 id: E19.i
 title: Frame-time check of the fill views, as E11.f
-status: todo
+status: done
 estimate: 60m
 depends: E19.e, E19.g
 scope: scripts/Test-GodotClient.ps1; godot/Scripts/Loop/MatchRunner.cs; src/Game.Presentation/Modern/; tasks/E19-fill-view/i-fill-performance/
