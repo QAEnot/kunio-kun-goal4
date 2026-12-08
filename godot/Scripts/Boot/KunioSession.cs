@@ -102,8 +102,11 @@ public static class KunioSession
     /// <summary>Headless smoke (<c>--smoke-input</c>): hold Right on pad 0 by a synthetic key event and check the player moves.</summary>
     public static bool SmokeInput { get; internal set; }
 
-    /// <summary>Smoke (<c>--smoke-screen classic|wide</c>): the screen format instead of the saved setting (E11.e).</summary>
+    /// <summary>Smoke (<c>--smoke-screen classic|wide|fill</c>): the screen format instead of the saved setting (E11.e, E19.g).</summary>
     public static Kunio.Client.Settings.ScreenFormat? SmokeScreen { get; internal set; }
+    /// <summary>Smoke (<c>--smoke-window 1920x1080,1280x1024</c>, E19.g): window sizes a fill match takes instead of the viewport's,
+    /// the first from the start, each next one a second later (a headless run has no window to resize).</summary>
+    public static (int Width, int Height)[] SmokeWindows { get; internal set; } = System.Array.Empty<(int, int)>();
 
     /// <summary>Smoke (<c>--smoke-perf</c>): measure the work of every host frame after the first second (E11.f).</summary>
     public static bool SmokePerf { get; internal set; }

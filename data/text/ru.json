@@ -20,6 +20,7 @@
     "options.screen": "Экран",
     "options.screen.wide": "16:9 (широкое поле)",
     "options.screen.classic": "4:3 (окно оригинала)",
+    "options.screen.fill": "Во всё окно",
     "options.aspect": "Форма пикселя (4:3)",
     "options.aspect.nes": "8:7 (пиксели NES)",
     "options.aspect.square": "Квадратные пиксели",

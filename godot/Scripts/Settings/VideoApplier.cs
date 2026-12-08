@@ -44,7 +44,29 @@ public static class VideoApplier
 
     /// <summary>The picture size for the settings: 416 × 234 in 16:9, 256 × 240 in 4:3 (E11.e).</summary>
     public static (int Width, int Height) Picture(ClientSettings settings) =>
-        settings.Screen == ScreenFormat.Wide ? (WideWidth, WideHeight) : (NesWidth, NesHeight);
+        settings.Screen is ScreenFormat.Wide or ScreenFormat.Fill ? (WideWidth, WideHeight) : (NesWidth, NesHeight);
+
+    /// <summary>Meta flag of a <see cref="TextureRect"/> that shows a fill canvas (E19.g): <see cref="ApplyScreen"/> then places it by
+    /// <see cref="FillScale"/>. The match runner sets it only for a fill match (not for the RAM debug view).</summary>
+    public const string FillMeta = "kunio_fill";
+
+    /// <summary>
+    /// The fill canvas for a <paramref name="width"/> × <paramref name="height"/> window (E19.a §2): k = the largest integer with
+    /// W/k ≥ 416 and H/k ≥ 234, canvas ceil(W/k) × ceil(H/k) drawn at scale k and centred; the overflow (less than k pixels) is
+    /// cropped by the window, so X and Y may be negative. A window below 416 × 234 has k = 0: a 416 × 234 canvas fitted
+    /// fractionally, as <see cref="Layout(int, int, bool, bool, int, int)"/> fits 16:9. Square pixels.
+    /// </summary>
+    public static (int K, int CanvasWidth, int CanvasHeight, int X, int Y, int Width, int Height) FillScale(int width, int height)
+    {
+        int k = Kunio.Game.Presentation.Modern.ModernView.FillScale(width, height);
+        (int cw, int ch) = Kunio.Game.Presentation.Modern.ModernView.FillCanvas(width, height);
+        if (k == 0)
+        {
+            (int x, int y, int w, int h) = Layout(width, height, false, false, cw, ch);
+            return (0, cw, ch, x, y, w, h);
+        }
+        return (k, cw, ch, (width - cw * k) >> 1, (height - ch * k) >> 1, cw * k, ch * k);
+    }
 
     public const int WideWidth = 416, WideHeight = 234;
 
@@ -60,6 +82,13 @@ public static class VideoApplier
         screen.StretchMode = TextureRect.StretchModeEnum.Scale;
         screen.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
         Vector2 area = screen.GetViewportRect().Size;
+        if (screen.HasMeta(FillMeta))
+        {
+            var fill = FillScale((int)area.X, (int)area.Y);
+            screen.Position = new Vector2(fill.X, fill.Y);
+            screen.Size = new Vector2(fill.Width, fill.Height);
+            return;
+        }
         (int pw, int ph) = screen.Texture is { } t ? (t.GetWidth(), t.GetHeight()) : Picture(settings);
         bool nes8x7 = settings.Aspect == AspectMode.Nes8x7 && pw == NesWidth;
         (int x, int y, int w, int h) = Layout((int)area.X, (int)area.Y, settings.IntegerScaling, nes8x7, pw, ph);
@@ -119,7 +148,27 @@ public static class VideoApplier
         Expect(Layout(2560, 1440, true, false, WideWidth, WideHeight), (32, 18, 2496, 1404));   // k = 6
         Expect(Layout(1920, 1080, false, false, WideWidth, WideHeight), (0, 0, 1920, 1080));    // fills a 16:9 screen
         Expect(Layout(1024, 720, true, false, WideWidth, WideHeight), (96, 126, 832, 468));     // k = 2
+        // E19.a §3: fill canvases (k, canvas, placement); the overflow of ceil(W/k)·k is centred and cropped.
+        ExpectFill(FillScale(1280, 720), (3, 427, 240, -1, 0, 1281, 720));
+        ExpectFill(FillScale(1366, 768), (3, 456, 256, -1, 0, 1368, 768));
+        ExpectFill(FillScale(1600, 900), (3, 534, 300, -1, 0, 1602, 900));
+        ExpectFill(FillScale(1920, 1080), (4, 480, 270, 0, 0, 1920, 1080));
+        ExpectFill(FillScale(1920, 1200), (4, 480, 300, 0, 0, 1920, 1200));
+        ExpectFill(FillScale(2560, 1440), (6, 427, 240, -1, 0, 2562, 1440));
+        ExpectFill(FillScale(3840, 2160), (9, 427, 240, -2, 0, 3843, 2160));
+        ExpectFill(FillScale(2560, 1080), (4, 640, 270, 0, 0, 2560, 1080));
+        ExpectFill(FillScale(3440, 1440), (6, 574, 240, -2, 0, 3444, 1440));
+        ExpectFill(FillScale(5120, 1440), (6, 854, 240, -2, 0, 5124, 1440));
+        ExpectFill(FillScale(1024, 768), (2, 512, 384, 0, 0, 1024, 768));
+        ExpectFill(FillScale(1280, 1024), (3, 427, 342, -1, -1, 1281, 1026));
+        ExpectFill(FillScale(800, 600), (1, 800, 600, 0, 0, 800, 600));
+        ExpectFill(FillScale(400, 300), (0, 416, 234, 0, 37, 400, 225));                    // below 416 × 234: fitted
         GD.Print("KUNIO SMOKE VIDEO ok");
+    }
+
+    private static void ExpectFill((int, int, int, int, int, int, int) got, (int, int, int, int, int, int, int) want)
+    {
+        if (got != want) throw new InvalidOperationException($"VideoApplier.FillScale: got {got}, expected {want}.");
     }
 
     private static void Expect((int, int, int, int) got, (int, int, int, int) want)

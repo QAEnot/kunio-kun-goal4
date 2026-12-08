@@ -21,6 +21,9 @@ namespace Kunio.Client.Loop;
 /// <see cref="ApuPlayer"/>. The client holds no game logic.
 /// <para>E11.e: with a palette the frames are the modern view (<c>ModernView</c>): 416 × 234 for the 16:9 setting, which
 /// is also the match's visibility rule, or 256 × 240 for 4:3; the texture takes that size.</para>
+/// <para>E19.g: the fill setting makes a Fill match. Its canvas follows the window (<see cref="VideoApplier.FillScale"/>): every host
+/// frame sets the canvas for the window's size, and a frame of a new size makes a new texture. The frame (border) is painted
+/// black outside the drawn rectangle until E19.h gives it art.</para>
 /// </summary>
 public partial class MatchRunner : Node
 {
@@ -40,6 +43,8 @@ public partial class MatchRunner : Node
     private Kunio.Client.Ui.VersusArt? _versusArt;                            // E18.o: the hack's presentation screen over it
     private long _versusFrames;                                               // E18.o: frames of the versus screen shown so far
     private ClassicViewRule? _view;
+    private bool _fill;                                                       // E19.g: a fill canvas that follows the window
+    private TextureRect _screen = null!;
     private ClientSettings _settings = null!;
     private NesPalette? _palette;
     private readonly DebugFrameSource _debug = new();
@@ -66,7 +71,7 @@ public partial class MatchRunner : Node
     {
         _status = GetNode<Label>("%Status");
         Kunio.Client.Audio.MenuMusic.Stop();                                    // E14.o: the match plays its own (the kickoff starts $055A)
-        var screen = GetNode<TextureRect>("%Screen");
+        var screen = _screen = GetNode<TextureRect>("%Screen");
         byte[]? chr = KunioSession.Chr;
         if (KunioSession.Prg is null || chr is null || (!KunioSession.PowerOn && KunioSession.StartState is null))
         {
@@ -81,8 +86,16 @@ public partial class MatchRunner : Node
         if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
         // The screen format is the match's visibility rule (E11.g): it is fixed for the match. Without a palette the RAM
         // debug view is shown, at 256 × 240.
-        ClassicViewRule? view = _palette == null ? null : settings.Screen == ScreenFormat.Wide ? ClassicViewRule.Wide : ClassicViewRule.Classic;
+        ClassicViewRule? view = _palette == null ? null : settings.Screen switch
+        {
+            ScreenFormat.Wide => ClassicViewRule.Wide,
+            ScreenFormat.Fill => ClassicViewRule.Fill,
+            _ => ClassicViewRule.Classic,
+        };
         _view = view;
+        // E19.c: the match config carries the rule (netplay shares it); the setting decides it when the match starts.
+        if (view is { } rule && KunioSession.Config is { } started && started.ViewRule != rule)
+            KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(started, viewRule: rule);
         _settings = settings;
         if (KunioSession.HeldMatch is { } held)
         {
@@ -100,8 +113,15 @@ public partial class MatchRunner : Node
                 _versusArt = Kunio.Client.Ui.VersusArt.Create(KunioSession.SpriteImage, versusConfig, ClientText.For(settings), ClientText.Font());
         }
         else OpenMatch();
+        _fill = _palette != null && _match!.ViewRule == ClassicViewRule.Fill;  // a held match keeps the rule it started with
+        if (_fill)
+        {
+            screen.SetMeta(VideoApplier.FillMeta, true);
+            FollowWindow();
+        }
         _width = _match!.Width;
         _height = _match.Height;
+        if (_fill && KunioSession.SmokeMatchSeconds > 0) GD.Print($"KUNIO SMOKE CANVAS {_width}x{_height}");
         _rgb = new byte[_width * _height * 3];
         _indices = new byte[_width * _height];
         _image = Image.CreateEmpty(_width, _height, false, Image.Format.Rgb8);
@@ -152,6 +172,7 @@ public partial class MatchRunner : Node
         TimeSpan gcPause0 = GC.GetTotalPauseDuration();
         _elapsedUsec += micros;
         int frames = _clock.Advance(micros);
+        if (_fill) FollowWindow();
         _reader.Sample();
         long stepsBefore = _match.Steps;
         ulong wait = 0;                                                         // time blocked on the step's worker (E11.f)
@@ -174,7 +195,7 @@ public partial class MatchRunner : Node
                     _match.Begin(StepPads());
                 }
                 wait += Time.GetTicksUsec() - w0;
-                _shown = _match.TryTake(_indices, _writes, _colours);
+                _shown = _match.TryTake(ref _indices, _writes, _colours);
                 if (_versus && _shown) _versusFrames++;
                 _audio!.PushFrame(_writes);
                 if (KunioSession.SmokeMatchSeconds > 0 && !_audioReported && _audio.Frames == 60)
@@ -194,7 +215,9 @@ public partial class MatchRunner : Node
         {
             if (_palette != null && _shown)
             {
-                _palette.ToRgb(_indices, _rgb, _match.HasExtraColours ? _colours : null);
+                Resize(_match.TakenWidth, _match.TakenHeight);
+                _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _match.HasExtraColours ? _colours : null);
+                if (_fill) PaintFrame(_match.TakenContent);
                 if (_versus) _versusArt?.Draw(_rgb, _width, _height, _versusFrames - 1);
             }
             else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
@@ -230,6 +253,44 @@ public partial class MatchRunner : Node
         if (KunioSession.SmokeMatchSeconds > 0 && _elapsedUsec >= (long)(KunioSession.SmokeMatchSeconds * 1e6)) SmokeEnd();
         else if (_versus) { if (MatchStarter.VersusOver(_match.Ram)) EndVersus(); }
         else if (KunioSession.Config is { } config && MatchRules.IsOver(_match.Ram)) Finish(config);
+    }
+
+    /// <summary>E19.g: the fill canvas for the window's current size; the next frames are composed at it.</summary>
+    private void FollowWindow()
+    {
+        Vector2 area = _screen.GetViewportRect().Size;
+        (int width, int height) = ((int)area.X, (int)area.Y);
+        if (KunioSession.SmokeWindows is { Length: > 0 } windows)
+            (width, height) = windows[(int)Math.Min(_elapsedUsec / 1_000_000, windows.Length - 1)];
+        var fill = VideoApplier.FillScale(Math.Max(1, width), Math.Max(1, height));
+        _match!.SetCanvas(fill.CanvasWidth, fill.CanvasHeight);
+    }
+
+    /// <summary>A frame of another size (a fill canvas after a resize): new buffers and texture, the layout again.</summary>
+    private void Resize(int width, int height)
+    {
+        if (width == _width && height == _height) return;
+        _width = width;
+        _height = height;
+        _rgb = new byte[width * height * 3];
+        _image = Image.CreateEmpty(width, height, false, Image.Format.Rgb8);
+        _texture = ImageTexture.CreateFromImage(_image);
+        _screen.Texture = _texture;
+        VideoApplier.ApplyScreen(_settings, _screen);
+        if (KunioSession.SmokeMatchSeconds > 0) GD.Print($"KUNIO SMOKE CANVAS {width}x{height}");
+    }
+
+    /// <summary>The frame of a fill canvas: black outside the drawn rectangle (placeholder; E19.h draws the frame).</summary>
+    private void PaintFrame((int X, int Y, int Width, int Height) content)
+    {
+        int stride = _width * 3;
+        for (int y = 0; y < _height; y++)
+        {
+            Span<byte> line = _rgb.AsSpan(y * stride, stride);
+            if (y < content.Y || y >= content.Y + content.Height) { line.Clear(); continue; }
+            line.Slice(0, content.X * 3).Clear();
+            line.Slice((content.X + content.Width) * 3).Clear();
+        }
     }
 
     private void SmokeEnd()
@@ -340,7 +401,7 @@ public partial class MatchRunner : Node
                 if (KunioSession.SpriteImage is { } sprites) _match.UseT358Players(sprites, system); // E16.c: the players as T358 draws them
             }
         }
-        if (_view == ClassicViewRule.Wide)
+        if (_view is ClassicViewRule.Wide or ClassicViewRule.Fill)
         {
             _match.Hud = ClientText.Hud(_settings);                             // E14.f
             if (KunioSession.Config is { } c)

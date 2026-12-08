@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 224 из 227 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 225 из 227 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -148,9 +148,9 @@
 | E19.d | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation: field view and sprites of the rule area at any size (Fill 640 x 256)](tasks/E19-fill-view/d-presentation-fill-view/TASK.md) | ✅ | 60m | E19.b | → claude |
 | E19.e | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation: weather over the whole Fill area](tasks/E19-fill-view/e-fill-weather/TASK.md) | ✅ | 60m | E19.d | → claude |
 | E19.f | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation: fill canvas composition (drawn area, HUD band, frame mask, pillarbox)](tasks/E19-fill-view/f-fill-canvas/TASK.md) | ✅ | 60m | E19.d | → claude |
-| E19.g | &nbsp;&nbsp;&nbsp;&nbsp;[Client: the fill screen setting, scale rule and a canvas that follows the window](tasks/E19-fill-view/g-client-fill-setting/TASK.md) | ☐ ▶ | 60m | E19.c, E19.f | → claude |
-| E19.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client: decorative frame around the fill canvas (placeholder until the art is given)](tasks/E19-fill-view/h-decorative-frame/TASK.md) | ☐ | 60m | E19.g | → claude |
-| E19.i | &nbsp;&nbsp;&nbsp;&nbsp;[Frame-time check of the fill views, as E11.f](tasks/E19-fill-view/i-fill-performance/TASK.md) | ☐ | 60m | E19.e, E19.g | → claude |
+| E19.g | &nbsp;&nbsp;&nbsp;&nbsp;[Client: the fill screen setting, scale rule and a canvas that follows the window](tasks/E19-fill-view/g-client-fill-setting/TASK.md) | ✅ | 60m | E19.c, E19.f | → claude |
+| E19.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client: decorative frame around the fill canvas (placeholder until the art is given)](tasks/E19-fill-view/h-decorative-frame/TASK.md) | ☐ ▶ | 60m | E19.g | → claude |
+| E19.i | &nbsp;&nbsp;&nbsp;&nbsp;[Frame-time check of the fill views, as E11.f](tasks/E19-fill-view/i-fill-performance/TASK.md) | ☐ ▶ | 60m | E19.e, E19.g | → claude |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |
 | E2.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Mode and option captures](tasks/E2-coverage/E2.1-mode-captures/GROUP.md)** | ✅ |  |  |  |
 | E2.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Capture plan for modes, weather and teams](tasks/E2-coverage/E2.1-mode-captures/a-plan/TASK.md) | ✅ | 45m | E3.1.b |  |

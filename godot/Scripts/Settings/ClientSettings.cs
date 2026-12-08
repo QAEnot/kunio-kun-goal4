@@ -6,9 +6,10 @@ public enum WindowMode { Windowed, Fullscreen, Borderless }
 
 public enum AspectMode { SquarePixels, Nes8x7 }
 
-/// <summary>The screen format (E11.e): the classic 256 × 240 window or the 416 × 234 (16:9) view. Wide is also the match's
-/// visibility rule (E11.g), so it takes effect when a match starts.</summary>
-public enum ScreenFormat { Classic, Wide }
+/// <summary>The screen format (E11.e): the classic 256 × 240 window, the 416 × 234 (16:9) view, or the field filling the window
+/// (E19: a canvas that follows the window, rule area 640 × 256). It is also the match's visibility rule (E11.g, E19.b), so it
+/// takes effect when a match starts.</summary>
+public enum ScreenFormat { Classic, Wide, Fill }
 
 public enum ScreenFilter { Nearest, Linear }
 
