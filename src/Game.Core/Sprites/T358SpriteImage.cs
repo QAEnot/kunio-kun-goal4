@@ -40,7 +40,7 @@ namespace Kunio.Game.Core.Sprites
         public static readonly int[] OptionalPrgBanks = { 0x16, 0x25, 0x28, 0x29, 0x2A };
 
         /// <summary>E18.d: object types of the hack's menu screens (20:$800F record pointers, 20:$9040 tile uploaders by type).</summary>
-        public const int PlayerType = 0, BallType = 1, MenuType = 5, PresentationType = 6, VictoryType = 7, MonkType = 9;
+        public const int PlayerType = 0, BallType = 1, MenuType = 5, PresentationType = 6, VictoryType = 7, LogoType = 8, MonkType = 9;
 
         /// <summary>E18.g: the ball frames whose records are in bank $25 (20:$810D: bank $25 below $55, $26 below $AA, else $27); the image
         /// holds only these (the menus' ball is frame 0).</summary>
@@ -142,6 +142,9 @@ namespace Kunio.Game.Core.Sprites
 
             // E18.g: the menus' ball.
             foreach (int unit in full.BallUnits()) units.Add(unit);
+
+            // E18.q: the boy of the intro logo.
+            foreach (int unit in full.LogoUnits()) units.Add(unit);
 
             // E18.d: the menu objects' own tiles and the heads the small type-5 frames take.
             foreach (int bank in MenuBanks) units.Add(full.Chr(MenuOuter, bank, 0) / ChrUnit);
@@ -277,6 +280,7 @@ namespace Kunio.Game.Core.Sprites
         /// 20:$828C[frame / 64] = $2A, pointer 20:$8500/$8600[frame &amp; $7F] (the players' table read into another bank).</item>
         /// <item>E18.e, type 6 (20:$8210: flags 0-7, emblems 8-B, vehicles $0C-$14) and type 9 (20:$82D0: the monk, 0-3): records in bank
         /// $28, pointers 20:$8970/$8A70 and 20:$89D0/$8AD0[frame &amp; $7F]. Their placing is the menu objects' (checked against the OAM).</item>
+        /// <item>E18.q, type 8 (20:$82A0: the boy of the intro logo 01/01, frames 0-7): bank $28, pointer 20:$89B0/$8AB0[frame &amp; $7F].</item>
         /// </list>
         /// False for other types and for an image without the banks (built before E18.d). Placing (as the players' OAM builder, checked
         /// against the hack's OAM on the menus): every menu object has facing $7B70 = 0, mirrored, so a piece goes to x = -Dx - 8, y = Dy
@@ -300,6 +304,8 @@ namespace Kunio.Game.Core.Sprites
                     return Record(B20(0x828C + (frame >> 6)), B20(0x8500 + (frame & 0x7F)) << 8 | B20(0x8600 + (frame & 0x7F)), pieces);
                 case PresentationType when (frame & 0x7F) < FirstVehicleFrame + 3 * VehicleFrames:
                     return Record(0x28, B20(0x8970 + (frame & 0x7F)) << 8 | B20(0x8A70 + (frame & 0x7F)), pieces);
+                case LogoType when (frame & 0x7F) < LogoFrames:
+                    return Record(0x28, B20(0x89B0 + (frame & 0x7F)) << 8 | B20(0x8AB0 + (frame & 0x7F)), pieces);
                 case MonkType when (frame & 0x7F) < MonkFrames:
                     return Record(0x28, B20(0x89D0 + (frame & 0x7F)) << 8 | B20(0x8AD0 + (frame & 0x7F)), pieces);
                 default: return false;
@@ -316,6 +322,7 @@ namespace Kunio.Game.Core.Sprites
         /// <paramref name="team"/> / 4, the team $052C[object &amp; 1]; emblems (8-B) R0 = $7C + (team &amp; $FE), the team $052C for object 2,
         /// else $052D; vehicles (from $0C) R0 = $44 + 2 × frame. Type 9 (20:$93C0: $07A6 = $FF, every tile from the second table, nibble 1):
         /// R2 = $50 + (frame &amp; $7C) / 4 for tiles $00-$3F (the monk's), the next registers after it (not set by the hack: assumed).
+        /// E18.q, type 8 (20:$9380: $07A6 = 0, nibble 1): R0 = $40 + (frame &amp; $7E) for tiles below $80 (the boy's; R1 is not set).
         /// E18.g, the ball (type 1, 20:$91A0: $07A6 = 0, nibble 1): R0 = (frame &amp; $F0) / 4 for tiles below $80, R1 = R0 + 2 from $80.
         /// </summary>
         public int ObjectTile(int type, int frame, byte tile, int team, int character, bool keeper)
@@ -334,6 +341,8 @@ namespace Kunio.Game.Core.Sprites
                     return Chr(EmblemOuter, ((0x7C + (team & 0xFE)) & 0xFE) | (tile >> 6 & 1), tile);
                 case PresentationType:
                     return Chr(1, ((0x44 + 2 * frame) & 0xFE) | (tile >> 6 & 1), tile);
+                case LogoType:
+                    return Chr(1, ((0x40 + (frame & 0x7E)) & 0xFE) | (tile >> 6 & 1), tile);
                 case MonkType:
                     return Chr(1, 0x50 + ((frame & 0x7C) >> 2) + (tile >> 6), tile);
                 case BallType:
@@ -375,6 +384,22 @@ namespace Kunio.Game.Core.Sprites
             for (int frame = 0; frame < MonkFrames; frame++) yield return Chr(1, 0x50 + ((frame & 0x7C) >> 2), 0) / ChrUnit;
             yield return VersusCell(0) * 16 / ChrUnit;
         }
+
+        /// <summary>E18.q: whether the image holds the boy of the intro logo (built since E18.q).</summary>
+        public bool HasLogo => _prg.ContainsKey(0x28) && LogoUnits().All(u => _hasChr(u * ChrUnit));
+
+        // The CHR units of the logo boy's frames (R0 = $40 + (frame & $7E), its two 2 KiB halves).
+        private IEnumerable<int> LogoUnits()
+        {
+            for (int frame = 0; frame < LogoFrames; frame += 2)
+            {
+                yield return Chr(1, 0x40 + frame, 0) / ChrUnit;
+                yield return Chr(1, (0x40 + frame) | 1, 0) / ChrUnit;
+            }
+        }
+
+        /// <summary>E18.q: the frames of the intro logo's boy (type 8, 01/01).</summary>
+        public const int LogoFrames = 8;
 
         /// <summary>E18.e: the vehicles' first frame (type 6: ship $0C-$0E, jeep $0F-$11, second ship $12-$14) and frames per vehicle; the
         /// monk's frames (type 9).</summary>

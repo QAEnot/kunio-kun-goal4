@@ -44,6 +44,9 @@ namespace Kunio.Game.Content.Packs
         /// <summary>E18.p: the pack's title image file (§3.16), or null.</summary>
         public byte[]? TitleImageFile { get; private set; }
 
+        /// <summary>E18.q: the pack's intro image file (§3.17), or null.</summary>
+        public byte[]? IntroImageFile { get; private set; }
+
         /// <summary>E16.a: kit files (§3.14) in manifest order, with their bytes (presentation hash).</summary>
         public IReadOnlyList<(IReadOnlyList<KitEntry> Kits, byte[] Bytes)> KitFiles { get; private set; } = Array.Empty<(IReadOnlyList<KitEntry>, byte[])>();
 
@@ -96,7 +99,7 @@ namespace Kunio.Game.Content.Packs
             var patches = new List<PackPatch>();
             var text = new List<(TextTable, byte[])>();
             var fonts = new List<(IReadOnlyDictionary<string, byte[]>, byte[])>();
-            byte[]? sound = null, sprites = null, title = null;
+            byte[]? sound = null, sprites = null, title = null, intro = null;
             var kits = new List<(IReadOnlyList<KitEntry>, byte[])>();
             var sheets = new List<(SpriteSheet, byte[])>();
             foreach (PackFileEntry e in m.Files)
@@ -156,6 +159,11 @@ namespace Kunio.Game.Content.Packs
                         if (title != null) throw new PackValidationException(PackError.ManifestInvalid, m.Id, e.Path, "a pack has one title image");
                         title = bytes;
                         break;
+                    case "intro-image":
+                        T358Intro.Parse(bytes, m.Id, e.Path);
+                        if (intro != null) throw new PackValidationException(PackError.ManifestInvalid, m.Id, e.Path, "a pack has one intro image");
+                        intro = bytes;
+                        break;
                     case "kits":
                         kits.Add((KitFile.Parse(bytes, m.Id, e.Path), bytes));
                         break;
@@ -170,7 +178,7 @@ namespace Kunio.Game.Content.Packs
             if (m.IsBase && chr == null) throw new PackValidationException(PackError.FileMissing, m.Id, null, "a base pack needs a chr file");
             if (text.GroupBy(t => t.Item1.Language).Any(g => g.Count() > 1))
                 throw new PackValidationException(PackError.ManifestInvalid, m.Id, null, "a pack has one text file per language");
-            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text) { FontFiles = fonts, SoundImageFile = sound, SpriteImageFile = sprites, TitleImageFile = title, KitFiles = kits, SpriteSheetFiles = sheets };
+            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text) { FontFiles = fonts, SoundImageFile = sound, SpriteImageFile = sprites, TitleImageFile = title, IntroImageFile = intro, KitFiles = kits, SpriteSheetFiles = sheets };
         }
 
         /// <summary>
@@ -244,10 +252,11 @@ namespace Kunio.Game.Content.Packs
             byte[]? sound = order.Select(p => p.SoundImageFile).LastOrDefault(f => f != null);   // a later pack's replaces
             byte[]? sprites = order.Select(p => p.SpriteImageFile).LastOrDefault(f => f != null);
             byte[]? title = order.Select(p => p.TitleImageFile).LastOrDefault(f => f != null);
+            byte[]? intro = order.Select(p => p.IntroImageFile).LastOrDefault(f => f != null);
             var kits = order.SelectMany(p => p.KitFiles).ToList();
             var sheets = order.SelectMany(p => p.SpriteSheetFiles).ToList();
             string presentation = PresentationHash(palette, chr, basePack.DmcSamples, text, fonts.Select(f => f.Bytes).ToList(), sound, sprites,
-                kits.Select(k => k.Bytes).ToList(), sheets.Select(s => (s.Sheet.FirstTile, s.Bytes)).ToList(), title);
+                kits.Select(k => k.Bytes).ToList(), sheets.Select(s => (s.Sheet.FirstTile, s.Bytes)).ToList(), title, intro);
             string list = string.Join(", ", order.Select(p => $"{p.Manifest.Id}@{p.Manifest.Version}"));
             return new ResolvedContent(rom, chr, palette, gameplay, presentation, list, warnings, basePack.DmcSamples, text.Select(t => t.Table).ToList())
             {
@@ -255,6 +264,7 @@ namespace Kunio.Game.Content.Packs
                 SoundImage = sound,
                 SpriteImage = sprites,
                 TitleImage = title,
+                IntroImage = intro,
                 Kits = kits.SelectMany(k => k.Kits).ToList(),
                 SpriteSheets = sheets.Select(s => s.Sheet).ToList(),
             };
@@ -316,7 +326,13 @@ namespace Kunio.Game.Content.Packs
         /// <summary>§6 presentation hash with the title image (§3.16) last; without one it is the hash above.</summary>
         public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc, IReadOnlyList<(TextTable Table, byte[] Bytes)> text,
             IReadOnlyList<byte[]> fonts, byte[]? soundImage, byte[]? spriteImage, IReadOnlyList<byte[]> kits, IReadOnlyList<(int ChrTile, byte[] Bytes)> sheets,
-            byte[]? titleImage)
+            byte[]? titleImage) =>
+            PresentationHash(palette, chr, dmc, text, fonts, soundImage, spriteImage, kits, sheets, titleImage, null);
+
+        /// <summary>§6 presentation hash with the intro image (§3.17) last; without one it is the hash above.</summary>
+        public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc, IReadOnlyList<(TextTable Table, byte[] Bytes)> text,
+            IReadOnlyList<byte[]> fonts, byte[]? soundImage, byte[]? spriteImage, IReadOnlyList<byte[]> kits, IReadOnlyList<(int ChrTile, byte[] Bytes)> sheets,
+            byte[]? titleImage, byte[]? introImage)
         {
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             sha.AppendData(Encoding.ASCII.GetBytes("KNPK-PRESENT-1\n"));
@@ -366,6 +382,11 @@ namespace Kunio.Game.Content.Packs
             {
                 sha.AppendData(Encoding.ASCII.GetBytes($"title-image 0 {titleImage.Length.ToString(CultureInfo.InvariantCulture)}\n"));
                 sha.AppendData(titleImage);
+            }
+            if (introImage != null)
+            {
+                sha.AppendData(Encoding.ASCII.GetBytes($"intro-image 0 {introImage.Length.ToString(CultureInfo.InvariantCulture)}\n"));
+                sha.AppendData(introImage);
             }
             return Hex(sha.GetHashAndReset());
         }
@@ -516,6 +537,9 @@ namespace Kunio.Game.Content.Packs
 
         /// <summary>E18.p: the title image file (§3.16, <see cref="T358Title"/>), or null.</summary>
         public byte[]? TitleImage { get; internal set; }
+
+        /// <summary>E18.q: the intro image file (§3.17, <see cref="T358Intro"/>), or null.</summary>
+        public byte[]? IntroImage { get; internal set; }
 
         /// <summary>E16.a: the packs' kit entries (§3.14) in load order; a later entry's colours replace an earlier one's role by role.</summary>
         public IReadOnlyList<KitEntry> Kits { get; internal set; } = Array.Empty<KitEntry>();

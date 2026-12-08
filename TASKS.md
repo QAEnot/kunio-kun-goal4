@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 205 из 215 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 206 из 215 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -121,7 +121,7 @@
 | E17.a | &nbsp;&nbsp;&nbsp;&nbsp;[Passes by press length: short to a teammate in the direction, lofted, strong; curl](tasks/E17-controls/a-pass-by-hold/TASK.md) | ✅ | 60m | E13.d | → claude |
 | E17.b | &nbsp;&nbsp;&nbsp;&nbsp;[How T358 passes (every pass but the kickoff's)](tasks/E17-controls/b-t358-passes/TASK.md) | ✅ | 60m | E17.a | → claude |
 | E17.c | &nbsp;&nbsp;&nbsp;&nbsp;[The T358 passes in the new modes (replaces E17.a's hold rule)](tasks/E17-controls/c-t358-passes-port/TASK.md) | ✅ | 120m | E17.b | → claude |
-| E18 | **[Non-game screens look like T358 (layout, sprites, backgrounds)](tasks/E18-t358-screens/GROUP.md)** | ◐ |  |  |  |
+| E18 | **[Non-game screens look like T358 (layout, sprites, backgrounds)](tasks/E18-t358-screens/GROUP.md)** | ✅ |  |  |  |
 | E18.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 reference captures of every non-game screen (PNG + objects + palettes)](tasks/E18-t358-screens/a-t358-captures/TASK.md) | ✅ | 60m |  | → claude |
 | E18.b | &nbsp;&nbsp;&nbsp;&nbsp;[Client screenshots of every non-game screen (smoke switch)](tasks/E18-t358-screens/b-client-captures/TASK.md) | ✅ | 60m |  | → claude |
 | E18.c | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: compare client screens with T358 and split into one leaf per screen](tasks/E18-t358-screens/c-survey/TASK.md) | ✅ | 60m | E18.a, E18.b | → claude |
@@ -138,10 +138,10 @@
 | E18.n | &nbsp;&nbsp;&nbsp;&nbsp;[Music as T358 02/8B](tasks/E18-t358-screens/n-music/TASK.md) | ✅ | 60m | E18.f | → claude |
 | E18.o | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation screen as T358 02/83](tasks/E18-t358-screens/o-presentation/TASK.md) | ✅ | 60m | E18.e, E18.f | → claude |
 | E18.p | &nbsp;&nbsp;&nbsp;&nbsp;[Title screen as T358 01/0A](tasks/E18-t358-screens/p-title/TASK.md) | ✅ | 60m | E18.e, E18.f, E18.k | → claude |
-| E18.q | &nbsp;&nbsp;&nbsp;&nbsp;[Intro screens as T358 01/01 and 01/03](tasks/E18-t358-screens/q-intro/TASK.md) | ☐ ▶ | 60m | E18.p | → claude |
+| E18.q | &nbsp;&nbsp;&nbsp;&nbsp;[Intro screens as T358 01/01 and 01/03](tasks/E18-t358-screens/q-intro/TASK.md) | ✅ | 60m | E18.p | → claude |
 | E18.r | &nbsp;&nbsp;&nbsp;&nbsp;[Halftime scoreboard and tie screen texts as T358 00/08, 00/0C](tasks/E18-t358-screens/r-halftime/TASK.md) | ✅ | 60m | E18.o, E18.k | → claude |
 | E19 | **[Fill view: the field fills the client window (third screen setting)](tasks/E19-fill-view/GROUP.md)** | ☐ |  | E18 |  |
-| E19.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design: fill view sizes, cap and frame, and its relation to the match's view rule](tasks/E19-fill-view/a-design/TASK.md) | ☐ | 60m |  | → claude |
+| E19.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design: fill view sizes, cap and frame, and its relation to the match's view rule](tasks/E19-fill-view/a-design/TASK.md) | ☐ ▶ | 60m |  | → claude |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |
 | E2.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Mode and option captures](tasks/E2-coverage/E2.1-mode-captures/GROUP.md)** | ✅ |  |  |  |
 | E2.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Capture plan for modes, weather and teams](tasks/E2-coverage/E2.1-mode-captures/a-plan/TASK.md) | ✅ | 45m | E3.1.b |  |

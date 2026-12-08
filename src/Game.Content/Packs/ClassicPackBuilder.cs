@@ -77,7 +77,7 @@ namespace Kunio.Game.Content.Packs
             Build(rom, inventoryJson, outDir, systemPalette, null);
 
         /// <summary>As above, plus <c>font/font.json</c> (<see cref="T358Font"/>, E15.b) and the players' names <c>text/ru.json</c>,
-        /// <c>text/en.json</c> (<see cref="T358Names"/>, E14.h.3), the sound image <c>audio/t358-music.bin</c> (<see cref="T358Music"/>, E14.h.5), the sprite image <c>graphics/t358-sprites.bin</c> (<see cref="T358Sprites"/>, E16.c), the title picture <c>graphics/t358-title.bin</c> (<see cref="T358Title"/>, E18.p) extracted from <paramref name="t358"/> (the developer's T358 ROM file,
+        /// <c>text/en.json</c> (<see cref="T358Names"/>, E14.h.3), the sound image <c>audio/t358-music.bin</c> (<see cref="T358Music"/>, E14.h.5), the sprite image <c>graphics/t358-sprites.bin</c> (<see cref="T358Sprites"/>, E16.c), the title picture <c>graphics/t358-title.bin</c> (<see cref="T358Title"/>, E18.p), the intro pictures <c>graphics/t358-intro.bin</c> (<see cref="T358Intro"/>, E18.q) extracted from <paramref name="t358"/> (the developer's T358 ROM file,
         /// checked by its SHA-256).</summary>
         public static IReadOnlyList<PackFileEntry> Build(ClassicRomImage rom, string inventoryJson, string outDir, byte[]? systemPalette, byte[]? t358)
         {
@@ -86,6 +86,7 @@ namespace Kunio.Game.Content.Packs
             byte[]? music = t358 != null ? T358Music.PackFile(t358) : null;
             byte[]? sprites = t358 != null ? T358Sprites.PackFile(t358) : null;
             byte[]? title = t358 != null ? T358Title.PackFile(t358) : null;
+            byte[]? intro = t358 != null ? T358Intro.PackFile(t358) : null;
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (systemPalette != null && systemPalette.Length != ContentPack.PaletteBytes)
                 throw new FormatException($"A system palette is {ContentPack.PaletteBytes} bytes (64 x RGB), not {systemPalette.Length}.");
@@ -124,6 +125,7 @@ namespace Kunio.Game.Content.Packs
             if (music != null) files.Add(("audio/t358-music.bin", "sound-image", music, null));       // E14.h.5
             if (sprites != null) files.Add((T358Sprites.Path, "sprite-image", sprites, null));       // E16.c
             if (title != null) files.Add((T358Title.Path, "title-image", title, null));             // E18.p
+            if (intro != null) files.Add((T358Intro.Path, "intro-image", intro, null));             // E18.q
             foreach ((string path, _, byte[] bytes, _) in files)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(outDir, path.Replace('/', Path.DirectorySeparatorChar)))!);
