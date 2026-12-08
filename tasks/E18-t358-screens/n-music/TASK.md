@@ -1,11 +1,11 @@
 ---
 id: E18.n
 title: Music as T358 02/8B
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.f
-scope: godot/Scripts/Ui/Screens/MusicScreen.cs; godot/Scripts/Ui/Screens/MusicView.cs; tasks/E18-t358-screens/n-music/
-owner:
+scope: godot/Scripts/Ui/Screens/MusicScreen.cs; godot/Scripts/Ui/Screens/MusicView.cs; tasks/E18-t358-screens/n-music/; godot/Scripts/Boot/RomPicker.cs (the music smoke)
+owner: claude
 assignee: claude
 needs: rom
 ---
