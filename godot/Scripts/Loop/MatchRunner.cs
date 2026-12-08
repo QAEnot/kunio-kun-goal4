@@ -44,6 +44,8 @@ public partial class MatchRunner : Node
     private long _versusFrames;                                               // E18.o: frames of the versus screen shown so far
     private ClassicViewRule? _view;
     private bool _fill;                                                       // E19.g: a fill canvas that follows the window
+    private Rect2I _content;                                                  // E19.h: the picture's part of the fill canvas
+    private int _canvasWidth, _canvasHeight;                                  // E19.h: the fill canvas of the last frame shown
     private TextureRect _screen = null!;
     private ClientSettings _settings = null!;
     private NesPalette? _palette;
@@ -118,8 +120,15 @@ public partial class MatchRunner : Node
         _fill = _palette != null && _match!.ViewRule == ClassicViewRule.Fill;  // a held match keeps the rule it started with
         if (_fill)
         {
-            screen.SetMeta(VideoApplier.FillMeta, true);
             FollowWindow();
+            // E19.h: the frame is its own node behind the picture; the picture is only the drawn rectangle.
+            var frame = new Kunio.Client.Video.FillFrame();
+            screen.GetParent().AddChild(frame);
+            screen.GetParent().MoveChild(frame, screen.GetIndex());
+            _canvasWidth = _match!.Width;
+            _canvasHeight = _match.Height;
+            _content = new Rect2I(0, 0, _canvasWidth, _canvasHeight);
+            screen.SetMeta(VideoApplier.FillMeta, _content);
         }
         _width = _match!.Width;
         _height = _match.Height;
@@ -218,9 +227,12 @@ public partial class MatchRunner : Node
         {
             if (_palette != null && _shown)
             {
-                Resize(_match.TakenWidth, _match.TakenHeight);
-                if (_fill) FillToRgb(_match.TakenContent, _match.HasExtraColours);
-                else _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _match.HasExtraColours ? _colours : null);
+                if (_fill) FillToRgb(_match.TakenContent, _match.TakenWidth, _match.TakenHeight, _match.HasExtraColours);
+                else
+                {
+                    Resize(_match.TakenWidth, _match.TakenHeight);
+                    _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _match.HasExtraColours ? _colours : null);
+                }
                 if (_versus) _versusArt?.Draw(_rgb, _width, _height, _versusFrames - 1);
             }
             else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
@@ -283,30 +295,37 @@ public partial class MatchRunner : Node
         _texture = ImageTexture.CreateFromImage(_image);
         _screen.Texture = _texture;
         VideoApplier.ApplyScreen(_settings, _screen);
-        if (KunioSession.SmokeMatchSeconds > 0) GD.Print($"KUNIO SMOKE CANVAS {width}x{height}");
+        if (!_fill && KunioSession.SmokeMatchSeconds > 0) GD.Print($"KUNIO SMOKE CANVAS {width}x{height}");
     }
 
-    /// <summary>RGB of a fill canvas (E19.i): only the drawn rectangle is converted, through a 256-colour table (the NES colours,
-    /// indices from 64 the frame's extra colours as in <see cref="NesPalette.ToRgb(ReadOnlySpan{byte}, byte[], byte[])"/>); the
-    /// frame outside it is black (placeholder; E19.h draws the frame). An 800 × 600 canvas converted whole cost 0.76 ms a host frame.</summary>
-    private void FillToRgb((int X, int Y, int Width, int Height) content, bool extra)
+    /// <summary>RGB of a fill frame (E19.i): only the drawn rectangle, through a 256-colour table (the NES colours, indices from 64
+    /// the frame's extra colours as in <see cref="NesPalette.ToRgb(ReadOnlySpan{byte}, byte[], byte[])"/>). E19.h: the picture (texture)
+    /// is that rectangle alone; the frame node behind it draws the rest of the canvas. A new rectangle or canvas places the picture
+    /// again (a new texture when its size changed).</summary>
+    private void FillToRgb((int X, int Y, int Width, int Height) content, int canvasWidth, int canvasHeight, bool extra)
     {
+        var rect = new Rect2I(content.X, content.Y, content.Width, content.Height);
+        bool moved = rect != _content || canvasWidth != _canvasWidth || canvasHeight != _canvasHeight;
+        if (moved && KunioSession.SmokeMatchSeconds > 0 && (canvasWidth != _canvasWidth || canvasHeight != _canvasHeight))
+            GD.Print($"KUNIO SMOKE CANVAS {canvasWidth}x{canvasHeight}");
+        _content = rect;
+        _canvasWidth = canvasWidth;
+        _canvasHeight = canvasHeight;
+        if (moved) _screen.SetMeta(VideoApplier.FillMeta, rect);
+        bool resized = content.Width != _width || content.Height != _height;
+        Resize(content.Width, content.Height);
+        if (moved && !resized) VideoApplier.ApplyScreen(_settings, _screen);
         byte[] system = KunioSession.Palette!;
         for (int i = 0; i < 256; i++)
         {
             if (extra && i >= 64) Buffer.BlockCopy(_colours, (i - 64) * 3, _lut, i * 3, 3);
             else Buffer.BlockCopy(system, (i & 0x3F) * 3, _lut, i * 3, 3);
         }
-        int stride = _width * 3;
         ReadOnlySpan<byte> lut = _lut;
-        for (int y = 0; y < _height; y++)
+        for (int y = 0; y < content.Height; y++)
         {
-            Span<byte> line = _rgb.AsSpan(y * stride, stride);
-            if (y < content.Y || y >= content.Y + content.Height) { line.Clear(); continue; }
-            line.Slice(0, content.X * 3).Clear();
-            line.Slice((content.X + content.Width) * 3).Clear();
-            ReadOnlySpan<byte> row = _indices.AsSpan(y * _width + content.X, content.Width);
-            Span<byte> rgb = line.Slice(content.X * 3, content.Width * 3);
+            ReadOnlySpan<byte> row = _indices.AsSpan((content.Y + y) * canvasWidth + content.X, content.Width);
+            Span<byte> rgb = _rgb.AsSpan(y * content.Width * 3, content.Width * 3);
             for (int x = 0, o = 0; x < row.Length; x++, o += 3)
             {
                 int c = row[x] * 3;
@@ -340,7 +359,7 @@ public partial class MatchRunner : Node
                 if ((_rgb[i] | _rgb[i + 1] | _rgb[i + 2]) != 0) nonBlack++;
                 colours.Add(_rgb[i] << 16 | _rgb[i + 1] << 8 | _rgb[i + 2]);
             }
-            GD.Print($"KUNIO SMOKE PPU nonblack={nonBlack} colours={colours.Count} frames={match.Frames} size={_width}x{_height}");
+            GD.Print($"KUNIO SMOKE PPU nonblack={nonBlack} colours={colours.Count} frames={match.Frames} size={(_fill ? $"{_canvasWidth}x{_canvasHeight} picture={_width}x{_height}" : $"{_width}x{_height}")}");
         }
         GD.Print($"KUNIO SMOKE AUDIO END frames={_audio!.Frames} samples={_audio.Samples} dropped={_audio.DroppedFrames} refills={_audio.Refills} " +
             $"underruns={_audio.Underruns} dmc_missing={_audio.DmcMissing}");
@@ -374,7 +393,11 @@ public partial class MatchRunner : Node
         if (s_shots.Count == 0 || _match == null || _match.Steps < s_shots.Peek() || !_shown) return;
         if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is not { } dir) return;
         System.IO.Directory.CreateDirectory(dir);
-        _image!.SavePng(System.IO.Path.Combine(dir, $"e16c-match-{s_shots.Dequeue()}.png"));
+        long shot = s_shots.Dequeue();
+        _image!.SavePng(System.IO.Path.Combine(dir, $"e16c-match-{shot}.png"));
+        if (_fill)                                                              // E19.h: the canvas with its frame, as the window shows it
+            Kunio.Client.Video.FillFrame.Preview(_image, _content, _canvasWidth, _canvasHeight, Kunio.Client.Video.FillFrame.LoadTile())
+                .SavePng(System.IO.Path.Combine(dir, $"e19h-fill-{shot}-{_canvasWidth}x{_canvasHeight}.png"));
     }
 
     // E18.r: with KUNIO_SCREENSHOTS the score screens 00/08 (half time) and 00/0C (a tie) are saved once each, 60 shown frames after they

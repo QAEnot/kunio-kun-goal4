@@ -46,8 +46,10 @@ public static class VideoApplier
     public static (int Width, int Height) Picture(ClientSettings settings) =>
         settings.Screen is ScreenFormat.Wide or ScreenFormat.Fill ? (WideWidth, WideHeight) : (NesWidth, NesHeight);
 
-    /// <summary>Meta flag of a <see cref="TextureRect"/> that shows a fill canvas (E19.g): <see cref="ApplyScreen"/> then places it by
-    /// <see cref="FillScale"/>. The match runner sets it only for a fill match (not for the RAM debug view).</summary>
+    /// <summary>Meta of a <see cref="TextureRect"/> that shows a fill canvas (E19.g): a <see cref="Rect2I"/>, the part of the canvas the
+    /// picture holds (E19.h: the drawn rectangle; the frame node behind it draws the rest). <see cref="ApplyScreen"/> places the
+    /// picture there by <see cref="FillScale"/> and the sibling <see cref="Kunio.Client.Video.FillFrame"/> over the whole canvas. The
+    /// match runner sets it only for a fill match (not for the RAM debug view).</summary>
     public const string FillMeta = "kunio_fill";
 
     /// <summary>
@@ -85,8 +87,12 @@ public static class VideoApplier
         if (screen.HasMeta(FillMeta))
         {
             var fill = FillScale((int)area.X, (int)area.Y);
-            screen.Position = new Vector2(fill.X, fill.Y);
-            screen.Size = new Vector2(fill.Width, fill.Height);
+            Rect2I content = screen.GetMeta(FillMeta).AsRect2I();
+            float sx = fill.Width / (float)fill.CanvasWidth, sy = fill.Height / (float)fill.CanvasHeight;
+            screen.Position = new Vector2(fill.X + content.Position.X * sx, fill.Y + content.Position.Y * sy);
+            screen.Size = new Vector2(content.Size.X * sx, content.Size.Y * sy);
+            if (screen.GetParent()?.GetNodeOrNull<Kunio.Client.Video.FillFrame>(Kunio.Client.Video.FillFrame.NodeName) is { } frame)
+                frame.Place(fill.X, fill.Y, fill.Width, fill.Height, fill.CanvasWidth, fill.CanvasHeight);
             return;
         }
         (int pw, int ph) = screen.Texture is { } t ? (t.GetWidth(), t.GetHeight()) : Picture(settings);
