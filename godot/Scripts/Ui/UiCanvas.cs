@@ -26,6 +26,13 @@ public static class UiColors
 
     public static readonly byte[] TabRgb = { 85, 168, 209 };
 
+    /// <summary>E18.l: the colours of T358's tactics cards on 02/87 (background row 0, slots 3-7 of the hack's extended palette): the
+    /// strength (blue) and the behaviour icons ★ (yellow), ☹ (red), ? (violet), ♥ (green).</summary>
+    public const byte Stat = 0x43, Star = 0x44, Cross = 0x45, Question = 0x46, Heart = 0x47;
+
+    /// <summary>E18.l: RGB of <see cref="Stat"/> … <see cref="Heart"/>, in that order.</summary>
+    public static readonly byte[] CardRgb = { 32, 144, 208, 252, 216, 48, 252, 48, 48, 160, 112, 224, 48, 252, 48 };
+
     /// <summary>Teams already played in the series (developer: red text).</summary>
     public const byte Used = 0x16;
 }

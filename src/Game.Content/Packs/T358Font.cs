@@ -19,6 +19,14 @@ namespace Kunio.Game.Content.Packs
 
         private const int PrgSize = 0x200000, Header = 16, TileBytes = 32;
 
+        /// <summary>E18.l: the glyph of the card icon "×" of 02/87 (<see cref="Masked"/>).</summary>
+        public const string CardCross = "☹";
+
+        /// <summary>E18.l: glyphs taken by shape: every pixel of a colour other than 0 and 2 (the background), not plane 0.</summary>
+        public static IReadOnlyCollection<string> Masked => MaskedSet;
+
+        private static readonly HashSet<string> MaskedSet = new(StringComparer.Ordinal) { CardCross };
+
         /// <summary>Character → CHR offset of its tile (after the PRG).</summary>
         public static IReadOnlyList<(string Char, int Offset)> Map { get; } = BuildMap();
 
@@ -43,6 +51,11 @@ namespace Kunio.Game.Content.Packs
             Run(":", 0x6000, 100);
             Run("⚽", 0x4000, 4);                                              // the ball of the menu headers (E14.a)
             Run("♪", 0x4000, 32);                                             // the locker room's "Музыка ♪" (E18.j, 02/84 cell $440)
+            // E18.l, the tactics screen 02/87: the squares of the substitutes' numbers 1-6, the player markers 1-12 and the captain's C,
+            // and the card icon "×" (a face, not a cross; its colour 6 has no plane-0 bit, so it is taken by its shape: Masked).
+            Run("❶❷❸❹❺❻", 0x5000, 16);
+            Run("①②③④⑤⑥⑦⑧⑨⑩⑪⑫ⓅⒸ", 0x4000, 64);
+            Run(CardCross, 0x4000, 119);
             return map;
         }
 
@@ -54,8 +67,22 @@ namespace Kunio.Game.Content.Packs
             if (sha != Sha256) throw new ArgumentException($"Not the T358 ROM the font offsets belong to (SHA-256 {sha}, expected {Sha256}).", nameof(t358));
             var glyphs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
             foreach ((string c, int offset) in Map)
-                glyphs[c] = t358.AsSpan(Header + PrgSize + offset, PixelFont.Size).ToArray();
+                glyphs[c] = MaskedSet.Contains(c) ? Shape(t358.AsSpan(Header + PrgSize + offset, TileBytes))
+                    : t358.AsSpan(Header + PrgSize + offset, PixelFont.Size).ToArray();
             return glyphs;
+        }
+
+        // Rows of the pixels whose 4-bit colour (planes 0-3, 8 bytes each) is neither 0 nor 2.
+        private static byte[] Shape(ReadOnlySpan<byte> tile)
+        {
+            var rows = new byte[PixelFont.Size];
+            for (int r = 0; r < 8; r++)
+                for (int c = 0; c < 8; c++)
+                {
+                    int b = 7 - c, v = (tile[r] >> b & 1) | (tile[r + 8] >> b & 1) << 1 | (tile[r + 16] >> b & 1) << 2 | (tile[r + 24] >> b & 1) << 3;
+                    if (v != 0 && v != 2) rows[r] |= (byte)(1 << b);
+                }
+            return rows;
         }
 
         /// <summary>The pack file <c>font/font.json</c> of <paramref name="t358"/>.</summary>
