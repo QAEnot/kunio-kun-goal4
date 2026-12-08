@@ -1,7 +1,7 @@
 ---
 id: E6.a
 title: Survey and design: one human per player
-status: deferred
+status: done
 estimate: 60m
 depends: E5.a
 scope: research/notes/TWELVE_PLAYERS.md; tasks/E6-twelve-players/a-control-design/
