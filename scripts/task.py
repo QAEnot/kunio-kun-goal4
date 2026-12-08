@@ -37,10 +37,11 @@ SHARED = {"TASKS.md", "tasks/NOW.md"}
 
 
 def run(args, cwd, check=True, capture=True):
+    # stderr apart: git prints warnings there (CRLF notes about the developer's files) that are not output.
     r = subprocess.run(args, cwd=cwd, text=True, encoding="utf-8", errors="replace",
-                       stdout=subprocess.PIPE if capture else None, stderr=subprocess.STDOUT if capture else None)
+                       stdout=subprocess.PIPE if capture else None, stderr=subprocess.PIPE if capture else None)
     if check and r.returncode != 0:
-        out = (r.stdout or "").strip()
+        out = ((r.stdout or "") + (r.stderr or "")).strip()
         fail(f"{' '.join(map(str, args))} failed (exit {r.returncode})" + (f"\n{out[-3000:]}" if out else ""))
     return r
 
@@ -108,7 +109,8 @@ def expand_filter(spec: str) -> str:
 def run_tests(cwd: Path, project: str, spec: str) -> bool:
     main = main_checkout()
     exe = dotnet(main)
-    args = [str(exe), "test", f"tests/{project}", "-c", "Release", "--nologo", "-v", "q"]
+    args = [str(exe), "test", f"tests/{project}", "-c", "Release", "--nologo", "-v", "q",
+            "--logger", "console;verbosity=normal"]
     flt = expand_filter(spec)
     if flt:
         args += ["--filter", flt]
@@ -117,13 +119,39 @@ def run_tests(cwd: Path, project: str, spec: str) -> bool:
     r = subprocess.run(args, cwd=cwd, text=True, encoding="utf-8", errors="replace", env=env,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     lines = (r.stdout or "").splitlines()
-    keep = [l for l in lines if re.search(r"^\s*(Passed!|Failed!)|\berror\b|^\s*Failed |No test matches", l)]
+    keep = [l for l in lines if re.search(r"\berror\b|No test matches", l)]
+    totals = {}
+    for l in lines:                                     # the logger's summary: Total tests / Passed / Failed / Skipped / Total time
+        m = re.match(r"^\s*(Total tests|Passed|Failed|Skipped|Total time):\s*(.+)$", l)
+        if m:
+            totals[m.group(1)] = m.group(2).strip()
     label = f"{project}" + (f" [{spec}]" if spec else "")
-    if r.returncode == 0 and keep and not any("No test matches" in l for l in keep):
-        print(f"tests {label}: " + " / ".join(l.strip() for l in keep if "Passed!" in l or "Failed!" in l))
+    summary = ", ".join(f"{k.lower()} {totals[k]}" for k in ("Total tests", "Passed", "Failed", "Skipped", "Total time") if k in totals)
+    if r.returncode == 0 and totals.get("Total tests", "0") != "0" and not any("No test matches" in l for l in keep):
+        print(f"tests {label}: {summary}")
         return True
+    if summary:
+        print(f"tests {label}: {summary}")
     print(f"tests {label}: FAILED (exit {r.returncode})")
-    print("\n".join((keep or lines)[-60:]))
+    details = []
+    for n, line in enumerate(lines):                    # each failed test: name, error message, first own stack line
+        if not re.match(r"^\s*Failed \S", line):
+            continue
+        details.append(line.strip())
+        block = lines[n + 1:n + 14]
+        for m, b in enumerate(block):
+            if "Error Message:" in b:
+                message = []
+                for x in block[m + 1:]:
+                    if "Stack Trace:" in x or len(message) == 3:
+                        break
+                    if x.strip():
+                        message.append("    " + x.strip()[:200])
+                details += message
+            elif b.strip().startswith("at ") and "Kunio" in b:
+                details.append("    " + b.strip()[:200])
+                break
+    print("\n".join(details[:80] or keep[-20:] or lines[-60:]))
     return False
 
 
