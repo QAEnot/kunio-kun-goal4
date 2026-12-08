@@ -1,11 +1,11 @@
 ---
 id: E18.r
 title: Halftime scoreboard and tie screen texts as T358 00/08, 00/0C
-status: todo
+status: in-progress
 estimate: 60m
 depends: E18.o, E18.k
 scope: godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Debug/FlowPilot.cs; tasks/E18-t358-screens/r-halftime/
-owner:
+owner: claude
 assignee: claude
 needs: rom
 ---
