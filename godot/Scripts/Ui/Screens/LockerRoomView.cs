@@ -41,13 +41,27 @@ public partial class LockerRoomView : UiScreenView
     /// original's half-time menu tune.</summary>
     protected override byte Tune => Music != 0 ? Music : Kunio.Client.Audio.MenuMusic.Menu;
 
+    private LockerRoomScreen? _screen;
+    private double _time;
+
+    /// <summary>E18.j: the figures' animation runs at the NES's 60 frames a second.</summary>
+    public override void _Process(double delta)
+    {
+        _time += delta;
+        if (_screen != null) _screen.Frame = 1 + (long)(_time * 60);
+        base._Process(delta);
+    }
+
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         MatchConfig config = KunioSession.Config ?? new MatchConfig();
         IReadOnlyList<(int Team, int Pad)> captains = Captains(config);
         (int team, int pad) = Turn < captains.Count ? captains[Turn] : (config.HostTeam, 0);
         Strings text = ClientText.For(settings);
-        var screen = new LockerRoomScreen(text, Half, text[$"team.{config.Team(team)}"], pad);
+        TeamLineup lineup = config.Lineup(team);                   // E18.j: the hack's $0532 of objects 0/1 and 10/11
+        var figures = new LockerFigures(config.Team(team), team, lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
+        var screen = new LockerRoomScreen(text, Half, pad, figures);
+        _screen = screen;
         screen.Enabled.Add(LockerRoomScreen.Item.Tactics);                     // E14.h.2
         screen.Enabled.Add(LockerRoomScreen.Item.Music);                       // E14.h.5
         screen.Enabled.Add(LockerRoomScreen.Item.Weather);                     // E14.h.4

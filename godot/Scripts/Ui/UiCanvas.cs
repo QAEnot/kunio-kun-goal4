@@ -16,6 +16,11 @@ public static class UiColors
 
     public static readonly byte[] BackgroundRgb = { 24, 60, 92 };
 
+    /// <summary>E18.j: the green of T358's tactics board, RGB (76, 220, 72) of the hack's extended palette (02/84 background row 1).</summary>
+    public const byte Board = 0x41;
+
+    public static readonly byte[] BoardRgb = { 76, 220, 72 };
+
     /// <summary>Teams already played in the series (developer: red text).</summary>
     public const byte Used = 0x16;
 }
