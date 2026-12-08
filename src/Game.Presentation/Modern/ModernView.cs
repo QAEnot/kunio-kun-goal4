@@ -83,5 +83,150 @@ namespace Kunio.Game.Presentation.Modern
                 frame.Pixels.AsSpan(y * PpuFrame.Width, PpuFrame.Width).CopyTo(line.Slice(side, PpuFrame.Width));
             }
         }
+
+        // ---------------------------------------------------------------- Fill canvas (E19.f, E19.a NOTES §2)
+
+        /// <summary>Canvas index of the decorative frame around the drawn column (not a NES colour; the client paints it, E19.h).</summary>
+        public const byte FrameIndex = 0xFF;
+
+        /// <summary>Lines of the HUD band under the field (the 16:9 panel's height).</summary>
+        public const int HudBand = HudLines;
+
+        /// <summary>The integer scale for a window: the largest k ≥ 1 with W/k ≥ 416 and H/k ≥ 234 (floor), or 0 when the window
+        /// is smaller than 416 × 234 (the client then fits a 416 × 234 canvas fractionally).</summary>
+        public static int FillScale(int windowWidth, int windowHeight)
+        {
+            if (windowWidth < WideWidth || windowHeight < WideHeight) return 0;
+            int k = Min(windowWidth / WideWidth, windowHeight / WideHeight);
+            return k;
+        }
+
+        /// <summary>The canvas for a window: ceil(W/k) × ceil(H/k), or 416 × 234 when <see cref="FillScale"/> is 0.</summary>
+        public static (int Width, int Height) FillCanvas(int windowWidth, int windowHeight)
+        {
+            int k = FillScale(windowWidth, windowHeight);
+            if (k == 0) return (WideWidth, WideHeight);
+            return ((windowWidth + k - 1) / k, (windowHeight + k - 1) / k);
+        }
+
+        /// <summary>Where things go in a fill canvas of <paramref name="canvasWidth"/> × <paramref name="canvasHeight"/> (at least
+        /// 416 × 234). Fill: the drawn field <c>dw × dh</c> = min(cw, 640) × min(ch − 50, 256) with the HUD band <c>dw × 50</c> under
+        /// it, the column centred. Wide and Classic (a Fill client in such a match): their whole 416 × 234 or 256 × 240 frame,
+        /// centred. The rest of the canvas is the frame.</summary>
+        public static FillLayout Layout(int canvasWidth, int canvasHeight, ClassicViewRule rule)
+        {
+            if (canvasWidth < WideWidth || canvasHeight < WideHeight)
+                throw new ArgumentOutOfRangeException(nameof(canvasWidth), "A fill canvas is at least 416 x 234.");
+            int w, h, field;
+            switch (rule)
+            {
+                case ClassicViewRule.Fill:
+                    w = Min(canvasWidth, FillView.Width);
+                    field = Min(canvasHeight - HudBand, FillView.Height);
+                    h = field + HudBand;
+                    break;
+                case ClassicViewRule.Wide: w = WideWidth; h = WideHeight; field = ClassicPresentation.FieldLines; break;
+                default: w = ClassicWidth; h = Min(ClassicHeight, canvasHeight); field = ClassicPresentation.FieldLines; break;
+            }
+            return new FillLayout(canvasWidth, canvasHeight, rule, (canvasWidth - w) / 2, (canvasHeight - h) / 2, w, h, field);
+        }
+
+        /// <summary>The drawn area's top-left field pixel for the camera: centred on the original window's centre
+        /// (camX + 128, camY + 92) and clamped into the field data, as <see cref="FillView"/> is, so it lies inside R.</summary>
+        public static (int Left, int Top) DrawnOrigin(int cameraX, int cameraY, int width, int height)
+        {
+            int left = cameraX + 128 - width / 2, top = cameraY + 92 - height / 2;
+            left = left < 0 ? 0 : left > WideView.FieldWidth - width ? WideView.FieldWidth - width : left;
+            top = top < 0 ? 0 : top > FillView.FieldHeight - height ? FillView.FieldHeight - height : top;
+            return (left, top);
+        }
+
+        private static int Min(int a, int b) => a < b ? a : b;
+
+        [ThreadStatic] private static byte[]? _scratch;
+
+        private static byte[] Scratch(int size)
+        {
+            if (_scratch == null || _scratch.Length < size) _scratch = new byte[size];
+            return _scratch;
+        }
+
+        /// <summary>Composes the frame just rendered into a fill canvas (<paramref name="canvasWidth"/> × <paramref name="canvasHeight"/>
+        /// indices, see <see cref="Layout"/>); frame pixels get <see cref="FrameIndex"/>. Screens without a field view: the console
+        /// frame pillarboxed (256 × 234) in the centre.</summary>
+        public static void Compose(ClassicPresentation presentation, PpuFrame frame, Span<byte> canvas, int canvasWidth, int canvasHeight, Hud? hud)
+        {
+            if (presentation is null) throw new ArgumentNullException(nameof(presentation));
+            if (frame is null) throw new ArgumentNullException(nameof(frame));
+            if (canvas.Length < canvasWidth * canvasHeight) throw new ArgumentException("The canvas is too small.", nameof(canvas));
+            ClassicViewRule rule = presentation.StepState.ViewRule;
+            FillLayout l = Layout(canvasWidth, canvasHeight, rule);
+            canvas.Slice(0, canvasWidth * canvasHeight).Fill(FrameIndex);
+            bool field = rule == ClassicViewRule.Fill && presentation.FieldViewRendered && presentation.Sprites != null
+                && presentation.FieldViewWidth == FillView.Width
+                && presentation.ViewPixels.Length == FillView.Width * FillView.Height;
+            if (rule != ClassicViewRule.Fill)
+            {
+                int w = Width(rule), h = Height(rule);
+                byte[] own = Scratch(w * h);
+                Compose(presentation, frame, own.AsSpan(0, w * h), hud);
+                int skip = (h - l.Height) / 2;                                  // 4:3 in a 234-line canvas: the middle lines
+                Blit(own, w, 0, skip, l.Width, l.Height, canvas, canvasWidth, l.X, l.Y);
+                return;
+            }
+            if (!field)
+            {
+                int x = (canvasWidth - PpuFrame.Width) / 2, y = (canvasHeight - WideHeight) / 2;
+                Blit(frame.Pixels, PpuFrame.Width, 0, PillarboxTop, PpuFrame.Width, WideHeight, canvas, canvasWidth, x, y);
+                return;
+            }
+            int cameraX = presentation.FrameRam[0xEC] | presentation.FrameRam[0xED] << 8;
+            int cameraY = presentation.FrameRam[0xEE] | presentation.FrameRam[0xEF] << 8;
+            (int left, int top) = DrawnOrigin(cameraX, cameraY, l.Width, l.FieldHeight);
+            Blit(presentation.ViewPixels, FillView.Width, left - presentation.FieldViewX, top - presentation.FieldViewY,
+                l.Width, l.FieldHeight, canvas, canvasWidth, l.X, l.Y);
+            int band = l.Y + l.FieldHeight;
+            byte[] hudPixels = Scratch(l.Width * HudBand);
+            Span<byte> panel = hudPixels.AsSpan(0, l.Width * HudBand);
+            if (hud != null) hud.Render(presentation.FrameRam, presentation.StepState, panel, l.Width, 0);
+            else
+            {
+                const byte backdrop = 0x0F;
+                panel.Fill(backdrop);
+                int side = (l.Width - PpuFrame.Width) / 2;
+                for (int y = 0; y < HudBand; y++)
+                    frame.Pixels.AsSpan((ClassicPresentation.FieldLines + y) * PpuFrame.Width, PpuFrame.Width).CopyTo(panel.Slice(y * l.Width + side, PpuFrame.Width));
+            }
+            Blit(hudPixels, l.Width, 0, 0, l.Width, HudBand, canvas, canvasWidth, l.X, band);
+        }
+
+        private static void Blit(byte[] source, int sourceWidth, int sx, int sy, int w, int h, Span<byte> target, int targetWidth, int tx, int ty)
+        {
+            for (int y = 0; y < h; y++)
+                source.AsSpan((sy + y) * sourceWidth + sx, w).CopyTo(target.Slice((ty + y) * targetWidth + tx, w));
+        }
+    }
+
+    /// <summary>A fill canvas layout (E19.f): the drawn column at (<see cref="X"/>, <see cref="Y"/>), <see cref="Width"/> ×
+    /// <see cref="Height"/>, of which the top <see cref="FieldHeight"/> lines are the field (Fill: then the HUD band).</summary>
+    public readonly struct FillLayout
+    {
+        public FillLayout(int canvasWidth, int canvasHeight, ClassicViewRule rule, int x, int y, int width, int height, int fieldHeight)
+        {
+            CanvasWidth = canvasWidth; CanvasHeight = canvasHeight; Rule = rule; X = x; Y = y; Width = width; Height = height; FieldHeight = fieldHeight;
+        }
+
+        public int CanvasWidth { get; }
+        public int CanvasHeight { get; }
+        public ClassicViewRule Rule { get; }
+        public int X { get; }
+        public int Y { get; }
+        public int Width { get; }
+        public int Height { get; }
+        public int FieldHeight { get; }
+
+        /// <summary>Frame columns left and right, frame lines above and below (the canvas outside the column).</summary>
+        public int FrameColumns => CanvasWidth - Width;
+        public int FrameLines => CanvasHeight - Height;
     }
 }
