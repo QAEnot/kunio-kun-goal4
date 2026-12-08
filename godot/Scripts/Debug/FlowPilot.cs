@@ -34,10 +34,13 @@ public partial class FlowPilot : Node
 
     private static string? ShotDir => System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
 
+    // The locker room's left column: Тактика, Игроки, В игру and E20.d's Форма (the first locker room only: the tour starts with it).
+    private static bool LeftColumn(int item) => item < 3 || item == (int)LockerRoomScreen.Item.Kit;
+
     public override void _Ready()
     {
         _start = Time.GetTicksMsec();
-        if (Shots) foreach (var item in new[] { LockerRoomScreen.Item.Tactics, LockerRoomScreen.Item.Weather, LockerRoomScreen.Item.Info, LockerRoomScreen.Item.Music }) _tour.Enqueue(item);
+        if (Shots) foreach (var item in new[] { LockerRoomScreen.Item.Kit, LockerRoomScreen.Item.Tactics, LockerRoomScreen.Item.Weather, LockerRoomScreen.Item.Info, LockerRoomScreen.Item.Music }) _tour.Enqueue(item);
     }
 
     public override void _Process(double delta)
@@ -97,7 +100,7 @@ public partial class FlowPilot : Node
             // E18.b: walk the cursor to the next sub-screen (Down within a column, Right across) and open it.
             int target = (int)_tour.Peek();
             if (locker.Cursor == target) { _tour.Dequeue(); Press(view, PadBits.A); }
-            else Press(view, (locker.Cursor < 3) == (target < 3) ? PadBits.Down : PadBits.Right);
+            else Press(view, LeftColumn(locker.Cursor) == LeftColumn(target) ? PadBits.Down : PadBits.Right);
             _press++;
             return;
         }

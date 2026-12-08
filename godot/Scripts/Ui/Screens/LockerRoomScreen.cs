@@ -21,15 +21,26 @@ namespace Kunio.Client.Ui.Screens;
 /// </summary>
 public sealed class LockerRoomScreen : UiScreen
 {
-    public enum Item { Tactics, Players, Play, Weather, Info, Stats, Music }
+    /// <summary>The original's seven items, then E20.d's Форма (<see cref="Kit"/>, not in the original).</summary>
+    public enum Item { Tactics, Players, Play, Weather, Info, Stats, Music, Kit }
 
-    /// <summary>05:90EE: the cursor's (column, row) in tiles of the NES screen.</summary>
-    public static readonly (int Column, int Row)[] Places = { (5, 18), (5, 20), (5, 24), (17, 18), (17, 20), (17, 22), (17, 24) };
+    /// <summary>05:90EE: the cursor's (column, row) in tiles of the NES screen. E20.d: Форма in the left column's free row 22.</summary>
+    public static readonly (int Column, int Row)[] Places = { (5, 18), (5, 20), (5, 24), (17, 18), (17, 20), (17, 22), (17, 24), (5, 22) };
 
     /// <summary>05:90D2: the next cursor on Up, Down, Left, Right.</summary>
     public static readonly int[,] Moves = { { 2, 1, 3, 3 }, { 0, 2, 4, 4 }, { 1, 0, 6, 6 }, { 6, 4, 0, 0 }, { 3, 5, 1, 1 }, { 4, 6, 2, 2 }, { 5, 3, 2, 2 } };
 
-    private static readonly string[] Ids = { "locker.tactics", "locker.players", "locker.play", "locker.weather", "locker.info", "locker.stats", "locker.music" };
+    private static readonly string[] Ids = { "locker.tactics", "locker.players", "locker.play", "locker.weather", "locker.info", "locker.stats", "locker.music", "locker.kit" };
+
+    /// <summary>The next cursor on <paramref name="move"/> (0 Up, 1 Down, 2 Left, 3 Right): <see cref="Moves"/>; E20.d: with Форма enabled
+    /// (before the first half) it sits between Игроки and В игру, beside Характ—ки.</summary>
+    public int Next(int cursor, int move)
+    {
+        if (!Enabled.Contains(Item.Kit)) return Moves[cursor, move];
+        if (cursor == (int)Item.Kit) return move switch { 0 => (int)Item.Players, 1 => (int)Item.Play, _ => (int)Item.Stats };
+        if (cursor == (int)Item.Players && move == 1 || cursor == (int)Item.Play && move == 0 || cursor == (int)Item.Stats && move >= 2) return (int)Item.Kit;
+        return Moves[cursor, move];
+    }
 
     // NES rows are 8 lines; the UI canvas (224 lines) starts at NES line 8.
     private static int Y(int row) => row * 8 - 8;
@@ -53,7 +64,7 @@ public sealed class LockerRoomScreen : UiScreen
     /// <summary>E18.j: frames since the screen opened, from 1 (the figures' animation).</summary>
     public long Frame { get; set; } = 1;
 
-    /// <summary>The cursor 0-6 (<see cref="Item"/>). E18.j: В игру when the screen opens, as the hack's <c>$05CA</c> = 2 on 02/84 for each
+    /// <summary>The cursor 0-7 (<see cref="Item"/>). E18.j: В игру when the screen opens, as the hack's <c>$05CA</c> = 2 on 02/84 for each
     /// side (emulator probe).</summary>
     public int Cursor { get; private set; } = (int)Item.Play;
 
@@ -76,7 +87,7 @@ public sealed class LockerRoomScreen : UiScreen
     protected override bool Handle(int pad, byte pressed)
     {
         int move = (pressed & PadBits.Up) != 0 ? 0 : (pressed & PadBits.Down) != 0 ? 1 : (pressed & PadBits.Left) != 0 ? 2 : (pressed & PadBits.Right) != 0 ? 3 : -1;
-        if (move >= 0) Cursor = Moves[Cursor, move];
+        if (move >= 0) Cursor = Next(Cursor, move);
         if ((pressed & PadBits.B) != 0) Cursor = (int)Item.Play;
         else if ((pressed & (PadBits.A | PadBits.Start)) != 0 && Enabled.Contains((Item)Cursor)) Chosen?.Invoke((Item)Cursor);
         return true;
@@ -169,6 +180,7 @@ public sealed class LockerRoomScreen : UiScreen
             canvas.Frame(25, Y + 1, 206, 86, UiColors.Text);
             for (int i = 0; i < Places.Length; i++)
             {
+                if (i == (int)Item.Kit && !_s.Enabled.Contains(Item.Kit)) continue;   // E20.d: only before the first half
                 (int column, int row) = Places[i];
                 byte colour = _s.Enabled.Contains((Item)i) ? UiColors.Text : UiColors.Other;     // E18.j: T358's white and teal
                 canvas.Text(column * 8 + 8, LockerRoomScreen.Y(row), _s.Text[Ids[i]], colour);

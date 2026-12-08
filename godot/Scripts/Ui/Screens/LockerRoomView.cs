@@ -66,6 +66,7 @@ public partial class LockerRoomView : UiScreenView
         screen.Enabled.Add(LockerRoomScreen.Item.Music);                       // E14.h.5
         screen.Enabled.Add(LockerRoomScreen.Item.Weather);                     // E14.h.4
         screen.Enabled.Add(LockerRoomScreen.Item.Info);                        // E18.k
+        if (Half == 1) screen.Enabled.Add(LockerRoomScreen.Item.Kit);          // E20.d: one kit for the whole match (developer, E20.a)
         screen.Chosen += item =>
         {
             if (item == LockerRoomScreen.Item.Tactics)
@@ -85,6 +86,13 @@ public partial class LockerRoomView : UiScreenView
             {
                 ForecastView.Pad = pad;
                 if (ReadPads) GetTree().ChangeSceneToFile(ForecastView.ScenePath);
+                return;
+            }
+            if (item == LockerRoomScreen.Item.Kit)
+            {
+                KitView.Team = team;
+                KitView.Pad = pad;
+                if (ReadPads) GetTree().ChangeSceneToFile(KitView.ScenePath);
                 return;
             }
             if (item == LockerRoomScreen.Item.Info)

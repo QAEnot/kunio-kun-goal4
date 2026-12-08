@@ -736,6 +736,79 @@ public partial class RomPicker : Control
         }
     }
 
+    /// <summary>E20.d: the locker room's Форма (before the first half: between Игроки and В игру), the kit screen (a choice), and the match's
+    /// kits: one team against itself gets two kits (the guest's second or a darkened one), different teams in default kits keep the
+    /// original's colours.</summary>
+    private void KitSmoke()
+    {
+        Kunio.Game.Core.Flow.MatchConfig? saved = KunioSession.Config;
+        string[] names = (string[])MatchKitChoice.Names.Clone();
+        var config = new Kunio.Game.Core.Flow.MatchConfig(1, 0, team0: 0, team1: 0, allowSameTeam: true);
+        KunioSession.Config = config;
+        MatchKitChoice.Reset();
+        Kunio.Client.Ui.Screens.KitView.Team = 0;
+        Kunio.Client.Ui.Screens.KitView.Pad = 0;
+        var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.KitView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.KitView>();
+        view.ReadPads = false;
+        AddChild(view);
+        try
+        {
+            var locker = new Kunio.Client.Ui.Screens.LockerRoomScreen(Kunio.Game.Content.Text.Strings.Create("ru"), 1, 0);
+            locker.Enabled.Add(Kunio.Client.Ui.Screens.LockerRoomScreen.Item.Kit);
+            var pads = new byte[4];
+            var items = new System.Collections.Generic.List<Kunio.Client.Ui.Screens.LockerRoomScreen.Item>();
+            locker.Chosen += items.Add;
+            void TapLocker(byte bits) { pads[0] = bits; locker.Update(pads); pads[0] = 0; locker.Update(pads); }
+            TapLocker(PadBits.Up); bool up = locker.Cursor == 7;                 // В игру -> Форма
+            TapLocker(PadBits.Up); bool players = locker.Cursor == 1;            // -> Игроки
+            TapLocker(PadBits.Down); TapLocker(PadBits.Right); bool stats = locker.Cursor == 5;   // -> Форма -> Характ—ки
+            TapLocker(PadBits.Left); TapLocker(PadBits.A);
+            bool chosen = locker.Cursor == 7 && items.Count == 1 && items[0] == Kunio.Client.Ui.Screens.LockerRoomScreen.Item.Kit;
+            var plain = new Kunio.Client.Ui.Screens.LockerRoomScreen(Kunio.Game.Content.Text.Strings.Create("ru"), 2, 0);
+            pads[0] = PadBits.Up; plain.Update(pads); pads[0] = 0; plain.Update(pads);
+            bool original = plain.Cursor == 1;                                  // without Форма: 05:90D2, В игру -> Игроки
+
+            var s = (Kunio.Client.Ui.Screens.KitScreen)view.Screen;
+            int rows = s.Rows.Count, picked = -1;
+            s.Chosen += r => picked = r;
+            void Tap(byte bits) { pads[0] = bits; s.Update(pads); pads[0] = 0; s.Update(pads); }
+            Tap(PadBits.Up);                                                    // wraps to the last kit
+            bool wrap = s.Row == rows - 1;
+            view.Redraw();
+            string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+            if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e20d-kit.png")); }
+            Tap(PadBits.A);
+            bool kit = picked == rows - 1 && MatchKitChoice.Names[0] == s.Rows[rows - 1].Name;
+
+            byte[] system = KunioSession.Palette!;
+            MatchKitChoice.Reset();
+            Kunio.Game.Presentation.Modern.MatchKits same = MatchKitChoice.Build(config, KunioSession.Content, KunioSession.Prg!, system);
+            (byte, byte, byte) shirt0 = MatchKitChoice.Rgb(same.For(0, false), Kunio.Game.Presentation.Modern.KitRole.Shirt, 0, KunioSession.Prg!, system);
+            (byte, byte, byte) shirt1 = MatchKitChoice.Rgb(same.For(1, false), Kunio.Game.Presentation.Modern.KitRole.Shirt, 0, KunioSession.Prg!, system);
+            bool sides = !shirt0.Equals(shirt1);
+            var other = new Kunio.Game.Core.Flow.MatchConfig(1, 0, team0: 0, team1: 3);
+            Kunio.Game.Presentation.Modern.MatchKits apart = MatchKitChoice.Build(other, KunioSession.Content, KunioSession.Prg!, system);
+            bool kept = apart.Name(1) == "" && SameKit(apart.For(1, false), MatchKitChoice.KitOf(KunioSession.Content, 3, false, ""));
+            if (!up || !players || !stats || !chosen || !original || !wrap || !kit || !sides || !kept)
+                throw new InvalidOperationException($"kit: up={up} players={players} stats={stats} chosen={chosen} original={original} wrap={wrap} kit={kit} sides={sides} kept={kept}");
+            GD.Print($"KUNIO SMOKE KIT ok: {rows} kits of team 0; same team: {MatchKitChoice.Describe(same, config, KunioSession.Prg!, system)}");
+        }
+        finally
+        {
+            RemoveChild(view);
+            view.QueueFree();
+            KunioSession.Config = saved;
+            names.CopyTo(MatchKitChoice.Names, 0);
+        }
+    }
+
+    private static bool SameKit(Kunio.Game.Presentation.Modern.Kit a, Kunio.Game.Presentation.Modern.Kit b)
+    {
+        for (int r = 0; r < Kunio.Game.Presentation.Modern.Kit.Roles; r++)
+            if (!a[(Kunio.Game.Presentation.Modern.KitRole)r].Equals(b[(Kunio.Game.Presentation.Modern.KitRole)r])) return false;
+        return true;
+    }
+
     /// <summary>E14.n: a match of the new menus with a human captain holds at half time; the locker room's line-ups go into it and the second
     /// half plays (the rendered frame source, as the match scene runs it).</summary>
     private static void HalfTimeSmoke()
@@ -844,6 +917,7 @@ public partial class RomPicker : Control
             HalfTimeSmoke();
             ForecastSmoke();
             MusicSmoke();
+            KitSmoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";
@@ -863,7 +937,18 @@ public partial class RomPicker : Control
             if (capture != null || play)
             {
                 // Match scene from a capture for 3 s; MatchRunner prints KUNIO SMOKE MATCH and quits.
-                if (play) KunioSession.PowerOn = true;                          // E4.8: from power-on (title)
+                if (play && Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-same-team") >= 0)
+                {
+                    // E20.d: a match of the new menus, team 0 against itself, both sides the computer's: the clash rule gives the guest
+                    // another kit (KUNIO_MATCH_SHOTS for pictures).
+                    var same = new Kunio.Game.Core.Flow.MatchConfig(0, 0, team0: 0, team1: 0, allowSameTeam: true, overtime: false, penalties: false);
+                    Kunio.Game.Core.Flow.MatchStart start = Kunio.Client.Ui.Screens.WeatherView.TryStart(same, out string? error)
+                        ?? throw new InvalidOperationException("same-team match: " + error);
+                    Kunio.Client.Ui.Screens.WeatherView.Use(same, start);
+                    KunioSession.VersusState = null;
+                    MatchKitChoice.Reset();
+                }
+                else if (play) KunioSession.PowerOn = true;                     // E4.8: from power-on (title)
                 else KunioSession.StartState = ReadCapture(capture!);
                 int seconds = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-seconds");
                 KunioSession.SmokeInput = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-input") >= 0;

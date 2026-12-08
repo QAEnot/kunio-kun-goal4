@@ -448,6 +448,12 @@ public partial class MatchRunner : Node
             {
                 if (KunioSession.Content?.Kits is { Count: > 0 } kits) _match.UseKits(kits, system);   // E16.a: the pack's kits
                 if (KunioSession.Content?.SpriteSheets is { Count: > 0 } art) _match.UseSheets(art, system);   // E16.b: art with more colours
+                // E20.d: the match's kits by side (the captains' choices, the clash rule), before T358's players take the table; all
+                // original: the per-team kits above stay.
+                Kunio.Game.Presentation.Modern.MatchKits matchKits = MatchKitChoice.Build(config, KunioSession.Content, KunioSession.Prg!, system);
+                if (!matchKits.For(0, false).IsOriginal || !matchKits.For(0, true).IsOriginal || !matchKits.For(1, false).IsOriginal || !matchKits.For(1, true).IsOriginal)
+                    _match.SetMatchKits(matchKits, system);
+                GD.Print($"Match kits: {MatchKitChoice.Describe(matchKits, config, KunioSession.Prg!, system)}");
                 if (KunioSession.SpriteImage is { } sprites) _match.UseT358Players(sprites, system); // E16.c: the players as T358 draws them
             }
         }
@@ -477,6 +483,7 @@ public partial class MatchRunner : Node
             Kunio.Client.Ui.Screens.LockerRoomView.Half = 1;
             Kunio.Client.Ui.Screens.LockerRoomView.Turn = 0;
             Kunio.Client.Ui.Screens.LockerRoomView.Music = 0;                   // a new match: the default tune until a captain chooses
+            MatchKitChoice.Reset();                                             // E20.d: and the default kits
             Kunio.Client.Ui.Screens.TacticsView.Plans[0] = Kunio.Client.Ui.Screens.TacticsView.Plans[1] = Kunio.Client.Ui.Screens.TacticsScreen.DefaultPlan;
             GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.LockerRoomView.ScenePath);
             return;
