@@ -104,15 +104,24 @@ namespace Kunio.Game.Presentation
         /// <summary>Height of the field area above the HUD split (line 184).</summary>
         public const int FieldLines = 184;
 
-        /// <summary>The field view of the last frame (<see cref="FieldViewWidth"/> × <see cref="FieldLines"/> colours), when
+        /// <summary>The field view of the last frame (<see cref="FieldViewWidth"/> × <see cref="FieldViewHeight"/> colours), when
         /// <see cref="FieldViewRendered"/>.</summary>
         public byte[] FieldPixels { get; private set; } = Array.Empty<byte>();
 
         /// <summary>Non-zero colour indices of <see cref="FieldPixels"/> (sprite priority behind the background).</summary>
         public bool[] FieldOpaque { get; private set; } = Array.Empty<bool>();
 
-        /// <summary>Width of the field view: 256 under <see cref="ClassicViewRule.Classic"/>, <see cref="WideView.Width"/> under Wide.</summary>
-        public int FieldViewWidth => StepState.ViewRule == ClassicViewRule.Wide ? WideView.Width : 256;
+        /// <summary>Width of the field view: 256 under <see cref="ClassicViewRule.Classic"/>, <see cref="WideView.Width"/> under Wide,
+        /// <see cref="FillView.Width"/> under Fill (E19.d: the whole rule area).</summary>
+        public int FieldViewWidth => StepState.ViewRule switch
+        {
+            ClassicViewRule.Wide => WideView.Width,
+            ClassicViewRule.Fill => FillView.Width,
+            _ => 256,
+        };
+
+        /// <summary>Height of the field view: <see cref="FieldLines"/>, or <see cref="FillView.Height"/> under Fill (E19.d).</summary>
+        public int FieldViewHeight => StepState.ViewRule == ClassicViewRule.Fill ? FillView.Height : FieldLines;
 
         /// <summary>Field X and Y of the last rendered view.</summary>
         public int FieldViewX { get; private set; }
@@ -138,15 +147,17 @@ namespace Kunio.Game.Presentation
             FieldViewRendered = false;
             // The match screen in play: the score sub-screens ($59 = 5 or >= 8) draw their own pictures.
             if (_field == null || !_field.Loaded || ram[0x58] != 0 || ram[0x59] == 5 || ram[0x59] >= 8) return;
-            int camera = ram[0xEC] | ram[0xED] << 8, width = FieldViewWidth;
-            int left = StepState.ViewRule == ClassicViewRule.Wide ? WideView.Left(camera) : camera;
-            int top = ram[0xEE] | ram[0xEF] << 8;
-            if (FieldPixels.Length != width * FieldLines) { FieldPixels = new byte[width * FieldLines]; FieldOpaque = new bool[width * FieldLines]; }
+            ClassicViewRule rule = StepState.ViewRule;
+            int camera = ram[0xEC] | ram[0xED] << 8, width = FieldViewWidth, height = FieldViewHeight;
+            int left = rule == ClassicViewRule.Wide ? WideView.Left(camera) : rule == ClassicViewRule.Fill ? FillView.Left(camera) : camera;
+            int cameraY = ram[0xEE] | ram[0xEF] << 8;
+            int top = rule == ClassicViewRule.Fill ? FillView.Top(cameraY) : cameraY;
+            if (FieldPixels.Length != width * height) { FieldPixels = new byte[width * height]; FieldOpaque = new bool[width * height]; }
             // Classic: the leftmost 8 px are masked (PPUMASK bit 1) and their name-table column is the one the stream
             // overwrites with the column entering on the right, so a column there counts as off view.
-            if (StepState.ViewRule == ClassicViewRule.Wide) _field.EnterView(left, width);
+            if (rule != ClassicViewRule.Classic) _field.EnterView(left, width);
             else _field.EnterView(left + 8, width - 8);
-            _field.Render(State, left, top, width, FieldLines, FieldPixels, FieldOpaque);
+            _field.Render(State, left, top, width, height, FieldPixels, FieldOpaque);
             FieldViewX = left;
             FieldViewY = top;
             FieldViewRendered = true;
@@ -157,12 +168,13 @@ namespace Kunio.Game.Presentation
             Array.Copy(FieldPixels, ViewPixels, FieldPixels.Length);
             _viewParts.Clear();
             int offset = camera - left;                                         // parts are relative to $F0; OAM X to the scroll $EC
-            bool wide = StepState.ViewRule == ClassicViewRule.Wide;
-            Weather.AddParts(ram, wide, left, _viewParts);                      // weather sprites (OAM 0-11) first
+            bool wide = rule == ClassicViewRule.Wide;
+            Weather.AddParts(ram, wide, left, _viewParts);                      // weather sprites (OAM 0-11) first; Fill: E19.e
             _viewParts.AddRange(Sprites.Parts);
             // E16.a/b: kit and sheet colours with this frame's palette (the one the CHR parts are drawn with).
             if (_rom != null) Sprites.Palettes?.Update(ram, _rom, State, Sprites.Players == null ? Sprites.Sheets : null);
-            SpriteLayer.Render(State, _viewParts, offset, width, FieldLines, ViewPixels, FieldOpaque, !wide && (State.Mask & 0x04) == 0, Sprites.Players,
+            SpriteLayer.Render(State, _viewParts, offset, cameraY - top, width, height, ViewPixels, FieldOpaque,
+                rule == ClassicViewRule.Classic && (State.Mask & 0x04) == 0, Sprites.Players,
                 Sprites.Palettes, Sprites.Sheets);
         }
 
@@ -288,6 +300,7 @@ namespace Kunio.Game.Presentation
             if (routine == ClassicMatchStep.Far(0x01))
             {
                 Sprites?.Players?.Update(ram, rom, State);                      // E16.c: T358's frames and colours of this frame
+                if (Sprites != null) Sprites.FullHeight = StepState.ViewRule == ClassicViewRule.Fill;
                 Sprites?.Build(ram, rom);                                       // before 8031 consumes $F4
                 ClassicSpriteOam.Run(ram, rom);
                 ClassicCpuSpace.FarCallEffects(ram, rom, 0x01);

@@ -1,10 +1,10 @@
 ---
 id: E19.d
 title: Presentation: field view and sprites of the rule area at any size (Fill 640 x 256)
-status: todo
+status: done
 estimate: 60m
 depends: E19.b
-scope: src/Game.Presentation/ClassicPresentation.cs; src/Game.Presentation/Modern/FieldLayer.cs; src/Game.Presentation/Modern/SpriteLayer.cs; tests/Game.Presentation.Tests/Modern/FillViewTests.cs; tasks/E19-fill-view/d-presentation-fill-view/
+scope: src/Game.Presentation/ClassicPresentation.cs; src/Game.Presentation/Modern/FieldLayer.cs; src/Game.Presentation/Modern/SpriteLayer.cs; src/Game.Presentation/Modern/T358Players.cs; tests/Game.Presentation.Tests/Modern/FillViewTests.cs; tasks/E19-fill-view/d-presentation-fill-view/
 owner:
 assignee: claude
 needs: rom
@@ -41,6 +41,6 @@ $DOTNET_ROOT/dotnet.exe test tests/Game.Presentation.Tests -c Release --filter "
 Expected: all pass; existing Modern tests unchanged.
 
 ## Done when
-- [ ] Under Fill the presentation renders the whole rule area R (640 × 256 at `FillView.Left/Top`) with sprites.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E19.d: …`.
+- [x] Under Fill the presentation renders the whole rule area R (640 × 256 at `FillView.Left/Top`) with sprites.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E19.d: …`.

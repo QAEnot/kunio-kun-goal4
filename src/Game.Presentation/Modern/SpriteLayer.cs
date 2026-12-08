@@ -88,6 +88,11 @@ namespace Kunio.Game.Presentation.Modern
             set => _palettes = value;
         }
 
+        /// <summary>E19.d: parts get a 16-bit Y relative to the camera copy's top ($F2/$F3, negative above it) and no vertical cuts
+        /// (the Z limit of 8089 and the HUD line $56), for views taller than the original's (<see cref="ClassicViewRule.Fill"/>).
+        /// Off: the OAM Y byte and the original's cuts.</summary>
+        public bool FullHeight { get; set; }
+
         /// <summary>Also emit the classic parts (from the list as far $01 sees it, after the flicker) into
         /// <see cref="ClassicParts"/>, for tests against OAM.</summary>
         public bool BuildClassic { get; set; }
@@ -113,17 +118,20 @@ namespace Kunio.Game.Presentation.Modern
             _classicParts.Clear();
             if (BuildClassic) Emit(ram, rom, ram.Slice(0xA1, ram[0xF4]), true, _classicParts);
             ReadOnlySpan<byte> list = _listCount >= 0 ? _list.AsSpan(0, _listCount) : ram.Slice(0xA1, ram[0xF4]);
-            Emit(ram, rom, list, false, _parts, Players);
+            Emit(ram, rom, list, false, _parts, Players, FullHeight);
             _parts.Reverse();
             _listCount = -1;
         }
 
         /// <summary>04:8031's parts for <paramref name="list"/>, in emission order (the last OAM slot first).</summary>
         public static void Emit(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list, bool classic, List<SpritePart> parts) =>
-            Emit(ram, rom, list, classic, parts, null);
+            Emit(ram, rom, list, classic, parts, null, false);
 
-        private static void Emit(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list, bool classic, List<SpritePart> parts, T358Players? players)
+        private static void Emit(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list, bool classic, List<SpritePart> parts, T358Players? players,
+            bool full)
         {
+            full &= !classic;
+            int cameraY = ram[0xF2] | ram[0xF3] << 8;
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (parts is null) throw new ArgumentNullException(nameof(parts));
             int camera = ram[0xF0] | ram[0xF1] << 8;
@@ -133,20 +141,27 @@ namespace Kunio.Game.Presentation.Modern
                 int entry = list[i], o = entry & 0x1F;
                 int x = classic ? ram[0x3AF + o] : ((ram[0x314 + o] | ram[0x327 + o] << 8) - camera);
                 int lifted = ram[0x3C2 + o], screenY = ram[0x3D5 + o];
+                if (full)
+                {
+                    // E19.d: the 16-bit values whose low bytes far $14 stored in $03D5/$03C2 (B26E).
+                    screenY = (short)(((ram[0x34D + o] | ram[0x360 + o] << 8) + ram[0xF5] - cameraY) & 0xFFFF);
+                    lifted = (short)((screenY - (ram[0x386 + o] | ram[0x399 + o] << 8)) & 0xFFFF);
+                }
                 int flag = 0;
                 if (entry >= 0x20)
                 {
                     int t = entry & 0xE0;
                     if (t == 0x20)                                                     // 8216: shadow
                     {
+                        if (full) { Add(parts, false, x - 4, screenY - 8, 0xA1, 1); continue; }
                         int y = (screenY + 0xF8) & 0xFF;
                         if (y < ram[0x56]) Add(parts, classic, x - 4, y, 0xA1, 1);
                         continue;
                     }
                     if (t == 0x40)                                                     // 8240: wide shadow
                     {
-                        int y = (screenY + 0xF9) & 0xFF;
-                        if (y >= ram[0x56]) continue;
+                        int y = full ? screenY - 7 : (screenY + 0xF9) & 0xFF;
+                        if (!full && y >= ram[0x56]) continue;
                         Add(parts, classic, x - 8, y, 0xB7, 0);
                         if (classic && parts.Count >= 64) return;
                         Add(parts, classic, x, y, 0xB7, 0x40);
@@ -157,7 +172,7 @@ namespace Kunio.Game.Presentation.Modern
                 }
                 o = entry;
                 int d = screenY - lifted;
-                int limit = d < 0 ? (((d & 0xFF) - 6) & 0xFF) : 0xFF;                  // 8089-8098
+                int limit = d < 0 && !full ? (((d & 0xFF) - 6) & 0xFF) : 0xFF;         // 8089-8098
                 int animation = ram[0x74 + o];
                 int flip = (((animation & 0x80) ^ 0x80) >> 1) | flag;
                 int palette = Read(ram, rom, 0x83BC + o);
@@ -165,13 +180,13 @@ namespace Kunio.Game.Presentation.Modern
                 int set = ram[0x61 + o];
                 if (players != null && !classic && o < T358Players.Objects && set == 0)
                 {
-                    players.Emit(ram, o, x, lifted, limit, flag, parts);
+                    players.Emit(ram, o, x, lifted, limit, flag, parts, full);
                     continue;
                 }
                 if (set == 3)                                                          // 8296: single sprite
                 {
                     int frame = animation & 0x7F;
-                    Add(parts, classic, x - 4, (lifted + 0xF5) & 0xFF, Read(ram, rom, 0x83CE + frame), (byte)((frame & 1) + 1));
+                    Add(parts, classic, x - 4, full ? lifted - 11 : (lifted + 0xF5) & 0xFF, Read(ram, rom, 0x83CE + frame), (byte)((frame & 1) + 1));
                     continue;
                 }
                 int sets = Word(ram, rom, 0x83D8 + ((set << 1) & 0xFF));
@@ -183,8 +198,8 @@ namespace Kunio.Game.Presentation.Modern
                 {
                     int dy = Read(ram, rom, offsetsY + k);
                     if (dy >= limit) continue;
-                    int y = (dy + lifted) & 0xFF;
-                    if (y >= ram[0x56]) continue;
+                    int y = full ? lifted + (sbyte)dy : (dy + lifted) & 0xFF;
+                    if (!full && y >= ram[0x56]) continue;
                     int tile = Read(ram, rom, tiles + k);
                     if (tile < 6)                                                      // 811E-8132: kit colour tiles
                     {
@@ -240,6 +255,12 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>As above; while <paramref name="players"/> is null, a player's 2-bit part whose CHR tile has art in
         /// <paramref name="sheets"/> is drawn from it, index v in colour <see cref="SpritePalettes.SheetColour"/> (E16.b).</summary>
         public static void Render(PpuState ppu, IReadOnlyList<SpritePart> parts, int offsetX, int width, int height,
+            Span<byte> colours, ReadOnlySpan<bool> backgroundOpaque, bool hideLeft, T358Players? players, SpritePalettes? palettes, SpriteSheets? sheets) =>
+            Render(ppu, parts, offsetX, 0, width, height, colours, backgroundOpaque, hideLeft, players, palettes, sheets);
+
+        /// <summary>As above, for a view whose top is <paramref name="offsetY"/> lines above the camera's top (E19.d, Fill): part Y + 1 +
+        /// <paramref name="offsetY"/> is its first row in the view. With 0 the view's row 0 gets no sprites, as on the PPU.</summary>
+        public static void Render(PpuState ppu, IReadOnlyList<SpritePart> parts, int offsetX, int offsetY, int width, int height,
             Span<byte> colours, ReadOnlySpan<bool> backgroundOpaque, bool hideLeft, T358Players? players, SpritePalettes? palettes, SpriteSheets? sheets)
         {
             if (players != null || palettes == null) sheets = null;
@@ -249,8 +270,8 @@ namespace Kunio.Game.Presentation.Modern
             bool tall = (ppu.Control & 0x20) != 0;
             int partHeight = tall ? 16 : 8;
             // Per pixel: 0 empty, else bit 9 set, bit 8 behind the background, low byte the colour index.
-            Span<ushort> line = width <= 512 ? stackalloc ushort[width] : new ushort[width];
-            for (int row = 1; row < height; row++)
+            Span<ushort> line = width <= 1024 ? stackalloc ushort[width] : new ushort[width];
+            for (int row = offsetY == 0 ? 1 : 0; row < height; row++)
             {
                 line.Clear();
                 bool any = false;
@@ -259,7 +280,7 @@ namespace Kunio.Game.Presentation.Modern
                     SpritePart p = parts[i];
                     if (p.Chr >= 0)
                     {
-                        int r8 = row - 1 - p.Y;
+                        int r8 = row - 1 - offsetY - p.Y;
                         if ((uint)r8 >= 8u || players == null) continue;
                         int left8 = p.X + offsetX;
                         if (left8 >= width || left8 <= -8) continue;
@@ -276,7 +297,7 @@ namespace Kunio.Game.Presentation.Modern
                         }
                         continue;
                     }
-                    int r = row - 1 - p.Y;
+                    int r = row - 1 - offsetY - p.Y;
                     if ((uint)r >= (uint)partHeight) continue;
                     int left = p.X + offsetX;
                     if (left >= width || left <= -8) continue;
