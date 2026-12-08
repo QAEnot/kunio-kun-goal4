@@ -1,7 +1,7 @@
 ---
 id: E18.i
 title: Match settings and weather as T358 02/86
-status: todo
+status: done
 estimate: 60m
 depends: E18.f
 scope: godot/Scripts/Ui/Screens/MatchSettingsScreen.cs; godot/Scripts/Ui/Screens/MatchSettingsView.cs; godot/Scripts/Ui/Screens/WeatherScreen.cs; godot/Scripts/Ui/Screens/WeatherView.cs; tasks/E18-t358-screens/i-settings-weather/
@@ -41,5 +41,5 @@ Then compare the new `flow-*` shot of the screen with the T358 capture (or rebui
 Expected: flow ok; the screen's shot matches the E18.c table (positions within 1-2 px).
 
 ## Done when
-- [ ] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E18.i: …`.
+- [x] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E18.i: …`.
