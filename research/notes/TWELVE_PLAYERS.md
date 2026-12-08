@@ -110,6 +110,11 @@ The random runs are coverage, not proof that every AI path is right with humans 
   The cue's meaning is unknown, so the effect is unknown.
 - Why a human taker's action $30 does not finish the set piece was not traced (not needed with §3.4).
 - The order of routing humans (§3.2) is our choice; it only affects scratch bytes, which nothing reads across routines.
+- E6.i soak (18 seeded matches 6v6/4v2/1v3 with overtime and penalties, `TwelveSoakTests`): all over, deterministic, snapshot round
+  trips identical. In open play AI→human same-side ball changes 0/36/42 (AI→AI 0/171/119; classic 2v2 control 17 vs 48); the pass
+  target `$067A` never names a human (03:9BE4 filters on `$0650`); support orders `$065C` reach human objects (6047/5829/3359), as in
+  the classic game (2184 of 6498): 03:A4A8 writes them regardless of control. Still open: the `$2C < 2` / `y == 1` exclusions for
+  AI objects 0/1, and `PlayerCue` for non-leader humans.
 
 ## 6. Developer's answers, 2026-12-08
 1. Set pieces in the 12 mode: the AI takes them for the human (as the original does for keepers).

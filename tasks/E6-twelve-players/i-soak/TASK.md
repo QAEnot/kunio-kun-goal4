@@ -1,7 +1,7 @@
 ---
 id: E6.i
 title: Soak: 12-human matches to the end, determinism and snapshot round trips
-status: todo
+status: done
 estimate: 60m
 depends: E6.e, E6.f, E6.g
 scope: tests/Game.Core.Tests/Flow/TwelveSoakTests.cs; research/notes/TWELVE_PLAYERS.md; tasks/E6-twelve-players/i-soak/
@@ -42,6 +42,6 @@ $DOTNET_ROOT/dotnet.exe test tests/Game.Core.Tests -c Release --filter "FullyQua
 Expected: all pass; numbers in the note.
 
 ## Done when
-- [ ] Verify passes; classic tests named there unchanged.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E6.i: …`.
+- [x] Verify passes; classic tests named there unchanged.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E6.i: …`.
