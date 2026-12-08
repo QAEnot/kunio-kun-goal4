@@ -1,7 +1,7 @@
 ---
 id: E20.c
 title: Presentation: match kits per side (wire form), side kits in SpritePalettes, clash rule
-status: todo
+status: done
 estimate: 60m
 depends: E20.a
 scope: src/Game.Presentation/Modern/; tests/Game.Presentation.Tests/; tasks/E20-kit-colours/c-match-kits/
