@@ -101,6 +101,7 @@ Unknown top-level fields: rejected (`UnknownField`), so typos fail loudly; futur
 | `sprite-image` | base, mod | no | T358's player graphics: records, scripts, colours, CHR | this spec, §3.13 (E16.c) |
 | `kits` | base, mod | no | team kit colours of the modern view | this spec, §3.14 (E16.a) |
 | `sprite-sheet` | base, mod | no | player art with up to 15 colour indices for CHR tiles | this spec, §3.15 (E16.b) |
+| `title-image` | base, mod | no | T358's title screen background as NES colours | this spec, §3.16 (E18.p) |
 
 ¹ CHR holds the compressed screen streams that Core reads (screen loader 07:E8E6), so the CHR bytes are part of the
 gameplay hash. ² Graphics mods that touch the CHR banks holding screen streams are rejected (§3.7). ³ The sound driver's state is
@@ -335,6 +336,18 @@ right, then top to bottom; all inside the 8 192 tiles) in the players of the mod
 - A later sheet's tile replaces an earlier one's. Errors: `InvalidValue` (image, cells, indices, range), `ManifestInvalid` (no
   `chrTile`). Display only; in the presentation hash after the kit files (`sprite-sheet <chrTile> <length>`).
 
+### 3.16 Title image (E18.p)
+
+`graphics/<name>.bin` (kind `title-image`): the background of the T358 hack's title screen 01/0A (logo, credits, "Нажмите Старт!",
+© 1993 TECHNOS JAPAN CORP.), shown by the client's title screen.
+- "KT358TI1", then 256 × 240 bytes, one NES colour index ($00-$3F) per pixel, rows top to bottom (the NES frame; the client shows
+  lines 8-231).
+- The classic pack's `graphics/t358-title.bin` is built by `Kunio.PackBuilder ... --t358` from the developer's own T358 ROM (SHA-256
+  checked, `T358Title`): its 256 background tiles placed by the hack's name table and attributes, the hack's four colours as NES
+  $12, $30, $15, $0F. ROM-derived: never committed.
+- A later pack's image replaces an earlier one's. One per pack. Errors: `InvalidValue`, `ManifestInvalid`.
+- In the presentation hash after the sprite sheets (`title-image 0 <length>`).
+
 ## 4. Loading
 
 1. Read every pack's `manifest.json`; validate fields (§2) and paths (§1).
@@ -375,7 +388,7 @@ present the same gameplay hash; the server refuses a client whose hash differs
 used).
 
 **Presentation hash** (display only): SHA-256 of `"KNPK-PRESENT-1\n"`, then for every presentation asset in a
-fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`; font files in load order, `font 0 <length>`; the sound image, `sound-image 0 <length>`; the sprite image, `sprite-image 0 <length>`; kit files in load order, `kits 0 <length>`; sprite sheets in load order, `sprite-sheet <chrTile> <length>`) a line
+fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`; font files in load order, `font 0 <length>`; the sound image, `sound-image 0 <length>`; the sprite image, `sprite-image 0 <length>`; kit files in load order, `kits 0 <length>`; sprite sheets in load order, `sprite-sheet <chrTile> <length>`; the title image, `title-image 0 <length>`) a line
 `<kind> <id> <length>\n` followed by its bytes. Peers may differ; the lobby shows a notice, not an error.
 
 **Pack list** (display, diagnostics): `id@version` of every loaded pack in load order, e.g.

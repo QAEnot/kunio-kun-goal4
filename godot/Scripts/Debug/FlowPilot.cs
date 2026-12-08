@@ -80,6 +80,7 @@ public partial class FlowPilot : Node
             return;
         }
         if (scene is not UiScreenView view || ++_frame % Every != 0) return;
+        if (view.Screen is TitleScreen { Frame: < 150 }) return;                 // E18.p: the player has walked in and pushed the ball
         Shot(view, name);
         if (view is LockerRoomView && _tour.Count > 0 && view.Screen is LockerRoomScreen locker)
         {

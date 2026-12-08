@@ -33,6 +33,12 @@ public static class UiColors
     /// <summary>E18.l: RGB of <see cref="Stat"/> … <see cref="Heart"/>, in that order.</summary>
     public static readonly byte[] CardRgb = { 32, 144, 208, 252, 216, 48, 252, 48, 48, 160, 112, 224, 48, 252, 48 };
 
+    /// <summary>E18.p: the title screen's blue and red (T358 01/0A, its colours of NES $12 and $15 as defined through $401B).</summary>
+    public const byte TitleBlue = 0x48, TitleRed = 0x49;
+
+    /// <summary>RGB of <see cref="TitleBlue"/> and <see cref="TitleRed"/>.</summary>
+    public static readonly byte[] TitleRgb = { 0, 112, 236, 228, 0, 88 };
+
     /// <summary>Teams already played in the series (developer: red text).</summary>
     public const byte Used = 0x16;
 }
