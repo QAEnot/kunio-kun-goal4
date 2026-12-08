@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 199 из 205 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 200 из 205 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -134,7 +134,7 @@
 | E18.j | &nbsp;&nbsp;&nbsp;&nbsp;[Locker room as T358 02/84](tasks/E18-t358-screens/j-locker-room/TASK.md) | ✅ | 60m | E18.f | → claude |
 | E18.k | &nbsp;&nbsp;&nbsp;&nbsp;[Information screen (T358 02/89)](tasks/E18-t358-screens/k-information/TASK.md) | ☐ ▶ | 60m | E18.j | → claude |
 | E18.l | &nbsp;&nbsp;&nbsp;&nbsp;[Tactics as T358 02/87 (faces on the board, substitutes box)](tasks/E18-t358-screens/l-tactics/TASK.md) | ✅ | 60m | E18.f | → claude |
-| E18.m | &nbsp;&nbsp;&nbsp;&nbsp;[Weather forecast as T358 02/88](tasks/E18-t358-screens/m-forecast/TASK.md) | ☐ ▶ | 60m | E18.f | → claude |
+| E18.m | &nbsp;&nbsp;&nbsp;&nbsp;[Weather forecast as T358 02/88](tasks/E18-t358-screens/m-forecast/TASK.md) | ✅ | 60m | E18.f | → claude |
 | E18.n | &nbsp;&nbsp;&nbsp;&nbsp;[Music as T358 02/8B](tasks/E18-t358-screens/n-music/TASK.md) | ✅ | 60m | E18.f | → claude |
 | E18.o | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation screen as T358 02/83](tasks/E18-t358-screens/o-presentation/TASK.md) | ✅ | 60m | E18.e, E18.f | → claude |
 | E18.p | &nbsp;&nbsp;&nbsp;&nbsp;[Title screen as T358 01/0A](tasks/E18-t358-screens/p-title/TASK.md) | ☐ | 60m | E18.e, E18.f, E18.k | → claude |

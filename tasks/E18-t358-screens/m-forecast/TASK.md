@@ -1,10 +1,10 @@
 ---
 id: E18.m
 title: Weather forecast as T358 02/88
-status: todo
+status: done
 estimate: 60m
 depends: E18.f
-scope: godot/Scripts/Ui/Screens/ForecastScreen.cs; godot/Scripts/Ui/Screens/ForecastView.cs; tasks/E18-t358-screens/m-forecast/
+scope: godot/Scripts/Ui/Screens/ForecastScreen.cs; godot/Scripts/Ui/Screens/ForecastView.cs; tasks/E18-t358-screens/m-forecast/; data/text/ru.json; data/text/en.json
 owner:
 assignee: claude
 needs: 
@@ -41,5 +41,5 @@ Then compare the new `flow-*` shot of the screen with the T358 capture (or rebui
 Expected: flow ok; the screen's shot matches the E18.c table (positions within 1-2 px).
 
 ## Done when
-- [ ] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E18.m: …`.
+- [x] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E18.m: …`.

@@ -191,6 +191,8 @@
     "forecast.level3": "Много",
     "forecast.level4": "Очень много",
     "forecast.level5": "Море",
+    "forecast.humidity": "Влажность поля",
+    "forecast.exit": "Выход",
     "tactics.formation": "Сменить расстановку?",
     "tactics.substitutions": "Сделать замены?",
     "tactics.yes": "Да",

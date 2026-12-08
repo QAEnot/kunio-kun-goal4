@@ -191,6 +191,8 @@
     "forecast.level3": "MANY",
     "forecast.level4": "LOTS",
     "forecast.level5": "SEA",
+    "forecast.humidity": "FIELD HUMIDITY",
+    "forecast.exit": "EXIT",
     "tactics.formation": "CHANGE FORMATION?",
     "tactics.substitutions": "SUBSTITUTIONS?",
     "tactics.yes": "YES",
