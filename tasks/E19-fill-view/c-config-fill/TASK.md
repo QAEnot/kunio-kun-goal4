@@ -1,7 +1,7 @@
 ---
 id: E19.c
 title: Core: match config version 2 with a view-rule byte (Classic, Wide, Fill)
-status: todo
+status: done
 estimate: 60m
 depends: E19.b
 scope: src/Game.Core/Flow/MatchConfig.cs; tests/Game.Core.Tests/Flow/MatchConfigTests.cs; docs/NETPLAY.md; tasks/E19-fill-view/c-config-fill/
@@ -42,6 +42,6 @@ $DOTNET_ROOT/dotnet.exe test tests/Game.Core.Tests -c Release --filter "FullyQua
 Expected: all pass.
 
 ## Done when
-- [ ] `MatchConfig` can carry `ClassicViewRule.Fill`: binary form version 2 with a view-rule byte.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E19.c: …`.
+- [x] `MatchConfig` can carry `ClassicViewRule.Fill`: binary form version 2 with a view-rule byte.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E19.c: …`.

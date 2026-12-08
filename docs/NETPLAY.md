@@ -41,7 +41,7 @@ has not completed authentication after 5 s is dropped.
 ## 3. Messages
 
 Every message starts with a 1-byte type. "B" = byte, "U16/U32/I32/U64" = integers, "S" = string (U8 length + UTF-8, ≤ 32 bytes for
-names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 1), "Ser" = `Series`
+names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 2: the last byte is the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c)), "Ser" = `Series`
 binary form (`Series.Size` bytes, version 2).
 
 | Type | Name | Dir | Ch | Layout (after type) | Size |
