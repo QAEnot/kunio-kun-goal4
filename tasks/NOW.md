@@ -20,18 +20,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E5.b: E5.b: ITransport with LiteNetLib 1.3.5 (UDP) and a seeded in-memory network (latency, jitter, loss) (2026-12-08)
 - E20.d: E20.d: kit choice in the locker room before the first half; the match draws MatchKits after the clash rule (2026-12-08)
 - E20.c: match kits per side (wire form), side kits in SpritePalettes, clash rule (2026-12-08)
 - E20.b: named kit variants per team in kit files (2026-12-08)
 - E20.a: kit design: side kits shared as 128 bytes, captain's choice, named variants, clash rule; leaves b-e (2026-12-08)
 - E19.h: fill frame as its own tiled node (placeholder tile), picture is the drawn rectangle (2026-12-08)
-- E19.i: fill frame time measured; only the drawn rectangle converted to RGB (2026-12-08)
 
 ## In progress
 - none
 
 ## Ready for claude
-- none
+- E5.c 60m: [Messages and binary serializer](E5-netplay/c-messages/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none
