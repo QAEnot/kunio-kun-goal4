@@ -35,11 +35,17 @@ namespace Kunio.Game.Core.Sprites
         public static readonly int[] PrgBanks = { 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x20, 0x21, 0x22, 0x23, 0x24 };
 
         /// <summary>E14.q: banks an image may hold since then: the type-6 and type-9 records ($28: emblems, flags, vehicles, the monk), the
-        /// menu records ($29, $2A, E18.d) and the presentation screen's tables ($16, E18.e). Older images lack them and draw none of these.</summary>
-        public static readonly int[] OptionalPrgBanks = { 0x16, 0x28, 0x29, 0x2A };
+        /// menu records ($29, $2A, E18.d), the presentation screen's tables ($16, E18.e) and the ball's first records ($25, E18.g). Older
+        /// images lack them and draw none of these.</summary>
+        public static readonly int[] OptionalPrgBanks = { 0x16, 0x25, 0x28, 0x29, 0x2A };
 
         /// <summary>E18.d: object types of the hack's menu screens (20:$800F record pointers, 20:$9040 tile uploaders by type).</summary>
-        public const int PlayerType = 0, MenuType = 5, PresentationType = 6, VictoryType = 7, MonkType = 9;
+        public const int PlayerType = 0, BallType = 1, MenuType = 5, PresentationType = 6, VictoryType = 7, MonkType = 9;
+
+        /// <summary>E18.g: the ball frames whose records are in bank $25 (20:$810D: bank $25 below $55, $26 below $AA, else $27); the image
+        /// holds only these (the menus' ball is frame 0).</summary>
+        public const int MenuBallFrames = 0x55;
+        private const int BallBank = 0x25;
 
         /// <summary>E18.e: the kit bytes the menus use ($07AC/$07AD, set at boot, not by the team): side 0 shirt 0 shorts 0, side 1 shirt
         /// $A shorts 3.</summary>
@@ -133,6 +139,9 @@ namespace Kunio.Game.Core.Sprites
 
             // E18.e: the flags, vehicles, monk and VS logo.
             foreach (int unit in full.PresentationUnits()) units.Add(unit);
+
+            // E18.g: the menus' ball.
+            foreach (int unit in full.BallUnits()) units.Add(unit);
 
             // E18.d: the menu objects' own tiles and the heads the small type-5 frames take.
             foreach (int bank in MenuBanks) units.Add(full.Chr(MenuOuter, bank, 0) / ChrUnit);
@@ -282,6 +291,8 @@ namespace Kunio.Game.Core.Sprites
             switch (type)
             {
                 case 0: case 4: return PlayerFrame(frame, pieces);
+                case BallType when frame < MenuBallFrames:
+                    return Record(BallBank, B20(0x8700 + frame) << 8 | B20(0x8800 + frame), pieces);
                 case MenuType when frame >= MenuOwnFrames: return PlayerFrame(frame, pieces);
                 case MenuType: return Record(0x29, B20(0x8930 + frame) << 8 | B20(0x8A30 + frame), pieces);
                 case VictoryType:
@@ -305,6 +316,7 @@ namespace Kunio.Game.Core.Sprites
         /// <paramref name="team"/> / 4, the team $052C[object &amp; 1]; emblems (8-B) R0 = $7C + (team &amp; $FE), the team $052C for object 2,
         /// else $052D; vehicles (from $0C) R0 = $44 + 2 × frame. Type 9 (20:$93C0: $07A6 = $FF, every tile from the second table, nibble 1):
         /// R2 = $50 + (frame &amp; $7C) / 4 for tiles $00-$3F (the monk's), the next registers after it (not set by the hack: assumed).
+        /// E18.g, the ball (type 1, 20:$91A0: $07A6 = 0, nibble 1): R0 = (frame &amp; $F0) / 4 for tiles below $80, R1 = R0 + 2 from $80.
         /// </summary>
         public int ObjectTile(int type, int frame, byte tile, int team, int character, bool keeper)
         {
@@ -324,6 +336,8 @@ namespace Kunio.Game.Core.Sprites
                     return Chr(1, ((0x44 + 2 * frame) & 0xFE) | (tile >> 6 & 1), tile);
                 case MonkType:
                     return Chr(1, 0x50 + ((frame & 0x7C) >> 2) + (tile >> 6), tile);
+                case BallType:
+                    return Chr(1, (((frame & 0xF0) >> 2) + (tile >= 0x80 ? 2 : 0)) & 0xFE | (tile >> 6 & 1), tile);
                 default:
                     return PlayerTile(team, character, frame, tile, keeper);
             }
@@ -331,6 +345,20 @@ namespace Kunio.Game.Core.Sprites
 
         /// <summary>E18.d: whether the image holds the menu objects (built since E18.d).</summary>
         public bool HasMenuObjects => _prg.ContainsKey(0x29) && _prg.ContainsKey(0x2A) && MenuBanks.All(b => _hasChr(Chr(MenuOuter, b, 0)));
+
+        /// <summary>E18.g: whether the image holds the menus' ball (built since E18.g).</summary>
+        public bool HasMenuBall => _prg.ContainsKey(BallBank) && BallUnits().All(u => _hasChr(u * ChrUnit));
+
+        // The CHR units of the ball frames below MenuBallFrames.
+        private IEnumerable<int> BallUnits()
+        {
+            var pieces = new List<T358Piece>();
+            for (int frame = 0; frame < MenuBallFrames; frame++)
+            {
+                if (!ObjectFrame(BallType, frame, pieces)) continue;
+                foreach (T358Piece p in pieces) yield return ObjectTile(BallType, frame, p.Tile, 0, 0, false) / ChrUnit;
+            }
+        }
 
         /// <summary>E18.e: whether the image holds the flags, the vehicles, the VS logo and the monk (built since E18.e).</summary>
         public bool HasPresentationObjects => _prg.ContainsKey(0x16) && _prg.ContainsKey(0x28) && PresentationUnits().All(u => _hasChr(u * ChrUnit));
