@@ -40,6 +40,8 @@ the linked file.
 - 2026-12-08: local play up to 4 pads; more humans only over the network. [E6](../tasks/E6-twelve-players/GROUP.md)
 - 2026-12-08: kit colours: the captain's/host's choice is shared (everyone sees the same kits), chosen through pack/mod
   `kits/*.json` for now; deferred until E5. [E20](../tasks/E20-kit-colours/GROUP.md)
+- 2026-12-08: kits per match: each side's captain chooses before the match (no change at half time); named variants
+  (`"name"`) in kit files; similar shirts → the guest side takes its second kit or a darkened one. [E20.a NOTES](../tasks/E20-kit-colours/a-design/NOTES.md)
 
 ## Workflow
 - 2026-12-08: token-economy flow: `scripts/task.py start/finish`, `tasks/NOW.md` read first, this file, short
