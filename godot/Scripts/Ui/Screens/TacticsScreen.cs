@@ -5,6 +5,7 @@ using Kunio.Client.Input;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core.Flow;
+using Kunio.Game.Core.Sprites;
 
 namespace Kunio.Client.Ui.Screens;
 
@@ -20,6 +21,11 @@ namespace Kunio.Client.Ui.Screens;
 /// defence, the keeper coming out); for the team's computer players, also when none plays. A or Start on it ends with <see cref="Done"/>.</item>
 /// </list>
 /// Start ends at any step (positions not filled keep their characters). B on the first question leaves without a change.
+/// <para>E18.l: the look of the hack's 02/87 page 1 (capture <c>locker-09</c>, emulator probe; client y = NES y − 8): the questions at
+/// y 16 and 120 with Да / Нет at x 192 / 216; the board 160 × 80 at (24, 32); per position the face (type 5 frame 7, the head of its
+/// character) and its role label (frames 3-6: GK, DF, MF, FW) at the hack's place (<see cref="RoleX"/>), the human's marker ①-⑫ with
+/// Ⓒ for the captain above the label; the formations white at x 200, y 72-104; the cards in a 2-px box (16, 136)-(239, 215), the
+/// number in the hack's square, HP white, strength blue, speed white, the behaviour icon coloured.</para>
 /// </summary>
 public sealed class TacticsScreen : UiScreen
 {
@@ -108,7 +114,7 @@ public sealed class TacticsScreen : UiScreen
     protected override void Build()
     {
         Elements.Add(new Top(this) { Y = 0 });
-        Elements.Add(new Bottom(this) { Y = 104 });
+        Elements.Add(new Bottom(this) { Y = 120 });
     }
 
     private void Finish() => Done?.Invoke(ToLineup(), Plan);
@@ -205,18 +211,28 @@ public sealed class TacticsScreen : UiScreen
         return name == id ? "" : name;                                          // no pack names: the number alone
     }
 
+    /// <summary>E18.l: T358's menu object frames of 02/87 (type 5): the role labels GK, DF, MF, FW and a player's face (the head of the
+    /// object's character).</summary>
+    private const int Face = 7;
+    private static readonly int[] LabelFrames = { 3, 4, 5, 6 };                // GK, DF, MF, FW (roles 0-3)
+
+    /// <summary>E18.l: the hack's x of each role's objects on 02/87 (GK, DF, MF, FW) and the y of one / two players of a role (hack y).</summary>
+    public static readonly int[] RoleX = { 48, 80, 120, 160 };
+    private static readonly int[][] RoleY = { new[] { 87 }, new[] { 63, 111 } };
+
+    // E18.l: the questions as the hack's rows 3 and 16: the text from column 1, Да at column 24, Нет at 27, both white; the marker of the
+    // active question between them, ▶ before the answer of the others (the hack's "Да▶Нет").
     private static void Question(UiCanvas canvas, int y, string text, bool active, bool yes, Strings t)
     {
         canvas.Text(8, y, "⚽ " + text, UiColors.Text);
-        string da = t["tactics.yes"], net = t["tactics.no"];
-        int x = 256 - 8 - UiCanvas.Measure(da + " " + net) - 8;
-        canvas.Text(x + 8, y, da, active && yes ? UiColors.Text : UiColors.Other);
-        int xn = x + 8 + UiCanvas.Measure(da + " ");
-        canvas.Text(xn, y, net, active && !yes ? UiColors.Text : UiColors.Other);
-        if (active) canvas.Marker(yes ? x : xn - 8, y);
+        canvas.Text(192, y, t["tactics.yes"], UiColors.Text);
+        canvas.Text(216, y, t["tactics.no"], UiColors.Text);
+        int x = active && yes ? 184 : 208;
+        if (active) canvas.Marker(x, y);
+        else canvas.Text(208, y, "▶", UiColors.Text);
     }
 
-    // The formation question, the field with the positions, the list.
+    // The formation question, the board with the faces, the list.
     private sealed class Top : UiElement
     {
         private readonly TacticsScreen _s;
@@ -225,37 +241,53 @@ public sealed class TacticsScreen : UiScreen
         public override void Draw(UiCanvas canvas, bool focused)
         {
             Strings t = _s.Text;
-            Question(canvas, Y, t["tactics.formation"], _s.Current == Stage.FormationQuestion, _s.Yes, t);
-            int x = 16, y = Y + 12, w = 160, h = 84;
-            canvas.Fill(x, y, w, h, 0x2A);
-            canvas.Frame(x, y, w, h, UiColors.Text);
-            canvas.Fill(x + w / 2, y, 1, h, UiColors.Text);
-            canvas.Frame(x, y + h / 2 - 16, 16, 32, UiColors.Text);
+            Question(canvas, Y + 16, t["tactics.formation"], _s.Current == Stage.FormationQuestion, _s.Yes, t);
+            Board(canvas);
             int[] roles = Roles[_s.Formation];
-            int[] columns = { 4, 36, 84, 124 };
             for (int role = 0; role < 4; role++)
             {
                 List<int> at = Enumerable.Range(0, 6).Where(p => roles[p] == role).ToList();
                 for (int i = 0; i < at.Count; i++)
                 {
-                    int py = y + h * (i + 1) / (at.Count + 1) - 8;
-                    int position = at[i];
+                    int position = at[i], hx = RoleX[role], hy = RoleY[at.Count - 1][i];
                     bool filling = _s.Current == Stage.Assign && position == _s.Position;
                     bool open = _s.Current == Stage.Assign && position > _s.Position;
-                    // E14.r: while positions are filled, the one being filled is marked and the later ones have no number yet.
-                    string number = open ? "?" : Teams.Number(_s._team, filling ? _s.Card : _s._characters[position]).ToString();
-                    canvas.Text(x + columns[role], py, _s.Text[RoleNames[role]], filling ? UiColors.Used : UiColors.Text);
-                    canvas.Text(x + columns[role] + 4, py + 9, number, filling ? UiColors.Used : (byte)0x0F);
+                    int character = filling ? _s.Card : _s._characters[position];
+                    if (canvas.Sprites)
+                    {
+                        // E14.r: while positions are filled, the later ones have no face yet.
+                        if (!open) canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, Face, hx, hy - 7, _s._team, character));
+                        canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, LabelFrames[role], hx, hy - 7));
+                    }
+                    else canvas.Text(hx - 24, hy - 11, t[RoleNames[role]], UiColors.Text);
+                    if (filling) canvas.Marker(hx - 32, hy - 11);
+                    byte human = _s._start.Controllers[position];
+                    if (human != TeamLineup.Ai && human <= 12)
+                        canvas.Text(hx - 16, hy - 23, ((char)('①' + human - 1)).ToString() + (human == _s._start.Captain ? "Ⓒ" : ""), UiColors.Text);
                 }
             }
             for (int f = 0; f < 3; f++)
             {
-                int fy = Y + 40 + 16 * f;
+                int fy = Y + 72 + 16 * f;
                 bool on = f == _s.Formation;
-                canvas.Text(192, fy, FormationNames[f], on ? UiColors.Text : UiColors.Other);
-                if (on && _s.Current == Stage.Formations) canvas.Marker(184, fy);
-                else if (on) canvas.Text(184, fy, "▶", UiColors.Other);
+                canvas.Text(200, fy, FormationNames[f], UiColors.Text);
+                if (on && _s.Current == Stage.Formations) canvas.Marker(192, fy);
+                else if (on) canvas.Text(192, fy, "▶", UiColors.Text);
             }
+        }
+
+        // E18.l: the hack's board (02/87 background, tiles of row 1: white, green): 160 × 80 from (24, 32) with a 2-px white edge, the
+        // halfway line at x 101, the goal box 26 wide from y 48 to 95, its side open from y 56 to 87.
+        private void Board(UiCanvas canvas)
+        {
+            int x = 24, y = Y + 32;
+            canvas.Fill(x, y, 160, 80, UiColors.Text);
+            canvas.Fill(x + 2, y + 2, 156, 76, UiColors.Board);
+            canvas.Fill(x + 77, y, 2, 80, UiColors.Text);
+            canvas.Fill(x, y + 16, 26, 2, UiColors.Text);
+            canvas.Fill(x, y + 62, 26, 2, UiColors.Text);
+            canvas.Fill(x + 24, y + 16, 2, 8, UiColors.Text);
+            canvas.Fill(x + 24, y + 56, 2, 8, UiColors.Text);
         }
     }
 
@@ -270,22 +302,35 @@ public sealed class TacticsScreen : UiScreen
             Strings t = _s.Text;
             if (_s.Current == Stage.Plan) { DrawPlan(canvas, t); return; }
             Question(canvas, Y, t["tactics.substitutions"], _s.Current == Stage.SubstitutionQuestion, _s.Yes, t);
-            canvas.Frame(16, Y + 12, 224, 96, UiColors.Text);
+            canvas.Frame(16, Y + 16, 224, 80, UiColors.Text);                    // E18.l: 2 px, x 16..239, y 136..215
+            canvas.Frame(17, Y + 17, 222, 78, UiColors.Text);
             bool assign = _s.Current == Stage.Assign;
             for (int c = 0; c < TeamLineup.Positions; c++)
             {
                 // Cards are characters 0-5; outside the assignment their place is the position's (as before, E14.h.2).
                 int character = assign ? c : _s._characters[c];
-                int x = 32 + (c & 1) * 104, y = Y + 20 + (c >> 1) * 28;
+                int x = 32 + (c & 1) * 104, y = Y + 24 + (c >> 1) * 24;
                 PlayerCard card = _s._card(character);
                 bool used = assign && _s.Assigned(character);
-                byte colour = used ? UiColors.Dim : UiColors.Text;
-                canvas.Text(x, y, $"{Teams.Number(_s._team, character)} {_s.NameOf(character)}", colour);
-                canvas.Text(x + 8, y + 9, $"{card.Hp} {card.Strength:00} {card.SpeedLetter} {card.BehaviourIcon}", used ? UiColors.Dim : UiColors.Other);
+                int number = Teams.Number(_s._team, character);
+                // E18.l: the number in the hack's square (white, the digit cut out), the name white; the stats a row lower: HP and the
+                // speed white, the strength blue, the behaviour icon in its colour.
+                canvas.Text(x, y, number is >= 1 and <= 6 ? ((char)('❶' + number - 1)).ToString() : number.ToString(), used ? UiColors.Dim : UiColors.Text);
+                canvas.Text(x + 16, y, _s.NameOf(character), used ? UiColors.Dim : UiColors.Text);
+                canvas.Text(x + 8, y + 8, card.Hp.ToString(), used ? UiColors.Dim : UiColors.Text);
+                canvas.Text(x + 32, y + 8, card.Strength.ToString("00"), used ? UiColors.Dim : UiColors.Stat);
+                canvas.Text(x + 56, y + 8, card.SpeedLetter.ToString(), used ? UiColors.Dim : UiColors.Text);
+                (string icon, byte colour) = card.BehaviourIcon switch
+                {
+                    "★" => ("★", UiColors.Star),
+                    "×" => (T358Font.CardCross, UiColors.Cross),
+                    "♥" => ("♥", UiColors.Heart),
+                    _ => (card.BehaviourIcon, UiColors.Question),
+                };
+                canvas.Text(x + 72, y + 8, icon, used ? UiColors.Dim : colour);
                 if (assign && c == _s.Card) canvas.Marker(x - 8, y);
             }
         }
-
         private void DrawPlan(UiCanvas canvas, Strings t)
         {
             canvas.Text(8, Y, "⚽ " + t["plan.title"], UiColors.Text);

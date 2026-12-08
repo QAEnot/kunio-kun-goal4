@@ -1,11 +1,11 @@
 ---
 id: E18.l
 title: Tactics as T358 02/87 (faces on the board, substitutes box)
-status: in-progress
+status: done
 estimate: 60m
 depends: E18.f
 scope: godot/Scripts/Ui/Screens/TacticsScreen.cs; godot/Scripts/Ui/Screens/TacticsView.cs; tasks/E18-t358-screens/l-tactics/; src/Game.Content/Packs/T358Font.cs (squares, markers, the card face); godot/Scripts/Ui/UiCanvas.cs, godot/Scripts/Ui/UiScreenView.cs (card colours)
-owner: claude
+owner:
 assignee: claude
 needs: rom
 ---
@@ -42,5 +42,5 @@ Then compare the new `flow-*` shot of the screen with the T358 capture (or rebui
 Expected: flow ok; the screen's shot matches the E18.c table (positions within 1-2 px).
 
 ## Done when
-- [ ] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E18.l: …`.
+- [x] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E18.l: …`.
