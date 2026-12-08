@@ -1,11 +1,11 @@
 ---
 id: E18.r
 title: Halftime scoreboard and tie screen texts as T358 00/08, 00/0C
-status: in-progress
+status: done
 estimate: 60m
 depends: E18.o, E18.k
 scope: godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Debug/FlowPilot.cs; tasks/E18-t358-screens/r-halftime/
-owner: claude
+owner:
 assignee: claude
 needs: rom
 ---
@@ -40,5 +40,5 @@ Then compare the new `flow-*` shot of the screen with the T358 capture (or rebui
 Expected: flow ok; the screen's shot matches the E18.c table (positions within 1-2 px).
 
 ## Done when
-- [ ] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E18.r: …`.
+- [x] Goal works; `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E18.r: …`.
