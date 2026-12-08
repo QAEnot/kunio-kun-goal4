@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 232 из 245 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 233 из 245 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -258,11 +258,11 @@
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ◐ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ✅ | 60m | E5.a | → claude |
-| E5.c | &nbsp;&nbsp;&nbsp;&nbsp;[Messages and binary serializer](tasks/E5-netplay/c-messages/TASK.md) | ☐ ▶ | 60m | E5.b | → claude |
-| E5.d | &nbsp;&nbsp;&nbsp;&nbsp;[Handshake: HMAC challenge/response, mutual proof, rate limit](tasks/E5-netplay/d-auth/TASK.md) | ☐ | 45m | E5.c | → claude |
-| E5.e | &nbsp;&nbsp;&nbsp;&nbsp;[Lobby state machine (slots, pads, ready, pack hash)](tasks/E5-netplay/e-lobby/TASK.md) | ☐ | 45m | E5.c | → claude |
+| E5.c | &nbsp;&nbsp;&nbsp;&nbsp;[Messages and binary serializer](tasks/E5-netplay/c-messages/TASK.md) | ✅ | 60m | E5.b | → claude |
+| E5.d | &nbsp;&nbsp;&nbsp;&nbsp;[Handshake: HMAC challenge/response, mutual proof, rate limit](tasks/E5-netplay/d-auth/TASK.md) | ☐ ▶ | 45m | E5.c | → claude |
+| E5.e | &nbsp;&nbsp;&nbsp;&nbsp;[Lobby state machine (slots, pads, ready, pack hash)](tasks/E5-netplay/e-lobby/TASK.md) | ☐ ▶ | 45m | E5.c | → claude |
 | E5.f | &nbsp;&nbsp;&nbsp;&nbsp;[Server core: step clock, input arbiter, confirmed broadcast, hashes](tasks/E5-netplay/f-server-core/TASK.md) | ☐ | 60m | E5.d, E5.e | → claude |
-| E5.g | &nbsp;&nbsp;&nbsp;&nbsp;[Client rollback core (prediction, rollback window, re-simulation)](tasks/E5-netplay/g-rollback/TASK.md) | ☐ | 60m | E5.c | → claude |
+| E5.g | &nbsp;&nbsp;&nbsp;&nbsp;[Client rollback core (prediction, rollback window, re-simulation)](tasks/E5-netplay/g-rollback/TASK.md) | ☐ ▶ | 60m | E5.c | → claude |
 | E5.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client clock sync, lead control and adaptive input delay](tasks/E5-netplay/h-timing/TASK.md) | ☐ | 45m | E5.g | → claude |
 | E5.i | &nbsp;&nbsp;&nbsp;&nbsp;[End-to-end netplay simulation: 12 clients, latency and loss](tasks/E5-netplay/i-simulation/TASK.md) | ☐ | 60m | E5.f, E5.g, E5.h | → claude |
 | E5.j | &nbsp;&nbsp;&nbsp;&nbsp;[Desync detection and resync](tasks/E5-netplay/j-resync/TASK.md) | ☐ | 45m | E5.i | → claude |

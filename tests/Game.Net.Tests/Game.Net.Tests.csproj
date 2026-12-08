@@ -26,6 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Game.Net\Game.Net.csproj" />
     <ProjectReference Include="..\..\src\Game.Core\Game.Core.csproj" />
+    <ProjectReference Include="..\Nes.Oracle\Nes.Oracle.csproj" />
   </ItemGroup>
 
 </Project>

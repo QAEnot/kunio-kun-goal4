@@ -1,10 +1,10 @@
 ---
 id: E5.c
 title: Messages and binary serializer
-status: todo
+status: done
 estimate: 60m
 depends: E5.b
-scope: src/Game.Net/Messages/; tests/Game.Net.Tests/Messages/; tasks/E5-netplay/c-messages/
+scope: src/Game.Net/Messages/; src/Game.Net/Game.Net.csproj; tests/Game.Net.Tests/Messages/; tests/Game.Net.Tests/Game.Net.Tests.csproj; docs/NETPLAY.md; tasks/E5-netplay/c-messages/
 owner:
 assignee: claude
 needs: rom
@@ -45,6 +45,6 @@ python scripts/tasks.py --check
 Expected: all message tests pass.
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E5.c: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E5.c: <summary>`.
