@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 197 из 205 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
+Готово 198 из 205 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -130,7 +130,7 @@
 | E18.f | &nbsp;&nbsp;&nbsp;&nbsp;[Common look of the menus: T358 background, sprite layer, marker cursor](tasks/E18-t358-screens/f-common-look/TASK.md) | ✅ | 60m | E18.d | → claude |
 | E18.g | &nbsp;&nbsp;&nbsp;&nbsp;[Main menu as T358 02/81](tasks/E18-t358-screens/g-main-menu/TASK.md) | ✅ | 60m | E18.f | → claude |
 | E18.h | &nbsp;&nbsp;&nbsp;&nbsp;[Team select as T358 02/85](tasks/E18-t358-screens/h-team-select/TASK.md) | ✅ | 60m | E18.f | → claude |
-| E18.i | &nbsp;&nbsp;&nbsp;&nbsp;[Match settings and weather as T358 02/86](tasks/E18-t358-screens/i-settings-weather/TASK.md) | ☐ ▶ | 60m | E18.f | → claude |
+| E18.i | &nbsp;&nbsp;&nbsp;&nbsp;[Match settings and weather as T358 02/86](tasks/E18-t358-screens/i-settings-weather/TASK.md) | ✅ | 60m | E18.f | → claude |
 | E18.j | &nbsp;&nbsp;&nbsp;&nbsp;[Locker room as T358 02/84](tasks/E18-t358-screens/j-locker-room/TASK.md) | ✅ | 60m | E18.f | → claude |
 | E18.k | &nbsp;&nbsp;&nbsp;&nbsp;[Information screen (T358 02/89)](tasks/E18-t358-screens/k-information/TASK.md) | ☐ ▶ | 60m | E18.j | → claude |
 | E18.l | &nbsp;&nbsp;&nbsp;&nbsp;[Tactics as T358 02/87 (faces on the board, substitutes box)](tasks/E18-t358-screens/l-tactics/TASK.md) | ☐ ▶ | 60m | E18.f | → claude |

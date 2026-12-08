@@ -44,18 +44,28 @@ public sealed class MatchSettingsScreen : UiScreen
     /// <summary>B pressed on the first row, nothing being edited.</summary>
     public event Action? GoBack;
 
+    /// <summary>E18.i: T358's centring on 02/86: the left edge on the tile column left of the exact centre.</summary>
+    public static int TileCentre(int width) => (UiCanvas.DefaultWidth - width) / 2 & ~7;
+
+    public static int TileCentre(string text) => TileCentre(UiCanvas.Measure(text));
+
+    /// <summary>E18.i: the gap between the minutes (two tiles on 02/86).</summary>
+    public const int MinutesGap = 16;
+
     protected override void Build()
     {
         Strings t = Text;
-        Elements.Add(new UiHeader(t["match.half_time"]) { Y = 24 });
+        Elements.Add(new UiHeader(t["match.half_time"]) { Y = 24, X = TileCentre(UiHeader.Ball + " " + t["match.half_time"]) });
         HalfRow = new HalfTimeRow(this) { Y = 48 };
         Elements.Add(HalfRow);
-        Elements.Add(new UiHeader(t["match.bot_speed"]) { Y = 88 });
+        Elements.Add(new UiHeader(t["match.bot_speed"]) { Y = 88, X = TileCentre(UiHeader.Ball + " " + t["match.bot_speed"]) });
         BotRow = new UiOptionRow(new[] { t["match.bot.normal"], t["match.bot.fast"], t["match.bot.turbo"] }, BotSpeed) { Y = 112 };
+        BotRow.X = TileCentre(BotRow.Width);
         BotRow.Changed += v => BotSpeed = v;
         Elements.Add(BotRow);
-        Elements.Add(new UiHeader(t["match.humidity"]) { Y = 152 });
+        Elements.Add(new UiHeader(t["match.humidity"]) { Y = 152, X = TileCentre(UiHeader.Ball + " " + t["match.humidity"]) });
         HumidityRow = new UiOptionRow(Enumerable.Range(0, 6).Select(i => t.Format("match.percent", i * 20)), Humidity) { Y = 176 };
+        HumidityRow.X = TileCentre(HumidityRow.Width + 8) + 8;                 // E18.i: the hack's row " 0% 20% …" starts with a space
         HumidityRow.Changed += v => Humidity = v;
         Elements.Add(HumidityRow);
     }
@@ -110,18 +120,19 @@ public sealed class MatchSettingsScreen : UiScreen
         {
             Strings t = _s.Text;
             string[] values = Fixed.Select(m => t.Format("match.minutes", m)).Append(t.Format("match.minutes", _s.Custom)).ToArray();
-            int width = values.Sum(UiCanvas.Measure) + 8 * (values.Length - 1), x = (canvas.Width - width) / 2;
+            int width = values.Sum(UiCanvas.Measure) + MinutesGap * (values.Length - 1), x = TileCentre(width);
             for (int i = 0; i < values.Length; i++)
             {
                 int w = UiCanvas.Measure(values[i]);
                 canvas.Text(x, Y, values[i], i == _s.HalfChoice ? UiColors.Text : UiColors.Other);
                 if (i == _s.HalfChoice && focused)
                 {
-                    int digits = UiCanvas.Measure(_s.Custom.ToString());
                     canvas.Marker(x - 8, Y);                                                  // E18.f: T358's cursor
-                    if (Editing) canvas.Dots(x, x + digits, Y + 9, UiColors.Text);           // the digit being edited
                 }
-                x += w + 8;
+                // E18.i: T358 underlines the own value's digits with white dots 11 lines down (02/86, always shown).
+                if (i == values.Length - 1)
+                    canvas.Dots(x + 1, x + UiCanvas.Measure(_s.Custom.ToString()), Y + 11, UiColors.Text);
+                x += w + MinutesGap;
             }
         }
     }
