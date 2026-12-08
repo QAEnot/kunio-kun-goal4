@@ -6,8 +6,8 @@ The top part is written by hand by the coordinator; the part below the marker is
 ## Focus
 - Milestone M1.5 (modern view, new UI, T358 look). Current epic: **E19 Fill view** (the field fills the window;
   decisions 2026-12-07/08 in [E19 GROUP.md](E19-fill-view/GROUP.md) and [E19.a NOTES.md](E19-fill-view/a-design/NOTES.md)).
-- E19 state: Core rule (b), config v2 (c), presentation 640x256 (d) done. Next: e (weather over Fill) and f (canvas);
-  then g (client setting), h (frame art, needs the developer), i (performance).
+- E19 state: Core rule (b), config v2 (c), presentation 640x256 (d), weather (e), canvas composition (f) done.
+  Next: g (client setting: Fill appears in the client), then h (frame art, needs the developer), i (performance).
 - After E19: E5 netplay (M2). E20 kit colours waits for E5.
 
 ## Open questions for the developer
