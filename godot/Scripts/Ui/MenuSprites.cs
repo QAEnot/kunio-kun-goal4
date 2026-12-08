@@ -59,9 +59,9 @@ public sealed class MenuSprites
         {
             T358Piece p = _pieces[k];
             if (o.Block == 0) Array.Copy(_sets, 12 * (p.Attributes & 3), _row, 36, 12);
-            int attribute = p.Attributes ^ 0x40;
+            int attribute = o.Facing ? p.Attributes : p.Attributes ^ 0x40;
             bool mirror = (attribute & 0x40) != 0, flip = (attribute & 0x80) != 0;
-            int left = o.X - p.Dx - 8, top = o.Y + p.Dy;
+            int left = o.Facing ? o.X + p.Dx : o.X - p.Dx - 8, top = o.Y + p.Dy;
             if (WrapX) left &= 0xFF;
             int tile = _image.ObjectTile(o.Type, o.Frame, p.Tile, o.Team, o.Character, o.Keeper);
             for (int row = 0; row < 8; row++)

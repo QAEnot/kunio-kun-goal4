@@ -21,6 +21,11 @@ public static class UiColors
 
     public static readonly byte[] BoardRgb = { 76, 220, 72 };
 
+    /// <summary>E18.h: the light blue of T358's tabs Команды / Статистика on 02/85, RGB (85, 168, 209) of the hack's extended palette.</summary>
+    public const byte Tab = 0x42;
+
+    public static readonly byte[] TabRgb = { 85, 168, 209 };
+
     /// <summary>Teams already played in the series (developer: red text).</summary>
     public const byte Used = 0x16;
 }
@@ -32,9 +37,10 @@ public static class UiColors
 /// ($052C, $0532), for heads and colours. E18.e: <see cref="Kit"/> the kit byte of slots 3-6 (the menus':
 /// <see cref="Kunio.Game.Core.Sprites.T358SpriteImage.MenuKits"/>); <see cref="Block"/> a colour block for slots 7-15 instead of the
 /// character's (0: none), also for slots 3-6 with <see cref="BlockKit"/> (<see cref="Kunio.Game.Core.Sprites.T358SpriteImage.ColourBlock"/>).
+/// E18.h: <see cref="Facing"/> the object is not mirrored (pieces at X + dx, attributes as recorded): side 1's players on 02/85.
 /// </summary>
 public readonly record struct UiObject(int Type, int Frame, int X, int Y, int Team = 0, int Character = 0, bool Keeper = false, int Kit = 0,
-    int Block = 0, bool BlockKit = false);
+    int Block = 0, bool BlockKit = false, bool Facing = false);
 
 /// <summary>
 /// A screen at NES pixel scale (E14.a): colour indices drawn with the interface font (<see cref="PixelFont"/>, E15.b). Plain C#, no Godot
