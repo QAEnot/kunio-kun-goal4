@@ -81,6 +81,8 @@ The random runs are coverage, not proof that every AI path is right with humans 
   and keeper's humans through the window (or the resident slots) instead of pads 0-3.
 - Done (E6.f): the team's humans by number; `$0568+team` = kicker, `$0568+(team^1)` = keeper when a human drives them; in a shootout
   the window's residents are the humans of the slots' objects and the original's routing runs on the slots; the other humans rest.
+- E13.i (developer, 2026-12-08): only humans kick for a team with humans; a defending goalkeeper without its own human is driven by
+  the side's captain (`Penalties.KeeperHuman`), so a side with humans never has an AI keeper.
 
 ### 3.7 Client
 - Local play: up to 4 pads (developer 2026-12-08); more humans only over the network (E5). Extended line-ups with ≤ 4 local humans on

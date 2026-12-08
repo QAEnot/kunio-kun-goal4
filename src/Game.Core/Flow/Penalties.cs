@@ -9,10 +9,12 @@ namespace Kunio.Game.Core.Flow
     /// <list type="bullet">
     /// <item>12 kicks (6 a team, teams alternate after every kick), then one more pair until the score differs; no early end
     /// (T358: research/notes/T358-PENALTIES.md). PK training never ends.</item>
-    /// <item>The kicker (developer, 2026-12-01): no humans in the team: the bots in T358's order, slots 0-5, the sixth the goalkeeper; one human:
-    /// the human and a bot in turn, the bots in slot order without the human's (developer, 2026-12-02); two or more: the humans only, in
-    /// the order of their numbers, in a circle. Humans are the pads' objects, so a human goalkeeper kicks in turn.</item>
-    /// <item>The defending goalkeeper is played by the human of that position, else by the AI (developer); the other pads rest.</item>
+    /// <item>The kicker (developer, 2026-12-01, revised 2026-12-08, E13.i): a team with humans kicks with its humans only, in the order of
+    /// their numbers, in a circle (one human takes every kick of the team); bots never kick for it. A team without humans: the bots in
+    /// T358's order, slots 0-5, the sixth the goalkeeper. Humans are the pads' objects, so a human goalkeeper kicks in turn.</item>
+    /// <item>The defending goalkeeper (E13.i, as T358: the defending human keeps goal): the human of that position; else, when the team has
+    /// humans, one of them takes the goalkeeper for the kick (the lowest pad's; with <see cref="HumanControl"/> the side's captain, see
+    /// <see cref="KeeperHuman"/>); a team without humans: the AI. The other pads rest.</item>
     /// <item>E6.f, a match with <see cref="HumanControl"/>: the same order with humans by number; the kicker's and keeper's humans get the
     /// slots, the other humans rest (<see cref="HumanWindow"/>, a shootout).</item>
     /// <item>10 s a kick (T358: 8 s, the original's); training: T358's clock bytes, 9:59 after the first tick.</item>
@@ -28,8 +30,8 @@ namespace Kunio.Game.Core.Flow
         /// <summary>Clock of a kick, seconds.</summary>
         public const int KickSeconds = 10;
 
-        /// <summary>The kick numbers past <see cref="Kicks"/> repeat with this period: twice the least common multiple of every kicker
-        /// cycle (6 bots, 5 bots with one human in turn = 10, 1-6 humans), so the order does not notice.</summary>
+        /// <summary>The kick numbers past <see cref="Kicks"/> repeat with this period: a multiple of twice every kicker cycle (6 bots,
+        /// 1-6 humans), so the order does not notice.</summary>
         public const int Cycle = 120;
 
         /// <summary>The largest kick number.</summary>
@@ -45,18 +47,8 @@ namespace Kunio.Game.Core.Flow
             foreach (int h in humans)
                 if (h < 0 || h >= 0x0C || (h & 1) != team) throw new ArgumentException($"Object {h} is not of team {team}.", nameof(humans));
 
-            if (humans.Length >= 2) return humans[teamKick % humans.Length];
-            if (humans.Length == 1 && teamKick % 2 == 0) return humans[0];
-
-            // The bots in slot order; with one human every other kick, without the human's slot.
-            int bots = humans.Length == 1 ? TeamLineup.Positions - 1 : TeamLineup.Positions;
-            int n = (humans.Length == 1 ? teamKick / 2 : teamKick) % bots;
-            for (int slot = 0; ; slot++)
-            {
-                int obj = team + 2 * slot;
-                if (humans.Length == 1 && obj == humans[0]) continue;
-                if (n-- == 0) return obj;
-            }
+            if (humans.Length > 0) return humans[teamKick % humans.Length];
+            return team + 2 * (teamKick % TeamLineup.Positions);               // the bots in slot order
         }
 
         /// <summary>The kick after <paramref name="kick"/>.</summary>
@@ -100,10 +92,21 @@ namespace Kunio.Game.Core.Flow
                 }
 
                 kicker = Kicker(team, kick >> 1, humans.Slice(0, count));
-                for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
+
+                // The defending keeper: the pad of that position, else the defending team's lowest pad (E13.i).
+                int keeperPad = -1;
+                for (int pad = 0; pad < ClassicPadPoll.PadCount && keeperPad < 0; pad++)
+                    if (ram[0x568 + pad] == keeper) keeperPad = pad;
+                for (int pad = 0; pad < ClassicPadPoll.PadCount && keeperPad < 0; pad++)
                 {
                     int obj = ram[0x568 + pad];
-                    if (obj != kicker && obj != keeper) ram[0x568 + pad] = 0xFF;
+                    if (obj < 0x0C && (obj & 1) != team) keeperPad = pad;
+                }
+
+                for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
+                {
+                    if (pad == keeperPad) ram[0x568 + pad] = (byte)keeper;
+                    else if (ram[0x568 + pad] != kicker) ram[0x568 + pad] = 0xFF;
                 }
             }
 
@@ -132,7 +135,7 @@ namespace Kunio.Game.Core.Flow
 
         /// <summary>E6.f: the kicker of a match with <see cref="HumanControl"/>: the team's humans are the objects of its humans in the order
         /// of their numbers; the slots hold the kicker's object (slot <paramref name="team"/>) and the keeper's (slot team ^ 1) when a human
-        /// drives them, every other slot `$FF`. <see cref="HumanWindow"/> lends a slot's record to the human of its object for the kick,
+        /// drives them (the keeper's: <see cref="KeeperHuman"/>), every other slot `$FF`. <see cref="HumanWindow"/> lends a slot's record to the human of its object for the kick,
         /// so every other human rests (their objects are the AI's).</summary>
         private static int Extended(Span<byte> ram, HumanControl control, int team, int teamKick, int keeper)
         {
@@ -147,8 +150,18 @@ namespace Kunio.Game.Core.Flow
             int kicker = Kicker(team, teamKick, humans.Slice(0, count));
             ram.Slice(0x568, ClassicPadPoll.PadCount).Fill(HumanControl.None);
             if (control.HumanOf(kicker) != 0) ram[0x568 + team] = (byte)kicker;
-            if (control.HumanOf(keeper) != 0) ram[0x568 + (team ^ 1)] = (byte)keeper;
+            if (KeeperHuman(control, team ^ 1) != 0) ram[0x568 + (team ^ 1)] = (byte)keeper;
             return kicker;
+        }
+
+        /// <summary>E13.i: the human who keeps goal for <paramref name="side"/> in a shootout: the human of its goalkeeper; else the side's
+        /// captain (<see cref="HumanWindow"/>: with none, the side's lowest-numbered human); 0 when the side has no human (the AI keeps).</summary>
+        public static int KeeperHuman(HumanControl control, int side)
+        {
+            if (control is null) throw new ArgumentNullException(nameof(control));
+            if ((uint)side > 1) throw new ArgumentOutOfRangeException(nameof(side));
+            int h = control.HumanOf(side | 0x0A);
+            return h != 0 ? h : HumanWindow.Captain(control, side);
         }
 
         /// <summary>T358 6E20 (00:BD40): the kicking team's goalkeeper object stands on the spot.</summary>
