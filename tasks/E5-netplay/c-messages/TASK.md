@@ -1,19 +1,19 @@
 ---
 id: E5.c
 title: Messages and binary serializer
-status: deferred
+status: todo
 estimate: 60m
 depends: E5.b
 scope: src/Game.Net/Messages/; tests/Game.Net.Tests/Messages/; tasks/E5-netplay/c-messages/
 owner:
-assignee:
+assignee: claude
 needs: rom
 ---
 
 # E5.c Messages and binary serializer
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md` and `docs/NETPLAY.md`.
-Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and `assignee:` then).
+Milestone M2 (developer, 2026-12-08: take epic E5 now).
 
 ## Goal
 Every message of NETPLAY.md §3 is a C# record with `Write(Span<byte>)`/`Read(ReadOnlySpan<byte>)` exactly in the documented layout, with round-trip and size tests.

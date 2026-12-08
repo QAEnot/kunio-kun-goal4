@@ -1,19 +1,19 @@
 ---
 id: E5.m
 title: Godot host and join screens, in-client host
-status: deferred
+status: todo
 estimate: 60m
 depends: E5.i, E5.k
 scope: godot/Scripts/Net/; godot/Scenes/Lobby.tscn; godot/Scenes/Join.tscn; tasks/E5-netplay/m-godot-netplay/
 owner:
-assignee:
+assignee: claude
 needs:
 ---
 
 # E5.m Godot host and join screens, in-client host
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md` and `docs/NETPLAY.md`.
-Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and `assignee:` then).
+Milestone M2 (developer, 2026-12-08: take epic E5 now).
 
 ## Goal
 From the boot screen a player hosts (starts `ServerCore` in-process and joins it) or joins by IP + key, sees the lobby, takes a slot, gets ready and plays the match through `RollbackSession`.

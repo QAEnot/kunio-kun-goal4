@@ -1,19 +1,19 @@
 ---
 id: E5.i
 title: End-to-end netplay simulation: 12 clients, latency and loss
-status: deferred
+status: todo
 estimate: 60m
 depends: E5.f, E5.g, E5.h
 scope: tests/Game.Net.Tests/Simulation/; tasks/E5-netplay/i-simulation/
 owner:
-assignee:
+assignee: claude
 needs: rom
 ---
 
 # E5.i End-to-end netplay simulation: 12 clients, latency and loss
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md` and `docs/NETPLAY.md`.
-Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and `assignee:` then).
+Milestone M2 (developer, 2026-12-08: take epic E5 now).
 
 ## Goal
 A deterministic test runs a server and 2..12 clients over `MemoryTransport` with 30–80 ms latency, jitter and 2 % loss for 2000 steps and proves that every client's confirmed state hashes equal the server's.

@@ -1,19 +1,19 @@
 ---
 id: E5.k
 title: Leave, disconnect handling and reconnect
-status: deferred
+status: todo
 estimate: 45m
 depends: E5.j
 scope: src/Game.Net/Server/Sessions/; tests/Game.Net.Tests/Reconnect/; tasks/E5-netplay/k-reconnect/
 owner:
-assignee:
+assignee: claude
 needs:
 ---
 
 # E5.k Leave, disconnect handling and reconnect
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md` and `docs/NETPLAY.md`.
-Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and `assignee:` then).
+Milestone M2 (developer, 2026-12-08: take epic E5 now).
 
 ## Goal
 Leave and silent disconnects follow NETPLAY.md §9 (repeat last input 1 s, then neutral), and a client reconnects within 60 s with its token and gets its slot back.

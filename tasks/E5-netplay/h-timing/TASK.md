@@ -1,19 +1,19 @@
 ---
 id: E5.h
 title: Client clock sync, lead control and adaptive input delay
-status: deferred
+status: todo
 estimate: 45m
 depends: E5.g
 scope: src/Game.Net/Client/Timing/; tests/Game.Net.Tests/Client/Timing/; tasks/E5-netplay/h-timing/
 owner:
-assignee:
+assignee: claude
 needs:
 ---
 
 # E5.h Client clock sync, lead control and adaptive input delay
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md` and `docs/NETPLAY.md`.
-Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and `assignee:` then).
+Milestone M2 (developer, 2026-12-08: take epic E5 now).
 
 ## Goal
 `ClientTiming` estimates RTT, jitter and the server clock from Ping, computes the target lead and the input delay d with hysteresis, and stretches the local step clock by at most ±2 % (NETPLAY.md §6).

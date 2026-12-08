@@ -1,19 +1,19 @@
 ---
 id: E5.n
 title: Audio under rollback
-status: deferred
+status: todo
 estimate: 45m
 depends: E5.m, E4.6.c
 scope: godot/Scripts/Net/AudioRollback.cs; tasks/E5-netplay/n-audio-rollback/
 owner:
-assignee:
+assignee: claude
 needs:
 ---
 
 # E5.n Audio under rollback
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md` and `docs/NETPLAY.md`.
-Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and `assignee:` then).
+Milestone M2 (developer, 2026-12-08: take epic E5 now).
 
 ## Goal
 During netplay the synthesizer gets APU writes only from first-time simulated steps; after a rollback its register state is set from the re-simulated present (NETPLAY.md §7, Audio), and the effect is measured.

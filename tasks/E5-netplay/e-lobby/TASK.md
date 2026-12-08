@@ -1,19 +1,19 @@
 ---
 id: E5.e
 title: Lobby state machine (slots, pads, ready, pack hash)
-status: deferred
+status: todo
 estimate: 45m
 depends: E5.c
 scope: src/Game.Net/Lobby/; tests/Game.Net.Tests/Lobby/; tasks/E5-netplay/e-lobby/
 owner:
-assignee:
+assignee: claude
 needs:
 ---
 
 # E5.e Lobby state machine (slots, pads, ready, pack hash)
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md` and `docs/NETPLAY.md`.
-Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and `assignee:` then).
+Milestone M2 (developer, 2026-12-08: take epic E5 now).
 
 ## Goal
 `Lobby` holds the 12 slots, the pad assignment, ready flags and each peer's gameplay hash, applies `LobbyRequest`s with the rules of NETPLAY.md §5 and produces `LobbyState` revisions.

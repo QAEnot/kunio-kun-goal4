@@ -4,14 +4,13 @@ The top part is written by hand by the coordinator; the part below the marker is
 `python scripts/task.py now` and by every `task.py finish`. Decisions: [docs/DECISIONS.md](../docs/DECISIONS.md).
 
 ## Focus
-- Milestone M1.5 (modern view, new UI, T358 look). Current epic: **E19 Fill view** (the field fills the window;
-  decisions 2026-12-07/08 in [E19 GROUP.md](E19-fill-view/GROUP.md) and [E19.a NOTES.md](E19-fill-view/a-design/NOTES.md)).
-- E19 state: Core rule (b), config v2 (c), presentation 640x256 (d), weather (e), canvas composition (f) done.
-  Next: g (client setting: Fill appears in the client), then h (frame art, needs the developer), i (performance).
-- After E19: E5 netplay (M2). E20 kit colours waits for E5.
+- Milestone M2: **E5 netplay** (developer, 2026-12-08). Order: b transport → c messages → d auth / e lobby / g rollback →
+  f server core, h timing → i simulation → j, k, l → m Godot host/join → n audio. Spec: [docs/NETPLAY.md](../docs/NETPLAY.md).
+- E19 Fill view and E20.a-d kits are done; E20.e (netplay kits) follows E5.c and E5.e.
 
 ## Open questions for the developer
 - E19.h: the decorative frame art (pattern or texture) past the 640x256 cap; a placeholder is used until then.
+- E20.d: the clash colours (threshold 48, guest darkened to 5/8): screenshots sent 2026-12-08.
 
 ## Working agreements
 - Reports to the developer: short (about 15 lines), Russian, details in the task's NOTES.md.

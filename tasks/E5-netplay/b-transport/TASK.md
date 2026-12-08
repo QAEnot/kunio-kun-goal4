@@ -1,19 +1,19 @@
 ---
 id: E5.b
 title: Transport wrapper (LiteNetLib) and in-memory test transport
-status: deferred
+status: todo
 estimate: 60m
 depends: E5.a
 scope: src/Game.Net/Game.Net.csproj; src/Game.Net/Transport/; tests/Game.Net.Tests/Game.Net.Tests.csproj; tests/Game.Net.Tests/Transport/; Kunio.sln; tasks/E5-netplay/b-transport/
 owner:
-assignee:
+assignee: claude
 needs:
 ---
 
 # E5.b Transport wrapper (LiteNetLib) and in-memory test transport
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md` and `docs/NETPLAY.md`.
-Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and `assignee:` then).
+Milestone M2 (developer, 2026-12-08: take epic E5 now).
 
 ## Goal
 `ITransport` abstracts the two channels of NETPLAY.md §2 with a LiteNetLib implementation and an in-memory implementation that simulates latency, jitter and loss deterministically (seeded), plus the new test project `tests/Game.Net.Tests`.

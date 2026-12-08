@@ -1,19 +1,19 @@
 ---
 id: E5.l
 title: Dedicated server CLI, allowlist, Dockerfile and systemd unit
-status: deferred
+status: todo
 estimate: 60m
 depends: E5.f
 scope: src/Game.Server/; deploy/; tasks/E5-netplay/l-dedicated/
 owner:
-assignee:
+assignee: claude
 needs:
 ---
 
 # E5.l Dedicated server CLI, allowlist, Dockerfile and systemd unit
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md` and `docs/NETPLAY.md`.
-Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and `assignee:` then).
+Milestone M2 (developer, 2026-12-08: take epic E5 now).
 
 ## Goal
 `Kunio.Game.Server host ...` (NETPLAY.md §10) runs `ServerCore` on LiteNetLib with a key file, an IP/CIDR allowlist reloaded on SIGHUP, a content pack, and ships as a Docker image and a systemd unit.

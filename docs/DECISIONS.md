@@ -35,6 +35,7 @@ the linked file.
 
 ## Players and netplay
 - 2026-11-19: gameplay mods are allowed in netplay; clients compare gameplay hashes. [docs/NETPLAY.md](NETPLAY.md)
+- 2026-12-08: netplay E5 starts now (after M1.5's E19/E20.a-d); all leaves for claude. [E5](../tasks/E5-netplay/GROUP.md)
 - 2026-11-27: up to 12 humans; free and disconnected places are played by the AI; changes only in a pause or the
   half break. Server easy to deploy on any VDS. [docs/NETPLAY.md](NETPLAY.md), [research/notes/TWELVE_PLAYERS.md](../research/notes/TWELVE_PLAYERS.md)
 - 2026-12-08: local play up to 4 pads; more humans only over the network. [E6](../tasks/E6-twelve-players/GROUP.md)

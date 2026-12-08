@@ -1,19 +1,19 @@
 ---
 id: E5.g
 title: Client rollback core (prediction, rollback window, re-simulation)
-status: deferred
+status: todo
 estimate: 60m
 depends: E5.c
 scope: src/Game.Net/Client/Rollback/; tests/Game.Net.Tests/Client/Rollback/; tasks/E5-netplay/g-rollback/
 owner:
-assignee:
+assignee: claude
 needs: rom
 ---
 
 # E5.g Client rollback core (prediction, rollback window, re-simulation)
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md` and `docs/NETPLAY.md`.
-Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and `assignee:` then).
+Milestone M2 (developer, 2026-12-08: take epic E5 now).
 
 ## Goal
 `RollbackSession` implements NETPLAY.md §7 for one client: own input with delay d, prediction of other slots, rollback on corrected inputs within W = 4 steps, confirmed snapshot, hold when the window is full.

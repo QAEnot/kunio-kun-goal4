@@ -1,19 +1,19 @@
 ---
 id: E5.f
 title: Server core: step clock, input arbiter, confirmed broadcast, hashes
-status: deferred
+status: todo
 estimate: 60m
 depends: E5.d, E5.e
 scope: src/Game.Net/Server/; tests/Game.Net.Tests/Server/; tasks/E5-netplay/f-server-core/
 owner:
-assignee:
+assignee: claude
 needs: rom
 ---
 
 # E5.f Server core: step clock, input arbiter, confirmed broadcast, hashes
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md` and `docs/NETPLAY.md`.
-Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and `assignee:` then).
+Milestone M2 (developer, 2026-12-08: take epic E5 now).
 
 ## Goal
 `ServerCore` runs the authoritative match: exact step clock, input collection per slot with the deadline rule, Confirmed broadcast with redundancy and a hash every 20 steps (NETPLAY.md §6, §3).

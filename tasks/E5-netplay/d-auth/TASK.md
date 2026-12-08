@@ -1,19 +1,19 @@
 ---
 id: E5.d
 title: Handshake: HMAC challenge/response, mutual proof, rate limit
-status: deferred
+status: todo
 estimate: 45m
 depends: E5.c
 scope: src/Game.Net/Auth/; tests/Game.Net.Tests/Auth/; tasks/E5-netplay/d-auth/
 owner:
-assignee:
+assignee: claude
 needs:
 ---
 
 # E5.d Handshake: HMAC challenge/response, mutual proof, rate limit
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md` and `docs/NETPLAY.md`.
-Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and `assignee:` then).
+Milestone M2 (developer, 2026-12-08: take epic E5 now).
 
 ## Goal
 `Handshake` implements NETPLAY.md §4 on both sides (server and client state machines) over `ITransport`, without ever sending the key.

@@ -23,7 +23,7 @@ Milestone M2. Decided architecture (research 2026-11-19, docs/EXECUTION_PLAN.md)
 
 ## Leaves (E5.a, 2026-11-19; specification `docs/NETPLAY.md`)
 
-All implementation leaves are `deferred` until milestone M1 is done. Order and dependencies:
+Developer, 2026-12-08: take epic E5 now; the leaves are `todo` for claude. Order and dependencies:
 
 ```
 E5.b transport ─ E5.c messages ─┬─ E5.d auth ──┐

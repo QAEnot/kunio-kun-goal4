@@ -1,19 +1,19 @@
 ---
 id: E5.j
 title: Desync detection and resync
-status: deferred
+status: todo
 estimate: 45m
 depends: E5.i
 scope: src/Game.Net/Resync/; src/Game.Net/Server/ServerCore.cs; src/Game.Net/Client/Rollback/RollbackSession.cs; tests/Game.Net.Tests/Resync/; tasks/E5-netplay/j-resync/
 owner:
-assignee:
+assignee: claude
 needs:
 ---
 
 # E5.j Desync detection and resync
 
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"), `AGENTS.md` and `docs/NETPLAY.md`.
-Milestone M2: deferred until M1 is done (the coordinator sets `status: todo` and `assignee:` then).
+Milestone M2 (developer, 2026-12-08: take epic E5 now).
 
 ## Goal
 A client whose confirmed hash differs requests and loads the server state and continues; more than 3 resyncs in 60 s disconnect it (NETPLAY.md §8).
