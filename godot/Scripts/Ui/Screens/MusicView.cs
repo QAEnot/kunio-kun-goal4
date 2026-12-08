@@ -22,7 +22,7 @@ public partial class MusicView : UiScreenView
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         Player = MenuMusic.Get(this);
-        var screen = new MusicScreen(ClientText.For(settings), KunioSession.SoundImage != null, LockerRoomView.Music, Pad);
+        var screen = new MusicScreen(ClientText.For(settings), KunioSession.SoundImage != null, Pad);
         screen.Preview += Player.Play;
         screen.Chosen += row =>
         {
@@ -33,7 +33,18 @@ public partial class MusicView : UiScreenView
         // B: back without a change; the locker room's tune (the chosen one or the menu's) comes back there.
         screen.Closed += () => { if (ReadPads) GetTree().ChangeSceneToFile(LockerRoomView.ScenePath); };
         Player.Play(T358Music.List[screen.Row]);
+        _screen = screen;
         return screen;
+    }
+
+    private MusicScreen? _screen;
+    private double _time;
+
+    public override void _Process(double delta)
+    {
+        _time += delta;
+        if (_screen != null) _screen.Frame = 1 + (long)(_time * 60);           // E18.n: the cheerleader's animation
+        base._Process(delta);
     }
 
     /// <summary>The tune of a row; Рандом (row 0): one of the other available rows.</summary>
