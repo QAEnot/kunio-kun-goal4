@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 217 из 224 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 218 из 224 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -144,7 +144,7 @@
 | E19 | **[Fill view: the field fills the client window (third screen setting)](tasks/E19-fill-view/GROUP.md)** | ◐ |  | E18 |  |
 | E19.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design: fill view sizes, cap and frame, and its relation to the match's view rule](tasks/E19-fill-view/a-design/TASK.md) | ✅ | 60m |  | → claude |
 | E19.b | &nbsp;&nbsp;&nbsp;&nbsp;[Core: the Fill view rule (640 x 256 area), visibility, markers and snapshot flag](tasks/E19-fill-view/b-core-fill-rule/TASK.md) | ✅ | 60m |  | → claude |
-| E19.c | &nbsp;&nbsp;&nbsp;&nbsp;[Core: match config version 2 with a view-rule byte (Classic, Wide, Fill)](tasks/E19-fill-view/c-config-fill/TASK.md) | ☐ ▶ | 60m | E19.b | → claude |
+| E19.c | &nbsp;&nbsp;&nbsp;&nbsp;[Core: match config version 2 with a view-rule byte (Classic, Wide, Fill)](tasks/E19-fill-view/c-config-fill/TASK.md) | ✅ | 60m | E19.b | → claude |
 | E19.d | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation: field view and sprites of the rule area at any size (Fill 640 x 256)](tasks/E19-fill-view/d-presentation-fill-view/TASK.md) | ☐ ▶ | 60m | E19.b | → claude |
 | E19.e | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation: weather over the whole Fill area](tasks/E19-fill-view/e-fill-weather/TASK.md) | ☐ | 60m | E19.d | → claude |
 | E19.f | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation: fill canvas composition (drawn area, HUD band, frame mask, pillarbox)](tasks/E19-fill-view/f-fill-canvas/TASK.md) | ☐ | 60m | E19.d | → claude |

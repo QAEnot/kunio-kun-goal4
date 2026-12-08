@@ -92,17 +92,19 @@ namespace Kunio.Game.Core.Flow
     /// be hashed and sent in the lobby. It holds no engine addresses; E13.b maps it to a match.
     /// </summary>
     /// <remarks>
-    /// Binary form, version 1, <see cref="Size"/> bytes, multi-byte values little-endian:
+    /// Binary form, version 2 (E19.c), <see cref="Size"/> bytes, multi-byte values little-endian:
     /// 0 version; 1-2 humans of team 0, 1; 3 mode; 4 flags (bit 0 overtime, 1 penalties, 2 host team on the left is team 1,
-    /// 3 SELECT switch, 4 autoban, 5 captain may move a human without consent, 6 wide view, 7 same team allowed); 5-6 overtime half seconds; 7-8 half seconds;
+    /// 3 SELECT switch, 4 autoban, 5 captain may move a human without consent, 6 reserved (0; the wide view of version 1), 7 same team
+    /// allowed); 5-6 overtime half seconds; 7-8 half seconds;
     /// 9 bot speed; 10 humidity percent; 11 rain; 12 wind; 13 surface; 14 lightning; 15 tornado; 16-17 team ids; 18 autoban
-    /// count; then per team 14 bytes: formation, 6 characters, 6 controllers, captain.
+    /// count; then per team 14 bytes: formation, 6 characters, 6 controllers, captain; then the view rule (<see cref="ClassicViewRule"/>:
+    /// 0 Classic, 1 Wide, 2 Fill). Version 1 (the rule in flag bit 6, no Fill) is rejected: it was never stored or sent.
     /// </remarks>
     public sealed class MatchConfig
     {
-        public const byte Version = 1;
-        private const int LineupSize = 2 + 2 * TeamLineup.Positions, LineupStart = 19;
-        public const int Size = LineupStart + 2 * LineupSize;
+        public const byte Version = 2;
+        private const int LineupSize = 2 + 2 * TeamLineup.Positions, LineupStart = 19, ViewRuleAt = LineupStart + 2 * LineupSize;
+        public const int Size = ViewRuleAt + 1;
 
         /// <summary>Twelve national teams of the original campaign, with Japan split in two: 12 + 2 (developer); see <see cref="Teams"/>.</summary>
         public const int TeamCount = 14;
@@ -144,7 +146,7 @@ namespace Kunio.Game.Core.Flow
             if (team0 == team1 && !allowSameTeam) throw new ArgumentException("Both sides chose the same team.", nameof(team1));
             // The count is kept only with autoban on, so that equal configs have equal bytes.
             Range(autobanCount, autoban ? 1 : 0, autoban ? MaxAutoban : 0, nameof(autobanCount));
-            Range((int)viewRule, 0, 1, nameof(viewRule));
+            Range((int)viewRule, 0, 2, nameof(viewRule));
             TeamLineup a = lineup0 ?? TeamLineup.Default(0, humans0), b = lineup1 ?? TeamLineup.Default(1, humans1);
             if (a.Check(0, humans0) is string e0) throw new ArgumentException($"Invalid line-up: {e0}.", nameof(lineup0));
             if (b.Check(1, humans1) is string e1) throw new ArgumentException($"Invalid line-up: {e1}.", nameof(lineup1));
@@ -209,7 +211,7 @@ namespace Kunio.Game.Core.Flow
         /// <summary>Both sides may choose the same national team.</summary>
         public bool AllowSameTeam { get; }
 
-        /// <summary>A gameplay rule (E11.g): one per match for all peers.</summary>
+        /// <summary>A gameplay rule (E11.g; Fill E19): one per match for all peers.</summary>
         public ClassicViewRule ViewRule { get; }
 
         /// <summary>Human players of a team, 0 = CPU.</summary>
@@ -228,7 +230,7 @@ namespace Kunio.Game.Core.Flow
             target[2] = _humans[1];
             target[3] = (byte)Mode;
             target[4] = (byte)((Overtime ? 1 : 0) | (Penalties ? 2 : 0) | HostTeam << 2 | (SelectSwitch ? 8 : 0)
-                | (Autoban ? 16 : 0) | (CaptainMayMoveHumans ? 32 : 0) | (ViewRule == ClassicViewRule.Wide ? 64 : 0) | (AllowSameTeam ? 128 : 0));
+                | (Autoban ? 16 : 0) | (CaptainMayMoveHumans ? 32 : 0) | (AllowSameTeam ? 128 : 0));
             target[5] = (byte)OvertimeSeconds;
             target[6] = (byte)(OvertimeSeconds >> 8);
             target[7] = (byte)HalfSeconds;
@@ -252,6 +254,7 @@ namespace Kunio.Game.Core.Flow
                 part[LineupSize - 1] = _lineups[t].Captain;
             }
 
+            target[ViewRuleAt] = (byte)ViewRule;
             return Size;
         }
 
@@ -269,6 +272,7 @@ namespace Kunio.Game.Core.Flow
             if (source.Length != Size) throw new FormatException($"A match config is {Size} bytes.");
             if (source[0] != Version) throw new FormatException($"Unknown match config version {source[0]}.");
             byte flags = source[4];
+            if ((flags & 64) != 0) throw new FormatException("Reserved match config flag bit 6 is set.");
             try
             {
                 return new MatchConfig(
@@ -277,7 +281,7 @@ namespace Kunio.Game.Core.Flow
                     source[7] | source[8] << 8, (BotSpeed)source[9], source[10],
                     source[11], source[12], (FieldSurface)source[13], source[14], source[15],
                     source[16], source[17], (flags & 16) != 0, source[18],
-                    (flags & 32) != 0, (flags & 128) != 0, (flags & 64) != 0 ? ClassicViewRule.Wide : ClassicViewRule.Classic,
+                    (flags & 32) != 0, (flags & 128) != 0, (ClassicViewRule)source[ViewRuleAt],
                     ReadLineup(source.Slice(LineupStart, LineupSize)), ReadLineup(source.Slice(LineupStart + LineupSize, LineupSize)));
             }
             catch (ArgumentException e)

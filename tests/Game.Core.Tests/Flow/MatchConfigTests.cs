@@ -46,10 +46,34 @@ public sealed class MatchConfigTests
         Assert.Equal((Formation.F122, (byte)4), (r.Lineup(1).Formation, r.Lineup(1).Captain));
     }
 
+    [Fact]
+    public void EveryViewRuleRoundTrips()
+    {
+        foreach (ClassicViewRule rule in new[] { ClassicViewRule.Classic, ClassicViewRule.Wide, ClassicViewRule.Fill })
+        {
+            byte[] bytes = new MatchConfig(viewRule: rule).ToBytes();
+            Assert.Equal((byte)rule, bytes[MatchConfig.Size - 1]);
+            Assert.Equal(0, bytes[4] & 64);
+            Assert.Equal(rule, MatchConfig.Read(bytes).ViewRule);
+        }
+    }
+
+    [Fact]
+    public void VersionOneReservedBitAndUnknownRuleAreRejected()
+    {
+        byte[] bytes = new MatchConfig(viewRule: ClassicViewRule.Fill).ToBytes();
+        byte[] v1 = (byte[])bytes.Clone(); v1[0] = 1;
+        Assert.Throws<FormatException>(() => MatchConfig.Read(v1));
+        byte[] reserved = (byte[])bytes.Clone(); reserved[4] |= 64;
+        Assert.Throws<FormatException>(() => MatchConfig.Read(reserved));
+        byte[] rule = (byte[])bytes.Clone(); rule[MatchConfig.Size - 1] = 3;
+        Assert.Throws<FormatException>(() => MatchConfig.Read(rule));
+    }
+
     /// <summary>The layout is part of the network protocol: a change must bump the version.</summary>
     [Fact]
     public void DefaultBytesAreStable() => Assert.Equal(
-        "0101010043" + "1E00" + "7800" + "0000" + "0000010000" + "000100" + "00000102030405010000000000" + "01" + "00000102030405020000000000" + "02",
+        "0201010003" + "1E00" + "7800" + "0000" + "0000010000" + "000100" + "00000102030405010000000000" + "01" + "00000102030405020000000000" + "02" + "01",
         Convert.ToHexString(new MatchConfig().ToBytes()));
 
     [Fact]
@@ -83,7 +107,7 @@ public sealed class MatchConfigTests
         { "autoban too many", () => new MatchConfig(autoban: true, autobanCount: 14) },
         { "autoban none", () => new MatchConfig(autoban: true) },
         { "autoban off with a count", () => new MatchConfig(autobanCount: 1) },
-        { "view", () => new MatchConfig(viewRule: (ClassicViewRule)2) },
+        { "view", () => new MatchConfig(viewRule: (ClassicViewRule)3) },
         { "formation", () => new MatchConfig(lineup0: Lineup((Formation)3, 1, 1)) },
         { "same character twice", () => new MatchConfig(lineup0: new TeamLineup(0, new byte[] { 0, 0, 2, 3, 4, 5 }, new byte[] { 1, 0, 0, 0, 0, 0 }, 1)) },
         { "character range", () => new MatchConfig(lineup0: new TeamLineup(0, new byte[] { 6, 1, 2, 3, 4, 5 }, new byte[] { 1, 0, 0, 0, 0, 0 }, 1)) },
