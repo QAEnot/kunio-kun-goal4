@@ -1,7 +1,7 @@
 ---
 id: E20.a
 title: Design: a match's kits shared with every client (option b), chosen from pack and mod kit files
-status: deferred
+status: done
 estimate: 60m
 depends: E5.e
 scope: tasks/E20-kit-colours/

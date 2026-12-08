@@ -21,12 +21,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E20.a: kit design: side kits shared as 128 bytes, captain's choice, named variants, clash rule; leaves b-e (2026-12-08)
 - E19.h: fill frame as its own tiled node (placeholder tile), picture is the drawn rectangle (2026-12-08)
 - E19.i: fill frame time measured; only the drawn rectangle converted to RGB (2026-12-08)
 - E19.g: client fill setting, scale rule, canvas follows the window (2026-12-08)
 - E19.f: fill canvas composition (layout, drawn area, HUD band, frame) (2026-12-08)
 - E21.c: task.py: stderr apart from output, failed tests with messages (2026-12-08)
-- E19.e: weather over the whole Fill area (2026-12-08)
 
 ## In progress
 - none
