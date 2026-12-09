@@ -1,7 +1,7 @@
 ---
 id: E22.h
 title: Menu sounds: move, choose and cancel as the original or T358 plays them
-status: todo
+status: done
 estimate: 60m
 depends: E22.g
 scope: godot/Scripts/Ui/; godot/Scripts/Audio/; research/notes/; tasks/E22-screen-polish/h-menu-sounds/

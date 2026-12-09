@@ -61,6 +61,7 @@ public abstract partial class UiScreenView : Control
         _rect = new TextureRect { Texture = _texture, StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.Nearest };
         AddChild(_rect);
         Screen = CreateScreen(Settings);
+        Screen.Sound += sound => Kunio.Client.Audio.MenuMusic.Effect(this, sound);   // E22.h
         if (Tune != 0 && ReadPads) Kunio.Client.Audio.MenuMusic.Want(this, Tune);
         Redraw();
         Resized += Layout;

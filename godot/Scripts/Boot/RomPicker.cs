@@ -261,6 +261,8 @@ public partial class RomPicker : Control
             bool focus = screen.Focused == screen.HalfTimeRow;
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14a-ui-demo.png")); }
+            var sounds = new System.Collections.Generic.List<byte>();         // E22.h: a sound per press, by button
+            screen.Sound += sounds.Add;
             Tap(PadBits.Right);
             bool half = screen.HalfTime == 1;
             Frame(0, PadBits.Down); Frame(0, 0);                                 // pad 2 does not steer player 1's screen
@@ -287,11 +289,16 @@ public partial class RomPicker : Control
             bool relabel = screen.Focused == screen.HalfTimeRow && screen.HalfTimeRow.Values[0] == "2 MIN" && screen.HalfTime == 1;
             Tap(PadBits.A); Tap(PadBits.A); Tap(PadBits.A);                     // A on the last row: the screen is done
             advance &= started == 0;
+            string heard = string.Join(",", sounds.Select(s => s.ToString("X2")));
+            bool sound = heard == string.Join(",", Enumerable.Repeat("32", 11).Concat(new[] { "33", "34", "34", "33", "33", "33" }));
+            if (!sound) throw new InvalidOperationException($"ui: menu sounds {heard}");
+            string probes = string.Join(",", new byte[] { 0x32, 0x33, 0x34 }.Select(s => $"{s:X2}:{Kunio.Client.Audio.MenuMusic.Probe(s)}"));
+            if (probes.Contains(":0")) throw new InvalidOperationException($"ui: a menu sound is silent {probes}");
             view.Redraw();
             if (shots != null) view.SavePng(Path.Combine(shots, "e14a-ui-demo-en.png"));
             if (!drawn || !focus || !half || !owner || !clamp || !repeat || !wrap || confirmed != 0 || back != 0 || !relabel || !advance)
                 throw new InvalidOperationException($"ui: drawn={drawn} focus={focus} half={half} owner={owner} clamp={clamp} repeat={repeat} wrap={wrap} confirmed={confirmed} back={back} relabel={relabel} advance={advance}");
-            GD.Print("KUNIO SMOKE UI ok");
+            GD.Print($"KUNIO SMOKE UI ok (sounds {sounds.Count}, APU writes {probes})");
         }
         finally { RemoveChild(view); view.QueueFree(); }
     }
