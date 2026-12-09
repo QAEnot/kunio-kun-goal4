@@ -3,6 +3,8 @@ using System.Linq;
 using Godot;
 using Kunio.Client.Boot;
 using Kunio.Client.Settings;
+using Kunio.Client.Ui;
+using Kunio.Client.Ui.Screens;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Messages;
@@ -17,6 +19,9 @@ namespace Kunio.Client.Net;
 /// (captains), start (host), next game or end of series (host, after a match). It rebuilds itself on every LobbyState or Players.
 /// <para>E20.l: in the Team select phase the game's team select screen covers it (<see cref="NetTeamSelectView"/>), with a Leave
 /// button in the corner.</para>
+/// <para>E20.m: in the Tactics phase the game's locker room covers it (<see cref="NetLockerView"/>, with Тактика and Форма as
+/// <see cref="NetTacticsView"/> / <see cref="NetKitView"/>), the captain's wishes go out through <see cref="NetWishes"/>, and the host
+/// starts the match once everybody is ready and the kits do not clash (as offline: the last captain's В игру starts it).</para>
 /// </summary>
 public partial class LobbyScreen : Control
 {
@@ -26,9 +31,15 @@ public partial class LobbyScreen : Control
     private Label _log = null!;
     private Strings _text = null!;
     private NetClient? _client;
-    private bool _dirty = true, _leaving, _shot;
-    private NetTeamSelectView? _teams;
-    private Button? _teamsLeave;
+    private bool _dirty = true, _leaving, _shot, _lockerShot;
+
+    // E20.l/E20.m: the game's screen over the lobby, by phase.
+    private enum Overlay { None, Teams, Locker, Kit, Tactics }
+    private Overlay _shown, _tacticsScreen = Overlay.Locker;
+    private UiScreenView? _overlay;
+    private Button? _overlayLeave;
+    private NetWishes? _wishes;
+    private int _startOn = -1;
 
     public override void _Ready()
     {
@@ -66,43 +77,105 @@ public partial class LobbyScreen : Control
             GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, NetMatchRunner.ScenePath);
             return;
         }
-        ShowTeamSelect(_client.Lobby?.Phase == LobbyPhase.TeamSelect);
+        LobbyPhase? phase = _client.Lobby?.Phase;
+        if (phase != LobbyPhase.Tactics) { _tacticsScreen = Overlay.Locker; _wishes = null; }
+        else _wishes ??= new NetWishes(_client);
+        ShowOverlay(phase == LobbyPhase.TeamSelect ? Overlay.Teams : phase == LobbyPhase.Tactics ? _tacticsScreen : Overlay.None);
+        _wishes?.Tick();
+        StartWhenReady();
         if (_dirty) { _dirty = false; Rebuild(); }
         _log.Text = string.Join("\n", NetSession.Log.Skip(System.Math.Max(0, NetSession.Log.Count - 8)));
     }
 
-    // E20.l: the game's team select over the lobby while the phase lasts.
-    private void ShowTeamSelect(bool show)
+    // E20.l/E20.m: the game's screen for the phase over the lobby (a Leave button in the corner).
+    private void ShowOverlay(Overlay want)
     {
         var margin = GetNode<Control>("Margin");
-        if (show && _teams == null)
+        if (want != _shown)
         {
-            _teams = new NetTeamSelectView();
-            AddChild(_teams);
-            _teamsLeave = new Button { Text = _text["net.leave_room"], Position = new Vector2(8, 8) };
-            _teamsLeave.Pressed += LeaveRoom;
-            AddChild(_teamsLeave);
-            margin.Visible = false;
-            NetSession.AddLog("team select on the game's screen");
+            _overlay?.QueueFree();
+            _overlay = null;
+            _shown = want;
+            switch (want)
+            {
+                case Overlay.Teams:
+                    _overlay = new NetTeamSelectView();
+                    break;
+                case Overlay.Locker:
+                    var locker = new NetLockerView { Wishes = _wishes! };
+                    locker.Open += item => _tacticsScreen = item == LockerRoomScreen.Item.Kit ? Overlay.Kit : Overlay.Tactics;
+                    _overlay = locker;
+                    break;
+                case Overlay.Kit:
+                    var kit = new NetKitView { Wishes = _wishes! };
+                    kit.Close += () => _tacticsScreen = Overlay.Locker;
+                    _overlay = kit;
+                    break;
+                case Overlay.Tactics:
+                    var tactics = new NetTacticsView { Wishes = _wishes! };
+                    tactics.Close += () => _tacticsScreen = Overlay.Locker;
+                    _overlay = tactics;
+                    break;
+            }
+            if (_overlay != null)
+            {
+                AddChild(_overlay);
+                if (_overlayLeave == null)
+                {
+                    _overlayLeave = new Button { Text = _text["net.leave_room"], Position = new Vector2(8, 8) };
+                    _overlayLeave.Pressed += LeaveRoom;
+                    AddChild(_overlayLeave);
+                }
+                MoveChild(_overlayLeave, -1);
+                NetSession.AddLog($"{want} on the game's screen");
+            }
+            else
+            {
+                _overlayLeave?.QueueFree();
+                _overlayLeave = null;
+                _dirty = true;
+            }
+            margin.Visible = _overlay == null;
         }
-        else if (!show && _teams != null)
+        Screenshots();
+    }
+
+    // Smoke screenshots (KUNIO_SCREENSHOTS): the net team select once side 0 picked (E20.l), the net locker room (E20.m).
+    private void Screenshots()
+    {
+        if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is not { } shots || _client!.Lobby is not { } lobby) return;
+        if (_overlay is NetTeamSelectView teams && !_shot && lobby.Series.Pick(0) >= 0 && teams.TeamSelect != null)
         {
-            _teams.QueueFree();
-            _teamsLeave?.QueueFree();
-            _teams = null;
-            _teamsLeave = null;
-            margin.Visible = true;
-            _dirty = true;
-        }
-        if (_teams != null && !_shot && _client!.Lobby is { } lobby && lobby.Series.Pick(0) >= 0
-            && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots && _teams.TeamSelect != null)
-        {
-            _shot = true;                                                       // E20.l smoke: the net team select once side 0 picked
+            _shot = true;
             System.IO.Directory.CreateDirectory(shots);
-            _teams.Sync();
-            _teams.Redraw();
-            _teams.SavePng(System.IO.Path.Combine(shots, "e20l-net-team-select.png"));
+            teams.Sync();
+            teams.Redraw();
+            teams.SavePng(System.IO.Path.Combine(shots, "e20l-net-team-select.png"));
         }
+        if (_overlay is NetLockerView locker && !_lockerShot && locker.Locker != null)
+        {
+            _lockerShot = true;
+            System.IO.Directory.CreateDirectory(shots);
+            locker.Refresh();
+            locker.Redraw();
+            locker.SavePng(System.IO.Path.Combine(shots, "e20m-net-locker.png"));
+        }
+    }
+
+    // E20.m: the host starts the match once every human is ready and the kits do not clash (once per LobbyState).
+    private void StartWhenReady()
+    {
+        if (_client is not { IsHost: true } c || c.Lobby is not { Phase: LobbyPhase.Tactics, KitClash: false } lobby || lobby.Revision == _startOn) return;
+        bool any = false;
+        foreach (LobbySlot slot in lobby.Slots)
+        {
+            if (slot.PlayerId == 0) continue;
+            if (!slot.Ready) return;
+            any = true;
+        }
+        if (!any) return;
+        _startOn = lobby.Revision;
+        c.Request(LobbyAction.StartMatch);
     }
 
     private void LeaveRoom()
@@ -166,27 +239,6 @@ public partial class LobbyScreen : Control
             int left = lobby.Config.HostTeam;
             _column.AddChild(new Label { Text = _text.Format("net.kits", lobby.Pick(left), lobby.Pick(left ^ 1)) });
             if (lobby.KitClash) _column.AddChild(new Label { Text = _text["teams.kit_clash"], Modulate = Colors.Red });
-        }
-        if (lobby.Phase == LobbyPhase.Tactics && own != 0 && lobby.Slots[own - 1].Captain)
-        {
-            // E20.k: the captain steps the field shirt and shorts (NETPLAY.md §5 MenuEdit 3), saved for the team; team select is the
-            // game's screen (E20.l), the locker room comes with E20.m.
-            int side = NetSession.SideOf(own), team = lobby.Config.Team(side);
-            KitPick now = lobby.Pick(side);
-            void Step(int shirt, int shorts)
-            {
-                var next = new KitPick(KitPick.Of(KitPick.Shirt(now.Field) + shirt, KitPick.Shorts(now.Field) + shorts), now.Keeper);
-                MatchKitChoice.Remember(team, next);
-                c.Edit(MenuEditKind.Kit, MatchKitChoice.NetPayload(side, next));
-            }
-            actions.AddChild(new Label { Text = _text["net.kit"] });
-            foreach ((string label, int shirt, int shorts) in new[] { ("◀" + _text["kit.shirt"], -1, 0), (_text["kit.shirt"] + "▶", 1, 0),
-                         ("◀" + _text["kit.shorts"], 0, -1), (_text["kit.shorts"] + "▶", 0, 1) })
-            {
-                var b = new Button { Text = label };
-                b.Pressed += () => Step(shirt, shorts);
-                actions.AddChild(b);
-            }
         }
         if (c.IsHost && lobby.Phase == LobbyPhase.Tactics)
         {

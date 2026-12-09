@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 259 из 276 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 260 из 276 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -173,8 +173,8 @@
 | E20.j | &nbsp;&nbsp;&nbsp;&nbsp;[Locker room "Kit" menu: Shirt / Shorts items (field and keeper) changed with Left/Right, clash warning](tasks/E20-kit-colours/j-kit-menu-colours/TASK.md) | ✅ | 45m | E20.i | → claude |
 | E20.k | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay protocol and server: kit picks (T358 table), AI random non-clashing, clash refuses ready and Start"](tasks/E20-kit-colours/k-netplay-kit-picks/TASK.md) | ✅ | 90m | E20.g | → claude |
 | E20.l | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay team select on the game's team select screen, kits dressed as offline"](tasks/E20-kit-colours/l-netplay-team-select/TASK.md) | ✅ | 90m | E20.k | → claude |
-| E20.m | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay Tactics phase on the game's locker room with the Kit menu; В игру refused on a clash"](tasks/E20-kit-colours/m-netplay-locker-room/TASK.md) | ☐ ▶ | 60m | E20.l | → claude |
-| E20.n | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay smoke: two captains in clashing kits are refused, one changes, the match starts in the chosen kits"](tasks/E20-kit-colours/n-netplay-kit-smoke/TASK.md) | ☐ | 45m | E20.m | → claude |
+| E20.m | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay Tactics phase on the game's locker room with the Kit menu; В игру refused on a clash"](tasks/E20-kit-colours/m-netplay-locker-room/TASK.md) | ✅ | 60m | E20.l | → claude |
+| E20.n | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay smoke: two captains in clashing kits are refused, one changes, the match starts in the chosen kits"](tasks/E20-kit-colours/n-netplay-kit-smoke/TASK.md) | ☐ ▶ | 45m | E20.m | → claude |
 | E21 | **[Agent workflow: fewer tool calls, context that survives a new session](tasks/E21-agent-workflow/GROUP.md)** | ✅ |  |  |  |
 | E21.a | &nbsp;&nbsp;&nbsp;&nbsp;[scripts/task.py (start, test, finish, now, clean), tasks/NOW.md, docs/DECISIONS.md](tasks/E21-agent-workflow/a-task-script/TASK.md) | ✅ | 60m |  | → claude |
 | E21.b | &nbsp;&nbsp;&nbsp;&nbsp;[task.py finish: NOW.md and the board go into the merge commit (no extra board commit)](tasks/E21-agent-workflow/b-board-in-merge/TASK.md) | ✅ | 15m | E21.a | → claude |

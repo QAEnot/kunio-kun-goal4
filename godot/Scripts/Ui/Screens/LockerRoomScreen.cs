@@ -86,6 +86,9 @@ public sealed class LockerRoomScreen : UiScreen
 
     private bool _refused;
 
+    /// <summary>E20.m: a line under the box when nothing is refused (the network game: "ready, waiting for the others"); null: none.</summary>
+    public string? Status { get; set; }
+
     protected override void Build()
     {
         Strings t = Text;
@@ -198,6 +201,7 @@ public sealed class LockerRoomScreen : UiScreen
         public override void Draw(UiCanvas canvas, bool focused)
         {
             if (_s.Refused) canvas.Centred(Y + 91, _s.Text["teams.kit_clash"], UiColors.Used);   // E20.g: under the box
+            else if (_s.Status != null) canvas.Centred(Y + 91, _s.Status, UiColors.Text);        // E20.m
             canvas.Frame(24, Y, 208, 88, UiColors.Text);                       // E18.j: 2 px, as the hack's tiles 40C-41A
             canvas.Frame(25, Y + 1, 206, 86, UiColors.Text);
             for (int i = 0; i < Places.Length; i++)
