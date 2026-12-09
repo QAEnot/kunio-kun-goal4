@@ -10,7 +10,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - Next: **E22 screen and menu polish** (developer's review 2026-12-09), one chain starting with E22.a (window fill).
 
 ## Open questions for the developer
-- E20.g: an AI side on a clash: proposed it still changes automatically; the block is for human-chosen kits.
+- (none: E20.g answered 2026-12-09: an AI side takes a random kit that does not clash.)
 
 ## Working agreements
 - Reports to the developer: short (about 15 lines), Russian, details in the task's NOTES.md.
@@ -31,7 +31,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - none
 
 ## Ready for claude
-- E20.g 60m: [A kit clash blocks the match start and tells the captain to change the kit](E20-kit-colours/g-clash-blocks-start/TASK.md)
+- E20.h 60m: [Kit picks from T358's kit table, saved per team; random non-clashing kit for an AI side](E20-kit-colours/h-kit-pick-model/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

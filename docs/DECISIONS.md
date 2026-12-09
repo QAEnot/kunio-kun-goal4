@@ -52,6 +52,10 @@ the linked file.
   (`"name"`) in kit files; similar shirts → the guest side takes its second kit or a darkened one. [E20.a NOTES](../tasks/E20-kit-colours/a-design/NOTES.md)
 - 2026-12-09: replaces the automatic guest change above: on a kit clash the match does not start and the screen says
   plainly that a kit must be changed. [E20.g](../tasks/E20-kit-colours/g-clash-blocks-start/TASK.md)
+- 2026-12-09: kits are chosen on team select: after the team, the field player (Left/Right shirt, Up/Down shorts), A, then the
+  keeper the same way; colours from T358's kit table (16 shirts, 16 shorts); the choice is saved per team; an AI side gets a
+  random kit that does not clash; the locker room's "Kit" menu gets "Shirt"/"Shorts" items (Left/Right); a clash shows a
+  warning. [E20.h](../tasks/E20-kit-colours/h-kit-pick-model/TASK.md)
 - 2026-12-09: the lobby sends the list of players with their names (message 0x15 Players); a captain whose connection fails is
   replaced by the lowest-numbered human of the team still present. [E5.f NOTES](../tasks/E5-netplay/f-server-core/NOTES.md)
 - 2026-12-09: player health: stalled 1 s / away 60 s without buttons / disconnected 5 s without packets → the AI plays, the player

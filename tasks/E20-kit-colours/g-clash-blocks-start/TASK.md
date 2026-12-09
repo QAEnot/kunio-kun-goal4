@@ -3,7 +3,7 @@ id: E20.g
 title: A kit clash blocks the match start and tells the captain to change the kit
 status: todo
 estimate: 60m
-depends: E20.f, E19.j
+depends: E20.j
 scope: src/Game.Presentation/Modern/; src/Game.Net/; godot/Scripts/Boot/; godot/Scripts/Ui/Screens/; godot/Scripts/Net/; data/text/; docs/NETPLAY.md; tests/; tasks/E20-kit-colours/g-clash-blocks-start/
 owner:
 assignee: claude
@@ -26,8 +26,7 @@ itself (shirts, every RGB channel < 48) stays. Today: offline `MatchKitChoice.Bu
 (godot/Scripts/Boot/MatchKitChoice.cs), netplay `ServerOptions.KitRule` / `MatchKitChoice.NetRule` and
 `KitRules.Classic` on the server.
 
-Open point (ask the developer if unclear): a side without a human captain (AI) cannot choose. Proposed: an AI side still
-takes its first non-clashing kit automatically; the block applies when both sides' kits were chosen by humans, or when
+Developer, 2026-12-09: an AI side takes a random kit that does not clash (E20.h), so the block applies when both sides' kits were chosen by humans, or when
 a human's choice clashes and the AI side has no kit left.
 
 ## Read first
