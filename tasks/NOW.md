@@ -20,19 +20,19 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E5.g: E5.g: client rollback session (own input with delay, prediction, snapshot per unconfirmed step, rollback on corrected inputs or commands, hold at W + d, confirmed hashes and Desync); INetMatch.LoadState (2026-12-09)
 - E5.f: E5.f: server core: exact step clock, input arbiter with the deadline rule, Confirmed with 8-step redundancy and hashes every 20 steps, commands, held breaks; INetMatch/ClassicNetMatch mode adapter; Players message 0x15; captain succession (2026-12-09)
 - E5.e: E5.e: lobby state machine per NETPLAY §5 (dense human numbers, phases, captains, team select order, MenuEdit validation, series); LobbyAction 7 StartMatch (2026-12-09)
 - E5.d: E5.d: HMAC handshake (server and client state machines), mutual proof, per-address rate limit, 5 s timeout; ITransport.Address (2026-12-09)
 - E5.c: E5.c: all 18 NETPLAY.md §3 messages with a strict little-endian codec (deflate State); LiteNetLib 2.1.5 (2026-12-08)
 - E5.b: E5.b: ITransport with LiteNetLib 1.3.5 (UDP) and a seeded in-memory network (latency, jitter, loss) (2026-12-08)
-- E20.d: E20.d: kit choice in the locker room before the first half; the match draws MatchKits after the clash rule (2026-12-08)
 
 ## In progress
 - none
 
 ## Ready for claude
 - E20.e 60m: [Netplay: match kits in LobbyState and Start, captain MenuEdit "kit"](E20-kit-colours/e-netplay-kits/TASK.md)
-- E5.g 60m: [Client rollback core (prediction, rollback window, re-simulation)](E5-netplay/g-rollback/TASK.md)
+- E5.h 45m: [Client clock sync, lead control and adaptive input delay](E5-netplay/h-timing/TASK.md)
 - E5.l 60m: [Dedicated server CLI, allowlist, Dockerfile and systemd unit](E5-netplay/l-dedicated/TASK.md)
 
 ## Waiting on the developer (needs: user)

@@ -39,5 +39,8 @@ namespace Kunio.Game.Net.Simulation
         ulong Hash();
 
         byte[] SaveState();
+
+        /// <summary>Restores a <see cref="SaveState"/> snapshot (the client's rollback, E5.g; a resync, E5.j).</summary>
+        void LoadState(ReadOnlySpan<byte> state);
     }
 }

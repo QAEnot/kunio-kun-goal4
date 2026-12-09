@@ -1,0 +1,251 @@
+using System;
+using System.Collections.Generic;
+using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Simulation;
+
+namespace Kunio.Game.Net.Client.Rollback
+{
+    /// <summary>
+    /// The client simulation of NETPLAY.md §7.2 (E5.g) for one client, engine-free: the Godot client (E5.m) calls
+    /// <see cref="AddLocalInput"/> and <see cref="TryAdvance"/> once per local step, feeds every Confirmed to <see cref="OnConfirmed"/>,
+    /// sends <see cref="OwnInput"/> and renders <see cref="Match"/>.
+    /// <list type="bullet">
+    /// <item>The own pad sampled at local step s is used for step s + <see cref="Delay"/>.</item>
+    /// <item>Other humans are predicted: the byte of the newest confirmed step received (0 before any). Commands are never
+    /// predicted.</item>
+    /// <item>A snapshot is taken before every simulated step from the oldest unconfirmed one on. When a confirmed step differs from what
+    /// was simulated (other inputs, or any command), the state before it is loaded and every step up to the present is simulated again.
+    /// </item>
+    /// <item>At most <see cref="Window"/> + <see cref="Delay"/> steps are simulated past the confirmed ones; then
+    /// <see cref="TryAdvance"/> holds (returns false) until confirmations arrive.</item>
+    /// <item>The state after each confirmed step is hashed (<see cref="StepConfirmed"/>); a server hash (every 20 steps) that differs
+    /// raises <see cref="Desync"/> (§9; the resync itself is E5.j).</item>
+    /// </list>
+    /// </summary>
+    public sealed class RollbackSession
+    {
+        public const int DefaultWindow = 4;
+
+        private const int Humans = LobbyState.Humans;
+        private const int Ring = 64;                                     // > window + delay + the 8-step Confirmed redundancy
+
+        private sealed class Slot
+        {
+            public int Step = -1;
+            public byte[]? Snapshot;                                     // the state before the step
+            public readonly byte[] Used = new byte[Humans];              // inputs it was simulated with
+            public bool UsedConfirmed;                                   // simulated with the confirmed inputs and commands
+            public ulong HashAfter;
+        }
+
+        private readonly Slot[] _slots = new Slot[Ring];
+        private readonly Dictionary<int, ConfirmedStep> _confirmed = new Dictionary<int, ConfirmedStep>();
+        private readonly Dictionary<int, ulong> _serverHashes = new Dictionary<int, ulong>();
+        private readonly Dictionary<int, ulong> _localHashes = new Dictionary<int, ulong>();
+        private readonly byte[] _own = new byte[Ring];
+        private readonly int[] _ownStep = new int[Ring];
+        private readonly byte[] _latest = new byte[Humans];             // the newest confirmed step's inputs: the prediction
+        private readonly byte[] _inputs = new byte[Humans];
+
+        /// <param name="match">The match at the state before step 0 (as Start built it).</param>
+        /// <param name="human">This client's human number 1-12, or 0 for a spectator (no own input).</param>
+        /// <param name="delay">Input delay d (0 or 1, §6).</param>
+        /// <param name="window">Rollback window W (§6).</param>
+        public RollbackSession(INetMatch match, int human, int delay = 0, int window = DefaultWindow)
+        {
+            Match = match ?? throw new ArgumentNullException(nameof(match));
+            if (human < 0 || human > Humans) throw new ArgumentOutOfRangeException(nameof(human));
+            if (delay < 0 || delay > 8) throw new ArgumentOutOfRangeException(nameof(delay));
+            if (window < 0 || window + delay > 16) throw new ArgumentOutOfRangeException(nameof(window));
+            Human = human;
+            Delay = delay;
+            Window = window;
+            for (int i = 0; i < Ring; i++)
+            {
+                _slots[i] = new Slot();
+                _ownStep[i] = -1;
+            }
+        }
+
+        /// <summary>The simulation; its state is the present (the newest predicted step).</summary>
+        public INetMatch Match { get; }
+
+        public int Human { get; }
+        public int Delay { get; }
+        public int Window { get; }
+
+        /// <summary>The next step to simulate: steps 0 .. Present − 1 have run.</summary>
+        public int Present { get; private set; }
+
+        /// <summary>Steps 0 .. Confirmed − 1 ran with their confirmed inputs and commands.</summary>
+        public int ConfirmedSteps { get; private set; }
+
+        /// <summary>The newest confirmed step received (−1: none): the Input's "last confirmed step seen".</summary>
+        public int NewestReceived { get; private set; } = -1;
+
+        public int Rollbacks { get; private set; }
+        public int ResimulatedSteps { get; private set; }
+
+        /// <summary>Confirmed steps ignored because they were more than 64 steps ahead of the confirmed edge.</summary>
+        public int TooFarAhead { get; private set; }
+
+        /// <summary>A step became confirmed: the step and the hash of the state after it.</summary>
+        public event Action<int, ulong>? StepConfirmed;
+
+        /// <summary>The server's hash of a step differs from ours: the step, ours, the server's.</summary>
+        public event Action<int, ulong, ulong>? Desync;
+
+        /// <summary>The own pad sampled at this local step: used for step <see cref="Present"/> + <see cref="Delay"/>.</summary>
+        public void AddLocalInput(byte pad)
+        {
+            if (Human == 0) throw new InvalidOperationException("A spectator has no input.");
+            int step = Present + Delay;
+            _own[Mod(step)] = pad;
+            _ownStep[Mod(step)] = step;
+        }
+
+        /// <summary>The Input message with every own input the server has not confirmed yet (at most <see cref="Input.MaxPads"/>, the
+        /// newest); null when there is none.</summary>
+        public Input? OwnInput()
+        {
+            if (Human == 0) return null;
+            int last = Present + Delay;
+            while (last >= 0 && _ownStep[Mod(last)] != last) last--;
+            int first = NewestReceived + 1;
+            if (last < first) return null;
+            if (last - first + 1 > Input.MaxPads) first = last - Input.MaxPads + 1;
+            var pads = new byte[last - first + 1];
+            for (int s = first; s <= last; s++) pads[s - first] = _ownStep[Mod(s)] == s ? _own[Mod(s)] : (byte)0;
+            return new Input(Human, first, pads, NewestReceived);
+        }
+
+        /// <summary>Takes a Confirmed message (in any order, repeated steps ignored) and rolls back if a step was mispredicted.</summary>
+        public void OnConfirmed(Confirmed message)
+        {
+            if (message is null) throw new ArgumentNullException(nameof(message));
+            for (int i = 0; i < message.Steps.Count; i++) AddConfirmed(message.FirstStep + i, message.Steps[i]);
+            if (message.Hash is StepHash hash && !_serverHashes.ContainsKey(hash.Step))
+            {
+                _serverHashes[hash.Step] = hash.Hash;
+                CompareHash(hash.Step);
+            }
+
+            Reconcile();
+        }
+
+        /// <summary>One confirmed step (the message form is <see cref="OnConfirmed(Confirmed)"/>).</summary>
+        public void OnConfirmed(int step, ConfirmedStep confirmed)
+        {
+            if (confirmed is null) throw new ArgumentNullException(nameof(confirmed));
+            AddConfirmed(step, confirmed);
+            Reconcile();
+        }
+
+        /// <summary>Simulates step <see cref="Present"/>; false (nothing happens) while the window is full.</summary>
+        public bool TryAdvance()
+        {
+            if (Present - ConfirmedSteps >= Window + Delay && !_confirmed.ContainsKey(Present)) return false;
+            Simulate(Present);
+            Present++;
+            MoveConfirmedEdge();
+            return true;
+        }
+
+        private void AddConfirmed(int step, ConfirmedStep confirmed)
+        {
+            if (step < ConfirmedSteps || _confirmed.ContainsKey(step)) return;
+            if (step >= ConfirmedSteps + Ring)
+            {
+                TooFarAhead++;                                                          // a stalled client: resync (E5.j)
+                return;
+            }
+
+            _confirmed[step] = confirmed;
+            if (step > NewestReceived)
+            {
+                NewestReceived = step;
+                confirmed.Inputs.CopyTo(_latest);
+            }
+        }
+
+        // Rolls back to the first simulated step that differs from its confirmation, then moves the confirmed edge.
+        private void Reconcile()
+        {
+            for (int step = ConfirmedSteps; step < Present; step++)
+            {
+                if (!_confirmed.TryGetValue(step, out ConfirmedStep? c)) continue;
+                Slot slot = _slots[Mod(step)];
+                if (slot.UsedConfirmed) continue;
+                if (c.Commands.Count == 0 && c.Inputs.SequenceEqual(slot.Used)) continue;
+
+                Match.LoadState(slot.Snapshot!);
+                Rollbacks++;
+                for (int s = step; s < Present; s++)
+                {
+                    Simulate(s);
+                    ResimulatedSteps++;
+                }
+
+                break;
+            }
+
+            MoveConfirmedEdge();
+        }
+
+        // The confirmed edge moves over steps simulated with their confirmation (or equal to it).
+        private void MoveConfirmedEdge()
+        {
+            while (ConfirmedSteps < Present && _confirmed.TryGetValue(ConfirmedSteps, out ConfirmedStep? c))
+            {
+                Slot slot = _slots[Mod(ConfirmedSteps)];
+                if (!slot.UsedConfirmed && (c.Commands.Count != 0 || !c.Inputs.SequenceEqual(slot.Used))) break;
+                int step = ConfirmedSteps++;
+                _confirmed.Remove(step);
+                slot.Snapshot = null;
+                _localHashes[step] = slot.HashAfter;
+                StepConfirmed?.Invoke(step, slot.HashAfter);
+                CompareHash(step);
+                _localHashes.Remove(step - Ring);                                       // no server hash will come for these
+                _serverHashes.Remove(step - Ring);
+            }
+        }
+
+        private void Simulate(int step)
+        {
+            Slot slot = _slots[Mod(step)];
+            slot.Step = step;
+            slot.Snapshot = Match.SaveState();
+            if (_confirmed.TryGetValue(step, out ConfirmedStep? c))
+            {
+                foreach (Command command in c.Commands) Match.Apply(command);
+                c.Inputs.CopyTo(_inputs);
+                slot.UsedConfirmed = true;
+            }
+            else
+            {
+                _latest.CopyTo(_inputs, 0);
+                if (Human != 0)
+                {
+                    int at = Mod(step);
+                    _inputs[Human - 1] = _ownStep[at] == step ? _own[at] : _latest[Human - 1];
+                }
+
+                slot.UsedConfirmed = false;
+            }
+
+            _inputs.CopyTo(slot.Used, 0);
+            Match.Step(_inputs);
+            slot.HashAfter = Match.Hash();
+        }
+
+        private void CompareHash(int step)
+        {
+            if (!_serverHashes.TryGetValue(step, out ulong server) || !_localHashes.TryGetValue(step, out ulong local)) return;
+            _serverHashes.Remove(step);
+            _localHashes.Remove(step);
+            if (server != local) Desync?.Invoke(step, local, server);
+        }
+
+        private static int Mod(int step) => (int)((uint)step % Ring);
+    }
+}

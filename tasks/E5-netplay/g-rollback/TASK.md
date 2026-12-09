@@ -1,10 +1,10 @@
 ---
 id: E5.g
 title: Client rollback core (prediction, rollback window, re-simulation)
-status: todo
+status: done
 estimate: 60m
 depends: E5.c
-scope: src/Game.Net/Client/Rollback/; tests/Game.Net.Tests/Client/Rollback/; tasks/E5-netplay/g-rollback/
+scope: src/Game.Net/Client/Rollback/; src/Game.Net/Simulation/; tests/Game.Net.Tests/Client/Rollback/; docs/NETPLAY.md; tasks/E5-netplay/g-rollback/
 owner:
 assignee: claude
 needs: rom
@@ -44,6 +44,6 @@ python scripts/tasks.py --check
 Expected: all rollback tests pass.
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E5.g: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E5.g: <summary>`.
