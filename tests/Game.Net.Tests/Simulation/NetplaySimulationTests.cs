@@ -152,7 +152,8 @@ public sealed class NetplaySimulationTests
         private readonly ClassicPrgRom _rom;
         private readonly Random _random = new(1);
 
-        public Run(ClassicPrgRom rom)
+        /// <param name="config">The room's first config (null: the server's default, a Wide room).</param>
+        public Run(ClassicPrgRom rom, MatchConfig? config = null)
         {
             _rom = rom;
             ServerEnd = Network.CreateEndpoint();
@@ -160,6 +161,7 @@ public sealed class NetplaySimulationTests
                 (config, seed) => ClassicNetMatch.Create(rom, config, seed))
             {
                 RoomName = "sim",
+                Config = config,
                 Random = _random.NextBytes,                                              // distinct tokens (E5.k)
             };
             Core = new ServerCore(ServerEnd, options);

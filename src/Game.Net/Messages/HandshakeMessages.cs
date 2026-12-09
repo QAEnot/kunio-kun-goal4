@@ -10,7 +10,7 @@ namespace Kunio.Game.Net.Messages
 
         /// <summary>E5.l: the game version a Hello carries; the dedicated server and the client (E5.m) use this one, so both builds
         /// of one commit match. Change it when the code changes a match's result without changing the gameplay hash.</summary>
-        public const string CurrentGameVersion = "0.1.0";
+        public const string CurrentGameVersion = "0.1.1";   // E5.r: the network match takes the room's view rule
 
         public Hello(ushort protocol, string gameVersion, string playerName)
         {

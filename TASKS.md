@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 269 из 277 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 270 из 278 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -306,6 +306,7 @@
 | E5.o | &nbsp;&nbsp;&nbsp;&nbsp;[Update NETPLAY.md for MatchConfig, rules, pauses, breaks, series and the 12-pad step](tasks/E5-netplay/o-spec-update/TASK.md) | ✅ | 60m | E6.a | → claude |
 | E5.p | &nbsp;&nbsp;&nbsp;&nbsp;[Player health states and AI take-over](tasks/E5-netplay/p-health/TASK.md) | ✅ | 45m | E5.f | → claude |
 | E5.q | &nbsp;&nbsp;&nbsp;&nbsp;[Break vote for absent players and the everybody-gone timer](tasks/E5-netplay/q-break-vote/TASK.md) | ✅ | 45m | E5.k | → claude |
+| E5.r | &nbsp;&nbsp;&nbsp;&nbsp;[The network match plays under the room's view rule (wide screen in netplay)](tasks/E5-netplay/r-net-view-rule/TASK.md) | ✅ | 30m | E5.m | → claude |
 | E6 | **[12 human players (extended mode)](tasks/E6-twelve-players/GROUP.md)** | ✅ |  |  |  |
 | E6.a | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and design: one human per player](tasks/E6-twelve-players/a-control-design/TASK.md) | ✅ | 60m | E5.a |  |
 | E6.b | &nbsp;&nbsp;&nbsp;&nbsp;[`HumanControl` state, snapshot and hash](tasks/E6-twelve-players/b-human-control/TASK.md) | ✅ | 60m | E6.a | → claude |

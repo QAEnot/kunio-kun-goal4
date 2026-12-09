@@ -548,6 +548,7 @@ public sealed class ServerCoreTests
 
         MatchStart offline = MatchStarter.Start(start.Config, rom, start.Seed);
         ClassicMatch match = offline.Match(rom, new MatchRules(start.Config, true));
+        match.ViewRule = start.Config.ViewRule;                                 // E5.r: the room's view rule, as the server
         Assert.Equal(start.StartStateHash, match.Hash());
         var pads = new byte[4];
         var after = new List<ulong>();

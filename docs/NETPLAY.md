@@ -469,6 +469,7 @@ controls: 12 numbers, ready, team pick, start, next game; players with health) â
 | E5.q | break vote for absent players, everybody gone | new (developer 2026-12-09) | SetController commands (needs E6.g) |
 | E5.l | dedicated server CLI, Docker, systemd | Windows build too |
 | E5.m | Godot host/join and the menu phases over the network | the E14/E18 screens driven by LobbyState |
+| E5.r | the network match under the room's `MatchConfig.ViewRule` (Wide by default, as offline; server and clients alike) | game version 0.1.1 |
 | E5.n | audio under rollback | â€” |
 
 ## 13. Open questions

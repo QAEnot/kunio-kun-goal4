@@ -1,4 +1,5 @@
 using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Messages;
 using Kunio.Game.Net.Server.Health;
 using Kunio.Game.Net.Server.Sessions;
@@ -23,7 +24,9 @@ public sealed class ReconnectTests
     private static (Run Run, List<Peer> Players) Setup(int humans)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
-        var run = new Run(new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr));
+        // E5.r: a Classic room, the pace these timings (the half break within the 5 kept minutes) were written for; under Wide
+        // (the default room) the first half runs past them.
+        var run = new Run(new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr), new MatchConfig(humans0: 0, humans1: 0, viewRule: ClassicViewRule.Classic));
         return (run, StartMatch(run, humans, 0, _ => Link));
     }
 
