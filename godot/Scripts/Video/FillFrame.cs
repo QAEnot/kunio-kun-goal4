@@ -7,22 +7,34 @@ namespace Kunio.Client.Video;
 /// The decorative frame of the fill view (E19.h): a node behind the match picture that tiles one image over the whole fill
 /// canvas, at the canvas's scale, so its pixels line up with the game's. The picture itself is only the drawn rectangle; the
 /// frame is drawn by Godot from one small texture, not converted and uploaded every frame.
-/// <para>The tile is <see cref="TilePath"/> (our own placeholder until the developer gives the art: no ROM graphics). Without the
-/// file the same placeholder is made in code.</para>
+/// <para>E19.j: the tile is the characters' sprites (<see cref="SpriteFrameArt"/>, built from the pack once the field shows the match's
+/// kits). Without T358's image it is <see cref="TilePath"/> (our own placeholder, no ROM graphics), or the same placeholder made in
+/// code.</para>
 /// </summary>
 public partial class FillFrame : TextureRect
 {
     public const string TilePath = "res://Assets/Frame/frame.png";
     public const string NodeName = "FillFrame";
 
+    /// <summary>The tiled image: <see cref="LoadTile"/>, then the art given to <see cref="SetTile"/> (E19.j: <see cref="SpriteFrameArt"/>).</summary>
+    public Image Tile { get; private set; }
+
     public FillFrame()
     {
         Name = NodeName;
-        Texture = ImageTexture.CreateFromImage(LoadTile());
+        Tile = LoadTile();
+        Texture = ImageTexture.CreateFromImage(Tile);
         StretchMode = StretchModeEnum.Tile;
         ExpandMode = ExpandModeEnum.IgnoreSize;
         TextureFilter = TextureFilterEnum.Nearest;
         MouseFilter = MouseFilterEnum.Ignore;
+    }
+
+    /// <summary>E19.j: tiles <paramref name="tile"/> from now on.</summary>
+    public void SetTile(Image tile)
+    {
+        Tile = tile ?? throw new ArgumentNullException(nameof(tile));
+        Texture = ImageTexture.CreateFromImage(tile);
     }
 
     /// <summary>Covers the canvas (<paramref name="canvasWidth"/> × <paramref name="canvasHeight"/> canvas pixels) drawn at

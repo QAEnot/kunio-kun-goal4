@@ -1,10 +1,10 @@
 ---
 id: E19.j
 title: Client: the fill view's decorative frame made of the characters' sprites
-status: todo
+status: done
 estimate: 60m
 depends: E19.h
-scope: godot/Scripts/Video/FillFrame.cs; godot/Assets/Frame/; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Settings/VideoApplier.cs; tasks/E19-fill-view/j-sprite-frame/
+scope: godot/Scripts/Video/FillFrame.cs; godot/Scripts/Video/SpriteFrameArt.cs; godot/Assets/Frame/; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Settings/VideoApplier.cs; tasks/E19-fill-view/j-sprite-frame/
 owner:
 assignee: claude
 needs: rom
@@ -47,6 +47,6 @@ or a code placeholder). The sprites come from the classic pack (built locally fr
 Expected: `KUNIO SMOKE OK`, `VIDEO ok`; screenshots show the sprite frame; the developer accepts the look.
 
 ## Done when
-- [ ] The frame past the 640x256 cap is a pattern of the game's character sprites, built at run time from the loaded content pack; nothing derived from the ROM is committed.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] The frame past the 640x256 cap is a pattern of the game's character sprites, built at run time from the loaded content pack; nothing derived from the ROM is committed.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
 - [ ] `status: done`, owner cleared, committed with `E19.j: …`.
