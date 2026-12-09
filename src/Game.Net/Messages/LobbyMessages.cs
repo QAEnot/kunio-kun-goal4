@@ -211,4 +211,72 @@ namespace Kunio.Game.Net.Messages
         internal static Start ReadBody(ref SpanReader r) => new Start(MatchConfig.Read(r.Bytes(MatchConfig.Size)),
             Series.Read(r.Bytes(Series.Size)), r.U16(), r.U64(), r.U32());
     }
+
+    /// <summary>One entry of <see cref="Players"/>.</summary>
+    public readonly struct PlayerEntry
+    {
+        /// <summary>Flag bit 0: the player's gameplay hash is the server's (it may take a human number).</summary>
+        public const byte MatchesFlag = 1;
+
+        public PlayerEntry(int playerId, string name, int flags)
+        {
+            Wire.Range(playerId, 1, Welcome.MaxPlayerId, nameof(playerId));
+            Wire.Range(flags, 0, MatchesFlag, nameof(flags));
+            PlayerId = (byte)playerId;
+            Name = Wire.CheckString(name, nameof(name));
+            Flags = (byte)flags;
+        }
+
+        public byte PlayerId { get; }
+        public string Name { get; }
+        public byte Flags { get; }
+        public bool Matches => (Flags & MatchesFlag) != 0;
+    }
+
+    /// <summary>0x15 S→C (E5.f, developer 2026-12-09): the players in the room, so clients can show who holds a number and who watches:
+    /// B count (0..32), count × (B player id, B flags, S name), player ids ascending and distinct. Sent whenever it changes.</summary>
+    public sealed class Players : Message
+    {
+        private readonly PlayerEntry[] _entries;
+
+        public Players(IReadOnlyList<PlayerEntry> entries)
+        {
+            if (entries is null) throw new ArgumentNullException(nameof(entries));
+            Wire.Range(entries.Count, 0, Welcome.MaxPlayerId, nameof(entries));
+            _entries = new PlayerEntry[entries.Count];
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (entries[i].PlayerId == 0) throw new ArgumentException("An entry without a player.", nameof(entries));
+                if (i > 0 && entries[i].PlayerId <= entries[i - 1].PlayerId) throw new ArgumentException("Player ids ascend.", nameof(entries));
+                _entries[i] = entries[i];
+            }
+        }
+
+        public override MessageType Type => MessageType.Players;
+        public IReadOnlyList<PlayerEntry> Entries => _entries;
+
+        internal override void WriteBody(ref SpanWriter w)
+        {
+            w.U8((byte)_entries.Length);
+            foreach (PlayerEntry e in _entries)
+            {
+                w.U8(e.PlayerId);
+                w.U8(e.Flags);
+                w.String(e.Name);
+            }
+        }
+
+        internal static Players ReadBody(ref SpanReader r)
+        {
+            int count = r.U8();
+            var entries = new PlayerEntry[count];
+            for (int i = 0; i < count; i++)
+            {
+                byte id = r.U8(), flags = r.U8();
+                entries[i] = new PlayerEntry(id, r.String(), flags);
+            }
+
+            return new Players(entries);
+        }
+    }
 }

@@ -1,0 +1,477 @@
+using System;
+using System.Collections.Generic;
+using System.Security.Cryptography;
+using Kunio.Game.Net.Authentication;
+using Kunio.Game.Net.Lobbies;
+using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Simulation;
+using Kunio.Game.Net.Transport;
+
+namespace Kunio.Game.Net.Server
+{
+    /// <summary>
+    /// The authoritative server of NETPLAY.md (E5.f), the same class for the dedicated server (E5.l) and the host inside a client (E5.m):
+    /// the handshake (§4), the lobby (§5), and during a match the input arbiter (§6):
+    /// <list type="bullet">
+    /// <item>Step k is due at the <see cref="StepClock"/> time; at due(k) + <see cref="GraceFrames"/> frames it is confirmed whatever has
+    /// arrived: a human whose input for k is missing gets their last confirmed byte (the server never waits).</item>
+    /// <item>Pending commands (§8) are applied before the step and travel with it; the match steps; every peer gets Confirmed with the
+    /// last <see cref="Confirmed.MaxSteps"/> steps; after every <see cref="HashInterval"/>-th step (k = 19, 39, ...) the hash of the state
+    /// after step k joins every Confirmed that still carries k.</item>
+    /// <item>A held half break stops the steps; the captains edit their line-ups (MenuEdit 5) and send CommandRequest EndBreak when
+    /// ready; when all present captains are ready or after <see cref="ServerOptions.BreakLimitMs"/> the next step carries EndBreak with
+    /// the lobby's line-ups and the clock is re-based to that moment.</item>
+    /// </list>
+    /// The owner calls <see cref="Tick"/> often (every few milliseconds); everything happens on that thread.
+    /// </summary>
+    public sealed class ServerCore : IDisposable
+    {
+        /// <summary>The deadline grace D of §6: one match step (3 frames, 49.92 ms).</summary>
+        public const int GraceFrames = 3;
+
+        public const int HashInterval = 20;
+
+        /// <summary>Inputs are kept for steps up to this far ahead of the next confirmed step; later ones are dropped.</summary>
+        public const int InputWindow = 64;
+
+        /// <summary>At most this many steps per <see cref="Tick"/> (a stalled server catches up over several ticks).</summary>
+        public const int MaxStepsPerTick = 64;
+
+        private const int Humans = LobbyState.Humans;
+
+        private readonly ITransport _transport;
+        private readonly ServerOptions _options;
+        private readonly ServerHandshake _handshake;
+        private readonly Action<byte[]> _random;
+        private readonly Dictionary<int, int> _playerOfPeer = new Dictionary<int, int>();
+        private readonly Dictionary<int, int> _peerOfPlayer = new Dictionary<int, int>();
+        private readonly List<KeyValuePair<int, long>> _closing = new List<KeyValuePair<int, long>>();
+        private int _sentRevision = -1;
+        private bool _playersChanged;
+
+        // The running match.
+        private readonly byte[,] _inputs = new byte[Humans, InputWindow];
+        private readonly int[,] _inputStep = new int[Humans, InputWindow];
+        private readonly int[,] _predicted = new int[Humans, InputWindow];          // steps confirmed with the prediction
+        private readonly byte[] _last = new byte[Humans];
+        private readonly List<ConfirmedStep> _history = new List<ConfirmedStep>();
+        private readonly Queue<Command> _pending = new Queue<Command>();
+        private readonly bool[] _breakReady = new bool[2];
+        private StepClock? _clock;
+        private StepHash? _lastHash;
+        private long _breakSince = -1;
+
+        public ServerCore(ITransport transport, ServerOptions options)
+        {
+            _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+            _options = options ?? throw new ArgumentNullException(nameof(options));
+            _random = options.Random ?? (b => RandomNumberGenerator.Fill(b));
+            _handshake = new ServerHandshake(transport, options.Key, options.GameVersion, options.RoomId, options.Clock, options.Limiter, _random);
+            _handshake.Authenticated += OnAuthenticated;
+            _handshake.Failed += (peer, why) => Log?.Invoke($"peer {peer}: handshake failed: {why}");
+            Lobby = new Lobby(options.GameplayHash, options.RoomName, options.Config, Seed);
+            Lobby.Kicked += OnKicked;
+            _transport.Connected += _handshake.OnConnected;
+            _transport.Received += OnReceived;
+            _transport.Disconnected += OnDisconnected;
+        }
+
+        public Lobby Lobby { get; }
+
+        /// <summary>The running match, null outside phase Match.</summary>
+        public INetMatch? Match { get; private set; }
+
+        /// <summary>The next step to confirm (the number of confirmed steps of the running match).</summary>
+        public int NextStep => _clock?.Step ?? 0;
+
+        /// <summary>The confirmed steps of the running (or the last) match, from step 0.</summary>
+        public IReadOnlyList<ConfirmedStep> History => _history;
+
+        /// <summary>Input bytes of held human numbers that arrived after their step was confirmed with the prediction (dropped); counts
+        /// every number, also those nobody holds, only when a byte comes.</summary>
+        public int LateInputs { get; private set; }
+
+        /// <summary>A line for the server's log.</summary>
+        public event Action<string>? Log;
+
+        /// <summary>The hash of the state after a confirmed step was published: the step and the hash.</summary>
+        public event Action<int, ulong>? Hashed;
+
+        /// <summary>A match started: the seed and the start state's hash.</summary>
+        public event Action<ushort, ulong>? MatchStarted;
+
+        /// <summary>Polls the transport and runs everything that is due.</summary>
+        public void Tick()
+        {
+            _transport.Poll();
+            _handshake.Tick();
+            long now = _options.Clock();
+            for (int i = _closing.Count - 1; i >= 0; i--)
+            {
+                if (now < _closing[i].Value) continue;
+                _transport.Disconnect(_closing[i].Key);
+                _closing.RemoveAt(i);
+            }
+
+            if (Match != null) Run(now);
+            Flush();
+        }
+
+        /// <summary>A server command (§8: ReleasePause, SetController on a disconnect, ...) for the next confirmed step. It is checked
+        /// against the match again when the step is confirmed and dropped if it no longer applies.</summary>
+        public bool Schedule(Command command, out string reason)
+        {
+            if (command is null) throw new ArgumentNullException(nameof(command));
+            reason = Match == null ? "no match" : Match.Check(command);
+            if (reason.Length > 0) return false;
+            _pending.Enqueue(command);
+            return true;
+        }
+
+        public void Dispose()
+        {
+            _transport.Connected -= _handshake.OnConnected;
+            _transport.Received -= OnReceived;
+            _transport.Disconnected -= OnDisconnected;
+        }
+
+        private void OnAuthenticated(AuthenticatedPeer p)
+        {
+            _playerOfPeer[p.Peer] = p.PlayerId;
+            _peerOfPlayer[p.PlayerId] = p.Peer;
+            Lobby.Join(p.PlayerId, p.Name);
+            _playersChanged = true;
+            _sentRevision = -1;                                                         // the new player needs the state
+            Log?.Invoke($"player {p.PlayerId} ({p.Name}) joined");
+        }
+
+        private void OnDisconnected(int peer, string reason)
+        {
+            _handshake.OnDisconnected(peer);
+            if (!_playerOfPeer.TryGetValue(peer, out int player)) return;
+            Remove(peer, player);
+            Log?.Invoke($"player {player} left: {reason}");
+        }
+
+        private void Remove(int peer, int player)
+        {
+            _playerOfPeer.Remove(peer);
+            _peerOfPlayer.Remove(player);
+            Lobby.Leave(player);
+            _playersChanged = true;
+        }
+
+        private void OnKicked(int player)
+        {
+            if (!_peerOfPlayer.TryGetValue(player, out int peer)) return;
+            _playerOfPeer.Remove(peer);
+            _peerOfPlayer.Remove(player);
+            _playersChanged = true;
+            Send(peer, new Leave(CloseReason.Kicked));
+            _closing.Add(new KeyValuePair<int, long>(peer, _options.Clock() + ServerHandshake.LingerMs));
+            Log?.Invoke($"player {player} kicked");
+        }
+
+        private void OnReceived(int peer, int channel, ReadOnlyMemory<byte> data)
+        {
+            if (_handshake.OnReceived(peer, data.Span)) return;
+            if (!_playerOfPeer.TryGetValue(peer, out int player)) return;           // kicked or unknown: ignore
+            Message message;
+            try
+            {
+                message = MessageCodec.Read(data.Span);
+            }
+            catch (FormatException e)
+            {
+                Log?.Invoke($"player {player}: malformed message: {e.Message}");
+                return;
+            }
+
+            string refused = "";
+            switch (message)
+            {
+                case Input input:
+                    OnInput(player, input);
+                    break;
+                case Ping ping:
+                    Send(peer, new Ping((uint)_options.Clock(), ping.SenderTimeMs, Match != null ? NextStep : -1));
+                    break;
+                case PeerInfo info:
+                    Lobby.SetPeerInfo(player, info.GameplayHash);
+                    _playersChanged = true;
+                    break;
+                case LobbyRequest request:
+                    OnLobbyRequest(player, request, out refused);
+                    break;
+                case MenuEdit edit:
+                    Lobby.Edit(player, edit, out refused);
+                    break;
+                case CommandRequest command:
+                    refused = OnCommandRequest(player, command.Command);
+                    break;
+                case Leave _:
+                    Remove(peer, player);
+                    _transport.Disconnect(peer);
+                    Log?.Invoke($"player {player} quit");
+                    break;
+                default:
+                    refused = $"{message.Type} is not handled here";                // ResyncRequest: E5.j, Reconnect: E5.k
+                    break;
+            }
+
+            if (refused.Length > 0) Log?.Invoke($"player {player}: {message.Type} refused: {refused}");
+        }
+
+        private void OnLobbyRequest(int player, LobbyRequest request, out string reason)
+        {
+            if (request.Action != LobbyAction.StartMatch)
+            {
+                Lobby.Apply(player, request, out reason);
+                return;
+            }
+
+            // Build the match first: a config the engine cannot start leaves the lobby in Tactics.
+            if (player != Lobby.Host || !Lobby.CanStart(out reason))
+            {
+                Lobby.Apply(player, request, out reason);
+                return;
+            }
+
+            ushort seed = Seed16();
+            INetMatch match;
+            try
+            {
+                match = _options.MatchFactory(Lobby.Config, seed);
+            }
+            catch (NotSupportedException e)
+            {
+                reason = "the match cannot start: " + e.Message;
+                return;
+            }
+
+            if (!Lobby.Apply(player, request, out reason)) return;
+            Begin(match, seed);
+        }
+
+        private void Begin(INetMatch match, ushort seed)
+        {
+            Match = match;
+            long t0 = _options.Clock() + _options.StartDelayMs;
+            _clock = new StepClock(t0);
+            _history.Clear();
+            _pending.Clear();
+            _lastHash = null;
+            _breakSince = -1;
+            Array.Clear(_last, 0, Humans);
+            for (int h = 0; h < Humans; h++)
+                for (int i = 0; i < InputWindow; i++) _inputStep[h, i] = _predicted[h, i] = -1;
+
+            ulong hash = match.Hash();
+            Flush();                                                                    // LobbyState (phase Match) before Start
+            Broadcast(new Start(Lobby.Config, Lobby.Series, seed, hash, (uint)t0));
+            MatchStarted?.Invoke(seed, hash);
+            Log?.Invoke($"match started: seed {seed:X4}, hash {hash:X16}, step 0 at {t0} ms");
+        }
+
+        private void OnInput(int player, Input input)
+        {
+            if (Match == null || _clock == null) return;
+            int number = Lobby.HumanNumberOf(player);
+            if (number == 0 || input.HumanNumber != number) return;                    // spectators and wrong numbers
+            ReadOnlySpan<byte> pads = input.Pads;
+            for (int i = 0; i < pads.Length; i++)
+            {
+                int step = input.FirstStep + i;
+                if (step < _clock.Step)
+                {
+                    if (step >= 0 && _predicted[number - 1, Mod(step)] == step)          // confirmed without it: count once
+                    {
+                        LateInputs++;
+                        _predicted[number - 1, Mod(step)] = -1;
+                    }
+
+                    continue;
+                }
+
+                if (step >= _clock.Step + InputWindow) break;
+                _inputs[number - 1, Mod(step)] = pads[i];
+                _inputStep[number - 1, Mod(step)] = step;
+            }
+        }
+
+        private string OnCommandRequest(int player, Command command)
+        {
+            if (Match == null) return "no match";
+            string args = MatchCommands.CheckArgs(command);
+            if (args.Length > 0) return args;
+            int number = Lobby.HumanNumberOf(player);
+            int team = number == 0 ? -1 : (number - 1) % 2;
+            bool captain = team >= 0 && Lobby.Config.Lineup(team).Captain == number;
+            switch (command.Id)
+            {
+                case CommandId.EndBreak:
+                    if (!captain) return "only a captain";
+                    if (!Match.HeldBreak || _breakSince < 0) return "no held break";
+                    _breakReady[team] = true;                                           // the server sends EndBreak itself
+                    return "";
+                case CommandId.SwapPositions:
+                    if (!captain) return "only a captain";
+                    if (command.Args[0] != (team ^ Lobby.Config.HostTeam)) return "the other side";
+                    return Schedule(command, out string why) ? "" : why;
+                default:
+                    return "only the server";                                           // ReleasePause, SetController (E5.k)
+            }
+        }
+
+        private void Run(long now)
+        {
+            INetMatch match = Match!;
+            StepClock clock = _clock!;
+            for (int n = 0; n < MaxStepsPerTick; n++)
+            {
+                if (match.Over)
+                {
+                    Finish(match);
+                    return;
+                }
+
+                if (match.HeldBreak && !EndBreakPending() && !HoldBreak(now)) return;
+                if (!clock.Reached(now, GraceFrames)) return;
+                Confirm(match, clock);
+            }
+        }
+
+        // A held break: false while it waits; true when it ends now (EndBreak scheduled, the clock re-based).
+        private bool HoldBreak(long now)
+        {
+            if (_breakSince < 0)
+            {
+                _breakSince = now;
+                _breakReady[0] = _breakReady[1] = false;
+                Lobby.BreakOpen = true;
+                Log?.Invoke($"half break held before step {NextStep}");
+            }
+
+            bool ready = true;
+            for (int team = 0; team < 2; team++)
+            {
+                byte captain = Lobby.Config.Lineup(team).Captain;
+                if (captain != 0 && Lobby.HolderOf(captain) != 0 && !_breakReady[team]) ready = false;
+            }
+
+            if (!ready && now - _breakSince < _options.BreakLimitMs) return false;
+            _pending.Enqueue(MatchCommands.EndBreak(Lobby.Config));
+            Lobby.BreakOpen = false;
+            _breakSince = -1;
+            _clock!.Rebase(now);
+            Log?.Invoke($"half break over at step {NextStep}" + (ready ? "" : " (time limit)"));
+            return true;
+        }
+
+        private bool EndBreakPending()
+        {
+            foreach (Command c in _pending)
+                if (c.Id == CommandId.EndBreak) return true;
+            return false;
+        }
+
+        private void Confirm(INetMatch match, StepClock clock)
+        {
+            int k = clock.Step;
+            var inputs = new byte[Humans];
+            for (int h = 0; h < Humans; h++)
+            {
+                bool arrived = _inputStep[h, Mod(k)] == k;
+                inputs[h] = arrived ? _inputs[h, Mod(k)] : _last[h];
+                _predicted[h, Mod(k)] = arrived ? -1 : k;
+                _last[h] = inputs[h];
+            }
+
+            var applied = new List<Command>();
+            while (_pending.Count > 0 && applied.Count < ConfirmedStep.MaxCommands)
+            {
+                Command command = _pending.Dequeue();
+                string why = match.Check(command);
+                if (why.Length > 0)
+                {
+                    Log?.Invoke($"step {k}: {command.Id} dropped: {why}");
+                    continue;
+                }
+
+                match.Apply(command);
+                applied.Add(command);
+            }
+
+            match.Step(inputs);
+            _history.Add(new ConfirmedStep(inputs, applied));
+            if ((k + 1) % HashInterval == 0)
+            {
+                ulong hash = match.Hash();
+                _lastHash = new StepHash(k, hash);
+                Hashed?.Invoke(k, hash);
+            }
+
+            int first = k + 1 < Confirmed.MaxSteps ? 0 : k + 1 - Confirmed.MaxSteps;
+            StepHash? carried = _lastHash.HasValue && _lastHash.Value.Step >= first ? _lastHash : null;
+            Broadcast(new Confirmed(first, _history.GetRange(first, k + 1 - first), carried));
+            clock.Advance(match.Frames);
+        }
+
+        private void Finish(INetMatch match)
+        {
+            int winner = match.Winner;
+            Match = null;
+            Lobby.FinishMatch(winner);
+            Log?.Invoke($"match over after {_history.Count} steps, winner {winner}");
+        }
+
+        private void Flush()
+        {
+            if (_playersChanged)
+            {
+                _playersChanged = false;
+                var entries = new List<PlayerEntry>();
+                foreach (int id in Lobby.PlayerIds)
+                    entries.Add(new PlayerEntry(id, Lobby.NameOf(id), Lobby.Matches(id) ? PlayerEntry.MatchesFlag : 0));
+                Broadcast(new Players(entries));
+            }
+
+            if (_sentRevision != Lobby.Revision)
+            {
+                _sentRevision = Lobby.Revision;
+                Broadcast(Lobby.State);
+            }
+        }
+
+        private void Broadcast(Message message)
+        {
+            byte[] bytes = MessageCodec.ToBytes(message);
+            foreach (int peer in _playerOfPeer.Keys) _transport.Send(peer, message.Channel, bytes);
+        }
+
+        private void Send(int peer, Message message) => _transport.Send(peer, message.Channel, MessageCodec.ToBytes(message));
+
+        private uint Seed()
+        {
+            var b = new byte[4];
+            _random(b);
+            return BitConverter.ToUInt32(b, 0);
+        }
+
+        // MatchStarter: 0 is a fixed point of the generator.
+        private ushort Seed16()
+        {
+            var b = new byte[2];
+            ushort seed = 0;
+            for (int i = 0; i < 16 && seed == 0; i++)
+            {
+                _random(b);
+                seed = (ushort)(b[0] | b[1] << 8);
+            }
+
+            return seed == 0 ? (ushort)1 : seed;
+        }
+
+        private static int Mod(int step) => (int)((uint)step % InputWindow);
+    }
+}

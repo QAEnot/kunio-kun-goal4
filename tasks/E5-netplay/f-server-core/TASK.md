@@ -1,10 +1,10 @@
 ---
 id: E5.f
 title: Server core: step clock, input arbiter, confirmed broadcast, hashes
-status: todo
+status: done
 estimate: 60m
 depends: E5.d, E5.e
-scope: src/Game.Net/Server/; tests/Game.Net.Tests/Server/; tasks/E5-netplay/f-server-core/
+scope: src/Game.Net/Server/; src/Game.Net/Simulation/; src/Game.Net/Lobby/; src/Game.Net/Messages/; tests/Game.Net.Tests/Server/; tests/Game.Net.Tests/Lobby/; tests/Game.Net.Tests/Messages/; docs/NETPLAY.md; docs/DECISIONS.md; tasks/E5-netplay/f-server-core/
 owner:
 assignee: claude
 needs: rom
@@ -45,6 +45,6 @@ python scripts/tasks.py --check
 Expected: all server-core tests pass.
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E5.f: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E5.f: <summary>`.

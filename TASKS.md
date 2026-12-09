@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 235 из 245 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 236 из 245 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -261,13 +261,13 @@
 | E5.c | &nbsp;&nbsp;&nbsp;&nbsp;[Messages and binary serializer](tasks/E5-netplay/c-messages/TASK.md) | ✅ | 60m | E5.b | → claude |
 | E5.d | &nbsp;&nbsp;&nbsp;&nbsp;[Handshake: HMAC challenge/response, mutual proof, rate limit](tasks/E5-netplay/d-auth/TASK.md) | ✅ | 45m | E5.c | → claude |
 | E5.e | &nbsp;&nbsp;&nbsp;&nbsp;[Lobby state machine (slots, pads, ready, pack hash)](tasks/E5-netplay/e-lobby/TASK.md) | ✅ | 45m | E5.c | → claude |
-| E5.f | &nbsp;&nbsp;&nbsp;&nbsp;[Server core: step clock, input arbiter, confirmed broadcast, hashes](tasks/E5-netplay/f-server-core/TASK.md) | ☐ ▶ | 60m | E5.d, E5.e | → claude |
+| E5.f | &nbsp;&nbsp;&nbsp;&nbsp;[Server core: step clock, input arbiter, confirmed broadcast, hashes](tasks/E5-netplay/f-server-core/TASK.md) | ✅ | 60m | E5.d, E5.e | → claude |
 | E5.g | &nbsp;&nbsp;&nbsp;&nbsp;[Client rollback core (prediction, rollback window, re-simulation)](tasks/E5-netplay/g-rollback/TASK.md) | ☐ ▶ | 60m | E5.c | → claude |
 | E5.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client clock sync, lead control and adaptive input delay](tasks/E5-netplay/h-timing/TASK.md) | ☐ | 45m | E5.g | → claude |
 | E5.i | &nbsp;&nbsp;&nbsp;&nbsp;[End-to-end netplay simulation: 12 clients, latency and loss](tasks/E5-netplay/i-simulation/TASK.md) | ☐ | 60m | E5.f, E5.g, E5.h | → claude |
 | E5.j | &nbsp;&nbsp;&nbsp;&nbsp;[Desync detection and resync](tasks/E5-netplay/j-resync/TASK.md) | ☐ | 45m | E5.i | → claude |
 | E5.k | &nbsp;&nbsp;&nbsp;&nbsp;[Leave, disconnect handling and reconnect](tasks/E5-netplay/k-reconnect/TASK.md) | ☐ | 45m | E5.j | → claude |
-| E5.l | &nbsp;&nbsp;&nbsp;&nbsp;[Dedicated server CLI, allowlist, Dockerfile and systemd unit](tasks/E5-netplay/l-dedicated/TASK.md) | ☐ | 60m | E5.f | → claude |
+| E5.l | &nbsp;&nbsp;&nbsp;&nbsp;[Dedicated server CLI, allowlist, Dockerfile and systemd unit](tasks/E5-netplay/l-dedicated/TASK.md) | ☐ ▶ | 60m | E5.f | → claude |
 | E5.m | &nbsp;&nbsp;&nbsp;&nbsp;[Godot host and join screens, in-client host](tasks/E5-netplay/m-godot-netplay/TASK.md) | ☐ | 60m | E5.i, E5.k | → claude |
 | E5.n | &nbsp;&nbsp;&nbsp;&nbsp;[Audio under rollback](tasks/E5-netplay/n-audio-rollback/TASK.md) | ☐ | 45m | E5.m, E4.6.c | → claude |
 | E5.o | &nbsp;&nbsp;&nbsp;&nbsp;[Update NETPLAY.md for MatchConfig, rules, pauses, breaks, series and the 12-pad step](tasks/E5-netplay/o-spec-update/TASK.md) | ✅ | 60m | E6.a | → claude |

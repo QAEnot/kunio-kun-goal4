@@ -351,4 +351,37 @@ public sealed class LobbyTests
 
         Assert.Equal("not at the result", Edit(lobby, 1, MenuEditKind.NextGame, 1));
     }
+
+    [Fact]
+    public void ACaptainWhoDropsInTheMatchIsSucceededByTheLowestNumber()
+    {
+        Lobby lobby = InTactics();
+        ReadyAll(lobby);
+        Assert.True(Do(lobby, 1, LobbyAction.StartMatch));
+        Assert.Equal(1, lobby.Config.Lineup(0).Captain);
+        lobby.Leave(1);                                                                            // developer 2026-12-09
+        Assert.Equal(3, lobby.Config.Lineup(0).Captain);
+        Assert.Equal(LobbySlot.CaptainFlag, lobby.State.Slots[2].Flags & LobbySlot.CaptainFlag);
+        lobby.Leave(2);                                                                            // nobody left: the captain stays
+        Assert.Equal(3, lobby.Config.Lineup(0).Captain);
+        lobby.Leave(3);
+        Assert.Equal(2, lobby.Config.Lineup(1).Captain);
+    }
+
+    [Fact]
+    public void LineupsAreEditedInAHeldBreakOnly()
+    {
+        Lobby lobby = InTactics();
+        ReadyAll(lobby);
+        Assert.True(Do(lobby, 1, LobbyAction.StartMatch));
+        TeamLineup l = lobby.Config.Lineup(1);
+        var moved = new TeamLineup(Formation.F221, new byte[] { 5, 1, 2, 3, 4, 0 }, l.Controllers, l.Captain);
+        Assert.Equal("not in tactics or a break", Edit(lobby, 3, MenuEditKind.Lineup, LineupPayload(1, moved)));
+        lobby.BreakOpen = true;
+        Assert.Equal("", Edit(lobby, 3, MenuEditKind.Lineup, LineupPayload(1, moved)));
+        Assert.Equal(Formation.F221, lobby.Config.Lineup(1).Formation);
+        lobby.BreakOpen = false;
+        lobby.FinishMatch(0);
+        Assert.Throws<InvalidOperationException>(() => lobby.BreakOpen = true);
+    }
 }
