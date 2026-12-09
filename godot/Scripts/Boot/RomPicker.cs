@@ -36,6 +36,7 @@ public partial class RomPicker : Control
     {
         VideoApplier.ApplyWindow(new SettingsStore().Load());                  // E4.7.b: window, VSync, FPS from the start
         ResetKey.Install(GetTree());                                            // E22.g: Ctrl+R from anywhere
+        SettingsOverlay.Install(GetTree());                                     // E22.f: Esc opens the settings from anywhere
         string[] args = OS.GetCmdlineUserArgs();
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         if (Array.IndexOf(args, "--smoke-rom") >= 0 || Array.IndexOf(args, "--smoke-pack") >= 0)
@@ -1124,11 +1125,12 @@ public partial class RomPicker : Control
             {
                 Kunio.Client.Debug.FlowPilot.Shots = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-shots") >= 0;   // E18.b
                 Kunio.Client.Debug.FlowPilot.Resets = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-reset") >= 0;   // E22.g
+                Kunio.Client.Debug.FlowPilot.Escapes = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-esc") >= 0;   // E22.f
                 // E14.g: a whole game through the new menus (FlowPilot quits with the result).
                 KunioSession.SmokeAutoplay = true;
                 Kunio.Client.Ui.Screens.MainMenuView.Chosen = new Kunio.Game.Core.Flow.MatchConfig(1, 0, overtime: false, penalties: false);
                 Kunio.Client.Ui.Screens.TeamSelectView.Series = null;
-                GetTree().Root.CallDeferred(Node.MethodName.AddChild, new Kunio.Client.Debug.FlowPilot { Name = "FlowPilot" });
+                GetTree().Root.CallDeferred(Node.MethodName.AddChild, new Kunio.Client.Debug.FlowPilot { Name = "FlowPilot", ProcessMode = ProcessModeEnum.Always });   // E22.f: also while paused
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.IntroView.ScenePath);   // E18.p, E18.q
                 return;
             }

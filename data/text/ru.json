@@ -51,6 +51,7 @@
         "settings.off": "Выкл.",
         "settings.pad": "Пульт",
         "settings.defaults": "По умолчанию",
+        "settings.leave_room": "Покинуть комнату",
         "settings.rebind": "Пульт {0}: {1}",
         "settings.rebind_key": "Нажмите клавишу",
         "settings.rebind_pad": "Нажмите кнопку геймпада",

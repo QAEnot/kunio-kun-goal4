@@ -19,7 +19,32 @@ public sealed class PadReader
 
     public PadReader(PadBindings bindings) => Bindings = bindings ?? throw new ArgumentNullException(nameof(bindings));
 
-    public PadBindings Bindings { get; }
+    public PadBindings Bindings { get; private set; }
+
+    // E22.f: while the settings overlay is open every other reader reads released pads (a network match sends a neutral pad); when it
+    // closes, each reader ignores what is held then (the press that closed it) and takes the saved bindings if they changed.
+    private static bool s_blocked;
+    private static int s_epoch;
+    private static PadBindings? s_saved;
+    private int _epoch;
+
+    /// <summary>E22.f: the settings overlay's own reader: not blocked.</summary>
+    public bool Overlay { get; set; }
+
+    /// <summary>E22.f: takes <see cref="PadBindings.Load"/>'s bindings when the overlay closes with new ones (false: the smoke's defaults).</summary>
+    public bool FollowSaved { get; set; } = true;
+
+    /// <summary>E22.f: the settings overlay opened (true) or closed (false, with the bindings it saved, or null).</summary>
+    public static void Block(bool blocked, PadBindings? saved = null)
+    {
+        s_blocked = blocked;
+        if (blocked) return;
+        s_saved = saved;
+        s_epoch++;
+    }
+
+    /// <summary>E22.f: other readers are blocked by the settings overlay.</summary>
+    public static bool Blocked => s_blocked;
 
     /// <summary>Counts short presses between polls (see the class summary). Default false.</summary>
     public bool TapBuffer { get; set; }
@@ -55,6 +80,16 @@ public sealed class PadReader
     /// masks.</summary>
     public byte Current(int pad)
     {
+        if (!Overlay)
+        {
+            if (s_blocked) return 0;
+            if (_epoch != s_epoch)
+            {
+                _epoch = s_epoch;
+                if (FollowSaved && s_saved != null) Bindings = s_saved;
+                IgnoreHeld();
+            }
+        }
         byte held = Held(pad);
         _ignored[pad] &= held;
         return (byte)(held & ~_ignored[pad]);

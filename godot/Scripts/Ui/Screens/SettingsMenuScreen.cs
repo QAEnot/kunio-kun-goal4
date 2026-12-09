@@ -71,6 +71,12 @@ public sealed class SettingsMenuScreen : UiScreen
     /// <summary>Назад on the main page: save and leave.</summary>
     public event Action? Done;
 
+    /// <summary>E22.f: the overlay over a network game: the main page has "Покинуть комнату" (<see cref="LeaveRoom"/>).</summary>
+    public bool InRoom { get; set; }
+
+    /// <summary>E22.f: "Покинуть комнату" chosen.</summary>
+    public event Action? LeaveRoom;
+
     /// <summary>The rows by name (the smoke steers them).</summary>
     public Dictionary<string, UiElement> Rows { get; } = new();
 
@@ -127,6 +133,7 @@ public sealed class SettingsMenuScreen : UiScreen
         AddValue("shots", t["settings.shots"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(ShotRules, Settings.ShotRule),
             i => Settings.ShotRule = ShotRules[i]);
         AddAction("controls", t["options.tab.controls"], () => Open(Page.Controls));
+        if (InRoom) AddAction("leave", t["settings.leave_room"], () => LeaveRoom?.Invoke());   // E22.f
         AddAction("back", t["common.back"], () => Done?.Invoke());
     }
 

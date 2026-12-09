@@ -51,6 +51,7 @@
         "settings.off": "Off",
         "settings.pad": "Pad",
         "settings.defaults": "Defaults",
+        "settings.leave_room": "Leave the room",
         "settings.rebind": "Pad {0}: {1}",
         "settings.rebind_key": "Press a key",
         "settings.rebind_pad": "Press a gamepad button",

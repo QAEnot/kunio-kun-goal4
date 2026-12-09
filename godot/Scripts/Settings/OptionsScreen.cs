@@ -32,6 +32,15 @@ public partial class OptionsScreen : UiScreenView
     /// <summary>Left (saved when <see cref="Live"/>); the smoke checks it.</summary>
     public bool Left { get; private set; }
 
+    /// <summary>E22.f: over a network game (set before the view enters the tree): the main page has "Покинуть комнату".</summary>
+    public bool InRoom { get; set; }
+
+    /// <summary>E22.f: as the overlay (<see cref="UiScreenView.Overlay"/>), left: saved, no scene change (the overlay closes it).</summary>
+    public event Action? Closed;
+
+    /// <summary>E22.f: "Покинуть комнату" chosen (saved first).</summary>
+    public event Action? LeaveRoom;
+
     protected override byte Tune => 0;                                          // the tune playing goes on
 
     protected override UiScreen CreateScreen(ClientSettings settings)
@@ -42,6 +51,9 @@ public partial class OptionsScreen : UiScreenView
         _menu.WindowChanged += () => { if (Live) VideoApplier.ApplyWindow(settings); };
         _menu.LanguageChanged += () => CallDeferred(MethodName.Relabel);
         _menu.Done += Leave;
+        _menu.InRoom = InRoom;
+        if (InRoom) _menu.Relabel(t);
+        _menu.LeaveRoom += () => { Save(); LeaveRoom?.Invoke(); };
         return _menu;
     }
 
@@ -102,11 +114,15 @@ public partial class OptionsScreen : UiScreenView
     {
         if (Left) return;
         Left = true;
-        if (Live)
-        {
-            new SettingsStore().Save(Settings);
-            _menu.Bindings.Save();
-            GetTree().ChangeSceneToFile(BootScene);
-        }
+        Save();
+        if (Overlay) Closed?.Invoke();
+        else if (Live) GetTree().ChangeSceneToFile(BootScene);
+    }
+
+    private void Save()
+    {
+        if (!Live) return;
+        new SettingsStore().Save(Settings);
+        _menu.Bindings.Save();
     }
 }

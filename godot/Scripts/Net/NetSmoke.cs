@@ -357,6 +357,9 @@ public static class NetSmoke
         return true;
     }
 
+    /// <summary>E22.f: the settings over the network match kept it running (null: not tried).</summary>
+    public static bool? Esc;
+
     /// <summary>E22.n: lobby frames whose game screen had the lobby's size, and ones that did not.</summary>
     public static int Filled, Unfilled;
 
@@ -382,6 +385,8 @@ public static class NetSmoke
         ResetKey.Instance?.Cancel();
         kitText += resetAsks ? " reset=asks" : " reset=WRONG";
         kitsOk &= resetAsks;
+        kitText += Esc == true ? " esc=runs" : " esc=WRONG";                          // E22.f
+        kitsOk &= Esc == true;
         bool fillOk = Filled > 0 && Unfilled == 0;                                     // E22.n: the lobby's screens fill the lobby
         string fillText = $"fill={(fillOk ? "ok" : "WRONG")} {Filled}/{Unfilled}";
         string settingsText = $"settings={(_settingsOk ? "ok" : "WRONG")} {_settingsWant} min";   // E5.s
