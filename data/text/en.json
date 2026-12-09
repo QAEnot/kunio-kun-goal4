@@ -145,6 +145,7 @@
         "teams.used": "PLAYED: {0}",
         "teams.banned": "BANNED: {0}",
         "teams.ready": "START: MATCH",
+        "teams.kit_clash": "KITS CLASH: CHANGE A COLOUR",
         "settings.start": "START: NEXT",
         "weather.title": "WEATHER",
         "weather.rain": "RAIN",

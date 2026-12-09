@@ -382,6 +382,27 @@ public partial class RomPicker : Control
             Tap(0, PadBits.Down); Tap(0, PadBits.Down);
             int left = s.Under(0);
             Tap(0, PadBits.A);
+            bool kits = true;
+            if (s.Kits != null)
+            {
+                // E20.i: the field player's kit (Right: next shirt, Down: next shorts), then the keeper's (Left), each live on the figure.
+                byte field = s.KitOf(0).Field, keeper = s.KitOf(0).Keeper;
+                bool fieldStage = s.StageOf(0) == Kunio.Client.Ui.Screens.TeamSelectScreen.KitStage.Field;
+                Tap(0, PadBits.Right); Tap(0, PadBits.Down);
+                byte changed = Kunio.Game.Presentation.Modern.KitPick.Of(Kunio.Game.Presentation.Modern.KitPick.Shirt(field) + 1, Kunio.Game.Presentation.Modern.KitPick.Shorts(field) + 1);
+                bool tab = s.Tab == 0;                                          // Left/Right dress the player, not the tabs
+                view.Redraw();
+                string? kitShots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+                if (kitShots != null) { Directory.CreateDirectory(kitShots); view.SavePng(Path.Combine(kitShots, "e20i-team-select-kit.png")); }
+                Tap(0, PadBits.A);
+                bool keeperStage = s.StageOf(0) == Kunio.Client.Ui.Screens.TeamSelectScreen.KitStage.Keeper;
+                Tap(0, PadBits.B); bool backToField = s.StageOf(0) == Kunio.Client.Ui.Screens.TeamSelectScreen.KitStage.Field;
+                Tap(0, PadBits.A); Tap(0, PadBits.Left); Tap(0, PadBits.A);
+                byte keeperChanged = Kunio.Game.Presentation.Modern.KitPick.Of(Kunio.Game.Presentation.Modern.KitPick.Shirt(keeper) - 1, Kunio.Game.Presentation.Modern.KitPick.Shorts(keeper));
+                kits = fieldStage && tab && keeperStage && backToField && s.KitOf(0).Field == changed && s.KitOf(0).Keeper == keeperChanged
+                    && s.StageOf(0) == Kunio.Client.Ui.Screens.TeamSelectScreen.KitStage.Done;
+                if (!kits) GD.Print($"team select kits: field={fieldStage} tab={tab} keeper={keeperStage} back={backToField} {s.KitOf(0)} {changed:X2} {keeperChanged:X2}");
+            }
             bool cpuTurn = series.Pick(0) == left && s.SideOf(0) == 1;
             Tap(0, PadBits.Down);
             bool same = !series.CanPick(1, s.Under(1)) && s.Under(1) == left;   // the same team twice is not allowed here
@@ -389,6 +410,7 @@ public partial class RomPicker : Control
             bool refused = series.Pick(1) < 0;
             Tap(0, PadBits.Down); Tap(0, PadBits.A);
             int right = series.Pick(1);
+            bool cpuKit = s.Kits == null || s.StageOf(1) == Kunio.Client.Ui.Screens.TeamSelectScreen.KitStage.Done && !s.Clash;   // E20.i
             Tap(0, PadBits.B);                                                  // take the CPU's pick back, then pick again
             bool back = series.Pick(1) < 0;
             Tap(0, PadBits.A);
@@ -412,9 +434,24 @@ public partial class RomPicker : Control
             bool own = two.Under(1) != before && two.SideOf(0) == 0;
             Tap2(1, PadBits.A); Tap2(0, PadBits.A);
             bool both = two.Series.Pick(0) >= 0 && two.Series.Pick(1) >= 0;
-            if (!ask || !bans || !cpuTurn || !back || !red || !config || !own || !both)
-                throw new InvalidOperationException($"team select: ask={ask} bans={bans} cpuTurn={cpuTurn} back={back} red={red} config={config} ({done?.Team(0)}/{left} {done?.Team(1)}/{right} {done?.AutobanCount}) own={own} both={both}");
-            GD.Print("KUNIO SMOKE TEAM SELECT ok");
+
+            // E20.i: two humans in the same kit: the screen says so; another shirt ends it.
+            bool clash = true;
+            if (s.Kits != null)
+            {
+                var three = new Kunio.Client.Ui.Screens.TeamSelectScreen(Kunio.Game.Content.Text.Strings.Create("ru"), new Kunio.Game.Core.Flow.MatchConfig(1, 1),
+                    new Kunio.Game.Core.Flow.Series(11), s.Kits);
+                void Tap3(int pad, byte bits) { pads[pad] = bits; three.Update(pads); pads[pad] = 0; three.Update(pads); }
+                Tap3(0, PadBits.A); Tap3(0, PadBits.A); Tap3(1, PadBits.A);
+                for (int i = 0; i < 16 && Kunio.Game.Presentation.Modern.KitPick.Shirt(three.KitOf(1).Field) != Kunio.Game.Presentation.Modern.KitPick.Shirt(three.KitOf(0).Field); i++)
+                    Tap3(1, PadBits.Right);
+                bool shown = three.Clash;
+                Tap3(1, PadBits.Right);
+                clash = shown && !three.Clash;
+            }
+            if (!ask || !bans || !cpuTurn || !back || !red || !config || !own || !both || !kits || !cpuKit || !clash)
+                throw new InvalidOperationException($"team select: ask={ask} bans={bans} cpuTurn={cpuTurn} back={back} red={red} config={config} ({done?.Team(0)}/{left} {done?.Team(1)}/{right} {done?.AutobanCount}) own={own} both={both} kits={kits} cpuKit={cpuKit} clash={clash}");
+            GD.Print($"KUNIO SMOKE TEAM SELECT ok{(s.Kits != null ? $": kits {s.KitOf(0)} / cpu {s.KitOf(1)}" : "")}");
         }
         finally { RemoveChild(view); view.QueueFree(); }
     }

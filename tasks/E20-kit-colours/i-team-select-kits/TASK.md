@@ -1,10 +1,10 @@
 ---
 id: E20.i
 title: Team select: after the team, choose the field player's and the keeper's kit (Left/Right shirt, Up/Down shorts)
-status: todo
+status: done
 estimate: 60m
 depends: E20.h
-scope: godot/Scripts/Ui/Screens/TeamSelectScreen.cs; godot/Scripts/Ui/Screens/TeamSelectView.cs; godot/Scripts/Ui/MenuSprites.cs; godot/Scripts/Ui/UiCanvas.cs; godot/Scripts/Debug/FlowPilot.cs; data/text/; tasks/E20-kit-colours/i-team-select-kits/
+scope: godot/Scripts/Ui/Screens/TeamSelectScreen.cs; godot/Scripts/Ui/Screens/TeamSelectView.cs; godot/Scripts/Ui/MenuSprites.cs; godot/Scripts/Ui/UiCanvas.cs; godot/Scripts/Debug/FlowPilot.cs; godot/Scripts/Boot/RomPicker.cs; data/text/; tasks/E20-kit-colours/i-team-select-kits/
 owner:
 assignee: claude
 needs: rom
@@ -44,6 +44,6 @@ the CPU side skips the kit stage (random kit).
 ```
 
 ## Done when
-- [ ] The kit is chosen on team select as described, shown live, saved, and a clash is shown.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E20.i: …`.
+- [x] The kit is chosen on team select as described, shown live, saved, and a clash is shown.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E20.i: …`.

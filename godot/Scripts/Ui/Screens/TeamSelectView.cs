@@ -1,7 +1,9 @@
 using System;
 using Godot;
+using Kunio.Client.Boot;
 using Kunio.Client.Settings;
 using Kunio.Game.Core.Flow;
+using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Ui.Screens;
 
@@ -21,16 +23,41 @@ public partial class TeamSelectView : UiScreenView
     {
         MatchConfig config = MainMenuView.Chosen ?? new MatchConfig();
         Series ??= new Series(unchecked((uint)System.Environment.TickCount64) | 1, config.AllowSameTeam);
-        var screen = new TeamSelectScreen(ClientText.For(settings), config, Series);
+        var screen = new TeamSelectScreen(ClientText.For(settings), config, Series, Kits(settings));
+        screen.KitChosen += (side, team, pick) =>
+        {
+            GD.Print($"Team select: side {side} team {team} kit {pick}");
+            if (!ReadPads) return;                                              // the smoke tests do not write the settings
+            settings.Kits[team] = pick.ToString();
+            MatchKitChoice.Remember(team, pick);
+        };
         screen.Done += c =>
         {
             NextMatch = c;
+            if (screen.Kits != null)
+            {
+                // E20.i: the match wears the kits of this screen (config team = side).
+                MatchKitChoice.ClearPicks();
+                for (int side = 0; side < 2; side++) MatchKitChoice.Picks[side] = (c.Team(side), screen.KitOf(side));
+            }
             if (!ReadPads) return;
             GD.Print($"Team select: {c.Team(0)} vs {c.Team(1)}, autoban {c.AutobanCount}");
             GetTree().ChangeSceneToFile(MatchSettingsView.ScenePath);
         };
         screen.GoBack += () => { if (ReadPads) GetTree().ChangeSceneToFile(MainMenuView.ScenePath); };
         return screen;
+    }
+
+    /// <summary>E20.i: the kit rules of the screen from T358's image (null without it: no kit stages). A human side starts from the team's
+    /// saved kit, else the side's default; a computer side takes a random kit that does not clash.</summary>
+    public static TeamSelectScreen.TeamKits? Kits(ClientSettings settings)
+    {
+        if (KunioSession.SpriteImage is not { } image) return null;
+        uint seed = unchecked((uint)System.Environment.TickCount);
+        return new TeamSelectScreen.TeamKits(
+            (side, team) => (uint)team < (uint)settings.Kits.Length && KitPick.TryParse(settings.Kits[team], out KitPick saved) ? saved : KitPick.Default(side),
+            (side, team, other) => KitPick.RandomAgainst(image, other.Field, seed += 0x9E3779B9u),
+            (a, b) => KitPick.Clashes(image, a, b));
     }
 }
 

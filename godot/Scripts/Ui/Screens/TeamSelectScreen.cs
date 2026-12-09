@@ -5,6 +5,7 @@ using Kunio.Client.Input;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Core.Sprites;
+using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Ui.Screens;
 
@@ -18,7 +19,11 @@ namespace Kunio.Client.Ui.Screens;
 /// <item>A picks, B takes the pick back (B with nothing picked by player 1: back to the menu). With both picked, A or Start of player 1
 /// raises <see cref="Done"/>.</item>
 /// </list>
-/// Not here yet: the kit colours (E16), the statistics editor on SELECT.
+/// Not here yet: the statistics editor on SELECT.
+/// <para>E20.i (developer, 2026-12-09): with <see cref="TeamKits"/> a human side's A on a team moves its cursor to its field player
+/// (<see cref="KitStage.Field"/>): Left/Right change the shirt, Up/Down the shorts, live on the figure; A (or Start) moves to the keeper,
+/// the same, and A again ends the side's choice (<see cref="KitChosen"/>). B steps back one stage. A computer side takes
+/// <see cref="TeamKits.Cpu"/>'s kit at once. While the two sides' kits clash a red line says so.</para>
 /// <para>E18.h: the layout of the hack's 02/85 (Mednafen captures <c>artifacts/t358/dev/0285-*</c>, client y = NES y − 8; emulator probe of
 /// the objects): the header, "n на n" and the score one tile right of the centre (<see cref="HackCentre"/>); the autoban row "Автобан?"
 /// at x 64 with the arrow object at 136; the tabs at x 40 / 144 in light blue (<see cref="UiColors.Tab"/>), the white ▶ on the current one;
@@ -27,6 +32,13 @@ namespace Kunio.Client.Ui.Screens;
 /// </summary>
 public sealed class TeamSelectScreen : UiScreen
 {
+    /// <summary>E20.i: a side's stage: choosing the team, the field player's kit, the keeper's kit, done.</summary>
+    public enum KitStage { Team, Field, Keeper, Done }
+
+    /// <summary>E20.i: where the kits come from. <see cref="Initial"/>: a human side's kit for a team (side, team); <see cref="Cpu"/>: a
+    /// computer side's kit (side, team, the other side's kit); <see cref="Clashes"/>: whether two field kit bytes clash.</summary>
+    public sealed record TeamKits(Func<int, int, KitPick> Initial, Func<int, int, KitPick, KitPick> Cpu, Func<byte, byte, bool> Clashes);
+
     /// <summary>T358's list order (cursor 0-13 on 02/85): team ids 0, 2, 3 ... 13, 1 (research/notes/T358-LINEUP.md).</summary>
     public static readonly int[] Order = { 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 1 };
 
@@ -38,17 +50,43 @@ public sealed class TeamSelectScreen : UiScreen
 
     private readonly MatchConfig _config;
     private readonly int[] _cursor = new int[2];
+    private readonly KitStage[] _stage = new KitStage[2];
+    private readonly KitPick[] _kits = new KitPick[2];
 
-    public TeamSelectScreen(Strings text, MatchConfig config, Series series) : base(text)
+    public TeamSelectScreen(Strings text, MatchConfig config, Series series, TeamKits? kits = null) : base(text)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
         Series = series ?? throw new ArgumentNullException(nameof(series));
+        Kits = kits;
         Autoban = series.Games == 0 && config.Mode == MatchMode.Minibattle;
         BanCount = config.AutobanCount;
         Owners = 0x0F;
-        for (int side = 0; side < 2; side++) _cursor[side] = Math.Max(0, Visible().IndexOf(series.Pick(side) >= 0 ? series.Pick(side) : side == 0 ? Order[0] : Order[1]));
+        for (int side = 0; side < 2; side++)
+        {
+            _cursor[side] = Math.Max(0, Visible().IndexOf(series.Pick(side) >= 0 ? series.Pick(side) : side == 0 ? Order[0] : Order[1]));
+            if (series.Pick(side) < 0) continue;
+            _stage[side] = KitStage.Done;
+            if (kits != null) _kits[side] = kits.Initial(side, series.Pick(side));
+        }
         Init();
     }
+
+    /// <summary>E20.i: the kit rules, or null (no T358 image: no kit stages).</summary>
+    public TeamKits? Kits { get; }
+
+    /// <summary>E20.i: a side's stage.</summary>
+    public KitStage StageOf(int side) => _stage[side];
+
+    /// <summary>E20.i: a side's kit (meaningful once its team is picked).</summary>
+    public KitPick KitOf(int side) => _kits[side];
+
+    /// <summary>E20.i: both sides have a team and their field kits clash.</summary>
+    public bool Clash => Kits != null && _stage[0] != KitStage.Team && _stage[1] != KitStage.Team && Kits.Clashes(_kits[0].Field, _kits[1].Field);
+
+    /// <summary>E20.i: a human side ended its kit choice: (side, team, kit), to be saved.</summary>
+    public event Action<int, int, KitPick>? KitChosen;
+
+    private bool Human(int side) => _config.Humans(side) > 0;
 
     public Series Series { get; }
 
@@ -88,6 +126,20 @@ public sealed class TeamSelectScreen : UiScreen
         string score = $"{Series.Wins(0):00}-{Series.Wins(1):00}";
         Elements.Add(new UiLabel(score) { Y = 160, X = HackCentre(score) });
         Elements.Add(new Players(this));
+        Elements.Add(new ClashLine(this) { Y = 58 });
+    }
+
+    /// <summary>E20.i: the red line between the tabs and the lists while the two sides' kits clash.</summary>
+    private sealed class ClashLine : UiElement
+    {
+        private readonly TeamSelectScreen _s;
+        public ClashLine(TeamSelectScreen s) => _s = s;
+
+        public override void Draw(UiCanvas canvas, bool focused)
+        {
+            if (_s.Autoban || !_s.Clash) return;
+            canvas.Centred(Y, _s.Text["teams.kit_clash"], UiColors.Used);
+        }
     }
 
     /// <summary>E18.h: the hack's centring on 02/85: the centred tile column plus one (header, "1 на 1", score).</summary>
@@ -102,7 +154,7 @@ public sealed class TeamSelectScreen : UiScreen
         bool human1 = _config.Humans(1) > 0;
         if (pad == 1 && human1) return 1;
         if (pad != 0) return -1;
-        if (Series.Pick(0) < 0) return 0;
+        if (_stage[0] != KitStage.Done) return 0;
         return human1 ? 0 : 1;                                                  // player 1 chooses for a CPU team 2 after their own
     }
 
@@ -123,30 +175,92 @@ public sealed class TeamSelectScreen : UiScreen
             return true;
         }
 
-        bool both = Series.Pick(0) >= 0 && Series.Pick(1) >= 0;
+        bool both = _stage[0] == KitStage.Done && _stage[1] == KitStage.Done;
         if (pad == 0 && both && (pressed & (PadBits.A | PadBits.Start)) != 0)
         {
             Done?.Invoke(ToConfig());
             return true;
         }
-        if (pad == 0 && (pressed & (PadBits.Left | PadBits.Right)) != 0) Tab ^= 1;
         int side = SideOf(pad);
+        bool editing = side >= 0 && _stage[side] is KitStage.Field or KitStage.Keeper;
+        if (pad == 0 && !editing && (pressed & (PadBits.Left | PadBits.Right)) != 0) Tab ^= 1;
         if (side < 0) return true;
         int count = Visible().Count;
-        if (Series.Pick(side) < 0)
+        switch (_stage[side])
         {
-            if ((pressed & PadBits.Up) != 0) _cursor[side] = (_cursor[side] + count - 1) % count;
-            if ((pressed & PadBits.Down) != 0) _cursor[side] = (_cursor[side] + 1) % count;
-            if ((pressed & PadBits.A) != 0 && Series.CanPick(side, Under(side))) Series.SetPick(side, Under(side));
-            else if ((pressed & PadBits.B) != 0)
-            {
-                // B: player 1 takes back the CPU side's pick first, then their own; with nothing picked it is "back".
-                if (side == 1 && pad == 0 && Series.Pick(0) >= 0) Series.ClearPick(0);
-                else if (pad == 0) BackPressed();
-            }
+            case KitStage.Team:
+                if ((pressed & PadBits.Up) != 0) _cursor[side] = (_cursor[side] + count - 1) % count;
+                if ((pressed & PadBits.Down) != 0) _cursor[side] = (_cursor[side] + 1) % count;
+                if ((pressed & PadBits.A) != 0 && Series.CanPick(side, Under(side))) Pick(side);
+                else if ((pressed & PadBits.B) != 0)
+                {
+                    // B: player 1 takes back the CPU side's pick first (back into their own kit), then their own; with nothing picked it is "back".
+                    if (side == 1 && pad == 0 && _stage[0] == KitStage.Done) StepBack(0);
+                    else if (pad == 0) BackPressed();
+                }
+                break;
+            case KitStage.Field:
+            case KitStage.Keeper:
+                bool keeper = _stage[side] == KitStage.Keeper;
+                byte kit = _kits[side].For(keeper);
+                int shirt = KitPick.Shirt(kit), shorts = KitPick.Shorts(kit);
+                if ((pressed & PadBits.Left) != 0) shirt--;
+                if ((pressed & PadBits.Right) != 0) shirt++;
+                if ((pressed & PadBits.Up) != 0) shorts--;
+                if ((pressed & PadBits.Down) != 0) shorts++;
+                _kits[side] = _kits[side].With(keeper, KitPick.Of(shirt, shorts));
+                if ((pressed & (PadBits.A | PadBits.Start)) != 0)
+                {
+                    _stage[side] = keeper ? KitStage.Done : KitStage.Keeper;
+                    if (keeper) Finished(side);
+                }
+                else if ((pressed & PadBits.B) != 0) StepBack(side);
+                break;
+            case KitStage.Done:
+                if ((pressed & PadBits.B) != 0) StepBack(side);
+                break;
         }
-        else if ((pressed & PadBits.B) != 0) Series.ClearPick(side);
         return true;
+    }
+
+    // E20.i: A on a team: a human side goes on to its kit (or is done without kit rules), a computer side takes its kit.
+    private void Pick(int side)
+    {
+        Series.SetPick(side, Under(side));
+        if (Kits == null) { _stage[side] = KitStage.Done; return; }
+        if (Human(side))
+        {
+            _kits[side] = Kits.Initial(side, Under(side));
+            _stage[side] = KitStage.Field;
+            return;
+        }
+        KitPick other = _stage[side ^ 1] == KitStage.Team ? Kits.Initial(side ^ 1, ShownTeam(side ^ 1)) : _kits[side ^ 1];
+        _kits[side] = Kits.Cpu(side, Under(side), other);
+        _stage[side] = KitStage.Done;
+        Finished(side);
+    }
+
+    // B: one stage back (a computer side, or a side without kit rules, straight back to its list).
+    private void StepBack(int side)
+    {
+        KitStage stage = _stage[side];
+        if (stage == KitStage.Keeper || stage == KitStage.Done && Kits != null && Human(side))
+            _stage[side] = stage == KitStage.Keeper ? KitStage.Field : KitStage.Keeper;
+        else
+        {
+            Series.ClearPick(side);
+            _stage[side] = KitStage.Team;
+        }
+    }
+
+    // A side is done: a human's kit is saved; a computer side that now clashes with a human's kit takes another one.
+    private void Finished(int side)
+    {
+        if (Kits == null) return;
+        if (Human(side)) KitChosen?.Invoke(side, Series.Pick(side), _kits[side]);
+        int other = side ^ 1;
+        if (!Human(other) && _stage[other] == KitStage.Done && Kits.Clashes(_kits[0].Field, _kits[1].Field))
+            _kits[other] = Kits.Cpu(other, Series.Pick(other), _kits[side]);
     }
 
     private void BackPressed() => GoBack?.Invoke();
@@ -234,10 +348,21 @@ public sealed class TeamSelectScreen : UiScreen
             if (!canvas.Sprites) return;
             for (int side = 0; side < 2; side++)
             {
-                int team = _s.ShownTeam(side), kit = T358SpriteImage.MenuKits[side];
-                canvas.Objects.Add(new UiObject(T358SpriteImage.PlayerType, 0, side == 0 ? 96 : 168, 200 - 7, team, 0, Kit: kit, Facing: side == 1));
-                canvas.Objects.Add(new UiObject(T358SpriteImage.PlayerType, 0x50, side == 0 ? 56 : 208, 216 - 7, team, TeamLineup.Goalkeeper,
-                    Keeper: true, Kit: kit, Facing: side == 1));
+                int team = _s.ShownTeam(side), field = T358SpriteImage.MenuKits[side], keeper = field;
+                KitStage stage = _s._stage[side];
+                if (_s.Kits != null)
+                {
+                    // E20.i: the side's kit once its team is picked; before, the kit the team under the cursor would start with.
+                    KitPick kit = stage == KitStage.Team ? _s.Kits.Initial(side, team) : _s._kits[side];
+                    field = kit.Field;
+                    keeper = kit.Keeper;
+                }
+                int fx = side == 0 ? 96 : 168, kx = side == 0 ? 56 : 208;
+                canvas.Objects.Add(new UiObject(T358SpriteImage.PlayerType, 0, fx, 200 - 7, team, 0, Kit: field, Facing: side == 1));
+                canvas.Objects.Add(new UiObject(T358SpriteImage.PlayerType, 0x50, kx, 216 - 7, team, TeamLineup.Goalkeeper,
+                    Keeper: true, Kit: keeper, Facing: side == 1));
+                if (stage == KitStage.Field) canvas.Marker(fx - 16, 176, side);   // E20.i: the figure being dressed
+                else if (stage == KitStage.Keeper) canvas.Marker(kx - 16, 192, side);
             }
             canvas.Objects.Add(new UiObject(T358SpriteImage.BallType, 0, 132, 208 - 7));
         }
