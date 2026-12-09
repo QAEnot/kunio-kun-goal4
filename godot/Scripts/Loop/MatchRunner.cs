@@ -44,6 +44,8 @@ public partial class MatchRunner : Node
     private long _versusFrames;                                               // E18.o: frames of the versus screen shown so far
     private ClassicViewRule? _view;
     private bool _fill;                                                       // E19.g: a fill canvas that follows the window
+    private ColorRect? _backdrop;
+    private Kunio.Client.Video.FillFrame? _frame;
     private Rect2I _content;                                                  // E19.h: the picture's part of the fill canvas
     private int _canvasWidth, _canvasHeight;                                  // E19.h: the fill canvas of the last frame shown
     private TextureRect _screen = null!;
@@ -139,6 +141,8 @@ public partial class MatchRunner : Node
         _texture = ImageTexture.CreateFromImage(_image);
         screen.Texture = _texture;
         VideoApplier.Attach(settings, screen);                                  // E4.7.b; the layout uses the texture size
+        _backdrop = Kunio.Client.Video.Backdrop.Create(screen.GetParent());      // E22.a: bars in the screen's background colour
+        _frame = screen.GetParent().GetNodeOrNull<Kunio.Client.Video.FillFrame>(Kunio.Client.Video.FillFrame.NodeName);
         _audio = new ApuPlayer { Name = "Audio", Log = Array.IndexOf(OS.GetCmdlineUserArgs(), "--audio-log") >= 0 };
         // Headless smoke runs have no audio device: the synth runs and counts, nothing is played.
         _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless");
@@ -234,6 +238,10 @@ public partial class MatchRunner : Node
                     _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _match.HasExtraColours ? _colours : null);
                 }
                 if (_versus) _versusArt?.Draw(_rgb, _width, _height, _versusFrames - 1);
+                // E22.a: a screen other than the field: the bars (and in Fill the frame's place) take its background colour.
+                bool field = _match.TakenField;
+                if (_backdrop != null) _backdrop.Color = field ? Colors.Black : Kunio.Client.Video.Backdrop.FillPillarbox(_rgb, _width, _height);
+                if (_frame != null) _frame.Visible = field;
             }
             else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
             _image!.SetData(_width, _height, false, Image.Format.Rgb8, _rgb);

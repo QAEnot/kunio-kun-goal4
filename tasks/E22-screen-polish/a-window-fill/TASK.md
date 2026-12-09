@@ -1,10 +1,10 @@
 ---
 id: E22.a
 title: Every full-screen picture fills the window: height scale, side bars in the background colour
-status: todo
+status: done
 estimate: 60m
 depends: 
-scope: godot/Scripts/Ui/UiScreenView.cs; godot/Scripts/Settings/VideoApplier.cs; godot/Scripts/Ui/Screens/; godot/Scripts/Boot/RomPicker.cs; godot/Scripts/Debug/FlowPilot.cs; tasks/E22-screen-polish/a-window-fill/
+scope: godot/Scripts/Ui/UiScreenView.cs; godot/Scripts/Settings/VideoApplier.cs; godot/Scripts/Ui/Screens/; godot/Scripts/Boot/RomPicker.cs; godot/Scripts/Debug/; godot/Scripts/Video/; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Net/NetMatchRunner.cs; src/Game.Presentation/Modern/ModernView.cs; tasks/E22-screen-polish/a-window-fill/
 owner:
 assignee: claude
 needs: 
@@ -39,6 +39,6 @@ python scripts/task.py test <Project> "<filter>"
 Expected: the client smoke passes; screenshots show no black bars.
 
 ## Done when
-- [ ] Every listed screen fills the window with background-coloured bars; screenshots in NOTES.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E22.a: …`.
+- [x] Every listed screen fills the window with background-coloured bars; screenshots in NOTES.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E22.a: …`.
