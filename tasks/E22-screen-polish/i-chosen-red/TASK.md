@@ -3,7 +3,7 @@ id: E22.i
 title: Chosen menu items shown in red, as used teams; stats view of team select keeps the team
 status: todo
 estimate: 45m
-depends: E22.a
+depends: E22.a, E20.g
 scope: godot/Scripts/Ui/; tasks/E22-screen-polish/i-chosen-red/
 owner:
 assignee: claude

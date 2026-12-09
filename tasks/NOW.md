@@ -10,8 +10,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - Next: **E22 screen and menu polish** (developer's review 2026-12-09), one chain starting with E22.a (window fill).
 
 ## Open questions for the developer
-- E19.h: the decorative frame art (pattern or texture) past the 640x256 cap; a placeholder is used until then.
-- E20.d: the clash colours (threshold 48, guest darkened to 5/8): screenshots sent 2026-12-08.
+- E20.g: an AI side on a clash: proposed it still changes automatically; the block is for human-chosen kits.
 
 ## Working agreements
 - Reports to the developer: short (about 15 lines), Russian, details in the task's NOTES.md.
@@ -32,7 +31,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - none
 
 ## Ready for claude
-- E22.i 45m: [Chosen menu items shown in red, as used teams; stats view of team select keeps the team](E22-screen-polish/i-chosen-red/TASK.md)
+- E19.j 60m: [Client: the fill view's decorative frame made of the characters' sprites](E19-fill-view/j-sprite-frame/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

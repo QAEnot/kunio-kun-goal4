@@ -22,6 +22,8 @@ the linked file.
 - 2026-12-07/08: Fill view, a third screen setting: fixed area 640x256 (a rule value, in the gameplay hash), integer
   scale k = largest with W/k >= 416 and H/k >= 234, fractional below 416x234, decorative frame past the cap.
   [E19](../tasks/E19-fill-view/GROUP.md), [E19.a NOTES](../tasks/E19-fill-view/a-design/NOTES.md)
+- 2026-12-09: the fill view's decorative frame is made of the characters' sprites (built at run time from the pack).
+  [E19.j](../tasks/E19-fill-view/j-sprite-frame/TASK.md)
 
 ## Game flow, modes, UI
 - 2026-11-25: series pool (12 teams + Japan split into Japan 1/2), autoban, player stats on the lineup screen.
@@ -48,6 +50,8 @@ the linked file.
   `kits/*.json` for now; deferred until E5. [E20](../tasks/E20-kit-colours/GROUP.md)
 - 2026-12-08: kits per match: each side's captain chooses before the match (no change at half time); named variants
   (`"name"`) in kit files; similar shirts → the guest side takes its second kit or a darkened one. [E20.a NOTES](../tasks/E20-kit-colours/a-design/NOTES.md)
+- 2026-12-09: replaces the automatic guest change above: on a kit clash the match does not start and the screen says
+  plainly that a kit must be changed. [E20.g](../tasks/E20-kit-colours/g-clash-blocks-start/TASK.md)
 - 2026-12-09: the lobby sends the list of players with their names (message 0x15 Players); a captain whose connection fails is
   replaced by the lowest-numbered human of the team still present. [E5.f NOTES](../tasks/E5-netplay/f-server-core/NOTES.md)
 - 2026-12-09: player health: stalled 1 s / away 60 s without buttons / disconnected 5 s without packets → the AI plays, the player
