@@ -146,7 +146,23 @@ namespace Kunio.Game.Net.Lobbies
             else Changed();
         }
 
-        /// <summary>Applies a request of <paramref name="playerId"/>; false with a reason when it is refused (nothing changes).</summary>
+        /// <summary>E5.k: a reconnected player takes back the human number kept for it (Match or Result: the number is reserved,
+        /// empty). False with a reason when it cannot (nothing changes).</summary>
+        public bool Reclaim(int playerId, int number, out string reason)
+        {
+            reason = Phase != LobbyPhase.Match && Phase != LobbyPhase.Result ? "no match or result"
+                : number < 1 || number > Humans ? "no such number"
+                : !_players.ContainsKey(playerId) ? "not in the room"
+                : !Matches(playerId) ? "the gameplay hash differs"
+                : HumanNumberOf(playerId) != 0 ? "already holds a number"
+                : _slots[number - 1] != 0 ? "the number is held" : "";
+            if (reason.Length > 0) return false;
+            _slots[number - 1] = (byte)playerId;
+            Changed();
+            return true;
+        }
+
+                /// <summary>Applies a request of <paramref name="playerId"/>; false with a reason when it is refused (nothing changes).</summary>
         public bool Apply(int playerId, LobbyRequest request, out string reason)
         {
             if (request is null) throw new ArgumentNullException(nameof(request));

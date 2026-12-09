@@ -222,7 +222,11 @@ namespace Kunio.Game.Net.Messages
         /// 3 disconnected; 0 outside a match and for spectators).</summary>
         public const int HealthShift = 1;
 
-        public const byte MaxFlags = 7;
+        /// <summary>Flag bit 3 (E5.k, developer 2026-12-09): the human is active again while the AI still plays its position; it
+        /// joins in the next pause ("ready to join").</summary>
+        public const byte WaitingFlag = 8;
+
+        public const byte MaxFlags = 15;
 
         public PlayerEntry(int playerId, string name, int flags)
         {
@@ -238,6 +242,7 @@ namespace Kunio.Game.Net.Messages
         public byte Flags { get; }
         public bool Matches => (Flags & MatchesFlag) != 0;
         public int Health => Flags >> HealthShift & 3;
+        public bool Waiting => (Flags & WaitingFlag) != 0;
     }
 
     /// <summary>0x15 S→C (E5.f, developer 2026-12-09): the players in the room, so clients can show who holds a number and who watches:

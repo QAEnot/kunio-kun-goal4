@@ -72,6 +72,9 @@ namespace Kunio.Game.Net.Authentication
         /// <summary>Raised when a peer is welcomed.</summary>
         public event Action<AuthenticatedPeer>? Authenticated;
 
+        /// <summary>Player ids not to hand out although no peer holds them (E5.k: a dropped player's id while its slot is kept).</summary>
+        public Func<int, bool>? Reserved { get; set; }
+
         /// <summary>Raised when a peer is rejected or dropped during the handshake: the peer and a reason for logs.</summary>
         public event Action<int, string>? Failed;
 
@@ -186,7 +189,7 @@ namespace Kunio.Game.Net.Authentication
             var used = new bool[Welcome.MaxPlayerId + 1];
             foreach (AuthenticatedPeer a in _done.Values) used[a.PlayerId] = true;
             for (int id = 1; id <= Welcome.MaxPlayerId; id++)
-                if (!used[id]) return id;
+                if (!used[id] && Reserved?.Invoke(id) != true) return id;
             return 0;
         }
 

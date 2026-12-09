@@ -223,21 +223,38 @@ namespace Kunio.Game.Net.Messages
         internal static CommandRequest ReadBody(ref SpanReader r) => new CommandRequest(Command.Read(ref r));
     }
 
-    /// <summary>0x30 C→S: I32 step of the hash mismatch.</summary>
+    /// <summary>Why a client asks for the server's state (NETPLAY.md §9).</summary>
+    public enum ResyncReason : byte
+    {
+        /// <summary>Its confirmed hash differs from the server's: counts towards the limit of 3 in 60 s.</summary>
+        Desync = 0,
+
+        /// <summary>Its confirmed edge cannot move (Confirmed steps lost beyond the redundancy): not counted (developer 2026-12-09).</summary>
+        Stuck = 1,
+    }
+
+    /// <summary>0x30 C→S: I32 step of the hash mismatch (or the stuck confirmed edge), B reason.</summary>
     public sealed class ResyncRequest : Message
     {
-        public ResyncRequest(int step)
+        public ResyncRequest(int step, ResyncReason reason = ResyncReason.Desync)
         {
             Wire.Range(step, 0, int.MaxValue, nameof(step));
+            Wire.Range((int)reason, (int)ResyncReason.Desync, (int)ResyncReason.Stuck, nameof(reason));
             Step = step;
+            Reason = reason;
         }
 
         public override MessageType Type => MessageType.ResyncRequest;
         public int Step { get; }
+        public ResyncReason Reason { get; }
 
-        internal override void WriteBody(ref SpanWriter w) => w.I32(Step);
+        internal override void WriteBody(ref SpanWriter w)
+        {
+            w.I32(Step);
+            w.U8((byte)Reason);
+        }
 
-        internal static ResyncRequest ReadBody(ref SpanReader r) => new ResyncRequest(r.I32());
+        internal static ResyncRequest ReadBody(ref SpanReader r) => new ResyncRequest(r.I32(), (ResyncReason)r.U8());
     }
 
     /// <summary>

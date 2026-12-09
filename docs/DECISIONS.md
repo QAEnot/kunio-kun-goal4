@@ -54,6 +54,8 @@ the linked file.
   shown disabled. [docs/NETPLAY.md §10](NETPLAY.md)
 - 2026-12-09: no time limit for a held half break: the players may wait as long as they need; the server keeps running.
   [docs/NETPLAY.md §6](NETPLAY.md)
+- 2026-12-09: a resync because confirmations were lost (not a hash mismatch) does not count towards the 3-in-60-s desync
+  limit; ResyncRequest carries the reason. [docs/NETPLAY.md §9](NETPLAY.md)
 
 ## Workflow
 - 2026-12-08: token-economy flow: `scripts/task.py start/finish`, `tasks/NOW.md` read first, this file, short

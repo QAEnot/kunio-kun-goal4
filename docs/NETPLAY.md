@@ -64,7 +64,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x21 | Confirmed | S→C | 1 | I32 first step, B count n (1..8), n × (12 B inputs, B command count (0..12), commands as Cmd), B has hash (0/1), [I32 step, U64 hash] | 7 + 13n (+12) (+ commands) |
 | 0x22 | Ping | either | 1 | U32 sender time (ms), U32 echo time, I32 sender current step | 13 |
 | 0x23 | CommandRequest | C→S | 0 | Cmd | ≤ 64 |
-| 0x30 | ResyncRequest | C→S | 0 | I32 step of the mismatch | 5 |
+| 0x30 | ResyncRequest | C→S | 0 | I32 step of the mismatch, B reason (0 desync, 1 stuck: §9) | 6 |
 | 0x31 | State | S→C | 0 | I32 step, U16 length, snapshot (deflate, RFC 1951) (§7.3); inflated: `SnapshotSize` or `ExtendedSnapshotSize` bytes | ≈ 900 (E5.c: 815-882 over 90 s of play) |
 | 0x40 | Leave | either | 0 | B reason (§10; 0 = quit) | 2 |
 | 0x41 | Reconnect | C→S | 0 | 16 B token, I32 last confirmed step (-1: none) | 21 |
@@ -264,7 +264,9 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
   mismatch asks again. One request at a time: the next goes out only after the State arrived.
 - The client also asks when its confirmed edge cannot move by itself: a confirmed step is missing while one 16 steps (twice the
   Confirmed redundancy) newer has arrived, or a confirmed step came more than 64 steps ahead (`RollbackSession.Stuck`). Such a
-  request counts against the same limit.
+  request carries reason 1 (stuck) and does not count against the limit (developer 2026-12-09; E5.k).
+- A client never predicts past a held half break: the step after it runs only with its confirmation (the server's EndBreak); a
+  rollback whose corrected past reaches the break cuts the present there (E5.k, found with the 5-minute test).
 - The server answers the 4th request inside 60 s (`ResyncLimiter`) with Leave(`Desync`) instead of State and drops the client as a
   disconnect (§10). Leave, not Reject: Reject belongs to the handshake.
 
@@ -298,8 +300,20 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
   the player gets its human number and its position back with SetController(human) at the next step, unless the captain has put
   another human there meanwhile: then it returns as a reserve of its team and the captain may put it on any position the AI plays.
   After 5 minutes the slot is freed.
+- **Implementation** (E5.k, `Kunio.Game.Net.Server.Sessions.PlayerSessions`). Every authenticated player has a session with its
+  token. A transport disconnect (or a desync disconnect) of a human holding a number in Match or Result keeps the session 5 minutes:
+  Players lists its old id with health 3, and the handshake does not hand that id out. The reconnecting client authenticates as a
+  new player (new id and token), sends PeerInfo, then Reconnect with the old token: the server moves the kept number to the new id
+  (`Lobby.Reclaim`), forgets the old session, starts a fresh health record and, in a match, sends Start (the match's) and State
+  before `NextStep`; the client builds the match from Start and loads the State (`RollbackSession.Resync` jumps its present; the
+  step clock is re-based to run the lead at once). A token of a still-connected player closes that connection first. An unknown
+  token gets Reject(NotAllowed) and the connection stays (as a spectator). Leave (quit) and kick forget the session at once; leaving
+  Match and Result forgets every kept one. The waiting-to-join flag is set while a human is active and the server still holds its
+  taken position for a give-back. A classic line-up has no positions to hand over: a returning human plays at once.
 - **Replacement.** The captain (or, if the captain cannot, the lowest-numbered human of the team still present, §5) may put a
-  present human of its team on a position the AI plays, in a pause or a held break (CommandRequest SetController).
+  present human of its team on a position the AI plays, in a pause or a held break (CommandRequest SetController). E5.k: "cannot"
+  = the captain is not active (stalled, away, disconnected); the stand-in is the lowest-numbered active human of the team. The
+  placed human leaves its own position to the AI (E6.g).
 - **Waiting in a held break.** If a team has a stalled, away or disconnected human, the present humans of the team vote "wait" or
   "go on" (CommandRequest 5 BreakVote, B 1 wait / 0 go on; not part of the confirmed history). A majority of the present humans
   decides; no majority means wait. While a team waits, the break time limit does not end the break; a disconnected slot still ends

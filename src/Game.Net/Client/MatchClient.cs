@@ -44,7 +44,7 @@ namespace Kunio.Game.Net.Client
             Session.Desync += (step, local, server) =>
             {
                 Log?.Invoke($"desync at step {step}: hash {local:X16}, server {server:X16}");
-                RequestResync(step);
+                RequestResync(step, ResyncReason.Desync);
             };
         }
 
@@ -71,7 +71,7 @@ namespace Kunio.Game.Net.Client
                 _send(new Ping((uint)nowMs, 0, Session.Present));
             }
 
-            if (Session.Stuck) RequestResync(Session.ConfirmedSteps);
+            if (Session.Stuck) RequestResync(Session.ConfirmedSteps, ResyncReason.Stuck);
             int delay = Timing.InputDelay;
             if (delay != Session.Delay) Session.SetDelay(delay > Session.Delay ? Session.Delay + 1 : Session.Delay - 1);
             while (Clock.Ready(nowMs))
@@ -79,7 +79,7 @@ namespace Kunio.Game.Net.Client
                 if (Session.Human != 0) Session.AddLocalInput(pad);
                 if (!Session.TryAdvance())
                 {
-                    if (_heldStep != Session.Present) HeldSteps++;
+                    if (_heldStep != Session.Present && !Session.InHeldBreak) HeldSteps++;  // a held break is not a rollback hold
                     _heldStep = Session.Present;
                     return;
                 }
@@ -89,12 +89,12 @@ namespace Kunio.Game.Net.Client
             }
         }
 
-        private void RequestResync(int step)
+        private void RequestResync(int step, ResyncReason reason)
         {
             if (_resyncPending) return;
             _resyncPending = true;
             ResyncRequests++;
-            _send(new ResyncRequest(step));
+            _send(new ResyncRequest(step, reason));
         }
 
         /// <summary>A message from the server: Confirmed and Ping replies are taken, the rest is the caller's.</summary>
@@ -110,7 +110,15 @@ namespace Kunio.Game.Net.Client
                     return true;
                 case State state:
                     _resyncPending = false;
+                    bool jump = Session.Present <= state.Step;
                     bool loaded = Session.Resync(state.Step, state.Snapshot);
+                    if (loaded && jump)
+                    {
+                        // A reconnect (E5.k) or a client far behind: the present is the server's step now; run the lead at once.
+                        long catchUp = nowMs - (long)(Timing.TargetLead + 1) * ClientTiming.DefaultStepMicros / 1000;
+                        Clock.Rebase(catchUp > 0 ? catchUp : 0);
+                    }
+
                     Log?.Invoke(loaded ? $"resync: state before step {state.Step} loaded, hash {Session.Match.Hash():X16} at present {Session.Present}"
                         : $"resync: state before step {state.Step} is too old for the kept history");
                     return true;
