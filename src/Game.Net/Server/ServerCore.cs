@@ -64,6 +64,8 @@ namespace Kunio.Game.Net.Server
         private readonly List<ConfirmedStep> _history = new List<ConfirmedStep>();
         private readonly Queue<Command> _pending = new Queue<Command>();
         private readonly bool[] _breakReady = new bool[2];
+        private readonly sbyte[] _votes = new sbyte[Humans];                       // held break: −1 none, 0 go on, 1 wait (E5.q)
+        private long _goneSince = -1;                                              // no human of the match connected since (E5.q)
         private StepClock? _clock;
         private StepHash? _lastHash;
         private long _breakSince = -1;
@@ -120,6 +122,15 @@ namespace Kunio.Game.Net.Server
         /// <summary>The players' sessions: tokens and the slots kept for dropped players (E5.k).</summary>
         public PlayerSessions Sessions => _sessions;
 
+        /// <summary>The room was closed: everybody left a match for 5 minutes (§10, E5.q). The owner may stop the server.</summary>
+        public bool Closed { get; private set; }
+
+        /// <summary>Raised once when <see cref="Closed"/> becomes true.</summary>
+        public event Action? RoomClosed;
+
+        /// <summary>True while team <paramref name="team"/> (0/1) holds a held break for its absent humans (§10, E5.q).</summary>
+        public bool TeamWaits(int team) => _breakSince >= 0 && Waits(team);
+
         public HealthState HealthOf(int number) =>
             Match != null && number >= 1 && number <= Humans && _health[number - 1] is PlayerHealth h ? h.State : HealthState.Active;
 
@@ -161,6 +172,13 @@ namespace Kunio.Game.Net.Server
 
         private void OnAuthenticated(AuthenticatedPeer p)
         {
+            if (Closed)
+            {
+                Send(p.Peer, new Leave(CloseReason.ServerShutdown));
+                _closing.Add(new KeyValuePair<int, long>(p.Peer, _options.Clock() + ServerHandshake.LingerMs));
+                return;
+            }
+
             _playerOfPeer[p.Peer] = p.PlayerId;
             _peerOfPlayer[p.PlayerId] = p.Peer;
             _sessions.Add(p);
@@ -363,6 +381,7 @@ namespace Kunio.Game.Net.Server
             _pending.Clear();
             _lastHash = null;
             _breakSince = -1;
+            _goneSince = -1;
             _resyncs.Clear();
             Resyncs = 0;
             Array.Clear(_last, 0, Humans);
@@ -428,6 +447,13 @@ namespace Kunio.Game.Net.Server
                     if (!captain) return "only a captain";
                     if (command.Args[0] != (team ^ Lobby.Config.HostTeam)) return "the other side";
                     return Schedule(command, out string why) ? "" : why;
+                case CommandId.BreakVote:
+                    if (number == 0) return "only a human of the match";
+                    if (!Match.HeldBreak || _breakSince < 0) return "no held break";
+                    if (HealthOf(number) != HealthState.Active) return "only a present human";
+                    _votes[number - 1] = (sbyte)command.Args[0];
+                    Log?.Invoke($"human {number}: votes {(command.Args[0] == 1 ? "wait" : "go on")}");
+                    return "";
                 case CommandId.SetController:
                 {
                     if (number == 0) return "only a human of the match";
@@ -486,6 +512,7 @@ namespace Kunio.Game.Net.Server
         {
             INetMatch match = Match!;
             StepClock clock = _clock!;
+            if (EverybodyGone(now)) return;
             UpdateHealth(match, now);
             for (int n = 0; n < MaxStepsPerTick; n++)
             {
@@ -508,6 +535,7 @@ namespace Kunio.Game.Net.Server
             {
                 _breakSince = now;
                 _breakReady[0] = _breakReady[1] = false;
+                for (int i = 0; i < Humans; i++) _votes[i] = -1;
                 Lobby.BreakOpen = true;
                 Log?.Invoke($"half break held before step {NextStep}");
             }
@@ -519,6 +547,7 @@ namespace Kunio.Game.Net.Server
                 if (captain != 0 && Lobby.HolderOf(captain) != 0 && !_breakReady[team]) ready = false;
             }
 
+            if (Waits(0) || Waits(1)) return false;                                     // a waiting team outlasts the limit too
             if (!ready && (_options.BreakLimitMs <= 0 || now - _breakSince < _options.BreakLimitMs)) return false;
             _pending.Enqueue(MatchCommands.EndBreak(Lobby.Config));
             Lobby.BreakOpen = false;
@@ -526,6 +555,87 @@ namespace Kunio.Game.Net.Server
             _clock!.Rebase(now);
             Log?.Invoke($"half break over at step {NextStep}" + (ready ? "" : " (time limit)"));
             return true;
+        }
+
+        // §10 (developer 2026-12-09): a team with absent humans (stalled, away, or disconnected with the slot kept) waits unless a
+        // majority of its present (active) humans voted "go on"; no majority, or nobody present, means wait.
+        private bool Waits(int team)
+        {
+            int absent = 0, present = 0, goOn = 0;
+            for (int n = 1 + team; n <= Humans; n += 2)
+            {
+                if (_health[n - 1] == null) continue;                                   // no human held the number at the start
+                if (Lobby.HolderOf(n) == 0)
+                {
+                    if (Kept(n)) absent++;                                              // quit or freed: not waited for
+                }
+                else if (HealthOf(n) != HealthState.Active) absent++;
+                else
+                {
+                    present++;
+                    if (_votes[n - 1] == 0) goOn++;
+                }
+            }
+
+            return absent > 0 && goOn * 2 <= present;
+        }
+
+        private bool Kept(int number)
+        {
+            foreach (PlayerSession s in _sessions.All)
+                if (s.Dropped && s.KeptNumber == number) return true;
+            return false;
+        }
+
+        // §10: no human of the match connected: the match is held (no steps) and ends without a result after 5 minutes.
+        private bool EverybodyGone(long now)
+        {
+            bool any = false;
+            for (int n = 1; n <= Humans; n++)
+            {
+                if (_health[n - 1] == null) continue;
+                any = true;
+                if (Lobby.HolderOf(n) != 0)
+                {
+                    if (_goneSince >= 0)
+                    {
+                        _goneSince = -1;
+                        _clock!.Rebase(now);
+                        Log?.Invoke($"human {n} is back: the match goes on at step {NextStep}");
+                    }
+
+                    return false;
+                }
+            }
+
+            if (!any) return false;                                                     // a match without humans
+            if (_goneSince < 0)
+            {
+                _goneSince = now;
+                Log?.Invoke($"no human connected: the match waits at step {NextStep}");
+            }
+
+            if (now - _goneSince < PlayerSessions.KeptMs) return true;
+            Log?.Invoke($"no human came back in 5 minutes: the match ends without a result after {_history.Count} steps; the room closes");
+            Match = null;
+            _breakSince = -1;
+            _goneSince = -1;
+            Lobby.AbandonMatch();
+            Close();
+            return true;
+        }
+
+        private void Close()
+        {
+            Closed = true;
+            long now = _options.Clock();
+            foreach (int peer in new List<int>(_playerOfPeer.Keys))
+            {
+                Send(peer, new Leave(CloseReason.ServerShutdown));
+                _closing.Add(new KeyValuePair<int, long>(peer, now + ServerHandshake.LingerMs));
+            }
+
+            RoomClosed?.Invoke();
         }
 
         private PlayerHealth? HealthFor(int player)

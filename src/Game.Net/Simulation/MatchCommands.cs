@@ -13,6 +13,7 @@ namespace Kunio.Game.Net.Simulation
     /// <c>MatchRules.WriteLineup</c>): 14 bytes.</item>
     /// <item>3 SetController: B side, B position (0-5), B human number (0 = the AI, 1-12).</item>
     /// <item>4 SwapPositions: B side, B position a, B position b.</item>
+    /// <item>5 BreakVote (request only, E5.q): B 1 wait / 0 go on.</item>
     /// </list>
     /// </summary>
     public static class MatchCommands
@@ -43,6 +44,8 @@ namespace Kunio.Game.Net.Simulation
             if ((uint)human > 12) throw new ArgumentOutOfRangeException(nameof(human));
             return new Command(CommandId.SetController, new[] { (byte)side, (byte)position, (byte)human });
         }
+
+        public static Command BreakVote(bool wait) => new Command(CommandId.BreakVote, new[] { wait ? (byte)1 : (byte)0 });
 
         public static Command SwapPositions(int side, int a, int b)
         {
@@ -79,6 +82,8 @@ namespace Kunio.Game.Net.Simulation
                     return a.Length == 3 && a[0] <= 1 && a[1] < TeamLineup.Positions && a[2] <= 12 ? "" : "side, position, human";
                 case CommandId.SwapPositions:
                     return a.Length == 3 && a[0] <= 1 && a[1] < TeamLineup.Positions && a[2] < TeamLineup.Positions ? "" : "side, a, b";
+                case CommandId.BreakVote:
+                    return a.Length == 1 && a[0] <= 1 ? "" : "1 wait / 0 go on";
                 default:
                     return "unknown command";
             }

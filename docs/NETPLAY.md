@@ -242,6 +242,7 @@ rollback re-applies it). Commands are part of the confirmed history and of repla
 | 2 | EndBreak | server, when both captains are ready or after a time limit | held half break | `ClassicMatch.EndBreak(settings)` with the captains' line-ups (`MatchRules.WriteLineup`) |
 | 3 | SetController | server (health, §10), the human itself (SELECT held 10 s in pause: to the AI), the captain (a present human of its team to a position the AI plays, §10) | any time; the captain: pause or held break | E6.g |
 | 4 | SwapPositions / Formation | captain | pause or held break | E6.g |
+| 5 | BreakVote (request only, never confirmed) | a present human of a team with absent humans | held break | — (server, §10) |
 
 Arguments (E5.f, `Kunio.Game.Net.Simulation.MatchCommands`; sides are engine sides, 0 = left = `HostTeam`): 1 none;
 2 for side 0 then 1: B formation, 6 B characters (14 bytes; `MatchRules.WriteLineup`, controllers and captain stay); 3 B side,
@@ -320,6 +321,13 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
   after 5 minutes, which bounds the wait.
 - **Everybody gone.** If no human of the match is connected, the server keeps the match state for 5 minutes, ends the match (no
   result) and closes the room if nobody returned.
+- **Implementation** (E5.q, `ServerCore`). Absent = stalled, away, or disconnected with the slot kept (a quit or freed slot is not
+  waited for); present = holding its number and active. A team waits while it has an absent human and fewer than a strict majority
+  of its present humans voted "go on" (`TeamWaits`); votes are reset when a break begins and can be changed. The break ends when
+  the captains are ready (or the limit passed) and no team waits. Everybody gone: no steps are confirmed (the match is held, not
+  played by the AI); a human's return re-bases the step clock; after 5 minutes `Lobby.AbandonMatch` (phase Room, series
+  unchanged), Leave(ServerShutdown) to everyone still connected, `Closed` and `RoomClosed` for the host; later joiners get the same
+  Leave. The votes are not sent to clients yet (E5.m shows who waits).
 - **Spectators** are authenticated clients without a human number: they receive Confirmed only and render the confirmed state.
 - Reject reasons: 1 VersionMismatch, 2 BadKey, 3 NotAllowed (IP), 4 Full, 5 StartMismatch, 6 Desync, 7 Kicked, 8 ServerShutdown,
   9 PackMismatch.

@@ -81,5 +81,9 @@ namespace Kunio.Game.Net.Messages
         EndBreak = 2,
         SetController = 3,
         SwapPositions = 4,
+
+        /// <summary>E5.q: a human's vote in a held break while its team has absent humans (B 1 wait, 0 go on). A request only: the
+        /// server keeps the votes; never in Confirmed.</summary>
+        BreakVote = 5,
     }
 }
