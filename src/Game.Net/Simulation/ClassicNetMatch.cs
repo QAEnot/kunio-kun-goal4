@@ -132,5 +132,7 @@ namespace Kunio.Game.Net.Simulation
         public ulong Hash() => Match.Hash();
 
         public byte[] SaveState() => Match.SaveState();
+
+        public void LoadState(ReadOnlySpan<byte> state) => Match.LoadState(state);
     }
 }

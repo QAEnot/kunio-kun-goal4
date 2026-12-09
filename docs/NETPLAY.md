@@ -1,6 +1,6 @@
 # Netplay (protocol 1)
 
-Status: specification, milestone M2; E5.b-f implemented. Written by E5.a (2026-11-19), revised by E5.o (2026-12-08) for the new match flow (E13-E18) and
+Status: specification, milestone M2; E5.b-g implemented. Written by E5.a (2026-11-19), revised by E5.o (2026-12-08) for the new match flow (E13-E18) and
 the 12-player mode (E6.a, `research/notes/TWELVE_PLAYERS.md`). Implemented by the E5 leaves
 (`tasks/E5-netplay/`). Developer's decisions: `docs/EXECUTION_PLAN.md` (2026-11-27 "сеть, позиции и капитан", 2026-12-01 modes).
 Words *must*, *should* as in RFC 2119. All integers little-endian; sizes in bytes.
@@ -192,6 +192,15 @@ Per local step:
    command, mark k confirmed; else load the snapshot before the first differing step and re-simulate to the present (rollback).
 3. Every 20 steps compare the server's hash for step k with the hash of the confirmed state at k (§9).
 4. Simulate the current step with confirmed inputs where known, predictions elsewhere; snapshot; render it.
+
+Implementation (E5.g, `Kunio.Game.Net.Client.Rollback.RollbackSession` over `INetMatch`): the prediction of another human is the byte of
+the newest confirmed step received (0 before any); the own human uses its own input for the step, else that prediction. A snapshot
+(`SaveState`) is taken before every simulated step from the confirmed edge on. A confirmed step differs when it carries any command or
+other inputs than were used; then the state before the first such step is loaded and every step to the present runs again. A step
+whose confirmation arrived before it ran is simulated with it (and its commands) and never rolled back. The session holds while
+`present − confirmed ≥ W + d`, unless the present step is already confirmed. The confirmed state's hash (after step k) is compared
+with the server's for the same k whichever arrives first; a mismatch raises `Desync` (resync: E5.j). Own inputs are resent from
+the newest confirmed step received + 1 (at most 16).
 
 **Rendering.** The newest predicted state is shown; a rollback changes at most the last W steps.
 

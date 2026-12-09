@@ -63,6 +63,7 @@ public sealed class ServerCoreTests
 
         public ulong Hash() => _state;
         public byte[] SaveState() => BitConverter.GetBytes(_state);
+        public void LoadState(ReadOnlySpan<byte> state) => throw new NotSupportedException();
     }
 
     /// <summary>A client: the handshake, then every message it receives.</summary>
