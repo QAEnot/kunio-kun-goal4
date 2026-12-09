@@ -73,6 +73,7 @@ public partial class ResetKey : Node
     public void Reset()
     {
         _confirm?.Hide();
+        SettingsOverlay.Instance?.Close();                                     // E22.f
         bool net = NetSession.Client != null || NetSession.Host != null;
         NetSession.Leave();
         KunioSession.ResetGame();

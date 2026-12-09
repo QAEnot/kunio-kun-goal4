@@ -87,7 +87,7 @@ public partial class MatchRunner : Node
         ClientSettings settings = new SettingsStore().Load();
         if (KunioSession.SmokeScreen is { } smokeScreen) settings.Screen = smokeScreen;
         // The input smoke presses the default Right key, so it must not depend on the player's own bindings (E4.9).
-        _reader = new PadReader(KunioSession.SmokeInput ? PadBindings.Defaults() : PadBindings.Load()) { TapBuffer = settings.TapBuffer };
+        _reader = new PadReader(KunioSession.SmokeInput ? PadBindings.Defaults() : PadBindings.Load()) { TapBuffer = settings.TapBuffer, FollowSaved = !KunioSession.SmokeInput };
         _reader.IgnoreHeld();                                                   // Start or A of the screen that started the match
         if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
         // The screen format is the match's visibility rule (E11.g): it is fixed for the match. Without a palette the RAM
@@ -180,8 +180,12 @@ public partial class MatchRunner : Node
         _elapsedUsec = 0;
     }
 
+    /// <summary>E22.f: Godot frames this runner has processed (the smoke checks a pause stops them).</summary>
+    public long Ticks { get; private set; }
+
     public override void _Process(double delta)
     {
+        Ticks++;
         if (_match is null || _stopped is not null) return;
         // Godot's frame delta: the measured frame time when playing, exactly 1/fps in Movie Maker mode (--write-movie).
         long micros = (long)(delta * 1_000_000);

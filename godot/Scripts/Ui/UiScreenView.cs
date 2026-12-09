@@ -33,6 +33,9 @@ public abstract partial class UiScreenView : Control
     /// <summary>False in the smoke test: the pads are not read (the test feeds <see cref="UiScreen.Update"/>).</summary>
     public bool ReadPads { get; set; } = true;
 
+    /// <summary>E22.f: the settings overlay: its pads are read while every other reader is blocked (<see cref="PadReader.Block"/>).</summary>
+    public bool Overlay { get; set; }
+
     protected abstract UiScreen CreateScreen(ClientSettings settings);
 
     /// <summary>E14.o: the menu tune of this screen (<see cref="Kunio.Client.Audio.MenuMusic"/>); 0: the one playing goes on.</summary>
@@ -53,7 +56,7 @@ public abstract partial class UiScreenView : Control
         UiColors.TitleRgb.CopyTo(_extra, (UiColors.TitleBlue - 64) * 3);      // E18.p
         _sprites = MenuSprites.Create(KunioSession.SpriteImage);              // E18.f: the hack's markers and figures
         _canvas.Sprites = _sprites != null;
-        _reader = new PadReader(PadBindings.Load());
+        _reader = new PadReader(PadBindings.Load()) { Overlay = Overlay };
         _reader.IgnoreHeld();                                                   // the press that opened this screen
         _rgb = new byte[_canvas.Width * _canvas.Height * 3];
         _image = Image.CreateEmpty(_canvas.Width, _canvas.Height, false, Image.Format.Rgb8);
@@ -92,7 +95,7 @@ public abstract partial class UiScreenView : Control
     /// <summary>E22.e: the pads read again from the saved bindings, keys held now ignored until released (after a rebind).</summary>
     protected void ReloadPads()
     {
-        _reader = new PadReader(PadBindings.Load());
+        _reader = new PadReader(PadBindings.Load()) { Overlay = Overlay };
         _reader.IgnoreHeld();
     }
 

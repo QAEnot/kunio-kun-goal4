@@ -34,6 +34,15 @@ public partial class FlowPilot : Node
     /// <summary>E22.g: Ctrl+R from a menu and from a match on the way.</summary>
     public static bool Resets { get; set; }
 
+    /// <summary>E22.f: Esc on the main menu and 2 s into the first match: the settings open over them (the menu and the offline match
+    /// paused, the match's runner not processed), Esc again closes them and the game goes on.</summary>
+    public static bool Escapes { get; set; }
+
+    // E22.f: 0 menu Esc to do, 1 open wait, 2 close wait, 3 match Esc to do, 4 open wait, 5 close wait, 6 done.
+    private int _esc, _escFrames;
+    private long _escTicks;
+    private readonly List<string> _escs = new();
+
     // E22.g: 0 menu reset to do, 1 waiting for the title, 2 match reset to do, 3 waiting for the title, 4 done.
     private int _reset;
     private long _matchFrames;
@@ -79,6 +88,8 @@ public partial class FlowPilot : Node
             }
         }
         if (Resets && ResetNow(scene)) return;
+        if (Escapes && EscapeNow(scene)) return;
+        if (GetTree().Paused) return;                                           // E22.f: the pilot runs while paused for the checks only
         WindowShot(name);
         int rooms = 0;
         for (int i = 1; i < _seen.Count; i++) if (_seen[i] == "LockerRoom" && _seen[i - 1] != "LockerRoom") rooms++;
@@ -101,7 +112,7 @@ public partial class FlowPilot : Node
             bool flow = _seen.Contains("MainMenu") && _seen.Contains("TeamSelect") && _seen.Contains("Weather") && _seen.Contains("LockerRoom") && _seen.Contains("MatchRunner");
             int lockers = 0;
             for (int i = 1; i < _seen.Count; i++) if (_seen[i] == "LockerRoom" && _seen[i - 1] != "LockerRoom") lockers++;
-            bool ok = flow && lockers >= 2 && screen.Winner == winner && (!Resets || _reset == 4);
+            bool ok = flow && lockers >= 2 && screen.Winner == winner && (!Resets || _reset == 4) && (!Escapes || _esc == 6);
             if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots)
             {
                 System.IO.Directory.CreateDirectory(shots);
@@ -109,7 +120,7 @@ public partial class FlowPilot : Node
                 results.SavePng(System.IO.Path.Combine(shots, "e14g-results.png"));
                 if (Shots) results.SavePng(System.IO.Path.Combine(shots, $"flow-{_shots++:D2}-{name}.png"));
             }
-            string resets = Resets ? $" resets={string.Join(",", _resets)}" : "";
+            string resets = (Resets ? $" resets={string.Join(",", _resets)}" : "") + (Escapes ? $" esc={string.Join(",", _escs)}" : "");
             GD.Print($"KUNIO SMOKE FLOW {(ok ? "ok" : "FAILED")}: {goals[0]}-{goals[1]}, winner {winner + 1}, locker rooms {lockers}{resets}; screens {string.Join(" > ", _seen)}");
             GetTree().Quit(ok ? 0 : 1);
             return;
@@ -153,6 +164,53 @@ public partial class FlowPilot : Node
             : _press % 2 == 0 ? PadBits.A : PadBits.Start;
         _press++;
         Press(view, bits);
+    }
+
+    private static void Escape() =>
+        Godot.Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = true });
+
+    // E22.f: Esc (a real key event, SettingsOverlay) on the main menu and in the first match; true while the pilot leaves the game alone.
+    private bool EscapeNow(Node scene)
+    {
+        var overlay = Kunio.Client.Boot.SettingsOverlay.Instance;
+        bool open = Kunio.Client.Boot.SettingsOverlay.IsOpen, paused = GetTree().Paused;
+        long ticks = scene is Kunio.Client.Loop.MatchRunner runner ? runner.Ticks : -1;
+        void Fail(string why)
+        {
+            GD.PrintErr($"KUNIO SMOKE FLOW FAILED: esc {_esc}: {why} on {scene.Name}");
+            GetTree().Quit(1);
+        }
+        switch (_esc)
+        {
+            case 0 or 3:
+                if (_esc == 0 ? scene is not MainMenuView || _press < 1 : scene.Name != "MatchRunner" || ++_escFrames < 120) return false;
+                GD.Print($"KUNIO FLOW Esc on {scene.Name}");
+                _esc++; _escFrames = 0;
+                Escape();
+                return true;
+            case 1 or 4:
+                if (!open) { if (++_escFrames > 10) Fail("the settings did not open"); return true; }
+                if (_escFrames >= 0) { _escFrames = -1; _escTicks = ticks; return true; }
+                if (--_escFrames > -20) return true;                            // 20 frames with the settings open
+                if (!paused) { Fail("not paused"); return true; }
+                if (ticks != _escTicks) { Fail($"the match ran {ticks - _escTicks} frames"); return true; }
+                if (ShotDir is { } dir && overlay?.View is { } view)
+                {
+                    System.IO.Directory.CreateDirectory(dir);
+                    view.Redraw();
+                    view.SavePng(System.IO.Path.Combine(dir, $"e22f-esc-{(_esc == 1 ? "menu" : "match")}.png"));
+                }
+                _esc++; _escFrames = 0;
+                Escape();
+                return true;
+            case 2 or 5:
+                if (open || paused) { if (++_escFrames > 10) Fail("the settings did not close"); return true; }
+                _escs.Add(_esc == 2 ? "menu" : "match");
+                _esc++; _escFrames = 0;
+                return false;
+            default:
+                return false;
+        }
     }
 
     // E22.g: Ctrl+R as a key event (ResetKey's _Input) after two presses on the first team select, and 3 s into the first match.

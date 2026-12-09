@@ -164,6 +164,7 @@ public partial class NetMatchRunner : Node
         }
         if (shown) Show();
         UpdateStatus(match);
+        if (NetSession.SmokeSeconds > 0) EscSmoke();
         if (NetSession.SmokeSeconds > 0 && _elapsedUsec >= (long)(NetSession.SmokeSeconds * 1e6))
         {
             if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } dir && _image != null)
@@ -173,6 +174,32 @@ public partial class NetMatchRunner : Node
             }
             NetSmoke.Finish(this, _shownFrames, _rollbackAudio.Summary);
         }
+    }
+
+    // E22.f: the settings opened over the network match (frame 60) and closed 60 frames later: the tree is not paused, the match goes on
+    // and the main page offers "Покинуть комнату"; the line gets esc=runs or esc=WRONG (NetSmoke.Finish).
+    private long _escAt = -1;
+
+    private void EscSmoke()
+    {
+        var overlay = Kunio.Client.Boot.SettingsOverlay.Instance;
+        if (overlay == null || NetSmoke.Esc != null) return;
+        if (_escAt < 0 && _shownFrames >= 60)
+        {
+            overlay.Open();
+            _escAt = _shownFrames;
+            return;
+        }
+        if (_escAt < 0 || _shownFrames < _escAt + 60) return;
+        bool ok = Kunio.Client.Boot.SettingsOverlay.IsOpen && !GetTree().Paused && overlay.View?.Menu.InRoom == true;
+        if (ok && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } dir && overlay.View is { } view)
+        {
+            System.IO.Directory.CreateDirectory(dir);
+            view.Redraw();
+            view.SavePng(System.IO.Path.Combine(dir, "e22f-esc-net.png"));
+        }
+        overlay.Close();
+        NetSmoke.Esc = ok && !Kunio.Client.Boot.SettingsOverlay.IsOpen;
     }
 
     // The steps the session ran since the last frame, newest first chosen (at most a few: the picture follows the present).
@@ -272,13 +299,5 @@ public partial class NetMatchRunner : Node
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, LobbyScreen.ScenePath);
     }
 
-    public override void _UnhandledInput(InputEvent e)
-    {
-        if (e.IsActionPressed("ui_cancel") && !_leaving)
-        {
-            _leaving = true;
-            NetSession.Leave();
-            GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, JoinScreen.ScenePath);
-        }
-    }
+    // E22.f: Esc no longer leaves the room at once: it opens the settings (SettingsOverlay), whose "Покинуть комнату" leaves.
 }

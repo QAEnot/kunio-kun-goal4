@@ -1,7 +1,7 @@
 ---
 id: E22.f
 title: Esc opens the settings anywhere: offline match pauses, netplay keeps running, leave-room item
-status: todo
+status: done
 estimate: 45m
 depends: E22.e
 scope: godot/Scripts/; data/text/; tasks/E22-screen-polish/f-esc-settings/
