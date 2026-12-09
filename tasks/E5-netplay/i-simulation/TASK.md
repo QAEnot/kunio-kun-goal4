@@ -1,10 +1,10 @@
 ---
 id: E5.i
 title: End-to-end netplay simulation: 12 clients, latency and loss
-status: todo
+status: done
 estimate: 60m
 depends: E5.f, E5.g, E5.h
-scope: tests/Game.Net.Tests/Simulation/; tasks/E5-netplay/i-simulation/
+scope: tests/Game.Net.Tests/Simulation/; src/Game.Net/Client/MatchClient.cs; docs/NETPLAY.md; tasks/E5-netplay/i-simulation/
 owner:
 assignee: claude
 needs: rom

@@ -1,0 +1,240 @@
+using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
+using Kunio.Game.Net.Authentication;
+using Kunio.Game.Net.Client;
+using Kunio.Game.Net.Client.Timing;
+using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Server;
+using Kunio.Game.Net.Simulation;
+using Kunio.Game.Net.Transport;
+using Kunio.Nes.Oracle;
+using Xunit.Abstractions;
+
+namespace Kunio.Game.Net.Tests.Simulation;
+
+/// <summary>
+/// E5.i, the acceptance test of the netcode (NETPLAY.md): a server and 2..12 clients over the in-memory network with latency, jitter
+/// and loss play 2000 steps of the real match; every client's confirmed state hashes must equal the server's at every 20th step.
+/// The clients are <see cref="MatchClient"/> (rollback session, step clock, timing) after a real handshake and lobby.
+/// </summary>
+public sealed class NetplaySimulationTests
+{
+    private const string Version = "0.9.0", Key = "room-key";
+    private const int Steps = 2000;
+    private static readonly byte[] PackHash = Enumerable.Range(0, 32).Select(i => (byte)(i * 7 + 3)).ToArray();
+
+    private readonly ITestOutputHelper _output;
+
+    public NetplaySimulationTests(ITestOutputHelper output) => _output = output;
+
+    /// <summary>Human-like pads: a random value (no Start, no Select) held for 3..30 steps.</summary>
+    private sealed class Pads
+    {
+        private readonly Random _random;
+        private byte _pad;
+        private int _until = -1;
+
+        public Pads(int seed) => _random = new Random(seed);
+
+        public byte At(int step)
+        {
+            if (step < _until) return _pad;
+            _pad = (byte)(_random.Next(256) & ~0x30);
+            _until = step + 3 + _random.Next(28);
+            return _pad;
+        }
+    }
+
+    private sealed class Peer
+    {
+        public readonly string Name;
+        public readonly MemoryTransport Transport;
+        public readonly ClientHandshake Handshake;
+        public readonly int Server;
+        public readonly ClientTiming Timing = new();
+        public readonly Pads Pads;
+        public readonly List<(int Step, ulong Hash)> Hashes = new();
+        public MatchClient? Match;
+        public Start? Start;
+        public int Number;
+        public int Desyncs;
+        private readonly MemoryNetwork _network;
+        private long _lastPing = -ClientTiming.PingIntervalMs;
+
+        public Peer(MemoryNetwork network, MemoryTransport server, string name, int seed)
+        {
+            _network = network;
+            Name = name;
+            Pads = new Pads(seed);
+            Transport = network.CreateEndpoint();
+            Server = network.Connect(Transport, server);
+            Handshake = new ClientHandshake(Transport, Server, RoomKey.FromText(Key), Version, name, () => network.Now);
+            Transport.Connected += _ => Handshake.Begin();
+            Handshake.Finished += _ => Send(new PeerInfo(PackHash, "classic"));
+            Transport.Received += (peer, _, data) =>
+            {
+                if (Handshake.OnReceived(peer, data.Span)) return;
+                Message m = MessageCodec.Read(data.Span);
+                if (Match != null && Match.OnMessage(m, network.Now)) return;
+                if (m is Ping ping) Timing.OnPong(ping.EchoTimeMs, ping.SenderTimeMs, (uint)network.Now, ping.SenderStep, -1);
+                else if (m is Start start) Start = start;
+            };
+        }
+
+        public void Send(Message m) => Transport.Send(Server, m.Channel, MessageCodec.ToBytes(m));
+
+        public void Tick()
+        {
+            long now = _network.Now;
+            if (Match != null)
+            {
+                Match.Tick(now, Pads.At(Match.Session.Present + Match.Session.Delay));
+                return;
+            }
+
+            if (Handshake.State == HandshakeState.Welcomed && now - _lastPing >= ClientTiming.PingIntervalMs)
+            {
+                _lastPing = now;
+                Send(new Ping((uint)now, 0, -1));
+            }
+        }
+    }
+
+    private sealed class Run
+    {
+        public readonly MemoryNetwork Network = new(11);
+        public readonly MemoryTransport ServerEnd;
+        public readonly ServerCore Core;
+        public readonly List<Peer> Peers = new();
+        public readonly List<(int Step, ulong Hash)> ServerHashes = new();
+        public readonly List<string> Log = new();
+        private readonly ClassicPrgRom _rom;
+        private byte _random = 1;
+
+        public Run(ClassicPrgRom rom)
+        {
+            _rom = rom;
+            ServerEnd = Network.CreateEndpoint();
+            var options = new ServerOptions(RoomKey.FromText(Key), Version, PackHash, () => Network.Now,
+                (config, seed) => ClassicNetMatch.Create(rom, config, seed))
+            {
+                RoomName = "sim",
+                Random = b => { for (int i = 0; i < b.Length; i++) b[i] = _random++; },
+            };
+            Core = new ServerCore(ServerEnd, options);
+            Core.Log += Log.Add;
+            Core.Hashed += (s, h) => ServerHashes.Add((s, h));
+        }
+
+        public void Pump(int ms)
+        {
+            for (int i = 0; i < ms; i++)
+            {
+                Network.Advance(1);
+                Core.Tick();
+                foreach (Peer p in Peers)
+                {
+                    p.Transport.Poll();
+                    if (p.Match == null && p.Start != null) Begin(p);
+                    p.Tick();
+                }
+            }
+        }
+
+        private void Begin(Peer p)
+        {
+            Start start = p.Start!;
+            INetMatch match = ClassicNetMatch.Create(_rom, start.Config, start.Seed);
+            p.Match = new MatchClient(match, start, p.Number, p.Timing, Network.Now, p.Send);
+            p.Match.Session.StepConfirmed += (s, h) => { if ((s + 1) % ServerCore.HashInterval == 0) p.Hashes.Add((s, h)); };
+            p.Match.Session.Desync += (_, _, _) => p.Desyncs++;
+        }
+
+        public Peer Join(string name, LinkConditions link)
+        {
+            var p = new Peer(Network, ServerEnd, name, Peers.Count * 101 + 7);
+            Network.SetLink(p.Transport, ServerEnd, link);
+            Peers.Add(p);
+            for (int i = 0; i < 3000 && p.Handshake.State != HandshakeState.Welcomed; i++) Pump(1);
+            Assert.Equal(HandshakeState.Welcomed, p.Handshake.State);
+            Pump(400);                                                                       // PeerInfo arrives
+            return p;
+        }
+
+        public void Request(Peer p, LobbyAction action, int number = 0)
+        {
+            p.Send(new LobbyRequest(action, number, 0));
+            Pump(400);
+        }
+
+        public void Edit(Peer p, MenuEditKind kind, params byte[] payload)
+        {
+            p.Send(new MenuEdit(kind, Core.Lobby.Revision, payload));
+            Pump(400);
+        }
+    }
+
+    private void Play(int humans, int spectators, Func<int, LinkConditions> link)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var run = new Run(new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr));
+        var players = new List<Peer>();
+        for (int i = 0; i < humans + spectators; i++) players.Add(run.Join(i < humans ? $"h{i + 1}" : $"s{i + 1 - humans}", link(i)));
+
+        for (int n = 1; n <= humans; n++)
+        {
+            players[n - 1].Number = n;
+            run.Request(players[n - 1], LobbyAction.TakeHumanNumber, n);
+        }
+
+        foreach (Peer p in players.Take(humans)) run.Request(p, LobbyAction.Ready);
+        Assert.Equal(LobbyPhase.TeamSelect, run.Core.Lobby.Phase);
+        run.Edit(players[0], MenuEditKind.TeamPick, 0, 3);
+        run.Request(players[0], LobbyAction.Ready);
+        run.Edit(players[1], MenuEditKind.TeamPick, 1, 5);
+        foreach (Peer p in players.Take(humans).Skip(1)) run.Request(p, LobbyAction.Ready);
+        Assert.Equal(LobbyPhase.Tactics, run.Core.Lobby.Phase);
+        foreach (Peer p in players.Take(humans)) run.Request(p, LobbyAction.Ready);
+        run.Request(players[0], LobbyAction.StartMatch);
+        Assert.Equal(LobbyPhase.Match, run.Core.Lobby.Phase);
+
+        while (run.Core.NextStep < Steps && run.Core.Match != null) run.Pump(50);
+        run.Pump(1000);                                                                      // the last confirmations arrive
+        Assert.True(run.Core.NextStep >= Steps, $"the match stopped at {run.Core.NextStep}");
+
+        Dictionary<int, ulong> truth = run.ServerHashes.ToDictionary(x => x.Step, x => x.Hash);
+        Assert.True(truth.Count >= Steps / ServerCore.HashInterval - 1);
+        _output.WriteLine($"{humans} humans, {spectators} spectators; server: {run.Core.NextStep} steps, late inputs {run.Core.LateInputs}");
+        foreach (Peer p in players)
+        {
+            MatchClient m = p.Match!;
+            int compared = 0;
+            foreach ((int step, ulong hash) in p.Hashes)
+            {
+                Assert.True(truth.TryGetValue(step, out ulong server), $"{p.Name}: no server hash for step {step}");
+                Assert.True(server == hash, $"{p.Name}: step {step} hash {hash:X16}, server {server:X16}");
+                compared++;
+            }
+
+            _output.WriteLine($"  {p.Name}: confirmed {m.Session.ConfirmedSteps}, hashes compared {compared}, rollbacks {m.Session.Rollbacks}, " +
+                $"re-simulated {m.Session.ResimulatedSteps}, held {m.HeldSteps}, d {m.Session.Delay}, RTT {p.Timing.Rtt} ms, " +
+                $"jitter {p.Timing.Jitter} ms, lead {p.Timing.TargetLead}, clock re-bases {m.Clock.Rebases}");
+            Assert.Equal(0, p.Desyncs);
+            Assert.True(compared >= truth.Count - 3, $"{p.Name}: only {compared} of {truth.Count} hashes compared");
+            Assert.True(m.HeldSteps * 100 <= m.Session.ConfirmedSteps, $"{p.Name}: held {m.HeldSteps} of {m.Session.ConfirmedSteps} steps");
+        }
+    }
+
+    [SkippableFact]
+    public void TwoClientsAt30Ms() => Play(2, 0, i => new LinkConditions(30));
+
+    [SkippableFact]
+    public void FourClientsAt30To80MsWithLoss() => Play(4, 0, i => new LinkConditions(30 + i * 50 / 3, 0, 0.02));
+
+    [SkippableFact]
+    public void TwelveClientsAt80MsWithJitterAndLoss() => Play(4, 8, i => new LinkConditions(80, 15, 0.05));
+
+    /// <summary>Beyond the card: twelve humans, 6 v 6 (the extended line-up of E6, 12 pad bytes per step).</summary>
+    [SkippableFact]
+    public void TwelveHumansAt80MsWithJitterAndLoss() => Play(12, 0, i => new LinkConditions(80, 15, 0.05));
+}
