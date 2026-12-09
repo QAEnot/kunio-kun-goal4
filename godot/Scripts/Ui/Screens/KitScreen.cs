@@ -95,7 +95,7 @@ public sealed class KitScreen : UiScreen
         return true;
     }
 
-    // A line of 20 lines per item: the marker, the name over a dotted rule, the colour's swatch (white-framed) between в—Ђ в–¶ at the right;
+    // A line of 20 lines per item: the marker, the name over a dotted rule, the colour's swatch (white-framed) between ◀ ▶ at the right;
     // "Назад" after a gap; the clash line under the list.
     private sealed class List : UiElement
     {

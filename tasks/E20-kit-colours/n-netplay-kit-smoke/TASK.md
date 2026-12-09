@@ -1,10 +1,10 @@
 ---
 id: E20.n
 title: "Netplay smoke: two captains in clashing kits are refused, one changes, the match starts in the chosen kits"
-status: todo
+status: done
 estimate: 45m
 depends: E20.m
-scope: godot/Scripts/Net/NetSmoke.cs; godot/Scripts/Boot/; tasks/E20-kit-colours/n-netplay-kit-smoke/
+scope: godot/Scripts/Net/NetSmoke.cs; godot/Scripts/Net/LobbyScreen.cs; godot/Scripts/Net/NetSession.cs; godot/Scripts/Ui/Screens/KitScreen.cs; godot/Scripts/Boot/; tasks/E20-kit-colours/n-netplay-kit-smoke/
 owner:
 assignee: claude
 needs: rom
@@ -34,6 +34,6 @@ godot headless: --smoke-pack artifacts/packs/classic --smoke-netplay  (as E5.m N
 ```
 
 ## Done when
-- [ ] The clash case is refused, then starts after the change, both clients in the same kits.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E20.n: …`.
+- [x] The clash case is refused, then starts after the change, both clients in the same kits.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E20.n: …`.
