@@ -40,7 +40,6 @@ public static class NetSmoke
     {
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, Team0));
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Extra[0], 2, Team1));
-        NetSession.SavedKits = false;                                       // the smoke sends its own kits
         _clashSeen = false;
         HoldsOwnPilot = false;
         NetClient own = NetSession.Client!;

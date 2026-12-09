@@ -267,7 +267,6 @@
         "net.leave_slot": "Leave the slot",
         "net.kit": "Kit:",
         "net.kits": "Kits (field/keeper): left {0}, right {1}",
-        "net.team": "Team:",
         "net.start": "Start the match",
         "net.next_game": "Next game",
         "net.end_series": "End the series",
