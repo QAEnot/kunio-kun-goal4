@@ -17,6 +17,7 @@ namespace Kunio.Client.Net;
 /// twelve human numbers (odd: side 1, even: side 2; empty = the AI) with their players, ready and captain marks and a Take button,
 /// the players with their health (§10) and a warning when the gameplay hash differs, and the actions of the phase: ready, team pick
 /// (captains), start (host), next game or end of series (host, after a match). It rebuilds itself on every LobbyState or Players.
+/// <para>E24.c: in the Room phase the captains' draft covers it (<see cref="NetDraftView"/>).</para>
 /// <para>E20.l: in the Team select phase the game's team select screen covers it (<see cref="NetTeamSelectView"/>), with a Leave
 /// button in the corner.</para>
 /// <para>E20.m: in the Tactics phase the game's locker room covers it (<see cref="NetLockerView"/>, with Тактика and Форма as
@@ -31,10 +32,10 @@ public partial class LobbyScreen : Control
     private Label _log = null!;
     private Strings _text = null!;
     private NetClient? _client;
-    private bool _dirty = true, _leaving, _shot, _lockerShot, _refusedShot;
+    private bool _dirty = true, _leaving, _shot, _lockerShot, _refusedShot, _draftShot;
 
     // E20.l/E20.m: the game's screen over the lobby, by phase.
-    private enum Overlay { None, Teams, Locker, Kit, Tactics }
+    private enum Overlay { None, Draft, Teams, Locker, Kit, Tactics }
     private Overlay _shown, _tacticsScreen = Overlay.Locker;
     private UiScreenView? _overlay;
     private Button? _overlayLeave;
@@ -80,7 +81,13 @@ public partial class LobbyScreen : Control
         LobbyPhase? phase = _client.Lobby?.Phase;
         if (phase != LobbyPhase.Tactics) { _tacticsScreen = Overlay.Locker; _wishes = null; }
         else _wishes ??= new NetWishes(_client);
-        ShowOverlay(phase == LobbyPhase.TeamSelect ? Overlay.Teams : phase == LobbyPhase.Tactics ? _tacticsScreen : Overlay.None);
+        ShowOverlay(phase switch
+        {
+            LobbyPhase.Room => Overlay.Draft,                                      // E24.c: the captains' draft
+            LobbyPhase.TeamSelect => Overlay.Teams,
+            LobbyPhase.Tactics => _tacticsScreen,
+            _ => Overlay.None,
+        });
         if (NetSession.SmokeSeconds > 0 && _overlay != null && _client.Lobby is { } now) NetSmoke.Drive(_overlay, now);
         _wishes?.Tick();
         StartWhenReady();
@@ -99,6 +106,9 @@ public partial class LobbyScreen : Control
             _shown = want;
             switch (want)
             {
+                case Overlay.Draft:
+                    _overlay = new NetDraftView();
+                    break;
                 case Overlay.Teams:
                     _overlay = new NetTeamSelectView();
                     break;
@@ -143,10 +153,18 @@ public partial class LobbyScreen : Control
     }
 
     // Smoke screenshots (KUNIO_SCREENSHOTS): the net team select once side 0 picked (E20.l), the net locker room (E20.m), В игру
-    // refused on a clash (E20.n).
+    // refused on a clash (E20.n), the draft (E24.c).
     private void Screenshots()
     {
         if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is not { } shots || _client!.Lobby is not { } lobby) return;
+        if (_overlay is NetDraftView draft && !_draftShot && lobby.Draft.Selected(0) != 0 && lobby.Draft.List.Count > 0)
+        {
+            _draftShot = true;                                                  // E24.c: a list player selected by side 0's captain
+            System.IO.Directory.CreateDirectory(shots);
+            draft.Sync();
+            draft.Redraw();
+            draft.SavePng(System.IO.Path.Combine(shots, "e24c-net-draft.png"));
+        }
         if (_overlay is NetTeamSelectView teams && !_shot && lobby.Series.Pick(0) >= 0 && teams.TeamSelect != null)
         {
             _shot = true;
