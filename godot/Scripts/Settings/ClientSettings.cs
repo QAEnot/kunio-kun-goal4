@@ -49,7 +49,26 @@ public sealed class ClientSettings
     /// <summary>Count presses shorter than one logic step (E4.4.c PadReader.TapBuffer); off = like the NES.</summary>
     public bool TapBuffer { get; set; }
 
-    public ClientSettings Clone() => (ClientSettings)MemberwiseClone();
+    // kits
+    /// <summary>E20.h: the kit each team was last given by a human (index: team id 0-13), in <c>KitPick</c>'s saved form ("0A3A":
+    /// field then keeper kit byte), or "" for none yet (the side's default).</summary>
+    public string[] Kits { get; set; } = NewKits();
+
+    public const int KitTeams = 14;
+
+    private static string[] NewKits()
+    {
+        var kits = new string[KitTeams];
+        for (int i = 0; i < kits.Length; i++) kits[i] = "";
+        return kits;
+    }
+
+    public ClientSettings Clone()
+    {
+        var c = (ClientSettings)MemberwiseClone();
+        c.Kits = (string[])Kits.Clone();
+        return c;
+    }
 
     /// <summary>Clamps every value to its domain; returns true when something had to change.</summary>
     public bool Validate()
@@ -63,6 +82,9 @@ public sealed class ClientSettings
         if (w != WindowWidth || h != WindowHeight) { WindowWidth = w; WindowHeight = h; changed = true; }
         if (Array.IndexOf(FpsCaps, FpsCap) < 0) { FpsCap = 0; changed = true; }
         if (Language is null || Language.Length > 0 && !Kunio.Game.Content.Text.TextTable.IsLanguage(Language)) { Language = ""; changed = true; }
+        if (Kits is null || Kits.Length != KitTeams) { string[] old = Kits ?? Array.Empty<string>(); Kits = NewKits(); Array.Copy(old, Kits, Math.Min(old.Length, KitTeams)); changed = true; }
+        for (int i = 0; i < KitTeams; i++)
+            if (Kits[i] is null || Kits[i].Length > 0 && !Kunio.Game.Presentation.Modern.KitPick.TryParse(Kits[i], out _)) { Kits[i] = ""; changed = true; }
         int v = Math.Clamp(MasterVolume, 0, 100);
         if (v != MasterVolume) { MasterVolume = v; changed = true; }
         return changed;
@@ -71,7 +93,8 @@ public sealed class ClientSettings
     public override bool Equals(object? obj) =>
         obj is ClientSettings o && o.WindowMode == WindowMode && o.WindowWidth == WindowWidth && o.WindowHeight == WindowHeight
         && o.IntegerScaling == IntegerScaling && o.Aspect == Aspect && o.Screen == Screen && o.Filter == Filter && o.VSync == VSync && o.FpsCap == FpsCap
-        && o.SpriteLimit == SpriteLimit && o.MasterVolume == MasterVolume && o.TapBuffer == TapBuffer && o.Language == Language;
+        && o.SpriteLimit == SpriteLimit && o.MasterVolume == MasterVolume && o.TapBuffer == TapBuffer && o.Language == Language
+        && System.Linq.Enumerable.SequenceEqual(o.Kits, Kits);
 
     public override int GetHashCode() => HashCode.Combine(WindowMode, WindowWidth, WindowHeight, Aspect, FpsCap, MasterVolume);
 }

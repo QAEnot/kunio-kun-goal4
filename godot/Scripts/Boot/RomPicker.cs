@@ -749,6 +749,7 @@ public partial class RomPicker : Control
     {
         Kunio.Game.Core.Flow.MatchConfig? saved = KunioSession.Config;
         string[] names = (string[])MatchKitChoice.Names.Clone();
+        var picks = ((int, Kunio.Game.Presentation.Modern.KitPick)?[])MatchKitChoice.Picks.Clone();
         var config = new Kunio.Game.Core.Flow.MatchConfig(1, 0, team0: 0, team1: 0, allowSameTeam: true);
         KunioSession.Config = config;
         MatchKitChoice.Reset();
@@ -788,13 +789,31 @@ public partial class RomPicker : Control
 
             byte[] system = KunioSession.Palette!;
             MatchKitChoice.Reset();
+            MatchKitChoice.ClearPicks();
             Kunio.Game.Presentation.Modern.MatchKits same = MatchKitChoice.Build(config, KunioSession.Content, KunioSession.Prg!, system);
             (byte, byte, byte) shirt0 = MatchKitChoice.Rgb(same.For(0, false), Kunio.Game.Presentation.Modern.KitRole.Shirt, 0, KunioSession.Prg!, system);
             (byte, byte, byte) shirt1 = MatchKitChoice.Rgb(same.For(1, false), Kunio.Game.Presentation.Modern.KitRole.Shirt, 0, KunioSession.Prg!, system);
             bool sides = !shirt0.Equals(shirt1);
             var other = new Kunio.Game.Core.Flow.MatchConfig(1, 0, team0: 0, team1: 3);
-            Kunio.Game.Presentation.Modern.MatchKits apart = MatchKitChoice.Build(other, KunioSession.Content, KunioSession.Prg!, system);
-            bool kept = apart.Name(1) == "" && SameKit(apart.For(1, false), MatchKitChoice.KitOf(KunioSession.Content, 3, false, ""));
+            bool kept;
+            if (KunioSession.SpriteImage is { } image)
+            {
+                // E20.h: the human side wears its pick, the computer side a random one that does not clash.
+                var pick = new Kunio.Game.Presentation.Modern.KitPick(0x5B, 0x11);
+                MatchKitChoice.Picks[0] = (0, pick);
+                MatchKitChoice.Picks[1] = null;
+                Kunio.Game.Presentation.Modern.MatchKits apart = MatchKitChoice.Build(other, KunioSession.Content, KunioSession.Prg!, system);
+                Kunio.Game.Presentation.Modern.KitPick? cpu = MatchKitChoice.Picks[1]?.Pick;
+                kept = SameKit(apart.For(0, false), Kunio.Game.Presentation.Modern.KitPick.ToKit(image, 0x5B))
+                    && SameKit(apart.For(0, true), Kunio.Game.Presentation.Modern.KitPick.ToKit(image, 0x11))
+                    && cpu is { } c && !Kunio.Game.Presentation.Modern.KitPick.Clashes(image, c.Field, pick.Field)
+                    && SameKit(apart.For(1, false), Kunio.Game.Presentation.Modern.KitPick.ToKit(image, c.Field));
+            }
+            else
+            {
+                Kunio.Game.Presentation.Modern.MatchKits apart = MatchKitChoice.Build(other, KunioSession.Content, KunioSession.Prg!, system);
+                kept = apart.Name(1) == "" && SameKit(apart.For(1, false), MatchKitChoice.KitOf(KunioSession.Content, 3, false, ""));
+            }
             if (!up || !players || !stats || !chosen || !original || !wrap || !kit || !sides || !kept)
                 throw new InvalidOperationException($"kit: up={up} players={players} stats={stats} chosen={chosen} original={original} wrap={wrap} kit={kit} sides={sides} kept={kept}");
             GD.Print($"KUNIO SMOKE KIT ok: {rows} kits of team 0; same team: {MatchKitChoice.Describe(same, config, KunioSession.Prg!, system)}");
@@ -805,6 +824,7 @@ public partial class RomPicker : Control
             view.QueueFree();
             KunioSession.Config = saved;
             names.CopyTo(MatchKitChoice.Names, 0);
+            picks.CopyTo(MatchKitChoice.Picks, 0);
         }
     }
 
@@ -962,6 +982,7 @@ public partial class RomPicker : Control
                     Kunio.Client.Ui.Screens.WeatherView.Use(same, start);
                     KunioSession.VersusState = null;
                     MatchKitChoice.Reset();
+                    MatchKitChoice.ClearPicks();
                 }
                 else if (play) KunioSession.PowerOn = true;                     // E4.8: from power-on (title)
                 else KunioSession.StartState = ReadCapture(capture!);
