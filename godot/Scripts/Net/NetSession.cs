@@ -53,7 +53,11 @@ public static class NetSession
         var prg = KunioSession.Prg ?? throw new InvalidOperationException("No game data loaded.");
         byte[] hash = Convert.FromHexString(GameplayHashText);
         Host = ServerThread.Start(port, clock => new ServerOptions(RoomKey.FromText(key), Hello.CurrentGameVersion, hash, clock,
-            (config, seed) => ClassicNetMatch.Create(prg, config, seed)) { RoomName = roomName });
+            (config, seed) => ClassicNetMatch.Create(prg, config, seed))
+        {
+            RoomName = roomName,
+            KitRule = MatchKitChoice.NetRule(KunioSession.Content, prg, KunioSession.Palette),   // E20.f: the guest side changes on a clash
+        });
         Host.Hashed += (step, h) => { lock (HostHashes) HostHashes[step] = h; };
         AddLog($"hosting on UDP {Host.Port}");
         return Host;

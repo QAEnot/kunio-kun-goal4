@@ -1,7 +1,7 @@
 ---
 id: E20.f
 title: "Netplay kits in the client and the hosts: clash rule, captain's picker, Start.Kits drawn"
-status: todo
+status: done
 estimate: 45m
 depends: E20.e, E20.d, E5.m, E5.l
 scope: godot/Scripts/Net/; godot/Scripts/Boot/MatchKitChoice.cs; src/Game.Server/; data/text/; tests/Game.Net.Tests/; tasks/E20-kit-colours/f-netplay-kit-client/
@@ -46,6 +46,6 @@ python scripts/task.py test Game.Net.Tests "Lobby|Message"
 Expected: all pass; the netplay smoke still shows `hashes-equal`.
 
 ## Done when
-- [ ] Captains choose kits in a network game, the hosts apply the clash rule, and the match draws `Start.Kits`.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E20.f: …`.
+- [x] Captains choose kits in a network game, the hosts apply the clash rule, and the match draws `Start.Kits`.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E20.f: …`.

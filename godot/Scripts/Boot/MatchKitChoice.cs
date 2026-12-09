@@ -57,11 +57,37 @@ public static class MatchKitChoice
             kits[side * 2 + 1] = KitOf(content, teams[side], true, name);
         }
         var chosen = new MatchKits(kits[0], kits[1], kits[2], kits[3], names[0], names[1]);
-        var guest = new List<(string, Kit, Kit)>();
-        foreach (string name in KitNames(content, teams[1]))
-            guest.Add((name, KitOf(content, teams[1], false, name), KitOf(content, teams[1], true, name)));
-        return KitClash.Resolve(chosen, teams[0], teams[1], guest, rom, systemPalette);
+        return KitClash.Resolve(chosen, teams[0], teams[1], TeamKits(content, teams[1]), rom, systemPalette);
     }
+
+    /// <summary>The kits team <paramref name="team"/> offers as (name, field kit, keeper kit), the default first: the clash rule's guest list.</summary>
+    public static IReadOnlyList<(string Name, Kit Field, Kit Keeper)> TeamKits(ResolvedContent? content, int team)
+    {
+        var list = new List<(string, Kit, Kit)>();
+        foreach (string name in KitNames(content, team)) list.Add((name, KitOf(content, team, false, name), KitOf(content, team, true, name)));
+        return list;
+    }
+
+    /// <summary>E20.f: the network lobby's clash rule from the loaded data (null without a system palette: kits go out as chosen).</summary>
+    public static Func<MatchKits, int, int, MatchKits>? NetRule(ResolvedContent? content, ClassicPrgRom rom, byte[]? systemPalette) =>
+        systemPalette == null ? null : Kunio.Game.Net.Lobbies.KitRules.Classic(rom, systemPalette, team => TeamKits(content, team));
+
+    /// <summary>E20.f: MenuEdit 3's payload (NETPLAY.md §5): config team, name, the field kit and the keeper kit (32 bytes each).</summary>
+    public static byte[] EditPayload(int configTeam, string name, Kit field, Kit keeper)
+    {
+        if (!MatchKits.IsName(name)) throw new ArgumentException("Not a kit name.", nameof(name));
+        byte[] wire = new MatchKits(field, keeper, Kit.Original, Kit.Original).ToBytes();
+        var payload = new byte[2 + name.Length + 2 * MatchKits.KitBytes];
+        payload[0] = (byte)configTeam;
+        payload[1] = (byte)name.Length;
+        for (int i = 0; i < name.Length; i++) payload[2 + i] = (byte)name[i];
+        Array.Copy(wire, 0, payload, 2 + name.Length, 2 * MatchKits.KitBytes);
+        return payload;
+    }
+
+    /// <summary>E20.f: whether every kit is the original's (then the per-team kits of the packs stay, as offline).</summary>
+    public static bool AllOriginal(MatchKits kits) =>
+        kits.For(0, false).IsOriginal && kits.For(0, true).IsOriginal && kits.For(1, false).IsOriginal && kits.For(1, true).IsOriginal;
 
     /// <summary>The RGB a kit role shows: its own colour, or for a default role the team's original sprite colour 2 (the original draws
     /// shirt and shorts in it, E16.a; 05:BDD6, 07:D1B7).</summary>
