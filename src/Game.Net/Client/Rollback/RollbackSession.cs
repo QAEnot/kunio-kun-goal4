@@ -19,7 +19,9 @@ namespace Kunio.Game.Net.Client.Rollback
     /// <item>At most <see cref="Window"/> + <see cref="Delay"/> steps are simulated past the confirmed ones; then
     /// <see cref="TryAdvance"/> holds (returns false) until confirmations arrive.</item>
     /// <item>The state after each confirmed step is hashed (<see cref="StepConfirmed"/>); a server hash (every 20 steps) that differs
-    /// raises <see cref="Desync"/> (§9; the resync itself is E5.j).</item>
+    /// raises <see cref="Desync"/> (§9).</item>
+    /// <item>A resync (E5.j) loads the server's state before a step with <see cref="Resync"/>: it becomes the confirmed edge and the
+    /// predicted steps run again from it.</item>
     /// </list>
     /// </summary>
     public sealed class RollbackSession
@@ -48,6 +50,8 @@ namespace Kunio.Game.Net.Client.Rollback
         private bool _delayRaised;
         private readonly byte[] _latest = new byte[Humans];             // the newest confirmed step's inputs: the prediction
         private readonly byte[] _inputs = new byte[Humans];
+        private readonly ConfirmedStep?[] _past = new ConfirmedStep?[Ring];    // confirmed steps behind the edge, for a resync
+        private readonly int[] _pastStep = new int[Ring];
 
         /// <param name="match">The match at the state before step 0 (as Start built it).</param>
         /// <param name="human">This client's human number 1-12, or 0 for a spectator (no own input).</param>
@@ -66,6 +70,7 @@ namespace Kunio.Game.Net.Client.Rollback
             {
                 _slots[i] = new Slot();
                 _ownStep[i] = -1;
+                _pastStep[i] = -1;
             }
         }
 
@@ -90,6 +95,19 @@ namespace Kunio.Game.Net.Client.Rollback
 
         /// <summary>Confirmed steps ignored because they were more than 64 steps ahead of the confirmed edge.</summary>
         public int TooFarAhead { get; private set; }
+
+        /// <summary>Server states loaded by <see cref="Resync"/>.</summary>
+        public int Resyncs { get; private set; }
+
+        /// <summary>The confirmed edge cannot move by itself: a missing confirmed step lies <see cref="GapSteps"/> or more behind the
+        /// newest received one (the redundancy of Confirmed no longer covers it), or a confirmed step came too far ahead. Only a
+        /// resync from <see cref="ConfirmedSteps"/> helps.</summary>
+        public bool Stuck => TooFarAhead > _tooFarSeen || NewestReceived - ConfirmedSteps >= GapSteps && !_confirmed.ContainsKey(ConfirmedSteps);
+
+        /// <summary>Two Confirmed redundancies (2 × 8 steps): later steps have arrived, the missing one will not.</summary>
+        public const int GapSteps = 2 * Confirmed.MaxSteps;
+
+        private int _tooFarSeen;
 
         /// <summary>A step became confirmed: the step and the hash of the state after it.</summary>
         public event Action<int, ulong>? StepConfirmed;
@@ -166,6 +184,47 @@ namespace Kunio.Game.Net.Client.Rollback
             Reconcile();
         }
 
+        /// <summary>
+        /// Loads the server's state <paramref name="snapshot"/> from before step <paramref name="step"/> (every earlier step confirmed;
+        /// NETPLAY.md §9) as the confirmed edge and simulates every step up to the present again (or jumps the present to
+        /// <paramref name="step"/> when it lies ahead). Steps from <paramref name="step"/> on are confirmed and announced
+        /// (<see cref="StepConfirmed"/>) again with the new hashes. False (nothing changes) when <paramref name="step"/> lies further
+        /// behind the confirmed edge than the kept history (the caller asks again).
+        /// </summary>
+        public bool Resync(int step, ReadOnlySpan<byte> snapshot)
+        {
+            if (step < 0) throw new ArgumentOutOfRangeException(nameof(step));
+            for (int s = step; s < ConfirmedSteps; s++)
+                if (_pastStep[Mod(s)] != s) return false;
+            for (int s = step; s < ConfirmedSteps; s++) _confirmed[s] = _past[Mod(s)]!;
+
+            var stale = new List<int>();
+            foreach (int s in _confirmed.Keys) if (s < step) stale.Add(s);
+            foreach (int s in stale) _confirmed.Remove(s);
+            stale.Clear();
+            foreach (int s in _serverHashes.Keys) if (s < step) stale.Add(s);
+            foreach (int s in stale) _serverHashes.Remove(s);
+            _localHashes.Clear();
+            _tooFarSeen = TooFarAhead;
+
+            Match.LoadState(snapshot);
+            ConfirmedSteps = step;
+            if (NewestReceived < step - 1) NewestReceived = step - 1;
+            Resyncs++;
+            if (Present <= step) Present = step;
+            else
+            {
+                for (int s = step; s < Present; s++)
+                {
+                    Simulate(s);
+                    ResimulatedSteps++;
+                }
+            }
+
+            MoveConfirmedEdge();
+            return true;
+        }
+
         /// <summary>Simulates step <see cref="Present"/>; false (nothing happens) while the window is full.</summary>
         public bool TryAdvance()
         {
@@ -226,6 +285,8 @@ namespace Kunio.Game.Net.Client.Rollback
                 if (!slot.UsedConfirmed && (c.Commands.Count != 0 || !c.Inputs.SequenceEqual(slot.Used))) break;
                 int step = ConfirmedSteps++;
                 _confirmed.Remove(step);
+                _past[Mod(step)] = c;
+                _pastStep[Mod(step)] = step;
                 slot.Snapshot = null;
                 _localHashes[step] = slot.HashAfter;
                 StepConfirmed?.Invoke(step, slot.HashAfter);

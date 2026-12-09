@@ -20,19 +20,19 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E5.j: E5.j: desync resync: ResyncRequest on a hash mismatch or a stuck confirmed edge, State = the server snapshot before NextStep loaded as the confirmed edge and replayed to the present; 4th request in 60 s -> Leave(Desync); corrupted client resynced 2 steps after the corruption, hashes equal afterwards (2026-12-09)
 - E5.i: E5.i: end-to-end netplay acceptance over MemoryNetwork with the ROM (2, 4, 4+8 spectators, 12 humans 6v6; 30-80 ms, jitter, 2-5 % loss): all client hashes equal the server's, holds <= 0.5 %; MatchClient (the client's match loop for E5.m) (2026-12-09)
 - E5.p: E5.p: player health (active, stalled 1 s, away 60 s, disconnected 5 s) from packets, inputs and Ping steps; AI take-over by SetController or neutral input, give-back in a pause or break; Players flags bits 1-2; held break without a time limit by default (2026-12-09)
 - E5.h: E5.h: client timing (RTT, trimmed jitter, server clock offset, target lead, input delay with 2 s hysteresis, lead control by a bounded ±2 % step stretch), ClientStepClock re-basing instead of bursting, RollbackSession.SetDelay (2026-12-09)
 - E5.g: E5.g: client rollback session (own input with delay, prediction, snapshot per unconfirmed step, rollback on corrected inputs or commands, hold at W + d, confirmed hashes and Desync); INetMatch.LoadState (2026-12-09)
 - E5.f: E5.f: server core: exact step clock, input arbiter with the deadline rule, Confirmed with 8-step redundancy and hashes every 20 steps, commands, held breaks; INetMatch/ClassicNetMatch mode adapter; Players message 0x15; captain succession (2026-12-09)
-- E5.e: E5.e: lobby state machine per NETPLAY §5 (dense human numbers, phases, captains, team select order, MenuEdit validation, series); LobbyAction 7 StartMatch (2026-12-09)
 
 ## In progress
 - none
 
 ## Ready for claude
 - E20.e 60m: [Netplay: match kits in LobbyState and Start, captain MenuEdit "kit"](E20-kit-colours/e-netplay-kits/TASK.md)
-- E5.j 45m: [Desync detection and resync](E5-netplay/j-resync/TASK.md)
+- E5.k 60m: [Leave, disconnect handling and reconnect](E5-netplay/k-reconnect/TASK.md)
 - E5.l 60m: [Dedicated server CLI, allowlist, Dockerfile and systemd unit](E5-netplay/l-dedicated/TASK.md)
 
 ## Waiting on the developer (needs: user)

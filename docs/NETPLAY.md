@@ -216,7 +216,7 @@ the newest confirmed step received (0 before any); the own human uses its own in
 other inputs than were used; then the state before the first such step is loaded and every step to the present runs again. A step
 whose confirmation arrived before it ran is simulated with it (and its commands) and never rolled back. The session holds while
 `present − confirmed ≥ W + d`, unless the present step is already confirmed. The confirmed state's hash (after step k) is compared
-with the server's for the same k whichever arrives first; a mismatch raises `Desync` (resync: E5.j). Own inputs are resent from
+with the server's for the same k whichever arrives first; a mismatch raises `Desync` (resync: §9). Own inputs are resent from
 the newest confirmed step received + 1 (at most 16).
 
 **Rendering.** The newest predicted state is shown; a rollback changes at most the last W steps.
@@ -257,6 +257,16 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
   answers with State (its snapshot at the latest confirmed step) and the client continues from it. Logged on both sides with the step
   and both hashes.
 - More than 3 resyncs in 60 s for one client: the server disconnects it (`Desync`).
+- Implementation (E5.j). State carries the step s and the server's snapshot **before** step s (`NextStep`: every earlier step
+  confirmed). The client (`MatchClient`, `RollbackSession.Resync`) loads it as the confirmed edge and simulates every step up to
+  its present again (confirmed inputs where known, predictions elsewhere), or jumps its present to s when s lies ahead. Steps from
+  s on are announced again with the new hashes. A State older than the kept confirmed history (64 steps) is refused; the next
+  mismatch asks again. One request at a time: the next goes out only after the State arrived.
+- The client also asks when its confirmed edge cannot move by itself: a confirmed step is missing while one 16 steps (twice the
+  Confirmed redundancy) newer has arrived, or a confirmed step came more than 64 steps ahead (`RollbackSession.Stuck`). Such a
+  request counts against the same limit.
+- The server answers the 4th request inside 60 s (`ResyncLimiter`) with Leave(`Desync`) instead of State and drops the client as a
+  disconnect (§10). Leave, not Reject: Reject belongs to the handshake.
 
 ## 10. Leave, reconnect, spectators, errors
 
