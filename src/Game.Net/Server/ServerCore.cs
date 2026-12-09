@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Lobbies;
 using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Server.Health;
 using Kunio.Game.Net.Simulation;
 using Kunio.Game.Net.Transport;
 
@@ -19,8 +20,12 @@ namespace Kunio.Game.Net.Server
     /// last <see cref="Confirmed.MaxSteps"/> steps; after every <see cref="HashInterval"/>-th step (k = 19, 39, ...) the hash of the state
     /// after step k joins every Confirmed that still carries k.</item>
     /// <item>A held half break stops the steps; the captains edit their line-ups (MenuEdit 5) and send CommandRequest EndBreak when
-    /// ready; when all present captains are ready or after <see cref="ServerOptions.BreakLimitMs"/> the next step carries EndBreak with
-    /// the lobby's line-ups and the clock is re-based to that moment.</item>
+    /// ready; when all present captains are ready (or after <see cref="ServerOptions.BreakLimitMs"/>, if set; by default the break waits
+    /// as long as needed, developer 2026-12-09) the next step carries EndBreak with the lobby's line-ups and the clock is re-based to
+    /// that moment.</item>
+    /// <item>Health (E5.p, §10): each human number gets a <see cref="PlayerHealth"/>; a human who stops being active has its position
+    /// handed to the AI (SetController, or neutral input in a classic line-up) and gets it back when active again, as soon as the
+    /// match allows a human to take a position (a pause or a break: developer 2026-11-27).</item>
     /// </list>
     /// The owner calls <see cref="Tick"/> often (every few milliseconds); everything happens on that thread.
     /// </summary>
@@ -60,6 +65,8 @@ namespace Kunio.Game.Net.Server
         private StepClock? _clock;
         private StepHash? _lastHash;
         private long _breakSince = -1;
+        private readonly PlayerHealth?[] _health = new PlayerHealth?[Humans];
+        private readonly int[] _taken = new int[Humans];                           // the object handed to the AI, −1 none
 
         public ServerCore(ITransport transport, ServerOptions options)
         {
@@ -99,6 +106,10 @@ namespace Kunio.Game.Net.Server
 
         /// <summary>A match started: the seed and the start state's hash.</summary>
         public event Action<ushort, ulong>? MatchStarted;
+
+        /// <summary>The health of human number <paramref name="number"/> (1-12) in the running match; Active without a match or holder.</summary>
+        public HealthState HealthOf(int number) =>
+            Match != null && number >= 1 && number <= Humans && _health[number - 1] is PlayerHealth h ? h.State : HealthState.Active;
 
         /// <summary>Polls the transport and runs everything that is due.</summary>
         public void Tick()
@@ -155,6 +166,7 @@ namespace Kunio.Game.Net.Server
 
         private void Remove(int peer, int player)
         {
+            if (HealthFor(player) is PlayerHealth health) health.Drop();
             _playerOfPeer.Remove(peer);
             _peerOfPlayer.Remove(player);
             Lobby.Leave(player);
@@ -187,13 +199,17 @@ namespace Kunio.Game.Net.Server
                 return;
             }
 
+            long now = _options.Clock();
+            PlayerHealth? health = HealthFor(player);
+            health?.OnPacket(now);
             string refused = "";
             switch (message)
             {
                 case Input input:
-                    OnInput(player, input);
+                    OnInput(player, input, health, now);
                     break;
                 case Ping ping:
+                    health?.OnClientStep(now, ping.SenderStep);
                     Send(peer, new Ping((uint)_options.Clock(), ping.SenderTimeMs, Match != null ? NextStep : -1));
                     break;
                 case PeerInfo info:
@@ -263,6 +279,11 @@ namespace Kunio.Game.Net.Server
             _lastHash = null;
             _breakSince = -1;
             Array.Clear(_last, 0, Humans);
+            for (int n = 1; n <= Humans; n++)
+            {
+                _health[n - 1] = Lobby.HolderOf((byte)n) != 0 ? new PlayerHealth(t0) : null;
+                _taken[n - 1] = -1;
+            }
             for (int h = 0; h < Humans; h++)
                 for (int i = 0; i < InputWindow; i++) _inputStep[h, i] = _predicted[h, i] = -1;
 
@@ -273,7 +294,7 @@ namespace Kunio.Game.Net.Server
             Log?.Invoke($"match started: seed {seed:X4}, hash {hash:X16}, step 0 at {t0} ms");
         }
 
-        private void OnInput(int player, Input input)
+        private void OnInput(int player, Input input, PlayerHealth? health, long now)
         {
             if (Match == null || _clock == null) return;
             int number = Lobby.HumanNumberOf(player);
@@ -294,6 +315,7 @@ namespace Kunio.Game.Net.Server
                 }
 
                 if (step >= _clock.Step + InputWindow) break;
+                health?.OnInput(now, step, pads[i]);
                 _inputs[number - 1, Mod(step)] = pads[i];
                 _inputStep[number - 1, Mod(step)] = step;
             }
@@ -318,8 +340,15 @@ namespace Kunio.Game.Net.Server
                     if (!captain) return "only a captain";
                     if (command.Args[0] != (team ^ Lobby.Config.HostTeam)) return "the other side";
                     return Schedule(command, out string why) ? "" : why;
+                case CommandId.SetController:
+                    // The human itself, its own position to the AI: away (§10; SELECT held in a pause). The captain's changes: E5.k.
+                    if (number == 0 || command.Args[2] != 0) return "only the server";
+                    int obj = command.Args[0] + 2 * command.Args[1];
+                    if (Match.PositionOf(number) != obj) return "not the human's position";
+                    _health[number - 1]?.RequestAway();
+                    return "";
                 default:
-                    return "only the server";                                           // ReleasePause, SetController (E5.k)
+                    return "only the server";                                           // ReleasePause
             }
         }
 
@@ -327,6 +356,7 @@ namespace Kunio.Game.Net.Server
         {
             INetMatch match = Match!;
             StepClock clock = _clock!;
+            UpdateHealth(match, now);
             for (int n = 0; n < MaxStepsPerTick; n++)
             {
                 if (match.Over)
@@ -359,13 +389,57 @@ namespace Kunio.Game.Net.Server
                 if (captain != 0 && Lobby.HolderOf(captain) != 0 && !_breakReady[team]) ready = false;
             }
 
-            if (!ready && now - _breakSince < _options.BreakLimitMs) return false;
+            if (!ready && (_options.BreakLimitMs <= 0 || now - _breakSince < _options.BreakLimitMs)) return false;
             _pending.Enqueue(MatchCommands.EndBreak(Lobby.Config));
             Lobby.BreakOpen = false;
             _breakSince = -1;
             _clock!.Rebase(now);
             Log?.Invoke($"half break over at step {NextStep}" + (ready ? "" : " (time limit)"));
             return true;
+        }
+
+        private PlayerHealth? HealthFor(int player)
+        {
+            if (Match == null) return null;
+            int number = Lobby.HumanNumberOf(player);
+            return number == 0 ? null : _health[number - 1];
+        }
+
+        // §10: the states from what arrived; a human who stops being active has its position handed to the AI at once; one who is
+        // active again gets it back when the match allows a human to take a position, unless somebody else drives it by then.
+        private void UpdateHealth(INetMatch match, long now)
+        {
+            bool running = !match.HeldBreak;
+            bool inPlay = running && !match.Changeable;
+            for (int n = 1; n <= Humans; n++)
+            {
+                if (!(_health[n - 1] is PlayerHealth health)) continue;
+                HealthState before = health.State;
+                HealthState state = health.Update(now, running, inPlay);
+                if (state != before)
+                {
+                    _playersChanged = true;
+                    Log?.Invoke($"human {n}: {state}");
+                }
+
+                if (state != HealthState.Active)
+                {
+                    if (_taken[n - 1] >= 0) continue;
+                    int obj = match.PositionOf(n);
+                    if (obj < 0) continue;                                              // a classic line-up: neutral input only
+                    if (Schedule(MatchCommands.SetController(obj & 1, obj >> 1, 0), out string why)) _taken[n - 1] = obj;
+                    else Log?.Invoke($"human {n}: no take-over: {why}");
+                    continue;
+                }
+
+                int taken = _taken[n - 1];
+                if (taken < 0 || !match.Changeable) continue;
+                int driver = match.HumanAt(taken);
+                if (driver == 0 && match.PositionOf(n) < 0
+                    && Schedule(MatchCommands.SetController(taken & 1, taken >> 1, n), out _))
+                    Log?.Invoke($"human {n}: position given back");
+                _taken[n - 1] = -1;                                                     // given back, or somebody else drives it
+            }
         }
 
         private bool EndBreakPending()
@@ -383,6 +457,7 @@ namespace Kunio.Game.Net.Server
             {
                 bool arrived = _inputStep[h, Mod(k)] == k;
                 inputs[h] = arrived ? _inputs[h, Mod(k)] : _last[h];
+                if (_health[h] is PlayerHealth health && health.State != HealthState.Active) inputs[h] = 0;   // the AI's or idle
                 _predicted[h, Mod(k)] = arrived ? -1 : k;
                 _last[h] = inputs[h];
             }
@@ -432,7 +507,11 @@ namespace Kunio.Game.Net.Server
                 _playersChanged = false;
                 var entries = new List<PlayerEntry>();
                 foreach (int id in Lobby.PlayerIds)
-                    entries.Add(new PlayerEntry(id, Lobby.NameOf(id), Lobby.Matches(id) ? PlayerEntry.MatchesFlag : 0));
+                {
+                    int flags = Lobby.Matches(id) ? PlayerEntry.MatchesFlag : 0;
+                    if (HealthFor(id) is PlayerHealth health) flags |= (int)health.State << PlayerEntry.HealthShift;
+                    entries.Add(new PlayerEntry(id, Lobby.NameOf(id), flags));
+                }
                 Broadcast(new Players(entries));
             }
 

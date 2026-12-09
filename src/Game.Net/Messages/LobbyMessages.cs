@@ -218,10 +218,16 @@ namespace Kunio.Game.Net.Messages
         /// <summary>Flag bit 0: the player's gameplay hash is the server's (it may take a human number).</summary>
         public const byte MatchesFlag = 1;
 
+        /// <summary>Flag bits 1-2 (E5.p): the human's health during a match (NETPLAY.md §10: 0 active, 1 stalled, 2 away,
+        /// 3 disconnected; 0 outside a match and for spectators).</summary>
+        public const int HealthShift = 1;
+
+        public const byte MaxFlags = 7;
+
         public PlayerEntry(int playerId, string name, int flags)
         {
             Wire.Range(playerId, 1, Welcome.MaxPlayerId, nameof(playerId));
-            Wire.Range(flags, 0, MatchesFlag, nameof(flags));
+            Wire.Range(flags, 0, MaxFlags, nameof(flags));
             PlayerId = (byte)playerId;
             Name = Wire.CheckString(name, nameof(name));
             Flags = (byte)flags;
@@ -231,6 +237,7 @@ namespace Kunio.Game.Net.Messages
         public string Name { get; }
         public byte Flags { get; }
         public bool Matches => (Flags & MatchesFlag) != 0;
+        public int Health => Flags >> HealthShift & 3;
     }
 
     /// <summary>0x15 S→C (E5.f, developer 2026-12-09): the players in the room, so clients can show who holds a number and who watches:

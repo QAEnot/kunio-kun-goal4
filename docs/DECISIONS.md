@@ -49,6 +49,8 @@ the linked file.
   takes over again on return; a dropped player's slot is kept 5 minutes unless the captain (or its successor) puts another human
   there; quitting frees the slot at once; in a held break the team votes to wait for its absent players (majority, undecided =
   wait); if everybody is gone the match is kept 5 minutes, then ended. [docs/NETPLAY.md §10](NETPLAY.md)
+- 2026-12-09: no time limit for a held half break: the players may wait as long as they need; the server keeps running.
+  [docs/NETPLAY.md §6](NETPLAY.md)
 
 ## Workflow
 - 2026-12-08: token-economy flow: `scripts/task.py start/finish`, `tasks/NOW.md` read first, this file, short

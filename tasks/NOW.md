@@ -20,12 +20,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E5.p: E5.p: player health (active, stalled 1 s, away 60 s, disconnected 5 s) from packets, inputs and Ping steps; AI take-over by SetController or neutral input, give-back in a pause or break; Players flags bits 1-2; held break without a time limit by default (2026-12-09)
 - E5.h: E5.h: client timing (RTT, trimmed jitter, server clock offset, target lead, input delay with 2 s hysteresis, lead control by a bounded ±2 % step stretch), ClientStepClock re-basing instead of bursting, RollbackSession.SetDelay (2026-12-09)
 - E5.g: E5.g: client rollback session (own input with delay, prediction, snapshot per unconfirmed step, rollback on corrected inputs or commands, hold at W + d, confirmed hashes and Desync); INetMatch.LoadState (2026-12-09)
 - E5.f: E5.f: server core: exact step clock, input arbiter with the deadline rule, Confirmed with 8-step redundancy and hashes every 20 steps, commands, held breaks; INetMatch/ClassicNetMatch mode adapter; Players message 0x15; captain succession (2026-12-09)
 - E5.e: E5.e: lobby state machine per NETPLAY §5 (dense human numbers, phases, captains, team select order, MenuEdit validation, series); LobbyAction 7 StartMatch (2026-12-09)
 - E5.d: E5.d: HMAC handshake (server and client state machines), mutual proof, per-address rate limit, 5 s timeout; ITransport.Address (2026-12-09)
-- E5.c: E5.c: all 18 NETPLAY.md §3 messages with a strict little-endian codec (deflate State); LiteNetLib 2.1.5 (2026-12-08)
 
 ## In progress
 - none
@@ -34,7 +34,6 @@ The top part is written by hand by the coordinator; the part below the marker is
 - E20.e 60m: [Netplay: match kits in LobbyState and Start, captain MenuEdit "kit"](E20-kit-colours/e-netplay-kits/TASK.md)
 - E5.i 60m: [End-to-end netplay simulation: 12 clients, latency and loss](E5-netplay/i-simulation/TASK.md)
 - E5.l 60m: [Dedicated server CLI, allowlist, Dockerfile and systemd unit](E5-netplay/l-dedicated/TASK.md)
-- E5.p 45m: [Player health states and AI take-over](E5-netplay/p-health/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

@@ -1,10 +1,10 @@
 ---
 id: E5.p
 title: Player health states and AI take-over
-status: todo
+status: done
 estimate: 45m
 depends: E5.f
-scope: src/Game.Net/Server/Health/; src/Game.Net/Server/ServerCore.cs; tests/Game.Net.Tests/Server/Health/; tasks/E5-netplay/p-health/
+scope: src/Game.Net/Server/Health/; src/Game.Net/Server/ServerCore.cs; src/Game.Net/Server/ServerOptions.cs; src/Game.Net/Simulation/; src/Game.Net/Messages/LobbyMessages.cs; tests/Game.Net.Tests/Server/ServerCoreTests.cs; tests/Game.Net.Tests/Messages/MessageCodecTests.cs; docs/NETPLAY.md; docs/DECISIONS.md; tests/Game.Net.Tests/Server/Health/; tasks/E5-netplay/p-health/
 owner:
 assignee: claude
 needs:

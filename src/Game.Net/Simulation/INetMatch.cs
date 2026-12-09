@@ -42,5 +42,12 @@ namespace Kunio.Game.Net.Simulation
 
         /// <summary>Restores a <see cref="SaveState"/> snapshot (the client's rollback, E5.g; a resync, E5.j).</summary>
         void LoadState(ReadOnlySpan<byte> state);
+
+        /// <summary>The engine object (side + 2 × position) human <paramref name="human"/> (1-12) drives; −1 for none or when the
+        /// match has no controller commands (a classic line-up: the four pads; E5.p then gives the human neutral input instead).</summary>
+        int PositionOf(int human) => -1;
+
+        /// <summary>The human (1-12) driving engine object <paramref name="obj"/>, 0 for the AI; −1 without controller commands.</summary>
+        int HumanAt(int obj) => -1;
     }
 }

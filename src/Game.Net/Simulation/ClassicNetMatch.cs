@@ -59,6 +59,15 @@ namespace Kunio.Game.Net.Simulation
 
         public bool Changeable => Match.Pause != 0 || Match.HalfBreak;
 
+        public int PositionOf(int human)
+        {
+            if (Match.Humans == null) return -1;
+            byte obj = Match.Humans.Object(human);
+            return obj == HumanControl.None ? -1 : obj;
+        }
+
+        public int HumanAt(int obj) => Match.Humans == null ? -1 : Match.Humans.HumanOf(obj);
+
         public string Check(Command command)
         {
             string args = MatchCommands.CheckArgs(command);
