@@ -16,11 +16,17 @@ namespace Kunio.Client.Ui;
 /// <item>Only the pads in <see cref="Owners"/> steer: a general screen follows player 1 (pad 0); a team's own screen its captain (developer:
 /// 1© team 1, 2© team 2), which the subclass sets.</item>
 /// <item>A press acts once; a held direction repeats after <see cref="RepeatDelay"/> frames every <see cref="RepeatEvery"/> frames.</item>
+/// <item>E22.h: every press of a steering pad asks for the original menus' sound (<see cref="Sound"/>), by button as 05:817E/83F4 does:
+/// Start or A <see cref="ChooseSound"/> $33, B <see cref="CancelSound"/> $34, a direction (also a repeat) <see cref="MoveSound"/> $32,
+/// Select none; also on screens with their own input (<see cref="Handle"/>).</item>
 /// </list>
 /// </summary>
 public abstract class UiScreen
 {
     public const int RepeatDelay = 20, RepeatEvery = 6;
+
+    /// <summary>E22.h: the original's menu sounds (requests to 07:C002 from bank 05): cursor 05:844A, choose 05:8403/840E, back 05:843D.</summary>
+    public const byte MoveSound = 0x32, ChooseSound = 0x33, CancelSound = 0x34;
     private const byte Directions = PadBits.Up | PadBits.Down | PadBits.Left | PadBits.Right;
 
     private readonly byte[] _previous = new byte[PadBindings.Pads];
@@ -46,6 +52,9 @@ public abstract class UiScreen
 
     /// <summary>B pressed by <paramref name="pad"/> on the first setting: leave the screen.</summary>
     public event Action<int>? Back;
+
+    /// <summary>E22.h: the sound of a press (<see cref="MoveSound"/>, <see cref="ChooseSound"/> or <see cref="CancelSound"/>).</summary>
+    public event Action<byte>? Sound;
 
     /// <summary>Start pressed by <paramref name="pad"/> (the screen is done).</summary>
     public event Action<int>? Started;
@@ -97,7 +106,11 @@ public abstract class UiScreen
 
     private void Press(int pad, byte pressed)
     {
-        if (pressed == 0 || Handle(pad, pressed)) return;
+        if (pressed == 0) return;
+        if ((pressed & (PadBits.A | PadBits.Start)) != 0) Sound?.Invoke(ChooseSound);
+        else if ((pressed & PadBits.B) != 0) Sound?.Invoke(CancelSound);
+        else if ((pressed & Directions) != 0) Sound?.Invoke(MoveSound);
+        if (Handle(pad, pressed)) return;
         if ((pressed & PadBits.Up) != 0) Move(-1);
         if ((pressed & PadBits.Down) != 0) Move(1);
         if ((pressed & PadBits.Left) != 0) Change(-1);

@@ -22,18 +22,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E22.h: E22.h: menu sounds as the original's menus (05:817E/83F4): A/Start $33, B $34, a direction $32, one per press in UiScreen (also screens with their own input), played over the tune by MenuMusic.Effect; UI smoke checks the sequence and that each sound writes the APU (2026-12-09)
 - E22.g: E22.g: Ctrl+R resets to the title screen from anywhere (ResetKey on the root; KunioSession.ResetGame clears the match, held match, menus' choices, series, kits, plans; the pack stays); in a network game a confirmation first, then the room is left; flow smoke --smoke-reset (resets=menu,match) and netplay smoke reset=asks (2026-12-09)
 - E5.s: E5.s: the host's match settings in the netplay room (Настройки матча over the draft: mode +penalties +overtime, half time 2-10 min, bots, humidity, view 16:9/4:3, super shots; MenuEdit Settings resent until the room has them; read-only for the others; room info shows them); smoke settings=ok and e5s-net-settings screenshot; lobby test (2026-12-09)
 - E5.r: E5.r: the network match plays under the room's view rule (ClassicNetMatch sets ClassicMatch.ViewRule from the config: Wide by default, as offline); game version 0.1.1; reconnect tests pinned to a Classic room (2026-12-09)
 - E22.m: E22.m: boot screen in the game's UI kit (BootMenuScreen: title, Играть/Сетевая игра/Настройки, developer items in debug builds, pack message; native ROM/capture dialogs stay); boot texts for the pixel font, built-in glyph backslash; smoke BOOT check and e22m-boot screenshot; Options/rebind left to E22.e (2026-12-09)
 - E22.n: E22.n: the lobby's game screens fill the window (UiScreenView takes anchors and offsets of the full rect; views added from code were 0x0 and drawn 1:1 in the corner); netplay smoke checks fill=ok (2026-12-09)
-- E22.i: E22.i: chosen menu values red as used teams (UiColors.Choice: option rows, grids, toggles, half time, tactics plan); team select's stats tab ignores Up/Down/A (B back to teams); smoke checks the stats tab keeps the team (2026-12-09)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E22.h 60m: [Menu sounds: move, choose and cancel as the original or T358 plays them](E22-screen-polish/h-menu-sounds/TASK.md)
+- E22.e 60m: [Settings screen in the game's style (NES UI kit) with the animated cheerleader](E22-screen-polish/e-settings-screen/TASK.md)
 - E22.k 45m: [Half time of 1 minute (choices 1, 2, 3, 4; default 2)](E22-screen-polish/k-one-minute-half/TASK.md)
 
 ## Waiting on the developer (needs: user)

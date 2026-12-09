@@ -49,6 +49,32 @@ public partial class MenuMusic : Node
         if (m.Current != sound) m.Play(sound);
     }
 
+    /// <summary>E22.h: sound effects asked for by the menus so far (the smoke counts them).</summary>
+    public static long Effects { get; private set; }
+
+    /// <summary>E22.h: a menu's sound effect (the original's driver plays it over the tune, as in its own menus); the tune goes on.</summary>
+    public static void Effect(Node from, byte sound)
+    {
+        Effects++;
+        MenuMusic m = Get(from);
+        if (KunioSession.Prg is { } prg) ClassicSoundDriver.Request(m._ram, prg, sound, m._apu, KunioSession.SoundImage);
+    }
+
+    /// <summary>E22.h (smoke): the APU channel writes ($4000-$400F) of <paramref name="sound"/> alone in its first 10 frames, with the
+    /// session's sound data: more than 0 when it plays.</summary>
+    public static int Probe(byte sound)
+    {
+        if (KunioSession.Prg is not { } prg) return 0;
+        var ram = new byte[ClassicMatch.StateSize];
+        int writes = 0;
+        var apu = new ClassicApu { Write = (address, value) => { if (address is >= 0x4000 and <= 0x400F) writes++; } };
+        ClassicSoundDriver.Request(ram, prg, 0, apu, KunioSession.SoundImage);
+        writes = 0;
+        ClassicSoundDriver.Request(ram, prg, sound, apu, KunioSession.SoundImage);
+        for (int f = 0; f < 10; f++) ClassicSoundDriver.Update(ram, prg, apu, KunioSession.SoundImage);
+        return writes;
+    }
+
     /// <summary>The menus are over (a match starts): the player goes.</summary>
     public static void Stop()
     {
