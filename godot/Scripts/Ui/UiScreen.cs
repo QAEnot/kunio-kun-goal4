@@ -101,12 +101,16 @@ public abstract class UiScreen
         }
     }
 
+    /// <summary>E22.e: while true the pads only reach <see cref="Handle"/>, without a sound or the default navigation.</summary>
+    protected virtual bool Muted => false;
+
     /// <summary>A screen with its own input (two cursors): return true to skip the default navigation for this press.</summary>
     protected virtual bool Handle(int pad, byte pressed) => false;
 
     private void Press(int pad, byte pressed)
     {
         if (pressed == 0) return;
+        if (Muted) { Handle(pad, pressed); return; }                         // E22.e: e.g. a key being rebound
         if ((pressed & (PadBits.A | PadBits.Start)) != 0) Sound?.Invoke(ChooseSound);
         else if ((pressed & PadBits.B) != 0) Sound?.Invoke(CancelSound);
         else if ((pressed & Directions) != 0) Sound?.Invoke(MoveSound);

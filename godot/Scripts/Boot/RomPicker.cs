@@ -191,55 +191,92 @@ public partial class RomPicker : Control
         GD.Print("KUNIO SMOKE SETTINGS ok");
     }
 
-    /// <summary>E4.7.c: the Options scene builds, every control changes its setting, and the rebind prompt assigns a key,
-    /// moves a key that was bound elsewhere, and cancels on Escape. In memory only (<c>Live</c> off): nothing is saved.</summary>
+    /// <summary>E4.7.c, E22.e: the settings screen (the game's style) builds; the pads change every setting, the language relabels it at
+    /// once, and on the controls page a rebind assigns a key, moves a key that was bound elsewhere, cancels on Escape and waits through a
+    /// release. In memory only (<c>Live</c> off): nothing is saved, the window is left alone.</summary>
     private void OptionsSmoke()
     {
         var options = GD.Load<PackedScene>(OptionsScreen.ScenePath).Instantiate<OptionsScreen>();
         options.Live = false;
+        options.ReadPads = false;
         AddChild(options);
         try
         {
+            Kunio.Client.Ui.Screens.SettingsMenuScreen menu = options.Menu;
             ClientSettings s = options.Settings;
-            // E15.a: the Language row switches the page's text at once.
-            int ru = -1;
-            for (int i = 0; i < options.LanguageBox.ItemCount; i++) if (options.LanguageBox.GetItemText(i) == "Русский") ru = i;
-            options.LanguageBox.Select(ru); options.LanguageBox.EmitSignal(OptionButton.SignalName.ItemSelected, (long)ru);
-            options.Rebuild();
-            bool language = ru > 0 && s.Language == "ru" && options.TitleLabel.Text == "Настройки" && options.WindowModeBox.GetItemText(0) == "В окне"
-                && options.LanguageBox.Selected == ru;
-            if (!language) throw new InvalidOperationException($"options language: index {ru}, setting '{s.Language}', title '{options.TitleLabel.Text}'");
-            options.WindowModeBox.Select(2); options.WindowModeBox.EmitSignal(OptionButton.SignalName.ItemSelected, 2L);
-            options.WidthBox.Value = 1280; options.HeightBox.Value = 960;
-            bool integer = !s.IntegerScaling; options.IntegerBox.ButtonPressed = integer;
-            options.AspectBox.Select(1); options.AspectBox.EmitSignal(OptionButton.SignalName.ItemSelected, 1L);
-            options.ScreenBox.Select(1); options.ScreenBox.EmitSignal(OptionButton.SignalName.ItemSelected, 1L);
-            options.FilterBox.Select(1); options.FilterBox.EmitSignal(OptionButton.SignalName.ItemSelected, 1L);
-            bool vsync = !s.VSync; options.VSyncBox.ButtonPressed = vsync;
-            options.FpsBox.Select(3); options.FpsBox.EmitSignal(OptionButton.SignalName.ItemSelected, 3L);
-            bool limit = !s.SpriteLimit; options.SpriteLimitBox.ButtonPressed = limit;
-            options.VolumeSlider.Value = 35;
-            bool tap = !s.TapBuffer; options.TapBufferBox.ButtonPressed = tap;
+            var pads = new byte[4];
+            void Tap(byte bits) { pads[0] = bits; menu.Update(pads); pads[0] = 0; menu.Update(pads); }
+            void Focus(string row)
+            {
+                for (int i = 0; i < 40 && menu.Focused != menu.Rows[row]; i++) Tap(PadBits.Down);
+                if (menu.Focused != menu.Rows[row]) throw new InvalidOperationException($"options: no focus on {row}");
+            }
+            void Set(string row, int value)
+            {
+                Focus(row);
+                var r = (Kunio.Client.Ui.UiValueRow)menu.Rows[row];
+                for (int i = 0; i < 40 && r.Selected != value; i++) Tap(r.Selected < value ? PadBits.Right : PadBits.Left);
+                if (r.Selected != value) throw new InvalidOperationException($"options: {row} stays {r.Selected}, not {value}");
+            }
+            string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+
+            // E15.a: the language row relabels the screen at once.
+            var language = (Kunio.Client.Ui.UiValueRow)menu.Rows["language"];
+            int ru = language.Values.ToList().IndexOf("Русский");
+            Set("language", ru);
+            menu.Relabel(ClientText.For(s));                                     // the view does it deferred
+            string title = ((Kunio.Client.Ui.UiHeader)menu.Elements[0]).Text;
+            bool relabelled = ru > 0 && s.Language == "ru" && title == "Настройки" && ((Kunio.Client.Ui.UiValueRow)menu.Rows["window"]).Values[0] == "В окне";
+            if (!relabelled) throw new InvalidOperationException($"options language: index {ru}, setting '{s.Language}', title '{title}'");
+
+            bool integer = !s.IntegerScaling, vsync = !s.VSync, limit = !s.SpriteLimit, tap = !s.TapBuffer;
+            Set("window", 2);
+            Set("size", Kunio.Client.Ui.Screens.SettingsMenuScreen.SizesWith(s.WindowWidth, s.WindowHeight).IndexOf((1280, 960)));
+            Set("integer", integer ? 0 : 1);
+            Set("screen", 1);
+            Set("aspect", 1);
+            Set("filter", 1);
+            Set("vsync", vsync ? 0 : 1);
+            Set("fps", 3);
+            Set("sprites", limit ? 0 : 1);
+            Set("volume", 7);
+            Set("tap", tap ? 0 : 1);
+            Set("shots", 1);
             bool video = s.WindowMode == WindowMode.Borderless && s.WindowWidth == 1280 && s.WindowHeight == 960 && s.IntegerScaling == integer
                 && s.Aspect == AspectMode.SquarePixels && s.Screen == ScreenFormat.Classic && s.Filter == ScreenFilter.Linear && s.VSync == vsync && s.FpsCap == 144
-                && s.SpriteLimit == limit && s.MasterVolume == 35 && s.TapBuffer == tap;
+                && s.SpriteLimit == limit && s.MasterVolume == 35 && s.TapBuffer == tap && s.ShotRule == Kunio.Game.Core.Flow.ShotRule.Original;
+            if (shots != null) { Directory.CreateDirectory(shots); options.Redraw(); options.SavePng(Path.Combine(shots, "e22e-settings.png")); }
 
-            options.Bindings.Keys[0, 0] = Key.X;                                // pad 1 A = X, then X moved to pad 2 B
-            Key taken = Key.X;
-            options.BeginRebind(1, 1);
-            bool consumed = options.Rebind.Feed(new InputEventKey { PhysicalKeycode = taken, Keycode = taken, Pressed = true });
-            bool moved = consumed && !options.Rebind.Visible && options.Bindings.Keys[1, 1] == taken && options.Bindings.Keys[0, 0] == Key.None;
-            options.BeginRebind(2, 4);
-            Key before = options.Bindings.Keys[2, 4];
-            options.Rebind.Feed(new InputEventKey { PhysicalKeycode = Key.Escape, Keycode = Key.Escape, Pressed = true });
-            bool cancelled = !options.Rebind.Visible && options.Bindings.Keys[2, 4] == before;
-            options.BeginRebind(3, 7);
-            options.Rebind.Feed(new InputEventKey { PhysicalKeycode = Key.K, Keycode = Key.K, Pressed = false });   // a release: keep waiting
-            bool waiting = options.Rebind.Visible;
-            options.Rebind.Feed(new InputEventKey { PhysicalKeycode = Key.K, Keycode = Key.K, Pressed = true });
-            bool assigned = options.Bindings.Keys[3, 7] == Key.K;
-            if (!video || !moved || !cancelled || !waiting || !assigned)
-                throw new InvalidOperationException($"options: video={video} moved={moved} cancelled={cancelled} waiting={waiting} assigned={assigned}");
+            Focus("controls");
+            Tap(PadBits.A);
+            bool page = menu.Shown == Kunio.Client.Ui.Screens.SettingsMenuScreen.Page.Controls;
+            menu.Bindings.Keys[0, 0] = Key.X;                                    // pad 1 A = X, then X moved to pad 2 B
+            Set("pad", 1);
+            Focus("key1");
+            Tap(PadBits.A);
+            if (shots != null) { options.Redraw(); options.SavePng(Path.Combine(shots, "e22e-settings-rebind.png")); }
+            bool consumed = options.Feed(new InputEventKey { PhysicalKeycode = Key.X, Keycode = Key.X, Pressed = true });
+            bool moved = consumed && menu.Rebinding == null && menu.Bindings.Keys[1, 1] == Key.X && menu.Bindings.Keys[0, 0] == Key.None;
+            Set("pad", 2);
+            Focus("key4");
+            Tap(PadBits.A);
+            Key before = menu.Bindings.Keys[2, 4];
+            options.Feed(new InputEventKey { PhysicalKeycode = Key.Escape, Keycode = Key.Escape, Pressed = true });
+            bool cancelled = menu.Rebinding == null && menu.Bindings.Keys[2, 4] == before && menu.Shown == Kunio.Client.Ui.Screens.SettingsMenuScreen.Page.Controls;
+            Set("pad", 3);
+            Focus("key7");
+            Tap(PadBits.A);
+            options.Feed(new InputEventKey { PhysicalKeycode = Key.K, Keycode = Key.K, Pressed = false });   // a release: keep waiting
+            bool waiting = menu.Rebinding == 7;
+            options.Feed(new InputEventKey { PhysicalKeycode = Key.K, Keycode = Key.K, Pressed = true });
+            bool assigned = menu.Bindings.Keys[3, 7] == Key.K;
+            if (shots != null) { options.Redraw(); options.SavePng(Path.Combine(shots, "e22e-settings-controls.png")); }
+            Focus("back");
+            Tap(PadBits.A);                                                     // Назад: the main page
+            bool main = menu.Shown == Kunio.Client.Ui.Screens.SettingsMenuScreen.Page.Main && menu.Focused == menu.Rows["controls"];
+            menu.Escape();                                                      // Escape on the main page: leave (saved when live)
+            if (!video || !page || !moved || !cancelled || !waiting || !assigned || !main || !options.Left)
+                throw new InvalidOperationException($"options: video={video} page={page} moved={moved} cancelled={cancelled} waiting={waiting} assigned={assigned} main={main} left={options.Left}");
             GD.Print("KUNIO SMOKE OPTIONS ok");
         }
         finally { RemoveChild(options); options.QueueFree(); }
