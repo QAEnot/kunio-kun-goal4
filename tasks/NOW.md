@@ -22,12 +22,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E5.r: E5.r: the network match plays under the room's view rule (ClassicNetMatch sets ClassicMatch.ViewRule from the config: Wide by default, as offline); game version 0.1.1; reconnect tests pinned to a Classic room (2026-12-09)
 - E22.m: E22.m: boot screen in the game's UI kit (BootMenuScreen: title, Играть/Сетевая игра/Настройки, developer items in debug builds, pack message; native ROM/capture dialogs stay); boot texts for the pixel font, built-in glyph backslash; smoke BOOT check and e22m-boot screenshot; Options/rebind left to E22.e (2026-12-09)
 - E22.n: E22.n: the lobby's game screens fill the window (UiScreenView takes anchors and offsets of the full rect; views added from code were 0x0 and drawn 1:1 in the corner); netplay smoke checks fill=ok (2026-12-09)
 - E22.i: E22.i: chosen menu values red as used teams (UiColors.Choice: option rows, grids, toggles, half time, tactics plan); team select's stats tab ignores Up/Down/A (B back to teams); smoke checks the stats tab keeps the team (2026-12-09)
 - E22.l: E22.l: Join and the lobby's info panel in the game's UI kit (JoinMenuScreen: fields with typing, Создать/Подключиться/Переподключиться/Назад; RoomInfoScreen: room, players, host's next game/end series, Выйти из комнаты, log tail); built-in glyphs * _ #; net texts without brackets/guillemets; smoke screenshots e22l-join, e22l-net-room (2026-12-09)
 - E24.d: E24.d: netplay smoke drives the captains' draft by pad with four players: handover to a list player and back, picks in turn, the other captain's pick, a swap, a return and the owed pick, a reset both agree to, the draft again, ready; result line draft=ok ...; the own pilot's hold is computed when asked; a request press waits for the lobby's answer (2026-12-09)
-- E24.c: E24.c: the draft screen in the game's UI kit over the Room (list in the middle, both teams' six positions, turn marker, owed picks, ready marks, Готово/Сброс, captaincy offer on Start, reset answer Да/Нет, selections red for everybody), NetDraftView sends the requests; smoke drafts a third player by pad (clients join in turn); server clears a selection of a player who became a captain; RU/EN texts (2026-12-09)
 
 ## In progress
 - none

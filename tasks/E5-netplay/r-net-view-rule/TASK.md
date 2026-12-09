@@ -1,7 +1,7 @@
 ---
 id: E5.r
 title: The network match plays under the room's view rule (wide screen in netplay)
-status: todo
+status: done
 estimate: 30m
 depends: E5.m
 scope: src/Game.Net/; godot/Scripts/Net/; tests/Game.Net.Tests/; docs/NETPLAY.md; tasks/E5-netplay/r-net-view-rule/
