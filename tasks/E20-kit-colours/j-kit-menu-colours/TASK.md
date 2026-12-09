@@ -1,10 +1,10 @@
 ---
 id: E20.j
 title: Locker room "Kit" menu: Shirt / Shorts items (field and keeper) changed with Left/Right, clash warning
-status: todo
+status: done
 estimate: 45m
 depends: E20.i
-scope: godot/Scripts/Ui/Screens/KitScreen.cs; godot/Scripts/Ui/Screens/KitView.cs; data/text/; tasks/E20-kit-colours/j-kit-menu-colours/
+scope: godot/Scripts/Ui/Screens/KitScreen.cs; godot/Scripts/Ui/Screens/KitView.cs; godot/Scripts/Ui/Screens/LockerRoomView.cs; godot/Scripts/Boot/RomPicker.cs; godot/Scripts/Debug/FlowPilot.cs; data/text/; tasks/E20-kit-colours/j-kit-menu-colours/
 owner:
 assignee: claude
 needs: rom
@@ -40,6 +40,6 @@ packs (usually just the default). Named variants are dropped from this menu (pac
 ```
 
 ## Done when
-- [ ] The kit can be changed in the menu with Left/Right, the change is saved, a clash is shown.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E20.j: …`.
+- [x] The kit can be changed in the menu with Left/Right, the change is saved, a clash is shown.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E20.j: …`.

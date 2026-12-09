@@ -118,7 +118,7 @@ public partial class FlowPilot : Node
         // The press of this screen: the locker room B (the cursor on В игру) then A; elsewhere A then Start (team select picks with A,
         // the settings advance with A and end with Start).
         byte bits = view is LockerRoomView ? (_press % 2 == 0 ? PadBits.B : PadBits.A)
-            : view is TacticsView or ForecastView or InformationView or MusicView ? PadBits.B
+            : view is TacticsView or ForecastView or InformationView or MusicView or KitView ? PadBits.B
             : _press % 2 == 0 ? PadBits.A : PadBits.Start;
         _press++;
         Press(view, bits);

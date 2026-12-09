@@ -1,71 +1,102 @@
 using System;
-using System.Collections.Generic;
 using Kunio.Client.Input;
 using Kunio.Game.Content.Text;
+using Kunio.Game.Core.Flow;
+using Kunio.Game.Core.Sprites;
+using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
-/// E20.d: the locker room's "Форма" (not in the original or T358; design E20.a §4): "⚽ Форма команды" and the team's kits (E20.b), the
-/// default first, each with a swatch of its shirt and shorts. Up and Down step through them with a wrap, A or Start takes the cursor's kit
-/// (<see cref="Chosen"/>), B leaves without a change (<see cref="Closed"/>). The swatches are canvas indices <see cref="Swatch"/>, coloured
-/// by the view from <see cref="KitRow.Shirt"/> and <see cref="KitRow.Shorts"/>.
+/// E20.j: the locker room's "Р¤РѕСЂРјР°" (not in the original or T358; developer, 2026-12-09): the team's kit from T358's kit table (E20.h),
+/// four items "Р¤СѓС‚Р±РѕР»РєР°", "РЁРѕСЂС‚С‹", "Р¤СѓС‚Р±РѕР»РєР° РІСЂР°С‚Р°СЂСЏ", "РЁРѕСЂС‚С‹ РІСЂР°С‚Р°СЂСЏ" each with a swatch of its colour, and "РќР°Р·Р°Рґ". Up and Down move
+/// with a wrap, Left and Right step the item's colour through the 16 of the table with a wrap (<see cref="Changed"/> at once); B, or A or
+/// Start on "РќР°Р·Р°Рґ", leaves (<see cref="Closed"/>). The field player and the keeper wear the kit below; a red line shows while the field
+/// kit clashes with the opponent's (<see cref="Clash"/>). The swatches are canvas indices <see cref="Swatch"/>, coloured by the view.
 /// </summary>
 public sealed class KitScreen : UiScreen
 {
-    /// <summary>At most 8 kits a team (E20.b, <c>KitFile.MaxKitsPerTeam</c>).</summary>
-    public const int MaxRows = 8;
+    /// <summary>The items: the field shirt and shorts, the keeper's, and Back.</summary>
+    public const int Items = 5, BackItem = 4;
 
-    /// <summary>The first canvas index of the swatches: row r's shirt is <c>FirstSwatch + 2r</c>, its shorts the next one.</summary>
+    /// <summary>The canvas index of item 0's swatch: item i's is <c>FirstSwatch + i</c>.</summary>
     public const byte FirstSwatch = 0x50;
 
-    private readonly IReadOnlyList<KitRow> _rows;
+    private static readonly string[] Keys = { "kit.shirt", "kit.shorts", "kit.keeper_shirt", "kit.keeper_shorts", "common.back" };
+
+    private readonly Func<byte, bool>? _clashes;
+    private readonly int _team, _fieldCharacter, _keeperCharacter;
 
     // NES rows are 8 lines; the UI canvas starts at NES line 8.
     private static int Y(int row) => row * 8 - 8;
 
-    /// <param name="rows">The team's kits, the default first (1-8).</param>
-    /// <param name="current">The row of the kit chosen so far.</param>
-    public KitScreen(Strings text, int pad, IReadOnlyList<KitRow> rows, int current = 0) : base(text)
+    /// <param name="pick">The team's kit so far.</param>
+    /// <param name="clashes">Whether a field kit byte clashes with the opponent's (null: no opponent kit known).</param>
+    /// <param name="team">The team (0-13) of the figures, with the characters of its field player and keeper.</param>
+    public KitScreen(Strings text, int pad, KitPick pick, Func<byte, bool>? clashes = null, int team = 0, int fieldCharacter = 0,
+        int keeperCharacter = TeamLineup.Goalkeeper) : base(text)
     {
         if (pad < 0 || pad >= PadBindings.Pads) throw new ArgumentOutOfRangeException(nameof(pad));
-        if (rows is null || rows.Count == 0 || rows.Count > MaxRows) throw new ArgumentException("A team has 1-8 kits.", nameof(rows));
-        _rows = rows;
-        Row = current >= 0 && current < rows.Count ? current : 0;
+        Pick = pick;
+        _clashes = clashes;
+        _team = team;
+        _fieldCharacter = fieldCharacter;
+        _keeperCharacter = keeperCharacter;
         Owners = 1 << pad;
         Init();
     }
 
-    public IReadOnlyList<KitRow> Rows => _rows;
+    /// <summary>The kit as edited so far.</summary>
+    public KitPick Pick { get; private set; }
 
-    /// <summary>The cursor's row.</summary>
-    public int Row { get; private set; }
+    /// <summary>The cursor's item (0-4).</summary>
+    public int Item { get; private set; }
 
-    /// <summary>A or Start: the row.</summary>
-    public event Action<int>? Chosen;
+    /// <summary>Whether the field kit clashes with the opponent's.</summary>
+    public bool Clash => _clashes != null && _clashes(Pick.Field);
 
-    /// <summary>B.</summary>
+    /// <summary>Left or Right: the new kit.</summary>
+    public event Action<KitPick>? Changed;
+
+    /// <summary>B, or A / Start on Back.</summary>
     public event Action? Closed;
 
-    /// <summary>The canvas index of row <paramref name="row"/>'s shirt (part 0) or shorts (part 1).</summary>
-    public static byte Swatch(int row, int part) => (byte)(FirstSwatch + row * 2 + part);
+    /// <summary>The canvas index of item <paramref name="item"/>'s swatch (0-3).</summary>
+    public static byte Swatch(int item) => (byte)(FirstSwatch + item);
+
+    /// <summary>Item <paramref name="item"/>'s colour: its part (0 shirt, 1 shorts) and table index of <paramref name="pick"/>.</summary>
+    public static (int Part, int Index) ColourOf(KitPick pick, int item)
+    {
+        byte kit = pick.For(item >= 2);
+        return (item & 1) == 0 ? (0, KitPick.Shirt(kit)) : (1, KitPick.Shorts(kit));
+    }
 
     protected override void Build()
     {
         Elements.Add(new UiHeader(Text["kit.title"]) { Y = Y(3), X = 8 });
         Elements.Add(new List(this) { Y = Y(6) });
+        Elements.Add(new Figures(this));
     }
 
     protected override bool Handle(int pad, byte pressed)
     {
-        if ((pressed & (PadBits.A | PadBits.Start)) != 0) { Chosen?.Invoke(Row); return true; }
-        if ((pressed & PadBits.B) != 0) { Closed?.Invoke(); return true; }
-        if ((pressed & PadBits.Up) != 0) Row = (Row + _rows.Count - 1) % _rows.Count;
-        else if ((pressed & PadBits.Down) != 0) Row = (Row + 1) % _rows.Count;
+        if ((pressed & PadBits.B) != 0 || (pressed & (PadBits.A | PadBits.Start)) != 0 && Item == BackItem) { Closed?.Invoke(); return true; }
+        if ((pressed & PadBits.Up) != 0) Item = (Item + Items - 1) % Items;
+        else if ((pressed & PadBits.Down) != 0) Item = (Item + 1) % Items;
+        else if ((pressed & (PadBits.Left | PadBits.Right)) != 0 && Item != BackItem)
+        {
+            int step = (pressed & PadBits.Right) != 0 ? 1 : -1;
+            bool keeper = Item >= 2;
+            byte kit = Pick.For(keeper);
+            kit = (Item & 1) == 0 ? KitPick.Of(KitPick.Shirt(kit) + step, KitPick.Shorts(kit)) : KitPick.Of(KitPick.Shirt(kit), KitPick.Shorts(kit) + step);
+            Pick = Pick.With(keeper, kit);
+            Changed?.Invoke(Pick);
+        }
         return true;
     }
 
-    // A line of 24 lines per kit: the marker, the name over a dotted rule, the shirt and shorts swatches (white-framed) at the right.
+    // A line of 20 lines per item: the marker, the name over a dotted rule, the colour's swatch (white-framed) between в—Ђ в–¶ at the right;
+    // "РќР°Р·Р°Рґ" after a gap; the clash line under the list.
     private sealed class List : UiElement
     {
         private readonly KitScreen _s;
@@ -73,24 +104,34 @@ public sealed class KitScreen : UiScreen
 
         public override void Draw(UiCanvas canvas, bool focused)
         {
-            for (int row = 0; row < _s._rows.Count; row++)
+            for (int item = 0; item < Items; item++)
             {
-                int x = 32, y = Y + 24 * row;
-                KitRow kit = _s._rows[row];
-                string name = kit.Name.Length == 0 ? _s.Text["kit.default"] : kit.Name.ToUpperInvariant();
-                canvas.Text(x, y, name, row == _s.Row ? UiColors.Text : UiColors.Other);
-                canvas.Dots(x + 1, 152, y + 11, UiColors.Text);
-                if (row == _s.Row) canvas.Marker(x - 8, y);
-                for (int part = 0; part < 2; part++)
-                {
-                    int sx = 168 + part * 24;
-                    canvas.Frame(sx - 1, y - 2, 18, 14, UiColors.Text);
-                    canvas.Fill(sx, y - 1, 16, 12, Swatch(row, part));
-                }
+                int x = 32, y = Y + 20 * item + (item == BackItem ? 8 : 0);
+                bool at = item == _s.Item;
+                canvas.Text(x, y, _s.Text[Keys[item]], at ? UiColors.Text : UiColors.Other);
+                if (at) canvas.Marker(x - 8, y);
+                if (item == BackItem) continue;
+                canvas.Dots(x + 1, 160, y + 11, UiColors.Text);
+                if (at) { canvas.Text(170, y, "◀", UiColors.Text); canvas.Text(206, y, "▶", UiColors.Text); }
+                canvas.Frame(183, y - 2, 18, 14, UiColors.Text);
+                canvas.Fill(184, y - 1, 16, 12, Swatch(item));
             }
+            if (_s.Clash) canvas.Centred(Y + 20 * Items + 12, _s.Text["teams.kit_clash"], UiColors.Used);
+        }
+    }
+
+    // The field player and the keeper in the kit (T358's figures), side by side under the list.
+    private sealed class Figures : UiElement
+    {
+        private readonly KitScreen _s;
+        public Figures(KitScreen s) => _s = s;
+
+        public override void Draw(UiCanvas canvas, bool focused)
+        {
+            if (!canvas.Sprites) return;
+            canvas.Objects.Add(new UiObject(T358SpriteImage.PlayerType, 0, 112, 208 - 7, _s._team, _s._fieldCharacter, Kit: _s.Pick.Field));
+            canvas.Objects.Add(new UiObject(T358SpriteImage.PlayerType, 0x50, 144, 208 - 7, _s._team, _s._keeperCharacter, Keeper: true,
+                Kit: _s.Pick.Keeper, Facing: true));
         }
     }
 }
-
-/// <summary>E20.d: a kit of the list: its name ("" = the default) and the RGB of its field players' shirt and shorts.</summary>
-public readonly record struct KitRow(string Name, (byte R, byte G, byte B) Shirt, (byte R, byte G, byte B) Shorts);

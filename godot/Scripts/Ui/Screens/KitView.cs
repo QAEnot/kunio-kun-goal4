@@ -1,14 +1,15 @@
-using System.Collections.Generic;
 using Godot;
 using Kunio.Client.Boot;
 using Kunio.Client.Settings;
 using Kunio.Game.Core.Flow;
+using Kunio.Game.Core.Sprites;
 using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Ui.Screens;
 
-/// <summary>E20.d: shows <see cref="KitScreen"/> to the locker room's captain (<see cref="Pad"/>) with the kits of their team (config team
-/// <see cref="Team"/>); the choice becomes the team's kit for the match (<see cref="MatchKitChoice.Names"/>).</summary>
+/// <summary>E20.j: shows <see cref="KitScreen"/> to the locker room's captain (<see cref="Pad"/>) with the kit of their team (config team
+/// <see cref="Team"/>, the match's pick, <see cref="MatchKitChoice.Picks"/>); every change becomes the team's kit for the match and is saved
+/// for the team (<see cref="MatchKitChoice.Remember"/>). Needs T358's image (its kit table); the locker room offers the item only with it.</summary>
 public partial class KitView : UiScreenView
 {
     public const string ScenePath = "res://Scenes/Ui/Kit.tscn";
@@ -18,53 +19,47 @@ public partial class KitView : UiScreenView
     /// <summary>The captain's config team (0 or 1).</summary>
     public static int Team { get; internal set; }
 
+    /// <summary>Whether a change is saved to the settings file (the smoke turns it off).</summary>
+    public static bool Save { get; internal set; } = true;
+
     private KitScreen? _screen;
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         MatchConfig config = KunioSession.Config ?? new MatchConfig();
-        IReadOnlyList<KitRow> rows = Rows(config.Team(Team));
-        int current = 0;
-        for (int i = 0; i < rows.Count; i++) if (rows[i].Name == MatchKitChoice.Names[Team]) current = i;
-        var screen = new KitScreen(ClientText.For(settings), Pad, rows, current);
-        screen.Chosen += row =>
+        T358SpriteImage? image = KunioSession.SpriteImage;
+        KitPick pick = KitPick.Default(Team == config.HostTeam ? 0 : 1);
+        System.Func<byte, bool>? clashes = null;
+        if (image != null)
         {
-            MatchKitChoice.Names[Team] = screen.Rows[row].Name;
-            GD.Print($"Kit: config team {Team} chose '{screen.Rows[row].Name}'");
-            if (ReadPads) GetTree().ChangeSceneToFile(LockerRoomView.ScenePath);
+            // The match's picks (team select's, else the saved or default kit and a random one for a computer side).
+            if (MatchKitChoice.Picks[0]?.Team != config.Team(0) || MatchKitChoice.Picks[1]?.Team != config.Team(1))
+                MatchKitChoice.PicksFor(config, image, unchecked((uint)System.Environment.TickCount));
+            pick = MatchKitChoice.Picks[Team]!.Value.Pick;
+            byte opponent = MatchKitChoice.Picks[Team ^ 1]!.Value.Pick.Field;
+            clashes = field => KitPick.Clashes(image, field, opponent);
+        }
+        TeamLineup lineup = config.Lineup(Team);
+        int team = config.Team(Team);
+        var screen = new KitScreen(ClientText.For(settings), Pad, pick, clashes, team, lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
+        screen.Changed += kit =>
+        {
+            MatchKitChoice.Picks[Team] = (team, kit);
+            GD.Print($"Kit: config team {Team} (team {team}) wears {kit}{(screen.Clash ? ", clashes" : "")}");
+            if (Save) MatchKitChoice.Remember(team, kit);
         };
         screen.Closed += () => { if (ReadPads) GetTree().ChangeSceneToFile(LockerRoomView.ScenePath); };
         _screen = screen;
         return screen;
     }
 
-    /// <summary>The kits team <paramref name="team"/> (0-13) offers, with their swatch colours (at most <see cref="KitScreen.MaxRows"/>).</summary>
-    public static IReadOnlyList<KitRow> Rows(int team)
-    {
-        var rows = new List<KitRow>();
-        byte[]? palette = KunioSession.Palette;
-        foreach (string name in MatchKitChoice.KitNames(KunioSession.Content, team))
-        {
-            if (rows.Count == KitScreen.MaxRows) break;
-            Kit kit = MatchKitChoice.KitOf(KunioSession.Content, team, false, name);
-            (byte, byte, byte) shirt = (255, 255, 255), shorts = shirt;
-            if (palette != null && KunioSession.Prg is { } rom)
-            {
-                shirt = MatchKitChoice.Rgb(kit, KitRole.Shirt, team, rom, palette);
-                shorts = MatchKitChoice.Rgb(kit, KitRole.Shorts, team, rom, palette);
-            }
-            rows.Add(new KitRow(name, shirt, shorts));
-        }
-        return rows;
-    }
-
     protected override void Recolour(byte[] extra)
     {
-        if (_screen == null) return;
-        for (int row = 0; row < _screen.Rows.Count; row++)
+        if (_screen == null || KunioSession.SpriteImage is not { } image) return;
+        for (int item = 0; item < KitScreen.BackItem; item++)
         {
-            Put(extra, KitScreen.Swatch(row, 0), _screen.Rows[row].Shirt);
-            Put(extra, KitScreen.Swatch(row, 1), _screen.Rows[row].Shorts);
+            (int part, int index) = KitScreen.ColourOf(_screen.Pick, item);
+            Put(extra, KitScreen.Swatch(item), KitPick.Colour(image, part, index));
         }
     }
 
