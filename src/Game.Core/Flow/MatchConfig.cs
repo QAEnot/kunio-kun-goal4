@@ -113,8 +113,9 @@ namespace Kunio.Game.Core.Flow
         /// <summary>Most teams autoban removes (developer, 2026-12-01: 10 for now; it must always leave at least one).</summary>
         public const int MaxAutoban = 10;
 
-        /// <summary>Limits of the lengths, in game seconds (developer, 2026-12-01): half 2-10 min, overtime half 30 s-10 min.</summary>
-        public const int MinHalfSeconds = 120, MaxHalfSeconds = 600, MinOvertimeSeconds = 30, MaxOvertimeSeconds = 600;
+        /// <summary>Limits of the lengths, in game seconds (developer, 2026-12-01): half 2-10 min, overtime half 30 s-10 min;
+        /// E22.k: half from 1 min (developer, 2026-12-09; the clock $05BF-$05C1 holds 1:00 as any other length).</summary>
+        public const int MinHalfSeconds = 60, MaxHalfSeconds = 600, MinOvertimeSeconds = 30, MaxOvertimeSeconds = 600;
 
         private readonly byte[] _humans, _teams;
         private readonly TeamLineup[] _lineups;

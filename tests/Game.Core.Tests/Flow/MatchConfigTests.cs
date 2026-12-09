@@ -110,7 +110,7 @@ public sealed class MatchConfigTests
         { "overtime short", () => new MatchConfig(overtimeSeconds: 29) },
         { "overtime long", () => new MatchConfig(overtimeSeconds: 601) },
         { "host", () => new MatchConfig(hostTeam: 2) },
-        { "half short", () => new MatchConfig(halfSeconds: 119) },
+        { "half short", () => new MatchConfig(halfSeconds: 59) },
         { "half long", () => new MatchConfig(halfSeconds: 601) },
         { "bots", () => new MatchConfig(botSpeed: (BotSpeed)3) },
         { "humidity step", () => new MatchConfig(humidity: 30) },

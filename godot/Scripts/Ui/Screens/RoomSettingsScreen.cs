@@ -9,7 +9,7 @@ namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
 /// E5.s: the netplay room's match settings, one screen in the game's UI kit: the mode (as the main menu: Minibattle with +penalties and
-/// +overtime, PK tournament, PK training), the half time (2-10 min), bot speed, humidity, the view rule (16:9 / 4:3) and the super shots
+/// +overtime, PK tournament, PK training), the half time (1-10 min), bot speed, humidity, the view rule (16:9 / 4:3) and the super shots
 /// (original / hack). The host edits it (Start or A on the last row: <see cref="Started"/> with <see cref="ToConfig"/>; B on the first row
 /// leaves); for the others it is <see cref="ReadOnly"/>: the room's settings, any of A/B/Start leaves. Every other field of the config
 /// (humans, teams, line-ups, weather...) is kept from the one given.

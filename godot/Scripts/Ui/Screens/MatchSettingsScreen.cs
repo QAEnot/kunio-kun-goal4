@@ -6,14 +6,14 @@ using Kunio.Game.Core.Flow;
 namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
-/// E14.d: match settings after T358 (mUqfcNAjMt): half time 2 / 3 / 4 min or a value of one's own (2-10 min, developer 2026-12-01), bot speed
+/// E14.d: match settings after T358 (mUqfcNAjMt): half time 1 / 2 / 3 / 4 min (E22.k) or a value of one's own (1-10 min), bot speed
 /// Normal / Fast / Turbo, the field's start humidity 0-100 % in steps of 20. Player 1 steers; Start gives <see cref="ToConfig"/>, B goes back.
 /// The own value: A on it starts editing (a dotted line under the digits), left/right change the minutes; A ends and moves on, B ends.
 /// B goes to the previous row; on the first one (and not editing) back to team select.
 /// </summary>
 public sealed class MatchSettingsScreen : UiScreen
 {
-    public static readonly int[] Fixed = { 2, 3, 4 };
+    public static readonly int[] Fixed = { 1, 2, 3, 4 };   // E22.k: 1 min added; 2 stays the default (MatchConfig)
     public const int MinMinutes = MatchConfig.MinHalfSeconds / 60, MaxMinutes = MatchConfig.MaxHalfSeconds / 60;
 
     private readonly MatchConfig _base;
@@ -29,7 +29,7 @@ public sealed class MatchSettingsScreen : UiScreen
         Init();
     }
 
-    /// <summary>0-2: the fixed lengths, 3: <see cref="Custom"/>.</summary>
+    /// <summary>0-3: the fixed lengths (E22.k), 4: <see cref="Custom"/>.</summary>
     public int HalfChoice { get; private set; }
     public int Custom { get; private set; }
     public int BotSpeed { get; private set; }
