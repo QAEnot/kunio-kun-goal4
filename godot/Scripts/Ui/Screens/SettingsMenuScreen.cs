@@ -1,0 +1,267 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Kunio.Client.Input;
+using Kunio.Client.Settings;
+using Kunio.Game.Content.Text;
+using Kunio.Game.Core.Flow;
+using Kunio.Game.Core.Sprites;
+
+namespace Kunio.Client.Ui.Screens;
+
+/// <summary>
+/// E22.e: the settings in the game's style (replaces E4.7.c's Godot controls), over <see cref="ClientSettings"/> and
+/// <see cref="PadBindings"/>, saved as before. Two pages:
+/// <list type="bullet">
+/// <item>Main: language, window, window size, scaling, screen, pixel shape, filter, VSync, FPS cap, sprite limit, volume, tap buffer, super
+/// shots; Управление opens the controls page; Назад (or B on the first row, or Escape) is <see cref="Done"/>.</item>
+/// <item>Controls: the pad (1-4), its eight buttons' keys, its gamepad, the defaults, Назад. A on a button or the gamepad waits for a key or
+/// a gamepad button (<see cref="Rebinding"/>; the view feeds the input event to <see cref="Assign"/>, Escape cancels).</item>
+/// </list>
+/// T358's cheerleader (the music screen's, E18.n) dances in the bottom right corner.
+/// </summary>
+public sealed class SettingsMenuScreen : UiScreen
+{
+    public enum Page { Main, Controls }
+
+    public const int RowStep = 12, FirstRow = 24, CheerX = 224, CheerY = 168;
+
+    public static readonly (int Width, int Height)[] Sizes =
+        { (1024, 720), (1280, 720), (1280, 960), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160) };
+    public static readonly WindowMode[] WindowModes = { WindowMode.Windowed, WindowMode.Fullscreen, WindowMode.Borderless };
+    public static readonly ScreenFormat[] Screens = { ScreenFormat.Wide, ScreenFormat.Classic, ScreenFormat.Fill };
+    public static readonly AspectMode[] Aspects = { AspectMode.Nes8x7, AspectMode.SquarePixels };
+    public static readonly ScreenFilter[] Filters = { ScreenFilter.Nearest, ScreenFilter.Linear };
+    public static readonly ShotRule[] ShotRules = { ShotRule.Hack, ShotRule.Original };
+    public static readonly string[] ButtonNames = { "button.a", "button.b", "button.select", "button.start", "button.up", "button.down", "button.left", "button.right" };
+
+    private readonly IReadOnlyList<(string Code, string Name)> _languages;
+    private readonly string _system;
+
+    public SettingsMenuScreen(Strings text, ClientSettings settings, PadBindings bindings, IReadOnlyList<(string Code, string Name)> languages,
+        string systemLanguage) : base(text)
+    {
+        Settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        Bindings = bindings ?? throw new ArgumentNullException(nameof(bindings));
+        _languages = languages;
+        _system = systemLanguage;
+        Init();
+    }
+
+    public ClientSettings Settings { get; }
+    public PadBindings Bindings { get; private set; }
+    public Page Shown { get; private set; }
+
+    /// <summary>The pad shown on the controls page (0-3).</summary>
+    public int Pad { get; private set; }
+
+    /// <summary>The button (0-7) or the gamepad (-1) of <see cref="Pad"/> waiting for an input; null: none.</summary>
+    public int? Rebinding { get; private set; }
+
+    /// <summary>Frames since the screen opened (the cheerleader).</summary>
+    public long Frame { get; set; } = 1;
+
+    /// <summary>A window setting changed (the view applies it at once).</summary>
+    public event Action? WindowChanged;
+
+    /// <summary>The language changed (the view relabels the screen).</summary>
+    public event Action? LanguageChanged;
+
+    /// <summary>Назад on the main page: save and leave.</summary>
+    public event Action? Done;
+
+    /// <summary>The rows by name (the smoke steers them).</summary>
+    public Dictionary<string, UiElement> Rows { get; } = new();
+
+    protected override bool Muted => Rebinding != null;
+
+    protected override bool Handle(int pad, byte pressed) => Rebinding != null;   // the pads wait while a key is rebound
+
+    private int _y;
+
+    private int NextY() { int y = _y; _y += RowStep; return y; }
+
+    protected override void Build()
+    {
+        Rows.Clear();
+        _y = FirstRow;
+        Strings t = Text;
+        Elements.Add(new UiHeader(t[Shown == Page.Main ? "options.title" : "options.tab.controls"]) { Y = 8, X = 16 });
+        if (Shown == Page.Main) BuildMain(t); else BuildControls(t);
+        Elements.Add(new Cheerleader(this));
+        Elements.Add(new Prompt(this));
+    }
+
+    private void BuildMain(Strings t)
+    {
+        string[] languages = _languages.Select(l => l.Code.Length == 0 ? t["settings.language.system"] : l.Name).ToArray();
+        AddValue("language", t["options.language"], languages, Math.Max(0, IndexOf(_languages.Select(l => l.Code), Settings.Language)), i =>
+        {
+            Settings.Language = _languages[i].Code;
+            LanguageChanged?.Invoke();
+        });
+        AddValue("window", t["settings.window"], new[] { t["options.window_mode.windowed"], t["settings.window.fullscreen"], t["settings.window.borderless"] },
+            Array.IndexOf(WindowModes, Settings.WindowMode), i => { Settings.WindowMode = WindowModes[i]; WindowChanged?.Invoke(); });
+        List<(int W, int H)> sizes = SizesWith(Settings.WindowWidth, Settings.WindowHeight);
+        AddValue("size", t["options.window_size"], sizes.Select(s => $"{s.W}x{s.H}"), sizes.IndexOf((Settings.WindowWidth, Settings.WindowHeight)), i =>
+        {
+            (Settings.WindowWidth, Settings.WindowHeight) = sizes[i];
+            WindowChanged?.Invoke();
+        });
+        AddValue("integer", t["settings.scaling"], new[] { t["settings.scaling.integer"], t["settings.scaling.any"] }, Settings.IntegerScaling ? 0 : 1,
+            i => Settings.IntegerScaling = i == 0);
+        AddValue("screen", t["options.screen"], new[] { "16:9", "4:3", t["settings.screen.fill"] }, Array.IndexOf(Screens, Settings.Screen),
+            i => Settings.Screen = Screens[i]);
+        AddValue("aspect", t["settings.aspect"], new[] { "8:7", "1:1" }, Array.IndexOf(Aspects, Settings.Aspect), i => Settings.Aspect = Aspects[i]);
+        AddValue("filter", t["options.filter"], new[] { t["settings.filter.nearest"], t["settings.filter.linear"] }, Array.IndexOf(Filters, Settings.Filter),
+            i => Settings.Filter = Filters[i]);
+        AddValue("vsync", "V-Sync", OnOff(t), Settings.VSync ? 0 : 1, i => { Settings.VSync = i == 0; WindowChanged?.Invoke(); });
+        AddValue("fps", t["settings.fps"], ClientSettings.FpsCaps.Select(c => c == 0 ? t["common.none"] : c.ToString()),
+            Array.IndexOf(ClientSettings.FpsCaps, Settings.FpsCap), i => { Settings.FpsCap = ClientSettings.FpsCaps[i]; WindowChanged?.Invoke(); });
+        AddValue("sprites", t["settings.sprites"], new[] { t["settings.sprites.limit"], t["settings.sprites.all"] }, Settings.SpriteLimit ? 0 : 1,
+            i => Settings.SpriteLimit = i == 0);
+        AddValue("volume", t["settings.volume"], Enumerable.Range(0, 21).Select(v => (v * 5).ToString()), (Settings.MasterVolume + 2) / 5,
+            i => Settings.MasterVolume = i * 5);
+        AddValue("tap", t["settings.tap_buffer"], OnOff(t), Settings.TapBuffer ? 0 : 1, i => Settings.TapBuffer = i == 0);
+        AddValue("shots", t["settings.shots"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(ShotRules, Settings.ShotRule),
+            i => Settings.ShotRule = ShotRules[i]);
+        AddAction("controls", t["options.tab.controls"], () => Open(Page.Controls));
+        AddAction("back", t["common.back"], () => Done?.Invoke());
+    }
+
+    private void BuildControls(Strings t)
+    {
+        AddValue("pad", t["settings.pad"], Enumerable.Range(1, PadBindings.Pads).Select(p => p.ToString()), Pad, i => { Pad = i; Relabel(Text); });
+        for (int b = 0; b < 8; b++)
+        {
+            int button = b;
+            AddAction($"key{b}", t[ButtonNames[b]], () => Rebinding = button);
+            ((UiActionRow)Rows[$"key{b}"]).Value = KeyName(Bindings.Keys[Pad, b]);
+        }
+        AddAction("gamepad", t["options.controls.gamepad"], () => Rebinding = -1);
+        ((UiActionRow)Rows["gamepad"]).Value = Bindings.Joypad[Pad] < 0 ? t["common.none"] : (Bindings.Joypad[Pad] + 1).ToString();
+        AddAction("defaults", t["settings.defaults"], () => { Bindings = PadBindings.Defaults(); Relabel(Text); });
+        AddAction("back", t["common.back"], () => Open(Page.Main));
+    }
+
+    private static string KeyName(Key key)
+    {
+        if (key == Key.None) return "-";
+        string name = OS.GetKeycodeString(key);
+        return name.Length > 12 ? name[..12] : name;
+    }
+
+    private void Open(Page page)
+    {
+        Shown = page;
+        Rebinding = null;
+        Relabel(Text);
+        if (page == Page.Controls) Focus = Elements.IndexOf(Rows["pad"]);
+        else Focus = Elements.IndexOf(Rows["controls"]);
+    }
+
+    /// <summary>B on the first row: the main page from the controls; Done from the main page.</summary>
+    protected override void OnBack(int pad)
+    {
+        if (Shown == Page.Controls) Open(Page.Main); else Done?.Invoke();
+    }
+
+    /// <summary>Escape (the view): ends a rebind without a change, else as B on the first row.</summary>
+    public void Escape()
+    {
+        if (Rebinding != null) { Rebinding = null; return; }
+        OnBack(0);
+    }
+
+    /// <summary>The input for <see cref="Rebinding"/>: a key (physical code; it leaves any other button it drove) or a gamepad slot (it
+    /// leaves any other pad). A key for the gamepad row is ignored (the row keeps waiting).</summary>
+    public void Assign(Key? key, int? slot)
+    {
+        if (Rebinding is not int button) return;
+        if (key is Key k)
+        {
+            if (button < 0) return;
+            for (int p = 0; p < PadBindings.Pads; p++)
+                for (int b = 0; b < 8; b++)
+                    if (Bindings.Keys[p, b] == k) Bindings.Keys[p, b] = Key.None;
+            Bindings.Keys[Pad, button] = k;
+        }
+        else if (slot is int s)
+        {
+            for (int p = 0; p < PadBindings.Pads; p++) if (Bindings.Joypad[p] == s) Bindings.Joypad[p] = -1;
+            Bindings.Joypad[Pad] = s;
+        }
+        else return;
+        Rebinding = null;
+        int focus = Focus;
+        Relabel(Text);
+        Focus = focus;
+    }
+
+    private static string[] OnOff(Strings t) => new[] { t["settings.on"], t["settings.off"] };
+
+    private static int IndexOf(IEnumerable<string> items, string item)
+    {
+        int i = 0;
+        foreach (string s in items) { if (s == item) return i; i++; }
+        return -1;
+    }
+
+    /// <summary>The window sizes offered: the presets and the current size (a hand-set one) in order of area.</summary>
+    public static List<(int W, int H)> SizesWith(int width, int height)
+    {
+        var sizes = Sizes.ToList();
+        if (!sizes.Contains((width, height))) sizes.Add((width, height));
+        return sizes.OrderBy(s => s.Width * s.Height).ThenBy(s => s.Width).ToList();
+    }
+
+    private void AddValue(string name, string label, IEnumerable<string> values, int selected, Action<int> changed)
+    {
+        var row = new UiValueRow(label, values, Math.Max(0, selected)) { Y = NextY() };
+        row.Changed += changed;
+        Rows[name] = row;
+        Elements.Add(row);
+    }
+
+    private void AddAction(string name, string text, System.Action chosen)
+    {
+        var row = new UiActionRow(text) { Y = NextY() };
+        row.Chosen += chosen;
+        Rows[name] = row;
+        Elements.Add(row);
+    }
+
+    /// <summary>T358's cheerleader (type 7, colour block $35, the music screen's 100-frame dance).</summary>
+    private sealed class Cheerleader : UiElement
+    {
+        private readonly SettingsMenuScreen _s;
+        public Cheerleader(SettingsMenuScreen s) => _s = s;
+
+        public override void Draw(UiCanvas canvas, bool focused) =>
+            canvas.Objects.Add(new UiObject(T358SpriteImage.VictoryType, MusicScreen.CheerFrame(_s.Frame), CheerX, CheerY - 7,
+                Kit: T358SpriteImage.MenuKits[0], Block: T358SpriteImage.CheerleaderBlock));
+    }
+
+    /// <summary>The rebind prompt: a framed box over the bottom rows while a key is awaited.</summary>
+    private sealed class Prompt : UiElement
+    {
+        private readonly SettingsMenuScreen _s;
+        public Prompt(SettingsMenuScreen s) => _s = s;
+
+        public override void Draw(UiCanvas canvas, bool focused)
+        {
+            if (_s.Rebinding is not int button) return;
+            Strings t = _s.Text;
+            string what = button < 0 ? t["options.controls.gamepad"] : t[ButtonNames[button]];
+            string first = t.Format("settings.rebind", _s.Pad + 1, what), second = t[button < 0 ? "settings.rebind_pad" : "settings.rebind_key"];
+            const int top = 164, height = 52;
+            canvas.Fill(8, top, 240, height, 0x0F);
+            canvas.Fill(9, top + 1, 238, height - 2, UiColors.Text);
+            canvas.Fill(11, top + 3, 234, height - 6, UiColors.Background);
+            canvas.Centred(top + 8, first, UiColors.Text);
+            canvas.Centred(top + 20, second, UiColors.Other);
+            canvas.Centred(top + 32, t["settings.rebind_cancel"], UiColors.Dim);
+        }
+    }
+}

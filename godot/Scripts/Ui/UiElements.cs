@@ -210,3 +210,77 @@ public sealed class UiToggle : UiElement
         if (focused) canvas.Marker(X - 8, Y);
     }
 }
+
+/// <summary>E22.e: a setting on one line: the label at <see cref="LabelX"/>, the current value at <see cref="ValueX"/> (red, as a chosen
+/// value; grey when not <see cref="Enabled"/>). Left/right step through the values (no wrap). The marker left of the label.</summary>
+public sealed class UiValueRow : UiElement
+{
+    public UiValueRow(string label, IEnumerable<string> values, int selected = 0)
+    {
+        Label = label;
+        Values = (values ?? throw new ArgumentNullException(nameof(values))).ToList();
+        if (Values.Count == 0) throw new ArgumentException("A row needs a value.", nameof(values));
+        Selected = selected;
+    }
+
+    public string Label { get; set; }
+    public IReadOnlyList<string> Values { get; }
+    public int LabelX { get; set; } = 16;
+    public int ValueX { get; set; } = 136;
+    public bool Enabled { get; set; } = true;
+
+    private int _selected;
+    public int Selected
+    {
+        get => _selected;
+        set => _selected = Math.Clamp(value, 0, Values.Count - 1);
+    }
+
+    public event Action<int>? Changed;
+
+    public override bool Focusable => Enabled;
+
+    public override bool Step(int delta)
+    {
+        int before = _selected;
+        Selected = _selected + delta;
+        if (before == _selected) return false;
+        Changed?.Invoke(_selected);
+        return true;
+    }
+
+    public override void Draw(UiCanvas canvas, bool focused)
+    {
+        canvas.Text(LabelX, Y, Label, Enabled ? UiColors.Text : UiColors.Dim);
+        canvas.Text(ValueX, Y, Values[_selected], Enabled ? UiColors.Used : UiColors.Dim);
+        if (focused) canvas.Marker(LabelX - 8, Y);
+    }
+}
+
+/// <summary>E22.e: an action on one line (Управление, Назад): A raises <see cref="Chosen"/> and the focus stays.</summary>
+public sealed class UiActionRow : UiElement
+{
+    public UiActionRow(string text) => Text = text;
+    public string Text { get; set; }
+    public int X { get; set; } = 16;
+
+    /// <summary>A value shown at <see cref="ValueX"/> (a key's name), or null.</summary>
+    public string? Value { get; set; }
+    public int ValueX { get; set; } = 136;
+    public event Action? Chosen;
+
+    public override bool Focusable => true;
+
+    public override bool Activate()
+    {
+        Chosen?.Invoke();
+        return true;
+    }
+
+    public override void Draw(UiCanvas canvas, bool focused)
+    {
+        canvas.Text(X, Y, Text, Value == null ? UiColors.Other : UiColors.Text);
+        if (Value != null) canvas.Text(ValueX, Y, Value, UiColors.Used);
+        if (focused) canvas.Marker(X - 8, Y);
+    }
+}

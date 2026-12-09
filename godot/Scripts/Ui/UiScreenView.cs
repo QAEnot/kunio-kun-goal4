@@ -78,6 +78,13 @@ public abstract partial class UiScreenView : Control
         Redraw();
     }
 
+    /// <summary>E22.e: the pads read again from the saved bindings, keys held now ignored until released (after a rebind).</summary>
+    protected void ReloadPads()
+    {
+        _reader = new PadReader(PadBindings.Load());
+        _reader.IgnoreHeld();
+    }
+
     /// <summary>Renders the screen into the texture (also for the smoke test).</summary>
     public void Redraw()
     {
