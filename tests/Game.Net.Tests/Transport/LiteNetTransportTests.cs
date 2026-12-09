@@ -48,6 +48,8 @@ public sealed class LiteNetTransportTests
         Assert.Contains(atServer, x => x.Peer == clientPeer && x.Channel == Channels.Unreliable && x.Data.SequenceEqual(new byte[] { 4 }));
         Assert.Contains(atClient, x => x.Peer == serverPeer && x.Channel == Channels.Reliable && x.Data.SequenceEqual(new byte[] { 5, 6 }));
         Assert.Contains(atClient, x => x.Peer == serverPeer && x.Channel == Channels.Unreliable && x.Data.SequenceEqual(new byte[] { 7 }));
+        Assert.Equal("127.0.0.1", server.Address(clientPeer));                // E5.d: rate limits are per address
+        Assert.Null(server.Address(-5));
 
         // A second endpoint (another client socket on loopback) is rejected by the allow callback before Accept.
         using var second = SecondClient(server.LocalPort, out Func<string?> refused);

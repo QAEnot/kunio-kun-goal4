@@ -27,6 +27,9 @@ namespace Kunio.Game.Net.Transport
 
         /// <summary>Closes the connection to <paramref name="peer"/>; the other side sees <see cref="Disconnected"/>.</summary>
         void Disconnect(int peer);
+
+        /// <summary>The peer's IP address without the port (E5.d: rate limits per address); null for an unknown peer.</summary>
+        string? Address(int peer);
     }
 
     /// <summary>The channel numbers of <see cref="ITransport"/>.</summary>
