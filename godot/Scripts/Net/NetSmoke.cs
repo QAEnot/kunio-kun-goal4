@@ -33,15 +33,22 @@ public static class NetSmoke
     private static bool _kitSent;
     private static Kit? _guestKit;
 
+    /// <summary>While the captain's kit is not in the lobby yet, the own pilot (the host: it readies and starts the match) waits.</summary>
+    public static bool HoldsOwnPilot { get; private set; }
+
     public static void AddPilots()
     {
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, Team0));
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Extra[0], 2, Team1));
         _kitSent = false;
+        HoldsOwnPilot = false;
         NetClient own = NetSession.Client!;
+        // Sent again on every state until the lobby shows it: an edit on a revision the server has moved past is refused (stale).
         own.LobbyChanged += () =>
         {
-            if (_kitSent || own.Lobby is not { Phase: LobbyPhase.Tactics } lobby || KunioSession.Palette is not { } system) return;
+            if (own.Lobby is not { Phase: LobbyPhase.Tactics } lobby || KunioSession.Palette is not { } system) { HoldsOwnPilot = false; return; }
+            HoldsOwnPilot = lobby.Kits.Name(0) != "smoke";
+            if (!HoldsOwnPilot) return;
             (byte r, byte g, byte b) = MatchKitChoice.Rgb(Kit.Original, KitRole.Shirt, Team1, KunioSession.Prg!, system);
             Kit field = Kit.Original.With(KitRole.Shirt, KitColour.Rgb(r, g, b));
             own.Edit(MenuEditKind.Kit, MatchKitChoice.EditPayload(0, "smoke", field, Kit.Original));

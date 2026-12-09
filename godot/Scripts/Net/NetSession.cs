@@ -114,7 +114,8 @@ public static class NetSession
     {
         Client?.Tick(pad);
         for (int i = 0; i < Extra.Count; i++) Extra[i].Tick(SmokePad(i + 1));
-        foreach (LobbyPilot p in Pilots) p.Step();
+        for (int i = 0; i < Pilots.Count; i++)
+            if (i != 0 || !NetSmoke.HoldsOwnPilot) Pilots[i].Step();          // E20.f: the host's pilot waits for the smoke's kit
         while (Host != null && Host.TryTakeLog(out string line)) AddLog("host: " + line);
     }
 

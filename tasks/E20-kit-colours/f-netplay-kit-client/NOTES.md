@@ -27,6 +27,12 @@
 - Dedicated server started on the classic pack: `kits: clash rule on (the guest side changes)`.
 - Tests: Game.Net.Tests `Lobby|Message` 62/62; Game.Content.Tests `Text` 9/9 (RU/EN keys). Client and Game.Server build.
 
+- Fix after the merge: the first run on main failed (`kits=WRONG side0=''`): the smoke sent the kit once, the edit carried a
+  revision the server had already moved past (the other client's Ready) and was refused as stale, and the host's pilot started the
+  match. The smoke now resends on every state until the lobby shows the kit, and holds the own (host) pilot meanwhile
+  (`NetSmoke.HoldsOwnPilot`). After the fix: 4 runs of 4 `hashes-equal … kits=clash-resolved`. A person in the lobby sees the same
+  thing as a refused edit: the picker shows the server's kit again and they choose once more.
+
 ## Open questions
 - The lobby picker is a plain Godot list (like the rest of the E5.m lobby): no shirt/shorts swatch as in the offline KitView.
 - The classic pack offers only the default kit per team, so in practice the picker has one row until a mod adds kits.
