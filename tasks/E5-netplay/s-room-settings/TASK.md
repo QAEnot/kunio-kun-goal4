@@ -1,7 +1,7 @@
 ---
 id: E5.s
 title: The host's match settings in the netplay room (mode, half time, bots, humidity, view, super shots)
-status: todo
+status: done
 estimate: 60m
 depends: E5.r, E24.c
 scope: godot/Scripts/Net/; godot/Scripts/Ui/Screens/; data/text/; src/Game.Net/; tests/Game.Net.Tests/; docs/NETPLAY.md; tasks/E5-netplay/s-room-settings/

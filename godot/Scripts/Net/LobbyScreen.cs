@@ -20,6 +20,8 @@ namespace Kunio.Client.Net;
 /// <para>E22.l: otherwise (connecting, the match being set up, the result) <see cref="RoomInfoView"/> shows the room in the game's UI
 /// kit: the room, the players, the host's next game / end of series and Выйти из комнаты.</para>
 /// <para>E24.c: in the Room phase the captains' draft covers it (<see cref="NetDraftView"/>).</para>
+/// <para>E5.s: there a Настройки матча button next to Leave opens the room's match settings (<see cref="NetRoomSettingsView"/>): the
+/// host edits them, the others see them.</para>
 /// <para>E20.l: in the Team select phase the game's team select screen covers it (<see cref="NetTeamSelectView"/>), with a Leave
 /// button in the corner.</para>
 /// <para>E20.m: in the Tactics phase the game's locker room covers it (<see cref="NetLockerView"/>, with Тактика and Форма as
@@ -35,13 +37,19 @@ public partial class LobbyScreen : Control
     private bool _dirty = true, _leaving, _shot, _lockerShot, _refusedShot, _draftShot, _infoShot;
 
     // E20.l/E20.m: the game's screen over the lobby, by phase.
-    private enum Overlay { None, Draft, Teams, Locker, Kit, Tactics }
-    private Overlay _shown = (Overlay)(-1), _tacticsScreen = Overlay.Locker;
+    private enum Overlay { None, Draft, Teams, Locker, Kit, Tactics, Settings }
+    private Overlay _shown = (Overlay)(-1), _tacticsScreen = Overlay.Locker, _roomScreen = Overlay.Draft;
     private UiScreenView? _overlay;
     private RoomInfoView? _info;
-    private Button? _overlayLeave;
+    private Button? _overlayLeave, _settingsButton;
     private NetWishes? _wishes;
     private int _startOn = -1;
+
+    // E5.s: the host's settings, sent on each new LobbyState until the room has them (an edit on a revision the server has moved past
+    // is refused as stale), at most SettingsTries times, and dropped once the Room phase is over.
+    private const int SettingsTries = 20;
+    private Kunio.Game.Core.Flow.MatchConfig? _pendingSettings;
+    private int _settingsSentOn = -1, _settingsTries;
 
     public override void _Ready()
     {
@@ -80,9 +88,11 @@ public partial class LobbyScreen : Control
         LobbyPhase? phase = _client.Lobby?.Phase;
         if (phase != LobbyPhase.Tactics) { _tacticsScreen = Overlay.Locker; _wishes = null; }
         else _wishes ??= new NetWishes(_client);
+        if (phase != LobbyPhase.Room) _roomScreen = Overlay.Draft;
+        if (NetSession.SmokeSeconds > 0 && NetSmoke.WantsSettings(_client)) OpenSettings();   // E5.s
         ShowOverlay(phase switch
         {
-            LobbyPhase.Room => Overlay.Draft,                                      // E24.c: the captains' draft
+            LobbyPhase.Room => _roomScreen,                                        // E24.c: the captains' draft; E5.s: or the settings
             LobbyPhase.TeamSelect => Overlay.Teams,
             LobbyPhase.Tactics => _tacticsScreen,
             _ => Overlay.None,
@@ -93,6 +103,7 @@ public partial class LobbyScreen : Control
             if (shown.Size == Size) NetSmoke.Filled++; else NetSmoke.Unfilled++;   // E22.n
         }
         _wishes?.Tick();
+        SendSettings();
         StartWhenReady();
         if (_dirty) { _dirty = false; Rebuild(); }
         _info?.Info.SetLog(NetSession.Log);
@@ -116,6 +127,12 @@ public partial class LobbyScreen : Control
                     break;
                 case Overlay.Draft:
                     _overlay = new NetDraftView();
+                    break;
+                case Overlay.Settings:
+                    var room = new NetRoomSettingsView();
+                    room.Close += () => _roomScreen = Overlay.Draft;
+                    room.Save += config => { _pendingSettings = config; _settingsSentOn = -1; _settingsTries = 0; };
+                    _overlay = room;
                     break;
                 case Overlay.Teams:
                     _overlay = new NetTeamSelectView();
@@ -154,8 +171,35 @@ public partial class LobbyScreen : Control
                 MoveChild(_overlayLeave, -1);
                 NetSession.AddLog($"{want} on the game's screen");
             }
+            ShowSettingsButton(want == Overlay.Draft);
         }
         Screenshots();
+    }
+
+    /// <summary>E5.s: opens the room's match settings (the button; the smoke).</summary>
+    public void OpenSettings()
+    {
+        if (_client?.Lobby?.Phase == LobbyPhase.Room) _roomScreen = Overlay.Settings;
+    }
+
+    // E5.s: Настройки матча right of Leave while the draft is shown.
+    private void ShowSettingsButton(bool show)
+    {
+        if (!show)
+        {
+            _settingsButton?.QueueFree();
+            _settingsButton = null;
+            return;
+        }
+        if (_settingsButton == null)
+        {
+            _settingsButton = new Button { Text = _text["net.settings.title"] };
+            _settingsButton.Pressed += OpenSettings;
+            AddChild(_settingsButton);
+        }
+        float left = _overlayLeave is { } leave ? leave.Position.X + leave.GetCombinedMinimumSize().X + 8 : 8;
+        _settingsButton.Position = new Vector2(left, 8);
+        MoveChild(_settingsButton, -1);
     }
 
     // Smoke screenshots (KUNIO_SCREENSHOTS): the net team select once side 0 picked (E20.l), the net locker room (E20.m), В игру
@@ -206,6 +250,26 @@ public partial class LobbyScreen : Control
         }
     }
 
+    private void SendSettings()
+    {
+        if (_pendingSettings is not { } want || _client is not { } c) return;
+        if (c.Lobby is not { Phase: LobbyPhase.Room } lobby || !c.IsHost || SameSettings(lobby.Config, want) || _settingsTries >= SettingsTries)
+        {
+            if (c.Lobby is { } now && SameSettings(now.Config, want)) NetSession.AddLog("settings: the room has them");
+            _pendingSettings = null;
+            return;
+        }
+        if (lobby.Revision == _settingsSentOn) return;
+        _settingsSentOn = lobby.Revision;
+        _settingsTries++;
+        c.Edit(MenuEditKind.Settings, want.ToBytes());
+    }
+
+    // The fields the settings screen edits (ConfigEdit.Settings takes them; the people and teams stay the room's).
+    private static bool SameSettings(Kunio.Game.Core.Flow.MatchConfig a, Kunio.Game.Core.Flow.MatchConfig b) =>
+        a.Mode == b.Mode && a.Overtime == b.Overtime && a.Penalties == b.Penalties && a.HalfSeconds == b.HalfSeconds && a.BotSpeed == b.BotSpeed &&
+        a.Humidity == b.Humidity && a.ViewRule == b.ViewRule && a.ShotRule == b.ShotRule;
+
     // E20.m: the host starts the match once every human is ready and the kits do not clash (once per LobbyState).
     private void StartWhenReady()
     {
@@ -253,6 +317,10 @@ public partial class LobbyScreen : Control
         if (!c.SameGameplay) lines.Add(new(_text["net.hash_mismatch"], UiColors.Used));
         string shots = _text[lobby.Config.ShotRule == Kunio.Game.Core.Flow.ShotRule.Hack ? "options.super_shots.hack" : "options.super_shots.original"];
         lines.Add(new(_text.Format("net.super_shots", shots), UiColors.Other));   // E23: the host's rule
+        Kunio.Game.Core.Flow.MatchConfig room = lobby.Config;                   // E5.s: the room's match settings
+        string viewName = _text[room.ViewRule == Kunio.Game.Core.ClassicViewRule.Classic ? "net.settings.view.classic" : "net.settings.view.wide"];
+        lines.Add(new(_text.Format("net.settings.summary", room.HalfSeconds / 60, viewName, _text[$"match.bot.{room.BotSpeed.ToString().ToLowerInvariant()}"]),
+            UiColors.Other));
         if (lobby.Phase is LobbyPhase.TeamSelect or LobbyPhase.Tactics or LobbyPhase.Match)
         {
             // E20.k: both config teams' kit picks (field / keeper kit bytes) and the clash that holds the lobby.
