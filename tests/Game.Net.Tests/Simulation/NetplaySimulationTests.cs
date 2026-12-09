@@ -61,10 +61,15 @@ public sealed class NetplaySimulationTests
         public int LastStateStep = -1;                                                       // the State being loaded (E5.j)
         public CloseReason? Left;
         public readonly List<string> Log = new();
+        public Players? LastPlayers;
+        public CloseReason? Rejected;
+        public bool Gone;                                                                    // the connection was dropped (E5.k)
+        public byte? Hold;                                                                   // a pad held instead of Pads (E5.k)
+        private State? _early;                                                               // a State before the match client exists
         private readonly MemoryNetwork _network;
         private long _lastPing = -ClientTiming.PingIntervalMs;
 
-        public Peer(MemoryNetwork network, MemoryTransport server, string name, int seed)
+        public Peer(MemoryNetwork network, MemoryTransport server, string name, int seed, byte[]? reconnectToken = null)
         {
             _network = network;
             Name = name;
@@ -73,17 +78,44 @@ public sealed class NetplaySimulationTests
             Server = network.Connect(Transport, server);
             Handshake = new ClientHandshake(Transport, Server, RoomKey.FromText(Key), Version, name, () => network.Now);
             Transport.Connected += _ => Handshake.Begin();
-            Handshake.Finished += _ => Send(new PeerInfo(PackHash, "classic"));
+            Handshake.Finished += _ =>
+            {
+                Send(new PeerInfo(PackHash, "classic"));
+                if (reconnectToken != null) Send(new Reconnect(reconnectToken, -1));
+            };
             Transport.Received += (peer, _, data) =>
             {
                 if (Handshake.OnReceived(peer, data.Span)) return;
                 Message m = MessageCodec.Read(data.Span);
                 if (m is State state) LastStateStep = state.Step;
                 if (m is Leave leave) Left = leave.Reason;
+                if (m is Players players) LastPlayers = players;
+                if (m is Reject reject) Rejected = reject.Reason;
+                if (m is State early && Match == null)
+                {
+                    _early = early;
+                    return;
+                }
+
                 if (Match != null && Match.OnMessage(m, network.Now)) return;
                 if (m is Ping ping) Timing.OnPong(ping.EchoTimeMs, ping.SenderTimeMs, (uint)network.Now, ping.SenderStep, -1);
                 else if (m is Start start) Start = start;
             };
+        }
+
+        /// <summary>A State that came before Start was handled (a reconnect): the match client takes it now.</summary>
+        public void TakeEarlyState()
+        {
+            if (_early == null || Match == null) return;
+            Match.OnMessage(_early, _network.Now);
+            _early = null;
+        }
+
+        /// <summary>The connection drops (the server sees a disconnect); the peer stops.</summary>
+        public void Drop()
+        {
+            Gone = true;
+            Transport.Disconnect(Server);
         }
 
         public void Send(Message m) => Transport.Send(Server, m.Channel, MessageCodec.ToBytes(m));
@@ -91,10 +123,11 @@ public sealed class NetplaySimulationTests
         public void Tick()
         {
             long now = _network.Now;
-            if (Left != null) return;                                                        // disconnected by the server
+            if (Left != null || Gone) return;                                                // disconnected
             if (Match != null)
             {
-                Match.Tick(now, Pads.At(Match.Session.Present + Match.Session.Delay));
+                byte pad = Pads.At(Match.Session.Present + Match.Session.Delay);
+                Match.Tick(now, Hold ?? pad);
                 return;
             }
 
@@ -117,7 +150,7 @@ public sealed class NetplaySimulationTests
         /// <summary>Wraps a client's match (E5.j: a corrupting decorator).</summary>
         public Func<Peer, INetMatch, INetMatch>? Wrap;
         private readonly ClassicPrgRom _rom;
-        private byte _random = 1;
+        private readonly Random _random = new(1);
 
         public Run(ClassicPrgRom rom)
         {
@@ -127,7 +160,7 @@ public sealed class NetplaySimulationTests
                 (config, seed) => ClassicNetMatch.Create(rom, config, seed))
             {
                 RoomName = "sim",
-                Random = b => { for (int i = 0; i < b.Length; i++) b[i] = _random++; },
+                Random = _random.NextBytes,                                              // distinct tokens (E5.k)
             };
             Core = new ServerCore(ServerEnd, options);
             Core.Log += Log.Add;
@@ -142,6 +175,7 @@ public sealed class NetplaySimulationTests
                 Core.Tick();
                 foreach (Peer p in Peers)
                 {
+                    if (p.Gone) continue;
                     p.Transport.Poll();
                     if (p.Match == null && p.Start != null) Begin(p);
                     p.Tick();
@@ -156,13 +190,14 @@ public sealed class NetplaySimulationTests
             if (Wrap != null) match = Wrap(p, match);
             p.Match = new MatchClient(match, start, p.Number, p.Timing, Network.Now, p.Send);
             p.Match.Log += p.Log.Add;
+            p.TakeEarlyState();
             p.Match.Session.StepConfirmed += (s, h) => { if ((s + 1) % ServerCore.HashInterval == 0) p.Hashes.Add((s, h)); };
             p.Match.Session.Desync += (_, _, _) => p.Desyncs++;
         }
 
-        public Peer Join(string name, LinkConditions link)
+        public Peer Join(string name, LinkConditions link, byte[]? reconnectToken = null, int number = 0)
         {
-            var p = new Peer(Network, ServerEnd, name, Peers.Count * 101 + 7);
+            var p = new Peer(Network, ServerEnd, name, Peers.Count * 101 + 7, reconnectToken) { Number = number };
             Network.SetLink(p.Transport, ServerEnd, link);
             Peers.Add(p);
             for (int i = 0; i < 3000 && p.Handshake.State != HandshakeState.Welcomed; i++) Pump(1);
@@ -221,6 +256,8 @@ public sealed class NetplaySimulationTests
 
         Dictionary<int, ulong> truth = run.ServerHashes.ToDictionary(x => x.Step, x => x.Hash);
         Assert.True(truth.Count >= Steps / ServerCore.HashInterval - 1);
+        if (run.Core.Match is ClassicNetMatch net && net.Match.Humans != null)                // E5.k: nobody lost a position to the AI
+            for (int h = 1; h <= humans; h++) Assert.True(net.PositionOf(h) >= 0, $"human {h} has no position");
         _output.WriteLine($"{humans} humans, {spectators} spectators; server: {run.Core.NextStep} steps, late inputs {run.Core.LateInputs}");
         foreach (Peer p in players)
         {

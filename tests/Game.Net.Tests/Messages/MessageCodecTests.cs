@@ -70,7 +70,7 @@ public sealed class MessageCodecTests
             r.Next(2) == 0 ? null : new StepHash(r.Next(1 << 20), (ulong)r.NextInt64())),
         [MessageType.Ping] = r => new Ping((uint)r.Next(), (uint)r.Next(), r.Next(int.MinValue, int.MaxValue)),
         [MessageType.CommandRequest] = r => new CommandRequest(NewCommand(r)),
-        [MessageType.ResyncRequest] = r => new ResyncRequest(r.Next()),
+        [MessageType.ResyncRequest] = r => new ResyncRequest(r.Next(), (ResyncReason)r.Next(2)),
         [MessageType.State] = r => new State(r.Next(), Bytes(r, r.Next(2) == 0 ? ClassicMatch.SnapshotSize : ClassicMatch.ExtendedSnapshotSize)),
         [MessageType.Leave] = r => new Leave((CloseReason)r.Next(10)),
         [MessageType.Reconnect] = r => new Reconnect(Bytes(r, 16), r.Next(-1, 1 << 20)),
@@ -154,7 +154,7 @@ public sealed class MessageCodecTests
         Assert.Equal(50, Size(new Welcome(1, new byte[32], new byte[16])));
         Assert.Equal(4, Size(new LobbyRequest(LobbyAction.Ready, 1, 1)));
         Assert.Equal(13, Size(new Ping(0, 0, 0)));
-        Assert.Equal(5, Size(new ResyncRequest(0)));
+        Assert.Equal(6, Size(new ResyncRequest(0)));
         Assert.Equal(2, Size(new Leave(CloseReason.Quit)));
         Assert.Equal(21, Size(new Reconnect(new byte[16], -1)));
         Assert.Equal(1 + MatchConfig.Size + Series.Size + 2 + 8 + 4, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0)));
@@ -209,10 +209,11 @@ public sealed class MessageCodecTests
             .SelectMany(i => new byte[] { (byte)i, 0, 0 })).ToArray()));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 2, 5, 0, 0, 5, 0, 0 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 1, 0, 0, 0 }));
-        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 1, 3, 8, 0 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 1, 3, 16, 0 }));
         var players = (Players)MessageCodec.Read(new byte[] { 0x15, 2, 3, 1, 1, 0x41, 9, 0, 0 });
         Assert.Equal(new[] { (3, "A", true), (9, "", false) }, players.Entries.Select(e => ((int)e.PlayerId, e.Name, e.Matches)).ToArray());
         Assert.Equal(3, ((Players)MessageCodec.Read(new byte[] { 0x15, 1, 3, 7, 0 })).Entries[0].Health);      // E5.p: bits 1-2
+        Assert.True(((Players)MessageCodec.Read(new byte[] { 0x15, 1, 3, 8, 0 })).Entries[0].Waiting);         // E5.k: bit 3
 
         // Input count 0 and 17, human 0 and 13.
         byte[] input = MessageCodec.ToBytes(new Input(1, 0, new byte[1], -1));

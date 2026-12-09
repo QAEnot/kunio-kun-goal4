@@ -1,7 +1,7 @@
 ---
 id: E5.k
 title: Leave, disconnect handling and reconnect
-status: todo
+status: done
 estimate: 60m
 depends: E5.j, E5.p
 scope: src/Game.Net/Server/Sessions/; tests/Game.Net.Tests/Reconnect/; tasks/E5-netplay/k-reconnect/
@@ -46,6 +46,6 @@ python scripts/tasks.py --check
 Expected: all reconnect tests pass.
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E5.k: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E5.k: <summary>`.

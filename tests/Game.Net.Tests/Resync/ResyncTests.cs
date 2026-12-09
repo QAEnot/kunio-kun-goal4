@@ -151,6 +151,22 @@ public sealed class ResyncTests
         foreach ((int step, ulong hash) in other.Hashes) Assert.Equal(truth[step], hash);
     }
 
+    /// <summary>Developer 2026-12-09: a request because confirmations were lost is answered and not counted.</summary>
+    [SkippableFact]
+    public void StuckRequestsAreNotCounted()
+    {
+        (Run run, Peer victim, _, _) = Corrupt(200);
+        for (int i = 0; i < 6; i++)
+        {
+            victim.Send(new ResyncRequest(run.Core.NextStep, ResyncReason.Stuck));
+            run.Pump(300);
+        }
+
+        Assert.Equal(6, run.Core.Resyncs);
+        Assert.Null(victim.Left);
+        Assert.Contains(run.Log, l => l.Contains("stuck at step"));
+    }
+
     [Fact]
     public void TheLimiterGrantsThreeInAnySixtySeconds()
     {

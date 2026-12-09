@@ -6,6 +6,7 @@ using Kunio.Game.Net.Lobbies;
 using Kunio.Game.Net.Messages;
 using Kunio.Game.Net.Resync;
 using Kunio.Game.Net.Server.Health;
+using Kunio.Game.Net.Server.Sessions;
 using Kunio.Game.Net.Simulation;
 using Kunio.Game.Net.Transport;
 
@@ -68,6 +69,8 @@ namespace Kunio.Game.Net.Server
         private long _breakSince = -1;
         private readonly PlayerHealth?[] _health = new PlayerHealth?[Humans];
         private readonly int[] _taken = new int[Humans];                           // the object handed to the AI, −1 none
+        private readonly PlayerSessions _sessions = new PlayerSessions();
+        private Start? _start;                                                     // the running match's, for a reconnect
         private readonly Dictionary<int, ResyncLimiter> _resyncs = new Dictionary<int, ResyncLimiter>();   // by player id
 
         public ServerCore(ITransport transport, ServerOptions options)
@@ -77,6 +80,7 @@ namespace Kunio.Game.Net.Server
             _random = options.Random ?? (b => RandomNumberGenerator.Fill(b));
             _handshake = new ServerHandshake(transport, options.Key, options.GameVersion, options.RoomId, options.Clock, options.Limiter, _random);
             _handshake.Authenticated += OnAuthenticated;
+            _handshake.Reserved = _sessions.Reserved;
             _handshake.Failed += (peer, why) => Log?.Invoke($"peer {peer}: handshake failed: {why}");
             Lobby = new Lobby(options.GameplayHash, options.RoomName, options.Config, Seed);
             Lobby.Kicked += OnKicked;
@@ -113,6 +117,9 @@ namespace Kunio.Game.Net.Server
         public event Action<ushort, ulong>? MatchStarted;
 
         /// <summary>The health of human number <paramref name="number"/> (1-12) in the running match; Active without a match or holder.</summary>
+        /// <summary>The players' sessions: tokens and the slots kept for dropped players (E5.k).</summary>
+        public PlayerSessions Sessions => _sessions;
+
         public HealthState HealthOf(int number) =>
             Match != null && number >= 1 && number <= Humans && _health[number - 1] is PlayerHealth h ? h.State : HealthState.Active;
 
@@ -130,6 +137,7 @@ namespace Kunio.Game.Net.Server
             }
 
             if (Match != null) Run(now);
+            ExpireSessions(now);
             Flush();
         }
 
@@ -155,6 +163,7 @@ namespace Kunio.Game.Net.Server
         {
             _playerOfPeer[p.Peer] = p.PlayerId;
             _peerOfPlayer[p.PlayerId] = p.Peer;
+            _sessions.Add(p);
             Lobby.Join(p.PlayerId, p.Name);
             _playersChanged = true;
             _sentRevision = -1;                                                         // the new player needs the state
@@ -169,17 +178,82 @@ namespace Kunio.Game.Net.Server
             Log?.Invoke($"player {player} left: {reason}");
         }
 
-        private void Remove(int peer, int player)
+        // A player leaves the room: one who drops holding a number in a match or result keeps it 5 minutes (§10); one who quits
+        // frees it at once.
+        private void Remove(int peer, int player, bool quit = false)
         {
             if (HealthFor(player) is PlayerHealth health) health.Drop();
+            int number = Lobby.HumanNumberOf(player);
+            bool keep = !quit && number != 0 && (Lobby.Phase == LobbyPhase.Match || Lobby.Phase == LobbyPhase.Result);
+            _sessions.Drop(player, keep ? number : 0, _options.Clock());
             _playerOfPeer.Remove(peer);
             _peerOfPlayer.Remove(player);
             Lobby.Leave(player);
             _playersChanged = true;
         }
 
+        // §10: the dropped slots end after 5 minutes, and all of them when the room leaves Match and Result.
+        private void ExpireSessions(long now)
+        {
+            bool all = Lobby.Phase != LobbyPhase.Match && Lobby.Phase != LobbyPhase.Result;
+            foreach (PlayerSession s in _sessions.Expire(now, all))
+            {
+                _playersChanged = true;
+                Log?.Invoke($"player {s.PlayerId} ({s.Name}): slot of human {s.KeptNumber} freed");
+            }
+        }
+
+        // §10: a new connection with the token of a dropped (or still connected) player takes its human number back; in a match it
+        // gets Start and the server's state, and its position returns in the next pause unless somebody else plays it by then.
+        private string OnReconnect(int peer, int player, Reconnect reconnect)
+        {
+            PlayerSession? old = _sessions.ByToken(reconnect.Token);
+            if (old == null || old.PlayerId == player)
+            {
+                Send(peer, new Reject(CloseReason.NotAllowed, "no slot is kept for this token"));
+                return "unknown token";
+            }
+
+            if (!old.Dropped)
+            {
+                if (_peerOfPlayer.TryGetValue(old.PlayerId, out int oldPeer))                 // the old connection is not closed yet
+                {
+                    Remove(oldPeer, old.PlayerId);
+                    _transport.Disconnect(oldPeer);
+                }
+
+                old = _sessions.Of(old.PlayerId);
+                if (old == null || !old.Dropped)
+                {
+                    Send(peer, new Reject(CloseReason.NotAllowed, "no slot is kept for this token"));
+                    return "the old session held no number";
+                }
+            }
+
+            int number = old.KeptNumber;
+            if (!Lobby.Reclaim(player, number, out string why))
+            {
+                Send(peer, new Reject(CloseReason.NotAllowed, why));
+                return why;
+            }
+
+            _sessions.Forget(old.PlayerId);
+            _playersChanged = true;
+            Log?.Invoke($"player {player} ({Lobby.NameOf(player)}) reconnected as human {number} (was player {old.PlayerId})");
+            if (Match != null && _start != null)
+            {
+                _health[number - 1] = new PlayerHealth(_options.Clock());
+                Flush();                                                                // LobbyState and Players before Start
+                Send(peer, _start);
+                Send(peer, new State(NextStep, Match.SaveState()));
+            }
+
+            return "";
+        }
+
         private void OnKicked(int player)
         {
+            _sessions.Forget(player);
             if (!_peerOfPlayer.TryGetValue(player, out int peer)) return;
             _playerOfPeer.Remove(peer);
             _peerOfPlayer.Remove(player);
@@ -233,13 +307,16 @@ namespace Kunio.Game.Net.Server
                 case ResyncRequest resync:
                     refused = OnResyncRequest(peer, player, resync, now);
                     break;
+                case Reconnect reconnect:
+                    refused = OnReconnect(peer, player, reconnect);
+                    break;
                 case Leave _:
-                    Remove(peer, player);
+                    Remove(peer, player, quit: true);
                     _transport.Disconnect(peer);
                     Log?.Invoke($"player {player} quit");
                     break;
                 default:
-                    refused = $"{message.Type} is not handled here";                // Reconnect: E5.k
+                    refused = $"{message.Type} is not handled here";
                     break;
             }
 
@@ -299,7 +376,8 @@ namespace Kunio.Game.Net.Server
 
             ulong hash = match.Hash();
             Flush();                                                                    // LobbyState (phase Match) before Start
-            Broadcast(new Start(Lobby.Config, Lobby.Series, seed, hash, (uint)t0));
+            _start = new Start(Lobby.Config, Lobby.Series, seed, hash, (uint)t0);
+            Broadcast(_start);
             MatchStarted?.Invoke(seed, hash);
             Log?.Invoke($"match started: seed {seed:X4}, hash {hash:X16}, step 0 at {t0} ms");
         }
@@ -351,15 +429,57 @@ namespace Kunio.Game.Net.Server
                     if (command.Args[0] != (team ^ Lobby.Config.HostTeam)) return "the other side";
                     return Schedule(command, out string why) ? "" : why;
                 case CommandId.SetController:
-                    // The human itself, its own position to the AI: away (§10; SELECT held in a pause). The captain's changes: E5.k.
-                    if (number == 0 || command.Args[2] != 0) return "only the server";
+                {
+                    if (number == 0) return "only a human of the match";
                     int obj = command.Args[0] + 2 * command.Args[1];
-                    if (Match.PositionOf(number) != obj) return "not the human's position";
-                    _health[number - 1]?.RequestAway();
-                    return "";
+                    int target = command.Args[2];
+                    if (target == 0 && Match.PositionOf(number) == obj)
+                    {
+                        _health[number - 1]?.RequestAway();                             // its own position to the AI: away (§10)
+                        return "";
+                    }
+
+                    return Replace(number, team, obj, target);
+                }
                 default:
                     return "only the server";                                           // ReleasePause
             }
+        }
+
+        // §10 Replacement (developer 2026-12-09): the team's manager puts a present human of its team on a position the AI plays, in
+        // a pause or a held break. The manager is the captain, or, when the captain is not active, the lowest-numbered active human
+        // of the team.
+        private string Replace(int number, int team, int obj, int target)
+        {
+            INetMatch match = Match!;
+            if (Manager(team) != number) return "only the captain (or its stand-in)";
+            if (!match.Changeable) return "only in a pause or a break";
+            if (target == 0 || (target - 1) % 2 != team) return "a human of the own team";
+            if (Lobby.HolderOf(target) == 0 || !(_health[target - 1] is PlayerHealth h) || h.State != HealthState.Active)
+                return "the human is not present";
+            if (match.HumanAt(obj) != 0) return "a human plays that position";
+            if (!Schedule(MatchCommands.SetController(obj & 1, obj >> 1, target), out string why)) return why;
+            if (_taken[target - 1] >= 0)
+            {
+                _taken[target - 1] = -1;                                                // placed: no longer waits for its old position
+                _playersChanged = true;
+            }
+
+            Log?.Invoke($"human {number}: human {target} to object {obj}");
+            return "";
+        }
+
+        private int Manager(int team)
+        {
+            byte captain = Lobby.Config.Lineup(team).Captain;
+            if (captain != 0 && Lobby.HolderOf(captain) != 0 && HealthOf(captain) == HealthState.Active) return captain;
+            for (int i = 0; i < Humans / 2; i++)
+            {
+                int n = 2 * i + 1 + team;
+                if (Lobby.HolderOf(n) != 0 && HealthOf(n) == HealthState.Active) return n;
+            }
+
+            return 0;
         }
 
         private void Run(long now)
@@ -449,6 +569,7 @@ namespace Kunio.Game.Net.Server
                     && Schedule(MatchCommands.SetController(taken & 1, taken >> 1, n), out _))
                     Log?.Invoke($"human {n}: position given back");
                 _taken[n - 1] = -1;                                                     // given back, or somebody else drives it
+                _playersChanged = true;                                                 // no longer waiting to join
             }
         }
 
@@ -508,6 +629,14 @@ namespace Kunio.Game.Net.Server
             if (Match == null) return "no match is running";
             if (!_resyncs.TryGetValue(player, out ResyncLimiter? limiter)) _resyncs[player] = limiter = new ResyncLimiter();
             string server = _lastHash is StepHash h && h.Step == request.Step ? $", server hash {h.Hash:X16}" : "";
+            if (request.Reason == ResyncReason.Stuck)                                   // lost confirmations: not counted (developer 2026-12-09)
+            {
+                Resyncs++;
+                Send(peer, new State(NextStep, Match.SaveState()));
+                Log?.Invoke($"player {player}: stuck at step {request.Step}: state before step {NextStep} sent");
+                return "";
+            }
+
             if (!limiter.TryGrant(now))
             {
                 Log?.Invoke($"player {player}: resync at step {request.Step}{server}: more than {ResyncLimiter.Limit} in 60 s, disconnected");
@@ -540,9 +669,19 @@ namespace Kunio.Game.Net.Server
                 foreach (int id in Lobby.PlayerIds)
                 {
                     int flags = Lobby.Matches(id) ? PlayerEntry.MatchesFlag : 0;
-                    if (HealthFor(id) is PlayerHealth health) flags |= (int)health.State << PlayerEntry.HealthShift;
+                    if (HealthFor(id) is PlayerHealth health)
+                    {
+                        flags |= (int)health.State << PlayerEntry.HealthShift;
+                        if (health.State == HealthState.Active && _taken[Lobby.HumanNumberOf(id) - 1] >= 0) flags |= PlayerEntry.WaitingFlag;
+                    }
+
                     entries.Add(new PlayerEntry(id, Lobby.NameOf(id), flags));
                 }
+
+                foreach (PlayerSession kept in _sessions.All)                           // dropped, slot kept: listed disabled (§10)
+                    if (kept.Dropped)
+                        entries.Add(new PlayerEntry(kept.PlayerId, kept.Name, (int)HealthState.Disconnected << PlayerEntry.HealthShift));
+                entries.Sort((a, b) => a.PlayerId.CompareTo(b.PlayerId));
                 Broadcast(new Players(entries));
             }
 

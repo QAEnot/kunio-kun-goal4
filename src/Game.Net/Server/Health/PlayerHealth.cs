@@ -55,7 +55,7 @@ namespace Kunio.Game.Net.Server.Health
         {
             if (step <= _newestInput) return;
             _newestInput = step;
-            _lastProgress = nowMs;
+            if (nowMs > _lastProgress) _lastProgress = nowMs;                          // never before the start (step 0 due)
             if (pad == _pad) return;
             _pad = pad;
             _idleMs = 0;
@@ -67,7 +67,7 @@ namespace Kunio.Game.Net.Server.Health
         {
             if (step <= _newestClientStep) return;
             _newestClientStep = step;
-            _lastProgress = nowMs;
+            if (nowMs > _lastProgress) _lastProgress = nowMs;
         }
 
         /// <summary>The player asked to be away: the AI plays until a button changes.</summary>

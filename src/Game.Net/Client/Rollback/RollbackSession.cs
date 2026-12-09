@@ -216,6 +216,12 @@ namespace Kunio.Game.Net.Client.Rollback
             {
                 for (int s = step; s < Present; s++)
                 {
+                    if (!CanSimulate(s))
+                    {
+                        Present = s;                                                    // the corrected past reaches a held break
+                        break;
+                    }
+
                     Simulate(s);
                     ResimulatedSteps++;
                 }
@@ -229,6 +235,7 @@ namespace Kunio.Game.Net.Client.Rollback
         public bool TryAdvance()
         {
             if (Present - ConfirmedSteps >= Window + Delay && !_confirmed.ContainsKey(Present)) return false;
+            if (!CanSimulate(Present)) return false;
             Simulate(Present);
             Present++;
             MoveConfirmedEdge();
@@ -266,6 +273,12 @@ namespace Kunio.Game.Net.Client.Rollback
                 Rollbacks++;
                 for (int s = step; s < Present; s++)
                 {
+                    if (!CanSimulate(s))
+                    {
+                        Present = s;                                                    // the corrected past reaches a held break
+                        break;
+                    }
+
                     Simulate(s);
                     ResimulatedSteps++;
                 }
@@ -295,6 +308,11 @@ namespace Kunio.Game.Net.Client.Rollback
                 _serverHashes.Remove(step - Ring);
             }
         }
+
+        /// <summary>A held half break (NETPLAY.md §6) waits for the server's EndBreak: no step runs past it on a prediction.</summary>
+        public bool InHeldBreak => Match.HeldBreak && !_confirmed.ContainsKey(Present);
+
+        private bool CanSimulate(int step) => !Match.HeldBreak || _confirmed.ContainsKey(step);
 
         private void Simulate(int step)
         {
