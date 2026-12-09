@@ -7,13 +7,13 @@ namespace Kunio.Game.Net.Lobbies
     /// screens have the same helper (`godot/Scripts/Ui/Screens/MatchConfigs.cs`); this one is engine-free.</summary>
     internal static class ConfigEdit
     {
-        /// <summary>The settings of <paramref name="from"/> (mode, lengths, weather, flags, autoban, view rule); humans, teams and
+        /// <summary>The settings of <paramref name="from"/> (mode, lengths, weather, flags, autoban, view rule, shot rule); humans, teams and
         /// line-ups of <paramref name="c"/>.</summary>
         public static MatchConfig Settings(MatchConfig c, MatchConfig from) => new MatchConfig(
             c.Humans(0), c.Humans(1), from.Mode, from.Overtime, from.OvertimeSeconds, from.Penalties, from.HostTeam, from.SelectSwitch,
             from.HalfSeconds, from.BotSpeed, from.Humidity, from.Rain, from.Wind, from.Surface, from.Lightning, from.Tornado,
             c.Team(0), c.Team(1), from.Autoban, from.AutobanCount, from.CaptainMayMoveHumans, from.AllowSameTeam, from.ViewRule,
-            c.Lineup(0), c.Lineup(1));
+            c.Lineup(0), c.Lineup(1), from.ShotRule);
 
         /// <summary>New human counts; a team whose count changed gets the default line-up.</summary>
         public static MatchConfig Humans(MatchConfig c, int humans0, int humans1) => Make(c, humans0, humans1, c.Team(0), c.Team(1),
@@ -37,6 +37,6 @@ namespace Kunio.Game.Net.Lobbies
             TeamLineup lineup1) => new MatchConfig(
             humans0, humans1, c.Mode, c.Overtime, c.OvertimeSeconds, c.Penalties, c.HostTeam, c.SelectSwitch, c.HalfSeconds, c.BotSpeed,
             c.Humidity, c.Rain, c.Wind, c.Surface, c.Lightning, c.Tornado, team0, team1, c.Autoban, c.AutobanCount,
-            c.CaptainMayMoveHumans, c.AllowSameTeam, c.ViewRule, lineup0, lineup1);
+            c.CaptainMayMoveHumans, c.AllowSameTeam, c.ViewRule, lineup0, lineup1, c.ShotRule);
     }
 }

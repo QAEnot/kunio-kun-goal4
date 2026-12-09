@@ -246,6 +246,21 @@ public sealed class LobbyTests
         Assert.Equal("kits are chosen in team select and tactics", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x5B, 0x11));
     }
 
+    /// <summary>E23: the room's super shot rule (the host's setting or the server's option) survives the lobby's own edits; the host's
+    /// settings edit carries its rule.</summary>
+    [Fact]
+    public void TheShotRuleIsTheRoomsUntilTheHostChangesIt()
+    {
+        Lobby lobby = NewLobby(2, new MatchConfig(humans0: 0, humans1: 0, shotRule: ShotRule.Original));
+        Assert.Equal(ShotRule.Original, lobby.Config.ShotRule);
+        Assert.True(Do(lobby, 1, LobbyAction.TakeHumanNumber, 1));
+        Assert.True(Do(lobby, 2, LobbyAction.TakeHumanNumber, 2));
+        Assert.Equal((1, 1, ShotRule.Original), (lobby.Config.Humans(0), lobby.Config.Humans(1), lobby.Config.ShotRule));
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.Settings, new MatchConfig(halfSeconds: 300).ToBytes()));
+        Assert.Equal((300, ShotRule.Hack), (lobby.Config.HalfSeconds, lobby.Config.ShotRule));
+        Assert.Equal(ShotRule.Hack, NewLobby(1).Config.ShotRule);
+    }
+
     // E20.k: a kit table whose shirts clash when their shirt nibbles are equal; a random pick is the next shirt (keeper 0x22); the
     // match's kits carry the field bytes in the shirt's red (screen side 0, then 1).
     private static readonly KitTable Table = new KitTable(

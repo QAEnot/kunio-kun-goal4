@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 257 из 276 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 258 из 276 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -192,10 +192,10 @@
 | E22.k | &nbsp;&nbsp;&nbsp;&nbsp;[Half time of 1 minute (choices 1, 2, 3, 4; default 2)](tasks/E22-screen-polish/k-one-minute-half/TASK.md) | ☐ | 45m | E22.i | → claude |
 | E22.l | &nbsp;&nbsp;&nbsp;&nbsp;[Network game screens (Join, Lobby) in the game's style](tasks/E22-screen-polish/l-net-screens-style/TASK.md) | ☐ | 60m | E22.f, E24.d | → claude |
 | E22.m | &nbsp;&nbsp;&nbsp;&nbsp;[Boot screen and remaining dialogs in the game's style](tasks/E22-screen-polish/m-boot-style/TASK.md) | ☐ | 60m | E22.l | → claude |
-| E23 | **[Super shot rules: Original or Hack (T358), a game setting](tasks/E23-super-rules/GROUP.md)** | ◐ |  | E17, E13 |  |
+| E23 | **[Super shot rules: Original or Hack (T358), a game setting](tasks/E23-super-rules/GROUP.md)** | ✅ |  | E17, E13 |  |
 | E23.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 super shots: finish the reading (no-super window, forced facing, new chains and scripts)](tasks/E23-super-rules/a-t358-supers-research/TASK.md) | ✅ | 90m |  | → claude |
 | E23.b | &nbsp;&nbsp;&nbsp;&nbsp;[Core: ShotRule Original / Hack and the T358 super shots](tasks/E23-super-rules/b-core-shot-rule/TASK.md) | ✅ | 120m | E23.a | → claude |
-| E23.c | &nbsp;&nbsp;&nbsp;&nbsp;[The "Super shots: Original / Hack" game setting, the host's value in netplay](tasks/E23-super-rules/c-setting-netplay/TASK.md) | ☐ ▶ | 60m | E23.b | → claude |
+| E23.c | &nbsp;&nbsp;&nbsp;&nbsp;[The "Super shots: Original / Hack" game setting, the host's value in netplay](tasks/E23-super-rules/c-setting-netplay/TASK.md) | ✅ | 60m | E23.b | → claude |
 | E24 | **["Netplay lobby: captains draft the players into the teams' positions"](tasks/E24-lobby-draft/GROUP.md)** | ☐ |  | E5, E20 |  |
 | E24.a | &nbsp;&nbsp;&nbsp;&nbsp;["Design: the captains' draft in the lobby (rules, messages, protocol 3)"](tasks/E24-lobby-draft/a-draft-design/TASK.md) | ☐ | 45m | E20.n | → claude |
 | E24.b | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: the lobby's draft rules and the protocol 3 messages"](tasks/E24-lobby-draft/b-draft-server/TASK.md) | ☐ | 60m | E24.a | → claude |

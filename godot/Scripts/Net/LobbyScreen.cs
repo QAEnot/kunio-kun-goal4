@@ -81,6 +81,8 @@ public partial class LobbyScreen : Control
         string port = NetSession.Host != null ? "  " + _text.Format("net.hosting", NetSession.Host.Port) : "";
         _column.AddChild(new Label { Text = _text.Format("net.room", lobby.RoomName, phase, c.PlayerId) + port });
         if (!c.SameGameplay) _column.AddChild(new Label { Text = _text["net.hash_mismatch"], Modulate = new Color(1f, 0.55f, 0.45f) });
+        string shots = _text[lobby.Config.ShotRule == Kunio.Game.Core.Flow.ShotRule.Hack ? "options.super_shots.hack" : "options.super_shots.original"];
+        _column.AddChild(new Label { Text = _text.Format("net.super_shots", shots) });   // E23: the host's rule
 
         int own = c.HumanNumber;
         var grid = new GridContainer { Columns = 4 };

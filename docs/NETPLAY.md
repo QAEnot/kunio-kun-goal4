@@ -374,7 +374,7 @@ content pack's gameplay data itself and refuses clients with another hash. Docke
 
 Implementation (E5.l, `src/Game.Server`: `HostCommand`, `HostOptions`, `Allowlist`, `ProbeCommand`; `deploy/`): defaults port 7777,
 `key.txt` (its first line is the key), `packs/classic`; `--config <file>` reads `name value` lines (the command line wins);
-`--name` sets the room name, `--max-players` (1..32) caps the player ids (`ServerHandshake.MaxPlayers`, then `Reject(Full)`),
+`--name` sets the room name, `--shots hack|original` the super shot rule of the room's matches (E23, default hack; an in-client host uses its own setting), `--max-players` (1..32) caps the player ids (`ServerHandshake.MaxPlayers`, then `Reject(Full)`),
 `--admin` makes the player of that name the host when it joins (`ServerOptions.AdminName`). The game version of Hello is
 `Hello.CurrentGameVersion` for both server and client. The loop ticks `ServerCore` every 1 ms (Windows: `timeBeginPeriod(1)`).
 SIGTERM/SIGINT call `ServerCore.Shutdown` (the match ends without a result, Leave(ServerShutdown) to every player) and exit 0
