@@ -1,7 +1,7 @@
 ---
 id: E23.b
 title: Core: ShotRule Original / Hack and the T358 super shots
-status: todo
+status: done
 estimate: 120m
 depends: E23.a
 scope: src/Game.Core/ClassicShot.cs; src/Game.Core/Flow/T358Supers.cs; src/Game.Core/Flow/MatchConfig.cs; src/Game.Core/Flow/MatchRules.cs; src/Game.Core/ClassicPadPoll.cs; src/Game.Core/ClassicMatch.cs; src/Game.Core/ClassicMatchStep.cs; src/Game.Core/ClassicBallMotion.cs; src/Game.Core/ClassicActionTransition.cs; tests/Game.Core.Tests/Flow/; tasks/E23-super-rules/b-core-shot-rule/

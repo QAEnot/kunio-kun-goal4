@@ -195,7 +195,7 @@ public sealed class MessageCodecTests
         Assert.Equal(2, Size(new Leave(CloseReason.Quit)));
         Assert.Equal(21, Size(new Reconnect(new byte[16], -1)));
         Assert.Equal(1 + MatchConfig.Size + Series.Size + 130 + 4 + 2 + 8 + 4, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0)));
-        Assert.Equal(215, 1 + MatchConfig.Size + Series.Size + 130 + 4 + 2 + 8 + 4);            // E20.e: + 130..162 bytes of kits, E20.k: + 4 of picks
+        Assert.Equal(216, 1 + MatchConfig.Size + Series.Size + 130 + 4 + 2 + 8 + 4);            // E20.e: + 130..162 bytes of kits, E20.k: + 4 of picks
         for (int n = 1; n <= Input.MaxPads; n++) Assert.Equal(11 + n, Size(new Input(1, 0, new byte[n], -1)));
         for (int n = 1; n <= Confirmed.MaxSteps; n++)
         {
@@ -214,9 +214,9 @@ public sealed class MessageCodecTests
         string longName = new('k', MatchKits.MaxNameLength);
         var longestKits = new MatchKits(Kit.Original, Kit.Original, Kit.Original, Kit.Original, longName, longName);
         Assert.Equal(162, longestKits.ByteCount);
-        Assert.Equal(165 + 162, Size(new LobbyState(0, new LobbySlot[12], 0, new byte[32], new MatchConfig(), new Series(1), LobbyPhase.Room, longest, longestKits)));
-        Assert.Equal(215 + 32, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0, longestKits)));
-        _output.WriteLine($"Start 215..247, LobbyState ≤ 327 (MatchConfig {MatchConfig.Size}, Series {Series.Size}, kits 130..162)");
+        Assert.Equal(166 + 162, Size(new LobbyState(0, new LobbySlot[12], 0, new byte[32], new MatchConfig(), new Series(1), LobbyPhase.Room, longest, longestKits)));
+        Assert.Equal(216 + 32, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0, longestKits)));
+        _output.WriteLine($"Start 216..248, LobbyState ≤ 328 (MatchConfig {MatchConfig.Size}, Series {Series.Size}, kits 130..162)");
 
         Assert.Equal(Generators.Count, Enum.GetValues<MessageType>().Length);
         var unreliable = new[] { MessageType.Input, MessageType.Confirmed, MessageType.Ping };

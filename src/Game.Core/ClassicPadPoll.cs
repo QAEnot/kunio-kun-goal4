@@ -49,12 +49,19 @@ namespace Kunio.Game.Core
         /// <summary>E17.c: the T358 hack's passes in a match with rules (<see cref="Flow.T358Passes"/>).</summary>
         public Flow.T358Passes Passes { get; } = new Flow.T358Passes();
 
+        /// <summary>E23.b: the T358 hack's super shot state in a match with <see cref="Flow.ShotRule.Hack"/> (<see cref="Flow.T358Supers"/>).</summary>
+        public Flow.T358Supers Supers { get; } = new Flow.T358Supers();
+
         /// <summary>E6.b: the humans of a match outside the four-pad line-up (<see cref="Flow.HumanControl"/>); null: the classic line-up,
         /// whose pads are the RAM's four. Part of the snapshot while set.</summary>
         public Flow.HumanControl? Humans { get; set; }
 
         /// <summary>The passes of the step running on this thread, when its match has rules; null otherwise.</summary>
         internal static Flow.T358Passes? CurrentPasses => t_current is { Rules: { } } state ? state.Passes : null;
+
+        /// <summary>E23.b: the T358 super shot state of the step running on this thread, when its match has rules with
+        /// <see cref="Flow.ShotRule.Hack"/>; null otherwise.</summary>
+        internal static Flow.T358Supers? CurrentSupers => t_current is { Rules: { ShotRule: Flow.ShotRule.Hack } } state ? state.Supers : null;
 
         /// <summary>X high byte ($0327+X, the 256 px page) of the object behind each footprint queue slot $05E8/$05EC
         /// written this step (07:D7FA). The queue's PPU address keeps only the column inside a 32-column name table;

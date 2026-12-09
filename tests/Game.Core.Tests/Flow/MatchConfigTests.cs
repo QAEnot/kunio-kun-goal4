@@ -52,7 +52,7 @@ public sealed class MatchConfigTests
         foreach (ClassicViewRule rule in new[] { ClassicViewRule.Classic, ClassicViewRule.Wide, ClassicViewRule.Fill })
         {
             byte[] bytes = new MatchConfig(viewRule: rule).ToBytes();
-            Assert.Equal((byte)rule, bytes[MatchConfig.Size - 1]);
+            Assert.Equal((byte)rule, bytes[MatchConfig.Size - 2]);
             Assert.Equal(0, bytes[4] & 64);
             Assert.Equal(rule, MatchConfig.Read(bytes).ViewRule);
         }
@@ -66,14 +66,32 @@ public sealed class MatchConfigTests
         Assert.Throws<FormatException>(() => MatchConfig.Read(v1));
         byte[] reserved = (byte[])bytes.Clone(); reserved[4] |= 64;
         Assert.Throws<FormatException>(() => MatchConfig.Read(reserved));
-        byte[] rule = (byte[])bytes.Clone(); rule[MatchConfig.Size - 1] = 3;
+        byte[] v2 = (byte[])bytes.Clone(); v2[0] = 2;
+        Assert.Throws<FormatException>(() => MatchConfig.Read(v2));
+        byte[] rule = (byte[])bytes.Clone(); rule[MatchConfig.Size - 2] = 3;
         Assert.Throws<FormatException>(() => MatchConfig.Read(rule));
+        byte[] shots = (byte[])bytes.Clone(); shots[MatchConfig.Size - 1] = 2;
+        Assert.Throws<FormatException>(() => MatchConfig.Read(shots));
+    }
+
+    /// <summary>E23: the super shot rule is the last byte, Hack by default, and reaches the match's rules.</summary>
+    [Fact]
+    public void ShotRuleRoundTripsAndReachesTheRules()
+    {
+        Assert.Equal(ShotRule.Hack, new MatchConfig().ShotRule);
+        foreach (ShotRule rule in new[] { ShotRule.Original, ShotRule.Hack })
+        {
+            byte[] bytes = new MatchConfig(shotRule: rule).ToBytes();
+            Assert.Equal((byte)rule, bytes[MatchConfig.Size - 1]);
+            Assert.Equal(rule, MatchConfig.Read(bytes).ShotRule);
+            Assert.Equal(rule, new MatchRules(MatchConfig.Read(bytes)).ShotRule);
+        }
     }
 
     /// <summary>The layout is part of the network protocol: a change must bump the version.</summary>
     [Fact]
     public void DefaultBytesAreStable() => Assert.Equal(
-        "0201010003" + "1E00" + "7800" + "0000" + "0000010000" + "000100" + "00000102030405010000000000" + "01" + "00000102030405020000000000" + "02" + "01",
+        "0301010003" + "1E00" + "7800" + "0000" + "0000010000" + "000100" + "00000102030405010000000000" + "01" + "00000102030405020000000000" + "02" + "01" + "01",
         Convert.ToHexString(new MatchConfig().ToBytes()));
 
     [Fact]

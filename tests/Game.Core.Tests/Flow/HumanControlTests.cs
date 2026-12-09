@@ -110,16 +110,19 @@ public sealed class HumanControlTests
         humans.SetObject(3, 0x02);
     }
 
-    /// <summary>The hash and snapshot of a classic match are what they were before E6.b (taken on 610dcb7, before the change).</summary>
+    /// <summary>The hash and snapshot of a classic match are what they were before E6.b (taken on 610dcb7, before the change); E23.b
+    /// appended 3 zero bytes to the snapshot.</summary>
     [SkippableFact]
     public void ClassicSnapshotAndHashUnchanged()
     {
         ClassicMatch match = Played(Rom());
         Assert.Null(match.Humans);
-        Assert.Equal(2062, ClassicMatch.SnapshotSize);
+        Assert.Equal(2065, ClassicMatch.SnapshotSize);
         Assert.Equal(ClassicMatch.SnapshotSize, match.SaveState().Length);
         Assert.Equal(0x6FA0254A48AB34B7UL, match.Hash());
-        Assert.Equal(0x6FA0254A48AB34B7UL, ClassicMatch.Hash(match.SaveState()));
+        byte[] saved = match.SaveState();                                         // E23.b appended the super shot state (zero here)
+        Assert.Equal(0x6FA0254A48AB34B7UL, ClassicMatch.Hash(saved.AsSpan(0, ClassicMatch.SnapshotSize - T358Supers.Size)));
+        Assert.Equal(new byte[T358Supers.Size], saved.AsSpan(ClassicMatch.SnapshotSize - T358Supers.Size).ToArray());
     }
 
     [SkippableFact]
