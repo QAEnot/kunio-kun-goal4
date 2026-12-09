@@ -17,6 +17,8 @@ namespace Kunio.Client.Net;
 /// twelve human numbers (odd: side 1, even: side 2; empty = the AI) with their players, ready and captain marks and a Take button,
 /// the players with their health (§10) and a warning when the gameplay hash differs, and the actions of the phase: ready, team pick
 /// (captains), start (host), next game or end of series (host, after a match). It rebuilds itself on every LobbyState or Players.
+/// <para>E22.l: otherwise (connecting, the match being set up, the result) <see cref="RoomInfoView"/> shows the room in the game's UI
+/// kit: the room, the players, the host's next game / end of series and Выйти из комнаты.</para>
 /// <para>E24.c: in the Room phase the captains' draft covers it (<see cref="NetDraftView"/>).</para>
 /// <para>E20.l: in the Team select phase the game's team select screen covers it (<see cref="NetTeamSelectView"/>), with a Leave
 /// button in the corner.</para>
@@ -28,16 +30,15 @@ public partial class LobbyScreen : Control
 {
     public const string ScenePath = "res://Scenes/Lobby.tscn";
 
-    private VBoxContainer _column = null!;
-    private Label _log = null!;
     private Strings _text = null!;
     private NetClient? _client;
-    private bool _dirty = true, _leaving, _shot, _lockerShot, _refusedShot, _draftShot;
+    private bool _dirty = true, _leaving, _shot, _lockerShot, _refusedShot, _draftShot, _infoShot;
 
     // E20.l/E20.m: the game's screen over the lobby, by phase.
     private enum Overlay { None, Draft, Teams, Locker, Kit, Tactics }
-    private Overlay _shown, _tacticsScreen = Overlay.Locker;
+    private Overlay _shown = (Overlay)(-1), _tacticsScreen = Overlay.Locker;
     private UiScreenView? _overlay;
+    private RoomInfoView? _info;
     private Button? _overlayLeave;
     private NetWishes? _wishes;
     private int _startOn = -1;
@@ -45,8 +46,6 @@ public partial class LobbyScreen : Control
     public override void _Ready()
     {
         _text = ClientText.For(new SettingsStore().Load());
-        _column = GetNode<VBoxContainer>("%Column");
-        _log = GetNode<Label>("%Log");
         _client = NetSession.Client;
         if (_client == null) { GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, JoinScreen.ScenePath); _leaving = true; return; }
         _client.LobbyChanged += MarkDirty;
@@ -88,24 +87,29 @@ public partial class LobbyScreen : Control
             LobbyPhase.Tactics => _tacticsScreen,
             _ => Overlay.None,
         });
-        if (NetSession.SmokeSeconds > 0 && _overlay != null && _client.Lobby is { } now) NetSmoke.Drive(_overlay, now);
+        if (NetSession.SmokeSeconds > 0 && _overlay != null && _info == null && _client.Lobby is { } now) NetSmoke.Drive(_overlay, now);
         _wishes?.Tick();
         StartWhenReady();
         if (_dirty) { _dirty = false; Rebuild(); }
-        _log.Text = string.Join("\n", NetSession.Log.Skip(System.Math.Max(0, NetSession.Log.Count - 8)));
+        _info?.Info.SetLog(NetSession.Log);
     }
 
     // E20.l/E20.m: the game's screen for the phase over the lobby (a Leave button in the corner).
     private void ShowOverlay(Overlay want)
     {
-        var margin = GetNode<Control>("Margin");
         if (want != _shown)
         {
             _overlay?.QueueFree();
             _overlay = null;
+            _info = null;
             _shown = want;
             switch (want)
             {
+                case Overlay.None:
+                    _overlay = _info = new RoomInfoView();                          // E22.l: the room in the UI kit
+                    _info.Chosen += Choose;
+                    _dirty = true;
+                    break;
                 case Overlay.Draft:
                     _overlay = new NetDraftView();
                     break;
@@ -128,10 +132,15 @@ public partial class LobbyScreen : Control
                     _overlay = tactics;
                     break;
             }
-            if (_overlay != null)
+            if (NetSession.SmokeSeconds > 0 && _info == null) _overlay!.ReadPads = false;   // E20.n: the smoke presses the pads (NetSmoke.Drive)
+            AddChild(_overlay);
+            if (_info != null)
             {
-                if (NetSession.SmokeSeconds > 0) _overlay.ReadPads = false;      // E20.n: the smoke presses the pads (NetSmoke.Drive)
-                AddChild(_overlay);
+                _overlayLeave?.QueueFree();                                         // Выйти из комнаты is one of its actions
+                _overlayLeave = null;
+            }
+            else
+            {
                 if (_overlayLeave == null)
                 {
                     _overlayLeave = new Button { Text = _text["net.leave_room"], Position = new Vector2(8, 8) };
@@ -141,13 +150,6 @@ public partial class LobbyScreen : Control
                 MoveChild(_overlayLeave, -1);
                 NetSession.AddLog($"{want} on the game's screen");
             }
-            else
-            {
-                _overlayLeave?.QueueFree();
-                _overlayLeave = null;
-                _dirty = true;
-            }
-            margin.Visible = _overlay == null;
         }
         Screenshots();
     }
@@ -156,6 +158,16 @@ public partial class LobbyScreen : Control
     // refused on a clash (E20.n), the draft (E24.c).
     private void Screenshots()
     {
+        string? shots0 = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+        if (_info is { } info && !_infoShot && shots0 != null)
+        {
+            _infoShot = true;                                                   // E22.l: the room in the UI kit (connecting, at the start)
+            System.IO.Directory.CreateDirectory(shots0);
+            Rebuild();
+            info.Info.SetLog(NetSession.Log);
+            info.Redraw();
+            info.SavePng(System.IO.Path.Combine(shots0, "e22l-net-room.png"));
+        }
         if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is not { } shots || _client!.Lobby is not { } lobby) return;
         if (_overlay is NetDraftView draft && !_draftShot && lobby.Draft.Selected(0) != 0 && lobby.Draft.List.Count > 0)
         {
@@ -213,93 +225,72 @@ public partial class LobbyScreen : Control
         GetTree().ChangeSceneToFile(JoinScreen.ScenePath);
     }
 
+    // E22.l: the room's information and actions on the info screen (only while it is shown).
     private void Rebuild()
     {
-        foreach (Node n in _column.GetChildren()) n.QueueFree();
+        if (_info is not { } view) return;
+        RoomInfoScreen info = view.Info;
         NetClient c = _client!;
+        var lines = new List<RoomInfoScreen.Line>();
+        var actions = new List<(string, string)>();
         if (c.Lobby is not { } lobby)
         {
-            _column.AddChild(new Label { Text = c.Stage == NetClientStage.Connecting ? _text["net.connecting"] : _text["net.waiting_lobby"] });
-            AddLeave();
+            info.Title = _text["net.menu_title"];
+            lines.Add(new(c.Stage == NetClientStage.Connecting ? _text["net.connecting"] : _text["net.waiting_lobby"], UiColors.Text));
+            actions.Add(("leave", _text["net.leave_room"]));
+            info.Set(lines, actions);
             return;
         }
 
+        info.Title = lobby.RoomName;
         string phase = _text[$"net.phase.{(int)lobby.Phase}"];
-        string port = NetSession.Host != null ? "  " + _text.Format("net.hosting", NetSession.Host.Port) : "";
-        _column.AddChild(new Label { Text = _text.Format("net.room", lobby.RoomName, phase, c.PlayerId) + port });
-        if (!c.SameGameplay) _column.AddChild(new Label { Text = _text["net.hash_mismatch"], Modulate = new Color(1f, 0.55f, 0.45f) });
+        lines.Add(new(_text.Format("net.room", lobby.RoomName, phase, c.PlayerId), UiColors.Other));
+        if (NetSession.Host != null) lines.Add(new(_text.Format("net.hosting", NetSession.Host.Port), UiColors.Other));
+        if (!c.SameGameplay) lines.Add(new(_text["net.hash_mismatch"], UiColors.Used));
         string shots = _text[lobby.Config.ShotRule == Kunio.Game.Core.Flow.ShotRule.Hack ? "options.super_shots.hack" : "options.super_shots.original"];
-        _column.AddChild(new Label { Text = _text.Format("net.super_shots", shots) });   // E23: the host's rule
-
-        int own = c.HumanNumber;
-        var grid = new GridContainer { Columns = 3 };                                     // E24: numbers come from the draft
-        for (int number = 1; number <= LobbyState.Humans; number++)
-        {
-            LobbySlot slot = lobby.Slots[number - 1];
-            grid.AddChild(new Label { Text = _text.Format("net.slot", number, NetSession.SideOf(number) + 1) });
-            string who = slot.PlayerId == 0 ? _text["net.ai"] : NameOf(c, slot.PlayerId);
-            grid.AddChild(new Label { Text = who, CustomMinimumSize = new Vector2(200, 0) });
-            grid.AddChild(new Label { Text = (slot.Ready ? _text["net.ready_mark"] : "") + (slot.Captain ? " " + _text["net.captain_mark"] : "") });
-        }
-        _column.AddChild(grid);
-
-        var actions = new HBoxContainer();
-        if (own != 0 && lobby.Phase != LobbyPhase.Match && lobby.Phase != LobbyPhase.Result)
-        {
-            bool ready = lobby.Slots[own - 1].Ready;
-            var toggle = new Button { Text = ready ? _text["net.not_ready"] : _text["net.ready"] };
-            toggle.Pressed += () => c.Request(ready ? LobbyAction.NotReady : LobbyAction.Ready);
-            actions.AddChild(toggle);
-        }
+        lines.Add(new(_text.Format("net.super_shots", shots), UiColors.Other));   // E23: the host's rule
         if (lobby.Phase is LobbyPhase.TeamSelect or LobbyPhase.Tactics or LobbyPhase.Match)
         {
             // E20.k: both config teams' kit picks (field / keeper kit bytes) and the clash that holds the lobby.
             int left = lobby.Config.HostTeam;
-            _column.AddChild(new Label { Text = _text.Format("net.kits", lobby.Pick(left), lobby.Pick(left ^ 1)) });
-            if (lobby.KitClash) _column.AddChild(new Label { Text = _text["teams.kit_clash"], Modulate = Colors.Red });
+            lines.Add(new(_text.Format("net.kits", lobby.Pick(left), lobby.Pick(left ^ 1)), UiColors.Other));
+            if (lobby.KitClash) lines.Add(new(_text["teams.kit_clash"], UiColors.Used));
         }
-        if (c.IsHost && lobby.Phase == LobbyPhase.Tactics)
-        {
-            var start = new Button { Text = _text["net.start"] };
-            start.Pressed += () => c.Request(LobbyAction.StartMatch);
-            actions.AddChild(start);
-        }
-        if (c.IsHost && lobby.Phase == LobbyPhase.Result)
-        {
-            var next = new Button { Text = _text["net.next_game"] };
-            next.Pressed += () => c.Edit(MenuEditKind.NextGame, 0);
-            var end = new Button { Text = _text["net.end_series"] };
-            end.Pressed += () => c.Edit(MenuEditKind.NextGame, 1);
-            actions.AddChild(next);
-            actions.AddChild(end);
-        }
-        _column.AddChild(actions);
-
         if (c.Players is { } players)
         {
-            _column.AddChild(new Label { Text = _text["net.players"] });
+            lines.Add(new(_text["net.players"], UiColors.Text));
             foreach (PlayerEntry p in players.Entries)
             {
                 string state = _text[$"net.health.{p.Health}"] + (p.Waiting ? ", " + _text["net.waiting_join"] : "") + (p.Matches ? "" : ", " + _text["net.other_pack"]);
                 string host = p.PlayerId == lobby.HostPlayerId ? " " + _text["net.host_mark"] : "";
-                _column.AddChild(new Label { Text = $"  {p.PlayerId}. {p.Name}{host} ({state})" });
+                int number = NumberOf(lobby, p.PlayerId);
+                string slot = number == 0 ? "" : $" #{number}";
+                lines.Add(new($"{p.Name}{slot}{host} ({state})", p.PlayerId == c.PlayerId ? UiColors.Text : UiColors.Dim));
             }
         }
-        AddLeave();
+        if (c.IsHost && lobby.Phase == LobbyPhase.Result)
+        {
+            actions.Add(("next", _text["net.next_game"]));
+            actions.Add(("end", _text["net.end_series"]));
+        }
+        actions.Add(("leave", _text["net.leave_room"]));
+        info.Set(lines, actions);
     }
 
-    private static string NameOf(NetClient c, int playerId)
+    private void Choose(string id)
     {
-        if (c.Players != null)
-            foreach (PlayerEntry p in c.Players.Entries)
-                if (p.PlayerId == playerId) return p.Name;
-        return "#" + playerId;
+        switch (id)
+        {
+            case "next": _client?.Edit(MenuEditKind.NextGame, 0); break;
+            case "end": _client?.Edit(MenuEditKind.NextGame, 1); break;
+            case "leave": LeaveRoom(); break;
+        }
     }
 
-    private void AddLeave()
+    private static int NumberOf(LobbyState lobby, int playerId)
     {
-        var leave = new Button { Text = _text["net.leave_room"], SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
-        leave.Pressed += LeaveRoom;
-        _column.AddChild(leave);
+        for (int i = 0; i < lobby.Slots.Count; i++)
+            if (lobby.Slots[i].PlayerId == playerId) return i + 1;
+        return 0;
     }
 }

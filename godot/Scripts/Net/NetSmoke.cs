@@ -35,6 +35,8 @@ public static class NetSmoke
         _port = host.Port;
         NetSession.Join("127.0.0.1", host.Port, Key, "one");                   // E24: "two" and "three" join in turn (AddPilots)
         tree.CallDeferred(SceneTree.MethodName.ChangeSceneToFile, LobbyScreen.ScenePath);
+        if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") != null)
+            tree.Root.CallDeferred(Node.MethodName.AddChild, new JoinScreen { ReadPads = false });   // E22.l: a picture of the join screen
     }
 
     private const int Team1 = 5;

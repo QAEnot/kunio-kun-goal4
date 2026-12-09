@@ -1,7 +1,7 @@
 ---
 id: E22.l
 title: Network game screens (Join, Lobby) in the game's style
-status: todo
+status: done
 estimate: 60m
 depends: E24.d
 scope: godot/Scripts/Net/; godot/Scenes/; data/text/; tasks/E22-screen-polish/l-net-screens-style/
