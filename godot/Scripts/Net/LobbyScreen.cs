@@ -15,6 +15,8 @@ namespace Kunio.Client.Net;
 /// twelve human numbers (odd: side 1, even: side 2; empty = the AI) with their players, ready and captain marks and a Take button,
 /// the players with their health (§10) and a warning when the gameplay hash differs, and the actions of the phase: ready, team pick
 /// (captains), start (host), next game or end of series (host, after a match). It rebuilds itself on every LobbyState or Players.
+/// <para>E20.l: in the Team select phase the game's team select screen covers it (<see cref="NetTeamSelectView"/>), with a Leave
+/// button in the corner.</para>
 /// </summary>
 public partial class LobbyScreen : Control
 {
@@ -24,7 +26,9 @@ public partial class LobbyScreen : Control
     private Label _log = null!;
     private Strings _text = null!;
     private NetClient? _client;
-    private bool _dirty = true, _leaving;
+    private bool _dirty = true, _leaving, _shot;
+    private NetTeamSelectView? _teams;
+    private Button? _teamsLeave;
 
     public override void _Ready()
     {
@@ -62,8 +66,50 @@ public partial class LobbyScreen : Control
             GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, NetMatchRunner.ScenePath);
             return;
         }
+        ShowTeamSelect(_client.Lobby?.Phase == LobbyPhase.TeamSelect);
         if (_dirty) { _dirty = false; Rebuild(); }
         _log.Text = string.Join("\n", NetSession.Log.Skip(System.Math.Max(0, NetSession.Log.Count - 8)));
+    }
+
+    // E20.l: the game's team select over the lobby while the phase lasts.
+    private void ShowTeamSelect(bool show)
+    {
+        var margin = GetNode<Control>("Margin");
+        if (show && _teams == null)
+        {
+            _teams = new NetTeamSelectView();
+            AddChild(_teams);
+            _teamsLeave = new Button { Text = _text["net.leave_room"], Position = new Vector2(8, 8) };
+            _teamsLeave.Pressed += LeaveRoom;
+            AddChild(_teamsLeave);
+            margin.Visible = false;
+            NetSession.AddLog("team select on the game's screen");
+        }
+        else if (!show && _teams != null)
+        {
+            _teams.QueueFree();
+            _teamsLeave?.QueueFree();
+            _teams = null;
+            _teamsLeave = null;
+            margin.Visible = true;
+            _dirty = true;
+        }
+        if (_teams != null && !_shot && _client!.Lobby is { } lobby && lobby.Series.Pick(0) >= 0
+            && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots && _teams.TeamSelect != null)
+        {
+            _shot = true;                                                       // E20.l smoke: the net team select once side 0 picked
+            System.IO.Directory.CreateDirectory(shots);
+            _teams.Sync();
+            _teams.Redraw();
+            _teams.SavePng(System.IO.Path.Combine(shots, "e20l-net-team-select.png"));
+        }
+    }
+
+    private void LeaveRoom()
+    {
+        _leaving = true;
+        NetSession.Leave();
+        GetTree().ChangeSceneToFile(JoinScreen.ScenePath);
     }
 
     private void Rebuild()
@@ -114,16 +160,6 @@ public partial class LobbyScreen : Control
                 actions.AddChild(leave);
             }
         }
-        if (lobby.Phase == LobbyPhase.TeamSelect && own != 0 && lobby.Slots[own - 1].Captain)
-        {
-            int side = NetSession.SideOf(own);
-            var pick = new OptionButton();
-            for (int t = 0; t < Kunio.Game.Core.Flow.MatchConfig.TeamCount; t++) pick.AddItem(_text[$"team.{t}"], t);
-            pick.Selected = lobby.Config.Team(side);
-            pick.ItemSelected += index => c.Edit(MenuEditKind.TeamPick, (byte)side, (byte)index);
-            actions.AddChild(new Label { Text = _text["net.team"] });
-            actions.AddChild(pick);
-        }
         if (lobby.Phase is LobbyPhase.TeamSelect or LobbyPhase.Tactics or LobbyPhase.Match)
         {
             // E20.k: both config teams' kit picks (field / keeper kit bytes) and the clash that holds the lobby.
@@ -131,12 +167,11 @@ public partial class LobbyScreen : Control
             _column.AddChild(new Label { Text = _text.Format("net.kits", lobby.Pick(left), lobby.Pick(left ^ 1)) });
             if (lobby.KitClash) _column.AddChild(new Label { Text = _text["teams.kit_clash"], Modulate = Colors.Red });
         }
-        if (lobby.Phase is LobbyPhase.TeamSelect or LobbyPhase.Tactics && own != 0 && lobby.Slots[own - 1].Captain
-            && (lobby.Phase == LobbyPhase.Tactics || lobby.Series.Pick(NetSession.SideOf(own)) >= 0))
+        if (lobby.Phase == LobbyPhase.Tactics && own != 0 && lobby.Slots[own - 1].Captain)
         {
-            // E20.k: the captain steps the field shirt and shorts (NETPLAY.md §5 MenuEdit 3), saved for the team; the game's screens
-            // come with E20.l / E20.m.
-            int side = NetSession.SideOf(own), team = lobby.Phase == LobbyPhase.Tactics ? lobby.Config.Team(side) : lobby.Series.Pick(side);
+            // E20.k: the captain steps the field shirt and shorts (NETPLAY.md §5 MenuEdit 3), saved for the team; team select is the
+            // game's screen (E20.l), the locker room comes with E20.m.
+            int side = NetSession.SideOf(own), team = lobby.Config.Team(side);
             KitPick now = lobby.Pick(side);
             void Step(int shirt, int shorts)
             {
@@ -194,12 +229,7 @@ public partial class LobbyScreen : Control
     private void AddLeave()
     {
         var leave = new Button { Text = _text["net.leave_room"], SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
-        leave.Pressed += () =>
-        {
-            _leaving = true;
-            NetSession.Leave();
-            GetTree().ChangeSceneToFile(JoinScreen.ScenePath);
-        };
+        leave.Pressed += LeaveRoom;
         _column.AddChild(leave);
     }
 }

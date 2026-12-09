@@ -22,18 +22,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E20.l: E20.l: netplay team select on the game's team select screen: net mode of TeamSelectScreen (pad 0 steers the own captain's side and, on the host, the computer side; side 0 first; nothing starts locally), NetTeamSelectView turns the choices into team pick / kit / ready wishes sent until the lobby has them and shows the lobby's state, the saved kit is the start, non-captains readied; lobby's team box and the old saved-kit sender removed (2026-12-09)
 - E23.c: The super shot rule as a game setting: Options (Controls) 'Super shots: Hack (T358) / Original (NES)', saved ([gameplay] super_shots, default Hack); offline matches of the new menus take it at start; the in-client host's room and the dedicated server (--shots hack|original) set the room's rule, guests play it, the lobby shows it; RU/EN (2026-12-09)
 - E23.b: Core: ShotRule Original / Hack (MatchConfig v3, MatchRules); T358Supers: zones $1FF/$290/$390, human high threshold 32, chain links ($08->$2E, $11->$2F, $12->$2C, $23 ends, $FF held), aerial catch window and skill-jump facing; state in the snapshot (+3 bytes; the hack's $07xx bytes are the original's sound RAM); old hashes unchanged (2026-12-09)
 - E23.a: T358 super shots read and checked on the machine: chooser model (zones $1FF/$290/$390, high threshold 32, per-character table) matches 189/189 calls; changed chains confirmed with forced supers; aerial-catch no-super window $0725 and forced facing $0776 from the code; probe T358SuperProbe (skipped by default); research/notes/T358-SUPERS.md (2026-12-09)
 - E20.k: E20.k: netplay kits as T358 kit picks (protocol 2): MenuEdit 3 = team, field, keeper in Team select and Tactics; LobbyState/Start carry the picks and a clash flag; a side without humans draws a random non-clashing pick on the server; two humans' clash holds Team select and refuses Start; server table from the packs' sprite image; client sends the team's saved kit, temporary lobby buttons, match drawn from the picks; net smoke holds on a clash then starts (2026-12-09)
 - E20.g: E20.g: offline, clashing kits of two humans do not start: team select refuses the start (red line stays), the locker room refuses В игру, moves the cursor to Форма and shows the reason; a computer side re-rolls when a human's Kit menu change clashes; with T358's image the picks are worn as they are (no automatic guest change); netplay left on its named-kit rule (handoff) (2026-12-09)
-- E20.j: E20.j: locker room Kit menu reworked: items Shirt / Shorts / Keeper shirt / Keeper shorts with swatches, Left/Right step the colour through T358's kit table with a wrap, each change is the match's pick at once and saved per team; the field player and keeper wear it; a red line while it clashes with the opponent; named-kit list dropped (Kit item only with T358's image) (2026-12-09)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E20.l 90m: ["Netplay team select on the game's team select screen, kits dressed as offline"](E20-kit-colours/l-netplay-team-select/TASK.md)
+- E20.m 60m: ["Netplay Tactics phase on the game's locker room with the Kit menu; В игру refused on a clash"](E20-kit-colours/m-netplay-locker-room/TASK.md)
 - E22.i 45m: [Chosen menu items shown in red, as used teams; stats view of team select keeps the team](E22-screen-polish/i-chosen-red/TASK.md)
 
 ## Waiting on the developer (needs: user)

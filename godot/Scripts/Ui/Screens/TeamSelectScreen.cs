@@ -29,6 +29,10 @@ namespace Kunio.Client.Ui.Screens;
 /// at x 64 with the arrow object at 136; the tabs at x 40 / 144 in light blue (<see cref="UiColors.Tab"/>), the white ▶ on the current one;
 /// the lists at x 56 / 160 from y 72, every name white (used ones red), the marker "1"/"2" left of the cursor's name, a white ▶ there once
 /// picked; the score at y 160; the four players of the teams under the cursors and the ball (<see cref="Players"/>).</para>
+/// <para>E20.l: <see cref="UseNet"/> turns the screen into the lobby's Team select (NETPLAY.md §5): pad 0 steers only the own side
+/// (its captain) and, on the host, a side without humans once the own side is done; side 1 picks after side 0 is done; nothing starts
+/// here (the server moves on). Every choice is raised for the lobby (<see cref="NetPicked"/>, <see cref="NetKit"/>, <see cref="NetReady"/>,
+/// <see cref="NetUnpicked"/>); the other sides come in with <see cref="ShowSide"/> and the server's series with <see cref="Rebase"/>.</para>
 /// </summary>
 public sealed class TeamSelectScreen : UiScreen
 {
@@ -88,7 +92,73 @@ public sealed class TeamSelectScreen : UiScreen
 
     private bool Human(int side) => _config.Humans(side) > 0;
 
-    public Series Series { get; }
+    public Series Series { get; private set; }
+
+    /// <summary>E20.l: the lobby's Team select (see the class remarks).</summary>
+    public bool Net { get; private set; }
+
+    /// <summary>E20.l: the side this client's captain steers, or -1 (not a captain).</summary>
+    public int OwnSide { get; private set; } = -1;
+
+    /// <summary>E20.l: this client is the host: it picks for a side without humans.</summary>
+    public bool NetHost { get; private set; }
+
+    /// <summary>E20.l: a side's team was picked here (side, team).</summary>
+    public event Action<int, int>? NetPicked;
+
+    /// <summary>E20.l: a side's pick was taken back here (B from the field kit).</summary>
+    public event Action<int>? NetUnpicked;
+
+    /// <summary>E20.l: the own side's kit changed here.</summary>
+    public event Action<int, KitPick>? NetKit;
+
+    /// <summary>E20.l: the own side ended its choice (true) or stepped back from it (false).</summary>
+    public event Action<int, bool>? NetReady;
+
+    /// <summary>E20.l: makes this the lobby's Team select: pad 0 steers <paramref name="ownSide"/> (-1: none) and, when
+    /// <paramref name="host"/>, a side without humans. The autoban question is the lobby's, not asked here.</summary>
+    public void UseNet(int ownSide, bool host)
+    {
+        Net = true;
+        OwnSide = ownSide is 0 or 1 && Human(ownSide) ? ownSide : -1;
+        NetHost = host;
+        Autoban = false;
+    }
+
+    /// <summary>E20.l: whether pad 0 steers <paramref name="side"/> here.</summary>
+    public bool Steers(int side) => side == OwnSide || NetHost && !Human(side);
+
+    /// <summary>E20.l: the server's series (bans, used teams, picks); the picks of the sides steered here stay this screen's, unless
+    /// the other side took that team meanwhile (then that side is back at its list).</summary>
+    public void Rebase(Series series)
+    {
+        var own = new int[2];
+        for (int side = 0; side < 2; side++) own[side] = Series.Pick(side);
+        Series = series ?? throw new ArgumentNullException(nameof(series));
+        for (int side = 0; side < 2; side++)
+        {
+            if (!Steers(side)) continue;
+            if (own[side] < 0) Series.ClearPick(side);
+            else if (Series.CanPick(side, own[side])) Series.SetPick(side, own[side]);
+            else { Series.ClearPick(side); _stage[side] = KitStage.Team; }
+        }
+        for (int side = 0; side < 2; side++)
+            if (Series.Pick(side) < 0 && Visible().Count > 0) _cursor[side] %= Visible().Count;
+    }
+
+    /// <summary>E20.l: shows a side as the lobby has it: its team (-1: none, the list stays where it is), kit and stage.</summary>
+    public void ShowSide(int side, int team, KitPick kit, KitStage stage)
+    {
+        if (team >= 0 && Series.CanPick(side, team)) Series.SetPick(side, team);
+        else { Series.ClearPick(side); team = -1; }
+        if (team >= 0)
+        {
+            int at = Visible().IndexOf(team);
+            if (at >= 0) _cursor[side] = at;
+        }
+        _kits[side] = kit;
+        _stage[side] = team < 0 ? KitStage.Team : stage;
+    }
 
     /// <summary>The autoban question is asked (the series has no game yet, Minibattle only).</summary>
     public bool Autoban { get; private set; }
@@ -151,6 +221,19 @@ public sealed class TeamSelectScreen : UiScreen
     /// <summary>The side pad <paramref name="pad"/> steers now, or -1.</summary>
     public int SideOf(int pad)
     {
+        if (Net)
+        {
+            // E20.l: pad 0 only: the first side steered here that is not done (side 0 picks first), else the last one steered.
+            if (pad != 0) return -1;
+            int last = -1;
+            for (int s = 0; s < 2; s++)
+            {
+                if (!Steers(s)) continue;
+                if (_stage[s] != KitStage.Done) return s;
+                last = s;
+            }
+            return last;
+        }
         bool human1 = _config.Humans(1) > 0;
         if (pad == 1 && human1) return 1;
         if (pad != 0) return -1;
@@ -176,7 +259,7 @@ public sealed class TeamSelectScreen : UiScreen
         }
 
         bool both = _stage[0] == KitStage.Done && _stage[1] == KitStage.Done;
-        if (pad == 0 && both && (pressed & (PadBits.A | PadBits.Start)) != 0)
+        if (pad == 0 && both && !Net && (pressed & (PadBits.A | PadBits.Start)) != 0)
         {
             if (Clash) return true;                                             // E20.g: two humans in clashing kits do not start
             Done?.Invoke(ToConfig());
@@ -192,11 +275,14 @@ public sealed class TeamSelectScreen : UiScreen
             case KitStage.Team:
                 if ((pressed & PadBits.Up) != 0) _cursor[side] = (_cursor[side] + count - 1) % count;
                 if ((pressed & PadBits.Down) != 0) _cursor[side] = (_cursor[side] + 1) % count;
-                if ((pressed & PadBits.A) != 0 && Series.CanPick(side, Under(side))) Pick(side);
+                if ((pressed & PadBits.A) != 0 && Series.CanPick(side, Under(side)))
+                {
+                    if (!Net || side == 0 || _stage[0] == KitStage.Done) Pick(side);   // E20.l: side 0 picks first in the lobby
+                }
                 else if ((pressed & PadBits.B) != 0)
                 {
                     // B: player 1 takes back the CPU side's pick first (back into their own kit), then their own; with nothing picked it is "back".
-                    if (side == 1 && pad == 0 && _stage[0] == KitStage.Done) StepBack(0);
+                    if (side == 1 && pad == 0 && _stage[0] == KitStage.Done && (!Net || Steers(0))) StepBack(0);
                     else if (pad == 0) BackPressed();
                 }
                 break;
@@ -209,7 +295,9 @@ public sealed class TeamSelectScreen : UiScreen
                 if ((pressed & PadBits.Right) != 0) shirt++;
                 if ((pressed & PadBits.Up) != 0) shorts--;
                 if ((pressed & PadBits.Down) != 0) shorts++;
+                KitPick before = _kits[side];
                 _kits[side] = _kits[side].With(keeper, KitPick.Of(shirt, shorts));
+                if (Net && _kits[side] != before) NetKit?.Invoke(side, _kits[side]);
                 if ((pressed & (PadBits.A | PadBits.Start)) != 0)
                 {
                     _stage[side] = keeper ? KitStage.Done : KitStage.Keeper;
@@ -228,11 +316,18 @@ public sealed class TeamSelectScreen : UiScreen
     private void Pick(int side)
     {
         Series.SetPick(side, Under(side));
-        if (Kits == null) { _stage[side] = KitStage.Done; return; }
+        if (Net) NetPicked?.Invoke(side, Under(side));
+        if (Kits == null || Net && !Human(side))
+        {
+            _stage[side] = KitStage.Done;                                        // E20.l: the server draws a computer side's kit
+            if (Net && Human(side)) NetReady?.Invoke(side, true);
+            return;
+        }
         if (Human(side))
         {
             _kits[side] = Kits.Initial(side, Under(side));
             _stage[side] = KitStage.Field;
+            if (Net) NetKit?.Invoke(side, _kits[side]);
             return;
         }
         KitPick other = _stage[side ^ 1] == KitStage.Team ? Kits.Initial(side ^ 1, ShownTeam(side ^ 1)) : _kits[side ^ 1];
@@ -251,14 +346,18 @@ public sealed class TeamSelectScreen : UiScreen
         {
             Series.ClearPick(side);
             _stage[side] = KitStage.Team;
+            if (Net) NetUnpicked?.Invoke(side);
         }
+        if (Net && stage == KitStage.Done && Human(side)) NetReady?.Invoke(side, false);
     }
 
     // A side is done: a human's kit is saved; a computer side that now clashes with a human's kit takes another one.
     private void Finished(int side)
     {
+        if (Net && Human(side)) NetReady?.Invoke(side, true);
         if (Kits == null) return;
         if (Human(side)) KitChosen?.Invoke(side, Series.Pick(side), _kits[side]);
+        if (Net) return;                                                        // E20.l: the server re-rolls a computer side
         int other = side ^ 1;
         if (!Human(other) && _stage[other] == KitStage.Done && Kits.Clashes(_kits[0].Field, _kits[1].Field))
             _kits[other] = Kits.Cpu(other, Series.Pick(other), _kits[side]);

@@ -1,7 +1,7 @@
 ---
 id: E20.l
 title: "Netplay team select on the game's team select screen, kits dressed as offline"
-status: todo
+status: done
 estimate: 90m
 depends: E20.k
 scope: godot/Scripts/Net/; godot/Scripts/Ui/Screens/; godot/Scripts/Boot/; godot/Scenes/; data/text/; tasks/E20-kit-colours/l-netplay-team-select/
@@ -42,6 +42,6 @@ godot headless: --smoke-pack artifacts/packs/classic --smoke-netplay  (as E5.m N
 ```
 
 ## Done when
-- [ ] A net captain picks the team and kit on the game's screen as offline; both clients see the same.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E20.l: …`.
+- [x] A net captain picks the team and kit on the game's screen as offline; both clients see the same.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E20.l: …`.

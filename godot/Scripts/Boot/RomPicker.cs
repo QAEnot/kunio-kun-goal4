@@ -461,8 +461,31 @@ public partial class RomPicker : Control
                 clash = shown && blocked && changed && starts == 1;
                 if (!clash) throw new InvalidOperationException($"team select clash: shown={shown} done={done3} blocked={blocked} changed={changed} starts={starts} stages {three.StageOf(0)}/{three.StageOf(1)}");
             }
-            if (!ask || !bans || !cpuTurn || !back || !red || !config || !own || !both || !kits || !cpuKit || !clash)
-                throw new InvalidOperationException($"team select: ask={ask} bans={bans} cpuTurn={cpuTurn} back={back} red={red} config={config} ({done?.Team(0)}/{left} {done?.Team(1)}/{right} {done?.AutobanCount}) own={own} both={both} kits={kits} cpuKit={cpuKit} clash={clash}");
+            // E20.l: the lobby's team select: pad 0 steers only the own side (here side 1), which waits for side 0; the choices are raised,
+            // nothing starts here.
+            var net = new Kunio.Client.Ui.Screens.TeamSelectScreen(Kunio.Game.Content.Text.Strings.Create("ru"), new Kunio.Game.Core.Flow.MatchConfig(1, 1),
+                new Kunio.Game.Core.Flow.Series(13), s.Kits);
+            net.UseNet(1, host: false);
+            var raised = new System.Collections.Generic.List<string>();
+            net.NetPicked += (sd, _) => raised.Add($"pick{sd}");
+            net.NetKit += (sd, _) => raised.Add($"kit{sd}");
+            net.NetReady += (sd, r) => raised.Add($"ready{sd}{r}");
+            int netStarts = 0;
+            net.Done += _ => netStarts++;
+            void TapN(int pad, byte bits) { pads[pad] = bits; net.Update(pads); pads[pad] = 0; net.Update(pads); }
+            TapN(1, PadBits.Down); TapN(0, PadBits.A);
+            bool waits = net.Series.Pick(1) < 0 && raised.Count == 0;
+            net.ShowSide(0, net.Visible()[0], Kunio.Game.Presentation.Modern.KitPick.Default(0), Kunio.Client.Ui.Screens.TeamSelectScreen.KitStage.Done);
+            TapN(0, PadBits.Down); TapN(0, PadBits.A);
+            if (net.Kits != null) { TapN(0, PadBits.Right); TapN(0, PadBits.A); TapN(0, PadBits.A); }
+            TapN(0, PadBits.A); TapN(0, PadBits.Start);
+            bool readied = raised.Contains("ready1True") && net.StageOf(1) == Kunio.Client.Ui.Screens.TeamSelectScreen.KitStage.Done;
+            TapN(0, PadBits.B);
+            bool netOk = waits && net.Series.Pick(1) >= 0 && raised.Contains("pick1") && readied && raised.Contains("ready1False") && netStarts == 0
+                && (net.Kits == null || raised.Contains("kit1")) && !raised.Any(r => r.EndsWith("0") || r.Contains("ready0") || r == "pick0" || r == "kit0");
+            if (!netOk) GD.Print($"net team select: waits={waits} raised={string.Join(",", raised)} starts={netStarts} stage1={net.StageOf(1)}");
+            if (!ask || !bans || !cpuTurn || !back || !red || !config || !own || !both || !kits || !cpuKit || !clash || !netOk)
+                throw new InvalidOperationException($"team select: ask={ask} bans={bans} cpuTurn={cpuTurn} back={back} red={red} config={config} ({done?.Team(0)}/{left} {done?.Team(1)}/{right} {done?.AutobanCount}) own={own} both={both} kits={kits} cpuKit={cpuKit} clash={clash} net={netOk}");
             GD.Print($"KUNIO SMOKE TEAM SELECT ok{(s.Kits != null ? $": kits {s.KitOf(0)} / cpu {s.KitOf(1)}" : "")}");
         }
         finally { RemoveChild(view); view.QueueFree(); }
