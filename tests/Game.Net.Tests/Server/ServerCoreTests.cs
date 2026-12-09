@@ -18,7 +18,7 @@ public sealed class ServerCoreTests
     private static readonly byte[] PackHash = Enumerable.Range(0, 32).Select(i => (byte)(i * 5 + 1)).ToArray();
 
     /// <summary>A match without the ROM: the state is a hash of every input and command; <see cref="Frames"/> per step.</summary>
-    private sealed class FakeMatch : INetMatch
+    internal sealed class FakeMatch : INetMatch
     {
         private ulong _state = 0xCBF29CE484222325UL;
         public readonly List<byte[]> Inputs = new();
@@ -85,12 +85,17 @@ public sealed class ServerCoreTests
         }
 
         public ulong Hash() => _state;
-        public byte[] SaveState() => BitConverter.GetBytes(_state);
+        public byte[] SaveState()                                       // a snapshot-sized state (State messages, E5.q)
+        {
+            var state = new byte[Kunio.Game.Core.ClassicMatch.SnapshotSize];
+            BitConverter.GetBytes(_state).CopyTo(state, 0);
+            return state;
+        }
         public void LoadState(ReadOnlySpan<byte> state) => throw new NotSupportedException();
     }
 
     /// <summary>A client: the handshake, then every message it receives.</summary>
-    private sealed class Client
+    internal sealed class Client
     {
         public readonly MemoryTransport Transport;
         public readonly ClientHandshake Handshake;
@@ -115,7 +120,7 @@ public sealed class ServerCoreTests
         public IEnumerable<T> Got<T>() where T : Message => Received.OfType<T>();
     }
 
-    private sealed class Room
+    internal sealed class Room
     {
         public readonly MemoryNetwork Network = new(5);
         public readonly MemoryTransport ServerEnd;
@@ -208,12 +213,12 @@ public sealed class ServerCoreTests
         }
     }
 
-    private static void SendInput(Client c, int number, int step, params byte[] pads) =>
+    internal static void SendInput(Client c, int number, int step, params byte[] pads) =>
         c.Send(new Input(number, step, pads, step - 1));
 
     /// <summary>Pumps <paramref name="ms"/> with the given clients playing: an input for the server's next step + 1 every 50 ms
     /// (pad from <paramref name="pad"/> by step and human number) and a Ping every 250 ms.</summary>
-    private static void Play(Room room, int ms, Func<int, int, byte>? pad = null, params (Client Client, int Number)[] players)
+    internal static void Play(Room room, int ms, Func<int, int, byte>? pad = null, params (Client Client, int Number)[] players)
     {
         int t = 0;
         room.Pump(ms, () =>

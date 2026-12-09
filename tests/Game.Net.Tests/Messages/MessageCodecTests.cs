@@ -44,7 +44,7 @@ public sealed class MessageCodecTests
     }
 
     private static Command NewCommand(Random random) =>
-        new((CommandId)random.Next(1, 5), Bytes(random, random.Next(Command.MaxArgs + 1)));
+        new((CommandId)random.Next(1, 6), Bytes(random, random.Next(Command.MaxArgs + 1)));
 
     private static readonly Dictionary<MessageType, Func<Random, Message>> Generators = new()
     {
@@ -235,7 +235,7 @@ public sealed class MessageCodecTests
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x11, 8, 1, 1 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x11, 1, 13, 1 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x13, 7, 0, 0, 0 }));
-        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x23, 5, 0 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x23, 6, 0 }));                     // command 6 (5 = BreakVote, E5.q)
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x23, 1, 62 }.Concat(new byte[62]).ToArray()));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x04, 0 }.Concat(new byte[48]).ToArray()));
         byte[] lobby = MessageCodec.ToBytes(new LobbyState(0, new LobbySlot[12], 0, new byte[32], new MatchConfig(), new Series(1), LobbyPhase.Room, ""));

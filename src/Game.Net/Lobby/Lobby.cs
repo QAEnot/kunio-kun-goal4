@@ -374,6 +374,17 @@ namespace Kunio.Game.Net.Lobbies
             Changed();
         }
 
+        /// <summary>E5.q: the server ends the match without a result (everybody gone for 5 minutes): the series is unchanged; phase
+        /// Room.</summary>
+        public void AbandonMatch()
+        {
+            if (Phase != LobbyPhase.Match) throw new InvalidOperationException("No match is running.");
+            Phase = LobbyPhase.Room;
+            _breakOpen = false;
+            ClearReady();
+            Changed();
+        }
+
         private void Advance()
         {
             if (!AllReady()) return;

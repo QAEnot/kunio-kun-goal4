@@ -1,7 +1,7 @@
 ---
 id: E5.q
 title: Break vote for absent players and the everybody-gone timer
-status: todo
+status: done
 estimate: 45m
 depends: E5.k
 scope: src/Game.Net/Server/; tests/Game.Net.Tests/Server/; tasks/E5-netplay/q-break-vote/
@@ -47,6 +47,6 @@ python scripts/tasks.py --check
 Expected: all tests pass.
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E5.q: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E5.q: <summary>`.
