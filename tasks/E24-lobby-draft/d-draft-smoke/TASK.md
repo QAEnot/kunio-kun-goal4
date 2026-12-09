@@ -16,7 +16,7 @@ Before you start: read `tasks/README.md` ("Working on a task", "Universal rules"
 
 ## Goal
 `--smoke-netplay` goes through the draft with at least four clients: the first captain hands the captaincy over, the
-captains pick in turn, one moves a player to another position, one returns a player to the list, a reset asked and
+captains pick in turn, one moves a player to another position, one returns a player to the list and uses the extra pick, a reset asked and
 agreed, the teams drafted again, both ready; the match starts with the drafted controllers and equal hashes.
 
 ## Context

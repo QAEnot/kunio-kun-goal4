@@ -32,7 +32,7 @@ E24.a wrote the rules into docs/NETPLAY.md §5 and §3. The client screen is E24
    handlers with their rights (only the own side's captain; turn only for a pick from the list).
 2. Leaves and joins during the draft; captain succession.
 3. LobbyState / LobbyRequest codecs (protocol 3), `CurrentProtocol = 3`; the old number actions removed.
-4. Tests: handover, alternating picks, a full team, swap, return, ready cleared by a change, reset needs both, leave of a
+4. Tests: handover, alternating picks, a full team, swap, return (gives one extra pick), ready cleared by a change, reset needs both, leave of a
    captain, the resulting `MatchConfig` humans and controllers; codec round trips and sizes.
 
 ## Do not

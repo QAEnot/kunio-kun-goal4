@@ -27,9 +27,10 @@ Developer, 2026-12-09 (replaces "players take human numbers 1-12" of the Room ph
   captain (the AI side). A handover to a player in the common list swaps them: the new captain takes the old one's
   position, the old one goes to the list. A captain who leaves is replaced by the next player in join order of the own
   team, else of the common list.
-- **Turns:** side 0's captain picks first; one placement from the list ends the turn. Moves inside the own team and
-  returns to the list do not use a turn and are allowed at any time. When one team is full the other captain picks the
-  rest.
+- **Turns:** side 0's captain picks first; one placement from the list ends the turn. Moves inside the own team are
+  allowed at any time and do not use a turn. When one team is full the other captain picks the rest.
+- **Return gives a pick** (developer, 2026-12-09): returning a player from the own team to the common list gives that
+  captain one extra pick from the list (kept as a count of owed picks, used before the normal alternation goes on).
 - **Selection** ("the name changes state") is shown to everyone (the server keeps each captain's selected player), so
   the other captain and the players see who is being moved.
 - **Ready:** each captain's "Ready" item; allowed when the common list is empty or the own team is full; any later change
