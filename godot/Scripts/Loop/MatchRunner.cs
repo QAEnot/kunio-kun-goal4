@@ -241,7 +241,7 @@ public partial class MatchRunner : Node
                 // E22.a: a screen other than the field: the bars (and in Fill the frame's place) take its background colour.
                 bool field = _match.TakenField;
                 if (_backdrop != null) _backdrop.Color = field ? Colors.Black : Kunio.Client.Video.Backdrop.FillPillarbox(_rgb, _width, _height);
-                if (_frame != null) _frame.Visible = field;
+                if (_frame != null) _frame.Visible = field && FrameArt(field);
             }
             else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
             _image!.SetData(_width, _height, false, Image.Format.Rgb8, _rgb);
@@ -396,6 +396,46 @@ public partial class MatchRunner : Node
     private static readonly System.Collections.Generic.Queue<long> s_shots = new(
         (System.Environment.GetEnvironmentVariable("KUNIO_MATCH_SHOTS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToList());
 
+    private byte[] _frameKits = Array.Empty<byte>();                           // E19.j: teams and kit colours the frame's tile shows
+    private readonly byte[] _frameSeen = new byte[2 + 2 * 12];
+    private int _frameStable;
+
+    /// <summary>E19.j: the fill frame's tile of the characters' sprites, as the field draws them: the two sides' teams (RAM $052C) in the
+    /// kit colours of player objects 0 and 1 (T358's slots 3-6 of this frame's colour rows: the match kits, E20.d). Built again when those
+    /// stay changed for 30 field frames (the kickoff fade passes first). False while the frame should stay hidden (no tile yet).</summary>
+    private bool FrameArt(bool field)
+    {
+        // Without T358's players (the original's menus draw the original's players) the placeholder stays.
+        if (KunioSession.SpriteImage is not { } sprites || !_match!.HasExtraColours) return true;
+        if (!field) return _frameKits.Length > 0;
+        int[] teams = { Kunio.Game.Presentation.Modern.SpritePalettes.TeamOf(_match!.Ram, 0), Kunio.Game.Presentation.Modern.SpritePalettes.TeamOf(_match.Ram, 1) };
+        Span<byte> seen = stackalloc byte[_frameSeen.Length];
+        var kits = new byte[2][];
+        for (int side = 0; side < 2; side++)
+        {
+            seen[side] = (byte)teams[side];
+            kits[side] = _colours.AsSpan(side * Kunio.Game.Presentation.Modern.SpritePalettes.RowColours * 3 + 9, 12).ToArray();   // T358's kit slots
+            kits[side].CopyTo(seen.Slice(2 + side * 12));
+        }
+        if (seen.SequenceEqual(_frameKits)) { _frameStable = 0; return true; }
+        _frameStable = seen.SequenceEqual(_frameSeen) ? _frameStable + 1 : 0;
+        seen.CopyTo(_frameSeen);
+        if (_frameStable < 30) return _frameKits.Length > 0;
+        _frameKits = seen.ToArray();
+        _frameStable = 0;
+        if (Kunio.Client.Video.SpriteFrameArt.Build(sprites, teams, kits) is not { } tile) return true;
+        _frame!.SetTile(tile);
+        string what = $"sprites {tile.GetWidth()}x{tile.GetHeight()}, teams {teams[0]} #{kits[0][0]:X2}{kits[0][1]:X2}{kits[0][2]:X2}, {teams[1]} #{kits[1][0]:X2}{kits[1][1]:X2}{kits[1][2]:X2}";
+        GD.Print(KunioSession.SmokeMatchSeconds > 0 ? $"KUNIO SMOKE FRAME {what}" : $"Fill frame: {what}");
+        if (s_shotsDir is { } dir && _image != null)                            // the canvas with the new frame (the last picture)
+        {
+            System.IO.Directory.CreateDirectory(dir);
+            Kunio.Client.Video.FillFrame.Preview(_image, _content, _canvasWidth, _canvasHeight, tile)
+                .SavePng(System.IO.Path.Combine(dir, $"e19j-frame-{_canvasWidth}x{_canvasHeight}.png"));
+        }
+        return true;
+    }
+
     private void SmokeShot()
     {
         if (s_shots.Count == 0 || _match == null || _match.Steps < s_shots.Peek() || !_shown) return;
@@ -404,7 +444,7 @@ public partial class MatchRunner : Node
         long shot = s_shots.Dequeue();
         _image!.SavePng(System.IO.Path.Combine(dir, $"e16c-match-{shot}.png"));
         if (_fill)                                                              // E19.h: the canvas with its frame, as the window shows it
-            Kunio.Client.Video.FillFrame.Preview(_image, _content, _canvasWidth, _canvasHeight, Kunio.Client.Video.FillFrame.LoadTile())
+            Kunio.Client.Video.FillFrame.Preview(_image, _content, _canvasWidth, _canvasHeight, _frame?.Tile ?? Kunio.Client.Video.FillFrame.LoadTile())
                 .SavePng(System.IO.Path.Combine(dir, $"e19h-fill-{shot}-{_canvasWidth}x{_canvasHeight}.png"));
     }
 

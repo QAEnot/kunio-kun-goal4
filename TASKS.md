@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 249 из 262 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 250 из 262 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -141,7 +141,7 @@
 | E18.p | &nbsp;&nbsp;&nbsp;&nbsp;[Title screen as T358 01/0A](tasks/E18-t358-screens/p-title/TASK.md) | ✅ | 60m | E18.e, E18.f, E18.k | → claude |
 | E18.q | &nbsp;&nbsp;&nbsp;&nbsp;[Intro screens as T358 01/01 and 01/03](tasks/E18-t358-screens/q-intro/TASK.md) | ✅ | 60m | E18.p | → claude |
 | E18.r | &nbsp;&nbsp;&nbsp;&nbsp;[Halftime scoreboard and tie screen texts as T358 00/08, 00/0C](tasks/E18-t358-screens/r-halftime/TASK.md) | ✅ | 60m | E18.o, E18.k | → claude |
-| E19 | **[Fill view: the field fills the client window (third screen setting)](tasks/E19-fill-view/GROUP.md)** | ◐ |  | E18 |  |
+| E19 | **[Fill view: the field fills the client window (third screen setting)](tasks/E19-fill-view/GROUP.md)** | ✅ |  | E18 |  |
 | E19.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design: fill view sizes, cap and frame, and its relation to the match's view rule](tasks/E19-fill-view/a-design/TASK.md) | ✅ | 60m |  | → claude |
 | E19.b | &nbsp;&nbsp;&nbsp;&nbsp;[Core: the Fill view rule (640 x 256 area), visibility, markers and snapshot flag](tasks/E19-fill-view/b-core-fill-rule/TASK.md) | ✅ | 60m |  | → claude |
 | E19.c | &nbsp;&nbsp;&nbsp;&nbsp;[Core: match config version 2 with a view-rule byte (Classic, Wide, Fill)](tasks/E19-fill-view/c-config-fill/TASK.md) | ✅ | 60m | E19.b | → claude |
@@ -151,7 +151,7 @@
 | E19.g | &nbsp;&nbsp;&nbsp;&nbsp;[Client: the fill screen setting, scale rule and a canvas that follows the window](tasks/E19-fill-view/g-client-fill-setting/TASK.md) | ✅ | 60m | E19.c, E19.f | → claude |
 | E19.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client: decorative frame around the fill canvas (placeholder until the art is given)](tasks/E19-fill-view/h-decorative-frame/TASK.md) | ✅ | 60m | E19.g | → claude |
 | E19.i | &nbsp;&nbsp;&nbsp;&nbsp;[Frame-time check of the fill views, as E11.f](tasks/E19-fill-view/i-fill-performance/TASK.md) | ✅ | 60m | E19.e, E19.g | → claude |
-| E19.j | &nbsp;&nbsp;&nbsp;&nbsp;[Client: the fill view's decorative frame made of the characters' sprites](tasks/E19-fill-view/j-sprite-frame/TASK.md) | ☐ ▶ | 60m | E19.h | → claude |
+| E19.j | &nbsp;&nbsp;&nbsp;&nbsp;[Client: the fill view's decorative frame made of the characters' sprites](tasks/E19-fill-view/j-sprite-frame/TASK.md) | ✅ | 60m | E19.h | → claude |
 | E2 | **[Coverage of game modes, options and determinism](tasks/E2-coverage/GROUP.md)** | ✅ |  |  |  |
 | E2.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Mode and option captures](tasks/E2-coverage/E2.1-mode-captures/GROUP.md)** | ✅ |  |  |  |
 | E2.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Capture plan for modes, weather and teams](tasks/E2-coverage/E2.1-mode-captures/a-plan/TASK.md) | ✅ | 45m | E3.1.b |  |
@@ -167,7 +167,7 @@
 | E20.d | &nbsp;&nbsp;&nbsp;&nbsp;[Client: kit choice in the locker room before the match; the match draws the match kits](tasks/E20-kit-colours/d-client-kit-choice/TASK.md) | ✅ | 60m | E20.b, E20.c | → claude |
 | E20.e | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay: match kits in LobbyState and Start, captain MenuEdit "kit"](tasks/E20-kit-colours/e-netplay-kits/TASK.md) | ✅ | 60m | E20.c, E5.c, E5.e | → claude |
 | E20.f | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay kits in the client and the hosts: clash rule, captain's picker, Start.Kits drawn](tasks/E20-kit-colours/f-netplay-kit-client/TASK.md) | ✅ | 45m | E20.e, E20.d, E5.m, E5.l | → claude |
-| E20.g | &nbsp;&nbsp;&nbsp;&nbsp;[A kit clash blocks the match start and tells the captain to change the kit](tasks/E20-kit-colours/g-clash-blocks-start/TASK.md) | ☐ | 60m | E20.f, E19.j | → claude |
+| E20.g | &nbsp;&nbsp;&nbsp;&nbsp;[A kit clash blocks the match start and tells the captain to change the kit](tasks/E20-kit-colours/g-clash-blocks-start/TASK.md) | ☐ ▶ | 60m | E20.f, E19.j | → claude |
 | E21 | **[Agent workflow: fewer tool calls, context that survives a new session](tasks/E21-agent-workflow/GROUP.md)** | ✅ |  |  |  |
 | E21.a | &nbsp;&nbsp;&nbsp;&nbsp;[scripts/task.py (start, test, finish, now, clean), tasks/NOW.md, docs/DECISIONS.md](tasks/E21-agent-workflow/a-task-script/TASK.md) | ✅ | 60m |  | → claude |
 | E21.b | &nbsp;&nbsp;&nbsp;&nbsp;[task.py finish: NOW.md and the board go into the merge commit (no extra board commit)](tasks/E21-agent-workflow/b-board-in-merge/TASK.md) | ✅ | 15m | E21.a | → claude |
