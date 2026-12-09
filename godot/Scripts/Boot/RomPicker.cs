@@ -26,14 +26,9 @@ public partial class RomPicker : Control
 {
     private const string SettingsPath = "user://settings.cfg";
 
-    private LineEdit _path = null!;
-    private Label _message = null!;
     private Kunio.Game.Content.Text.Strings _text = null!;
     private FileDialog _dialog = null!;
-    private Button _capture = null!;
-    private Button _play = null!;
-    private Button _classic = null!;
-    private Button _network = null!;
+    private BootMenuScreen _menu = null!;                                       // E22.m: the boot screen in the UI kit
     private static bool s_started;                                              // E14.g: release builds open the menu once, at start
 
     public override void _Ready()
@@ -48,46 +43,38 @@ public partial class RomPicker : Control
         }
 
         _text = ClientText.For(new SettingsStore().Load());                      // E15.c: the boot screen's text
-        ApplyText();
-        _path = GetNode<LineEdit>("%Path");
-        _message = GetNode<Label>("%Message");
         _dialog = GetNode<FileDialog>("%Dialog");
-        _play = GetNode<Button>("%Play");
-        _play.Pressed += () => GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.IntroView.ScenePath);   // E14.g: the new menus (E18.p, E18.q: intro and title first)
-        var options = GetNode<Button>("%Options");
-        options.Pressed += () => GetTree().ChangeSceneToFile(OptionsScreen.ScenePath);   // E4.7.c
-        // E14.g: the original game from power-on (title, original menus; E4.8) stays a developer option.
-        _classic = new Button { Text = _text["boot.classic"], Visible = OS.IsDebugBuild(), Disabled = true };
-        _classic.Pressed += Play;
-        options.AddSibling(_classic);
-        // E5.m: the network game (host or join), on the loaded pack.
-        _network = new Button { Text = _text["boot.network"], Disabled = true, SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
-        _network.Pressed += () => GetTree().ChangeSceneToFile(Kunio.Client.Net.JoinScreen.ScenePath);
-        _play.AddSibling(_network);
-        GetNode<Button>("%Browse").Pressed += () => _dialog.PopupCentered(new Vector2I(900, 600));
-        GetNode<Button>("%Load").Pressed += () => Load(_path.Text);
-        _dialog.FileSelected += file => { _path.Text = file; Load(file); };
-
-        // Developer option: a ROM instead of the pack (hidden in release builds).
-        var romRow = GetNode<Control>("%Row");
-        var useRom = GetNode<Button>("%UseRom");
-        useRom.Visible = OS.IsDebugBuild();
-        romRow.Visible = false;
-        useRom.Pressed += () => { romRow.Visible = !romRow.Visible; };
-
-        // Development only: start the match from a Mesen capture until the menus are ported (E3).
-        _capture = GetNode<Button>("%Capture");
-        _capture.Visible = OS.IsDebugBuild();
         var captureDialog = GetNode<FileDialog>("%CaptureDialog");
-        _capture.Pressed += () => captureDialog.PopupCentered(new Vector2I(900, 600));
+        _dialog.Title = _text["boot.dialog.rom"];
+        captureDialog.Title = _text["boot.dialog.capture"];
+        _dialog.FileSelected += Load;
         captureDialog.FileSelected += StartFromCapture;
+        // E22.m: the items in the game's UI kit; the developer's ones (the original game, a ROM, a capture) in debug builds only.
+        var view = new BootView { Create = settings => new BootMenuScreen(ClientText.For(settings), OS.IsDebugBuild()) };
+        AddChild(view);
+        MoveChild(view, 0);                                                     // the file dialogs stay above it
+        _menu = view.Menu;
+        _menu.Chosen += item =>
+        {
+            switch (item)
+            {
+                case BootMenuScreen.Item.Play: GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.IntroView.ScenePath); break;   // E14.g, E18.p/q
+                case BootMenuScreen.Item.Network: GetTree().ChangeSceneToFile(Kunio.Client.Net.JoinScreen.ScenePath); break;     // E5.m
+                case BootMenuScreen.Item.Options: GetTree().ChangeSceneToFile(OptionsScreen.ScenePath); break;                  // E4.7.c
+                case BootMenuScreen.Item.Classic: Play(); break;                                                                 // E4.8
+                case BootMenuScreen.Item.Rom: if (!_dialog.Visible) _dialog.PopupCentered(new Vector2I(900, 600)); break;
+                case BootMenuScreen.Item.Capture: if (!captureDialog.Visible) captureDialog.PopupCentered(new Vector2I(900, 600)); break;
+            }
+        };
+        SetLoaded(false);
 
         var config = new ConfigFile();
         config.Load(SettingsPath);
-        _path.Text = (string)config.GetValue("rom", "path", "");
+        string romPath = (string)config.GetValue("rom", "path", "");
+        if (romPath.Length != 0) _dialog.CurrentPath = romPath;
         string? pack = FindPack((string)config.GetValue("pack", "path", ""));
         if (pack != null) LoadPack(pack);
-        else if (OS.IsDebugBuild() && _path.Text.Length != 0 && File.Exists(_path.Text)) { romRow.Visible = true; Load(_path.Text); }
+        else if (OS.IsDebugBuild() && romPath.Length != 0 && File.Exists(romPath)) Load(romPath);
         else Show(_text["boot.pack_missing"], ok: false);
     }
 
@@ -109,10 +96,7 @@ public partial class RomPicker : Control
         {
             KunioSession.UsePack(ContentPack.LoadSet(path));
             Show(_text.Format("boot.pack_loaded", KunioSession.Content!.PackList, KunioSession.Content.GameplayHash[..16]), ok: true);
-            _capture.Disabled = false;
-            _play.Disabled = false;
-            _classic.Disabled = false;
-            _network.Disabled = false;
+            SetLoaded(true, network: true);
             // E14.g: a player's build goes straight to the main menu; the boot screen stays for errors and the developer's options.
             if (!OS.IsDebugBuild() && !s_started) GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.IntroView.ScenePath);
             s_started = true;
@@ -125,7 +109,7 @@ public partial class RomPicker : Control
 
     private void Load(string path)
     {
-        _capture.Disabled = KunioSession.Prg is null;
+        SetLoaded(KunioSession.Prg != null);
         try
         {
             ClassicRomImage rom = ClassicRomImage.Load(path);
@@ -135,9 +119,7 @@ public partial class RomPicker : Control
             config.SetValue("rom", "path", path);
             config.Save(SettingsPath);
             Show(_text.Format("boot.rom_loaded", rom.Sha256[..16]), ok: true);
-            _capture.Disabled = false;
-            _play.Disabled = false;
-            _classic.Disabled = false;
+            SetLoaded(true);
         }
         catch (ClassicRomException e)
         {
@@ -999,27 +981,47 @@ public partial class RomPicker : Control
         throw new FormatException("no ram= line.");
     }
 
-    // E15.c: the scene's labels in the settings' language (the scene keeps English as the editor's preview).
-    private void ApplyText()
+    // E22.m: the items that need the game's data (the network game needs a pack: the server checks its hash).
+    /// <summary>E22.m: the boot screen in the UI kit: Play is disabled until the data is loaded, then the cursor walks the items;
+    /// a picture with the pack's message (KUNIO_SCREENSHOTS).</summary>
+    private void BootSmoke()
     {
-        GetNode<Label>("Margin/Column/Title").Text = _text["boot.title"];
-        GetNode<Label>("Margin/Column/Hint").Text = OS.IsDebugBuild() ? _text["boot.hint"] + " " + _text["boot.hint_developer"] : _text["boot.hint"];
-        GetNode<Button>("%Play").Text = _text["boot.play"];
-        GetNode<Button>("%Options").Text = _text["boot.options"];
-        GetNode<Button>("%UseRom").Text = _text["boot.use_rom"];
-        GetNode<LineEdit>("%Path").PlaceholderText = _text["boot.path"];
-        GetNode<Button>("%Browse").Text = _text["boot.browse"];
-        GetNode<Button>("%Load").Text = _text["boot.load"];
-        GetNode<Button>("%Capture").Text = _text["boot.capture"];
-        GetNode<FileDialog>("%Dialog").Title = _text["boot.dialog.rom"];
-        GetNode<FileDialog>("%CaptureDialog").Title = _text["boot.dialog.capture"];
+        var view = new BootView { Create = settings => new BootMenuScreen(ClientText.For(settings), developer: true), ReadPads = false };
+        AddChild(view);
+        try
+        {
+            BootMenuScreen menu = view.Menu;
+            var t = ClientText.For(new SettingsStore().Load());
+            _menu = menu;
+            SetLoaded(false);
+            bool before = menu.Current == BootMenuScreen.Item.Options && !menu.IsEnabled(BootMenuScreen.Item.Play);
+            SetLoaded(true, network: true);
+            menu.Show(t.Format("boot.pack_loaded", KunioSession.Content?.PackList ?? "rom", (KunioSession.Content?.GameplayHash ?? "0000000000000000")[..16]), ok: true);
+            BootMenuScreen.Item? chosen = null;
+            menu.Chosen += item => chosen = item;
+            var pads = new byte[4];
+            void Tap(byte bits) { pads[0] = bits; menu.Update(pads); pads[0] = 0; menu.Update(pads); }
+            Tap(PadBits.Up); Tap(PadBits.Up);
+            Tap(PadBits.A);
+            bool walk = chosen == BootMenuScreen.Item.Play && menu.Items.Count == 6;
+            if (!before || !walk) throw new InvalidOperationException($"boot menu: before={before} walk={walk} chosen={chosen}");
+            view.Redraw();
+            string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+            if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e22m-boot.png")); }
+            GD.Print("KUNIO SMOKE BOOT ok");
+        }
+        finally { view.QueueFree(); }
     }
 
-    private void Show(string text, bool ok)
+    private void SetLoaded(bool loaded, bool network = false)
     {
-        _message.Text = text;
-        _message.Modulate = ok ? Colors.LightGreen : new Color(1f, 0.55f, 0.45f);
+        _menu.Enable(BootMenuScreen.Item.Play, loaded);
+        _menu.Enable(BootMenuScreen.Item.Classic, loaded);
+        _menu.Enable(BootMenuScreen.Item.Capture, loaded);
+        _menu.Enable(BootMenuScreen.Item.Network, network || _menu.IsEnabled(BootMenuScreen.Item.Network));
     }
+
+    private void Show(string text, bool ok) => _menu.Show(text, ok);
 
     private void RunSmokeTest(string? packPath, string? romPath, string? capture)
     {
@@ -1061,6 +1063,7 @@ public partial class RomPicker : Control
             ForecastSmoke();
             MusicSmoke();
             KitSmoke();
+            BootSmoke();
             string source = KunioSession.Content != null
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";
