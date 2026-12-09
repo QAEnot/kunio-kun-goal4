@@ -228,7 +228,12 @@ queue over 6 frames is dropped (sound writes kept). The presentation's own state
 step shows as drawn, and the next drawn step starts from the corrected state.
 
 **Audio.** Generated from the predicted steps as first simulated. Re-simulated steps produce no APU writes to the synthesizer;
-after a rollback the synthesizer's registers are set from the APU register shadow of the re-simulated present. To be measured in E5.n.
+after a rollback the synthesizer's registers are set from the APU register shadow of the re-simulated present.
+Implemented in E5.n (`godot/Scripts/Net/AudioRollback.cs`): the picture runs each step once, as the present passes it, so re-simulations
+never reach the synthesizer; the session's `ClassicMatch.Apu` shadow is kept with every saved snapshot and restored on a rollback, and
+before each drawn step the registers that differ from the picture's are written ($4015 first). Measured on the loopback smoke: the
+first and the confirmed simulation of a step write differently in 0.2 % of the steps at one input change per 400 ms, 4.4 % at one per
+100 ms (numbers in `tasks/E5-netplay/n-audio-rollback/NOTES.md`).
 
 ### 7.3 Snapshot and hash
 - The snapshot is `ClassicMatch.SaveState()`: the 2 KiB RAM, the step-state flags, pause, penalty kick and the T358 pass state

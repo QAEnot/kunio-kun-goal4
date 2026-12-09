@@ -240,6 +240,24 @@ public sealed class PpuFrameSource : IDisposable
         lock (_gate) _ram.CopyTo(_doneRam, 0);
     }
 
+    /// <summary>E5.n: the APU registers as the picture's sound driver (and <see cref="WriteApu"/>) last wrote them.</summary>
+    public ReadOnlySpan<byte> ApuRegisters => _apu.Registers;
+
+    /// <summary>E5.n: sets the register shadow without writing anything (the synth already has these values).</summary>
+    public void SetApuRegisters(ReadOnlySpan<byte> registers)
+    {
+        WaitIdle();
+        registers.CopyTo(_apu.Registers);
+    }
+
+    /// <summary>E5.n: an APU write between steps: it joins the next queued frame's writes and the register shadow.</summary>
+    public void WriteApu(int address, byte value)
+    {
+        WaitIdle();
+        _apu.Registers[address - 0x4000] = value;
+        _carry.Add(address << 8 | value);
+    }
+
     /// <summary>The 16:9 panel under the field (E14.f); null: the original's status bar. Set it before the first step: it is drawn on the
     /// rendering thread.</summary>
     public Hud? Hud

@@ -30,7 +30,7 @@ public static class NetSmoke
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Extra[0], 2, 5));
     }
 
-    public static void Finish(Node node, long shownFrames)
+    public static void Finish(Node node, long shownFrames, string audio = "")
     {
         NetClient own = NetSession.Client!;
         var a = NetSession.ClientHashes[0];
@@ -41,7 +41,7 @@ public static class NetSmoke
         int bad = steps.FirstOrDefault(k => a[k] != host[k] || b[k] != host[k], -1);
         var session = own.Match?.Session;
         string stats = $"checked={steps.Length} last={(steps.Length > 0 ? steps[^1] : -1)} present={session?.Present ?? -1} " +
-                       $"rollbacks={session?.Rollbacks ?? -1} held={own.Match?.HeldSteps ?? -1} rtt={own.Timing.Rtt} delay={session?.Delay ?? -1} frames={shownFrames}";
+                       $"rollbacks={session?.Rollbacks ?? -1} held={own.Match?.HeldSteps ?? -1} rtt={own.Timing.Rtt} delay={session?.Delay ?? -1} frames={shownFrames} {audio}";
         bool ok = steps.Length >= 3 && bad < 0;
         if (ok) GD.Print($"KUNIO SMOKE NETPLAY hashes-equal {stats}");
         else GD.PrintErr(bad >= 0
