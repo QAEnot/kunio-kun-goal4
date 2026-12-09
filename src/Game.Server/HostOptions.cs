@@ -21,6 +21,9 @@ public sealed class HostOptions
     public string? Admin { get; private set; }
     public string? LogFile { get; private set; }
     public string RoomName { get; private set; } = "Kunio";
+
+    /// <summary>E23: the super shots of the room's matches (default Hack).</summary>
+    public Kunio.Game.Core.Flow.ShotRule Shots { get; private set; } = Kunio.Game.Core.Flow.ShotRule.Hack;
     public bool Help { get; private set; }
 
     /// <summary>A protocol string (a player or room name) is at most 32 UTF-8 bytes (NETPLAY.md §3).</summary>
@@ -40,6 +43,7 @@ Runs a dedicated netplay server. Clients need the server's address, port and roo
   --mods <a,b>        mods in load order: paths, or names of folders next to the base pack
   --admin <name>      the player who joins with this name is the host (default: the first player)
   --name <text>       the room name shown in the lobby (default Kunio)
+  --shots <rule>      super shots: hack (T358's, default) or original
   --log <file>        also append the log to this file
   --config <file>     read options from a file of 'name value' lines (e.g. 'port 7777'); the command line wins
   --help              this text
@@ -96,7 +100,7 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
     }
 
     private static bool Known(string name) =>
-        name is "port" or "key-file" or "allow" or "max-players" or "pack" or "mods" or "admin" or "log" or "name" or "config";
+        name is "port" or "key-file" or "allow" or "max-players" or "pack" or "mods" or "admin" or "log" or "name" or "config" or "shots";
 
     private bool Set(string name, string value, string? folder, out string error)
     {
@@ -125,6 +129,11 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
             case "name":
                 if (System.Text.Encoding.UTF8.GetByteCount(value) > MaxNameBytes) { error = $"--{name}: at most {MaxNameBytes} UTF-8 bytes"; return false; }
                 if (name == "admin") Admin = value; else RoomName = value;
+                return true;
+            case "shots":
+                if (value == "hack") Shots = Kunio.Game.Core.Flow.ShotRule.Hack;
+                else if (value == "original") Shots = Kunio.Game.Core.Flow.ShotRule.Original;
+                else { error = $"--shots: '{value}' is not hack or original"; return false; }
                 return true;
             default: error = $"unknown option '--{name}'"; return false;
         }

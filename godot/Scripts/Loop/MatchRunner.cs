@@ -102,6 +102,9 @@ public partial class MatchRunner : Node
         // E19.c: the match config carries the rule (netplay shares it); the setting decides it when the match starts.
         if (view is { } rule && KunioSession.Config is { } started && started.ViewRule != rule)
             KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(started, viewRule: rule);
+        // E23: the super shot rule of the settings, also fixed when the match starts.
+        if (KunioSession.Config is { } configured && configured.ShotRule != settings.ShotRule)
+            KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(configured, shotRule: settings.ShotRule);
         _settings = settings;
         if (KunioSession.HeldMatch is { } held)
         {

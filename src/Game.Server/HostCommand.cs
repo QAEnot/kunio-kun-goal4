@@ -144,6 +144,7 @@ public static class HostCommand
                 AdminName = options.Admin,
                 MaxPlayers = options.MaxPlayers,
                 KitTable = kitTable,
+                Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: options.Shots),   // E23: the room's super shots
             };
             var core = new ServerCore(transport, serverOptions);
             core.Log += line => log.Write($"room {id}: {line}");

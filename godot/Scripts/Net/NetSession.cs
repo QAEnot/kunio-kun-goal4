@@ -56,6 +56,8 @@ public static class NetSession
             (config, seed) => ClassicNetMatch.Create(prg, config, seed))
         {
             RoomName = roomName,
+            // E23: the room's super shots are the host's setting.
+            Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: new Kunio.Client.Settings.SettingsStore().Load().ShotRule),
             KitTable = KunioSession.SpriteImage is { } image ? Kunio.Game.Net.Lobbies.KitTable.From(image) : null,   // E20.k: T358's kit table
         });
         Host.Hashed += (step, h) => { lock (HostHashes) HostHashes[step] = h; };

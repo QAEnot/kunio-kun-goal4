@@ -49,6 +49,10 @@ public sealed class ClientSettings
     /// <summary>Count presses shorter than one logic step (E4.4.c PadReader.TapBuffer); off = like the NES.</summary>
     public bool TapBuffer { get; set; }
 
+    /// <summary>E23: the super shots of the new modes, the original's or the T358 hack's (developer, 2026-12-09: default Hack). A
+    /// hosted network match takes the host's value.</summary>
+    public Kunio.Game.Core.Flow.ShotRule ShotRule { get; set; } = Kunio.Game.Core.Flow.ShotRule.Hack;
+
     // kits
     /// <summary>E20.h: the kit each team was last given by a human (index: team id 0-13), in <c>KitPick</c>'s saved form ("0A3A":
     /// field then keeper kit byte), or "" for none yet (the side's default).</summary>

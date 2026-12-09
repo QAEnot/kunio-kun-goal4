@@ -1,7 +1,7 @@
 ---
 id: E23.c
 title: The "Super shots: Original / Hack" game setting, the host's value in netplay
-status: todo
+status: done
 estimate: 60m
 depends: E23.b
 scope: godot/Scripts/Settings/; godot/Scripts/Ui/; godot/locale/; src/Game.Net/; tests/Game.Net.Tests/; tasks/E23-super-rules/c-setting-netplay/

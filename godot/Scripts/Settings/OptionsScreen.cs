@@ -27,6 +27,8 @@ public partial class OptionsScreen : Control
     };
     private static readonly (AspectMode Mode, string Text)[] Aspects = { (AspectMode.Nes8x7, "options.aspect.nes"), (AspectMode.SquarePixels, "options.aspect.square") };
     private static readonly (ScreenFormat Mode, string Text)[] Screens = { (ScreenFormat.Wide, "options.screen.wide"), (ScreenFormat.Classic, "options.screen.classic"), (ScreenFormat.Fill, "options.screen.fill") };
+    private static readonly (Kunio.Game.Core.Flow.ShotRule Rule, string Text)[] ShotRules =
+        { (Kunio.Game.Core.Flow.ShotRule.Hack, "options.super_shots.hack"), (Kunio.Game.Core.Flow.ShotRule.Original, "options.super_shots.original") };
     private static readonly (ScreenFilter Mode, string Text)[] Filters = { (ScreenFilter.Nearest, "options.filter.nearest"), (ScreenFilter.Linear, "options.filter.linear") };
     private static readonly string[] ButtonNames = { "button.a", "button.b", "button.select", "button.start", "button.up", "button.down", "button.left", "button.right" };
 
@@ -54,6 +56,7 @@ public partial class OptionsScreen : Control
     public CheckBox VSyncBox { get; private set; } = null!;
     public CheckBox SpriteLimitBox { get; private set; } = null!;
     public CheckBox TapBufferBox { get; private set; } = null!;
+    public OptionButton ShotRuleBox { get; private set; } = null!;
     public OptionButton AspectBox { get; private set; } = null!;
     public OptionButton ScreenBox { get; private set; } = null!;
     public OptionButton FilterBox { get; private set; } = null!;
@@ -212,6 +215,11 @@ public partial class OptionsScreen : Control
         TapBufferBox = Check(t["options.tap_buffer"], v => Settings.TapBuffer = v);
         row.AddChild(TapBufferBox);
         box.AddChild(row);
+        var shots = new HBoxContainer();                                         // E23: the super shot rules
+        shots.AddChild(new Label { Text = t["options.super_shots"] });
+        ShotRuleBox = Options(Texts(ShotRules), i => Settings.ShotRule = ShotRules[i].Rule);
+        shots.AddChild(ShotRuleBox);
+        box.AddChild(shots);
         return box;
     }
 
@@ -276,6 +284,7 @@ public partial class OptionsScreen : Control
         VolumeSlider.SetValueNoSignal(Settings.MasterVolume);
         ((Label)VolumeSlider.GetMeta("label")).Text = $"{Settings.MasterVolume}";
         TapBufferBox.SetPressedNoSignal(Settings.TapBuffer);
+        Select(ShotRuleBox, Array.FindIndex(ShotRules, r => r.Rule == Settings.ShotRule));
         foreach (var ((pad, b), cell) in _keyCells)
             cell.Text = Bindings.Keys[pad, b] == Key.None ? "—" : OS.GetKeycodeString(Bindings.Keys[pad, b]);
         for (int pad = 0; pad < PadBindings.Pads; pad++)
