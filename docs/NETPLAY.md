@@ -1,4 +1,4 @@
-# Netplay (protocol 1)
+# Netplay (protocol 2)
 
 Status: specification, milestone M2; E5.b-g implemented. Written by E5.a (2026-11-19), revised by E5.o (2026-12-08) for the new match flow (E13-E18) and
 the 12-player mode (E6.a, `research/notes/TWELVE_PLAYERS.md`). Implemented by the E5 leaves
@@ -54,11 +54,11 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..32), H32 server proof, 16 B reconnect token | 50 |
 | 0x05 | Reject | S→C | 0 | B reason (§10), S text | ≤ 35 |
-| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), B phase (§5), S room name | ≤ 322 |
+| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name | ≤ 327 |
 | 0x11 | LobbyRequest | C→S | 0 | B action (1 take human number, 2 leave it, 3 ready, 4 not ready, 5 make captain [host or captain], 6 kick [host], 7 start the match [host, phase 2]), B human number (0..12), B player id (0..32) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..6), U16 base revision, B length, bytes | ≤ 260 |
-| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), U16 seed, U64 start state hash, U32 server time of step 0 (ms) | 211-243 |
+| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms) | 215-247 |
 | 0x15 | Players | S→C | 0 | B count (0..32), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 1122 |
 | 0x20 | Input | C→S | 1 | B human number (1..12), I32 first step, B count n (1..16), n × B pad byte, I32 last confirmed step seen (-1: none) | 11 + n |
 | 0x21 | Confirmed | S→C | 1 | I32 first step, B count n (1..8), n × (12 B inputs, B command count (0..12), commands as Cmd), B has hash (0/1), [I32 step, U64 hash] | 7 + 13n (+12) (+ commands) |
@@ -73,7 +73,12 @@ Kits (E20.e, `MatchKits` wire form, design `tasks/E20-kit-colours/a-design/NOTES
 side 0 keeper, side 1 field players, side 1 keeper) × 8 roles × 4 bytes (kind 0 default / 1 NES / 2 RGB, then NES index, 0, 0 /
 r, g, b / 0, 0, 0) = 128 bytes, then per side B name length (0-16) and the name (`a-z 0-9 -`): 130-162 bytes. Screen side 0 is
 config team `HostTeam`. Anything `MatchKits.Write` cannot produce is a malformed message. Presentation only: not in the gameplay
-hash, the start state hash or `MatchConfig`.
+hash, the start state hash or `MatchConfig`. E20.k: the server fills Kits from the picks with T358's kit table (`KitPick.ToMatchKits`),
+else sends the original kits.
+
+Picks (E20.k, protocol 2, developer 2026-12-09: netplay follows the local kit flow): 2 × (B field kit, B keeper kit) by config team,
+T358 kit bytes (low nibble shirt, high nibble shorts, 16 colours of T358's table, `KitPick`). A client with T358's image draws the
+match from the picks (as offline); one without uses Kits.
 
 Bandwidth at 12 players: input ≈ 16 B × 20/s up per client; confirmed ≈ 120 B × 20/s down per client ⇒ server ≈ 29 KB/s up for 12
 clients. Resync ≈ 2.3 KiB.
@@ -128,7 +133,7 @@ phase):
   server's may take one (a later different hash loses it). `MatchConfig` humans follow the numbers; a team whose count changes gets
   the default line-up (captain = its lowest number).
 - Phase changes: Room → Team select when every taken number is ready (a new `Series` starts with the settings); Team select →
-  Tactics when every taken number is ready and both sides picked (the picks become the `MatchConfig` teams); Tactics → Match by
+  Tactics when every taken number is ready and both sides picked and the kits do not clash (E20.k) (the picks become the `MatchConfig` teams); Tactics → Match by
   LobbyRequest 7 from the host when every taken number is ready; Match → Result when the server ends the match; Result → Team
   select (MenuEdit 6, 0) or Room (MenuEdit 6, 1: new series). Ready flags are cleared at each change.
 - Team select order: side 0's captain picks, then readies (a captain cannot ready without a pick); then side 1's captain picks.
@@ -139,11 +144,15 @@ phase):
   line-up does the same).
 - The server sends Players (0x15) whenever a player joins, leaves or sends PeerInfo, so clients show the names.
 - MenuEdit payloads: 1 Settings = a whole `MatchConfig` (only its settings are taken: humans, teams and line-ups stay the lobby's);
-  2 Team pick = B side, B team; 3 Kit (E20.e) = B config team, B name length (0-16), the name, 64 B: that side's field kit and
-  keeper kit (32 B each, the Kits form), in Tactics only, from that side's captain only (a side without humans keeps its default
-  kit); the server checks the format, applies the clash rule (`KitClash.Resolve` through `ServerOptions.KitRule`, built by
-  `KitRules.Classic`: the guest side changes) to the captains' choices and sends the result; the kits reset to the defaults whenever
-  the lobby enters Tactics, at "next game" and back in the Room, and stay for the whole match; 4 Autoban = empty (draws `AutobanCount` bans, before
+  2 Team pick = B side, B team; 3 Kit (E20.k) = B config team, B field kit, B keeper kit (a pick), in Team select once that side
+  picked its team and in Tactics, from that side's captain only (the client sends the team's saved kit after the pick, then the
+  captain's changes). The picks reset to the sides' defaults (`KitPick.Default`: `$00`/`$3A`) when the lobby enters Team select and
+  back in the Room, and stay for the whole match. With T358's kit table (`ServerOptions.KitTable`, `KitTable.From` with the packs'
+  sprite image; the dedicated server logs whether it has one): a side without humans draws a random pick that does not clash
+  (`KitPick.RandomAgainst`, the server's random source) once its team is picked, and again whenever a captain's pick comes to clash
+  with it; two humans' clashing picks (both teams picked) set the clash flag of LobbyState: Team select does not move to Tactics and
+  Start is refused ("kits clash") until a captain changes; no automatic change of either side (developer 2026-12-09). Without the
+  table the picks go out as chosen and no clash is checked; 4 Autoban = empty (draws `AutobanCount` bans, before
   the first game, host or a captain); 5 Line-up = B side, B formation, 6 B characters, 6 B controllers, B captain (that side's
   captain, or the host for a side without humans; without Cfg flag bit 5 it may move only itself, and handing over the captaincy
   is allowed); 6 Next game = B 0 next game / 1 end the series (host). Every edit must carry the current revision.

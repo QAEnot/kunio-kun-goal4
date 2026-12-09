@@ -95,9 +95,10 @@ public partial class NetMatchRunner : Node
         {
             if (KunioSession.Content?.Kits is { Count: > 0 } kits) _picture.UseKits(kits, system);
             if (KunioSession.Content?.SpriteSheets is { Count: > 0 } art) _picture.UseSheets(art, system);
-            // E20.f: the kits the server sent in Start (the captains' choices after the clash rule), as the offline match (E20.d).
-            if (!MatchKitChoice.AllOriginal(client.LastStart.Kits)) _picture.SetMatchKits(client.LastStart.Kits, system);
-            GD.Print($"NetMatch kits: {MatchKitChoice.Describe(client.LastStart.Kits, _config, KunioSession.Prg, system)}");
+            // E20.k: the match's kit picks from Start (the captains' and the server's for a side without humans), as offline (E20.h).
+            Kunio.Game.Presentation.Modern.MatchKits matchKits = MatchKitChoice.NetKits(client.LastStart, _config);
+            if (!MatchKitChoice.AllOriginal(matchKits)) _picture.SetMatchKits(matchKits, system);
+            GD.Print($"NetMatch kits: {client.LastStart.Pick(0)} / {client.LastStart.Pick(1)}: {MatchKitChoice.Describe(matchKits, _config, KunioSession.Prg, system)}");
             if (KunioSession.SpriteImage is { } sprites) _picture.UseT358Players(sprites, system);
         }
         if (view is ClassicViewRule.Wide or ClassicViewRule.Fill)

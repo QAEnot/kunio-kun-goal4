@@ -6,6 +6,7 @@ using Kunio.Client.Settings;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Messages;
+using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Net;
 
@@ -121,28 +122,34 @@ public partial class LobbyScreen : Control
             actions.AddChild(new Label { Text = _text["net.team"] });
             actions.AddChild(pick);
         }
-        if (lobby.Phase is LobbyPhase.Tactics or LobbyPhase.Match)
+        if (lobby.Phase is LobbyPhase.TeamSelect or LobbyPhase.Tactics or LobbyPhase.Match)
         {
-            // E20.f: both sides' kits as the server resolved them (screen side 0 = the host team, on the left).
-            string KitName(int screen) => lobby.Kits.Name(screen) is { Length: > 0 } n ? n : _text["net.kit_default"];
-            _column.AddChild(new Label { Text = _text.Format("net.kits", KitName(0), KitName(1)) });
+            // E20.k: both config teams' kit picks (field / keeper kit bytes) and the clash that holds the lobby.
+            int left = lobby.Config.HostTeam;
+            _column.AddChild(new Label { Text = _text.Format("net.kits", lobby.Pick(left), lobby.Pick(left ^ 1)) });
+            if (lobby.KitClash) _column.AddChild(new Label { Text = _text["teams.kit_clash"], Modulate = Colors.Red });
         }
-        if (lobby.Phase == LobbyPhase.Tactics && own != 0 && lobby.Slots[own - 1].Captain)
+        if (lobby.Phase is LobbyPhase.TeamSelect or LobbyPhase.Tactics && own != 0 && lobby.Slots[own - 1].Captain
+            && (lobby.Phase == LobbyPhase.Tactics || lobby.Series.Pick(NetSession.SideOf(own)) >= 0))
         {
-            // E20.f: the captain's kit for their side (NETPLAY.md §5 MenuEdit 3): the team's kits from the packs, colours sent along.
-            int side = NetSession.SideOf(own), team = lobby.Config.Team(side), screen = side == lobby.Config.HostTeam ? 0 : 1;
-            IReadOnlyList<string> names = MatchKitChoice.KitNames(KunioSession.Content, team);
-            var kit = new OptionButton();
-            for (int i = 0; i < names.Count; i++) kit.AddItem(names[i].Length == 0 ? _text["net.kit_default"] : names[i], i);
-            for (int i = 0; i < names.Count; i++) if (names[i] == lobby.Kits.Name(screen)) kit.Selected = i;
-            kit.ItemSelected += index =>
+            // E20.k: the captain steps the field shirt and shorts (NETPLAY.md §5 MenuEdit 3), saved for the team; the game's screens
+            // come with E20.l / E20.m.
+            int side = NetSession.SideOf(own), team = lobby.Phase == LobbyPhase.Tactics ? lobby.Config.Team(side) : lobby.Series.Pick(side);
+            KitPick now = lobby.Pick(side);
+            void Step(int shirt, int shorts)
             {
-                string name = names[(int)index];
-                c.Edit(MenuEditKind.Kit, MatchKitChoice.EditPayload(side, name, MatchKitChoice.KitOf(KunioSession.Content, team, false, name),
-                    MatchKitChoice.KitOf(KunioSession.Content, team, true, name)));
-            };
+                var next = new KitPick(KitPick.Of(KitPick.Shirt(now.Field) + shirt, KitPick.Shorts(now.Field) + shorts), now.Keeper);
+                MatchKitChoice.Remember(team, next);
+                c.Edit(MenuEditKind.Kit, MatchKitChoice.NetPayload(side, next));
+            }
             actions.AddChild(new Label { Text = _text["net.kit"] });
-            actions.AddChild(kit);
+            foreach ((string label, int shirt, int shorts) in new[] { ("◀" + _text["kit.shirt"], -1, 0), (_text["kit.shirt"] + "▶", 1, 0),
+                         ("◀" + _text["kit.shorts"], 0, -1), (_text["kit.shorts"] + "▶", 0, 1) })
+            {
+                var b = new Button { Text = label };
+                b.Pressed += () => Step(shirt, shorts);
+                actions.AddChild(b);
+            }
         }
         if (c.IsHost && lobby.Phase == LobbyPhase.Tactics)
         {

@@ -1,7 +1,7 @@
 ---
 id: E20.k
 title: "Netplay protocol and server: kit picks (T358 table), AI random non-clashing, clash refuses ready and Start"
-status: todo
+status: done
 estimate: 90m
 depends: E20.g
 scope: src/Game.Net/; src/Game.Server/; src/Game.Presentation/Modern/; godot/Scripts/Net/; godot/Scripts/Boot/; docs/NETPLAY.md; tests/Game.Net.Tests/; tests/Game.Presentation.Tests/; tasks/E20-kit-colours/k-netplay-kit-picks/

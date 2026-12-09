@@ -147,21 +147,16 @@ public static class MatchKitChoice
         return list;
     }
 
-    /// <summary>E20.f: the network lobby's clash rule from the loaded data (null without a system palette: kits go out as chosen).</summary>
-    public static Func<MatchKits, int, int, MatchKits>? NetRule(ResolvedContent? content, ClassicPrgRom rom, byte[]? systemPalette) =>
-        systemPalette == null ? null : Kunio.Game.Net.Lobbies.KitRules.Classic(rom, systemPalette, team => TeamKits(content, team));
+    /// <summary>E20.k: MenuEdit 3's payload (NETPLAY.md §5): config team, field kit byte, keeper kit byte.</summary>
+    public static byte[] NetPayload(int configTeam, KitPick pick) => new[] { (byte)configTeam, pick.Field, pick.Keeper };
 
-    /// <summary>E20.f: MenuEdit 3's payload (NETPLAY.md §5): config team, name, the field kit and the keeper kit (32 bytes each).</summary>
-    public static byte[] EditPayload(int configTeam, string name, Kit field, Kit keeper)
+    /// <summary>E20.k: the net match's kits: from the picks with T358's image (as offline), else what the server sent.</summary>
+    public static MatchKits NetKits(Kunio.Game.Net.Messages.Start start, MatchConfig config)
     {
-        if (!MatchKits.IsName(name)) throw new ArgumentException("Not a kit name.", nameof(name));
-        byte[] wire = new MatchKits(field, keeper, Kit.Original, Kit.Original).ToBytes();
-        var payload = new byte[2 + name.Length + 2 * MatchKits.KitBytes];
-        payload[0] = (byte)configTeam;
-        payload[1] = (byte)name.Length;
-        for (int i = 0; i < name.Length; i++) payload[2 + i] = (byte)name[i];
-        Array.Copy(wire, 0, payload, 2 + name.Length, 2 * MatchKits.KitBytes);
-        return payload;
+        if (start is null) throw new ArgumentNullException(nameof(start));
+        if (config is null) throw new ArgumentNullException(nameof(config));
+        return KunioSession.SpriteImage is { } image
+            ? KitPick.ToMatchKits(image, start.Pick(config.HostTeam), start.Pick(config.HostTeam ^ 1)) : start.Kits;
     }
 
     /// <summary>E20.f: whether every kit is the original's (then the per-team kits of the packs stay, as offline).</summary>

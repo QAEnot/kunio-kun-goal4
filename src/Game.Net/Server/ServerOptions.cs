@@ -54,8 +54,9 @@ namespace Kunio.Game.Net.Server
         public string? AdminName { get; set; }
 
         /// <summary>E5.l: <c>--max-players</c>, see <see cref="ServerHandshake.MaxPlayers"/> (1..32, default 32).</summary>
-        /// <summary>E20.e: the kits' clash rule for the lobby (<see cref="Lobbies.KitRules.Classic"/>; null: none).</summary>
-        public System.Func<Presentation.Modern.MatchKits, int, int, Presentation.Modern.MatchKits>? KitRule { get; set; }
+        /// <summary>E20.k: the lobby's kit rules (<see cref="Lobbies.KitTable.From"/> with T358's image; null: picks go out as
+        /// chosen, no clash test).</summary>
+        public Lobbies.KitTable? KitTable { get; set; }
 
         public int MaxPlayers { get; set; } = Messages.Welcome.MaxPlayerId;
     }

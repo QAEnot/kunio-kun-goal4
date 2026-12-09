@@ -45,6 +45,9 @@ public sealed class MessageCodecTests
     }
 
     // E20.e: random match kits (every colour kind, names up to 16 characters).
+    private static KitPick[] NewPicks(Random random) =>
+        new[] { new KitPick((byte)random.Next(256), (byte)random.Next(256)), new KitPick((byte)random.Next(256), (byte)random.Next(256)) };
+
     private static MatchKits NewKits(Random random)
     {
         Kit NewKit()
@@ -74,12 +77,12 @@ public sealed class MessageCodecTests
         [MessageType.Reject] = r => new Reject((CloseReason)r.Next(1, 10), Text(r)),
         [MessageType.LobbyState] = r => new LobbyState((ushort)r.Next(65536),
             Enumerable.Range(0, 12).Select(_ => new LobbySlot(r.Next(33), r.Next(4))).ToArray(), r.Next(33), Bytes(r, 32),
-            Config(r), new Series((uint)r.Next(), r.Next(2) == 1), (LobbyPhase)r.Next(5), Text(r), NewKits(r)),
+            Config(r), new Series((uint)r.Next(), r.Next(2) == 1), (LobbyPhase)r.Next(5), Text(r), NewKits(r), NewPicks(r), r.Next(2) == 1),
         [MessageType.LobbyRequest] = r => new LobbyRequest((LobbyAction)r.Next(1, 8), r.Next(13), r.Next(33)),
         [MessageType.PeerInfo] = r => new PeerInfo(Bytes(r, 32), Text(r)),
         [MessageType.MenuEdit] = r => new MenuEdit((MenuEditKind)r.Next(1, 7), (ushort)r.Next(65536), Bytes(r, r.Next(256))),
         [MessageType.Start] = r => new Start(Config(r), new Series((uint)r.Next()), (ushort)r.Next(65536),
-            (ulong)r.NextInt64(), (uint)r.Next(), NewKits(r)),
+            (ulong)r.NextInt64(), (uint)r.Next(), NewKits(r), NewPicks(r)),
         [MessageType.Players] = r => new Players(Enumerable.Range(1, 32).Where(_ => r.Next(3) == 0)
             .Select(id => new PlayerEntry(id, Text(r), r.Next(2))).ToArray()),
         [MessageType.Input] = r => new Input(r.Next(1, 13), r.Next(1 << 20), Bytes(r, r.Next(1, 17)), r.Next(-1, 1 << 20)),
@@ -135,11 +138,17 @@ public sealed class MessageCodecTests
         Assert.Equal(series.ToBytes(), lobby.Series.ToBytes());
         Assert.Equal((LobbyPhase.Tactics, "room"), (lobby.Phase, lobby.RoomName));
         Assert.Equal(MatchKits.Original.ToBytes(), lobby.Kits.ToBytes());                         // no kits given: the defaults
+        Assert.Equal((KitPick.Default(0), KitPick.Default(1), false), (lobby.Pick(0), lobby.Pick(1), lobby.KitClash));
+        var picked = (LobbyState)MessageCodec.Read(MessageCodec.ToBytes(new LobbyState(1, slots, 7, hash, config, series, LobbyPhase.TeamSelect,
+            "room", null, new[] { new KitPick(0x5B, 0x11), new KitPick(0x0B, 0x22) }, true)));   // E20.k
+        Assert.Equal((new KitPick(0x5B, 0x11), new KitPick(0x0B, 0x22), true), (picked.Pick(0), picked.Pick(1), picked.KitClash));
 
         var kits = new MatchKits(Kit.Original.With(KitRole.Shirt, KitColour.Rgb(200, 10, 20)), Kit.Original, Kit.Original,
             Kit.Original.With(KitRole.Socks, KitColour.Nes(0x16)), "away", "");
-        var start = (Start)MessageCodec.Read(MessageCodec.ToBytes(new Start(config, series, 9, 0x1234, 77, kits)));
+        var start = (Start)MessageCodec.Read(MessageCodec.ToBytes(new Start(config, series, 9, 0x1234, 77, kits,
+            new[] { new KitPick(0x5B, 0x11), new KitPick(0x3A, 0x3A) })));
         Assert.Equal(kits.ToBytes(), start.Kits.ToBytes());
+        Assert.Equal((new KitPick(0x5B, 0x11), new KitPick(0x3A, 0x3A)), (start.Pick(0), start.Pick(1)));
         Assert.Equal(("away", KitColour.Rgb(200, 10, 20), KitColour.Nes(0x16)),
             (start.Kits.Name(0), start.Kits.For(0, false)[KitRole.Shirt], start.Kits.For(1, true)[KitRole.Socks]));
         Assert.Equal((9, 0x1234UL, 77U), (start.Seed, start.StartStateHash, start.StepZeroTimeMs));
@@ -185,8 +194,8 @@ public sealed class MessageCodecTests
         Assert.Equal(6, Size(new ResyncRequest(0)));
         Assert.Equal(2, Size(new Leave(CloseReason.Quit)));
         Assert.Equal(21, Size(new Reconnect(new byte[16], -1)));
-        Assert.Equal(1 + MatchConfig.Size + Series.Size + 130 + 2 + 8 + 4, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0)));
-        Assert.Equal(211, 1 + MatchConfig.Size + Series.Size + 130 + 2 + 8 + 4);                // E20.e: + 130..162 bytes of kits
+        Assert.Equal(1 + MatchConfig.Size + Series.Size + 130 + 4 + 2 + 8 + 4, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0)));
+        Assert.Equal(215, 1 + MatchConfig.Size + Series.Size + 130 + 4 + 2 + 8 + 4);            // E20.e: + 130..162 bytes of kits, E20.k: + 4 of picks
         for (int n = 1; n <= Input.MaxPads; n++) Assert.Equal(11 + n, Size(new Input(1, 0, new byte[n], -1)));
         for (int n = 1; n <= Confirmed.MaxSteps; n++)
         {
@@ -205,9 +214,9 @@ public sealed class MessageCodecTests
         string longName = new('k', MatchKits.MaxNameLength);
         var longestKits = new MatchKits(Kit.Original, Kit.Original, Kit.Original, Kit.Original, longName, longName);
         Assert.Equal(162, longestKits.ByteCount);
-        Assert.Equal(160 + 162, Size(new LobbyState(0, new LobbySlot[12], 0, new byte[32], new MatchConfig(), new Series(1), LobbyPhase.Room, longest, longestKits)));
-        Assert.Equal(211 + 32, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0, longestKits)));
-        _output.WriteLine($"Start 211..243, LobbyState ≤ 322 (MatchConfig {MatchConfig.Size}, Series {Series.Size}, kits 130..162)");
+        Assert.Equal(165 + 162, Size(new LobbyState(0, new LobbySlot[12], 0, new byte[32], new MatchConfig(), new Series(1), LobbyPhase.Room, longest, longestKits)));
+        Assert.Equal(215 + 32, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0, longestKits)));
+        _output.WriteLine($"Start 215..247, LobbyState ≤ 327 (MatchConfig {MatchConfig.Size}, Series {Series.Size}, kits 130..162)");
 
         Assert.Equal(Generators.Count, Enum.GetValues<MessageType>().Length);
         var unreliable = new[] { MessageType.Input, MessageType.Confirmed, MessageType.Ping };
@@ -278,6 +287,7 @@ public sealed class MessageCodecTests
         Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, kitsAt, 3)));                 // colour kind 3
         Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, kitsAt + 2, 1)));             // default padding
         Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, kitsAt + MatchKits.ColourBytes, 17)));   // name length
+        Assert.Throws<FormatException>(() => MessageCodec.Read(Patched(lobby, lobby.Length - 3, 2)));      // E20.k: kit flags
 
         // Strings: longer than 32 bytes, invalid UTF-8.
         Assert.Throws<ArgumentException>(() => new Hello(1, new string('я', 17), ""));
