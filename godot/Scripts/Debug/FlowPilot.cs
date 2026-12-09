@@ -108,6 +108,9 @@ public partial class FlowPilot : Node
         if (view is TeamSelectView && view.Screen is TeamSelectScreen { Autoban: false } select && Teams() is { } teams && TeamSelectView.Series is { } series)
         {
             // KUNIO_FLOW_TEAMS="a,b": pick these teams (T358 ids) for sides 0 and 1 (E16.c screenshots), then start.
+            // E20.i: a side choosing its kit takes it as it is (A).
+            if (select.StageOf(0) is TeamSelectScreen.KitStage.Field or TeamSelectScreen.KitStage.Keeper
+                || select.StageOf(1) is TeamSelectScreen.KitStage.Field or TeamSelectScreen.KitStage.Keeper) { Press(view, PadBits.A); return; }
             int side = series.Pick(0) < 0 ? 0 : series.Pick(1) < 0 ? 1 : -1;
             Press(view, side < 0 ? PadBits.Start : select.Under(side) != teams[side] ? PadBits.Down : PadBits.A);
             return;

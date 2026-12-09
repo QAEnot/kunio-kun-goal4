@@ -145,6 +145,7 @@
         "teams.used": "Сыграно: {0}",
         "teams.banned": "Забанено: {0}",
         "teams.ready": "Start — к матчу",
+        "teams.kit_clash": "Формы совпадают — смените цвет",
         "settings.start": "Start — далее",
         "weather.title": "Погода",
         "weather.rain": "Дождь",
