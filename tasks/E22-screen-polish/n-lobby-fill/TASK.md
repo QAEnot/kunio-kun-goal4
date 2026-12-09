@@ -1,7 +1,7 @@
 ---
 id: E22.n
 title: Network lobby screens fill the window
-status: todo
+status: done
 estimate: 20m
 depends: E22.l
 scope: godot/Scripts/Ui/UiScreenView.cs; godot/Scripts/Net/; tasks/E22-screen-polish/n-lobby-fill/

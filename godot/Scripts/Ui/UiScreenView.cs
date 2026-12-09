@@ -41,7 +41,7 @@ public abstract partial class UiScreenView : Control
     public override void _Ready()
     {
         Settings = new SettingsStore().Load();
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);                     // E22.n: also when added from code (the lobby's screens)
         _backdrop = new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 };
         AddChild(_backdrop);
         _canvas = new UiCanvas(ClientText.Font());
