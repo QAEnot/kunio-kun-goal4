@@ -83,6 +83,7 @@ namespace Kunio.Game.Net.Server
             _handshake = new ServerHandshake(transport, options.Key, options.GameVersion, options.RoomId, options.Clock, options.Limiter, _random);
             _handshake.Authenticated += OnAuthenticated;
             _handshake.Reserved = _sessions.Reserved;
+            _handshake.MaxPlayers = options.MaxPlayers;
             _handshake.Failed += (peer, why) => Log?.Invoke($"peer {peer}: handshake failed: {why}");
             Lobby = new Lobby(options.GameplayHash, options.RoomName, options.Config, Seed);
             Lobby.Kicked += OnKicked;
@@ -163,6 +164,18 @@ namespace Kunio.Game.Net.Server
             return true;
         }
 
+        /// <summary>Closes the room as "everybody gone" does (E5.q): Leave(ServerShutdown) to every player, <see cref="Closed"/>, then
+        /// <see cref="RoomClosed"/>; later joiners are told the same. Keep calling <see cref="Tick"/> for
+        /// <see cref="ServerHandshake.LingerMs"/> so the reliable Leave goes out before the connections close. E5.l: the dedicated
+        /// server's stop (SIGTERM, Ctrl+C). A second call does nothing.</summary>
+        public void Shutdown()
+        {
+            if (Closed) return;
+            Log?.Invoke("server shutting down");
+            if (Match != null) { Match = null; _breakSince = -1; _goneSince = -1; Lobby.AbandonMatch(); }
+            Close();
+        }
+
         public void Dispose()
         {
             _transport.Connected -= _handshake.OnConnected;
@@ -183,6 +196,11 @@ namespace Kunio.Game.Net.Server
             _peerOfPlayer[p.PlayerId] = p.Peer;
             _sessions.Add(p);
             Lobby.Join(p.PlayerId, p.Name);
+            if (_options.AdminName is string admin && admin.Length > 0 && p.Name == admin && Lobby.Host != p.PlayerId)
+            {
+                Lobby.SetHost(p.PlayerId);                                              // §5: the dedicated server's --admin
+                Log?.Invoke($"player {p.PlayerId} ({p.Name}) is the host (admin)");
+            }
             _playersChanged = true;
             _sentRevision = -1;                                                         // the new player needs the state
             Log?.Invoke($"player {p.PlayerId} ({p.Name}) joined");

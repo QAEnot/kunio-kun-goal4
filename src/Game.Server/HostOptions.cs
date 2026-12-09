@@ -1,0 +1,140 @@
+using System.Globalization;
+
+namespace Kunio.Game.Server;
+
+/// <summary>
+/// E5.l: the options of <c>host</c> (NETPLAY.md §11). They come from the command line and, with <c>--config &lt;file&gt;</c>, from a
+/// config file of <c>name value</c> lines (the option names without the dashes, <c>#</c> comments); the command line wins. Relative
+/// paths of a config file are taken from the file's folder, those of the command line from the current folder.
+/// </summary>
+public sealed class HostOptions
+{
+    public const int DefaultPort = 7777;
+    public const string DefaultKeyFile = "key.txt", DefaultPack = "packs/classic";
+
+    public int Port { get; private set; } = DefaultPort;
+    public string KeyFile { get; private set; } = DefaultKeyFile;
+    public string? AllowFile { get; private set; }
+    public int MaxPlayers { get; private set; } = Kunio.Game.Net.Messages.Welcome.MaxPlayerId;
+    public string Pack { get; private set; } = DefaultPack;
+    public IReadOnlyList<string> Mods { get; private set; } = Array.Empty<string>();
+    public string? Admin { get; private set; }
+    public string? LogFile { get; private set; }
+    public string RoomName { get; private set; } = "Kunio";
+    public bool Help { get; private set; }
+
+    /// <summary>A protocol string (a player or room name) is at most 32 UTF-8 bytes (NETPLAY.md §3).</summary>
+    public const int MaxNameBytes = 32;
+
+    public const string Usage =
+@"Usage: Kunio.Game.Server host [options]
+
+Runs a dedicated netplay server. Clients need the server's address, port and room key.
+
+  --port <n>          UDP port (default 7777)
+  --key-file <file>   file whose first line is the room key (default key.txt); the key is never logged
+  --allow <file>      IP allowlist: one IPv4/IPv6 address or CIDR per line, # comments; reloaded on SIGHUP or when the
+                      file changes. Without it every address may try the key.
+  --max-players <n>   players in the room, humans and spectators (1..32, default 32)
+  --pack <dir>        the base content pack (default packs/classic); never part of the server build
+  --mods <a,b>        mods in load order: paths, or names of folders next to the base pack
+  --admin <name>      the player who joins with this name is the host (default: the first player)
+  --name <text>       the room name shown in the lobby (default Kunio)
+  --log <file>        also append the log to this file
+  --config <file>     read options from a file of 'name value' lines (e.g. 'port 7777'); the command line wins
+  --help              this text
+
+Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad arguments.";
+
+    /// <summary>Parses the arguments after <c>host</c>. A config file is read here; its errors are argument errors.</summary>
+    public static bool TryParse(string[] args, out HostOptions options, out string error)
+    {
+        options = new HostOptions();
+        var cli = new List<(string Name, string? Value)>();
+        string? config = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            string a = args[i];
+            if (a is "--help" or "-h" or "-?") { options.Help = true; continue; }
+            if (!a.StartsWith("--", StringComparison.Ordinal)) { error = $"unexpected argument '{a}'"; return false; }
+            string name = a[2..];
+            if (!Known(name)) { error = $"unknown option '{a}'"; return false; }
+            if (i + 1 >= args.Length) { error = $"{a} needs a value"; return false; }
+            string value = args[++i];
+            if (name == "config") config = value;
+            else cli.Add((name, value));
+        }
+
+        if (options.Help) { error = ""; return true; }
+        if (config != null)
+        {
+            string text;
+            try { text = File.ReadAllText(config); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { error = $"cannot read {config}: {e.Message}"; return false; }
+            string folder = Path.GetDirectoryName(Path.GetFullPath(config)) ?? ".";
+            string[] lines = text.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                int hash = line.IndexOf('#');
+                if (hash >= 0) line = line[..hash];
+                line = line.Trim();
+                if (line.Length == 0) continue;
+                int space = line.IndexOfAny(new[] { ' ', '\t' });
+                string name = space < 0 ? line : line[..space];
+                string value = space < 0 ? "" : line[(space + 1)..].Trim();
+                if (!Known(name) || name == "config") { error = $"{config}: line {i + 1}: unknown option '{name}'"; return false; }
+                if (value.Length == 0) { error = $"{config}: line {i + 1}: '{name}' needs a value"; return false; }
+                if (!options.Set(name, value, folder, out error)) { error = $"{config}: line {i + 1}: {error}"; return false; }
+            }
+        }
+
+        foreach ((string name, string? value) in cli)
+            if (!options.Set(name, value!, null, out error)) return false;
+        error = "";
+        return true;
+    }
+
+    private static bool Known(string name) =>
+        name is "port" or "key-file" or "allow" or "max-players" or "pack" or "mods" or "admin" or "log" or "name" or "config";
+
+    private bool Set(string name, string value, string? folder, out string error)
+    {
+        error = "";
+        switch (name)
+        {
+            case "port":
+                if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int port) || port < 1 || port > 65535)
+                { error = $"--port: '{value}' is not a port 1..65535"; return false; }
+                Port = port;
+                return true;
+            case "max-players":
+                if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int max) || max < 1 || max > 32)
+                { error = $"--max-players: '{value}' is not 1..32"; return false; }
+                MaxPlayers = max;
+                return true;
+            case "key-file": KeyFile = PathFrom(folder, value); return true;
+            case "allow": AllowFile = PathFrom(folder, value); return true;
+            case "pack": Pack = PathFrom(folder, value); return true;
+            case "log": LogFile = PathFrom(folder, value); return true;
+            case "mods":
+                Mods = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(m => LooksLikePath(m) ? PathFrom(folder, m) : m).ToArray();
+                return true;
+            case "admin":
+            case "name":
+                if (System.Text.Encoding.UTF8.GetByteCount(value) > MaxNameBytes) { error = $"--{name}: at most {MaxNameBytes} UTF-8 bytes"; return false; }
+                if (name == "admin") Admin = value; else RoomName = value;
+                return true;
+            default: error = $"unknown option '--{name}'"; return false;
+        }
+    }
+
+    private static bool LooksLikePath(string mod) => mod.Contains('/') || mod.Contains('\\') || mod.StartsWith('.');
+
+    private static string PathFrom(string? folder, string path) => folder == null || Path.IsPathRooted(path) ? path : Path.Combine(folder, path);
+
+    /// <summary>A mod's folder: a path as given, else a folder of that name next to the base pack.</summary>
+    public string ModPath(string mod) =>
+        LooksLikePath(mod) || Path.IsPathRooted(mod) ? mod : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Pack)) ?? ".", mod);
+}

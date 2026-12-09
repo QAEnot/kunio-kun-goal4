@@ -1,7 +1,7 @@
 ---
 id: E5.l
 title: Dedicated server CLI, allowlist, Dockerfile and systemd unit
-status: todo
+status: done
 estimate: 60m
 depends: E5.f
 scope: src/Game.Server/; deploy/; tasks/E5-netplay/l-dedicated/
@@ -47,6 +47,6 @@ python scripts/tasks.py --check
 Expected: the solution passes; `dotnet run --project src/Game.Server -- host --help` prints the usage; a local run accepts a loopback client from E5.i's helper (describe in NOTES.md).
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E5.l: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E5.l: <summary>`.
