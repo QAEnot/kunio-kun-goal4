@@ -8,10 +8,10 @@ using Kunio.Game.Presentation.Modern;
 namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
-/// E20.j: the locker room's "Р¤РѕСЂРјР°" (not in the original or T358; developer, 2026-12-09): the team's kit from T358's kit table (E20.h),
-/// four items "Р¤СѓС‚Р±РѕР»РєР°", "РЁРѕСЂС‚С‹", "Р¤СѓС‚Р±РѕР»РєР° РІСЂР°С‚Р°СЂСЏ", "РЁРѕСЂС‚С‹ РІСЂР°С‚Р°СЂСЏ" each with a swatch of its colour, and "РќР°Р·Р°Рґ". Up and Down move
+/// E20.j: the locker room's "Форма" (not in the original or T358; developer, 2026-12-09): the team's kit from T358's kit table (E20.h),
+/// four items "Футболка", "Шорты", "Футболка вратаря", "Шорты вратаря" each with a swatch of its colour, and "Назад". Up and Down move
 /// with a wrap, Left and Right step the item's colour through the 16 of the table with a wrap (<see cref="Changed"/> at once); B, or A or
-/// Start on "РќР°Р·Р°Рґ", leaves (<see cref="Closed"/>). The field player and the keeper wear the kit below; a red line shows while the field
+/// Start on "Назад", leaves (<see cref="Closed"/>). The field player and the keeper wear the kit below; a red line shows while the field
 /// kit clashes with the opponent's (<see cref="Clash"/>). The swatches are canvas indices <see cref="Swatch"/>, coloured by the view.
 /// </summary>
 public sealed class KitScreen : UiScreen
@@ -96,7 +96,7 @@ public sealed class KitScreen : UiScreen
     }
 
     // A line of 20 lines per item: the marker, the name over a dotted rule, the colour's swatch (white-framed) between в—Ђ в–¶ at the right;
-    // "РќР°Р·Р°Рґ" after a gap; the clash line under the list.
+    // "Назад" after a gap; the clash line under the list.
     private sealed class List : UiElement
     {
         private readonly KitScreen _s;

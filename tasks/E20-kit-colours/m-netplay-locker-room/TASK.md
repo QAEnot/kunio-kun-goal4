@@ -1,7 +1,7 @@
 ---
 id: E20.m
 title: "Netplay Tactics phase on the game's locker room with the Kit menu; В игру refused on a clash"
-status: todo
+status: done
 estimate: 60m
 depends: E20.l
 scope: godot/Scripts/Net/; godot/Scripts/Ui/Screens/; godot/Scripts/Boot/; godot/Scenes/; data/text/; tasks/E20-kit-colours/m-netplay-locker-room/
@@ -40,6 +40,6 @@ godot headless: --smoke-pack artifacts/packs/classic --smoke-netplay  (as E5.m N
 ```
 
 ## Done when
-- [ ] A net captain changes the kit in the locker room as offline; a clash refuses В игру.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E20.m: …`.
+- [x] A net captain changes the kit in the locker room as offline; a clash refuses В игру.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E20.m: …`.
