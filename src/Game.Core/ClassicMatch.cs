@@ -180,6 +180,16 @@ namespace Kunio.Game.Core
         /// <summary>A snapshot from <see cref="SaveState"/>, or a bare RAM image (<see cref="StateSize"/> bytes, not frozen).</summary>
         public void LoadState(ReadOnlySpan<byte> state)
         {
+            LoadSnapshot(state, _ram, _state);
+            Steps = 0;
+        }
+
+        /// <summary>E5.m: <see cref="LoadState"/> into another RAM and step state (the client's picture of a network match, which runs the
+        /// same steps through the presentation). Validates everything before it changes anything.</summary>
+        public static void LoadSnapshot(ReadOnlySpan<byte> state, Span<byte> ram, ClassicStepState stepState)
+        {
+            if (ram.Length != StateSize) throw new ArgumentException($"The RAM is {StateSize} bytes.", nameof(ram));
+            if (stepState is null) throw new ArgumentNullException(nameof(stepState));
             if (state.Length != StateSize && state.Length != StateSize + 2 && state.Length != StateSize + 3 && state.Length != SnapshotSize
                 && state.Length != ExtendedSnapshotSize)
                 throw new ArgumentException($"A state is {StateSize} bytes of RAM or a {SnapshotSize}- or {ExtendedSnapshotSize}-byte snapshot.", nameof(state));
@@ -193,27 +203,26 @@ namespace Kunio.Game.Core
             var humans = state.Length == ExtendedSnapshotSize ? new Flow.HumanControl() : null;
             humans?.Load(state.Slice(SnapshotSize));
 
-            state.Slice(0, StateSize).CopyTo(_ram);
+            state.Slice(0, StateSize).CopyTo(ram);
             if (state.Length > StateSize)
             {
-                _state.Pad3Freeze = (state[StateSize] & 1) != 0;
-                _state.ViewRule = (state[StateSize] & 2) != 0 ? ClassicViewRule.Wide
+                stepState.Pad3Freeze = (state[StateSize] & 1) != 0;
+                stepState.ViewRule = (state[StateSize] & 2) != 0 ? ClassicViewRule.Wide
                     : (state[StateSize] & 8) != 0 ? ClassicViewRule.Fill : ClassicViewRule.Classic;
-                _state.HalfBreak = (state[StateSize] & 4) != 0;
-                _state.Pause = state[StateSize + 1];
-                _state.Kick = state.Length >= StateSize + 3 ? state[StateSize + 2] : (byte)0;
-                if (state.Length >= SnapshotSize) _state.Passes.Load(state.Slice(StateSize + 3));
-                else _state.Passes.Clear();
+                stepState.HalfBreak = (state[StateSize] & 4) != 0;
+                stepState.Pause = state[StateSize + 1];
+                stepState.Kick = state.Length >= StateSize + 3 ? state[StateSize + 2] : (byte)0;
+                if (state.Length >= SnapshotSize) stepState.Passes.Load(state.Slice(StateSize + 3));
+                else stepState.Passes.Clear();
             }
             else
             {
-                _state.Pad3Freeze = _state.HalfBreak = false;
-                _state.Pause = _state.Kick = 0;
-                _state.Passes.Clear();
+                stepState.Pad3Freeze = stepState.HalfBreak = false;
+                stepState.Pause = stepState.Kick = 0;
+                stepState.Passes.Clear();
             }
 
-            _state.Humans = humans;
-            Steps = 0;
+            stepState.Humans = humans;
         }
 
         /// <summary>FNV-1a 64 over the RAM, and over the step-state flags only while one is set (so Classic hashes

@@ -1,0 +1,299 @@
+using System;
+using Kunio.Game.Net.Authentication;
+using Kunio.Game.Net.Client.Timing;
+using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Simulation;
+using Kunio.Game.Net.Transport;
+
+namespace Kunio.Game.Net.Client
+{
+    /// <summary>Where a <see cref="NetClient"/> is.</summary>
+    public enum NetClientStage
+    {
+        /// <summary>Waiting for the transport and the handshake (NETPLAY.md §4).</summary>
+        Connecting,
+        /// <summary>Welcomed: the lobby (phases Room .. Tactics, Result; §5).</summary>
+        Lobby,
+        /// <summary>A match runs (<see cref="NetClient.Match"/>).</summary>
+        Match,
+        /// <summary>The handshake failed, the server left or rejected us, or we quit.</summary>
+        Closed,
+    }
+
+    /// <summary>
+    /// E5.m: one client of a room, engine free: the handshake (with the room key), PeerInfo with the own gameplay hash, the lobby's
+    /// LobbyState and Players, lobby requests and menu edits, Ping in the lobby (so the link estimate is ready at Start), and from
+    /// Start on a <see cref="MatchClient"/> on a match the caller builds. A Reconnect token (E5.k) can be given to take a kept slot
+    /// back. Everything runs on the caller's thread inside <see cref="Tick"/> (the transport is polled there).
+    /// </summary>
+    public sealed class NetClient : IDisposable
+    {
+        private readonly ITransport _transport;
+        private readonly RoomKey _key;
+        private readonly string _gameVersion;
+        private readonly byte[] _gameplayHash;
+        private readonly string _packList;
+        private readonly Func<long> _clock;
+        private readonly Func<Start, INetMatch> _matchFactory;
+        private readonly byte[]? _reconnectToken;
+        private ClientHandshake? _handshake;
+        private int _server = -1;
+        private long _lastPing = -ClientTiming.PingIntervalMs;
+        private State? _early;                                                 // a State before the match client exists (reconnect)
+
+        /// <param name="transport">Connecting to the server (<see cref="LiteNetTransport.Connect"/>); owned and disposed by this client.</param>
+        /// <param name="matchFactory">Builds the match of a Start (normally <see cref="ClassicNetMatch.Create"/> with the pack's ROM).</param>
+        /// <param name="reconnectToken">A previous Welcome's token: after the handshake the client asks for its kept slot (§10).</param>
+        public NetClient(ITransport transport, RoomKey key, string gameVersion, string playerName, byte[] gameplayHash, string packList,
+            Func<long> clock, Func<Start, INetMatch> matchFactory, byte[]? reconnectToken = null)
+        {
+            _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+            _key = key ?? throw new ArgumentNullException(nameof(key));
+            _gameVersion = gameVersion ?? throw new ArgumentNullException(nameof(gameVersion));
+            Name = playerName ?? throw new ArgumentNullException(nameof(playerName));
+            _gameplayHash = gameplayHash ?? throw new ArgumentNullException(nameof(gameplayHash));
+            _packList = packList ?? throw new ArgumentNullException(nameof(packList));
+            _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+            _matchFactory = matchFactory ?? throw new ArgumentNullException(nameof(matchFactory));
+            _reconnectToken = reconnectToken;
+            _transport.Connected += OnConnected;
+            _transport.Disconnected += OnDisconnected;
+            _transport.Received += OnReceived;
+        }
+
+        public string Name { get; }
+        public NetClientStage Stage { get; private set; }
+
+        /// <summary>Why the client is <see cref="NetClientStage.Closed"/>: the handshake's failure, the server's Leave or Reject, ...</summary>
+        public string? CloseText { get; private set; }
+
+        /// <summary>The server's reason when it rejected us or left (null otherwise).</summary>
+        public CloseReason? CloseReason { get; private set; }
+
+        public byte PlayerId => _handshake?.PlayerId ?? 0;
+        public uint RoomId => _handshake?.RoomId ?? 0;
+
+        /// <summary>The token to reconnect with (§10), empty before the Welcome.</summary>
+        public byte[] ReconnectToken => _handshake?.ReconnectToken ?? Array.Empty<byte>();
+
+        public LobbyState? Lobby { get; private set; }
+        public Players? Players { get; private set; }
+        public Start? LastStart { get; private set; }
+        public MatchClient? Match { get; private set; }
+        public ClientTiming Timing { get; } = new ClientTiming();
+
+        /// <summary>The own human number (1-12) in the newest LobbyState, 0 = none (a spectator).</summary>
+        public int HumanNumber
+        {
+            get
+            {
+                if (Lobby == null || PlayerId == 0) return 0;
+                for (int i = 0; i < Lobby.Slots.Count; i++)
+                    if (Lobby.Slots[i].PlayerId == PlayerId) return i + 1;
+                return 0;
+            }
+        }
+
+        /// <summary>The server's gameplay hash equals ours (else we cannot take a human number, §4 step 7).</summary>
+        public bool SameGameplay => Lobby != null && Lobby.GameplayHash.SequenceEqual(_gameplayHash);
+
+        public bool IsHost => Lobby != null && PlayerId != 0 && Lobby.HostPlayerId == PlayerId;
+
+        /// <summary>A line for the log: lobby changes, the match's desyncs and resyncs, the close.</summary>
+        public event Action<string>? Log;
+
+        /// <summary>A new LobbyState or Players arrived.</summary>
+        public event Action? LobbyChanged;
+
+        /// <summary>A match began: <see cref="Match"/> is set.</summary>
+        public event Action<MatchClient>? MatchStarted;
+
+        /// <summary>The match ended (the lobby left phase Match): <see cref="Match"/> is null again.</summary>
+        public event Action? MatchEnded;
+
+        /// <summary>A message the client does not take itself (e.g. Reject during a match): for the caller's display.</summary>
+        public event Action<Message>? Other;
+
+        /// <summary>Polls the transport, runs the handshake's timeout, pings in the lobby and runs the match (own <paramref name="pad"/>).</summary>
+        public void Tick(byte pad)
+        {
+            _transport.Poll();
+            long now = _clock();
+            _handshake?.Tick();
+            if (Stage == NetClientStage.Match && Match != null)
+            {
+                Match.Tick(now, pad);
+                return;
+            }
+
+            if (Stage == NetClientStage.Lobby && now - _lastPing >= ClientTiming.PingIntervalMs)
+            {
+                _lastPing = now;
+                Send(new Ping((uint)now, 0, -1));
+            }
+        }
+
+        public void Request(LobbyAction action, int humanNumber = 0, int playerId = 0) => Send(new LobbyRequest(action, humanNumber, playerId));
+
+        /// <summary>A menu edit on the newest LobbyState's revision (a stale one is refused by the server, the next state tells).</summary>
+        public void Edit(MenuEditKind kind, params byte[] payload)
+        {
+            if (Lobby == null) return;
+            Send(new MenuEdit(kind, Lobby.Revision, payload));
+        }
+
+        public void Command(Command command) => Send(new CommandRequest(command));
+
+        /// <summary>Leaves on purpose (§10: the slot is freed) and closes the connection.</summary>
+        public void Quit()
+        {
+            if (Stage == NetClientStage.Closed) return;
+            Send(new Leave(Messages.CloseReason.Quit));
+            _transport.Poll();
+            Close("quit", null);
+        }
+
+        public void Send(Message message)
+        {
+            if (_server < 0 || Stage == NetClientStage.Closed) return;
+            _transport.Send(_server, message.Channel, MessageCodec.ToBytes(message));
+        }
+
+        public void Dispose()
+        {
+            _transport.Connected -= OnConnected;
+            _transport.Disconnected -= OnDisconnected;
+            _transport.Received -= OnReceived;
+            _transport.Dispose();
+        }
+
+        private void OnConnected(int peer)
+        {
+            if (_server >= 0) return;
+            _server = peer;
+            _handshake = new ClientHandshake(_transport, peer, _key, _gameVersion, Name, _clock);
+            _handshake.Finished += h =>
+            {
+                if (h.State != HandshakeState.Welcomed)
+                {
+                    CloseReason = h.RejectReason;
+                    Close("handshake failed: " + h.Failure, h.RejectReason);
+                    return;
+                }
+
+                Stage = NetClientStage.Lobby;
+                Log?.Invoke($"welcomed as player {h.PlayerId} in room {h.RoomId}");
+                Send(new PeerInfo(_gameplayHash, _packList));
+                if (_reconnectToken != null) Send(new Reconnect(_reconnectToken, -1));
+            };
+            _handshake.Begin();
+        }
+
+        private void OnDisconnected(int peer, string reason)
+        {
+            if (peer != _server) return;
+            _handshake?.OnDisconnected(peer);
+            if (Stage != NetClientStage.Closed) Close(CloseReason != null ? $"server left: {CloseReason}" : $"disconnected: {reason}", CloseReason);
+        }
+
+        private void OnReceived(int peer, int channel, ReadOnlyMemory<byte> data)
+        {
+            if (peer != _server) return;
+            if (_handshake != null && _handshake.OnReceived(peer, data.Span))
+            {
+                if (_handshake.State == HandshakeState.Failed && Stage != NetClientStage.Closed)
+                    Close("handshake failed: " + _handshake.Failure, _handshake.RejectReason);
+                return;
+            }
+
+            Message m;
+            try { m = MessageCodec.Read(data.Span); }
+            catch (FormatException e)
+            {
+                Log?.Invoke("malformed message: " + e.Message);
+                return;
+            }
+
+            long now = _clock();
+            if (Match != null && Match.OnMessage(m, now)) return;
+            switch (m)
+            {
+                case LobbyState lobby:
+                    Lobby = lobby;
+                    if (Match != null && lobby.Phase != LobbyPhase.Match) EndMatch();
+                    LobbyChanged?.Invoke();
+                    break;
+                case Players players:
+                    Players = players;
+                    LobbyChanged?.Invoke();
+                    break;
+                case Ping ping:
+                    Timing.OnPong(ping.EchoTimeMs, ping.SenderTimeMs, (uint)now, ping.SenderStep, -1);
+                    break;
+                case Start start:
+                    BeginMatch(start, now);
+                    break;
+                case State state when Match == null:
+                    _early = state;
+                    break;
+                case Leave leave:
+                    CloseReason = leave.Reason;
+                    Close($"the server ended the connection: {leave.Reason}", leave.Reason);
+                    break;
+                case Reject reject:
+                    Log?.Invoke($"refused: {reject.Reason}: {reject.Text}");
+                    Other?.Invoke(reject);
+                    break;
+                default:
+                    Other?.Invoke(m);
+                    break;
+            }
+        }
+
+        private void BeginMatch(Start start, long now)
+        {
+            LastStart = start;
+            INetMatch match = _matchFactory(start);
+            MatchClient client;
+            try { client = new MatchClient(match, start, HumanNumber, Timing, now, Send); }
+            catch (InvalidOperationException e)
+            {
+                Log?.Invoke("start refused: " + e.Message);
+                Send(new Leave(Messages.CloseReason.StartMismatch));
+                Close("the match does not start as the server's (another game build or pack)", Messages.CloseReason.StartMismatch);
+                return;
+            }
+
+            client.Log += line => Log?.Invoke(line);
+            Match = client;
+            Stage = NetClientStage.Match;
+            Log?.Invoke($"match started: seed {start.Seed}, human {client.Session.Human}");
+            if (_early != null)
+            {
+                client.OnMessage(_early, now);
+                _early = null;
+            }
+
+            MatchStarted?.Invoke(client);
+        }
+
+        private void EndMatch()
+        {
+            Match = null;
+            Stage = NetClientStage.Lobby;
+            MatchEnded?.Invoke();
+        }
+
+        private void Close(string text, CloseReason? reason)
+        {
+            if (Stage == NetClientStage.Closed) return;
+            bool inMatch = Match != null;
+            Stage = NetClientStage.Closed;
+            CloseText = text;
+            CloseReason ??= reason;
+            Log?.Invoke(text);
+            if (_server >= 0) _transport.Disconnect(_server);
+            if (inMatch) { Match = null; MatchEnded?.Invoke(); }
+        }
+    }
+}

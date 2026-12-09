@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Threading;
+using Kunio.Game.Net.Authentication;
+using Kunio.Game.Net.Transport;
+
+namespace Kunio.Game.Net.Server
+{
+    /// <summary>
+    /// E5.m: the in-client host (NETPLAY.md §11): a <see cref="ServerCore"/> on a UDP port, ticked every millisecond on its own
+    /// background thread (the game's frame loop is too coarse for the step deadline). The client joins it over loopback like any other
+    /// server. Everything of the core stays on that thread; the log lines are queued for the owner (<see cref="TryTakeLog"/>).
+    /// </summary>
+    public sealed class ServerThread : IDisposable
+    {
+        private readonly LiteNetTransport _transport;
+        private readonly ServerCore _core;
+        private readonly Thread _thread;
+        private readonly ConcurrentQueue<string> _log = new ConcurrentQueue<string>();
+        private volatile bool _stop;
+        private volatile bool _closed;
+
+        private ServerThread(LiteNetTransport transport, ServerCore core)
+        {
+            _transport = transport;
+            _core = core;
+            _core.Log += line => _log.Enqueue(line);
+            _core.RoomClosed += () => _closed = true;
+            _thread = new Thread(Run) { IsBackground = true, Name = "Kunio server" };
+        }
+
+        /// <summary>Listens on <paramref name="port"/> (0: a free port, see <see cref="Port"/>) and starts the thread. The options'
+        /// <see cref="ServerOptions.Clock"/> is replaced by this thread's stopwatch.</summary>
+        public static ServerThread Start(int port, Func<Func<long>, ServerOptions> options)
+        {
+            if (options is null) throw new ArgumentNullException(nameof(options));
+            Stopwatch watch = Stopwatch.StartNew();
+            ServerOptions o = options(() => watch.ElapsedMilliseconds);
+            LiteNetTransport transport = LiteNetTransport.Listen(port);
+            var server = new ServerThread(transport, new ServerCore(transport, o));
+            server._thread.Start();
+            return server;
+        }
+
+        public int Port => _transport.LocalPort;
+
+        /// <summary>The room closed (everybody gone, E5.q) or <see cref="Dispose"/> ran.</summary>
+        public bool Closed => _closed;
+
+        /// <summary>Hashes of the server's confirmed states (step, hash), raised on the server thread.</summary>
+        public event Action<int, ulong>? Hashed
+        {
+            add => _core.Hashed += value;
+            remove => _core.Hashed -= value;
+        }
+
+        public bool TryTakeLog(out string line)
+        {
+            bool taken = _log.TryDequeue(out string? l);
+            line = l ?? "";
+            return taken;
+        }
+
+        /// <summary>Stops the room: Leave(ServerShutdown) to everybody, about a second for it to go out, then the port closes.</summary>
+        public void Dispose()
+        {
+            if (_stop) return;
+            _stop = true;
+            _thread.Join();
+            _transport.Dispose();
+            _closed = true;
+        }
+
+        private void Run()
+        {
+            while (!_stop)
+            {
+                _core.Tick();
+                Thread.Sleep(1);
+            }
+
+            _core.Shutdown();
+            var linger = Stopwatch.StartNew();
+            while (linger.ElapsedMilliseconds < ServerHandshake.LingerMs + 200)
+            {
+                _core.Tick();
+                Thread.Sleep(1);
+            }
+
+            _core.Dispose();
+        }
+    }
+}

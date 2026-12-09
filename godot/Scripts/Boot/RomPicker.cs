@@ -33,6 +33,7 @@ public partial class RomPicker : Control
     private Button _capture = null!;
     private Button _play = null!;
     private Button _classic = null!;
+    private Button _network = null!;
     private static bool s_started;                                              // E14.g: release builds open the menu once, at start
 
     public override void _Ready()
@@ -59,6 +60,10 @@ public partial class RomPicker : Control
         _classic = new Button { Text = _text["boot.classic"], Visible = OS.IsDebugBuild(), Disabled = true };
         _classic.Pressed += Play;
         options.AddSibling(_classic);
+        // E5.m: the network game (host or join), on the loaded pack.
+        _network = new Button { Text = _text["boot.network"], Disabled = true, SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+        _network.Pressed += () => GetTree().ChangeSceneToFile(Kunio.Client.Net.JoinScreen.ScenePath);
+        _play.AddSibling(_network);
         GetNode<Button>("%Browse").Pressed += () => _dialog.PopupCentered(new Vector2I(900, 600));
         GetNode<Button>("%Load").Pressed += () => Load(_path.Text);
         _dialog.FileSelected += file => { _path.Text = file; Load(file); };
@@ -107,6 +112,7 @@ public partial class RomPicker : Control
             _capture.Disabled = false;
             _play.Disabled = false;
             _classic.Disabled = false;
+            _network.Disabled = false;
             // E14.g: a player's build goes straight to the main menu; the boot screen stays for errors and the developer's options.
             if (!OS.IsDebugBuild() && !s_started) GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.IntroView.ScenePath);
             s_started = true;
@@ -931,6 +937,15 @@ public partial class RomPicker : Control
                 Kunio.Client.Ui.Screens.TeamSelectView.Series = null;
                 GetTree().Root.CallDeferred(Node.MethodName.AddChild, new Kunio.Client.Debug.FlowPilot { Name = "FlowPilot" });
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.IntroView.ScenePath);   // E18.p, E18.q
+                return;
+            }
+            if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-netplay") >= 0)
+            {
+                // E5.m: host and join two in-process clients over loopback; NetSmoke prints KUNIO SMOKE NETPLAY and quits.
+                int netSeconds = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-seconds");
+                double length = netSeconds >= 0 && netSeconds + 1 < OS.GetCmdlineUserArgs().Length
+                    && double.TryParse(OS.GetCmdlineUserArgs()[netSeconds + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double ns) && ns > 0 ? ns : 10;
+                Kunio.Client.Net.NetSmoke.Start(GetTree(), length);
                 return;
             }
             bool play = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-play") >= 0;
