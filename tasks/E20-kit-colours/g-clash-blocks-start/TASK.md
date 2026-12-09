@@ -1,7 +1,7 @@
 ---
 id: E20.g
 title: A kit clash blocks the match start and tells the captain to change the kit
-status: todo
+status: done
 estimate: 60m
 depends: E20.j
 scope: src/Game.Presentation/Modern/; src/Game.Net/; godot/Scripts/Boot/; godot/Scripts/Ui/Screens/; godot/Scripts/Net/; data/text/; docs/NETPLAY.md; tests/; tasks/E20-kit-colours/g-clash-blocks-start/

@@ -20,18 +20,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E20.g: E20.g: offline, clashing kits of two humans do not start: team select refuses the start (red line stays), the locker room refuses В игру, moves the cursor to Форма and shows the reason; a computer side re-rolls when a human's Kit menu change clashes; with T358's image the picks are worn as they are (no automatic guest change); netplay left on its named-kit rule (handoff) (2026-12-09)
 - E20.j: E20.j: locker room Kit menu reworked: items Shirt / Shorts / Keeper shirt / Keeper shorts with swatches, Left/Right step the colour through T358's kit table with a wrap, each change is the match's pick at once and saved per team; the field player and keeper wear it; a red line while it clashes with the opponent; named-kit list dropped (Kit item only with T358's image) (2026-12-09)
 - E23 plan: super shot rules Original / Hack (2026-12-09)
 - E20.i: E20.i: kits chosen on team select: after the team a human side dresses its field player (Left/Right shirt, Up/Down shorts) then its keeper, live on the figures with the side's marker; B steps back; a CPU side takes a random non-clashing kit; a red line while the kits clash; human kits saved per team; the match wears the screen's picks (2026-12-09)
 - E20.h: E20.h: kit picks from T358's kit table (KitPick: field and keeper kit bytes, RGB kits, clash test, side defaults $00/$3A from the hack's boot code, random non-clashing pick for a CPU side); picks saved per team in settings ([kits] teams); MatchKitChoice builds the match kits from the picks when T358's image is present (2026-12-09)
 - E19.j: E19.j: the fill frame made of the characters' sprites: SpriteFrameArt builds a 192x64 tile in memory from the pack's T358 image (the two sides' players alternating, stand/run/cheer poses, 55% towards the dark background); MatchRunner takes the teams from RAM and the kit colours of player objects 0/1 from the frame's colour rows (match kits and clash rule included), builds the tile after 30 stable field frames and hides the frame until then; without T358 players (original menus) the placeholder stays (2026-12-09)
-- E22.a: E22.a: full-screen pictures fill the window: bars (and the 16:9 pillarbox of non-field match frames) take the picture's background colour (most frequent colour of its outer columns, per frame), the Fill frame hides on non-field frames, menus scale integer or to fit by the setting; PpuFrameSource.TakenField; FlowPilot KUNIO_WINDOW_SHOTS window screenshots (2026-12-09)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E20.g 60m: [A kit clash blocks the match start and tells the captain to change the kit](E20-kit-colours/g-clash-blocks-start/TASK.md)
+- E22.i 45m: [Chosen menu items shown in red, as used teams; stats view of team select keeps the team](E22-screen-polish/i-chosen-red/TASK.md)
 - E23.a 90m: [T358 super shots: finish the reading (no-super window, forced facing, new chains and scripts)](E23-super-rules/a-t358-supers-research/TASK.md)
 
 ## Waiting on the developer (needs: user)

@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 253 из 268 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 254 из 268 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -160,14 +160,14 @@
 | E2.3 | &nbsp;&nbsp;&nbsp;&nbsp;[Determinism and speed of headless steps](tasks/E2-coverage/E2.3-determinism-performance/TASK.md) | ✅ | 45m | E1.5.a |  |
 | E2.3.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Remove captured animation callbacks from Step](tasks/E2-coverage/E2.3-determinism-performance/a-allocation-callbacks/TASK.md) | ✅ | 60m |  |  |
 | E2.3.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Full-match determinism and allocation acceptance](tasks/E2-coverage/E2.3-determinism-performance/b-full-match-acceptance/TASK.md) | ✅ | 60m | E1.5.b, E2.3.1 |  |
-| E20 | **[Kit colours chosen for a match and seen by every player](tasks/E20-kit-colours/GROUP.md)** | ◐ |  | E16 |  |
+| E20 | **[Kit colours chosen for a match and seen by every player](tasks/E20-kit-colours/GROUP.md)** | ✅ |  | E16 |  |
 | E20.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design: a match's kits shared with every client (option b), chosen from pack and mod kit files](tasks/E20-kit-colours/a-design/TASK.md) | ✅ | 60m | E5.e |  |
 | E20.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content: named kit variants per team in kit files](tasks/E20-kit-colours/b-kit-names/TASK.md) | ✅ | 60m | E20.a | → claude |
 | E20.c | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation: match kits per side (wire form), side kits in SpritePalettes, clash rule](tasks/E20-kit-colours/c-match-kits/TASK.md) | ✅ | 60m | E20.a | → claude |
 | E20.d | &nbsp;&nbsp;&nbsp;&nbsp;[Client: kit choice in the locker room before the match; the match draws the match kits](tasks/E20-kit-colours/d-client-kit-choice/TASK.md) | ✅ | 60m | E20.b, E20.c | → claude |
 | E20.e | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay: match kits in LobbyState and Start, captain MenuEdit "kit"](tasks/E20-kit-colours/e-netplay-kits/TASK.md) | ✅ | 60m | E20.c, E5.c, E5.e | → claude |
 | E20.f | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay kits in the client and the hosts: clash rule, captain's picker, Start.Kits drawn](tasks/E20-kit-colours/f-netplay-kit-client/TASK.md) | ✅ | 45m | E20.e, E20.d, E5.m, E5.l | → claude |
-| E20.g | &nbsp;&nbsp;&nbsp;&nbsp;[A kit clash blocks the match start and tells the captain to change the kit](tasks/E20-kit-colours/g-clash-blocks-start/TASK.md) | ☐ ▶ | 60m | E20.j | → claude |
+| E20.g | &nbsp;&nbsp;&nbsp;&nbsp;[A kit clash blocks the match start and tells the captain to change the kit](tasks/E20-kit-colours/g-clash-blocks-start/TASK.md) | ✅ | 60m | E20.j | → claude |
 | E20.h | &nbsp;&nbsp;&nbsp;&nbsp;[Kit picks from T358's kit table, saved per team; random non-clashing kit for an AI side](tasks/E20-kit-colours/h-kit-pick-model/TASK.md) | ✅ | 60m | E20.f | → claude |
 | E20.i | &nbsp;&nbsp;&nbsp;&nbsp;[Team select: after the team, choose the field player's and the keeper's kit (Left/Right shirt, Up/Down shorts)](tasks/E20-kit-colours/i-team-select-kits/TASK.md) | ✅ | 60m | E20.h | → claude |
 | E20.j | &nbsp;&nbsp;&nbsp;&nbsp;[Locker room "Kit" menu: Shirt / Shorts items (field and keeper) changed with Left/Right, clash warning](tasks/E20-kit-colours/j-kit-menu-colours/TASK.md) | ✅ | 45m | E20.i | → claude |
@@ -184,7 +184,7 @@
 | E22.f | &nbsp;&nbsp;&nbsp;&nbsp;[Esc opens the settings anywhere: offline match pauses, netplay keeps running, leave-room item](tasks/E22-screen-polish/f-esc-settings/TASK.md) | ☐ | 45m | E22.e | → claude |
 | E22.g | &nbsp;&nbsp;&nbsp;&nbsp;[Ctrl+R resets to the title screen (netplay: leave the room after a confirmation)](tasks/E22-screen-polish/g-ctrl-r-reset/TASK.md) | ☐ | 30m | E22.k | → claude |
 | E22.h | &nbsp;&nbsp;&nbsp;&nbsp;[Menu sounds: move, choose and cancel as the original or T358 plays them](tasks/E22-screen-polish/h-menu-sounds/TASK.md) | ☐ | 60m | E22.g | → claude |
-| E22.i | &nbsp;&nbsp;&nbsp;&nbsp;[Chosen menu items shown in red, as used teams; stats view of team select keeps the team](tasks/E22-screen-polish/i-chosen-red/TASK.md) | ☐ | 45m | E22.a, E20.g | → claude |
+| E22.i | &nbsp;&nbsp;&nbsp;&nbsp;[Chosen menu items shown in red, as used teams; stats view of team select keeps the team](tasks/E22-screen-polish/i-chosen-red/TASK.md) | ☐ ▶ | 45m | E22.a, E20.g | → claude |
 | E22.k | &nbsp;&nbsp;&nbsp;&nbsp;[Half time of 1 minute (choices 1, 2, 3, 4; default 2)](tasks/E22-screen-polish/k-one-minute-half/TASK.md) | ☐ | 45m | E22.i | → claude |
 | E22.l | &nbsp;&nbsp;&nbsp;&nbsp;[Network game screens (Join, Lobby) in the game's style](tasks/E22-screen-polish/l-net-screens-style/TASK.md) | ☐ | 60m | E22.f | → claude |
 | E22.m | &nbsp;&nbsp;&nbsp;&nbsp;[Boot screen and remaining dialogs in the game's style](tasks/E22-screen-polish/m-boot-style/TASK.md) | ☐ | 60m | E22.l | → claude |
