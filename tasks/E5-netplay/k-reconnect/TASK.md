@@ -28,6 +28,8 @@ Netplay over real networks loses connections; the match must go on.
 1. `Sessions/PlayerSessions.cs`: tokens, last-seen times, slot ownership; disconnected slot input policy.
 2. Reconnect: token check, `State` + inputs since, slot returned from the next unconfirmed step.
 3. Replacement (captain's SetController).
+3a. Players: a dropped player stays listed (health 3, shown disabled) while its slot is kept; flag bit 3 "waiting to join" for a
+   human active again whose position the AI still plays (developer 2026-12-09).
 4. Tests: reconnect after 10 s → same slot, hashes equal; after 5 min → slot freed; replaced meanwhile → reserve; quit → freed at once; wrong token → `Reject`.
 
 ## Do not

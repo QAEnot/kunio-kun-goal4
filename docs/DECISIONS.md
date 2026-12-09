@@ -49,6 +49,9 @@ the linked file.
   takes over again on return; a dropped player's slot is kept 5 minutes unless the captain (or its successor) puts another human
   there; quitting frees the slot at once; in a held break the team votes to wait for its absent players (majority, undecided =
   wait); if everybody is gone the match is kept 5 minutes, then ended. [docs/NETPLAY.md §10](NETPLAY.md)
+- 2026-12-09: a player who is back (active again) while the AI plays their position waits; the others see "ready to join";
+  any player may pause and the waiting player takes their position in that pause. A dropped player's name stays in the list,
+  shown disabled. [docs/NETPLAY.md §10](NETPLAY.md)
 - 2026-12-09: no time limit for a held half break: the players may wait as long as they need; the server keeps running.
   [docs/NETPLAY.md §6](NETPLAY.md)
 

@@ -59,7 +59,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..6), U16 base revision, B length, bytes | ≤ 260 |
 | 0x14 | Start | S→C | 0 | Cfg, Ser, U16 seed, U64 start state hash, U32 server time of step 0 (ms) | 81 |
-| 0x15 | Players | S→C | 0 | B count (0..32), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 1122 |
+| 0x15 | Players | S→C | 0 | B count (0..32), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 1122 |
 | 0x20 | Input | C→S | 1 | B human number (1..12), I32 first step, B count n (1..16), n × B pad byte, I32 last confirmed step seen (-1: none) | 11 + n |
 | 0x21 | Confirmed | S→C | 1 | I32 first step, B count n (1..8), n × (12 B inputs, B command count (0..12), commands as Cmd), B has hash (0/1), [I32 step, U64 hash] | 7 + 13n (+12) (+ commands) |
 | 0x22 | Ping | either | 1 | U32 sender time (ms), U32 echo time, I32 sender current step | 13 |
@@ -272,6 +272,10 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
   `Changeable` (a pause or a break: a human takes a position only then, developer 2026-11-27), if the AI still drives it. A classic
   line-up (four pads) has no controller commands: neutral input only. "Away" on request: CommandRequest SetController of the
   human's own position to the AI (0).
+
+  **Waiting to join** (developer 2026-12-09): a human active again while the AI still plays its position *waits*; Players sets
+  its flag bit 3 so every client shows "ready to join"; any player may pause (Start), and the position returns in that pause. A
+  dropped player stays in Players (shown disabled, health 3) while its slot is kept (E5.k).
 - **Leave** (either side) is reliable. A human who quits on purpose frees its slot at once: the AI plays its position and a
   captain is succeeded as in §5. A pause it owns can be released by the captains (command 1).
 - **Reconnect** within 5 minutes with the token: the server sends State at its latest confirmed step and the commands/inputs since;
@@ -325,8 +329,6 @@ content pack's gameplay data itself and refuses clients with another hash. Docke
 
 ## 13. Open questions
 
-- Whether a human who is active again may take its position back during play (now: at the next pause or break, the
-  2026-11-27 rule for humans taking positions; E5.p).
 - The time limit for the team select before the server decides
   for a silent captain.
 - Whether a client that joins during a match may take a free human number (now: only spectate until the next game).
