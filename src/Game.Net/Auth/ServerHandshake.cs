@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Security.Cryptography;
+using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Transport;
+
+namespace Kunio.Game.Net.Authentication
+{
+    /// <summary>A client the server authenticated: its peer, player id (1..32), name and reconnect token.</summary>
+    public sealed class AuthenticatedPeer
+    {
+        internal AuthenticatedPeer(int peer, byte playerId, string name, byte[] token)
+        {
+            Peer = peer;
+            PlayerId = playerId;
+            Name = name;
+            ReconnectToken = token;
+        }
+
+        public int Peer { get; }
+        public byte PlayerId { get; }
+        public string Name { get; }
+        public byte[] ReconnectToken { get; }
+    }
+
+    /// <summary>
+    /// The server side of NETPLAY.md §4 (E5.d) for every connecting peer: Hello → Challenge → Auth → Welcome. The owner forwards the
+    /// transport's events (<see cref="OnConnected"/>, <see cref="OnReceived"/>, <see cref="OnDisconnected"/>) and calls
+    /// <see cref="Tick"/> regularly. A peer that has not finished in <see cref="TimeoutMs"/> is dropped; a rejected peer gets
+    /// <see cref="Reject"/> and is dropped <see cref="LingerMs"/> later (so the reliable Reject arrives first) unless it leaves.
+    /// After <see cref="Authenticated"/> the peer's messages are no longer the handshake's (<see cref="OnReceived"/> returns false).
+    /// </summary>
+    public sealed class ServerHandshake
+    {
+        public const int TimeoutMs = 5000, LingerMs = 1000;
+
+        private enum Stage { AwaitHello, AwaitAuth, Closing, Done }
+
+        private sealed class Pending
+        {
+            public Stage Stage;
+            public long Deadline;
+            public string Name = "";
+            public byte[] ServerNonce = Array.Empty<byte>();
+        }
+
+        private readonly ITransport _transport;
+        private readonly RoomKey _key;
+        private readonly string _gameVersion;
+        private readonly Func<long> _clock;
+        private readonly Action<byte[]> _random;
+        private readonly Dictionary<int, Pending> _peers = new Dictionary<int, Pending>();
+        private readonly Dictionary<int, AuthenticatedPeer> _done = new Dictionary<int, AuthenticatedPeer>();
+
+        /// <param name="clock">Milliseconds, monotonic.</param>
+        /// <param name="random">Fills nonces and tokens; default <see cref="RandomNumberGenerator"/>.</param>
+        public ServerHandshake(ITransport transport, RoomKey key, string gameVersion, uint roomId, Func<long> clock,
+            AttemptLimiter? limiter = null, Action<byte[]>? random = null)
+        {
+            _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+            _key = key ?? throw new ArgumentNullException(nameof(key));
+            _gameVersion = gameVersion ?? throw new ArgumentNullException(nameof(gameVersion));
+            RoomId = roomId;
+            _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+            Limiter = limiter ?? new AttemptLimiter();
+            _random = random ?? Fill;
+        }
+
+        public uint RoomId { get; }
+        public AttemptLimiter Limiter { get; }
+
+        /// <summary>Raised when a peer is welcomed.</summary>
+        public event Action<AuthenticatedPeer>? Authenticated;
+
+        /// <summary>Raised when a peer is rejected or dropped during the handshake: the peer and a reason for logs.</summary>
+        public event Action<int, string>? Failed;
+
+        /// <summary>The welcomed peers by peer id (until they disconnect).</summary>
+        public IReadOnlyDictionary<int, AuthenticatedPeer> Peers => _done;
+
+        public void OnConnected(int peer) =>
+            _peers[peer] = new Pending { Stage = Stage.AwaitHello, Deadline = _clock() + TimeoutMs };
+
+        /// <summary>Handles a packet of a peer still in the handshake; false for welcomed or unknown peers (not the handshake's).</summary>
+        public bool OnReceived(int peer, ReadOnlySpan<byte> data)
+        {
+            if (!_peers.TryGetValue(peer, out Pending? p)) return false;
+            if (p.Stage == Stage.Closing) return true;                         // a rejected peer: ignore until it is dropped
+            Message message;
+            try
+            {
+                message = MessageCodec.Read(data);
+            }
+            catch (FormatException e)
+            {
+                Drop(peer, "malformed: " + e.Message);
+                return true;
+            }
+
+            switch (message)
+            {
+                case Hello hello when p.Stage == Stage.AwaitHello:
+                    if (hello.Protocol != Hello.CurrentProtocol || hello.GameVersion != _gameVersion)
+                    {
+                        Reject(peer, p, CloseReason.VersionMismatch, $"protocol {hello.Protocol}, version {hello.GameVersion}");
+                        break;
+                    }
+
+                    p.Name = hello.PlayerName;
+                    p.ServerNonce = new byte[Challenge.NonceSize];
+                    _random(p.ServerNonce);
+                    p.Stage = Stage.AwaitAuth;
+                    Send(peer, new Challenge(p.ServerNonce, RoomId));
+                    break;
+
+                case Auth auth when p.Stage == Stage.AwaitAuth:
+                    Authenticate(peer, p, auth);
+                    break;
+
+                default:
+                    Drop(peer, $"unexpected {message.Type}");
+                    break;
+            }
+
+            return true;
+        }
+
+        public void OnDisconnected(int peer)
+        {
+            _peers.Remove(peer);
+            _done.Remove(peer);
+        }
+
+        /// <summary>Drops peers past their deadline.</summary>
+        public void Tick()
+        {
+            long now = _clock();
+            var late = new List<int>();
+            foreach (KeyValuePair<int, Pending> e in _peers)
+                if (now >= e.Value.Deadline) late.Add(e.Key);
+            foreach (int peer in late)
+            {
+                bool closing = _peers[peer].Stage == Stage.Closing;
+                _peers.Remove(peer);
+                _transport.Disconnect(peer);
+                if (!closing) Failed?.Invoke(peer, "timeout");
+            }
+        }
+
+        private void Authenticate(int peer, Pending p, Auth auth)
+        {
+            string address = _transport.Address(peer) ?? "?";
+            long now = _clock();
+            if (Limiter.Blocked(address, now))
+            {
+                Reject(peer, p, CloseReason.BadKey, "too many tries");          // without checking the proof
+                return;
+            }
+
+            byte[] expected = _key.ClientProof(p.ServerNonce, auth.ClientNonce, p.Name);
+            if (!RoomKey.Same(expected, auth.Proof))
+            {
+                Limiter.Fail(address, now);
+                Reject(peer, p, CloseReason.BadKey, "bad key");
+                return;
+            }
+
+            int playerId = FreePlayerId();
+            if (playerId == 0)
+            {
+                Reject(peer, p, CloseReason.Full, "room full");
+                return;
+            }
+
+            var token = new byte[Welcome.TokenSize];
+            _random(token);
+            _peers.Remove(peer);
+            var welcomed = new AuthenticatedPeer(peer, (byte)playerId, p.Name, token);
+            _done[peer] = welcomed;
+            Send(peer, new Welcome(playerId, _key.ServerProof(auth.ClientNonce, p.ServerNonce), token));
+            Authenticated?.Invoke(welcomed);
+        }
+
+        private int FreePlayerId()
+        {
+            var used = new bool[Welcome.MaxPlayerId + 1];
+            foreach (AuthenticatedPeer a in _done.Values) used[a.PlayerId] = true;
+            for (int id = 1; id <= Welcome.MaxPlayerId; id++)
+                if (!used[id]) return id;
+            return 0;
+        }
+
+        private void Reject(int peer, Pending p, CloseReason reason, string text)
+        {
+            Send(peer, new Reject(reason, text));
+            p.Stage = Stage.Closing;
+            p.Deadline = _clock() + LingerMs;
+            Failed?.Invoke(peer, $"{reason}: {text}");
+        }
+
+        private void Drop(int peer, string why)
+        {
+            _peers.Remove(peer);
+            _transport.Disconnect(peer);
+            Failed?.Invoke(peer, why);
+        }
+
+        private void Send(int peer, Message message) => _transport.Send(peer, message.Channel, MessageCodec.ToBytes(message));
+
+        private static void Fill(byte[] bytes)
+        {
+            using var rng = RandomNumberGenerator.Create();
+            rng.GetBytes(bytes);
+        }
+    }
+}

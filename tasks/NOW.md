@@ -20,18 +20,17 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E5.d: E5.d: HMAC handshake (server and client state machines), mutual proof, per-address rate limit, 5 s timeout; ITransport.Address (2026-12-09)
 - E5.c: E5.c: all 18 NETPLAY.md §3 messages with a strict little-endian codec (deflate State); LiteNetLib 2.1.5 (2026-12-08)
 - E5.b: E5.b: ITransport with LiteNetLib 1.3.5 (UDP) and a seeded in-memory network (latency, jitter, loss) (2026-12-08)
 - E20.d: E20.d: kit choice in the locker room before the first half; the match draws MatchKits after the clash rule (2026-12-08)
 - E20.c: match kits per side (wire form), side kits in SpritePalettes, clash rule (2026-12-08)
 - E20.b: named kit variants per team in kit files (2026-12-08)
-- E20.a: kit design: side kits shared as 128 bytes, captain's choice, named variants, clash rule; leaves b-e (2026-12-08)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E5.d 45m: [Handshake: HMAC challenge/response, mutual proof, rate limit](E5-netplay/d-auth/TASK.md)
 - E5.e 45m: [Lobby state machine (slots, pads, ready, pack hash)](E5-netplay/e-lobby/TASK.md)
 - E5.g 60m: [Client rollback core (prediction, rollback window, re-simulation)](E5-netplay/g-rollback/TASK.md)
 

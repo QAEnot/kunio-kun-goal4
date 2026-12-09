@@ -82,6 +82,8 @@ namespace Kunio.Game.Net.Transport
             if (_peers.TryGetValue(peer, out NetPeer? p)) _manager.DisconnectPeer(p);
         }
 
+        public string? Address(int peer) => _peers.TryGetValue(peer, out NetPeer? p) ? p.Address.ToString() : null;
+
         public void Dispose() => _manager.Stop();
 
         private void OnRequest(ConnectionRequest request)

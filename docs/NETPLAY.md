@@ -84,6 +84,11 @@ clients. Resync ≈ 2.3 KiB.
    authentication). The reconnect token is random.
 7. Client → PeerInfo; a different gameplay hash puts the client in the lobby as `mismatched` (cannot take a human number).
 
+Implementation (E5.d): `Kunio.Game.Net.Authentication` — `RoomKey`, `ServerHandshake`, `ClientHandshake`, `AttemptLimiter`. The
+server answers a wrong version, a bad or rate-limited proof, or a full room (32 player ids) with Reject and drops the peer 1 s later
+(so the reliable Reject arrives first); a message out of order or malformed is dropped at once. The rate limit counts bad proofs per
+address (`ITransport.Address`): after 3 in a minute, further Auths are rejected without checking. Both sides give up after 5 s.
+
 No encryption in protocol 1 (inputs are not secret). A later protocol may add AEAD with a key derived from both nonces.
 
 ## 5. Lobby, menus and series

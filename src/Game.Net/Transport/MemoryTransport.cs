@@ -47,12 +47,19 @@ namespace Kunio.Game.Net.Transport
         {
             Network = network;
             Endpoint = endpoint;
+            LocalAddress = "10.0.0." + endpoint;
         }
 
         public MemoryNetwork Network { get; }
 
         /// <summary>This endpoint's number in its network.</summary>
         public int Endpoint { get; }
+
+        /// <summary>The address peers see for this endpoint (default 10.0.0.n, n = <see cref="Endpoint"/>); tests may give two
+        /// endpoints the same address.</summary>
+        public string LocalAddress { get; set; } = "";
+
+        public string? Address(int peer) => _peers.TryGetValue(peer, out Peer? p) ? p.Remote.LocalAddress : null;
 
         /// <summary>Packets and events not yet delivered.</summary>
         public int PendingCount => _queue.Count;

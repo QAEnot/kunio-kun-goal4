@@ -1,10 +1,10 @@
 ---
 id: E5.d
 title: Handshake: HMAC challenge/response, mutual proof, rate limit
-status: todo
+status: done
 estimate: 45m
 depends: E5.c
-scope: src/Game.Net/Auth/; tests/Game.Net.Tests/Auth/; tasks/E5-netplay/d-auth/
+scope: src/Game.Net/Auth/; src/Game.Net/Transport/; tests/Game.Net.Tests/Auth/; tests/Game.Net.Tests/Transport/LiteNetTransportTests.cs; docs/NETPLAY.md; tasks/E5-netplay/d-auth/
 owner:
 assignee: claude
 needs:
@@ -44,6 +44,6 @@ python scripts/tasks.py --check
 Expected: all auth tests pass.
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E5.d: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E5.d: <summary>`.
