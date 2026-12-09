@@ -6,7 +6,8 @@ The top part is written by hand by the coordinator; the part below the marker is
 ## Focus
 - Milestone M2: **E5 netplay** (developer, 2026-12-08). Order: b transport → c messages → d auth / e lobby / g rollback →
   f server core, h timing → i simulation → j, k, l → m Godot host/join → n audio. Spec: [docs/NETPLAY.md](../docs/NETPLAY.md).
-- E19 Fill view and E20.a-d kits are done; E20.e (netplay kits) follows E5.c and E5.e.
+- E5 netplay and E20 kits (incl. netplay kits E20.e/f) are done.
+- Next: **E22 screen and menu polish** (developer's review 2026-12-09), one chain starting with E22.a (window fill).
 
 ## Open questions for the developer
 - E19.h: the decorative frame art (pattern or texture) past the 640x256 cap; a placeholder is used until then.
@@ -31,7 +32,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - none
 
 ## Ready for claude
-- none
+- E22.a 60m: [Every full-screen picture fills the window: height scale, side bars in the background colour](E22-screen-polish/a-window-fill/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

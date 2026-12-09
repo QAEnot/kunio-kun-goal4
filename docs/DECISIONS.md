@@ -32,6 +32,11 @@ the linked file.
   half settings before every half as in T358. [E15.b](../tasks/E15-localization/b-font/TASK.md), [E14.h](../tasks/E14-new-ui/h-lineup-screen/TASK.md)
 - 2026-12-08: penalties are shot by humans only; the AI takes set pieces as the original does for keepers.
   [E13.i](../tasks/E13-game-flow/i-penalties-humans-only/TASK.md)
+- 2026-12-09: full-screen pictures (menus, intro, presentation, goal, victory) scale to the window height with square
+  pixels; the side bars take the screen's background colour; no re-layout. [E22](../tasks/E22-screen-polish/GROUP.md)
+- 2026-12-09: Ctrl+R returns to the title screen like the console's Reset; in netplay it leaves the room after a
+  confirmation. Settings on Esc anywhere: an offline match pauses, a network match keeps running. Goal and victory
+  screens as T358 draws them. [E22](../tasks/E22-screen-polish/GROUP.md)
 
 ## Players and netplay
 - 2026-11-19: gameplay mods are allowed in netplay; clients compare gameplay hashes. [docs/NETPLAY.md](NETPLAY.md)

@@ -1,6 +1,6 @@
 ---
 id: E20.f
-title: "Netplay kits in the client and the hosts: clash rule, captain's picker, Start.Kits drawn"
+title: Netplay kits in the client and the hosts: clash rule, captain's picker, Start.Kits drawn
 status: done
 estimate: 45m
 depends: E20.e, E20.d, E5.m, E5.l
