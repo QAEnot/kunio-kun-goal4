@@ -1,6 +1,9 @@
 using System.Linq;
 using Godot;
+using Kunio.Client.Boot;
 using Kunio.Game.Net.Client;
+using Kunio.Game.Net.Messages;
+using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Net;
 
@@ -10,6 +13,8 @@ namespace Kunio.Client.Net;
 /// (the picture runs), the second one ticked alongside; <see cref="LobbyPilot"/>s take numbers 1 and 2 and start the match. After
 /// <see cref="NetSession.SmokeSeconds"/> of match (default 10) it compares the confirmed-state hashes of both clients with the host's at
 /// every 20th step and prints <c>KUNIO SMOKE NETPLAY hashes-equal</c> (exit 0) or the first difference (exit 1).
+/// <para>E20.f: in Tactics the side-0 captain sends a kit whose shirt is the guest team's own shirt colour, so the host's clash rule must
+/// change the guest side; the line gets <c>kits=…</c>, and a Start without the captain's kit or with the guest unchanged fails.</para>
 /// </summary>
 public static class NetSmoke
 {
@@ -24,10 +29,42 @@ public static class NetSmoke
         tree.CallDeferred(SceneTree.MethodName.ChangeSceneToFile, LobbyScreen.ScenePath);
     }
 
+    private const int Team0 = 3, Team1 = 5;
+    private static bool _kitSent;
+    private static Kit? _guestKit;
+
     public static void AddPilots()
     {
-        NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, 3));
-        NetSession.Pilots.Add(new LobbyPilot(NetSession.Extra[0], 2, 5));
+        NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, Team0));
+        NetSession.Pilots.Add(new LobbyPilot(NetSession.Extra[0], 2, Team1));
+        _kitSent = false;
+        NetClient own = NetSession.Client!;
+        own.LobbyChanged += () =>
+        {
+            if (_kitSent || own.Lobby is not { Phase: LobbyPhase.Tactics } lobby || KunioSession.Palette is not { } system) return;
+            (byte r, byte g, byte b) = MatchKitChoice.Rgb(Kit.Original, KitRole.Shirt, Team1, KunioSession.Prg!, system);
+            Kit field = Kit.Original.With(KitRole.Shirt, KitColour.Rgb(r, g, b));
+            own.Edit(MenuEditKind.Kit, MatchKitChoice.EditPayload(0, "smoke", field, Kit.Original));
+            _guestKit = MatchKitChoice.KitOf(KunioSession.Content, Team1, false, "");
+            _kitSent = true;
+        };
+    }
+
+    // The captain's kit arrived and the guest side no longer wears its default kit (the clash rule ran on the host).
+    private static string KitCheck(NetClient own, out bool ok)
+    {
+        ok = true;
+        if (!_kitSent || own.LastStart is not { } start) return "kits=skipped";
+        MatchKits kits = start.Kits;
+        bool guestChanged = _guestKit != null && !Same(kits.For(1, false), _guestKit);
+        ok = kits.Name(0) == "smoke" && guestChanged;
+        return $"kits={(ok ? "clash-resolved" : "WRONG")} side0='{kits.Name(0)}' side1='{kits.Name(1)}' guest-changed={guestChanged}";
+    }
+
+    private static bool Same(Kit a, Kit b)
+    {
+        for (int r = 0; r < Kit.Roles; r++) if (!a[(KitRole)r].Equals(b[(KitRole)r])) return false;
+        return true;
     }
 
     public static void Finish(Node node, long shownFrames, string audio = "")
@@ -42,10 +79,13 @@ public static class NetSmoke
         var session = own.Match?.Session;
         string stats = $"checked={steps.Length} last={(steps.Length > 0 ? steps[^1] : -1)} present={session?.Present ?? -1} " +
                        $"rollbacks={session?.Rollbacks ?? -1} held={own.Match?.HeldSteps ?? -1} rtt={own.Timing.Rtt} delay={session?.Delay ?? -1} frames={shownFrames} {audio}";
-        bool ok = steps.Length >= 3 && bad < 0;
+        string kitText = KitCheck(own, out bool kitsOk);
+        stats += " " + kitText;
+        bool ok = steps.Length >= 3 && bad < 0 && kitsOk;
         if (ok) GD.Print($"KUNIO SMOKE NETPLAY hashes-equal {stats}");
         else GD.PrintErr(bad >= 0
             ? $"KUNIO SMOKE NETPLAY FAILED: step {bad}: one {a[bad]:X16}, two {b[bad]:X16}, host {host[bad]:X16}; {stats}"
+            : !kitsOk ? $"KUNIO SMOKE NETPLAY FAILED: {kitText}; {stats}"
             : $"KUNIO SMOKE NETPLAY FAILED: only {steps.Length} hashes to compare; {stats}");
         NetSession.SmokeSeconds = 0;
         NetSession.Leave();

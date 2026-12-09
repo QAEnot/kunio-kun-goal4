@@ -59,6 +59,9 @@ public static class HostCommand
         }
         foreach (PackWarning w in content.Warnings) log.Write($"pack warning: {w.Code}: {w.Message}");
         log.Write($"content: {content.PackList}, gameplay hash {content.GameplayHash[..16]}...");
+        var kitRule = ServerKits.Rule(content);                                         // E20.f
+        log.Write(kitRule == null ? "kits: no system palette in the packs: no clash rule, kits go out as the captains chose"
+            : "kits: clash rule on (the guest side changes)");
 
         Stopwatch watch = Stopwatch.StartNew();
         long Clock() => watch.ElapsedMilliseconds;
@@ -140,6 +143,7 @@ public static class HostCommand
                 RoomName = options.RoomName,
                 AdminName = options.Admin,
                 MaxPlayers = options.MaxPlayers,
+                KitRule = kitRule,
             };
             var core = new ServerCore(transport, serverOptions);
             core.Log += line => log.Write($"room {id}: {line}");

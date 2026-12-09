@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Kunio.Client.Boot;
 using Kunio.Client.Settings;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Net.Client;
@@ -118,6 +120,29 @@ public partial class LobbyScreen : Control
             pick.ItemSelected += index => c.Edit(MenuEditKind.TeamPick, (byte)side, (byte)index);
             actions.AddChild(new Label { Text = _text["net.team"] });
             actions.AddChild(pick);
+        }
+        if (lobby.Phase is LobbyPhase.Tactics or LobbyPhase.Match)
+        {
+            // E20.f: both sides' kits as the server resolved them (screen side 0 = the host team, on the left).
+            string KitName(int screen) => lobby.Kits.Name(screen) is { Length: > 0 } n ? n : _text["net.kit_default"];
+            _column.AddChild(new Label { Text = _text.Format("net.kits", KitName(0), KitName(1)) });
+        }
+        if (lobby.Phase == LobbyPhase.Tactics && own != 0 && lobby.Slots[own - 1].Captain)
+        {
+            // E20.f: the captain's kit for their side (NETPLAY.md §5 MenuEdit 3): the team's kits from the packs, colours sent along.
+            int side = NetSession.SideOf(own), team = lobby.Config.Team(side), screen = side == lobby.Config.HostTeam ? 0 : 1;
+            IReadOnlyList<string> names = MatchKitChoice.KitNames(KunioSession.Content, team);
+            var kit = new OptionButton();
+            for (int i = 0; i < names.Count; i++) kit.AddItem(names[i].Length == 0 ? _text["net.kit_default"] : names[i], i);
+            for (int i = 0; i < names.Count; i++) if (names[i] == lobby.Kits.Name(screen)) kit.Selected = i;
+            kit.ItemSelected += index =>
+            {
+                string name = names[(int)index];
+                c.Edit(MenuEditKind.Kit, MatchKitChoice.EditPayload(side, name, MatchKitChoice.KitOf(KunioSession.Content, team, false, name),
+                    MatchKitChoice.KitOf(KunioSession.Content, team, true, name)));
+            };
+            actions.AddChild(new Label { Text = _text["net.kit"] });
+            actions.AddChild(kit);
         }
         if (c.IsHost && lobby.Phase == LobbyPhase.Tactics)
         {
