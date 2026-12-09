@@ -23,6 +23,8 @@ namespace Kunio.Client.Net;
 /// <para>E24.d: four players; the Room is the captains' draft, the own captain on the pad (<see cref="DraftPress"/>): handover to a
 /// list player and back, a pick in turn, the other captain's pick, a swap, a return and the owed pick, a reset both agree to, the
 /// draft again; the line gets <c>draft=ok handover,pick,turns,swap,return,owed,reset,redraft</c> or the run fails.</para>
+/// <para>E5.s: first the host opens Настройки матча (<see cref="WantsSettings"/>), moves the half time one minute up on the pad and
+/// presses Start; the line gets <c>settings=ok N min</c> once the lobby's config has it, or the run fails.</para>
 /// </summary>
 public static class NetSmoke
 {
@@ -57,6 +59,8 @@ public static class NetSmoke
     {
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, 0));
         _clashSeen = _refused = _changed = false;
+        _settingsOpened = _settingsOk = _settingsShot = false;
+        _settingsWant = 0;
         _step = DraftStep.Gather;
         _draftSeen.Clear();
         _watched = null;
@@ -65,6 +69,7 @@ public static class NetSmoke
         own.LobbyChanged += () =>
         {
             if (own.Lobby is { Phase: LobbyPhase.Tactics, KitClash: true }) _clashSeen = true;
+            if (_settingsWant > 0 && own.Lobby is { } any && any.Config.HalfSeconds == _settingsWant * 60) _settingsOk = true;   // E5.s
             // E24: the captains are the first two players to join: "two" joins once "one" is side 0's captain, "three" once "two"
             // captains side 1 ("three" waits in the list for the own captain's pick, E24.c's screenshot).
             if (own.Lobby is not { Phase: LobbyPhase.Room } room) return;
@@ -137,9 +142,39 @@ public static class NetSmoke
             NetLockerView locker => LockerPress(locker.Locker, lobby),
             NetKitView kit => KitPress((KitScreen)kit.Screen),
             NetDraftView draft => DraftWaited(draft.Draft, lobby),
+            NetRoomSettingsView room => SettingsPress(room),
             _ => PadBits.B,                                                     // Тактика is not part of the run: back
         };
         view.Screen.Update(Pressed);
+    }
+
+    private static bool _settingsOpened, _settingsOk, _settingsShot;
+    private static int _settingsWant;
+
+    /// <summary>E5.s: true once, for the host in the Room: the lobby opens the match settings (the half time to change is noted).</summary>
+    public static bool WantsSettings(NetClient client)
+    {
+        if (_settingsOpened || !client.IsHost || client.Lobby is not { Phase: LobbyPhase.Room } lobby) return false;
+        _settingsOpened = true;
+        int from = lobby.Config.HalfSeconds / 60;
+        _settingsWant = from < MatchSettingsScreen.MaxMinutes ? from + 1 : from - 1;
+        return true;
+    }
+
+    // E5.s: down to the half time row, left/right to the wanted minutes, a picture, Start (sends the edit and closes).
+    private static byte SettingsPress(NetRoomSettingsView view)
+    {
+        RoomSettingsScreen s = view.Room;
+        if (s.Focused != s.HalfRow) return PadBits.Down;
+        if (s.Minutes != _settingsWant) return s.Minutes < _settingsWant ? PadBits.Right : PadBits.Left;
+        if (!_settingsShot && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots)
+        {
+            _settingsShot = true;
+            System.IO.Directory.CreateDirectory(shots);
+            view.Redraw();
+            view.SavePng(System.IO.Path.Combine(shots, "e5s-net-settings.png"));
+        }
+        return PadBits.Start;
     }
 
     // E24.d: the draft run, step by step: the own captain ("one", side 0) on the pad; "two" (side 1's captain) and "three" by requests.
@@ -343,8 +378,10 @@ public static class NetSmoke
         string draftText = $"draft={(draftOk ? "ok" : "WRONG")} {seen}";
         bool fillOk = Filled > 0 && Unfilled == 0;                                     // E22.n: the lobby's screens fill the lobby
         string fillText = $"fill={(fillOk ? "ok" : "WRONG")} {Filled}/{Unfilled}";
-        stats += " " + kitText + " " + draftText + " " + fillText;
-        kitsOk &= draftOk && fillOk;
+        string settingsText = $"settings={(_settingsOk ? "ok" : "WRONG")} {_settingsWant} min";   // E5.s
+        stats += " " + kitText + " " + draftText + " " + fillText + " " + settingsText;
+        kitsOk &= draftOk && fillOk && _settingsOk;
+        if (!_settingsOk) kitText = settingsText;
         if (!fillOk) kitText = fillText;
         if (!draftOk) kitText = draftText;
         bool ok = steps.Length >= 3 && bad < 0 && kitsOk;

@@ -594,4 +594,28 @@ public sealed class LobbyTests
         lobby.FinishMatch(0);
         Assert.Throws<InvalidOperationException>(() => lobby.BreakOpen = true);
     }
+
+    /// <summary>E5.s: the host's match settings in the Room: the settings fields change, the people and the draft's line-ups stay; only
+    /// the host, only in the Room.</summary>
+    [Fact]
+    public void TheHostEditsTheMatchSettingsInTheRoom()
+    {
+        Lobby lobby = NewLobby(3);
+        Assert.Equal("", Pick(lobby, 0, 3, 5));
+        MatchConfig before = lobby.Config;
+        var want = new MatchConfig(humans0: 0, humans1: 0, mode: MatchMode.PenaltyTournament, halfSeconds: 300, botSpeed: BotSpeed.Turbo,
+            humidity: 60, viewRule: Kunio.Game.Core.ClassicViewRule.Classic, shotRule: ShotRule.Hack);
+        Assert.Equal("only the host", Edit(lobby, 2, MenuEditKind.Settings, want.ToBytes()));
+        Assert.Equal("", Edit(lobby, lobby.Host, MenuEditKind.Settings, want.ToBytes()));
+        MatchConfig now = lobby.Config;
+        Assert.Equal((MatchMode.PenaltyTournament, 300, BotSpeed.Turbo, 60, Kunio.Game.Core.ClassicViewRule.Classic, ShotRule.Hack),
+            (now.Mode, now.HalfSeconds, now.BotSpeed, now.Humidity, now.ViewRule, now.ShotRule));
+        Assert.Equal((before.Humans(0), before.Humans(1)), (now.Humans(0), now.Humans(1)));
+        Assert.Equal(before.Lineup(0).Controllers.ToArray(), now.Lineup(0).Controllers.ToArray());
+        Assert.Equal(want.ToBytes().Length, lobby.State.Config.ToBytes().Length);
+
+        DraftReady(lobby);
+        Assert.Equal(LobbyPhase.TeamSelect, lobby.Phase);
+        Assert.Equal("settings are edited in the room", Edit(lobby, lobby.Host, MenuEditKind.Settings, want.ToBytes()));
+    }
 }

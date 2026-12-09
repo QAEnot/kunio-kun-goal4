@@ -470,6 +470,7 @@ controls: 12 numbers, ready, team pick, start, next game; players with health) �
 | E5.l | dedicated server CLI, Docker, systemd | Windows build too |
 | E5.m | Godot host/join and the menu phases over the network | the E14/E18 screens driven by LobbyState |
 | E5.r | the network match under the room's `MatchConfig.ViewRule` (Wide by default, as offline; server and clients alike) | game version 0.1.1 |
+| E5.s | the host's match settings in the Room (Настройки матча over the draft: mode, half time, bots, humidity, view, super shots; MenuEdit Settings, resent until the room has it); the others see them read-only | client only |
 | E5.n | audio under rollback | — |
 
 ## 13. Open questions
