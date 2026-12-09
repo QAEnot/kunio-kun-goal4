@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 254 из 268 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 254 из 272 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -160,7 +160,7 @@
 | E2.3 | &nbsp;&nbsp;&nbsp;&nbsp;[Determinism and speed of headless steps](tasks/E2-coverage/E2.3-determinism-performance/TASK.md) | ✅ | 45m | E1.5.a |  |
 | E2.3.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Remove captured animation callbacks from Step](tasks/E2-coverage/E2.3-determinism-performance/a-allocation-callbacks/TASK.md) | ✅ | 60m |  |  |
 | E2.3.2 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Full-match determinism and allocation acceptance](tasks/E2-coverage/E2.3-determinism-performance/b-full-match-acceptance/TASK.md) | ✅ | 60m | E1.5.b, E2.3.1 |  |
-| E20 | **[Kit colours chosen for a match and seen by every player](tasks/E20-kit-colours/GROUP.md)** | ✅ |  | E16 |  |
+| E20 | **[Kit colours chosen for a match and seen by every player](tasks/E20-kit-colours/GROUP.md)** | ◐ |  | E16 |  |
 | E20.a | &nbsp;&nbsp;&nbsp;&nbsp;[Design: a match's kits shared with every client (option b), chosen from pack and mod kit files](tasks/E20-kit-colours/a-design/TASK.md) | ✅ | 60m | E5.e |  |
 | E20.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content: named kit variants per team in kit files](tasks/E20-kit-colours/b-kit-names/TASK.md) | ✅ | 60m | E20.a | → claude |
 | E20.c | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation: match kits per side (wire form), side kits in SpritePalettes, clash rule](tasks/E20-kit-colours/c-match-kits/TASK.md) | ✅ | 60m | E20.a | → claude |
@@ -171,6 +171,10 @@
 | E20.h | &nbsp;&nbsp;&nbsp;&nbsp;[Kit picks from T358's kit table, saved per team; random non-clashing kit for an AI side](tasks/E20-kit-colours/h-kit-pick-model/TASK.md) | ✅ | 60m | E20.f | → claude |
 | E20.i | &nbsp;&nbsp;&nbsp;&nbsp;[Team select: after the team, choose the field player's and the keeper's kit (Left/Right shirt, Up/Down shorts)](tasks/E20-kit-colours/i-team-select-kits/TASK.md) | ✅ | 60m | E20.h | → claude |
 | E20.j | &nbsp;&nbsp;&nbsp;&nbsp;[Locker room "Kit" menu: Shirt / Shorts items (field and keeper) changed with Left/Right, clash warning](tasks/E20-kit-colours/j-kit-menu-colours/TASK.md) | ✅ | 45m | E20.i | → claude |
+| E20.k | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay protocol and server: kit picks (T358 table), AI random non-clashing, clash refuses ready and Start"](tasks/E20-kit-colours/k-netplay-kit-picks/TASK.md) | ☐ ▶ | 90m | E20.g | → claude |
+| E20.l | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay team select on the game's team select screen, kits dressed as offline"](tasks/E20-kit-colours/l-netplay-team-select/TASK.md) | ☐ | 90m | E20.k | → claude |
+| E20.m | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay Tactics phase on the game's locker room with the Kit menu; В игру refused on a clash"](tasks/E20-kit-colours/m-netplay-locker-room/TASK.md) | ☐ | 60m | E20.l | → claude |
+| E20.n | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay smoke: two captains in clashing kits are refused, one changes, the match starts in the chosen kits"](tasks/E20-kit-colours/n-netplay-kit-smoke/TASK.md) | ☐ | 45m | E20.m | → claude |
 | E21 | **[Agent workflow: fewer tool calls, context that survives a new session](tasks/E21-agent-workflow/GROUP.md)** | ✅ |  |  |  |
 | E21.a | &nbsp;&nbsp;&nbsp;&nbsp;[scripts/task.py (start, test, finish, now, clean), tasks/NOW.md, docs/DECISIONS.md](tasks/E21-agent-workflow/a-task-script/TASK.md) | ✅ | 60m |  | → claude |
 | E21.b | &nbsp;&nbsp;&nbsp;&nbsp;[task.py finish: NOW.md and the board go into the merge commit (no extra board commit)](tasks/E21-agent-workflow/b-board-in-merge/TASK.md) | ✅ | 15m | E21.a | → claude |
@@ -186,7 +190,7 @@
 | E22.h | &nbsp;&nbsp;&nbsp;&nbsp;[Menu sounds: move, choose and cancel as the original or T358 plays them](tasks/E22-screen-polish/h-menu-sounds/TASK.md) | ☐ | 60m | E22.g | → claude |
 | E22.i | &nbsp;&nbsp;&nbsp;&nbsp;[Chosen menu items shown in red, as used teams; stats view of team select keeps the team](tasks/E22-screen-polish/i-chosen-red/TASK.md) | ☐ ▶ | 45m | E22.a, E20.g | → claude |
 | E22.k | &nbsp;&nbsp;&nbsp;&nbsp;[Half time of 1 minute (choices 1, 2, 3, 4; default 2)](tasks/E22-screen-polish/k-one-minute-half/TASK.md) | ☐ | 45m | E22.i | → claude |
-| E22.l | &nbsp;&nbsp;&nbsp;&nbsp;[Network game screens (Join, Lobby) in the game's style](tasks/E22-screen-polish/l-net-screens-style/TASK.md) | ☐ | 60m | E22.f | → claude |
+| E22.l | &nbsp;&nbsp;&nbsp;&nbsp;[Network game screens (Join, Lobby) in the game's style](tasks/E22-screen-polish/l-net-screens-style/TASK.md) | ☐ | 60m | E22.f, E20.n | → claude |
 | E22.m | &nbsp;&nbsp;&nbsp;&nbsp;[Boot screen and remaining dialogs in the game's style](tasks/E22-screen-polish/m-boot-style/TASK.md) | ☐ | 60m | E22.l | → claude |
 | E23 | **[Super shot rules: Original or Hack (T358), a game setting](tasks/E23-super-rules/GROUP.md)** | ☐ |  | E17, E13 |  |
 | E23.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 super shots: finish the reading (no-super window, forced facing, new chains and scripts)](tasks/E23-super-rules/a-t358-supers-research/TASK.md) | ☐ ▶ | 90m |  | → claude |

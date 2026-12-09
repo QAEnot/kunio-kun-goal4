@@ -31,6 +31,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - none
 
 ## Ready for claude
+- E20.k 90m: ["Netplay protocol and server: kit picks (T358 table), AI random non-clashing, clash refuses ready and Start"](E20-kit-colours/k-netplay-kit-picks/TASK.md)
 - E22.i 45m: [Chosen menu items shown in red, as used teams; stats view of team select keeps the team](E22-screen-polish/i-chosen-red/TASK.md)
 - E23.a 90m: [T358 super shots: finish the reading (no-super window, forced facing, new chains and scripts)](E23-super-rules/a-t358-supers-research/TASK.md)
 

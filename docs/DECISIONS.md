@@ -58,6 +58,8 @@ the linked file.
   keeper the same way; colours from T358's kit table (16 shirts, 16 shorts); the choice is saved per team; an AI side gets a
   random kit that does not clash; the locker room's "Kit" menu gets "Shirt"/"Shorts" items (Left/Right); a clash shows a
   warning. [E20.h](../tasks/E20-kit-colours/h-kit-pick-model/TASK.md)
+- 2026-12-09: netplay follows the local kit flow (team select dressing, locker room Kit menu, AI random non-clashing,
+  start refused on a clash); the developer gives the server the T358 pack when needed. [E20.k](../tasks/E20-kit-colours/k-netplay-kit-picks/TASK.md)
 - 2026-12-09: the lobby sends the list of players with their names (message 0x15 Players); a captain whose connection fails is
   replaced by the lowest-numbered human of the team still present. [E5.f NOTES](../tasks/E5-netplay/f-server-core/NOTES.md)
 - 2026-12-09: player health: stalled 1 s / away 60 s without buttons / disconnected 5 s without packets → the AI plays, the player
