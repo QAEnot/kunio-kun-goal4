@@ -20,18 +20,19 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E5.e: E5.e: lobby state machine per NETPLAY §5 (dense human numbers, phases, captains, team select order, MenuEdit validation, series); LobbyAction 7 StartMatch (2026-12-09)
 - E5.d: E5.d: HMAC handshake (server and client state machines), mutual proof, per-address rate limit, 5 s timeout; ITransport.Address (2026-12-09)
 - E5.c: E5.c: all 18 NETPLAY.md §3 messages with a strict little-endian codec (deflate State); LiteNetLib 2.1.5 (2026-12-08)
 - E5.b: E5.b: ITransport with LiteNetLib 1.3.5 (UDP) and a seeded in-memory network (latency, jitter, loss) (2026-12-08)
 - E20.d: E20.d: kit choice in the locker room before the first half; the match draws MatchKits after the clash rule (2026-12-08)
 - E20.c: match kits per side (wire form), side kits in SpritePalettes, clash rule (2026-12-08)
-- E20.b: named kit variants per team in kit files (2026-12-08)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E5.e 45m: [Lobby state machine (slots, pads, ready, pack hash)](E5-netplay/e-lobby/TASK.md)
+- E20.e 60m: [Netplay: match kits in LobbyState and Start, captain MenuEdit "kit"](E20-kit-colours/e-netplay-kits/TASK.md)
+- E5.f 60m: [Server core: step clock, input arbiter, confirmed broadcast, hashes](E5-netplay/f-server-core/TASK.md)
 - E5.g 60m: [Client rollback core (prediction, rollback window, re-simulation)](E5-netplay/g-rollback/TASK.md)
 
 ## Waiting on the developer (needs: user)

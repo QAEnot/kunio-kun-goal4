@@ -1,10 +1,10 @@
 ---
 id: E5.e
 title: Lobby state machine (slots, pads, ready, pack hash)
-status: todo
+status: done
 estimate: 45m
 depends: E5.c
-scope: src/Game.Net/Lobby/; tests/Game.Net.Tests/Lobby/; tasks/E5-netplay/e-lobby/
+scope: src/Game.Net/Lobby/; src/Game.Net/Messages/; tests/Game.Net.Tests/Lobby/; tests/Game.Net.Tests/Messages/; docs/NETPLAY.md; tasks/E5-netplay/e-lobby/
 owner:
 assignee: claude
 needs:
@@ -43,6 +43,6 @@ python scripts/tasks.py --check
 Expected: all lobby tests pass.
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E5.e: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E5.e: <summary>`.

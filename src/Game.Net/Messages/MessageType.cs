@@ -48,6 +48,8 @@ namespace Kunio.Game.Net.Messages
         NotReady = 4,
         MakeCaptain = 5,
         Kick = 6,
+        /// <summary>The host starts the match in the Tactics phase (E5.e; §5 "when the host asks").</summary>
+        StartMatch = 7,
     }
 
     /// <summary>Lobby phases (NETPLAY.md §5).</summary>

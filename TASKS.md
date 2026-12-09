@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 234 из 245 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 235 из 245 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -164,7 +164,7 @@
 | E20.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content: named kit variants per team in kit files](tasks/E20-kit-colours/b-kit-names/TASK.md) | ✅ | 60m | E20.a | → claude |
 | E20.c | &nbsp;&nbsp;&nbsp;&nbsp;[Presentation: match kits per side (wire form), side kits in SpritePalettes, clash rule](tasks/E20-kit-colours/c-match-kits/TASK.md) | ✅ | 60m | E20.a | → claude |
 | E20.d | &nbsp;&nbsp;&nbsp;&nbsp;[Client: kit choice in the locker room before the match; the match draws the match kits](tasks/E20-kit-colours/d-client-kit-choice/TASK.md) | ✅ | 60m | E20.b, E20.c | → claude |
-| E20.e | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay: match kits in LobbyState and Start, captain MenuEdit "kit"](tasks/E20-kit-colours/e-netplay-kits/TASK.md) | ☐ | 60m | E20.c, E5.c, E5.e | → claude |
+| E20.e | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay: match kits in LobbyState and Start, captain MenuEdit "kit"](tasks/E20-kit-colours/e-netplay-kits/TASK.md) | ☐ ▶ | 60m | E20.c, E5.c, E5.e | → claude |
 | E21 | **[Agent workflow: fewer tool calls, context that survives a new session](tasks/E21-agent-workflow/GROUP.md)** | ✅ |  |  |  |
 | E21.a | &nbsp;&nbsp;&nbsp;&nbsp;[scripts/task.py (start, test, finish, now, clean), tasks/NOW.md, docs/DECISIONS.md](tasks/E21-agent-workflow/a-task-script/TASK.md) | ✅ | 60m |  | → claude |
 | E21.b | &nbsp;&nbsp;&nbsp;&nbsp;[task.py finish: NOW.md and the board go into the merge commit (no extra board commit)](tasks/E21-agent-workflow/b-board-in-merge/TASK.md) | ✅ | 15m | E21.a | → claude |
@@ -260,8 +260,8 @@
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ✅ | 60m | E5.a | → claude |
 | E5.c | &nbsp;&nbsp;&nbsp;&nbsp;[Messages and binary serializer](tasks/E5-netplay/c-messages/TASK.md) | ✅ | 60m | E5.b | → claude |
 | E5.d | &nbsp;&nbsp;&nbsp;&nbsp;[Handshake: HMAC challenge/response, mutual proof, rate limit](tasks/E5-netplay/d-auth/TASK.md) | ✅ | 45m | E5.c | → claude |
-| E5.e | &nbsp;&nbsp;&nbsp;&nbsp;[Lobby state machine (slots, pads, ready, pack hash)](tasks/E5-netplay/e-lobby/TASK.md) | ☐ ▶ | 45m | E5.c | → claude |
-| E5.f | &nbsp;&nbsp;&nbsp;&nbsp;[Server core: step clock, input arbiter, confirmed broadcast, hashes](tasks/E5-netplay/f-server-core/TASK.md) | ☐ | 60m | E5.d, E5.e | → claude |
+| E5.e | &nbsp;&nbsp;&nbsp;&nbsp;[Lobby state machine (slots, pads, ready, pack hash)](tasks/E5-netplay/e-lobby/TASK.md) | ✅ | 45m | E5.c | → claude |
+| E5.f | &nbsp;&nbsp;&nbsp;&nbsp;[Server core: step clock, input arbiter, confirmed broadcast, hashes](tasks/E5-netplay/f-server-core/TASK.md) | ☐ ▶ | 60m | E5.d, E5.e | → claude |
 | E5.g | &nbsp;&nbsp;&nbsp;&nbsp;[Client rollback core (prediction, rollback window, re-simulation)](tasks/E5-netplay/g-rollback/TASK.md) | ☐ ▶ | 60m | E5.c | → claude |
 | E5.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client clock sync, lead control and adaptive input delay](tasks/E5-netplay/h-timing/TASK.md) | ☐ | 45m | E5.g | → claude |
 | E5.i | &nbsp;&nbsp;&nbsp;&nbsp;[End-to-end netplay simulation: 12 clients, latency and loss](tasks/E5-netplay/i-simulation/TASK.md) | ☐ | 60m | E5.f, E5.g, E5.h | → claude |

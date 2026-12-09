@@ -89,12 +89,12 @@ namespace Kunio.Game.Net.Messages
         }
     }
 
-    /// <summary>0x11 C→S: B action, B human number (0..12), B player id (0..32).</summary>
+    /// <summary>0x11 C→S: B action (1..7), B human number (0..12), B player id (0..32).</summary>
     public sealed class LobbyRequest : Message
     {
         public LobbyRequest(LobbyAction action, int humanNumber, int playerId)
         {
-            Wire.Range((int)action, (int)LobbyAction.TakeHumanNumber, (int)LobbyAction.Kick, nameof(action));
+            Wire.Range((int)action, (int)LobbyAction.TakeHumanNumber, (int)LobbyAction.StartMatch, nameof(action));
             Wire.Range(humanNumber, 0, LobbyState.Humans, nameof(humanNumber));
             Wire.Range(playerId, 0, Welcome.MaxPlayerId, nameof(playerId));
             Action = action;
