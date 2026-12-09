@@ -20,6 +20,9 @@ namespace Kunio.Client.Net;
 /// its team and kit on the team select screen; in Tactics the second captain puts on the same shirt, the locker room refuses В игру,
 /// Форма changes the shirt, В игру readies and the host starts. The line gets <c>kits=…</c>; the run fails unless the clash was held,
 /// В игру refused, the kit changed and both clients' Start carry the same picks and kits.</para>
+/// <para>E24.d: four players; the Room is the captains' draft, the own captain on the pad (<see cref="DraftPress"/>): handover to a
+/// list player and back, a pick in turn, the other captain's pick, a swap, a return and the owed pick, a reset both agree to, the
+/// draft again; the line gets <c>draft=ok handover,pick,turns,swap,return,owed,reset,redraft</c> or the run fails.</para>
 /// </summary>
 public static class NetSmoke
 {
@@ -45,44 +48,67 @@ public static class NetSmoke
 
     /// <summary>E20.n: the own pilot acts in the Room only (readies the own captain, E24: once the draft is done); from Team select on
     /// the own client goes through the game's screens (<see cref="Drive"/>).</summary>
-    public static bool HoldsOwnPilot { get; private set; }
+    public static bool HoldsOwnPilot =>
+        NetSession.Client?.Lobby is not { Phase: LobbyPhase.Room } r || _step != DraftStep.Done || r.Draft.List.Count > 0;
 
     public static void AddPilots()
     {
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, 0));
         _clashSeen = _refused = _changed = false;
+        _step = DraftStep.Gather;
+        _draftSeen.Clear();
         _watched = null;
         _twoKit = null;
-        HoldsOwnPilot = false;
         NetClient own = NetSession.Client!;
         own.LobbyChanged += () =>
         {
-            // The own pilot readies the own captain in the Room only, once "three" has joined and was picked (one captain alone would
-            // start at once: a side without a captain is the AI's).
-            HoldsOwnPilot = own.Lobby is not { Phase: LobbyPhase.Room } r || Placed(r.Draft) < 3 || r.Draft.List.Count > 0;
             if (own.Lobby is { Phase: LobbyPhase.Tactics, KitClash: true }) _clashSeen = true;
             // E24: the captains are the first two players to join: "two" joins once "one" is side 0's captain, "three" once "two"
             // captains side 1 ("three" waits in the list for the own captain's pick, E24.c's screenshot).
             if (own.Lobby is not { Phase: LobbyPhase.Room } room) return;
             if (NetSession.Extra.Count == 0 && room.Draft.Captain(0) == own.PlayerId) AddTwo();
-            else if (NetSession.Extra.Count == 1 && room.Draft.Captain(1) != 0)
-                NetSession.Pilots.Add(new LobbyPilot(NetSession.JoinExtra("127.0.0.1", _port, Key, "three"), 3, 0));
+            else if (NetSession.Extra.Count == 1 && room.Draft.Captain(1) != 0) AddThree();
+            else if (NetSession.Extra.Count == 2 && Id(1) != 0 && room.Draft.List.Contains((byte)Id(1)))         // E24.d
+                NetSession.Pilots.Add(new LobbyPilot(NetSession.JoinExtra("127.0.0.1", _port, Key, "four"), 4, 0));
         };
     }
 
-    private static int Placed(LobbyDraft d)
+    // The player id of extra client i (0: "two", 1: "three", 2: "four"), 0 before it is welcomed.
+    private static int Id(int extra) => NetSession.Extra.Count > extra ? NetSession.Extra[extra].PlayerId : 0;
+
+    // E24.d: "three", captain for a moment, gives the captaincy back to "one" (a list player: they swap again).
+    private static void AddThree()
     {
-        int n = 0;
-        for (int side = 0; side < 2; side++)
-            for (int p = 0; p < LobbyDraft.Positions; p++)
-                if (d.At(side, p) != 0) n++;
-        return n;
+        NetClient three = NetSession.JoinExtra("127.0.0.1", _port, Key, "three");
+        NetSession.Pilots.Add(new LobbyPilot(three, 3, 0));
+        int actedOn = -1;
+        three.LobbyChanged += () =>
+        {
+            if (three.Lobby is not { Phase: LobbyPhase.Room } room || room.Revision == actedOn) return;
+            if (room.Draft.Captain(0) != three.PlayerId) return;
+            actedOn = room.Revision;
+            three.Request(LobbyAction.GiveCaptaincy, NetSession.Client!.PlayerId);
+        };
     }
 
     private static void AddTwo()
     {
         NetClient two = NetSession.JoinExtra("127.0.0.1", _port, Key, "two");
         NetSession.Pilots.Add(new LobbyPilot(two, 2, Team1));
+        // E24.d: side 1's captain picks "four" on its turn (select, then the first empty position) and says yes to a reset.
+        int actedOn = -1;
+        two.LobbyChanged += () =>
+        {
+            if (two.Lobby is not { Phase: LobbyPhase.Room } room || room.Revision == actedOn) return;
+            LobbyDraft d = room.Draft;
+            if (d.Captain(1) != two.PlayerId) return;
+            int four = Id(2);
+            if (d.ResetAskedBy == 0) { actedOn = room.Revision; two.Request(LobbyAction.ResetAnswer, 1); return; }
+            if (four == 0 || d.Turn != 1 || !d.List.Contains((byte)four)) return;
+            actedOn = room.Revision;
+            if (d.Selected(1) != four) two.Request(LobbyAction.Select, four);
+            else two.Request(LobbyAction.Place, 1, FirstEmpty(d, 1));
+        };
         // E20.n: in Tactics the second captain puts on the own side's shirt once (a clash of two humans: no Start), sent again on every
         // state until the lobby has it (an edit on a revision the server has moved past is refused as stale).
         two.LobbyChanged += () =>
@@ -108,37 +134,129 @@ public static class NetSmoke
             NetTeamSelectView teams => TeamSelectPress(teams.TeamSelect, lobby),
             NetLockerView locker => LockerPress(locker.Locker, lobby),
             NetKitView kit => KitPress((KitScreen)kit.Screen),
-            NetDraftView draft => DraftPress(draft.Draft),
+            NetDraftView draft => DraftWaited(draft.Draft, lobby),
             _ => PadBits.B,                                                     // Тактика is not part of the run: back
         };
         view.Screen.Update(Pressed);
     }
 
-    // E24.c: the own captain (side 0) picks every playable list player on its turn: A on the name in the list, then A on the first
-    // empty own position; the pilots ready the captains once the list is empty.
+    // E24.d: the draft run, step by step: the own captain ("one", side 0) on the pad; "two" (side 1's captain) and "three" by requests.
+    private enum DraftStep { Gather, Offer, Back, PickThree, WaitFour, Swap, Return, Owed, Reset, Answer, Redraft, Done }
+    private static DraftStep _step;
+    private static readonly System.Collections.Generic.List<string> _draftSeen = new();
+
+    /// <summary>
+    /// E24.d: Gather (all four in the room) → Offer: Start on "three" in the list, Да (a list player: they swap) → Back: "three" gives it
+    /// back → PickThree: A on "three", A on the first empty own position (side 0's turn; the turn passes) → WaitFour: "two" picks "four"
+    /// → Swap: "three" moved onto position 0 (the captain takes its place) → Return: "three" back to the list (one owed pick) → Owed:
+    /// "three" again with the owed pick → Reset: Сброс, "two" says Да (everybody but the captains back to the list) → Redraft: "three"
+    /// and "four" again in turns → Done (the pilots ready both captains).
+    /// </summary>
     private static byte DraftPress(DraftScreen s)
     {
         LobbyDraft d = s.Draft;
-        int own = s.OwnSide;
-        if (own < 0 || s.Question) return own < 0 ? (byte)0 : PadBits.B;
-        int waiting = -1;
-        for (int i = 0; i < d.List.Count; i++)
-            if (s.Playable(d.List[i])) { waiting = i; break; }
-        if (waiting < 0 || d.Turn != own && d.Owed(own) == 0) return 0;
-        var column = DraftScreen.Column.List;
-        int row = waiting;
-        if (d.Selected(own) == d.List[waiting])
+        int one = s.PlayerId, three = Id(1), four = Id(2);
+        Step(d, one, three, four);
+        if (s.OwnSide != 0 || one == 0) return 0;
+        switch (_step)
         {
-            column = own == 0 ? DraftScreen.Column.Left : DraftScreen.Column.Right;
-            row = 0;
-            while (row < DraftScreen.Positions && d.At(own, row) != 0) row++;
-            if (row == DraftScreen.Positions) return 0;
+            case DraftStep.Offer:
+                if (s.Offer == three) return PadBits.A;                                 // Да
+                return Go(s, DraftScreen.Column.List, IndexIn(d, three)) ?? PadBits.Start;
+            case DraftStep.PickThree:
+            case DraftStep.Owed:
+            case DraftStep.Redraft:
+                if (!d.List.Contains((byte)three)) return 0;
+                if (d.Turn != 0 && d.Owed(0) == 0) return 0;
+                if (d.Selected(0) != three) return Go(s, DraftScreen.Column.List, IndexIn(d, three)) ?? PadBits.A;
+                return Go(s, DraftScreen.Column.Left, FirstEmpty(d, 0)) ?? PadBits.A;
+            case DraftStep.Swap:
+            case DraftStep.Return:
+                if (d.Selected(0) != three) return Go(s, DraftScreen.Column.Left, d.Place(three).Position) ?? PadBits.A;
+                return _step == DraftStep.Swap ? Go(s, DraftScreen.Column.Left, 0) ?? PadBits.A : Go(s, DraftScreen.Column.List, 0) ?? PadBits.A;
+            case DraftStep.Reset:
+                return Go(s, DraftScreen.Column.Items, 1) ?? PadBits.A;
+            default:
+                return 0;
+        }
+    }
+
+    // A press that sends a request waits for the lobby's answer (a new revision, at most 40 frames for a refusal): a second press
+    // on the old state could undo the first (A on a selected name clears it).
+    private static int _waitRevision = -1;
+    private static long _waitFrom;
+
+    private static byte DraftWaited(DraftScreen s, LobbyState lobby)
+    {
+        if (lobby.Revision == _waitRevision && _frame - _waitFrom < 40) return 0;
+        byte press = DraftPress(s);
+        if ((press & PadBits.A) != 0)
+        {
+            _waitRevision = lobby.Revision;
+            _waitFrom = _frame;
+        }
+        return press;
+    }
+
+    // The next draft step once the lobby shows the last one done.
+    private static void Step(LobbyDraft d, int one, int three, int four)
+    {
+        bool inList(int id) => id != 0 && d.List.Contains((byte)id);
+        DraftStep next = _step switch
+        {
+            DraftStep.Gather when inList(three) && inList(four) && d.Captain(0) == one && d.Captain(1) != 0 => DraftStep.Offer,
+            DraftStep.Offer when d.Captain(0) == three => Seen("handover", DraftStep.Back),
+            DraftStep.Back when d.Captain(0) == one && d.At(0, 0) == one => DraftStep.PickThree,
+            DraftStep.PickThree when d.Place(three).Side == 0 && d.Turn == 1 => Seen("pick", DraftStep.WaitFour),
+            DraftStep.WaitFour when d.Place(four).Side == 1 && d.Turn == 0 => Seen("turns", DraftStep.Swap),
+            DraftStep.Swap when d.At(0, 0) == three && d.Place(one).Side == 0 => Seen("swap", DraftStep.Return),
+            DraftStep.Return when inList(three) && d.Owed(0) == 1 => Seen("return", DraftStep.Owed),
+            DraftStep.Owed when d.Place(three).Side == 0 && d.Owed(0) == 0 => Seen("owed", DraftStep.Reset),
+            DraftStep.Reset when d.ResetAskedBy == 0 => DraftStep.Answer,
+            DraftStep.Answer when d.ResetAskedBy < 0 && inList(three) && inList(four) && d.At(0, 0) == one => Seen("reset", DraftStep.Redraft),
+            DraftStep.Redraft when d.List.Count == 0 => Seen("redraft", DraftStep.Done),
+            _ => _step,
+        };
+        if (next != _step) NetSession.AddLog($"draft step: {_step} -> {next}");
+        _step = next;
+    }
+
+    private static DraftStep Seen(string what, DraftStep next)
+    {
+        _draftSeen.Add(what);
+        return next;
+    }
+
+    private static int IndexIn(LobbyDraft d, int id)
+    {
+        for (int i = 0; i < d.List.Count; i++)
+            if (d.List[i] == id) return i;
+        return -1;
+    }
+
+    private static int FirstEmpty(LobbyDraft d, int side)
+    {
+        for (int p = 0; p < LobbyDraft.Positions; p++)
+            if (d.At(side, p) == 0) return p;
+        return 0;
+    }
+
+    // A press that brings the draft screen's cursor to (column, row), null when it is there.
+    private static byte? Go(DraftScreen s, DraftScreen.Column column, int row)
+    {
+        if (row < 0) return null;
+        if (column == DraftScreen.Column.Items)
+        {
+            if (s.CursorColumn != DraftScreen.Column.Items) return PadBits.Down;
+            return s.CursorRow != row ? PadBits.Right : null;
         }
         if (s.CursorColumn == DraftScreen.Column.Items) return PadBits.Up;
         if (s.CursorColumn != column) return s.CursorColumn < column ? PadBits.Right : PadBits.Left;
         if (s.CursorRow != row) return s.CursorRow < row ? PadBits.Down : PadBits.Up;
-        return PadBits.A;
+        return null;
     }
+
+    private const string DraftSteps = "handover,pick,turns,swap,return,owed,reset,redraft";
 
     private static byte TeamSelectPress(TeamSelectScreen s, LobbyState lobby) => s.StageOf(0) switch
     {
@@ -215,7 +333,12 @@ public static class NetSmoke
         string stats = $"checked={steps.Length} last={(steps.Length > 0 ? steps[^1] : -1)} present={session?.Present ?? -1} " +
                        $"rollbacks={session?.Rollbacks ?? -1} held={own.Match?.HeldSteps ?? -1} rtt={own.Timing.Rtt} delay={session?.Delay ?? -1} frames={shownFrames} {audio}";
         string kitText = KitCheck(own, out bool kitsOk);
-        stats += " " + kitText;
+        string seen = string.Join(",", _draftSeen);
+        bool draftOk = seen == DraftSteps;                                              // E24.d: every step of the draft, in order
+        string draftText = $"draft={(draftOk ? "ok" : "WRONG")} {seen}";
+        stats += " " + kitText + " " + draftText;
+        kitsOk &= draftOk;
+        if (!draftOk) kitText = draftText;
         bool ok = steps.Length >= 3 && bad < 0 && kitsOk;
         if (ok) GD.Print($"KUNIO SMOKE NETPLAY hashes-equal {stats}");
         else GD.PrintErr(bad >= 0

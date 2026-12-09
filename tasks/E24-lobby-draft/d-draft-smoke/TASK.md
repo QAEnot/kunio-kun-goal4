@@ -1,7 +1,7 @@
 ---
 id: E24.d
 title: "Netplay smoke: captaincy handover, alternating picks, swap, return, reset by both, ready"
-status: todo
+status: done
 estimate: 45m
 depends: E24.c
 scope: godot/Scripts/Net/NetSmoke.cs; tasks/E24-lobby-draft/d-draft-smoke/
@@ -36,6 +36,6 @@ E24.b and E24.c. The smoke already covers team select kits (E20.n).
 Run `--smoke-netplay` directly (output to a file, own timeout): `KUNIO SMOKE NETPLAY hashes-equal … draft=ok`.
 
 ## Done when
-- [ ] The smoke passes twice in a row.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E24.d: …`.
+- [x] The smoke passes twice in a row.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E24.d: …`.
