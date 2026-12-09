@@ -3,7 +3,7 @@ id: E22.e
 title: Settings screen in the game's style (NES UI kit) with the animated cheerleader
 status: todo
 estimate: 60m
-depends: E22.d
+depends: E22.h
 scope: godot/Scripts/Ui/; godot/Scripts/Settings/; godot/Scenes/; data/text/; tasks/E22-screen-polish/e-settings-screen/
 owner:
 assignee: claude

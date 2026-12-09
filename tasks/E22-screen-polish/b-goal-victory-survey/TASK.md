@@ -3,7 +3,7 @@ id: E22.b
 title: T358 captures of the goal screen and the victory animation; survey and split
 status: todo
 estimate: 60m
-depends: E22.h
+depends: E22.e
 scope: research/notes/; tasks/E22-screen-polish/b-goal-victory-survey/; tasks/E22-screen-polish/c-goal-screen/TASK.md; tasks/E22-screen-polish/d-victory-screen/TASK.md
 owner:
 assignee: claude

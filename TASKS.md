@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 271 из 279 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 271 из 279 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -181,12 +181,12 @@
 | E21.c | &nbsp;&nbsp;&nbsp;&nbsp;[task.py fixes: git warnings are not conflicts; failing tests show their messages](tasks/E21-agent-workflow/c-script-fixes/TASK.md) | ✅ | 20m | E21.b | → claude |
 | E22 | **[Screen and menu polish after the developer's review (2026-12-09)](tasks/E22-screen-polish/GROUP.md)** | ◐ |  | E14, E18, E19 |  |
 | E22.a | &nbsp;&nbsp;&nbsp;&nbsp;[Every full-screen picture fills the window: height scale, side bars in the background colour](tasks/E22-screen-polish/a-window-fill/TASK.md) | ✅ | 60m |  | → claude |
-| E22.b | &nbsp;&nbsp;&nbsp;&nbsp;[T358 captures of the goal screen and the victory animation; survey and split](tasks/E22-screen-polish/b-goal-victory-survey/TASK.md) | ☐ | 60m | E22.h | → claude |
+| E22.b | &nbsp;&nbsp;&nbsp;&nbsp;[T358 captures of the goal screen and the victory animation; survey and split](tasks/E22-screen-polish/b-goal-victory-survey/TASK.md) | ☐ | 60m | E22.e | → claude |
 | E22.c | &nbsp;&nbsp;&nbsp;&nbsp;[Goal screen as T358 draws it](tasks/E22-screen-polish/c-goal-screen/TASK.md) | ☐ | 60m | E22.b | → claude |
 | E22.d | &nbsp;&nbsp;&nbsp;&nbsp;[Victory animation as T358 draws it](tasks/E22-screen-polish/d-victory-screen/TASK.md) | ☐ | 60m | E22.c | → claude |
-| E22.e | &nbsp;&nbsp;&nbsp;&nbsp;[Settings screen in the game's style (NES UI kit) with the animated cheerleader](tasks/E22-screen-polish/e-settings-screen/TASK.md) | ☐ | 60m | E22.d | → claude |
+| E22.e | &nbsp;&nbsp;&nbsp;&nbsp;[Settings screen in the game's style (NES UI kit) with the animated cheerleader](tasks/E22-screen-polish/e-settings-screen/TASK.md) | ☐ | 60m | E22.h | → claude |
 | E22.f | &nbsp;&nbsp;&nbsp;&nbsp;[Esc opens the settings anywhere: offline match pauses, netplay keeps running, leave-room item](tasks/E22-screen-polish/f-esc-settings/TASK.md) | ☐ | 45m | E22.e | → claude |
-| E22.g | &nbsp;&nbsp;&nbsp;&nbsp;[Ctrl+R resets to the title screen (netplay: leave the room after a confirmation)](tasks/E22-screen-polish/g-ctrl-r-reset/TASK.md) | ☐ | 30m | E22.k | → claude |
+| E22.g | &nbsp;&nbsp;&nbsp;&nbsp;[Ctrl+R resets to the title screen (netplay: leave the room after a confirmation)](tasks/E22-screen-polish/g-ctrl-r-reset/TASK.md) | ☐ ▶ | 30m | E22.i | → claude |
 | E22.h | &nbsp;&nbsp;&nbsp;&nbsp;[Menu sounds: move, choose and cancel as the original or T358 plays them](tasks/E22-screen-polish/h-menu-sounds/TASK.md) | ☐ | 60m | E22.g | → claude |
 | E22.i | &nbsp;&nbsp;&nbsp;&nbsp;[Chosen menu items shown in red, as used teams; stats view of team select keeps the team](tasks/E22-screen-polish/i-chosen-red/TASK.md) | ✅ | 45m | E22.a, E20.g | → claude |
 | E22.k | &nbsp;&nbsp;&nbsp;&nbsp;[Half time of 1 minute (choices 1, 2, 3, 4; default 2)](tasks/E22-screen-polish/k-one-minute-half/TASK.md) | ☐ ▶ | 45m | E22.i | → claude |
