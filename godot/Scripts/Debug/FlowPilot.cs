@@ -14,6 +14,8 @@ namespace Kunio.Client.Debug;
 /// and quits with 0 when the results screen shows, 1 on a timeout.
 /// E18.b (<c>--smoke-shots</c> with <c>KUNIO_SCREENSHOTS</c>): saves every screen it visits (<c>flow-NN-Scene[-pK].png</c>, the first
 /// visit of a scene before each of its first presses, every locker room once) and opens the locker room's sub-screens on the first visit.
+/// E22.g (<c>--smoke-reset</c>): Ctrl+R (a real key event) on the first team select and 3 s into the first match; each must open the
+/// title screen with the menus' state cleared, and the game goes on from there; the result line gets <c>resets=menu,match</c>.
 /// </summary>
 public partial class FlowPilot : Node
 {
@@ -29,6 +31,15 @@ public partial class FlowPilot : Node
     private readonly HashSet<string> _shot = new();
     private readonly Queue<LockerRoomScreen.Item> _tour = new();
 
+    /// <summary>E22.g: Ctrl+R from a menu and from a match on the way.</summary>
+    public static bool Resets { get; set; }
+
+    // E22.g: 0 menu reset to do, 1 waiting for the title, 2 match reset to do, 3 waiting for the title, 4 done.
+    private int _reset;
+    private long _matchFrames;
+    private readonly List<string> _resets = new();
+    private Game.Core.Flow.MatchConfig? _flowConfig;
+
     /// <summary>E18.b: shots of every screen and a tour of the locker room's sub-screens.</summary>
     public static bool Shots { get; set; }
 
@@ -40,6 +51,7 @@ public partial class FlowPilot : Node
     public override void _Ready()
     {
         _start = Time.GetTicksMsec();
+        _flowConfig = MainMenuView.Chosen;
         if (Shots) foreach (var item in new[] { LockerRoomScreen.Item.Kit, LockerRoomScreen.Item.Tactics, LockerRoomScreen.Item.Weather, LockerRoomScreen.Item.Info, LockerRoomScreen.Item.Music }) _tour.Enqueue(item);
     }
 
@@ -48,7 +60,25 @@ public partial class FlowPilot : Node
         Node? scene = GetTree().CurrentScene;
         if (scene == null) return;
         string name = scene.Name;
-        if (_seen.Count == 0 || _seen[^1] != name) { _seen.Add(name); _press = 0; _windowShotAt = _godotFrames + 20; GD.Print($"KUNIO FLOW screen {name}"); }
+        if (_seen.Count == 0 || _seen[^1] != name)
+        {
+            _seen.Add(name); _press = 0; _windowShotAt = _godotFrames + 20; GD.Print($"KUNIO FLOW screen {name}");
+            if (Resets && _reset is 1 or 3)
+            {
+                // E22.g: the reset's next screen is the title, and the menus start afresh.
+                bool clean = Kunio.Client.Boot.KunioSession.Config == null && MainMenuView.Chosen == null && TeamSelectView.Series == null;
+                if (name != "Title" || !clean)
+                {
+                    GD.PrintErr($"KUNIO SMOKE FLOW FAILED: reset {_reset / 2} opened {name}, state cleared {clean}; screens {string.Join(" > ", _seen)}");
+                    GetTree().Quit(1);
+                    return;
+                }
+                _resets.Add(_reset == 1 ? "menu" : "match");
+                MainMenuView.Chosen = _flowConfig;                              // the run's own menu choice (1 against CPU) again
+                _reset++;
+            }
+        }
+        if (Resets && ResetNow(scene)) return;
         WindowShot(name);
         int rooms = 0;
         for (int i = 1; i < _seen.Count; i++) if (_seen[i] == "LockerRoom" && _seen[i - 1] != "LockerRoom") rooms++;
@@ -71,7 +101,7 @@ public partial class FlowPilot : Node
             bool flow = _seen.Contains("MainMenu") && _seen.Contains("TeamSelect") && _seen.Contains("Weather") && _seen.Contains("LockerRoom") && _seen.Contains("MatchRunner");
             int lockers = 0;
             for (int i = 1; i < _seen.Count; i++) if (_seen[i] == "LockerRoom" && _seen[i - 1] != "LockerRoom") lockers++;
-            bool ok = flow && lockers >= 2 && screen.Winner == winner;
+            bool ok = flow && lockers >= 2 && screen.Winner == winner && (!Resets || _reset == 4);
             if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots)
             {
                 System.IO.Directory.CreateDirectory(shots);
@@ -79,7 +109,8 @@ public partial class FlowPilot : Node
                 results.SavePng(System.IO.Path.Combine(shots, "e14g-results.png"));
                 if (Shots) results.SavePng(System.IO.Path.Combine(shots, $"flow-{_shots++:D2}-{name}.png"));
             }
-            GD.Print($"KUNIO SMOKE FLOW {(ok ? "ok" : "FAILED")}: {goals[0]}-{goals[1]}, winner {winner + 1}, locker rooms {lockers}; screens {string.Join(" > ", _seen)}");
+            string resets = Resets ? $" resets={string.Join(",", _resets)}" : "";
+            GD.Print($"KUNIO SMOKE FLOW {(ok ? "ok" : "FAILED")}: {goals[0]}-{goals[1]}, winner {winner + 1}, locker rooms {lockers}{resets}; screens {string.Join(" > ", _seen)}");
             GetTree().Quit(ok ? 0 : 1);
             return;
         }
@@ -122,6 +153,18 @@ public partial class FlowPilot : Node
             : _press % 2 == 0 ? PadBits.A : PadBits.Start;
         _press++;
         Press(view, bits);
+    }
+
+    // E22.g: Ctrl+R as a key event (ResetKey's _Input) after two presses on the first team select, and 3 s into the first match.
+    private bool ResetNow(Node scene)
+    {
+        if (scene.Name == "MatchRunner") _matchFrames++; else _matchFrames = 0;
+        bool due = _reset == 0 && scene is TeamSelectView && _press >= 2 || _reset == 2 && _matchFrames >= 180;
+        if (!due) return false;
+        _reset++;
+        GD.Print($"KUNIO FLOW Ctrl+R on {scene.Name}");
+        Godot.Input.ParseInputEvent(new InputEventKey { Keycode = Key.R, PhysicalKeycode = Key.R, CtrlPressed = true, Pressed = true });
+        return true;
     }
 
     // E22.a (KUNIO_WINDOW_SHOTS=<dir>, a real window): the whole window, 20 frames after each new scene and every 4 s of a match,

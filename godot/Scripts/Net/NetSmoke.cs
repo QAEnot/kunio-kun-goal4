@@ -376,6 +376,12 @@ public static class NetSmoke
         string seen = string.Join(",", _draftSeen);
         bool draftOk = seen == DraftSteps;                                              // E24.d: every step of the draft, in order
         string draftText = $"draft={(draftOk ? "ok" : "WRONG")} {seen}";
+        // E22.g: Ctrl+R in a network game asks first (the room is not left until the answer).
+        ResetKey.Instance?.Request();
+        bool resetAsks = ResetKey.Instance?.Asking == true && NetSession.Client != null;
+        ResetKey.Instance?.Cancel();
+        kitText += resetAsks ? " reset=asks" : " reset=WRONG";
+        kitsOk &= resetAsks;
         bool fillOk = Filled > 0 && Unfilled == 0;                                     // E22.n: the lobby's screens fill the lobby
         string fillText = $"fill={(fillOk ? "ok" : "WRONG")} {Filled}/{Unfilled}";
         string settingsText = $"settings={(_settingsOk ? "ok" : "WRONG")} {_settingsWant} min";   // E5.s

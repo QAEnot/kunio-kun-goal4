@@ -75,6 +75,31 @@ public static class KunioSession
     /// original's flow (power-on or a capture).</summary>
     public static Kunio.Game.Core.Flow.MatchConfig? Config { get; internal set; }
 
+    /// <summary>E22.g: the console's Reset: the match (also one held at a break), the menus' choices, the series, kits and plans back
+    /// to a fresh start; the loaded game data stays.</summary>
+    public static void ResetGame()
+    {
+        HeldMatch?.Dispose();
+        HeldMatch = null;
+        Config = null;
+        StartState = null;
+        VersusState = null;
+        StartHumans = null;
+        PadHumans = new byte[] { 1, 2, 3, 4 };
+        PowerOn = false;
+        MatchKitChoice.Reset();
+        MatchKitChoice.ClearPicks();
+        Kunio.Client.Ui.Screens.MainMenuView.Chosen = null;
+        Kunio.Client.Ui.Screens.TeamSelectView.Series = null;
+        Kunio.Client.Ui.Screens.TeamSelectView.NextMatch = null;
+        Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch = null;
+        Kunio.Client.Ui.Screens.ResultsView.Last = null;
+        Kunio.Client.Ui.Screens.LockerRoomView.Half = 1;
+        Kunio.Client.Ui.Screens.LockerRoomView.Turn = 0;
+        Kunio.Client.Ui.Screens.LockerRoomView.Music = 0;
+        Kunio.Client.Ui.Screens.TacticsView.Plans[0] = Kunio.Client.Ui.Screens.TacticsView.Plans[1] = Kunio.Client.Ui.Screens.TacticsScreen.DefaultPlan;
+    }
+
     /// <summary>Human number (1-12) of each of the four pads in <see cref="Config"/>'s match, 0 = none.</summary>
     public static byte[] PadHumans { get; internal set; } = { 1, 2, 3, 4 };
 
