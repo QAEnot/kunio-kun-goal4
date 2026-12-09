@@ -214,7 +214,7 @@ public partial class LobbyScreen : Control
         _column.AddChild(new Label { Text = _text.Format("net.super_shots", shots) });   // E23: the host's rule
 
         int own = c.HumanNumber;
-        var grid = new GridContainer { Columns = 4 };
+        var grid = new GridContainer { Columns = 3 };                                     // E24: numbers come from the draft
         for (int number = 1; number <= LobbyState.Humans; number++)
         {
             LobbySlot slot = lobby.Slots[number - 1];
@@ -222,10 +222,6 @@ public partial class LobbyScreen : Control
             string who = slot.PlayerId == 0 ? _text["net.ai"] : NameOf(c, slot.PlayerId);
             grid.AddChild(new Label { Text = who, CustomMinimumSize = new Vector2(200, 0) });
             grid.AddChild(new Label { Text = (slot.Ready ? _text["net.ready_mark"] : "") + (slot.Captain ? " " + _text["net.captain_mark"] : "") });
-            var take = new Button { Text = _text["net.take"], Disabled = slot.PlayerId != 0 || !c.SameGameplay || lobby.Phase != LobbyPhase.Room };
-            int n = number;
-            take.Pressed += () => c.Request(LobbyAction.TakeHumanNumber, n);
-            grid.AddChild(take);
         }
         _column.AddChild(grid);
 
@@ -236,12 +232,6 @@ public partial class LobbyScreen : Control
             var toggle = new Button { Text = ready ? _text["net.not_ready"] : _text["net.ready"] };
             toggle.Pressed += () => c.Request(ready ? LobbyAction.NotReady : LobbyAction.Ready);
             actions.AddChild(toggle);
-            if (lobby.Phase == LobbyPhase.Room)
-            {
-                var leave = new Button { Text = _text["net.leave_slot"] };
-                leave.Pressed += () => c.Request(LobbyAction.LeaveHumanNumber, own);
-                actions.AddChild(leave);
-            }
         }
         if (lobby.Phase is LobbyPhase.TeamSelect or LobbyPhase.Tactics or LobbyPhase.Match)
         {

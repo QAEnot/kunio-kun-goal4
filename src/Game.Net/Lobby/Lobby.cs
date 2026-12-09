@@ -14,11 +14,12 @@ namespace Kunio.Game.Net.Lobbies
     /// <remarks>
     /// Rules (NETPLAY.md §5 "Lobby rules"):
     /// <list type="bullet">
-    /// <item>Human numbers are dense per team: team t holds numbers 2i + 1 + t for i below its human count (that is what
-    /// <see cref="MatchConfig"/> line-ups expect). Taking a number joins the team of its parity at its lowest free number; leaving one
-    /// (in the Room) moves the team's higher numbers down.</item>
-    /// <item>Only players whose gameplay hash equals the server's may take a number; one number per player.</item>
-    /// <item>Room → Team select when every taken number is ready; Team select → Tactics when every taken number is ready and both
+    /// <item>E24: the Room is the captains' draft (§5 "Captains' draft"): a common list and 2 × 6 positions; the captains select and
+    /// place players in turns (a return to the list owes a pick), hand the captaincy over, ready, and reset with both agreeing. Human
+    /// numbers follow from the positions: the k-th occupied position of side t holds 2k + 1 + t (dense, as <see cref="MatchConfig"/>
+    /// line-ups expect) and is that position's controller.</item>
+    /// <item>Only players whose gameplay hash equals the server's may be placed (or become captains).</item>
+    /// <item>Room → Team select when every captain is draft-ready; Team select → Tactics when every taken number is ready and both
     /// sides picked and the kits do not clash (E20.k); Tactics → Match by the host's <see cref="LobbyAction.StartMatch"/> when <see cref="CanStart"/>; Match → Result by
     /// <see cref="FinishMatch"/>; Result → Team select (next game) or Room (end of series) by the host's MenuEdit 6.</item>
     /// <item>A player who leaves in Team select or Tactics sends the lobby back to the Room; during Match and Result the number stays
@@ -34,6 +35,7 @@ namespace Kunio.Game.Net.Lobbies
             public Player(string name) => Name = name;
             public string Name { get; }
             public byte[]? Hash;
+            public long Joined;
         }
 
         private readonly SortedDictionary<int, Player> _players = new SortedDictionary<int, Player>();
@@ -44,6 +46,15 @@ namespace Kunio.Game.Net.Lobbies
         private bool _breakOpen;
         private readonly KitPick[] _picks = { KitPick.Default(0), KitPick.Default(1) };   // E20.k: by config team
         private readonly bool[] _aiPicked = new bool[2];
+
+        // E24: the draft. Every player is in the list or at one position (by side, position; 0 = empty).
+        private const int Positions = TeamLineup.Positions;
+        private readonly List<int> _list = new List<int>();
+        private readonly int[,] _at = new int[2, Positions];
+        private readonly int[] _captain = new int[2], _owed = new int[2], _selected = new int[2];
+        private readonly bool[] _draftReady = new bool[2];
+        private int _turn, _resetAsk = -1;
+        private long _joins;
 
         /// <param name="gameplayHash">The server's gameplay hash (CONTENT_PACKS.md §6), 32 bytes.</param>
         /// <param name="seeds">Seeds for new series (the server's random source).</param>
@@ -130,8 +141,9 @@ namespace Kunio.Game.Net.Lobbies
         {
             if (playerId < 1 || playerId > Welcome.MaxPlayerId) throw new ArgumentOutOfRangeException(nameof(playerId));
             if (_players.ContainsKey(playerId)) throw new InvalidOperationException($"Player {playerId} is already in the lobby.");
-            _players[playerId] = new Player(name ?? throw new ArgumentNullException(nameof(name)));
+            _players[playerId] = new Player(name ?? throw new ArgumentNullException(nameof(name))) { Joined = _joins++ };
             if (Host == 0) Host = playerId;
+            _list.Add(playerId);                                                            // E24: joins go to the end of the list
             Changed();
         }
 
@@ -146,23 +158,26 @@ namespace Kunio.Game.Net.Lobbies
         {
             if (!_players.TryGetValue(playerId, out Player? p)) return;
             p.Hash = gameplayHash.ToArray();
-            int number = HumanNumberOf(playerId);
-            if (number != 0 && !Matches(playerId)) Vacate(number);                       // a changed pack loses the number
-            else Changed();
+            if (!Matches(playerId) && Placed(playerId)) Unplace(playerId);                // a changed pack goes back to the list
+            if (Phase == LobbyPhase.Room) Draft();                                        // may become a captain
+            Changed();
         }
 
         public void Leave(int playerId)
         {
-            if (!_players.Remove(playerId)) return;
-            int number = HumanNumberOf(playerId);
+            if (!_players.ContainsKey(playerId)) return;
             if (Host == playerId)
             {
                 Host = 0;
-                foreach (int id in _players.Keys) { Host = id; break; }                 // the lowest remaining id
+                foreach (int id in _players.Keys) if (id != playerId) { Host = id; break; }   // the lowest remaining id
             }
 
-            if (number != 0) Vacate(number);
-            else Changed();
+            if (Placed(playerId)) Unplace(playerId);
+            _list.Remove(playerId);
+            _players.Remove(playerId);
+            ForgetSelections();
+            if (Phase == LobbyPhase.Room) Draft();
+            Changed();
         }
 
         /// <summary>E5.k: a reconnected player takes back the human number kept for it (Match or Result: the number is reserved,
@@ -177,6 +192,12 @@ namespace Kunio.Game.Net.Lobbies
                 : _slots[number - 1] != 0 ? "the number is held" : "";
             if (reason.Length > 0) return false;
             _slots[number - 1] = (byte)playerId;
+            int team = Team(number);                                                        // E24: back at the position of the number
+            ReadOnlySpan<byte> controllers = Config.Lineup(team).Controllers;
+            for (int p = 0; p < Positions; p++)
+                if (controllers[p] == number) _at[team, p] = playerId;
+            _list.Remove(playerId);
+            if (Config.Lineup(team).Captain == number) _captain[team] = playerId;
             Changed();
             return true;
         }
@@ -188,35 +209,47 @@ namespace Kunio.Game.Net.Lobbies
             reason = Check(playerId, request);
             if (reason.Length > 0) return false;
             int own = HumanNumberOf(playerId);
+            int side = SideOf(playerId);
             switch (request.Action)
             {
-                case LobbyAction.TakeHumanNumber:
-                    int team = Team(request.HumanNumber);
-                    if (own != 0 && Team(own) == team) return true;                       // already on that team
-                    if (own != 0) Remove(own);
-                    int index = Count(team);
-                    _slots[Number(team, index) - 1] = (byte)playerId;
-                    SyncHumans();
+                case LobbyAction.Select:
+                    _selected[side] = request.A;
                     break;
 
-                case LobbyAction.LeaveHumanNumber:
-                    Remove(own);
-                    SyncHumans();
+                case LobbyAction.Place:
+                    PlaceSelected(side, request.B);
+                    break;
+
+                case LobbyAction.Return:
+                    MoveToList(request.A);
+                    _owed[side]++;                                                          // developer 2026-12-09: one owed pick
+                    TeamChanged(side);
                     break;
 
                 case LobbyAction.Ready:
                 case LobbyAction.NotReady:
-                    _ready[own - 1] = request.Action == LobbyAction.Ready;
+                    if (Phase == LobbyPhase.Room) _draftReady[side] = request.Action == LobbyAction.Ready;
+                    else _ready[own - 1] = request.Action == LobbyAction.Ready;
                     Advance();
                     break;
 
-                case LobbyAction.MakeCaptain:
-                    Config = ConfigEdit.Captain(Config, Team(request.HumanNumber), request.HumanNumber);
+                case LobbyAction.GiveCaptaincy:
+                    GiveCaptaincy(side, request.A);
+                    break;
+
+                case LobbyAction.ResetAsk:
+                    if (_captain[side ^ 1] == 0) ResetDraft();
+                    else _resetAsk = side;
+                    break;
+
+                case LobbyAction.ResetAnswer:
+                    if (request.A == 1) ResetDraft();
+                    else _resetAsk = -1;
                     break;
 
                 case LobbyAction.Kick:
-                    Leave(request.PlayerId);
-                    Kicked?.Invoke(request.PlayerId);
+                    Leave(request.A);
+                    Kicked?.Invoke(request.A);
                     return true;                                                            // Leave counted the change
 
                 case LobbyAction.StartMatch:
@@ -225,6 +258,7 @@ namespace Kunio.Game.Net.Lobbies
                     break;
             }
 
+            if (Phase == LobbyPhase.Room) Draft();
             Changed();
             return true;
         }
@@ -234,37 +268,74 @@ namespace Kunio.Game.Net.Lobbies
             if (!_players.ContainsKey(playerId)) return "unknown player";
             int own = HumanNumberOf(playerId);
             bool host = playerId == Host;
+            int side = SideOf(playerId);
+            bool captain = side >= 0 && _captain[side] == playerId;
+            bool drafting = r.Action == LobbyAction.Select || r.Action == LobbyAction.Place || r.Action == LobbyAction.Return
+                || r.Action == LobbyAction.ResetAsk || r.Action == LobbyAction.ResetAnswer;
+            if (drafting)
+            {
+                if (Phase != LobbyPhase.Room) return "the draft is in the room";
+                if (!captain) return "only a captain";
+            }
+
             switch (r.Action)
             {
-                case LobbyAction.TakeHumanNumber:
-                    if (Phase != LobbyPhase.Room) return "numbers are taken in the room";
-                    if (!Matches(playerId)) return "different game data";
-                    if (r.HumanNumber == 0) return "no number";
-                    int team = Team(r.HumanNumber);
-                    if (Count(team) == Humans / 2 && (own == 0 || Team(own) != team)) return "team full";
-                    return "";
+                case LobbyAction.Select:
+                    if (r.A == 0) return "";
+                    if (_list.Contains(r.A)) return Matches(r.A) ? "" : "different game data";
+                    return SideOf(r.A) == side ? "" : "not in the list or the own team";
 
-                case LobbyAction.LeaveHumanNumber:
-                    if (Phase != LobbyPhase.Room) return "numbers are left in the room";
-                    return own == 0 ? "no number held" : "";
+                case LobbyAction.Place:
+                {
+                    if (r.A != side) return "not the own side";
+                    if (r.B >= Positions) return "no such position";
+                    int chosen = _selected[side];
+                    if (chosen == 0) return "nobody selected";
+                    if (SideOf(chosen) == side) return "";                                 // a move inside the own team
+                    if (_at[side, r.B] != 0) return "position taken";
+                    return _owed[side] > 0 || _turn == side || !MayPick(_turn) ? "" : "not your turn";
+                }
+
+                case LobbyAction.Return:
+                    if (SideOf(r.A) != side) return "not in the own team";
+                    return r.A == playerId ? "the captain stays" : "";
+
+                case LobbyAction.ResetAsk:
+                    return _resetAsk >= 0 ? "a reset is asked" : "";
+
+                case LobbyAction.ResetAnswer:
+                    if (_resetAsk < 0 || _resetAsk == side) return "no reset to answer";
+                    return r.A > 1 ? "answer 1 yes or 0 no" : "";
 
                 case LobbyAction.Ready:
                 case LobbyAction.NotReady:
+                    if (Phase == LobbyPhase.Room)
+                    {
+                        if (!captain) return "only a captain";
+                        if (r.Action == LobbyAction.Ready && !Full(side) && Placeable()) return "players left to pick";
+                        return "";
+                    }
+
                     if (own == 0) return "no number held";
-                    if (Phase != LobbyPhase.Room && Phase != LobbyPhase.TeamSelect && Phase != LobbyPhase.Tactics) return "not now";
+                    if (Phase != LobbyPhase.TeamSelect && Phase != LobbyPhase.Tactics) return "not now";
                     if (r.Action == LobbyAction.Ready && Phase == LobbyPhase.TeamSelect && IsCaptain(own) && Series.Pick(Team(own)) < 0)
                         return "pick a team first";
                     return "";
 
-                case LobbyAction.MakeCaptain:
+                case LobbyAction.GiveCaptaincy:
+                {
                     if (Phase != LobbyPhase.Room && Phase != LobbyPhase.TeamSelect && Phase != LobbyPhase.Tactics) return "not now";
-                    if (r.HumanNumber == 0 || HolderOf(r.HumanNumber) == 0) return "nobody holds that number";
-                    bool captainOfTeam = own != 0 && IsCaptain(own) && Team(own) == Team(r.HumanNumber);
-                    return host || captainOfTeam ? "" : "only the host or the captain";
+                    if (r.A == playerId) return "already the captain";
+                    int target = SideOf(r.A);
+                    if (Phase == LobbyPhase.Room && _list.Contains(r.A))
+                        return !captain ? "only the captain" : !Matches(r.A) ? "different game data" : "";
+                    if (target < 0) return "not in a team";
+                    return captain && target == side || host ? "" : "only the host or the captain";
+                }
 
                 case LobbyAction.Kick:
                     if (!host) return "only the host";
-                    if (r.PlayerId == playerId || !_players.ContainsKey(r.PlayerId)) return "no such player";
+                    if (r.A == playerId || !_players.ContainsKey(r.A)) return "no such player";
                     return "";
 
                 case LobbyAction.StartMatch:
@@ -365,6 +436,7 @@ namespace Kunio.Game.Net.Lobbies
                         data.Slice(2 + TeamLineup.Positions, TeamLineup.Positions), data[2 + 2 * TeamLineup.Positions]);
                     if (!Config.CaptainMayMoveHumans && MovesOthers(side, own, lineup)) return "moves another human without consent";
                     Config = ConfigEdit.Lineup(Config, side, lineup);                       // validates (TeamLineup.Check)
+                    PullLineup(side);
                     return "";
                 }
 
@@ -376,8 +448,8 @@ namespace Kunio.Game.Net.Lobbies
                     if (data[0] == 1 || HasEmptyNumber())
                     {
                         if (data[0] == 1) Series = new Series(_seeds(), Config.AllowSameTeam);
-                        Compact();
                         Phase = LobbyPhase.Room;
+                        Draft();                                                            // the teams stay for the next draft
                     }
                     else Phase = LobbyPhase.TeamSelect;
 
@@ -416,12 +488,13 @@ namespace Kunio.Game.Net.Lobbies
             _breakOpen = false;
             ClearReady();
             ResetKits();
+            Draft();
             Changed();
         }
 
         private void Advance()
         {
-            if (!AllReady()) return;
+            if (Phase == LobbyPhase.Room ? !DraftDone() : !AllReady()) return;
             if (Phase == LobbyPhase.Room)
             {
                 if (Series.Games == 0) Series = new Series(_seeds(), Config.AllowSameTeam);   // a series starts with its settings
@@ -519,29 +592,172 @@ namespace Kunio.Game.Net.Lobbies
             return false;
         }
 
-        // A number loses its player: compacted in the Room; Team select and Tactics go back to the Room; reserved in Match and Result.
-        private void Vacate(int number)
+        // ---- E24: the draft ----
+
+        private bool Placed(int playerId) => SideOf(playerId) >= 0;
+
+        /// <summary>The side of a placed player, -1 for one in the list.</summary>
+        private int SideOf(int playerId)
         {
-            if (Phase == LobbyPhase.Match || Phase == LobbyPhase.Result)
+            if (playerId == 0) return -1;
+            for (int side = 0; side < 2; side++)
+                for (int p = 0; p < Positions; p++)
+                    if (_at[side, p] == playerId) return side;
+            return -1;
+        }
+
+        private int PositionOf(int playerId)
+        {
+            for (int side = 0; side < 2; side++)
+                for (int p = 0; p < Positions; p++)
+                    if (_at[side, p] == playerId) return p;
+            return -1;
+        }
+
+        private bool Full(int side)
+        {
+            for (int p = 0; p < Positions; p++)
+                if (_at[side, p] == 0) return false;
+            return true;
+        }
+
+        // The list holds a player who may still be placed (same gameplay hash).
+        private bool Placeable()
+        {
+            foreach (int id in _list)
+                if (Matches(id)) return true;
+            return false;
+        }
+
+        // A side may pick from the list: it has a captain and a free position.
+        private bool MayPick(int side) => _captain[side] != 0 && !Full(side);
+
+        private bool DraftDone()
+        {
+            bool any = false;
+            for (int side = 0; side < 2; side++)
             {
-                _slots[number - 1] = 0;
-                _ready[number - 1] = false;
-                Succeed(number);
+                if (_captain[side] == 0) continue;
+                if (!_draftReady[side]) return false;
+                any = true;
+            }
+
+            return any;
+        }
+
+        // A change of the side's team: its captain is no longer ready, a reset request ends.
+        private void TeamChanged(int side)
+        {
+            _draftReady[side] = false;
+            _resetAsk = -1;
+        }
+
+        private void PlaceSelected(int side, int position)
+        {
+            int chosen = _selected[side];
+            _selected[side] = 0;
+            int from = PositionOf(chosen);
+            if (SideOf(chosen) == side)
+            {
+                _at[side, from] = _at[side, position];                                      // a swap (or a move to an empty place)
+                _at[side, position] = chosen;
             }
             else
             {
-                Remove(number);
-                if (Phase != LobbyPhase.Room)
-                {
-                    Phase = LobbyPhase.Room;
-                    ClearReady();
-                    ResetKits();
-                }
-
-                SyncHumans();
+                _list.Remove(chosen);
+                _at[side, position] = chosen;
+                if (_owed[side] > 0) _owed[side]--;                                         // an owed pick: the turn stays
+                else if (_turn == side && MayPick(side ^ 1)) _turn = side ^ 1;
             }
 
-            Changed();
+            TeamChanged(side);
+            ForgetSelections();
+        }
+
+        private void MoveToList(int playerId)
+        {
+            int side = SideOf(playerId), p = PositionOf(playerId);
+            if (side < 0) return;
+            _at[side, p] = 0;
+            _list.Add(playerId);
+            ForgetSelections();
+        }
+
+        // A selection that is no longer in the list or the selecting captain's team clears.
+        private void ForgetSelections()
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                int id = _selected[side];
+                if (id != 0 && !_list.Contains(id) && SideOf(id) != side) _selected[side] = 0;
+                if (id != 0 && !_players.ContainsKey(id)) _selected[side] = 0;
+            }
+        }
+
+        private void GiveCaptaincy(int from, int target)
+        {
+            int to = SideOf(target);
+            if (to >= 0)
+            {
+                _captain[to] = target;                                                      // inside the team: nobody moves
+                if (Phase != LobbyPhase.Room) Config = ConfigEdit.Captain(Config, to, (byte)HumanNumberOf(target));
+                TeamChanged(to);
+                return;
+            }
+
+            int old = _captain[from], p = PositionOf(old);                               // a list player swaps with the captain
+            _list.Remove(target);
+            _at[from, p] = target;
+            _list.Add(old);
+            _captain[from] = target;
+            TeamChanged(from);
+            ForgetSelections();
+        }
+
+        // A placed player leaves or loses the matching hash: in the Room the position frees; Team select and Tactics go back to the
+        // Room; in Match and Result the number stays reserved (empty) for a reconnect and a captain is succeeded inside the team.
+        private void Unplace(int playerId)
+        {
+            int side = SideOf(playerId);
+            int number = HumanNumberOf(playerId);
+            if (Phase == LobbyPhase.Match || Phase == LobbyPhase.Result)
+            {
+                if (number != 0)
+                {
+                    _slots[number - 1] = 0;
+                    _ready[number - 1] = false;
+                    Succeed(number);
+                }
+
+                _at[side, PositionOf(playerId)] = 0;
+                if (_players.ContainsKey(playerId)) _list.Add(playerId);
+                return;
+            }
+
+            MoveToList(playerId);
+            if (!_players.ContainsKey(playerId)) _list.Remove(playerId);
+            TeamChanged(side);
+            if (_captain[side] == playerId) _captain[side] = Successor(side);
+            if (Phase != LobbyPhase.Room)
+            {
+                Phase = LobbyPhase.Room;
+                ClearReady();
+                ResetKits();
+            }
+        }
+
+        // The next player of the side in join order, else 0 (Draft then takes the first of the list).
+        private int Successor(int side)
+        {
+            int best = 0;
+            for (int p = 0; p < Positions; p++)
+            {
+                int id = _at[side, p];
+                if (id == 0 || !_players.ContainsKey(id) || !Matches(id)) continue;
+                if (best == 0 || _players[id].Joined < _players[best].Joined) best = id;
+            }
+
+            return best;
         }
 
         // Developer 2026-12-09: a captain whose connection fails is replaced by the lowest-numbered human of the team still present
@@ -555,36 +771,100 @@ namespace Kunio.Game.Net.Lobbies
                 int next = Number(team, i);
                 if (next == number || _slots[next - 1] == 0) continue;
                 Config = ConfigEdit.Captain(Config, team, (byte)next);
+                _captain[team] = _slots[next - 1];
                 return;
             }
         }
 
-        // Removes a number and moves the team's higher numbers down one place (with their ready flags).
-        private void Remove(int number)
+        private void ResetDraft()
         {
-            int team = Team(number);
-            for (int i = (number - 1 - team) / 2; i < Humans / 2; i++)
+            for (int side = 0; side < 2; side++)
+                for (int p = 0; p < Positions; p++)
+                {
+                    int id = _at[side, p];
+                    if (id != 0 && id != _captain[side]) _list.Add(id);
+                    _at[side, p] = 0;
+                }
+
+            for (int side = 0; side < 2; side++)
+                if (_captain[side] != 0) _at[side, 0] = _captain[side];
+            _list.Sort((a, b) => _players[a].Joined.CompareTo(_players[b].Joined));
+            _turn = 0;
+            Array.Clear(_owed, 0, 2);
+            Array.Clear(_selected, 0, 2);
+            Array.Clear(_draftReady, 0, 2);
+            _resetAsk = -1;
+        }
+
+        // Tactics: a line-up edit moves humans between positions; the draft follows (the next Room shows them there).
+        private void PullLineup(int side)
+        {
+            ReadOnlySpan<byte> controllers = Config.Lineup(side).Controllers;
+            for (int p = 0; p < Positions; p++) _at[side, p] = controllers[p] == TeamLineup.Ai ? 0 : _slots[controllers[p] - 1];
+        }
+
+        /// <summary>
+        /// The Room's draft after any change: a captain without a placed player or with a different hash is replaced; a side without a
+        /// captain takes the first matching player of the list (at position 0, or the first empty one); then the human numbers, the
+        /// line-ups' controllers and captains follow from the positions.
+        /// </summary>
+        private void Draft()
+        {
+            for (int side = 0; side < 2; side++)
             {
-                int at = Number(team, i) - 1;
-                bool last = i == Humans / 2 - 1;
-                _slots[at] = last ? (byte)0 : _slots[at + 2];
-                _ready[at] = !last && _ready[at + 2];
+                int c = _captain[side];
+                if (c != 0 && (SideOf(c) != side || !Matches(c))) _captain[side] = Successor(side);
+                if (_captain[side] != 0) continue;
+                int first = _list.Find(Matches);
+                if (first == 0) continue;
+                int p = _at[side, 0] == 0 ? 0 : Array.IndexOf(Row(side), 0);
+                if (p < 0) continue;
+                _list.Remove(first);
+                _at[side, p] = first;
+                _captain[side] = first;
+                TeamChanged(side);
+            }
+
+            if (_turn == 1 && _captain[1] == 0) _turn = 0;
+            Array.Clear(_slots, 0, Humans);
+            var count = new int[2];
+            var lineups = new TeamLineup[2];
+            for (int side = 0; side < 2; side++)
+            {
+                var controllers = new byte[Positions];
+                byte captainNumber = 0;
+                for (int p = 0; p < Positions; p++)
+                {
+                    int id = _at[side, p];
+                    if (id == 0) continue;
+                    byte number = Number(side, count[side]++);
+                    _slots[number - 1] = (byte)id;
+                    controllers[p] = number;
+                    if (id == _captain[side]) captainNumber = number;
+                }
+
+                TeamLineup old = Config.Lineup(side);
+                lineups[side] = new TeamLineup(old.Formation, old.Characters, controllers, captainNumber);
+            }
+
+            Config = ConfigEdit.People(Config, count[0], count[1], lineups[0], lineups[1]);
+            ClearReady();
+            for (int side = 0; side < 2; side++)
+            {
+                int n = HumanNumberOf(_captain[side]);
+                if (n != 0) _ready[n - 1] = _draftReady[side];                             // the slots show the captains' draft ready
             }
         }
 
-        private void Compact()
+        private int[] Row(int side)
         {
-            for (int team = 0; team < 2; team++)
-                for (int i = Humans / 2 - 1; i >= 0; i--)
-                    if (_slots[Number(team, i) - 1] == 0) Remove(Number(team, i));
-            SyncHumans();
+            var row = new int[Positions];
+            for (int p = 0; p < Positions; p++) row[p] = _at[side, p];
+            return row;
         }
 
-        private void SyncHumans()
-        {
-            int h0 = Count(0), h1 = Count(1);
-            if (h0 != Config.Humans(0) || h1 != Config.Humans(1)) Config = ConfigEdit.Humans(Config, h0, h1);
-        }
+        private LobbyDraft DraftState() => new LobbyDraft(_list, _at, _captain[0], _captain[1], _turn, _owed[0], _owed[1], _selected[0],
+            _selected[1], _draftReady[0], _draftReady[1], _resetAsk);
 
         private int Count(int team)
         {
@@ -611,10 +891,10 @@ namespace Kunio.Game.Net.Lobbies
                 slots[i] = new LobbySlot(_slots[i], (_ready[i] ? LobbySlot.ReadyFlag : 0) | (captain ? LobbySlot.CaptainFlag : 0));
             }
 
-            return new LobbyState(Revision, slots, Host, _hash, Config, Series, Phase, RoomName, Kits, _picks, KitClash);
+            return new LobbyState(Revision, slots, Host, _hash, Config, Series, Phase, RoomName, Kits, _picks, KitClash, DraftState());
         }
 
         private static int Team(int number) => (number - 1) % 2;
-        private static int Number(int team, int index) => TeamLineup.HumanNumber(team, index);
+        private static byte Number(int team, int index) => TeamLineup.HumanNumber(team, index);
     }
 }

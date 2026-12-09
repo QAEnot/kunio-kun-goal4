@@ -5,7 +5,7 @@ using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Game.Net.Tests.Lobbies;
 
-/// <summary>E5.e: the lobby rules of NETPLAY.md §5.</summary>
+/// <summary>E5.e: the lobby rules of NETPLAY.md §5; E24: the Room is the captains' draft.</summary>
 public sealed class LobbyTests
 {
     private static readonly byte[] Hash = Enumerable.Range(0, 32).Select(i => (byte)(i * 7)).ToArray();
@@ -22,12 +22,12 @@ public sealed class LobbyTests
         return lobby;
     }
 
-    private static bool Do(Lobby lobby, int player, LobbyAction action, int number = 0, int target = 0) =>
-        lobby.Apply(player, new LobbyRequest(action, number, target), out _);
+    private static bool Do(Lobby lobby, int player, LobbyAction action, int a = 0, int b = 0) =>
+        lobby.Apply(player, new LobbyRequest(action, a, b), out _);
 
-    private static string Why(Lobby lobby, int player, LobbyAction action, int number = 0, int target = 0)
+    private static string Why(Lobby lobby, int player, LobbyAction action, int a = 0, int b = 0)
     {
-        lobby.Apply(player, new LobbyRequest(action, number, target), out string reason);
+        lobby.Apply(player, new LobbyRequest(action, a, b), out string reason);
         return reason;
     }
 
@@ -43,21 +43,35 @@ public sealed class LobbyTests
             if (lobby.HolderOf(n) != 0) Assert.True(Do(lobby, lobby.HolderOf(n), LobbyAction.Ready), $"ready {n}");
     }
 
+    /// <summary>E24: side's captain selects <paramref name="player"/> and places it at <paramref name="position"/>.</summary>
+    private static string Pick(Lobby lobby, int side, int player, int position)
+    {
+        int captain = lobby.State.Draft.Captain(side);
+        Assert.True(Do(lobby, captain, LobbyAction.Select, player), $"select {player}");
+        return Why(lobby, captain, LobbyAction.Place, side, position);
+    }
+
+    /// <summary>E24: both captains draft-ready (the Room moves on to Team select).</summary>
+    private static void DraftReady(Lobby lobby)
+    {
+        for (int side = 0; side < 2; side++)
+            if (lobby.State.Draft.Captain(side) is int c && c != 0) Assert.True(Do(lobby, c, LobbyAction.Ready), $"captain {side} ready");
+    }
+
     private static byte[] LineupPayload(int side, TeamLineup l) =>
         new[] { (byte)side, (byte)l.Formation }.Concat(l.Characters.ToArray()).Concat(l.Controllers.ToArray()).Append(l.Captain).ToArray();
 
-    /// <summary>Players 1 and 2 on team 0 (numbers 1, 3), player 3 on team 1 (number 2); in Tactics with teams 4 and 7.</summary>
+    /// <summary>Captains: player 1 (team 0, number 1) and player 2 (team 1, number 2); player 3 drafted into team 0's goal (number 3);
+    /// in Tactics with teams 4 and 7.</summary>
     private static Lobby InTactics(MatchConfig? config = null)
     {
         Lobby lobby = NewLobby(3, config);
-        Assert.True(Do(lobby, 1, LobbyAction.TakeHumanNumber, 1));
-        Assert.True(Do(lobby, 2, LobbyAction.TakeHumanNumber, 1));
-        Assert.True(Do(lobby, 3, LobbyAction.TakeHumanNumber, 2));
-        ReadyAll(lobby);
+        Assert.Equal("", Pick(lobby, 0, 3, 5));
+        DraftReady(lobby);
         Assert.Equal(LobbyPhase.TeamSelect, lobby.Phase);
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 4));
         Assert.True(Do(lobby, 1, LobbyAction.Ready));
-        Assert.Equal("", Edit(lobby, 3, MenuEditKind.TeamPick, 1, 7));
+        Assert.Equal("", Edit(lobby, 2, MenuEditKind.TeamPick, 1, 7));
         Assert.True(Do(lobby, 2, LobbyAction.Ready));
         Assert.True(Do(lobby, 3, LobbyAction.Ready));
         Assert.Equal(LobbyPhase.Tactics, lobby.Phase);
@@ -65,95 +79,191 @@ public sealed class LobbyTests
     }
 
     [Fact]
-    public void MismatchedHashCannotTakeANumber()
+    public void MismatchedHashIsNotPlaced()
     {
         var lobby = new Lobby(Hash, "room");
         lobby.Join(1, "a");
-        Assert.Equal("different game data", Why(lobby, 1, LobbyAction.TakeHumanNumber, 1));       // no PeerInfo yet
+        Assert.Equal(0, lobby.State.Draft.Captain(0));                                             // no PeerInfo yet: in the list
         lobby.SetPeerInfo(1, new byte[32]);
         Assert.False(lobby.Matches(1));
-        Assert.Equal("different game data", Why(lobby, 1, LobbyAction.TakeHumanNumber, 1));
+        Assert.Equal(0, lobby.HumanNumberOf(1));
         lobby.SetPeerInfo(1, Hash);
-        Assert.True(Do(lobby, 1, LobbyAction.TakeHumanNumber, 1));
+        Assert.Equal((1, 1), (lobby.State.Draft.Captain(0), lobby.HumanNumberOf(1)));            // the first player: captain of side 0
 
-        lobby.SetPeerInfo(1, new byte[32]);                                                       // a changed pack loses the number
+        lobby.Join(2, "b");
+        lobby.SetPeerInfo(2, new byte[32]);
+        Assert.Equal(0, lobby.State.Draft.Captain(1));                                             // a different hash is no captain
+        Assert.Equal("different game data", Why(lobby, 1, LobbyAction.Select, 2));
+        lobby.SetPeerInfo(1, new byte[32]);                                                       // a changed pack goes to the list
         Assert.Equal(0, lobby.HumanNumberOf(1));
         Assert.Equal(0, lobby.Config.Humans(0));
+        Assert.Equal(new byte[] { 2, 1 }, lobby.State.Draft.List.ToArray());
     }
 
     [Fact]
-    public void OneNumberPerPlayerAndNumbersAreDense()
+    public void CaptainsPickInTurnsAndNumbersFollowThePositions()
     {
         Lobby lobby = NewLobby(4);
-        Assert.True(Do(lobby, 1, LobbyAction.TakeHumanNumber, 5));                                  // team 0: lowest free is 1
-        Assert.Equal(1, lobby.HumanNumberOf(1));
-        Assert.True(Do(lobby, 2, LobbyAction.TakeHumanNumber, 1));
-        Assert.True(Do(lobby, 3, LobbyAction.TakeHumanNumber, 3));
-        Assert.Equal((3, 5), (lobby.HumanNumberOf(2), lobby.HumanNumberOf(3)));
-        Assert.Equal(3, lobby.Config.Humans(0));
+        LobbyDraft d = lobby.State.Draft;
+        Assert.Equal((1, 2, 0), (d.Captain(0), d.Captain(1), d.Turn));                            // the first two, side 0 first
+        Assert.Equal(new byte[] { 3, 4 }, d.List.ToArray());
+        Assert.Equal((1, 2), (lobby.HumanNumberOf(1), lobby.HumanNumberOf(2)));
 
-        // Switching team moves the player (one number each) and closes the gap.
-        Assert.True(Do(lobby, 2, LobbyAction.TakeHumanNumber, 12));
-        Assert.Equal(2, lobby.HumanNumberOf(2));
-        Assert.Equal(3, lobby.HumanNumberOf(3));
+        Assert.True(Do(lobby, 2, LobbyAction.Select, 3));
+        Assert.Equal(3, lobby.State.Draft.Selected(1));                                            // shown to everybody
+        Assert.Equal("not your turn", Why(lobby, 2, LobbyAction.Place, 1, 1));
+        Assert.Equal("only a captain", Why(lobby, 3, LobbyAction.Select, 4));
+        Assert.Equal("not the own side", Why(lobby, 1, LobbyAction.Place, 1, 1));
+        Assert.Equal("nobody selected", Why(lobby, 1, LobbyAction.Place, 0, 1));
+        Assert.True(Do(lobby, 1, LobbyAction.Select, 3));
+        Assert.Equal("position taken", Why(lobby, 1, LobbyAction.Place, 0, 0));
+        Assert.True(Do(lobby, 1, LobbyAction.Place, 0, 5));                                         // into goal
+        d = lobby.State.Draft;
+        Assert.Equal((3, 0, 0, 1), (d.At(0, 5), d.Selected(0), d.Selected(1), d.Turn));           // both selections of 3 clear
+        Assert.Equal(new byte[] { 1, 0, 0, 0, 0, 3 }, lobby.Config.Lineup(0).Controllers.ToArray());
         Assert.Equal((2, 1), (lobby.Config.Humans(0), lobby.Config.Humans(1)));
-        Assert.Equal(new byte[] { 1, 3 }, lobby.Config.Lineup(0).Controllers.ToArray().Where(c => c != 0).OrderBy(c => c));
-        Assert.Equal(new byte[] { 2 }, lobby.Config.Lineup(1).Controllers.ToArray().Where(c => c != 0));
 
-        Assert.True(Do(lobby, 1, LobbyAction.LeaveHumanNumber));
-        Assert.Equal(1, lobby.HumanNumberOf(3));
-        Assert.Equal("no number held", Why(lobby, 1, LobbyAction.LeaveHumanNumber));
-        Assert.Equal("no number held", Why(lobby, 4, LobbyAction.Ready));
+        Assert.True(Do(lobby, 1, LobbyAction.Select, 4));
+        Assert.Equal("not your turn", Why(lobby, 1, LobbyAction.Place, 0, 1));
+        Assert.Equal("", Pick(lobby, 1, 4, 2));
+        Assert.Equal(new byte[] { 2, 0, 4, 0, 0, 0 }, lobby.Config.Lineup(1).Controllers.ToArray());
+        Assert.Empty(lobby.State.Draft.List);
+
+        // A move inside the own team needs no turn: a swap; the numbers follow the positions (the captain too).
+        Assert.True(Do(lobby, 1, LobbyAction.Select, 3));
+        Assert.True(Do(lobby, 1, LobbyAction.Place, 0, 0));
+        Assert.Equal((3, 1), (lobby.State.Draft.At(0, 0), lobby.State.Draft.At(0, 5)));
+        Assert.Equal((1, 3), (lobby.HumanNumberOf(3), lobby.HumanNumberOf(1)));
+        Assert.Equal(3, lobby.Config.Lineup(0).Captain);
+        Assert.Equal("not in the list or the own team", Why(lobby, 1, LobbyAction.Select, 4));
     }
 
     [Fact]
-    public void TeamOfSixIsFull()
+    public void AReturnOwesOnePick()
     {
-        Lobby lobby = NewLobby(7);
-        for (int id = 1; id <= 6; id++) Assert.True(Do(lobby, id, LobbyAction.TakeHumanNumber, 1));
-        Assert.Equal("team full", Why(lobby, 7, LobbyAction.TakeHumanNumber, 3));
-        Assert.True(Do(lobby, 7, LobbyAction.TakeHumanNumber, 2));
-        Assert.Equal(6, lobby.Config.Humans(0));
+        Lobby lobby = NewLobby(5);
+        Assert.Equal("", Pick(lobby, 0, 3, 1));
+        Assert.Equal("the captain stays", Why(lobby, 1, LobbyAction.Return, 1));
+        Assert.Equal("not in the own team", Why(lobby, 1, LobbyAction.Return, 2));
+        Assert.True(Do(lobby, 1, LobbyAction.Return, 3));                                          // developer 2026-12-09
+        LobbyDraft d = lobby.State.Draft;
+        Assert.Equal((1, 1), (d.Owed(0), d.Turn));
+        Assert.Equal(new byte[] { 4, 5, 3 }, d.List.ToArray());
+        Assert.Equal("", Pick(lobby, 0, 4, 1));                                                     // the owed pick, out of turn
+        Assert.Equal((0, 1), (lobby.State.Draft.Owed(0), lobby.State.Draft.Turn));
+        Assert.Equal("not your turn", Pick(lobby, 0, 5, 2));
+        Assert.Equal("", Pick(lobby, 1, 5, 1));
+        Assert.Equal("", Pick(lobby, 0, 3, 2));
+        Assert.Empty(lobby.State.Draft.List);
     }
 
     [Fact]
-    public void ReadyMovesTheRoomToTeamSelect()
+    public void ReadyNeedsThePicksDoneAndAChangeClearsIt()
     {
         Lobby lobby = NewLobby(3);
-        Assert.True(Do(lobby, 1, LobbyAction.TakeHumanNumber, 1));
-        Assert.True(Do(lobby, 2, LobbyAction.TakeHumanNumber, 2));
+        Assert.Equal("players left to pick", Why(lobby, 1, LobbyAction.Ready));
+        Assert.Equal("only a captain", Why(lobby, 3, LobbyAction.Ready));
+        Assert.Equal("", Pick(lobby, 0, 3, 1));
         Assert.True(Do(lobby, 1, LobbyAction.Ready));
-        Assert.True(lobby.State.Slots[0].Ready);
+        Assert.True(lobby.State.Draft.Ready(0));
+        Assert.True(lobby.State.Slots[0].Ready);                                                    // the captain's slot shows it
+        Assert.True(Do(lobby, 1, LobbyAction.Select, 3));
+        Assert.True(Do(lobby, 1, LobbyAction.Place, 0, 4));                                         // a change of the team
+        Assert.False(lobby.State.Draft.Ready(0));
+        Assert.True(Do(lobby, 1, LobbyAction.Ready));
         Assert.Equal(LobbyPhase.Room, lobby.Phase);
-        Assert.True(Do(lobby, 1, LobbyAction.NotReady));
-        Assert.True(Do(lobby, 1, LobbyAction.Ready));
-        Assert.True(Do(lobby, 2, LobbyAction.Ready));                                              // player 3 only watches
+        Assert.True(Do(lobby, 2, LobbyAction.Ready));
         Assert.Equal(LobbyPhase.TeamSelect, lobby.Phase);
         Assert.False(lobby.State.Slots[0].Ready);                                                  // cleared for the next phase
-        Assert.Equal("numbers are taken in the room", Why(lobby, 3, LobbyAction.TakeHumanNumber, 1));
+        Assert.Equal("the draft is in the room", Why(lobby, 1, LobbyAction.Select, 3));
+    }
+
+    [Fact]
+    public void TheCaptaincyIsHandedOver()
+    {
+        Lobby lobby = NewLobby(4);
+        Assert.Equal("already the captain", Why(lobby, 1, LobbyAction.GiveCaptaincy, 1));
+        Assert.True(Do(lobby, 1, LobbyAction.GiveCaptaincy, 3));                                    // a list player: they swap
+        LobbyDraft d = lobby.State.Draft;
+        Assert.Equal((3, 3), (d.Captain(0), d.At(0, 0)));
+        Assert.Equal(new byte[] { 4, 1 }, d.List.ToArray());
+        Assert.Equal(1, lobby.HumanNumberOf(3));
+        Assert.Equal("only the captain", Why(lobby, 4, LobbyAction.GiveCaptaincy, 1));
+        Assert.Equal("", Pick(lobby, 0, 1, 3));
+        Assert.True(Do(lobby, 3, LobbyAction.GiveCaptaincy, 1));                                    // inside the team: nobody moves
+        Assert.Equal((1, 1), (lobby.State.Draft.Captain(0), lobby.State.Draft.At(0, 3)));
+        Assert.Equal(lobby.HumanNumberOf(1), lobby.Config.Lineup(0).Captain);
+        Assert.Equal("only the host or the captain", Why(lobby, 3, LobbyAction.GiveCaptaincy, 2));
+
+        // In Tactics: the captain or the host, inside the team.
+        Lobby t = InTactics();
+        Assert.Equal("only the host or the captain", Why(t, 3, LobbyAction.GiveCaptaincy, 1));
+        Assert.Equal("only the host or the captain", Why(t, 2, LobbyAction.GiveCaptaincy, 3));
+        Assert.True(Do(t, 1, LobbyAction.GiveCaptaincy, 3));
+        Assert.Equal(3, t.Config.Lineup(0).Captain);
+    }
+
+    [Fact]
+    public void AResetNeedsBothCaptains()
+    {
+        Lobby lobby = NewLobby(4);
+        Assert.Equal("", Pick(lobby, 0, 3, 2));
+        Assert.Equal("", Pick(lobby, 1, 4, 1));
+        Assert.True(Do(lobby, 1, LobbyAction.ResetAsk));
+        Assert.Equal(0, lobby.State.Draft.ResetAskedBy);
+        Assert.Equal("no reset to answer", Why(lobby, 1, LobbyAction.ResetAnswer, 1));
+        Assert.Equal("a reset is asked", Why(lobby, 2, LobbyAction.ResetAsk));
+        Assert.True(Do(lobby, 2, LobbyAction.ResetAnswer, 0));                                      // no
+        Assert.Equal(-1, lobby.State.Draft.ResetAskedBy);
+        Assert.True(Do(lobby, 1, LobbyAction.ResetAsk));
+        Assert.True(Do(lobby, 2, LobbyAction.Return, 4));                                           // a change cancels the request
+        Assert.Equal(-1, lobby.State.Draft.ResetAskedBy);
+        Assert.Equal("", Pick(lobby, 1, 4, 1));                                                     // the owed pick
+        Assert.True(Do(lobby, 1, LobbyAction.Select, 1));
+        Assert.True(Do(lobby, 1, LobbyAction.Place, 0, 4));                                         // the captain moved
+        Assert.True(Do(lobby, 2, LobbyAction.ResetAsk));
+        Assert.True(Do(lobby, 1, LobbyAction.ResetAnswer, 1));
+        LobbyDraft d = lobby.State.Draft;
+        Assert.Equal(new byte[] { 3, 4 }, d.List.ToArray());
+        Assert.Equal((1, 2, 0, -1), (d.At(0, 0), d.At(1, 0), d.Turn, d.ResetAskedBy));
+        Assert.Equal((1, 1), (lobby.Config.Humans(0), lobby.Config.Humans(1)));
+    }
+
+    [Fact]
+    public void ACaptainWhoLeavesTheRoomIsSucceeded()
+    {
+        Lobby lobby = NewLobby(4);
+        Assert.Equal("", Pick(lobby, 0, 3, 1));
+        Assert.Equal("", Pick(lobby, 1, 4, 1));
+        lobby.Leave(1);                                                                             // the next of the own team
+        Assert.Equal((3, 1), (lobby.State.Draft.Captain(0), lobby.HumanNumberOf(3)));
+        Assert.Equal(2, lobby.Host);
+        lobby.Leave(3);                                                                             // nobody left on side 0
+        Assert.Equal(0, lobby.State.Draft.Captain(0));
+        lobby.Join(5, "late");
+        lobby.SetPeerInfo(5, Hash);
+        Assert.Equal((5, 5), (lobby.State.Draft.Captain(0), lobby.State.Draft.At(0, 0)));          // a side without a captain takes one
     }
 
     [Fact]
     public void TeamSelectGoesCaptainZeroThenCaptainOne()
     {
         Lobby lobby = NewLobby(3);
-        Do(lobby, 1, LobbyAction.TakeHumanNumber, 1);
-        Do(lobby, 2, LobbyAction.TakeHumanNumber, 1);
-        Do(lobby, 3, LobbyAction.TakeHumanNumber, 2);
-        ReadyAll(lobby);
+        Assert.Equal("", Pick(lobby, 0, 3, 5));
+        DraftReady(lobby);
         Assert.Equal(LobbyPhase.TeamSelect, lobby.Phase);
-        Assert.True(lobby.State.Slots[0].Captain);                                                 // number 1: first human of team 0
+        Assert.True(lobby.State.Slots[0].Captain);                                                 // number 1: captain of team 0
 
-        Assert.Equal("only that side's captain", Edit(lobby, 2, MenuEditKind.TeamPick, 0, 4));
-        Assert.Equal("side 0 picks first", Edit(lobby, 3, MenuEditKind.TeamPick, 1, 7));
+        Assert.Equal("only that side's captain", Edit(lobby, 3, MenuEditKind.TeamPick, 0, 4));
+        Assert.Equal("side 0 picks first", Edit(lobby, 2, MenuEditKind.TeamPick, 1, 7));
         Assert.Equal("pick a team first", Why(lobby, 1, LobbyAction.Ready));
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 4));
-        Assert.Equal("side 0 picks first", Edit(lobby, 3, MenuEditKind.TeamPick, 1, 7));           // side 0's captain not ready yet
+        Assert.Equal("side 0 picks first", Edit(lobby, 2, MenuEditKind.TeamPick, 1, 7));           // side 0's captain not ready yet
         Assert.True(Do(lobby, 1, LobbyAction.Ready));
-        Assert.Equal("team not available", Edit(lobby, 3, MenuEditKind.TeamPick, 1, 4));           // same team not allowed
-        Assert.Equal("", Edit(lobby, 3, MenuEditKind.TeamPick, 1, 7));
-        Assert.True(Do(lobby, 2, LobbyAction.Ready));
+        Assert.Equal("team not available", Edit(lobby, 2, MenuEditKind.TeamPick, 1, 4));           // same team not allowed
+        Assert.Equal("", Edit(lobby, 2, MenuEditKind.TeamPick, 1, 7));
         Assert.True(Do(lobby, 3, LobbyAction.Ready));
+        Assert.True(Do(lobby, 2, LobbyAction.Ready));
         Assert.Equal(LobbyPhase.Tactics, lobby.Phase);
         Assert.Equal((4, 7), (lobby.Config.Team(0), lobby.Config.Team(1)));
     }
@@ -161,9 +271,13 @@ public sealed class LobbyTests
     [Fact]
     public void TheHostDecidesForTheComputerSide()
     {
-        Lobby lobby = NewLobby(2);
-        Do(lobby, 2, LobbyAction.TakeHumanNumber, 1);                                              // player 1 (host) only watches
-        ReadyAll(lobby);
+        var lobby = new Lobby(Hash, "room");
+        lobby.Join(1, "host");
+        lobby.SetPeerInfo(1, new byte[32]);                                                       // player 1 (host) only watches
+        lobby.Join(2, "p2");
+        lobby.SetPeerInfo(2, Hash);
+        Assert.Equal((2, 0), (lobby.State.Draft.Captain(0), lobby.State.Draft.Captain(1)));
+        DraftReady(lobby);
         Assert.Equal("", Edit(lobby, 2, MenuEditKind.TeamPick, 0, 9));
         Assert.True(Do(lobby, 2, LobbyAction.Ready));
         Assert.Equal("only that side's captain", Edit(lobby, 2, MenuEditKind.TeamPick, 1, 3));
@@ -185,12 +299,13 @@ public sealed class LobbyTests
         var self = new TeamLineup(Formation.F122, new byte[] { 1, 0, 2, 3, 4, 5 }, new byte[] { 0, 1, 0, 0, 0, 3 }, 1);
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.Lineup, LineupPayload(0, self)));
         Assert.Equal(Formation.F122, lobby.Config.Lineup(0).Formation);
+        Assert.Equal(1, lobby.State.Draft.At(0, 1));                                               // the draft follows the line-up
 
         // Moving human 3 out of goal needs its consent (flag off).
         var other = new TeamLineup(Formation.F122, new byte[] { 1, 0, 2, 3, 4, 5 }, new byte[] { 0, 1, 3, 0, 0, 0 }, 1);
         Assert.Equal("moves another human without consent", Edit(lobby, 1, MenuEditKind.Lineup, LineupPayload(0, other)));
-        Assert.Equal("only that side's captain", Edit(lobby, 2, MenuEditKind.Lineup, LineupPayload(0, self)));
         Assert.Equal("only that side's captain", Edit(lobby, 3, MenuEditKind.Lineup, LineupPayload(0, self)));
+        Assert.Equal("only that side's captain", Edit(lobby, 2, MenuEditKind.Lineup, LineupPayload(0, self)));
         var broken = new TeamLineup(Formation.F212, new byte[] { 0, 0, 2, 3, 4, 5 }, new byte[] { 0, 1, 0, 0, 0, 3 }, 1);
         Assert.StartsWith("invalid", Edit(lobby, 1, MenuEditKind.Lineup, LineupPayload(0, broken)));
 
@@ -200,21 +315,6 @@ public sealed class LobbyTests
         Assert.Equal("", Edit(free, 1, MenuEditKind.Lineup, LineupPayload(0, handOver)));
         Assert.True(free.State.Slots[2].Captain);
         Assert.False(free.State.Slots[0].Captain);
-    }
-
-    [Fact]
-    public void CaptainIsHandedOverByTheHostOrTheCaptain()
-    {
-        Lobby lobby = NewLobby(3);
-        Do(lobby, 1, LobbyAction.TakeHumanNumber, 1);
-        Do(lobby, 2, LobbyAction.TakeHumanNumber, 1);
-        Do(lobby, 3, LobbyAction.TakeHumanNumber, 1);
-        Assert.Equal("only the host or the captain", Why(lobby, 2, LobbyAction.MakeCaptain, 5));
-        Assert.True(Do(lobby, 1, LobbyAction.MakeCaptain, 3));                                     // host (and captain)
-        Assert.Equal(3, lobby.Config.Lineup(0).Captain);
-        Assert.True(Do(lobby, 2, LobbyAction.MakeCaptain, 5));                                     // now captain
-        Assert.Equal(5, lobby.Config.Lineup(0).Captain);
-        Assert.Equal("nobody holds that number", Why(lobby, 1, LobbyAction.MakeCaptain, 7));
     }
 
     [Fact]
@@ -240,7 +340,7 @@ public sealed class LobbyTests
         Assert.Equal("only the host", Edit(lobby, 2, MenuEditKind.Settings, settings));
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.Settings, settings));
         Assert.Equal((300, 2), (lobby.Config.HalfSeconds, lobby.Config.Rain));
-        Assert.Equal(0, lobby.Config.Humans(0));                                                    // humans come from the numbers
+        Assert.Equal((1, 1), (lobby.Config.Humans(0), lobby.Config.Humans(1)));                     // humans come from the draft
         Assert.StartsWith("invalid", Edit(lobby, 1, MenuEditKind.Settings, new byte[3]));
         Assert.Equal("not in team select", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 1));
         Assert.Equal("kits are chosen in team select and tactics", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x5B, 0x11));
@@ -253,8 +353,6 @@ public sealed class LobbyTests
     {
         Lobby lobby = NewLobby(2, new MatchConfig(humans0: 0, humans1: 0, shotRule: ShotRule.Original));
         Assert.Equal(ShotRule.Original, lobby.Config.ShotRule);
-        Assert.True(Do(lobby, 1, LobbyAction.TakeHumanNumber, 1));
-        Assert.True(Do(lobby, 2, LobbyAction.TakeHumanNumber, 2));
         Assert.Equal((1, 1, ShotRule.Original), (lobby.Config.Humans(0), lobby.Config.Humans(1), lobby.Config.ShotRule));
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.Settings, new MatchConfig(halfSeconds: 300).ToBytes()));
         Assert.Equal((300, ShotRule.Hack), (lobby.Config.HalfSeconds, lobby.Config.ShotRule));
@@ -273,16 +371,14 @@ public sealed class LobbyTests
     [Fact]
     public void CaptainsSendKitPicksInTeamSelectAndTactics()
     {
-        Lobby lobby = NewLobby(3);                                                      // captains: number 1 (player 1), number 2 (player 3)
+        Lobby lobby = NewLobby(3);                                                      // captains: number 1 (player 1), number 2 (player 2)
         lobby.KitTable = Table;
-        Assert.True(Do(lobby, 1, LobbyAction.TakeHumanNumber, 1));
-        Assert.True(Do(lobby, 2, LobbyAction.TakeHumanNumber, 1));
-        Assert.True(Do(lobby, 3, LobbyAction.TakeHumanNumber, 2));
-        ReadyAll(lobby);
+        Assert.Equal("", Pick(lobby, 0, 3, 5));
+        DraftReady(lobby);
         Assert.Equal((KitPick.Default(0), KitPick.Default(1)), (lobby.Pick(0), lobby.Pick(1)));   // the sides' defaults
         Assert.Equal("pick a team first", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x5B, 0x11));
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 4));
-        Assert.Equal("only that side's captain", Edit(lobby, 2, MenuEditKind.Kit, 0, 0x5B, 0x11));
+        Assert.Equal("only that side's captain", Edit(lobby, 3, MenuEditKind.Kit, 0, 0x5B, 0x11));
         Assert.Equal("only that side's captain", Edit(lobby, 1, MenuEditKind.Kit, 1, 0x5B, 0x11));
         Assert.Equal("no such side", Edit(lobby, 1, MenuEditKind.Kit, 2, 0x5B, 0x11));
         Assert.StartsWith("payload", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x5B));
@@ -293,14 +389,14 @@ public sealed class LobbyTests
         Assert.True(Do(lobby, 1, LobbyAction.Ready));
 
         // Side 1 wears side 0's shirt: everybody ready, but the lobby holds in Team select until a captain changes.
-        Assert.Equal("", Edit(lobby, 3, MenuEditKind.TeamPick, 1, 7));
-        Assert.Equal("", Edit(lobby, 3, MenuEditKind.Kit, 1, 0x0B, 0x00));
+        Assert.Equal("", Edit(lobby, 2, MenuEditKind.TeamPick, 1, 7));
+        Assert.Equal("", Edit(lobby, 2, MenuEditKind.Kit, 1, 0x0B, 0x00));
         Assert.True(lobby.KitClash);
         Assert.True(lobby.State.KitClash);
-        Assert.True(Do(lobby, 2, LobbyAction.Ready));
         Assert.True(Do(lobby, 3, LobbyAction.Ready));
+        Assert.True(Do(lobby, 2, LobbyAction.Ready));
         Assert.Equal(LobbyPhase.TeamSelect, lobby.Phase);
-        Assert.Equal("", Edit(lobby, 3, MenuEditKind.Kit, 1, 0x0C, 0x00));             // another shirt: on to Tactics
+        Assert.Equal("", Edit(lobby, 2, MenuEditKind.Kit, 1, 0x0C, 0x00));             // another shirt: on to Tactics
         Assert.False(lobby.KitClash);
         Assert.Equal(LobbyPhase.Tactics, lobby.Phase);
         Assert.Equal((new KitPick(0x5B, 0x11), new KitPick(0x0C, 0x00)), (lobby.Pick(0), lobby.Pick(1)));   // kept into Tactics
@@ -322,8 +418,7 @@ public sealed class LobbyTests
     {
         Lobby lobby = NewLobby(1, new MatchConfig(hostTeam: 1));                        // config team 1 (the computer's) on the left
         lobby.KitTable = Table;
-        Assert.True(Do(lobby, 1, LobbyAction.TakeHumanNumber, 1));
-        ReadyAll(lobby);
+        DraftReady(lobby);
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 4));
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x5B, 0x11));
         Assert.True(Do(lobby, 1, LobbyAction.Ready));
@@ -344,7 +439,7 @@ public sealed class LobbyTests
     {
         Lobby lobby = InTactics();
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x3A, 0x00));
-        Assert.Equal("", Edit(lobby, 3, MenuEditKind.Kit, 1, 0x3A, 0x00));
+        Assert.Equal("", Edit(lobby, 2, MenuEditKind.Kit, 1, 0x3A, 0x00));
         Assert.False(lobby.KitClash);
         Assert.Equal(MatchKits.Original.ToBytes(), lobby.Kits.ToBytes());
         ReadyAll(lobby);
@@ -357,35 +452,34 @@ public sealed class LobbyTests
         Lobby lobby = NewLobby(3);
         var kicked = new List<int>();
         lobby.Kicked += kicked.Add;
-        Do(lobby, 3, LobbyAction.TakeHumanNumber, 2);
-        Assert.Equal("only the host", Why(lobby, 2, LobbyAction.Kick, 0, 3));
-        Assert.Equal("no such player", Why(lobby, 1, LobbyAction.Kick, 0, 1));
-        Assert.True(Do(lobby, 1, LobbyAction.Kick, 0, 3));
-        Assert.Equal(new[] { 3 }, kicked);
-        Assert.False(lobby.HasPlayer(3));
-        Assert.Equal(0, lobby.HolderOf(2));
+        Assert.Equal("only the host", Why(lobby, 2, LobbyAction.Kick, 3));
+        Assert.Equal("no such player", Why(lobby, 1, LobbyAction.Kick, 1));
+        Assert.True(Do(lobby, 1, LobbyAction.Kick, 2));
+        Assert.Equal(new[] { 2 }, kicked);
+        Assert.False(lobby.HasPlayer(2));
+        Assert.Equal(3, lobby.HolderOf(2));                                                         // side 1 takes the list's player
 
         lobby.Leave(1);
-        Assert.Equal(2, lobby.Host);
-        Assert.Equal(2, lobby.State.HostPlayerId);
+        Assert.Equal(3, lobby.Host);
+        Assert.Equal(3, lobby.State.HostPlayerId);
     }
 
     [Fact]
     public void LeavingBeforeTheMatchGoesBackToTheRoomDuringItReserves()
     {
         Lobby lobby = InTactics();
-        lobby.Leave(2);
+        lobby.Leave(3);
         Assert.Equal(LobbyPhase.Room, lobby.Phase);
         Assert.Equal(1, lobby.Config.Humans(0));
 
         lobby = InTactics();
         ReadyAll(lobby);
         Assert.True(Do(lobby, 1, LobbyAction.StartMatch));
-        lobby.Leave(2);                                                                            // number 3 is kept for a reconnect
+        lobby.Leave(3);                                                                            // number 3 is kept for a reconnect
         Assert.Equal((LobbyPhase.Match, 2, 0), (lobby.Phase, lobby.Config.Humans(0), lobby.HolderOf(3)));
         lobby.FinishMatch(1);
         Assert.Equal((LobbyPhase.Result, 1, 1), (lobby.Phase, lobby.Series.Wins(1), lobby.Series.Games));
-        Assert.Equal("only the host", Edit(lobby, 3, MenuEditKind.NextGame, 0));
+        Assert.Equal("only the host", Edit(lobby, 2, MenuEditKind.NextGame, 0));
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.NextGame, 0));
         Assert.Equal(LobbyPhase.Room, lobby.Phase);                                                // an empty number: back to the room
         Assert.Equal(1, lobby.Config.Humans(0));
@@ -396,10 +490,8 @@ public sealed class LobbyTests
     public void AutobanIsDrawnOnceBeforeTheFirstGame()
     {
         Lobby lobby = NewLobby(2, new MatchConfig(autoban: true, autobanCount: 3));
-        Do(lobby, 1, LobbyAction.TakeHumanNumber, 1);
-        Do(lobby, 2, LobbyAction.TakeHumanNumber, 2);
         Assert.Equal("autoban is drawn before the first game", Edit(lobby, 1, MenuEditKind.Autoban));
-        ReadyAll(lobby);
+        DraftReady(lobby);
         Assert.Equal("", Edit(lobby, 2, MenuEditKind.Autoban));                                     // captain of side 1
         Assert.Equal(3, Enumerable.Range(0, MatchConfig.TeamCount).Count(lobby.Series.IsBanned));
         int banned = Enumerable.Range(0, MatchConfig.TeamCount).First(lobby.Series.IsBanned);
@@ -412,7 +504,7 @@ public sealed class LobbyTests
         Lobby lobby = NewLobby(2);
         ushort r = lobby.Revision;
         Assert.Equal(r, lobby.State.Revision);
-        Assert.True(Do(lobby, 1, LobbyAction.TakeHumanNumber, 1));
+        Assert.True(Do(lobby, 1, LobbyAction.Ready));
         Assert.Equal(r + 1, lobby.Revision);
         Assert.False(Do(lobby, 2, LobbyAction.StartMatch));                                         // refused: no change
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.Settings, new MatchConfig(wind: 3).ToBytes()));
@@ -427,18 +519,19 @@ public sealed class LobbyTests
     public void TwelvePlayersPlayASeries()
     {
         Lobby lobby = NewLobby(13);                                                                // 12 players and a spectator
-        for (int id = 1; id <= 12; id++) Assert.True(Do(lobby, id, LobbyAction.TakeHumanNumber, id % 2 == 1 ? 1 : 2));
+        for (int id = 3; id <= 12; id++) Assert.Equal("", Pick(lobby, (id - 1) % 2, id, (id - 1) / 2));   // in turns
         Assert.Equal((6, 6), (lobby.Config.Humans(0), lobby.Config.Humans(1)));
-        Assert.Equal("team full", Why(lobby, 13, LobbyAction.TakeHumanNumber, 1));
+        Assert.Equal("position taken", Pick(lobby, 0, 13, 3));                                     // 13 watches
         Assert.True(Enumerable.Range(1, 12).All(n => lobby.HolderOf(n) == n));
 
-        ReadyAll(lobby);
+        DraftReady(lobby);
+        Assert.Equal(LobbyPhase.TeamSelect, lobby.Phase);
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 0));
         Assert.True(Do(lobby, 1, LobbyAction.Ready));
         Assert.Equal("", Edit(lobby, 2, MenuEditKind.TeamPick, 1, 13));
         ReadyAll(lobby);
         Assert.Equal(LobbyPhase.Tactics, lobby.Phase);
-        Assert.Equal(new byte[] { 1, 5, 7, 9, 11, 3 }, lobby.Config.Lineup(0).Controllers.ToArray());
+        Assert.Equal(new byte[] { 1, 3, 5, 7, 9, 11 }, lobby.Config.Lineup(0).Controllers.ToArray());
         ReadyAll(lobby);
         Assert.True(Do(lobby, 1, LobbyAction.StartMatch));
         lobby.FinishMatch(0);
@@ -454,6 +547,8 @@ public sealed class LobbyTests
         Assert.Equal(1, read.Series.Wins(0));
         Assert.Equal(lobby.Config.ToBytes(), read.Config.ToBytes());
         Assert.Equal(LobbyPhase.TeamSelect, read.Phase);
+        Assert.Equal(new byte[] { 13 }, read.Draft.List.ToArray());                                // E24: the draft survives too
+        Assert.Equal((1, 2, 11, 12), (read.Draft.Captain(0), read.Draft.Captain(1), read.Draft.At(0, 5), read.Draft.At(1, 5)));
 
         Assert.Equal("not at the result", Edit(lobby, 1, MenuEditKind.NextGame, 1));
     }
@@ -468,9 +563,9 @@ public sealed class LobbyTests
         lobby.Leave(1);                                                                            // developer 2026-12-09
         Assert.Equal(3, lobby.Config.Lineup(0).Captain);
         Assert.Equal(LobbySlot.CaptainFlag, lobby.State.Slots[2].Flags & LobbySlot.CaptainFlag);
-        lobby.Leave(2);                                                                            // nobody left: the captain stays
+        lobby.Leave(3);                                                                            // nobody left: the captain stays
         Assert.Equal(3, lobby.Config.Lineup(0).Captain);
-        lobby.Leave(3);
+        lobby.Leave(2);
         Assert.Equal(2, lobby.Config.Lineup(1).Captain);
     }
 
@@ -482,9 +577,9 @@ public sealed class LobbyTests
         Assert.True(Do(lobby, 1, LobbyAction.StartMatch));
         TeamLineup l = lobby.Config.Lineup(1);
         var moved = new TeamLineup(Formation.F221, new byte[] { 5, 1, 2, 3, 4, 0 }, l.Controllers, l.Captain);
-        Assert.Equal("not in tactics or a break", Edit(lobby, 3, MenuEditKind.Lineup, LineupPayload(1, moved)));
+        Assert.Equal("not in tactics or a break", Edit(lobby, 2, MenuEditKind.Lineup, LineupPayload(1, moved)));
         lobby.BreakOpen = true;
-        Assert.Equal("", Edit(lobby, 3, MenuEditKind.Lineup, LineupPayload(1, moved)));
+        Assert.Equal("", Edit(lobby, 2, MenuEditKind.Lineup, LineupPayload(1, moved)));
         Assert.Equal(Formation.F221, lobby.Config.Lineup(1).Formation);
         lobby.BreakOpen = false;
         lobby.FinishMatch(0);

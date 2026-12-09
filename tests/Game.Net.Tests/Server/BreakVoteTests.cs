@@ -22,7 +22,12 @@ public sealed class BreakVoteTests
         var room = new Room(setup: setup);
         var clients = new List<Peer>();
         for (int n = 1; n <= humans; n++) clients.Add(room.Join($"h{n}"));
-        for (int n = 1; n <= humans; n++) room.Request(clients[n - 1], LobbyAction.TakeHumanNumber, n);
+        for (int n = 3; n <= humans; n++)                                                   // E24: the captains draft in turns
+        {
+            Peer captain = clients[(n - 1) % 2];
+            room.Request(captain, LobbyAction.Select, clients[n - 1].PlayerId);
+            room.Request(captain, LobbyAction.Place, (n - 1) % 2, (n - 1) / 2);
+        }
         foreach (Peer c in clients) room.Request(c, LobbyAction.Ready);
         room.Edit(clients[0], MenuEditKind.TeamPick, 0, 3);
         room.Request(clients[0], LobbyAction.Ready);

@@ -26,7 +26,7 @@ namespace Kunio.Game.Net.Messages
 
     /// <summary>
     /// 0x10 S→C: U16 revision, 12 × (B player id or 0, B flags), B host player id, 32-byte gameplay hash, Cfg, Ser, Kits, Picks, B phase,
-    /// S room name. <c>Slots[i]</c> is human number i + 1. Kits (E20.e): the match's kits, <see cref="MatchKits"/> wire form (130-162 bytes).
+    /// S room name, Draft (E24, <see cref="LobbyDraft"/>). <c>Slots[i]</c> is human number i + 1. Kits (E20.e): the match's kits, <see cref="MatchKits"/> wire form (130-162 bytes).
     /// Picks (E20.k): 2 × (B field kit, B keeper kit) by config team (T358 kit bytes), then B flags (bit 0: the kits clash).
     /// </summary>
     public sealed class LobbyState : Message
@@ -38,7 +38,7 @@ namespace Kunio.Game.Net.Messages
         /// <param name="kits">E20.e: the match's kits (null: <see cref="MatchKits.Original"/>).</param>
         public LobbyState(ushort revision, IReadOnlyList<LobbySlot> slots, int hostPlayerId, ReadOnlySpan<byte> gameplayHash,
             MatchConfig config, Series series, LobbyPhase phase, string roomName, MatchKits? kits = null, KitPick[]? picks = null,
-            bool kitClash = false)
+            bool kitClash = false, LobbyDraft? draft = null)
         {
             if (slots is null) throw new ArgumentNullException(nameof(slots));
             if (slots.Count != Humans) throw new ArgumentException($"Exactly {Humans} slots.", nameof(slots));
@@ -56,9 +56,13 @@ namespace Kunio.Game.Net.Messages
             Kits = kits ?? MatchKits.Original;
             _picks = Picks2(picks);
             KitClash = kitClash;
+            Draft = draft ?? LobbyDraft.Empty;
         }
 
         private readonly KitPick[] _picks;
+
+        /// <summary>E24: the captains' draft (protocol 3).</summary>
+        public LobbyDraft Draft { get; }
 
         /// <summary>E20.k: config team <paramref name="team"/>'s kit pick.</summary>
         public KitPick Pick(int team) => _picks[team];
@@ -120,6 +124,7 @@ namespace Kunio.Game.Net.Messages
             w.U8((byte)(KitClash ? 1 : 0));
             w.U8((byte)Phase);
             w.String(RoomName);
+            Draft.Write(ref w);
         }
 
         internal static LobbyState ReadBody(ref SpanReader r)
@@ -135,7 +140,9 @@ namespace Kunio.Game.Net.Messages
             KitPick[] picks = ReadPicks(ref r);
             byte flags = r.U8();
             if (flags > 1) throw new FormatException("Unknown kit flags.");
-            return new LobbyState(revision, slots, host, hash, config, series, (LobbyPhase)r.U8(), r.String(), kits, picks, flags == 1);
+            var phase = (LobbyPhase)r.U8();
+            string room = r.String();
+            return new LobbyState(revision, slots, host, hash, config, series, phase, room, kits, picks, flags == 1, LobbyDraft.Read(ref r));
         }
 
         internal static void WriteKits(ref SpanWriter w, MatchKits kits)
@@ -151,32 +158,134 @@ namespace Kunio.Game.Net.Messages
         }
     }
 
-    /// <summary>0x11 C→S: B action (1..7), B human number (0..12), B player id (0..32).</summary>
+    /// <summary>0x11 C→S (protocol 3, E24): B action (1..10), B argument <see cref="A"/>, B argument <see cref="B"/> (both 0..32;
+    /// their meaning by action: NETPLAY.md §3).</summary>
     public sealed class LobbyRequest : Message
     {
-        public LobbyRequest(LobbyAction action, int humanNumber, int playerId)
+        public LobbyRequest(LobbyAction action, int a = 0, int b = 0)
         {
-            Wire.Range((int)action, (int)LobbyAction.TakeHumanNumber, (int)LobbyAction.StartMatch, nameof(action));
-            Wire.Range(humanNumber, 0, LobbyState.Humans, nameof(humanNumber));
-            Wire.Range(playerId, 0, Welcome.MaxPlayerId, nameof(playerId));
+            Wire.Range((int)action, (int)LobbyAction.Select, (int)LobbyAction.ResetAnswer, nameof(action));
+            Wire.Range(a, 0, Welcome.MaxPlayerId, nameof(a));
+            Wire.Range(b, 0, Welcome.MaxPlayerId, nameof(b));
             Action = action;
-            HumanNumber = (byte)humanNumber;
-            PlayerId = (byte)playerId;
+            A = (byte)a;
+            B = (byte)b;
         }
 
         public override MessageType Type => MessageType.LobbyRequest;
         public LobbyAction Action { get; }
-        public byte HumanNumber { get; }
-        public byte PlayerId { get; }
+        public byte A { get; }
+        public byte B { get; }
 
         internal override void WriteBody(ref SpanWriter w)
         {
             w.U8((byte)Action);
-            w.U8(HumanNumber);
-            w.U8(PlayerId);
+            w.U8(A);
+            w.U8(B);
         }
 
         internal static LobbyRequest ReadBody(ref SpanReader r) => new LobbyRequest((LobbyAction)r.U8(), r.U8(), r.U8());
+    }
+
+    /// <summary>
+    /// E24 (protocol 3, NETPLAY.md §3/§5): the captains' draft of the Room phase, the last part of LobbyState: B list count n (0..32),
+    /// n × B player id (the common list), 2 × 6 × B player id or 0 (side 0's positions, then side 1's; 5 = keeper), 2 × B captain
+    /// player id, B turn (0/1), 2 × B owed picks (0..12), 2 × B selected player id, B flags (bit0/bit1 side 0/1 captain ready,
+    /// bits 2-3 reset asked: 0 none, 1 by side 0, 2 by side 1). 21 + n bytes.
+    /// </summary>
+    public sealed class LobbyDraft
+    {
+        public const int Positions = 6, MaxList = Welcome.MaxPlayerId;
+        private readonly byte[] _list, _at, _captain, _owed, _selected;
+
+        public LobbyDraft(IReadOnlyList<int> list, int[,] at, int captain0, int captain1, int turn, int owed0, int owed1,
+            int selected0, int selected1, bool ready0, bool ready1, int resetAskedBy)
+        {
+            if (list is null) throw new ArgumentNullException(nameof(list));
+            if (at is null) throw new ArgumentNullException(nameof(at));
+            if (list.Count > MaxList) throw new ArgumentException($"At most {MaxList} players in the list.", nameof(list));
+            if (at.GetLength(0) != 2 || at.GetLength(1) != Positions) throw new ArgumentException("2 x 6 positions.", nameof(at));
+            _list = new byte[list.Count];
+            for (int i = 0; i < list.Count; i++) _list[i] = Id(list[i], nameof(list));
+            _at = new byte[2 * Positions];
+            for (int side = 0; side < 2; side++)
+                for (int p = 0; p < Positions; p++) _at[side * Positions + p] = Id(at[side, p], nameof(at));
+            _captain = new[] { Id(captain0, nameof(captain0)), Id(captain1, nameof(captain1)) };
+            Wire.Range(turn, 0, 1, nameof(turn));
+            Wire.Range(owed0, 0, 2 * Positions, nameof(owed0));
+            Wire.Range(owed1, 0, 2 * Positions, nameof(owed1));
+            Wire.Range(resetAskedBy, -1, 1, nameof(resetAskedBy));
+            Turn = turn;
+            _owed = new[] { (byte)owed0, (byte)owed1 };
+            _selected = new[] { Id(selected0, nameof(selected0)), Id(selected1, nameof(selected1)) };
+            _ready = new[] { ready0, ready1 };
+            ResetAskedBy = resetAskedBy;
+        }
+
+        private readonly bool[] _ready;
+
+        private static byte Id(int id, string name)
+        {
+            Wire.Range(id, 0, Welcome.MaxPlayerId, name);
+            return (byte)id;
+        }
+
+        /// <summary>No players: an empty draft.</summary>
+        public static LobbyDraft Empty { get; } = new LobbyDraft(Array.Empty<int>(), new int[2, Positions], 0, 0, 0, 0, 0, 0, 0, false, false, -1);
+
+        /// <summary>The common list (player ids, in order).</summary>
+        public IReadOnlyList<byte> List => _list;
+        /// <summary>The player at <paramref name="side"/>'s position <paramref name="position"/> (0-5, 5 the keeper), 0 = empty (the AI).</summary>
+        public int At(int side, int position) => _at[side * Positions + position];
+        public int Captain(int side) => _captain[side];
+        /// <summary>The side whose captain picks next from the list.</summary>
+        public int Turn { get; }
+        public int Owed(int side) => _owed[side];
+        public int Selected(int side) => _selected[side];
+        public bool Ready(int side) => _ready[side];
+        /// <summary>The side whose captain asked for a reset, -1 when none.</summary>
+        public int ResetAskedBy { get; }
+
+        /// <summary>The side and position of <paramref name="playerId"/>, or (-1, -1) when the player is not placed.</summary>
+        public (int Side, int Position) Place(int playerId)
+        {
+            for (int i = 0; i < _at.Length; i++)
+                if (playerId != 0 && _at[i] == playerId) return (i / Positions, i % Positions);
+            return (-1, -1);
+        }
+
+        internal void Write(ref SpanWriter w)
+        {
+            w.U8((byte)_list.Length);
+            w.Bytes(_list);
+            w.Bytes(_at);
+            w.Bytes(_captain);
+            w.U8((byte)Turn);
+            w.Bytes(_owed);
+            w.Bytes(_selected);
+            w.U8((byte)((_ready[0] ? 1 : 0) | (_ready[1] ? 2 : 0) | (ResetAskedBy + 1) << 2));
+        }
+
+        internal static LobbyDraft Read(ref SpanReader r)
+        {
+            int n = r.U8();
+            if (n > MaxList) throw new FormatException("Draft list too long.");
+            var list = new int[n];
+            for (int i = 0; i < n; i++) list[i] = r.U8();
+            var at = new int[2, Positions];
+            for (int side = 0; side < 2; side++)
+                for (int p = 0; p < Positions; p++) at[side, p] = r.U8();
+            int c0 = r.U8(), c1 = r.U8(), turn = r.U8(), o0 = r.U8(), o1 = r.U8(), s0 = r.U8(), s1 = r.U8(), flags = r.U8();
+            if (flags >> 2 > 2) throw new FormatException("Unknown draft flags.");
+            try
+            {
+                return new LobbyDraft(list, at, c0, c1, turn, o0, o1, s0, s1, (flags & 1) != 0, (flags & 2) != 0, (flags >> 2) - 1);
+            }
+            catch (ArgumentException e)
+            {
+                throw new FormatException(e.Message);
+            }
+        }
     }
 
     /// <summary>0x12 C→S: 32-byte gameplay hash, S pack list.</summary>

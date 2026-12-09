@@ -4,8 +4,9 @@ using Kunio.Game.Net.Messages;
 namespace Kunio.Game.Net.Client
 {
     /// <summary>
-    /// E5.m: walks a <see cref="NetClient"/> through the lobby to a match without a person (smoke runs and tests): takes human
-    /// number <see cref="Number"/>, readies in the Room, picks <see cref="Team"/> for its side as captain (side 0 first, §5) and
+    /// E5.m: walks a <see cref="NetClient"/> through the lobby to a match without a person (smoke runs and tests): readies in the
+    /// Room as a captain of the draft (E24: the first two players are the captains and get numbers 1 and 2; <see cref="Number"/> is
+    /// the number it expects), picks <see cref="Team"/> for its side as captain (side 0 first, §5) and
     /// readies in Team select and Tactics; the host starts the match when every taken number is ready. It acts at most once per
     /// LobbyState revision, so a refused request is tried again on the next state.
     /// </summary>
@@ -37,8 +38,9 @@ namespace Kunio.Game.Net.Client
             switch (lobby.Phase)
             {
                 case LobbyPhase.Room:
-                    if (own != Number) _client.Request(LobbyAction.TakeHumanNumber, Number);
-                    else if (!slot.Ready) _client.Request(LobbyAction.Ready);
+                    // E24: the draft: a captain whose list holds nobody (or whose team is full) readies; the others wait.
+                    for (int s = 0; s < 2; s++)
+                        if (lobby.Draft.Captain(s) == _client.PlayerId && !lobby.Draft.Ready(s)) _client.Request(LobbyAction.Ready);
                     break;
                 case LobbyPhase.TeamSelect:
                     if (!has || slot.Ready) break;

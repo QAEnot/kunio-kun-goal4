@@ -1,10 +1,10 @@
 ---
 id: E24.b
 title: "Game.Net: the lobby's draft rules and the protocol 3 messages"
-status: todo
+status: done
 estimate: 60m
 depends: E24.a
-scope: src/Game.Net/; tests/Game.Net.Tests/; tasks/E24-lobby-draft/b-draft-server/
+scope: src/Game.Net/; tests/Game.Net.Tests/; godot/Scripts/Net/LobbyScreen.cs; tasks/E24-lobby-draft/b-draft-server/
 owner:
 assignee: claude
 needs: 
@@ -47,6 +47,6 @@ python scripts/task.py test Game.Net.Tests "Lobby|MessageCodec|ServerCore"
 Expected: all pass.
 
 ## Done when
-- [ ] The draft runs on the server as in NETPLAY.md §5; tests listed above pass.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E24.b: …`.
+- [x] The draft runs on the server as in NETPLAY.md §5; tests listed above pass.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E24.b: …`.
