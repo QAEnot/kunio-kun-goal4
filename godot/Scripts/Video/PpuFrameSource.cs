@@ -230,6 +230,16 @@ public sealed class PpuFrameSource : IDisposable
         lock (_gate) _ram.CopyTo(_doneRam, 0);
     }
 
+    /// <summary>E5.m: loads a match snapshot (<see cref="ClassicMatch.SaveState"/> of the network session) as the state of the next step:
+    /// RAM and step state. The presentation's own state (VRAM, banks, the frames queued) stays: the network picture draws the session's
+    /// newest steps, and a rollback is corrected from the next drawn step on.</summary>
+    public void LoadSnapshot(ReadOnlySpan<byte> snapshot)
+    {
+        WaitIdle();
+        ClassicMatch.LoadSnapshot(snapshot, _ram, _presentation.StepState);
+        lock (_gate) _ram.CopyTo(_doneRam, 0);
+    }
+
     /// <summary>The 16:9 panel under the field (E14.f); null: the original's status bar. Set it before the first step: it is drawn on the
     /// rendering thread.</summary>
     public Hud? Hud

@@ -220,6 +220,12 @@ with the server's for the same k whichever arrives first; a mismatch raises `Des
 the newest confirmed step received + 1 (at most 16).
 
 **Rendering.** The newest predicted state is shown; a rollback changes at most the last W steps.
+Implementation (E5.m, `godot/Scripts/Net/NetMatchRunner.cs`, `TappedNetMatch`): the session's match is wrapped in a tap that
+records every step it runs (first or again) with the state before it and its 12 input bytes. For each step not drawn yet (at
+most 4 per host frame, the newest) the client's `PpuFrameSource` loads that state (`ClassicMatch.LoadSnapshot` into its RAM and
+step state) and runs the step through the presentation, which queues its console frames; one is shown per console frame, and a
+queue over 6 frames is dropped (sound writes kept). The presentation's own state (VRAM, banks) is not rolled back: a mispredicted
+step shows as drawn, and the next drawn step starts from the corrected state.
 
 **Audio.** Generated from the predicted steps as first simulated. Re-simulated steps produce no APU writes to the synthesizer;
 after a rollback the synthesizer's registers are set from the APU register shadow of the re-simulated present. To be measured in E5.n.
@@ -354,6 +360,13 @@ compare). Exit codes 0 / 1 cannot start / 2 bad arguments. Deploy guide: `deploy
 
 **In-client host:** the Godot client starts `ServerCore` on a local port in-process and joins it as a normal client over loopback
 (same code path). Its RTT is ~0, so `d = 0`.
+
+Implementation (E5.m): `Kunio.Game.Net.Server.ServerThread` ticks a `ServerCore` on `LiteNetTransport` every 1 ms on a background
+thread; `Kunio.Game.Net.Client.NetClient` is one client (handshake, PeerInfo, LobbyState/Players, lobby requests and edits, Ping in
+the lobby, `MatchClient` from Start, Reconnect with a token); `LobbyPilot` walks a client to a match without a person (tests,
+smoke). Godot: boot screen "Network game…" → `Join.tscn` (address, port, key, name; Host / Join / Reconnect) → `Lobby.tscn` (plain
+controls: 12 numbers, ready, team pick, start, next game; players with health) → `NetMatch.tscn`. Smoke `--smoke-netplay`
+(with `--smoke-pack`): host + two clients over loopback, 10 s of match, hashes compared with the host's.
 
 ## 12. Implementation leaves
 

@@ -1,4 +1,4 @@
-<Project Sdk="Godot.NET.Sdk/4.7.2">
+﻿<Project Sdk="Godot.NET.Sdk/4.7.2">
   <!-- Godot client. Game logic lives in src/ (engine-independent); this project only shows the
        picture, plays the sound and reads the pads. Same SDK and runtime (.NET 8) as the server. -->
   <PropertyGroup>
@@ -16,5 +16,7 @@
     <ProjectReference Include="..\src\Game.Content\Game.Content.csproj" AdditionalProperties="Configuration=Release" />
     <ProjectReference Include="..\src\Game.Presentation\Game.Presentation.csproj" AdditionalProperties="Configuration=Release" />
     <ProjectReference Include="..\src\Game.Audio\Game.Audio.csproj" AdditionalProperties="Configuration=Release" />
+    <!-- E5.m: netplay (protocol, rollback, the in-client host). -->
+    <ProjectReference Include="..\src\Game.Net\Game.Net.csproj" AdditionalProperties="Configuration=Release" />
   </ItemGroup>
 </Project>

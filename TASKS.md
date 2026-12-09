@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 244 из 247 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 245 из 247 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -268,8 +268,8 @@
 | E5.j | &nbsp;&nbsp;&nbsp;&nbsp;[Desync detection and resync](tasks/E5-netplay/j-resync/TASK.md) | ✅ | 45m | E5.i, E5.p | → claude |
 | E5.k | &nbsp;&nbsp;&nbsp;&nbsp;[Leave, disconnect handling and reconnect](tasks/E5-netplay/k-reconnect/TASK.md) | ✅ | 60m | E5.j, E5.p | → claude |
 | E5.l | &nbsp;&nbsp;&nbsp;&nbsp;[Dedicated server CLI, allowlist, Dockerfile and systemd unit](tasks/E5-netplay/l-dedicated/TASK.md) | ✅ | 60m | E5.f | → claude |
-| E5.m | &nbsp;&nbsp;&nbsp;&nbsp;[Godot host and join screens, in-client host](tasks/E5-netplay/m-godot-netplay/TASK.md) | ☐ ▶ | 60m | E5.i, E5.k | → claude |
-| E5.n | &nbsp;&nbsp;&nbsp;&nbsp;[Audio under rollback](tasks/E5-netplay/n-audio-rollback/TASK.md) | ☐ | 45m | E5.m, E4.6.c | → claude |
+| E5.m | &nbsp;&nbsp;&nbsp;&nbsp;[Godot host and join screens, in-client host](tasks/E5-netplay/m-godot-netplay/TASK.md) | ✅ | 60m | E5.i, E5.k | → claude |
+| E5.n | &nbsp;&nbsp;&nbsp;&nbsp;[Audio under rollback](tasks/E5-netplay/n-audio-rollback/TASK.md) | ☐ ▶ | 45m | E5.m, E4.6.c | → claude |
 | E5.o | &nbsp;&nbsp;&nbsp;&nbsp;[Update NETPLAY.md for MatchConfig, rules, pauses, breaks, series and the 12-pad step](tasks/E5-netplay/o-spec-update/TASK.md) | ✅ | 60m | E6.a | → claude |
 | E5.p | &nbsp;&nbsp;&nbsp;&nbsp;[Player health states and AI take-over](tasks/E5-netplay/p-health/TASK.md) | ✅ | 45m | E5.f | → claude |
 | E5.q | &nbsp;&nbsp;&nbsp;&nbsp;[Break vote for absent players and the everybody-gone timer](tasks/E5-netplay/q-break-vote/TASK.md) | ✅ | 45m | E5.k | → claude |

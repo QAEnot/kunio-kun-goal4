@@ -1,0 +1,268 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Kunio.Client.Audio;
+using Kunio.Client.Boot;
+using Kunio.Client.Input;
+using Kunio.Client.Loop;
+using Kunio.Client.Settings;
+using Kunio.Client.Video;
+using Kunio.Game.Content.Text;
+using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
+using Kunio.Game.Net.Client;
+using Kunio.Game.Net.Client.Rollback;
+using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Server;
+using Kunio.Game.Net.Simulation;
+
+namespace Kunio.Client.Net;
+
+/// <summary>
+/// E5.m: a network match on the screen. Like <see cref="MatchRunner"/>, but the steps are the <see cref="RollbackSession"/>'s (driven by
+/// <see cref="NetClient"/> and its <see cref="MatchClient"/> on the server's step clock): each step the session runs first or again is
+/// tapped (<see cref="TappedNetMatch"/>), and for every step not drawn yet the picture loads the tapped state before it and runs the step
+/// through its own <see cref="PpuFrameSource"/>, which queues the console frames. One frame is shown per console frame (<see cref="NesClock"/>);
+/// when the queue grows past a few frames the oldest are dropped (their sound writes kept). The status line shows RTT, input delay,
+/// rollbacks and held steps; a held break shows the captains' Ready and the wait vote (E5.q). The own pad is pad 1's keys.
+/// </summary>
+public partial class NetMatchRunner : Node
+{
+    public const string ScenePath = "res://Scenes/NetMatch.tscn";
+    private const int MaxQueued = 6, MaxStepsPerFrame = 4;
+
+    private readonly NesClock _clock = new();
+    private readonly byte[] _pads = new byte[4];
+    private readonly byte[] _stepPads = new byte[4];
+    private readonly List<int> _writes = new();
+    private readonly byte[] _colours = new byte[PpuFrameSource.ExtraColours];
+    private byte[] _indices = new byte[256 * 240];
+    private byte[] _rgb = new byte[256 * 240 * 3];
+    private int _width, _height;
+    private PadReader _reader = null!;
+    private NetClient _client = null!;
+    private TappedNetMatch _tap = null!;
+    private PpuFrameSource _picture = null!;
+    private MatchConfig _config = null!;
+    private NesPalette? _palette;
+    private ApuPlayer? _audio;
+    private Image? _image;
+    private ImageTexture? _texture;
+    private TextureRect _screen = null!;
+    private Label _status = null!;
+    private Control _breakPanel = null!;
+    private Label _breakText = null!;
+    private Button _ready = null!;
+    private Strings _text = null!;
+    private int _drawn;
+    private long _elapsedUsec, _shownFrames, _droppedFrames;
+    private bool _leaving;
+
+    public override void _Ready()
+    {
+        _screen = GetNode<TextureRect>("%Screen");
+        _status = GetNode<Label>("%Status");
+        Kunio.Client.Audio.MenuMusic.Stop();
+        ClientSettings settings = new SettingsStore().Load();
+        _text = ClientText.For(settings);
+        if (NetSession.Client is not { Match: not null, LastStart: not null } client || NetSession.Tap is not { } tap || KunioSession.Prg is null || KunioSession.Chr is null)
+        {
+            GD.PrintErr("NetMatch: no running network match");
+            GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, LobbyScreen.ScenePath);
+            _leaving = true;
+            return;
+        }
+
+        _client = client;
+        _tap = tap;
+        _config = client.LastStart.Config;
+        _reader = new PadReader(PadBindings.Load()) { TapBuffer = settings.TapBuffer };
+        _reader.IgnoreHeld();
+        if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
+        ClassicViewRule? view = _palette == null ? null : _config.ViewRule;
+        byte[] start = tap.Inner.SaveState();
+        _picture = new PpuFrameSource(KunioSession.Prg, KunioSession.Chr, start.AsSpan(0, ClassicMatch.StateSize), view);
+        _picture.Ppu.SpriteLimit = settings.SpriteLimit;
+        _picture.Rules = new MatchRules(_config, _config.Humans(0) + _config.Humans(1) > 0);    // as ClassicNetMatch.Create
+        _picture.LoadSnapshot(start);
+        if (KunioSession.Palette is { } system && view != null)
+        {
+            if (KunioSession.Content?.Kits is { Count: > 0 } kits) _picture.UseKits(kits, system);
+            if (KunioSession.Content?.SpriteSheets is { Count: > 0 } art) _picture.UseSheets(art, system);
+            if (KunioSession.SpriteImage is { } sprites) _picture.UseT358Players(sprites, system);
+        }
+        if (view is ClassicViewRule.Wide or ClassicViewRule.Fill)
+        {
+            _picture.Hud = ClientText.Hud(settings);
+            tap.Inner.PadHumans.CopyTo(_picture.Hud.PadHumans);
+        }
+        _drawn = client.Match.Session.Present;
+        tap.Take(0);
+
+        _width = _picture.Width;
+        _height = _picture.Height;
+        Resize(_width, _height, force: true);
+        VideoApplier.Attach(settings, _screen);
+        _audio = new ApuPlayer { Name = "Audio" };
+        _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless");
+        AddChild(_audio);
+        BuildBreakPanel();
+        client.MatchEnded += OnMatchEnded;
+        GD.Print($"NetMatch: human {client.HumanNumber}, start step {_drawn}, view {view?.ToString() ?? "debug"}");
+    }
+
+    public override void _ExitTree()
+    {
+        if (_client != null) _client.MatchEnded -= OnMatchEnded;
+        _picture?.Dispose();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_leaving) return;
+        long micros = (long)(delta * 1_000_000);
+        _elapsedUsec += micros;
+        _reader.Sample();
+        _reader.Read(_pads);
+        byte own = NetSession.SmokeSeconds > 0 ? NetSession.SmokePad(0) : _pads[0];
+        NetSession.Tick(own);
+        if (_leaving) return;
+        if (_client.Match is not { } match) { OnMatchEnded(); return; }
+
+        DrawNewSteps(match.Session);
+        int frames = _clock.Advance(micros);
+        bool shown = false;
+        for (int i = 0; i < frames; i++)
+        {
+            if (_picture.Queued > MaxQueued)
+            {
+                int before = _picture.Queued;
+                _picture.DropQueued(_writes);
+                _droppedFrames += before;
+                _audio!.Apply(_writes);
+                _writes.Clear();
+            }
+            if (_picture.Queued == 0) break;
+            if (_picture.TryTake(ref _indices, _writes, _colours))
+            {
+                shown = true;
+                _shownFrames++;
+            }
+            _audio!.PushFrame(_writes);
+        }
+        if (shown) Show();
+        UpdateStatus(match);
+        if (NetSession.SmokeSeconds > 0 && _elapsedUsec >= (long)(NetSession.SmokeSeconds * 1e6))
+        {
+            if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } dir && _image != null)
+            {
+                System.IO.Directory.CreateDirectory(dir);
+                _image.SavePng(System.IO.Path.Combine(dir, "e5m-netplay.png"));
+            }
+            NetSmoke.Finish(this, _shownFrames);
+        }
+    }
+
+    // The steps the session ran since the last frame, newest first chosen (at most a few: the picture follows the present).
+    private void DrawNewSteps(RollbackSession session)
+    {
+        int due = session.Present - _drawn;
+        if (due <= 0) { _tap.Take(0); return; }
+        List<TappedNetMatch.Entry> entries = _tap.Take(Math.Min(due, MaxStepsPerFrame));
+        _drawn = session.Present;
+        foreach (TappedNetMatch.Entry e in entries)
+        {
+            _picture.LoadSnapshot(e.Before);
+            try { _picture.Step(PadsOf(e.Inputs)); }
+            catch (NotSupportedException ex) { GD.PrintErr("NetMatch: picture step: " + ex.Message); }
+        }
+    }
+
+    private ReadOnlySpan<byte> PadsOf(byte[] inputs)
+    {
+        if (_picture.Humans != null) return inputs;                             // an extended line-up steps 12 bytes by human number
+        ReadOnlySpan<byte> padHumans = _tap.Inner.PadHumans;
+        for (int i = 0; i < 4; i++) _stepPads[i] = padHumans[i] == 0 ? (byte)0 : inputs[padHumans[i] - 1];
+        return _stepPads;
+    }
+
+    private void Show()
+    {
+        Resize(_picture.TakenWidth, _picture.TakenHeight, force: false);
+        if (_palette != null) _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _picture.HasExtraColours ? _colours : null);
+        else new Kunio.Client.Debug.DebugFrameSource().Render(_picture.Ram, _rgb);
+        _image!.SetData(_width, _height, false, Image.Format.Rgb8, _rgb);
+        _texture!.Update(_image);
+    }
+
+    private void Resize(int width, int height, bool force)
+    {
+        if (_palette == null) (width, height) = (256, 240);
+        if (!force && width == _width && height == _height) return;
+        _width = width;
+        _height = height;
+        if (_indices.Length < width * height) _indices = new byte[width * height];
+        _rgb = new byte[width * height * 3];
+        _image = Image.CreateEmpty(width, height, false, Image.Format.Rgb8);
+        _texture = ImageTexture.CreateFromImage(_image);
+        _screen.Texture = _texture;
+    }
+
+    private void UpdateStatus(MatchClient match)
+    {
+        RollbackSession s = match.Session;
+        string text = _text.Format("net.status", _client.Timing.Rtt, s.Delay, s.Present, s.ConfirmedSteps, s.Rollbacks, match.HeldSteps, _droppedFrames);
+        _status.Text = text;
+        GetWindow().Title = "Kunio — " + text;
+        bool held = s.InHeldBreak;
+        _breakPanel.Visible = held;
+        if (held)
+        {
+            int number = _client.HumanNumber;
+            bool captain = number != 0 && _client.Lobby is { } lobby && lobby.Slots[number - 1].Captain;
+            _ready.Visible = captain;
+            _breakText.Text = _text["net.break"] + (captain ? "" : "  " + _text["net.break_wait_captain"]);
+        }
+    }
+
+    private void BuildBreakPanel()
+    {
+        var box = new VBoxContainer { Position = new Vector2(16, 16) };
+        _breakText = new Label();
+        _ready = new Button { Text = _text["net.break_ready"] };
+        _ready.Pressed += () => _client.Command(MatchCommands.EndBreak(_config));
+        var goOn = new Button { Text = _text["net.vote_go_on"] };
+        goOn.Pressed += () => _client.Command(MatchCommands.BreakVote(wait: false));
+        var wait = new Button { Text = _text["net.vote_wait"] };
+        wait.Pressed += () => _client.Command(MatchCommands.BreakVote(wait: true));
+        var row = new HBoxContainer();
+        row.AddChild(_ready);
+        row.AddChild(goOn);
+        row.AddChild(wait);
+        box.AddChild(_breakText);
+        box.AddChild(row);
+        _breakPanel = box;
+        _breakPanel.Visible = false;
+        AddChild(_breakPanel);
+    }
+
+    private void OnMatchEnded()
+    {
+        if (_leaving) return;
+        _leaving = true;
+        GD.Print($"NetMatch: the match ended ({_client.Stage}, {_client.CloseText ?? "lobby"})");
+        if (NetSession.SmokeSeconds > 0) { NetSmoke.Finish(this, _shownFrames); return; }
+        GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, LobbyScreen.ScenePath);
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (e.IsActionPressed("ui_cancel") && !_leaving)
+        {
+            _leaving = true;
+            NetSession.Leave();
+            GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, JoinScreen.ScenePath);
+        }
+    }
+}

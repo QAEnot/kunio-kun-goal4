@@ -1,7 +1,7 @@
 ---
 id: E5.m
 title: Godot host and join screens, in-client host
-status: todo
+status: done
 estimate: 60m
 depends: E5.i, E5.k
 scope: godot/Scripts/Net/; godot/Scenes/Lobby.tscn; godot/Scenes/Join.tscn; tasks/E5-netplay/m-godot-netplay/
@@ -44,6 +44,6 @@ python scripts/tasks.py --check
 Expected: the Godot smoke prints `KUNIO SMOKE NETPLAY hashes-equal`; describe a two-machine LAN test in NOTES.md if possible.
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E5.m: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E5.m: <summary>`.

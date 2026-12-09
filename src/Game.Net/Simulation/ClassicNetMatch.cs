@@ -39,6 +39,10 @@ namespace Kunio.Game.Net.Simulation
 
         public ClassicMatch Match { get; }
 
+        /// <summary>E5.m: the human number (1-12, 0 none) of each of the four pads of a classic line-up (the client's picture steps the same
+        /// pads through the presentation).</summary>
+        public ReadOnlySpan<byte> PadHumans => _padHumans;
+
         public int Frames => Match.Ram[0x5E6] == 0 ? 1 : Match.Ram[0x5E6];
 
         public bool Over => Match.Over;
