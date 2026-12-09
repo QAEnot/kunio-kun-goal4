@@ -1,7 +1,7 @@
 ---
 id: E23.a
 title: T358 super shots: finish the reading (no-super window, forced facing, new chains and scripts)
-status: todo
+status: done
 estimate: 90m
 depends: 
 scope: research/notes/T358-SUPERS.md; research/notes/T358-SPRITES.md; research/RESEARCH_LOG.md; tests/Nes.Oracle/T358/; tasks/E23-super-rules/a-t358-supers-research/

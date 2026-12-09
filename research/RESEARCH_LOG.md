@@ -1024,3 +1024,13 @@ The field map is 8 pages of 32 × 30 tile rows (4 across × 2 down = 1024 × 368
 Sprites pass EB8C (in a match only visible objects) → 04:B204 (8-bit screen positions, cull, depth sort) → 03:BF23 (the flicker: reversal or rotation on even frames) → 04:8031 (64-sprite OAM). The visibility flags written by 04:B204 are simulation state: the wide view must leave them alone.
 
 Plan for E11.b-d: build the background from the map, emit sprites per object with 16-bit positions and without the flicker or limits, canvas 416 × 234. Note: research/notes/MODERN_VIEW.md.
+
+
+## 2026-12-09 - E23.a: T358 super shots
+
+T358 keeps the original's shot code (08/09 = 04) with new data and three hooks. On the machine (probe over 220 000 frames) a
+model with T358's zones ($1FF/$290/$390 instead of $160/$290/$350), the human high-shot threshold 32 instead of 36 at difficulty 2
+and a per-character super table predicted all 189 chooser results; forced supers confirmed the changed chains ($08 -> $2E,
+$09 -> $11 -> $2F -> $30, $0F -> $12 -> $2C). From the code only: no super for ~12 frames after a ball caught in the air
+(`$0725`), forced facing of the $5B one-touch skill shot (`$0776`). Open: `$0777`, the shot script records. Note:
+research/notes/T358-SUPERS.md.
