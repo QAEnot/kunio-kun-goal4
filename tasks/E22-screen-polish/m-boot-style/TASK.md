@@ -1,10 +1,10 @@
 ---
 id: E22.m
 title: Boot screen and remaining dialogs in the game's style
-status: todo
+status: done
 estimate: 60m
 depends: E22.l
-scope: godot/Scripts/Boot/; godot/Scripts/Input/RebindDialog.cs; godot/Scenes/; data/text/; tasks/E22-screen-polish/m-boot-style/
+scope: godot/Scripts/Boot/; godot/Scripts/Input/RebindDialog.cs; godot/Scenes/; data/text/; data/font/extra.json; tests/Game.Content.Tests/FontTests.cs; tasks/E22-screen-polish/m-boot-style/
 owner:
 assignee: claude
 needs: 

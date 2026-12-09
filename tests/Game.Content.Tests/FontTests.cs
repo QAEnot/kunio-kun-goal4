@@ -31,7 +31,7 @@ public sealed class FontTests : IDisposable
     [Fact]
     public void BuiltInGlyphsAreTheOnesT358Lacks()
     {
-        Assert.Equal(new[] { " ", "#", "*", "/", ";", "=", "Q", "V", "Y", "Z", "_", "·", "×", "Ё", "Ъ" }, PixelFont.Extra.Keys.OrderBy(k => k, StringComparer.Ordinal));
+        Assert.Equal(new[] { " ", "#", "*", "/", ";", "=", "Q", "V", "Y", "Z", "\\", "_", "·", "×", "Ё", "Ъ" }, PixelFont.Extra.Keys.OrderBy(k => k, StringComparer.Ordinal));
         Assert.All(PixelFont.Extra.Values, g => Assert.Equal(PixelFont.Size, g.Length));
         Assert.Empty(PixelFont.Extra.Keys.Intersect(T358Font.Map.Select(m => m.Char)));
     }
@@ -97,8 +97,9 @@ public sealed class FontTests : IDisposable
         string missing = string.Concat(Needed.Select(c => c.ToString()).Where(c => !font.Covers(c)));
         Assert.True(missing.Length == 0, $"no glyph for: {missing}");
         // Text of the tables that this font cannot draw (the Options screen still uses Godot's font).
-        // E15.c: the boot screen and the match's error line are Godot labels too.
-        static bool GodotFont(string id) => id.StartsWith("boot.", StringComparison.Ordinal) || id == "match.no_data" || id == "match.core_stopped";
+        // E15.c, E22.m: the native file dialogs and the match's error line are Godot labels.
+        static bool GodotFont(string id) => id.StartsWith("boot.dialog.", StringComparison.Ordinal) ||   // E22.m: the native file dialogs
+             id == "match.no_data" || id == "match.core_stopped";
         var uncovered = Strings.BuiltIn.SelectMany(t => t.Strings.Where(s => !GodotFont(s.Key)).Select(s => s.Value)).SelectMany(v => v.Select(c => c.ToString())).Where(c => c != "\n" && !font.Covers(c)).Distinct();
         Assert.Equal(new[] { "{", "}" }, uncovered.OrderBy(c => c, StringComparer.Ordinal));   // placeholders, never drawn
         // As seen on the menus: Latin A and Cyrillic А are the same glyph.
