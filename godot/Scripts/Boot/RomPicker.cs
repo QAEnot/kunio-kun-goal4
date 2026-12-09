@@ -34,6 +34,7 @@ public partial class RomPicker : Control
     public override void _Ready()
     {
         VideoApplier.ApplyWindow(new SettingsStore().Load());                  // E4.7.b: window, VSync, FPS from the start
+        ResetKey.Install(GetTree());                                            // E22.g: Ctrl+R from anywhere
         string[] args = OS.GetCmdlineUserArgs();
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         if (Array.IndexOf(args, "--smoke-rom") >= 0 || Array.IndexOf(args, "--smoke-pack") >= 0)
@@ -1071,6 +1072,7 @@ public partial class RomPicker : Control
             if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-flow") >= 0)
             {
                 Kunio.Client.Debug.FlowPilot.Shots = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-shots") >= 0;   // E18.b
+                Kunio.Client.Debug.FlowPilot.Resets = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-reset") >= 0;   // E22.g
                 // E14.g: a whole game through the new menus (FlowPilot quits with the result).
                 KunioSession.SmokeAutoplay = true;
                 Kunio.Client.Ui.Screens.MainMenuView.Chosen = new Kunio.Game.Core.Flow.MatchConfig(1, 0, overtime: false, penalties: false);

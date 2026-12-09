@@ -1,7 +1,7 @@
 ---
 id: E22.g
 title: Ctrl+R resets to the title screen (netplay: leave the room after a confirmation)
-status: todo
+status: done
 estimate: 30m
 depends: E22.i
 scope: godot/Scripts/; data/text/; tasks/E22-screen-polish/g-ctrl-r-reset/
