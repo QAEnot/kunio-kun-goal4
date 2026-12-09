@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Lobbies;
 using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Resync;
 using Kunio.Game.Net.Server.Health;
 using Kunio.Game.Net.Simulation;
 using Kunio.Game.Net.Transport;
@@ -67,6 +68,7 @@ namespace Kunio.Game.Net.Server
         private long _breakSince = -1;
         private readonly PlayerHealth?[] _health = new PlayerHealth?[Humans];
         private readonly int[] _taken = new int[Humans];                           // the object handed to the AI, −1 none
+        private readonly Dictionary<int, ResyncLimiter> _resyncs = new Dictionary<int, ResyncLimiter>();   // by player id
 
         public ServerCore(ITransport transport, ServerOptions options)
         {
@@ -97,6 +99,9 @@ namespace Kunio.Game.Net.Server
         /// <summary>Input bytes of held human numbers that arrived after their step was confirmed with the prediction (dropped); counts
         /// every number, also those nobody holds, only when a byte comes.</summary>
         public int LateInputs { get; private set; }
+
+        /// <summary>States sent to clients that asked for a resync (§9) in the running (or the last) match.</summary>
+        public int Resyncs { get; private set; }
 
         /// <summary>A line for the server's log.</summary>
         public event Action<string>? Log;
@@ -225,13 +230,16 @@ namespace Kunio.Game.Net.Server
                 case CommandRequest command:
                     refused = OnCommandRequest(player, command.Command);
                     break;
+                case ResyncRequest resync:
+                    refused = OnResyncRequest(peer, player, resync, now);
+                    break;
                 case Leave _:
                     Remove(peer, player);
                     _transport.Disconnect(peer);
                     Log?.Invoke($"player {player} quit");
                     break;
                 default:
-                    refused = $"{message.Type} is not handled here";                // ResyncRequest: E5.j, Reconnect: E5.k
+                    refused = $"{message.Type} is not handled here";                // Reconnect: E5.k
                     break;
             }
 
@@ -278,6 +286,8 @@ namespace Kunio.Game.Net.Server
             _pending.Clear();
             _lastHash = null;
             _breakSince = -1;
+            _resyncs.Clear();
+            Resyncs = 0;
             Array.Clear(_last, 0, Humans);
             for (int n = 1; n <= Humans; n++)
             {
@@ -490,6 +500,27 @@ namespace Kunio.Game.Net.Server
             StepHash? carried = _lastHash.HasValue && _lastHash.Value.Step >= first ? _lastHash : null;
             Broadcast(new Confirmed(first, _history.GetRange(first, k + 1 - first), carried));
             clock.Advance(match.Frames);
+        }
+
+        // §9: the state before the next step to confirm (every earlier step confirmed); the fourth request in 60 s disconnects.
+        private string OnResyncRequest(int peer, int player, ResyncRequest request, long now)
+        {
+            if (Match == null) return "no match is running";
+            if (!_resyncs.TryGetValue(player, out ResyncLimiter? limiter)) _resyncs[player] = limiter = new ResyncLimiter();
+            string server = _lastHash is StepHash h && h.Step == request.Step ? $", server hash {h.Hash:X16}" : "";
+            if (!limiter.TryGrant(now))
+            {
+                Log?.Invoke($"player {player}: resync at step {request.Step}{server}: more than {ResyncLimiter.Limit} in 60 s, disconnected");
+                Send(peer, new Leave(CloseReason.Desync));
+                Remove(peer, player);
+                _closing.Add(new KeyValuePair<int, long>(peer, now + ServerHandshake.LingerMs));
+                return "";
+            }
+
+            Resyncs++;
+            Send(peer, new State(NextStep, Match.SaveState()));
+            Log?.Invoke($"player {player}: resync at step {request.Step}{server}: state before step {NextStep} sent ({limiter.Count} in 60 s)");
+            return "";
         }
 
         private void Finish(INetMatch match)

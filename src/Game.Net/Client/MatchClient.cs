@@ -12,12 +12,16 @@ namespace Kunio.Game.Net.Client
     /// Ping every 250 ms, takes Confirmed and the Ping replies, and keeps the input delay in step with <see cref="ClientTiming"/>.
     /// Engine free; the owner calls <see cref="Tick"/> often (every few milliseconds) with the current pad and passes every match
     /// message to <see cref="OnMessage"/>.
+    /// <para>Resync (NETPLAY.md §9, E5.j): a hash mismatch (<see cref="RollbackSession.Desync"/>) or a confirmed edge that cannot move
+    /// (<see cref="RollbackSession.Stuck"/>) sends one ResyncRequest; the server's State is loaded when it comes, and only then may
+    /// another request go out.</para>
     /// </summary>
     public sealed class MatchClient
     {
         private readonly Action<Message> _send;
         private long _lastPing = -ClientTiming.PingIntervalMs;
         private int _heldStep = -1;
+        private bool _resyncPending;
 
         /// <param name="match">The match built from <paramref name="start"/> (its hash must be the start state's).</param>
         /// <param name="human">The own human number (1-12), 0 for a spectator.</param>
@@ -37,7 +41,18 @@ namespace Kunio.Game.Net.Client
             long t0 = nowMs + unchecked((int)(start.StepZeroTimeMs - timing.ServerNowMs((uint)nowMs)));
             long lead = (long)(timing.TargetLead - timing.InputDelay) * ClientTiming.DefaultStepMicros / 1000;
             Clock = new ClientStepClock(t0 > lead ? t0 - lead : 0);
+            Session.Desync += (step, local, server) =>
+            {
+                Log?.Invoke($"desync at step {step}: hash {local:X16}, server {server:X16}");
+                RequestResync(step);
+            };
         }
+
+        /// <summary>A line for the client's log (desync and resync, with the step and both hashes).</summary>
+        public event Action<string>? Log;
+
+        /// <summary>ResyncRequests sent.</summary>
+        public int ResyncRequests { get; private set; }
 
         public RollbackSession Session { get; }
         public ClientTiming Timing { get; }
@@ -56,6 +71,7 @@ namespace Kunio.Game.Net.Client
                 _send(new Ping((uint)nowMs, 0, Session.Present));
             }
 
+            if (Session.Stuck) RequestResync(Session.ConfirmedSteps);
             int delay = Timing.InputDelay;
             if (delay != Session.Delay) Session.SetDelay(delay > Session.Delay ? Session.Delay + 1 : Session.Delay - 1);
             while (Clock.Ready(nowMs))
@@ -73,6 +89,14 @@ namespace Kunio.Game.Net.Client
             }
         }
 
+        private void RequestResync(int step)
+        {
+            if (_resyncPending) return;
+            _resyncPending = true;
+            ResyncRequests++;
+            _send(new ResyncRequest(step));
+        }
+
         /// <summary>A message from the server: Confirmed and Ping replies are taken, the rest is the caller's.</summary>
         public bool OnMessage(Message message, long nowMs)
         {
@@ -83,6 +107,12 @@ namespace Kunio.Game.Net.Client
                     return true;
                 case Ping ping:
                     Timing.OnPong(ping.EchoTimeMs, ping.SenderTimeMs, (uint)nowMs, ping.SenderStep, Session.Present);
+                    return true;
+                case State state:
+                    _resyncPending = false;
+                    bool loaded = Session.Resync(state.Step, state.Snapshot);
+                    Log?.Invoke(loaded ? $"resync: state before step {state.Step} loaded, hash {Session.Match.Hash():X16} at present {Session.Present}"
+                        : $"resync: state before step {state.Step} is too old for the kept history");
                     return true;
                 default:
                     return false;

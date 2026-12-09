@@ -28,7 +28,7 @@ public sealed class NetplaySimulationTests
     public NetplaySimulationTests(ITestOutputHelper output) => _output = output;
 
     /// <summary>Human-like pads: a random value (no Start, no Select) held for 3..30 steps.</summary>
-    private sealed class Pads
+    internal sealed class Pads
     {
         private readonly Random _random;
         private byte _pad;
@@ -45,7 +45,7 @@ public sealed class NetplaySimulationTests
         }
     }
 
-    private sealed class Peer
+    internal sealed class Peer
     {
         public readonly string Name;
         public readonly MemoryTransport Transport;
@@ -58,6 +58,9 @@ public sealed class NetplaySimulationTests
         public Start? Start;
         public int Number;
         public int Desyncs;
+        public int LastStateStep = -1;                                                       // the State being loaded (E5.j)
+        public CloseReason? Left;
+        public readonly List<string> Log = new();
         private readonly MemoryNetwork _network;
         private long _lastPing = -ClientTiming.PingIntervalMs;
 
@@ -75,6 +78,8 @@ public sealed class NetplaySimulationTests
             {
                 if (Handshake.OnReceived(peer, data.Span)) return;
                 Message m = MessageCodec.Read(data.Span);
+                if (m is State state) LastStateStep = state.Step;
+                if (m is Leave leave) Left = leave.Reason;
                 if (Match != null && Match.OnMessage(m, network.Now)) return;
                 if (m is Ping ping) Timing.OnPong(ping.EchoTimeMs, ping.SenderTimeMs, (uint)network.Now, ping.SenderStep, -1);
                 else if (m is Start start) Start = start;
@@ -86,6 +91,7 @@ public sealed class NetplaySimulationTests
         public void Tick()
         {
             long now = _network.Now;
+            if (Left != null) return;                                                        // disconnected by the server
             if (Match != null)
             {
                 Match.Tick(now, Pads.At(Match.Session.Present + Match.Session.Delay));
@@ -100,7 +106,7 @@ public sealed class NetplaySimulationTests
         }
     }
 
-    private sealed class Run
+    internal sealed class Run
     {
         public readonly MemoryNetwork Network = new(11);
         public readonly MemoryTransport ServerEnd;
@@ -108,6 +114,8 @@ public sealed class NetplaySimulationTests
         public readonly List<Peer> Peers = new();
         public readonly List<(int Step, ulong Hash)> ServerHashes = new();
         public readonly List<string> Log = new();
+        /// <summary>Wraps a client's match (E5.j: a corrupting decorator).</summary>
+        public Func<Peer, INetMatch, INetMatch>? Wrap;
         private readonly ClassicPrgRom _rom;
         private byte _random = 1;
 
@@ -145,7 +153,9 @@ public sealed class NetplaySimulationTests
         {
             Start start = p.Start!;
             INetMatch match = ClassicNetMatch.Create(_rom, start.Config, start.Seed);
+            if (Wrap != null) match = Wrap(p, match);
             p.Match = new MatchClient(match, start, p.Number, p.Timing, Network.Now, p.Send);
+            p.Match.Log += p.Log.Add;
             p.Match.Session.StepConfirmed += (s, h) => { if ((s + 1) % ServerCore.HashInterval == 0) p.Hashes.Add((s, h)); };
             p.Match.Session.Desync += (_, _, _) => p.Desyncs++;
         }
@@ -174,10 +184,9 @@ public sealed class NetplaySimulationTests
         }
     }
 
-    private void Play(int humans, int spectators, Func<int, LinkConditions> link)
+    /// <summary>Joins the peers, takes the human numbers, picks teams and starts the match (phase Match).</summary>
+    internal static List<Peer> StartMatch(Run run, int humans, int spectators, Func<int, LinkConditions> link)
     {
-        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
-        var run = new Run(new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr));
         var players = new List<Peer>();
         for (int i = 0; i < humans + spectators; i++) players.Add(run.Join(i < humans ? $"h{i + 1}" : $"s{i + 1 - humans}", link(i)));
 
@@ -197,6 +206,14 @@ public sealed class NetplaySimulationTests
         foreach (Peer p in players.Take(humans)) run.Request(p, LobbyAction.Ready);
         run.Request(players[0], LobbyAction.StartMatch);
         Assert.Equal(LobbyPhase.Match, run.Core.Lobby.Phase);
+        return players;
+    }
+
+    private void Play(int humans, int spectators, Func<int, LinkConditions> link)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var run = new Run(new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr));
+        List<Peer> players = StartMatch(run, humans, spectators, link);
 
         while (run.Core.NextStep < Steps && run.Core.Match != null) run.Pump(50);
         run.Pump(1000);                                                                      // the last confirmations arrive

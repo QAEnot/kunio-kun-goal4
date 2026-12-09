@@ -1,7 +1,7 @@
 ---
 id: E5.j
 title: Desync detection and resync
-status: todo
+status: done
 estimate: 45m
 depends: E5.i, E5.p
 scope: src/Game.Net/Resync/; src/Game.Net/Server/ServerCore.cs; src/Game.Net/Client/Rollback/RollbackSession.cs; tests/Game.Net.Tests/Resync/; tasks/E5-netplay/j-resync/
@@ -43,6 +43,6 @@ python scripts/tasks.py --check
 Expected: all resync tests pass; the simulation tests still pass.
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E5.j: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E5.j: <summary>`.
