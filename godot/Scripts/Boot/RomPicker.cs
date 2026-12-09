@@ -790,8 +790,10 @@ public partial class RomPicker : Control
         var config = new Kunio.Game.Core.Flow.MatchConfig(1, 0, team0: 0, team1: 0, allowSameTeam: true);
         KunioSession.Config = config;
         MatchKitChoice.Reset();
+        MatchKitChoice.ClearPicks();
         Kunio.Client.Ui.Screens.KitView.Team = 0;
         Kunio.Client.Ui.Screens.KitView.Pad = 0;
+        Kunio.Client.Ui.Screens.KitView.Save = false;                       // the smoke leaves the settings file alone
         var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.KitView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.KitView>();
         view.ReadPads = false;
         AddChild(view);
@@ -812,17 +814,40 @@ public partial class RomPicker : Control
             pads[0] = PadBits.Up; plain.Update(pads); pads[0] = 0; plain.Update(pads);
             bool original = plain.Cursor == 1;                                  // without Форма: 05:90D2, В игру -> Игроки
 
+            // E20.j: Left/Right step the item's colour (with a wrap), Up/Down the items; each change is the match's pick at once.
             var s = (Kunio.Client.Ui.Screens.KitScreen)view.Screen;
-            int rows = s.Rows.Count, picked = -1;
-            s.Chosen += r => picked = r;
+            Kunio.Game.Presentation.Modern.KitPick before = s.Pick;
+            Kunio.Game.Presentation.Modern.KitPick? changed = null;
+            bool closed = false;
+            s.Changed += k => changed = k;
+            s.Closed += () => closed = true;
             void Tap(byte bits) { pads[0] = bits; s.Update(pads); pads[0] = 0; s.Update(pads); }
-            Tap(PadBits.Up);                                                    // wraps to the last kit
-            bool wrap = s.Row == rows - 1;
+            static byte Step(byte kit, int shirt, int shorts) => Kunio.Game.Presentation.Modern.KitPick.Of(
+                Kunio.Game.Presentation.Modern.KitPick.Shirt(kit) + shirt, Kunio.Game.Presentation.Modern.KitPick.Shorts(kit) + shorts);
+            Tap(PadBits.Right);
+            bool shirtStep = s.Pick.Field == Step(before.Field, 1, 0);
+            Tap(PadBits.Up);
+            bool wrap = s.Item == Kunio.Client.Ui.Screens.KitScreen.BackItem;
+            Tap(PadBits.Down); Tap(PadBits.Down); Tap(PadBits.Left);            // Шорты, one back
+            bool shortsStep = s.Pick.Field == Step(before.Field, 1, -1);
+            Tap(PadBits.Down); Tap(PadBits.Down); Tap(PadBits.Right);           // Шорты вратаря
+            bool keeperStep = s.Pick.Keeper == Step(before.Keeper, 0, 1);
+            bool kit = changed == s.Pick && (KunioSession.SpriteImage == null || MatchKitChoice.Picks[0]?.Pick == s.Pick);
+            bool clash = true;
+            if (KunioSession.SpriteImage != null)
+            {
+                Tap(PadBits.Up); Tap(PadBits.Up); Tap(PadBits.Up);              // Футболка
+                for (int i = 0; i < 16 && !s.Clash; i++) Tap(PadBits.Right);
+                clash = s.Clash;
+            }
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
-            if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e20d-kit.png")); }
-            Tap(PadBits.A);
-            bool kit = picked == rows - 1 && MatchKitChoice.Names[0] == s.Rows[rows - 1].Name;
+            if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e20j-kit.png")); }
+            Tap(PadBits.A); bool stays = !closed;                                // A on an item changes nothing
+            Tap(PadBits.B); closed = closed && stays;
+            if (!shirtStep || !wrap || !shortsStep || !keeperStep || !kit || !clash || !closed)
+                throw new InvalidOperationException($"kit menu: shirt={shirtStep} wrap={wrap} shorts={shortsStep} keeper={keeperStep} kit={kit} clash={clash} closed={closed} {before} -> {s.Pick}");
+            string menu = $"{before} -> {s.Pick}";
 
             byte[] system = KunioSession.Palette!;
             MatchKitChoice.Reset();
@@ -851,9 +876,9 @@ public partial class RomPicker : Control
                 Kunio.Game.Presentation.Modern.MatchKits apart = MatchKitChoice.Build(other, KunioSession.Content, KunioSession.Prg!, system);
                 kept = apart.Name(1) == "" && SameKit(apart.For(1, false), MatchKitChoice.KitOf(KunioSession.Content, 3, false, ""));
             }
-            if (!up || !players || !stats || !chosen || !original || !wrap || !kit || !sides || !kept)
-                throw new InvalidOperationException($"kit: up={up} players={players} stats={stats} chosen={chosen} original={original} wrap={wrap} kit={kit} sides={sides} kept={kept}");
-            GD.Print($"KUNIO SMOKE KIT ok: {rows} kits of team 0; same team: {MatchKitChoice.Describe(same, config, KunioSession.Prg!, system)}");
+            if (!up || !players || !stats || !chosen || !original || !sides || !kept)
+                throw new InvalidOperationException($"kit: up={up} players={players} stats={stats} chosen={chosen} original={original} sides={sides} kept={kept}");
+            GD.Print($"KUNIO SMOKE KIT ok: menu {menu}; same team: {MatchKitChoice.Describe(same, config, KunioSession.Prg!, system)}");
         }
         finally
         {
@@ -862,6 +887,7 @@ public partial class RomPicker : Control
             KunioSession.Config = saved;
             names.CopyTo(MatchKitChoice.Names, 0);
             picks.CopyTo(MatchKitChoice.Picks, 0);
+            Kunio.Client.Ui.Screens.KitView.Save = true;
         }
     }
 

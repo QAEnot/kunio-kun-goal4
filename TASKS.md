@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 252 из 265 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 253 из 265 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -167,10 +167,10 @@
 | E20.d | &nbsp;&nbsp;&nbsp;&nbsp;[Client: kit choice in the locker room before the match; the match draws the match kits](tasks/E20-kit-colours/d-client-kit-choice/TASK.md) | ✅ | 60m | E20.b, E20.c | → claude |
 | E20.e | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay: match kits in LobbyState and Start, captain MenuEdit "kit"](tasks/E20-kit-colours/e-netplay-kits/TASK.md) | ✅ | 60m | E20.c, E5.c, E5.e | → claude |
 | E20.f | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay kits in the client and the hosts: clash rule, captain's picker, Start.Kits drawn](tasks/E20-kit-colours/f-netplay-kit-client/TASK.md) | ✅ | 45m | E20.e, E20.d, E5.m, E5.l | → claude |
-| E20.g | &nbsp;&nbsp;&nbsp;&nbsp;[A kit clash blocks the match start and tells the captain to change the kit](tasks/E20-kit-colours/g-clash-blocks-start/TASK.md) | ☐ | 60m | E20.j | → claude |
+| E20.g | &nbsp;&nbsp;&nbsp;&nbsp;[A kit clash blocks the match start and tells the captain to change the kit](tasks/E20-kit-colours/g-clash-blocks-start/TASK.md) | ☐ ▶ | 60m | E20.j | → claude |
 | E20.h | &nbsp;&nbsp;&nbsp;&nbsp;[Kit picks from T358's kit table, saved per team; random non-clashing kit for an AI side](tasks/E20-kit-colours/h-kit-pick-model/TASK.md) | ✅ | 60m | E20.f | → claude |
 | E20.i | &nbsp;&nbsp;&nbsp;&nbsp;[Team select: after the team, choose the field player's and the keeper's kit (Left/Right shirt, Up/Down shorts)](tasks/E20-kit-colours/i-team-select-kits/TASK.md) | ✅ | 60m | E20.h | → claude |
-| E20.j | &nbsp;&nbsp;&nbsp;&nbsp;[Locker room "Kit" menu: Shirt / Shorts items (field and keeper) changed with Left/Right, clash warning](tasks/E20-kit-colours/j-kit-menu-colours/TASK.md) | ☐ ▶ | 45m | E20.i | → claude |
+| E20.j | &nbsp;&nbsp;&nbsp;&nbsp;[Locker room "Kit" menu: Shirt / Shorts items (field and keeper) changed with Left/Right, clash warning](tasks/E20-kit-colours/j-kit-menu-colours/TASK.md) | ✅ | 45m | E20.i | → claude |
 | E21 | **[Agent workflow: fewer tool calls, context that survives a new session](tasks/E21-agent-workflow/GROUP.md)** | ✅ |  |  |  |
 | E21.a | &nbsp;&nbsp;&nbsp;&nbsp;[scripts/task.py (start, test, finish, now, clean), tasks/NOW.md, docs/DECISIONS.md](tasks/E21-agent-workflow/a-task-script/TASK.md) | ✅ | 60m |  | → claude |
 | E21.b | &nbsp;&nbsp;&nbsp;&nbsp;[task.py finish: NOW.md and the board go into the merge commit (no extra board commit)](tasks/E21-agent-workflow/b-board-in-merge/TASK.md) | ✅ | 15m | E21.a | → claude |
