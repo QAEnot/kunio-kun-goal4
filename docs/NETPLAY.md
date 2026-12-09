@@ -168,6 +168,12 @@ sample too, lowering it drops the sample that would land on a step that has one.
 time units stretched by the scale; when it lags more than 24 frames (a held break, a stalled loop, a rollback hold) it re-bases to
 now instead of running a burst, and the lead control converges again (no separate re-base message after a held break).
 
+**Match client** (E5.i, `Kunio.Game.Net.Client.MatchClient`): from Start on, the client's whole match loop, engine free (E5.m drives
+it from Godot): the clock starts at T0 (server time through the offset) minus the target lead, Ping every 250 ms, own pad sampled
+per step, Input after every step, Confirmed and Ping replies taken, d kept in step with `ClientTiming`. Acceptance (E5.i,
+`NetplaySimulationTests`, real ROM): 2, 4, 4 + 8 spectators and 12 humans (6 v 6) over 30-80 ms, jitter 15 ms, loss 2-5 %:
+every client's hash equals the server's at every 20th of 2000 steps; at most 0.5 % of steps held.
+
 **Rollback window.** A client never predicts more than `W = 4` steps past its last confirmed step plus `d`. If it would (loss, server
 stall), it holds its step clock until confirmations arrive.
 

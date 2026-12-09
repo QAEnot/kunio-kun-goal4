@@ -1,0 +1,92 @@
+using System;
+using Kunio.Game.Net.Client.Rollback;
+using Kunio.Game.Net.Client.Timing;
+using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Simulation;
+
+namespace Kunio.Game.Net.Client
+{
+    /// <summary>
+    /// The match side of a client (E5.i; the Godot client drives the same class in E5.m): from Start on it runs the
+    /// <see cref="RollbackSession"/> on the <see cref="ClientStepClock"/>, samples the own pad, sends Input after every step and
+    /// Ping every 250 ms, takes Confirmed and the Ping replies, and keeps the input delay in step with <see cref="ClientTiming"/>.
+    /// Engine free; the owner calls <see cref="Tick"/> often (every few milliseconds) with the current pad and passes every match
+    /// message to <see cref="OnMessage"/>.
+    /// </summary>
+    public sealed class MatchClient
+    {
+        private readonly Action<Message> _send;
+        private long _lastPing = -ClientTiming.PingIntervalMs;
+        private int _heldStep = -1;
+
+        /// <param name="match">The match built from <paramref name="start"/> (its hash must be the start state's).</param>
+        /// <param name="human">The own human number (1-12), 0 for a spectator.</param>
+        /// <param name="timing">The link estimate, already fed with the lobby's Ping replies.</param>
+        /// <param name="nowMs">The local time now (Start just arrived).</param>
+        /// <param name="send">Sends a message to the server.</param>
+        public MatchClient(INetMatch match, Start start, int human, ClientTiming timing, long nowMs, Action<Message> send)
+        {
+            if (match is null) throw new ArgumentNullException(nameof(match));
+            if (start is null) throw new ArgumentNullException(nameof(start));
+            Timing = timing ?? throw new ArgumentNullException(nameof(timing));
+            _send = send ?? throw new ArgumentNullException(nameof(send));
+            if (match.Hash() != start.StartStateHash) throw new InvalidOperationException("The match is not the server's start state.");
+            Session = new RollbackSession(match, human, timing.InputDelay);
+
+            // Step 0 is due at the server's T0; the client starts its lead ahead of it (§6), so its first inputs are already on time.
+            long t0 = nowMs + unchecked((int)(start.StepZeroTimeMs - timing.ServerNowMs((uint)nowMs)));
+            long lead = (long)(timing.TargetLead - timing.InputDelay) * ClientTiming.DefaultStepMicros / 1000;
+            Clock = new ClientStepClock(t0 > lead ? t0 - lead : 0);
+        }
+
+        public RollbackSession Session { get; }
+        public ClientTiming Timing { get; }
+        public ClientStepClock Clock { get; }
+
+        /// <summary>Steps that were due but held because the rollback window was full (each step counted once).</summary>
+        public int HeldSteps { get; private set; }
+
+        /// <summary>Runs what is due at <paramref name="nowMs"/>; <paramref name="pad"/> is the own pad now (ignored for a
+        /// spectator).</summary>
+        public void Tick(long nowMs, byte pad)
+        {
+            if (nowMs - _lastPing >= ClientTiming.PingIntervalMs)
+            {
+                _lastPing = nowMs;
+                _send(new Ping((uint)nowMs, 0, Session.Present));
+            }
+
+            int delay = Timing.InputDelay;
+            if (delay != Session.Delay) Session.SetDelay(delay > Session.Delay ? Session.Delay + 1 : Session.Delay - 1);
+            while (Clock.Ready(nowMs))
+            {
+                if (Session.Human != 0) Session.AddLocalInput(pad);
+                if (!Session.TryAdvance())
+                {
+                    if (_heldStep != Session.Present) HeldSteps++;
+                    _heldStep = Session.Present;
+                    return;
+                }
+
+                Clock.Advance(Session.Match.Frames, Timing.StepPeriodScale);
+                if (Session.OwnInput() is Input input) _send(input);
+            }
+        }
+
+        /// <summary>A message from the server: Confirmed and Ping replies are taken, the rest is the caller's.</summary>
+        public bool OnMessage(Message message, long nowMs)
+        {
+            switch (message)
+            {
+                case Confirmed confirmed:
+                    Session.OnConfirmed(confirmed);
+                    return true;
+                case Ping ping:
+                    Timing.OnPong(ping.EchoTimeMs, ping.SenderTimeMs, (uint)nowMs, ping.SenderStep, Session.Present);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+    }
+}
