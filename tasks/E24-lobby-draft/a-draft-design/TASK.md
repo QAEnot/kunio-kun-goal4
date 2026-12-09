@@ -1,7 +1,7 @@
 ---
 id: E24.a
 title: "Design: the captains' draft in the lobby (rules, messages, protocol 3)"
-status: todo
+status: done
 estimate: 45m
 depends: E20.n
 scope: docs/NETPLAY.md; docs/DECISIONS.md; tasks/E24-lobby-draft/
@@ -42,6 +42,6 @@ team) and everyone's ready (E5.e, `Lobby.cs`). Team select (E20.l) and Tactics (
 Read-through: every step of GROUP.md maps to a message and a rule.
 
 ## Done when
-- [ ] NETPLAY.md §3 and §5 describe the draft and protocol 3.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E24.a: …`.
+- [x] NETPLAY.md §3 and §5 describe the draft and protocol 3.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E24.a: …`.

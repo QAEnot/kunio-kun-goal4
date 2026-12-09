@@ -18,7 +18,7 @@ Words *must*, *should* as in RFC 2119. All integers little-endian; sizes in byte
 - **Clients = rollback.** A client applies its own input at once (after the input delay), predicts the others (repeat the last
   known input) and rolls back when confirmed inputs differ.
 - **Humans, not pads.** A human is identified by its **human number 1-12** (`TeamLineup.HumanNumber`: odd numbers team 0, even
-  numbers team 1). The lobby gives each connected player one human number; every step carries 12 input bytes, one per human
+  numbers team 1). The lobby gives each player placed in a team one human number (the captains' draft, §5); every step carries 12 input bytes, one per human
   number (0 for a number nobody holds). The *mode adapter* (§7.1) turns them into Core input.
 - **Content.** Every peer must have the same gameplay hash (`docs/CONTENT_PACKS.md` §6). Gameplay mods are allowed (developer,
   2026-11-19); presentation differences (language, graphics, palettes, view of the HUD) are allowed.
@@ -49,13 +49,13 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 
 | Type | Name | Dir | Ch | Layout (after type) | Size |
 |---|---|---|---|---|---|
-| 0x01 | Hello | C→S | 0 | U16 protocol (=1), S game version, S player name | ≤ 70 |
+| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 3 from E24), S game version, S player name | ≤ 70 |
 | 0x02 | Challenge | S→C | 0 | 16 B server nonce, U32 room id | 21 |
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..32), H32 server proof, 16 B reconnect token | 50 |
 | 0x05 | Reject | S→C | 0 | B reason (§10), S text | ≤ 35 |
-| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name | ≤ 328 |
-| 0x11 | LobbyRequest | C→S | 0 | B action (1 take human number, 2 leave it, 3 ready, 4 not ready, 5 make captain [host or captain], 6 kick [host], 7 start the match [host, phase 2]), B human number (0..12), B player id (0..32) | 4 |
+| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name, Draft (E24, protocol 3) | ≤ 381 |
+| 0x11 | LobbyRequest | C→S | 0 | B action, B argument 1, B argument 2 (protocol 3, E24; actions and arguments below) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..6), U16 base revision, B length, bytes | ≤ 260 |
 | 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms) | 216-248 |
@@ -80,6 +80,31 @@ Picks (E20.k, protocol 2, developer 2026-12-09: netplay follows the local kit fl
 T358 kit bytes (low nibble shirt, high nibble shorts, 16 colours of T358's table, `KitPick`). A client with T358's image draws the
 match from the picks (as offline); one without uses Kits.
 
+Draft (E24, protocol 3; the Room phase's captains' draft, §5): B list count n (0..32), n × B player id (the common list, in
+join order), 2 sides × 6 × B player id or 0 (side 0's positions 0-5, then side 1's; position 5 is the keeper; 0 = empty, the AI),
+2 × B captain player id (0: none), B turn (0 or 1: the side whose captain picks next from the list), 2 × B owed picks (0..12), 2 ×
+B selected player id (0: none; each captain's selection, shown to everybody), B draft flags (bit0 side 0's captain ready, bit1 side
+1's captain ready, bits 2-3 reset asked: 0 none, 1 by side 0's captain, 2 by side 1's captain): 1 + n + 12 + 2 + 1 + 2 + 2 + 1 = 21 + n bytes
+(21-53). Every authenticated player is in exactly one place: the list or a position. Sent in every phase (the teams stay for the
+next draft).
+
+LobbyRequest actions (protocol 3; argument bytes a, b; unused ones 0):
+
+| Action | Name | Who, phase | Arguments |
+|---|---|---|---|
+| 1 | Select | a captain, Room | a player id (in the list or in the own team; 0 clears the selection) |
+| 2 | Place | a captain, Room | a side (own), b position (0-5): the selected player goes there (rules §5) |
+| 3 | Ready | everybody; in the Room only a captain (draft ready) | - |
+| 4 | Not ready | as 3 | - |
+| 5 | Give captaincy | the captain (any phase but Match), or the host for a side without a captain | a player id (§5) |
+| 6 | Kick | the host | a player id |
+| 7 | Start the match | the host, phase 2 | - |
+| 8 | Return | a captain, Room | a player id of the own team (not the captain): back to the list |
+| 9 | Reset ask | a captain, Room | - |
+| 10 | Reset answer | the other captain, Room, while asked | a 1 yes / 0 no |
+
+The old actions "take / leave a human number" are gone: a human's number follows from the draft (§5).
+
 Bandwidth at 12 players: input ≈ 16 B × 20/s up per client; confirmed ≈ 120 B × 20/s down per client ⇒ server ≈ 29 KB/s up for 12
 clients. Resync ≈ 2.3 KiB.
 
@@ -94,7 +119,7 @@ clients. Resync ≈ 2.3 KiB.
 5. Server verifies (constant-time compare). Bad proof → `Reject(BadKey)` and the IP is rate-limited (3 tries per minute).
 6. Server → Welcome: `serverProof = HMAC-SHA256(key, "KNNP1-S" ‖ clientNonce ‖ serverNonce)`; the client verifies it (mutual
    authentication). The reconnect token is random.
-7. Client → PeerInfo; a different gameplay hash puts the client in the lobby as `mismatched` (cannot take a human number).
+7. Client → PeerInfo; a different gameplay hash puts the client in the lobby as `mismatched` (cannot be placed in the draft, E24).
 
 Implementation (E5.d): `Kunio.Game.Net.Authentication` — `RoomKey`, `ServerHandshake`, `ClientHandshake`, `AttemptLimiter`. The
 server answers a wrong version, a bad or rate-limited proof, or a full room (32 player ids) with Reject and drops the peer 1 s later
@@ -110,7 +135,7 @@ phase):
 
 | Phase | Who edits (MenuEdit kind) | Content |
 |---|---|---|
-| 0 Room | host: 1 settings (Cfg fields of the main menu, match settings and weather); everybody: LobbyRequest | players take human numbers 1-12 (developer: odd/even = the two teams; the count per team sets `MatchConfig` humans); empty numbers are the AI |
+| 0 Room | host: 1 settings (Cfg fields of the main menu, match settings and weather); captains: the draft (LobbyRequest 1, 2, 5, 8-10) | the captains draft the players into the two teams' positions (E24, below); empty positions are the AI; the rest watch |
 | 1 Team select | captains: 2 team pick, 3 colours, 4 autoban (series start only, `Series`) | as the T358 team select (developer 2026-12-01: captain 1 picks team, field colours, keeper colours, ready; then captain 2) |
 | 2 Tactics | captains: 5 line-up (formation, characters to positions, humans to positions) | `TeamLineup`; moving a human without consent follows Cfg flag bit 5 |
 | 3 Match | — (commands, §8) | steps |
@@ -127,15 +152,49 @@ phase):
 - PK tournament and PK training are `MatchConfig` modes and go the same way.
 
 **Lobby rules** (E5.e, `Kunio.Game.Net.Lobbies.Lobby`):
-- Human numbers are dense per team (team t holds 2i + 1 + t for i below its human count, as `MatchConfig` line-ups expect).
-  LobbyRequest 1 joins the team of the number's parity at its lowest free number (moving from the other team if needed); 2 and a
-  leave in the Room move the team's higher numbers down. One number per player; only players whose PeerInfo hash equals the
-  server's may take one (a later different hash loses it). `MatchConfig` humans follow the numbers; a team whose count changes gets
-  the default line-up (captain = its lowest number).
-- Phase changes: Room → Team select when every taken number is ready (a new `Series` starts with the settings); Team select →
+- Human numbers are dense per team (team t holds 2i + 1 + t for i below its human count, as `MatchConfig` line-ups expect) and
+  follow from the draft: the k-th occupied position of side t, by position index, holds number 2k + 1 + t, and that number is the
+  controller of the position in the side's line-up (`TeamLineup` controllers; the captain's number is `TeamLineup.Captain`).
+  `MatchConfig` humans are the occupied positions per side. The numbers are recomputed after every draft change.
+- Phase changes: Room → Team select when both captains are draft-ready (a side without a captain: only the other one) (a new `Series` starts with the settings); Team select →
   Tactics when every taken number is ready and both sides picked and the kits do not clash (E20.k) (the picks become the `MatchConfig` teams); Tactics → Match by
   LobbyRequest 7 from the host when every taken number is ready; Match → Result when the server ends the match; Result → Team
   select (MenuEdit 6, 0) or Room (MenuEdit 6, 1: new series). Ready flags are cleared at each change.
+- **Captains' draft** (E24, developer 2026-12-09; the Room phase, replaces the human numbers taken by the players):
+  - *Places.* The common list in the middle (players in join order) and per side six positions: 0-4 field players and 5 the
+    keeper (developer: the keeper is drafted too, up to 6 v 6). An empty position is played by the AI. Every player is in the list
+    or at one position.
+  - *Captains.* The first two players to join become the captains of side 0 and side 1, each at position 0 of the own side; the
+    others go to the end of the list as they join. With one player, side 1 has no captain (the AI side; the host decides its team
+    in Team select). A captain gives the captaincy (action 5; the client asks for a confirmation first) to a player of the own
+    team (the captaincy moves, nobody moves) or of the list (they swap: the new captain takes the old one's position, the old one
+    goes to the end of the list; developer 2026-12-09). Not to the other team's players.
+  - *Selection.* A captain selects a player (action 1): one in the list, or one of the own team; the selection is shown to
+    everybody ("the name changes state"). A new selection replaces it; 0 clears it.
+  - *Placing.* Action 2 with an own position: a player selected in the list moves to that position if it is empty (an occupied
+    one is refused); a player selected in the own team moves there, and the player already there (if any) takes the selected
+    one's old position (a swap). The selection clears.
+  - *Turns.* Side 0's captain picks from the list first (developer 2026-12-09); a placement from the list ends the turn, and the
+    turn goes to the other side unless that side is full or has no captain. Moves inside the own team need no turn and can be
+    made at any time. Returning a player of the own team to the list (action 8) gives that captain one owed pick (developer
+    2026-12-09): a captain with owed picks may place from the list at any time, each such placement uses one owed pick and does
+    not move the turn; a placement on the own turn uses the turn first only when no pick is owed.
+  - *Ready.* A captain may be draft-ready (action 3) when the list holds no player who may play (all placed, or only players with
+    a different gameplay hash left) or the own team is full; any later change of the own team (place, move, return, a leave or a
+    captaincy change) clears it, and action 4 takes it back. Players left in the list when the draft ends watch the match as
+    spectators (§10; developer 2026-12-09) and are in the list of the next draft.
+  - *Reset.* A captain asks (action 9); the other captain answers (action 10: yes / no; the client shows the question). Yes: every
+    player but the captains goes back to the list (in join order), the captains stay at position 0 of their sides, the turn goes
+    to side 0, owed picks, selections and ready flags clear. No, or any draft change before the answer, cancels the request. A
+    side without a captain: the asking captain's reset happens at once.
+  - *Joins and leaves.* A player who joins goes to the end of the list. A player who leaves frees the own position (the AI) or
+    list place; a selection of that player clears. A captain who leaves is replaced by the next player of the own team in join
+    order, else by the first player of the list (who takes the captain's position), else the side has no captain.
+  - *Gameplay hash.* A player whose PeerInfo hash differs from the server's stays in the list and cannot be placed (a later
+    different hash sends the player back to the list).
+  - *After the draft.* Team select (E20.l) and Tactics (E20.m) follow unchanged; in Tactics a captain may still rearrange the own
+    humans (MenuEdit 5). Result → Room (MenuEdit 6, 1) keeps the teams for the next draft, ready flags clear; the host's settings
+    stay in the Room as before (the host drafts only as a captain).
 - Team select order: side 0's captain picks, then readies (a captain cannot ready without a pick); then side 1's captain picks.
   A side without humans is decided by the host.
 - A player who leaves in Team select or Tactics sends the lobby back to the Room; in Match and Result the number of one who drops
