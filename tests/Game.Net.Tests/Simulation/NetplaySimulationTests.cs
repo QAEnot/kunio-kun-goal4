@@ -206,9 +206,9 @@ public sealed class NetplaySimulationTests
             return p;
         }
 
-        public void Request(Peer p, LobbyAction action, int number = 0)
+        public void Request(Peer p, LobbyAction action, int a = 0, int b = 0)
         {
-            p.Send(new LobbyRequest(action, number, 0));
+            p.Send(new LobbyRequest(action, a, b));
             Pump(400);
         }
 
@@ -222,17 +222,21 @@ public sealed class NetplaySimulationTests
     /// <summary>Joins the peers, takes the human numbers, picks teams and starts the match (phase Match).</summary>
     internal static List<Peer> StartMatch(Run run, int humans, int spectators, Func<int, LinkConditions> link)
     {
+        // E24: the humans join and the captains (the first two) draft them in turns; the spectators join after the draft (a player in
+        // the list at the end of the draft would have to be picked while positions are free).
         var players = new List<Peer>();
-        for (int i = 0; i < humans + spectators; i++) players.Add(run.Join(i < humans ? $"h{i + 1}" : $"s{i + 1 - humans}", link(i)));
-
-        for (int n = 1; n <= humans; n++)
+        for (int i = 0; i < humans; i++) players.Add(run.Join($"h{i + 1}", link(i)));
+        for (int n = 1; n <= humans; n++) players[n - 1].Number = n;
+        for (int n = 3; n <= humans; n++)
         {
-            players[n - 1].Number = n;
-            run.Request(players[n - 1], LobbyAction.TakeHumanNumber, n);
+            Peer captain = players[(n - 1) % 2];
+            run.Request(captain, LobbyAction.Select, players[n - 1].Handshake.PlayerId);
+            run.Request(captain, LobbyAction.Place, (n - 1) % 2, (n - 1) / 2);
         }
 
-        foreach (Peer p in players.Take(humans)) run.Request(p, LobbyAction.Ready);
+        foreach (Peer p in players.Take(Math.Min(humans, 2))) run.Request(p, LobbyAction.Ready);
         Assert.Equal(LobbyPhase.TeamSelect, run.Core.Lobby.Phase);
+        for (int i = humans; i < humans + spectators; i++) players.Add(run.Join($"s{i + 1 - humans}", link(i)));
         run.Edit(players[0], MenuEditKind.TeamPick, 0, 3);
         run.Request(players[0], LobbyAction.Ready);
         run.Edit(players[1], MenuEditKind.TeamPick, 1, 5);

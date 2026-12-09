@@ -179,9 +179,9 @@ public sealed class ServerCoreTests
             }
         }
 
-        public void Request(Client c, LobbyAction action, int number = 0, int target = 0)
+        public void Request(Client c, LobbyAction action, int a = 0, int b = 0)
         {
-            c.Send(new LobbyRequest(action, number, target));
+            c.Send(new LobbyRequest(action, a, b));
             Pump(2 * Network.Default.LatencyMs + 2);
         }
 
@@ -195,9 +195,7 @@ public sealed class ServerCoreTests
         public (Client A, Client B) Started()
         {
             Client a = Join("a"), b = Join("b");
-            Request(a, LobbyAction.TakeHumanNumber, 1);
-            Request(b, LobbyAction.TakeHumanNumber, 2);
-            Request(a, LobbyAction.Ready);
+            Request(a, LobbyAction.Ready);                                                    // E24: the first two are the captains
             Request(b, LobbyAction.Ready);
             Assert.Equal(LobbyPhase.TeamSelect, Core.Lobby.Phase);
             Edit(a, MenuEditKind.TeamPick, 0, 3);

@@ -26,6 +26,10 @@ namespace Kunio.Game.Net.Lobbies
         public static MatchConfig Lineup(MatchConfig c, int team, TeamLineup lineup) => Make(c, c.Humans(0), c.Humans(1), c.Team(0),
             c.Team(1), team == 0 ? lineup : c.Lineup(0), team == 1 ? lineup : c.Lineup(1));
 
+        /// <summary>E24: human counts and both line-ups at once (the draft's numbers and controllers).</summary>
+        public static MatchConfig People(MatchConfig c, int humans0, int humans1, TeamLineup lineup0, TeamLineup lineup1) =>
+            Make(c, humans0, humans1, c.Team(0), c.Team(1), lineup0, lineup1);
+
         /// <summary>The team's line-up with another captain (a human number of that team).</summary>
         public static MatchConfig Captain(MatchConfig c, int team, byte captain)
         {

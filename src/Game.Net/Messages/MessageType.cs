@@ -43,14 +43,25 @@ namespace Kunio.Game.Net.Messages
     /// <summary>LobbyRequest actions (NETPLAY.md §3, §5).</summary>
     public enum LobbyAction : byte
     {
-        TakeHumanNumber = 1,
-        LeaveHumanNumber = 2,
+        /// <summary>E24: a captain selects a player (A: player id in the list or the own team; 0 clears).</summary>
+        Select = 1,
+        /// <summary>E24: a captain places the selected player (A: own side, B: position 0-5).</summary>
+        Place = 2,
+        /// <summary>Ready (in the Room: a captain's draft ready).</summary>
         Ready = 3,
         NotReady = 4,
-        MakeCaptain = 5,
+        /// <summary>E24: gives the captaincy (A: player id; in the Room a list player swaps with the captain).</summary>
+        GiveCaptaincy = 5,
+        /// <summary>The host kicks a player (A: player id).</summary>
         Kick = 6,
         /// <summary>The host starts the match in the Tactics phase (E5.e; §5 "when the host asks").</summary>
         StartMatch = 7,
+        /// <summary>E24: a captain returns a player of the own team to the list (A: player id); one owed pick.</summary>
+        Return = 8,
+        /// <summary>E24: a captain asks to reset the draft.</summary>
+        ResetAsk = 9,
+        /// <summary>E24: the other captain answers the reset (A: 1 yes, 0 no).</summary>
+        ResetAnswer = 10,
     }
 
     /// <summary>Lobby phases (NETPLAY.md §5).</summary>

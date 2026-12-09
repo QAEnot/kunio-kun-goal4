@@ -133,7 +133,7 @@ namespace Kunio.Game.Net.Client
             }
         }
 
-        public void Request(LobbyAction action, int humanNumber = 0, int playerId = 0) => Send(new LobbyRequest(action, humanNumber, playerId));
+        public void Request(LobbyAction action, int a = 0, int b = 0) => Send(new LobbyRequest(action, a, b));
 
         /// <summary>A menu edit on the newest LobbyState's revision (a stale one is refused by the server, the next state tells).</summary>
         public void Edit(MenuEditKind kind, params byte[] payload)
