@@ -124,7 +124,7 @@ public sealed class MatchSettingsScreen : UiScreen
             for (int i = 0; i < values.Length; i++)
             {
                 int w = UiCanvas.Measure(values[i]);
-                canvas.Text(x, Y, values[i], i == _s.HalfChoice ? UiColors.Text : UiColors.Other);
+                canvas.Text(x, Y, values[i], UiColors.Choice(i == _s.HalfChoice, values.Length, bright: false));   // E22.i
                 if (i == _s.HalfChoice && focused)
                 {
                     canvas.Marker(x - 8, Y);                                                  // E18.f: T358's cursor

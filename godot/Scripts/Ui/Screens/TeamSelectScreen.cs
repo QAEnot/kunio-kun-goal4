@@ -273,6 +273,11 @@ public sealed class TeamSelectScreen : UiScreen
         switch (_stage[side])
         {
             case KitStage.Team:
+                if (Tab == 1)                                                   // E22.i: the stats are shown: no team is moved or picked
+                {
+                    if ((pressed & PadBits.B) != 0 && pad == 0) Tab = 0;
+                    break;
+                }
                 if ((pressed & PadBits.Up) != 0) _cursor[side] = (_cursor[side] + count - 1) % count;
                 if ((pressed & PadBits.Down) != 0) _cursor[side] = (_cursor[side] + 1) % count;
                 if ((pressed & PadBits.A) != 0 && Series.CanPick(side, Under(side)))
