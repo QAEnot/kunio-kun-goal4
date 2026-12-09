@@ -32,6 +32,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 
 ## Ready for claude
 - E20.j 45m: [Locker room "Kit" menu: Shirt / Shorts items (field and keeper) changed with Left/Right, clash warning](E20-kit-colours/j-kit-menu-colours/TASK.md)
+- E23.a 90m: [T358 super shots: finish the reading (no-super window, forced facing, new chains and scripts)](E23-super-rules/a-t358-supers-research/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

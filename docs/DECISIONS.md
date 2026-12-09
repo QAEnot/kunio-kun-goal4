@@ -39,6 +39,8 @@ the linked file.
 - 2026-12-09: Ctrl+R returns to the title screen like the console's Reset; in netplay it leaves the room after a
   confirmation. Settings on Esc anywhere: an offline match pauses, a network match keeps running. Goal and victory
   screens as T358 draws them. [E22](../tasks/E22-screen-polish/GROUP.md)
+- 2026-12-09: super shot rules are a general game setting "Original / Hack" (default Hack, T358's supers); passes unchanged;
+  the classic game keeps the original's; in netplay the host's value. [E23](../tasks/E23-super-rules/GROUP.md)
 
 ## Players and netplay
 - 2026-11-19: gameplay mods are allowed in netplay; clients compare gameplay hashes. [docs/NETPLAY.md](NETPLAY.md)
