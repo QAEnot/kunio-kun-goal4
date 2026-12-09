@@ -66,7 +66,7 @@ public sealed class UiHeader : UiElement
 }
 
 /// <summary>
-/// A row of choices: an optional label, then the values one space apart; the chosen value is white, the others teal (T358). The row with the
+/// A row of choices: an optional label, then the values one space apart; the chosen value is red (E22.i, as used teams; white when the row has one value), the others teal (T358). The row with the
 /// focus has the marker left of its chosen value (E18.f, T358: no underline). Left/right change the choice (no wrap).
 /// </summary>
 public sealed class UiOptionRow : UiElement
@@ -126,7 +126,7 @@ public sealed class UiOptionRow : UiElement
         for (int i = 0; i < Values.Count; i++)
         {
             int w = UiCanvas.Measure(Values[i]);
-            canvas.Text(x, Y, Values[i], Bright || i == _selected ? UiColors.Text : UiColors.Other);
+            canvas.Text(x, Y, Values[i], UiColors.Choice(i == _selected, Values.Count, Bright));
             if (focused && i == _selected) canvas.Marker(x - 8, Y);
             x += w + 8;
         }
@@ -173,7 +173,7 @@ public sealed class UiOptionGrid : UiElement
         for (int i = 0; i < Values.Count; i++)
         {
             (string text, int x, int y) = Values[i];
-            canvas.Text(x, y, text, Bright || i == _selected ? UiColors.Text : UiColors.Other);
+            canvas.Text(x, y, text, UiColors.Choice(i == _selected, Values.Count, Bright));
             if (focused && i == _selected) canvas.Marker(x - 8, y);
         }
     }
@@ -205,7 +205,7 @@ public sealed class UiToggle : UiElement
 
     public override void Draw(UiCanvas canvas, bool focused)
     {
-        canvas.Text(X, Y, Text, !Enabled ? UiColors.Dim : On ? UiColors.Text : UiColors.Other);
+        canvas.Text(X, Y, Text, !Enabled ? UiColors.Dim : On ? UiColors.Used : UiColors.Other);   // E22.i: on is red, as a chosen value
         if (Enabled && Text.StartsWith('+')) canvas.Text(X, Y, "+", UiColors.Text);           // E18.g: T358's "+" is white either way
         if (focused) canvas.Marker(X - 8, Y);
     }

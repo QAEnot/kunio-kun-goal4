@@ -343,7 +343,7 @@ public sealed class TacticsScreen : UiScreen
                 {
                     int x = 24 + 72 * v;
                     bool chosen = _s.PlanValue(row) == v;
-                    canvas.Text(x, y + 10, t[PlanRows[row][v + 1]], chosen ? UiColors.Text : UiColors.Dim);
+                    canvas.Text(x, y + 10, t[PlanRows[row][v + 1]], chosen ? UiColors.Used : UiColors.Dim);   // E22.i: the chosen plan value red
                     if (on && chosen) canvas.Marker(x - 8, y + 10);
                 }
             }

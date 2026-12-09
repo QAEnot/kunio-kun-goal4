@@ -379,6 +379,12 @@ public partial class RomPicker : Control
             Tap(0, PadBits.A);
             int banned = Kunio.Client.Ui.Screens.TeamSelectScreen.Order.Count(series.IsBanned);
             bool bans = !s.Autoban && banned == 3 && s.Visible().Count == 11 && s.Visible().All(t => !series.IsBanned(t));
+            int statsTeam = s.Under(0);                                            // E22.i: the stats tab keeps the team
+            Tap(0, PadBits.Right); Tap(0, PadBits.Down); Tap(0, PadBits.A);
+            bool stats = s.Tab == 1 && s.Under(0) == statsTeam && series.Pick(0) < 0;
+            Tap(0, PadBits.Left);
+            stats &= s.Tab == 0;
+            if (!stats) GD.Print($"team select stats tab: tab={s.Tab} under {statsTeam}->{s.Under(0)} pick={series.Pick(0)}");
             Tap(0, PadBits.Down); Tap(0, PadBits.Down);
             int left = s.Under(0);
             Tap(0, PadBits.A);
@@ -484,8 +490,8 @@ public partial class RomPicker : Control
             bool netOk = waits && net.Series.Pick(1) >= 0 && raised.Contains("pick1") && readied && raised.Contains("ready1False") && netStarts == 0
                 && (net.Kits == null || raised.Contains("kit1")) && !raised.Any(r => r.EndsWith("0") || r.Contains("ready0") || r == "pick0" || r == "kit0");
             if (!netOk) GD.Print($"net team select: waits={waits} raised={string.Join(",", raised)} starts={netStarts} stage1={net.StageOf(1)}");
-            if (!ask || !bans || !cpuTurn || !back || !red || !config || !own || !both || !kits || !cpuKit || !clash || !netOk)
-                throw new InvalidOperationException($"team select: ask={ask} bans={bans} cpuTurn={cpuTurn} back={back} red={red} config={config} ({done?.Team(0)}/{left} {done?.Team(1)}/{right} {done?.AutobanCount}) own={own} both={both} kits={kits} cpuKit={cpuKit} clash={clash} net={netOk}");
+            if (!ask || !bans || !stats || !cpuTurn || !back || !red || !config || !own || !both || !kits || !cpuKit || !clash || !netOk)
+                throw new InvalidOperationException($"team select: ask={ask} bans={bans} stats={stats} cpuTurn={cpuTurn} back={back} red={red} config={config} ({done?.Team(0)}/{left} {done?.Team(1)}/{right} {done?.AutobanCount}) own={own} both={both} kits={kits} cpuKit={cpuKit} clash={clash} net={netOk}");
             GD.Print($"KUNIO SMOKE TEAM SELECT ok{(s.Kits != null ? $": kits {s.KitOf(0)} / cpu {s.KitOf(1)}" : "")}");
         }
         finally { RemoveChild(view); view.QueueFree(); }

@@ -41,6 +41,11 @@ public static class UiColors
 
     /// <summary>Teams already played in the series (developer: red text).</summary>
     public const byte Used = 0x16;
+
+    /// <summary>E22.i: the colour of a value in a row of <paramref name="count"/> choices: the chosen one red (as used teams; white when
+    /// there is nothing else to choose), the others white on a <paramref name="bright"/> row (T358's main menu), else teal.</summary>
+    public static byte Choice(bool chosen, int count, bool bright) =>
+        chosen ? (count > 1 ? Used : Text) : bright ? Text : Other;
 }
 
 /// <summary>
