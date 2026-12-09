@@ -25,8 +25,9 @@ namespace Kunio.Game.Net.Messages
     }
 
     /// <summary>
-    /// 0x10 S→C: U16 revision, 12 × (B player id or 0, B flags), B host player id, 32-byte gameplay hash, Cfg, Ser, Kits, B phase,
+    /// 0x10 S→C: U16 revision, 12 × (B player id or 0, B flags), B host player id, 32-byte gameplay hash, Cfg, Ser, Kits, Picks, B phase,
     /// S room name. <c>Slots[i]</c> is human number i + 1. Kits (E20.e): the match's kits, <see cref="MatchKits"/> wire form (130-162 bytes).
+    /// Picks (E20.k): 2 × (B field kit, B keeper kit) by config team (T358 kit bytes), then B flags (bit 0: the kits clash).
     /// </summary>
     public sealed class LobbyState : Message
     {
@@ -36,7 +37,8 @@ namespace Kunio.Game.Net.Messages
 
         /// <param name="kits">E20.e: the match's kits (null: <see cref="MatchKits.Original"/>).</param>
         public LobbyState(ushort revision, IReadOnlyList<LobbySlot> slots, int hostPlayerId, ReadOnlySpan<byte> gameplayHash,
-            MatchConfig config, Series series, LobbyPhase phase, string roomName, MatchKits? kits = null)
+            MatchConfig config, Series series, LobbyPhase phase, string roomName, MatchKits? kits = null, KitPick[]? picks = null,
+            bool kitClash = false)
         {
             if (slots is null) throw new ArgumentNullException(nameof(slots));
             if (slots.Count != Humans) throw new ArgumentException($"Exactly {Humans} slots.", nameof(slots));
@@ -52,6 +54,39 @@ namespace Kunio.Game.Net.Messages
             Phase = phase;
             RoomName = Wire.CheckString(roomName, nameof(roomName));
             Kits = kits ?? MatchKits.Original;
+            _picks = Picks2(picks);
+            KitClash = kitClash;
+        }
+
+        private readonly KitPick[] _picks;
+
+        /// <summary>E20.k: config team <paramref name="team"/>'s kit pick.</summary>
+        public KitPick Pick(int team) => _picks[team];
+
+        /// <summary>E20.k: both sides' humans chose clashing kits: no Tactics, no Start.</summary>
+        public bool KitClash { get; }
+
+        internal static KitPick[] Picks2(KitPick[]? picks)
+        {
+            if (picks == null) return new[] { KitPick.Default(0), KitPick.Default(1) };
+            if (picks.Length != 2) throw new ArgumentException("Two kit picks.", nameof(picks));
+            return new[] { picks[0], picks[1] };
+        }
+
+        internal static void WritePicks(ref SpanWriter w, KitPick[] picks)
+        {
+            foreach (KitPick p in picks)
+            {
+                w.U8(p.Field);
+                w.U8(p.Keeper);
+            }
+        }
+
+        internal static KitPick[] ReadPicks(ref SpanReader r)
+        {
+            var picks = new KitPick[2];
+            for (int i = 0; i < 2; i++) picks[i] = new KitPick(r.U8(), r.U8());
+            return picks;
         }
 
         public override MessageType Type => MessageType.LobbyState;
@@ -81,6 +116,8 @@ namespace Kunio.Game.Net.Messages
             w.Bytes(_config);
             w.Bytes(_series);
             WriteKits(ref w, Kits);
+            WritePicks(ref w, _picks);
+            w.U8((byte)(KitClash ? 1 : 0));
             w.U8((byte)Phase);
             w.String(RoomName);
         }
@@ -95,7 +132,10 @@ namespace Kunio.Game.Net.Messages
             MatchConfig config = MatchConfig.Read(r.Bytes(MatchConfig.Size));
             Series series = Series.Read(r.Bytes(Series.Size));
             MatchKits kits = ReadKits(ref r);
-            return new LobbyState(revision, slots, host, hash, config, series, (LobbyPhase)r.U8(), r.String(), kits);
+            KitPick[] picks = ReadPicks(ref r);
+            byte flags = r.U8();
+            if (flags > 1) throw new FormatException("Unknown kit flags.");
+            return new LobbyState(revision, slots, host, hash, config, series, (LobbyPhase)r.U8(), r.String(), kits, picks, flags == 1);
         }
 
         internal static void WriteKits(ref SpanWriter w, MatchKits kits)
@@ -199,14 +239,15 @@ namespace Kunio.Game.Net.Messages
         }
     }
 
-    /// <summary>0x14 S→C: Cfg, Ser, Kits (E20.e, as in <see cref="LobbyState"/>), U16 seed, U64 start state hash, U32 server time of
-    /// step 0 (ms).</summary>
+    /// <summary>0x14 S→C: Cfg, Ser, Kits (E20.e, as in <see cref="LobbyState"/>), Picks (E20.k: 2 × (B field, B keeper) by config
+    /// team), U16 seed, U64 start state hash, U32 server time of step 0 (ms).</summary>
     public sealed class Start : Message
     {
         private readonly byte[] _config, _series;
 
         /// <param name="kits">E20.e: the match's kits (null: <see cref="MatchKits.Original"/>).</param>
-        public Start(MatchConfig config, Series series, ushort seed, ulong startStateHash, uint stepZeroTimeMs, MatchKits? kits = null)
+        public Start(MatchConfig config, Series series, ushort seed, ulong startStateHash, uint stepZeroTimeMs, MatchKits? kits = null,
+            KitPick[]? picks = null)
         {
             _config = (config ?? throw new ArgumentNullException(nameof(config))).ToBytes();
             _series = (series ?? throw new ArgumentNullException(nameof(series))).ToBytes();
@@ -214,7 +255,13 @@ namespace Kunio.Game.Net.Messages
             StartStateHash = startStateHash;
             StepZeroTimeMs = stepZeroTimeMs;
             Kits = kits ?? MatchKits.Original;
+            _picks = LobbyState.Picks2(picks);
         }
+
+        private readonly KitPick[] _picks;
+
+        /// <summary>E20.k: config team <paramref name="team"/>'s kit pick (a client with T358's image draws the match from them).</summary>
+        public KitPick Pick(int team) => _picks[team];
 
         public override MessageType Type => MessageType.Start;
         /// <summary>E20.e: the match's kits (presentation only: not in the start state hash).</summary>
@@ -231,6 +278,7 @@ namespace Kunio.Game.Net.Messages
             w.Bytes(_config);
             w.Bytes(_series);
             LobbyState.WriteKits(ref w, Kits);
+            LobbyState.WritePicks(ref w, _picks);
             w.U16(Seed);
             w.U64(StartStateHash);
             w.U32(StepZeroTimeMs);
@@ -241,7 +289,8 @@ namespace Kunio.Game.Net.Messages
             MatchConfig config = MatchConfig.Read(r.Bytes(MatchConfig.Size));
             Series series = Series.Read(r.Bytes(Series.Size));
             MatchKits kits = LobbyState.ReadKits(ref r);
-            return new Start(config, series, r.U16(), r.U64(), r.U32(), kits);
+            KitPick[] picks = LobbyState.ReadPicks(ref r);
+            return new Start(config, series, r.U16(), r.U64(), r.U32(), kits, picks);
         }
     }
 

@@ -13,8 +13,8 @@ namespace Kunio.Client.Net;
 /// (the picture runs), the second one ticked alongside; <see cref="LobbyPilot"/>s take numbers 1 and 2 and start the match. After
 /// <see cref="NetSession.SmokeSeconds"/> of match (default 10) it compares the confirmed-state hashes of both clients with the host's at
 /// every 20th step and prints <c>KUNIO SMOKE NETPLAY hashes-equal</c> (exit 0) or the first difference (exit 1).
-/// <para>E20.f: in Tactics the side-0 captain sends a kit whose shirt is the guest team's own shirt colour, so the host's clash rule must
-/// change the guest side; the line gets <c>kits=…</c>, and a Start without the captain's kit or with the guest unchanged fails.</para>
+/// <para>E20.k: in Team select the side-0 captain first wears side 1's shirt (the lobby must hold on the clash), then another kit;
+/// the line gets <c>kits=…</c>, and a Start without the captain's pick or without the held clash fails.</para>
 /// </summary>
 public static class NetSmoke
 {
@@ -30,42 +30,56 @@ public static class NetSmoke
     }
 
     private const int Team0 = 3, Team1 = 5;
-    private static bool _kitSent;
-    private static Kit? _guestKit;
+    private static readonly KitPick Fixed = new(0x5B, 0x11);
+    private static bool _clashSeen;
 
-    /// <summary>While the captain's kit is not in the lobby yet, the own pilot (the host: it readies and starts the match) waits.</summary>
+    /// <summary>In Tactics the own pilot (the host: it readies and starts the match) waits until the clash was seen and ended.</summary>
     public static bool HoldsOwnPilot { get; private set; }
 
     public static void AddPilots()
     {
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, Team0));
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Extra[0], 2, Team1));
-        _kitSent = false;
+        NetSession.SavedKits = false;                                       // the smoke sends its own kits
+        _clashSeen = false;
         HoldsOwnPilot = false;
         NetClient own = NetSession.Client!;
-        // Sent again on every state until the lobby shows it: an edit on a revision the server has moved past is refused (stale).
+        // E20.k: the side-0 captain wears side 1's shirt: with T358's table the lobby must hold (KitClash: no Tactics, or no Start);
+        // then it changes to Fixed and the lobby moves on. Sent again on every state until the lobby has it (an edit on a revision the
+        // server has moved past is refused as stale).
         own.LobbyChanged += () =>
         {
-            if (own.Lobby is not { Phase: LobbyPhase.Tactics } lobby || KunioSession.Palette is not { } system) { HoldsOwnPilot = false; return; }
-            HoldsOwnPilot = lobby.Kits.Name(0) != "smoke";
-            if (!HoldsOwnPilot) return;
-            (byte r, byte g, byte b) = MatchKitChoice.Rgb(Kit.Original, KitRole.Shirt, Team1, KunioSession.Prg!, system);
-            Kit field = Kit.Original.With(KitRole.Shirt, KitColour.Rgb(r, g, b));
-            own.Edit(MenuEditKind.Kit, MatchKitChoice.EditPayload(0, "smoke", field, Kit.Original));
-            _guestKit = MatchKitChoice.KitOf(KunioSession.Content, Team1, false, "");
-            _kitSent = true;
+            HoldsOwnPilot = false;
+            if (own.Lobby is not { } lobby || lobby.Phase is not (LobbyPhase.TeamSelect or LobbyPhase.Tactics)
+                || lobby.Phase == LobbyPhase.TeamSelect && lobby.Series.Pick(0) < 0) return;
+            if (lobby.KitClash) _clashSeen = true;
+            bool table = KunioSession.SpriteImage != null;
+            KitPick wanted = _clashSeen || !table ? Fixed : new KitPick(KitPick.Of(KitPick.Shirt(lobby.Pick(1).Field), 0), 0x11);
+            HoldsOwnPilot = lobby.Phase == LobbyPhase.Tactics && lobby.Pick(0) != Fixed;
+            if (lobby.Pick(0) != wanted) own.Edit(MenuEditKind.Kit, MatchKitChoice.NetPayload(0, wanted));
         };
     }
 
-    // The captain's kit arrived and the guest side no longer wears its default kit (the clash rule ran on the host).
+    // The clash held the lobby, the change ended it, and Start carries the picks (the server's kits from them with the table).
     private static string KitCheck(NetClient own, out bool ok)
     {
         ok = true;
-        if (!_kitSent || own.LastStart is not { } start) return "kits=skipped";
-        MatchKits kits = start.Kits;
-        bool guestChanged = _guestKit != null && !Same(kits.For(1, false), _guestKit);
-        ok = kits.Name(0) == "smoke" && guestChanged;
-        return $"kits={(ok ? "clash-resolved" : "WRONG")} side0='{kits.Name(0)}' side1='{kits.Name(1)}' guest-changed={guestChanged}";
+        if (own.LastStart is not { } start) return "kits=skipped";
+        var config = start.Config;
+        KitPick other = KitPick.Default(config.HostTeam == 1 ? 0 : 1);
+        bool picks = start.Pick(0) == Fixed && start.Pick(1) == other;
+        bool table = KunioSession.SpriteImage is not { } image
+            || _clashSeen && SameKits(start.Kits, KitPick.ToMatchKits(image, start.Pick(config.HostTeam), start.Pick(config.HostTeam ^ 1)));
+        ok = picks && table;
+        return $"kits={(ok ? "picks" : "WRONG")} {start.Pick(0)}/{start.Pick(1)} clash-held={_clashSeen}";
+    }
+
+    private static bool SameKits(MatchKits a, MatchKits b)
+    {
+        for (int side = 0; side < 2; side++)
+            for (int k = 0; k < 2; k++)
+                if (!Same(a.For(side, k == 1), b.For(side, k == 1))) return false;
+        return true;
     }
 
     private static bool Same(Kit a, Kit b)

@@ -20,18 +20,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E20.k: E20.k: netplay kits as T358 kit picks (protocol 2): MenuEdit 3 = team, field, keeper in Team select and Tactics; LobbyState/Start carry the picks and a clash flag; a side without humans draws a random non-clashing pick on the server; two humans' clash holds Team select and refuses Start; server table from the packs' sprite image; client sends the team's saved kit, temporary lobby buttons, match drawn from the picks; net smoke holds on a clash then starts (2026-12-09)
 - E20.g: E20.g: offline, clashing kits of two humans do not start: team select refuses the start (red line stays), the locker room refuses В игру, moves the cursor to Форма and shows the reason; a computer side re-rolls when a human's Kit menu change clashes; with T358's image the picks are worn as they are (no automatic guest change); netplay left on its named-kit rule (handoff) (2026-12-09)
 - E20.j: E20.j: locker room Kit menu reworked: items Shirt / Shorts / Keeper shirt / Keeper shorts with swatches, Left/Right step the colour through T358's kit table with a wrap, each change is the match's pick at once and saved per team; the field player and keeper wear it; a red line while it clashes with the opponent; named-kit list dropped (Kit item only with T358's image) (2026-12-09)
 - E23 plan: super shot rules Original / Hack (2026-12-09)
 - E20.i: E20.i: kits chosen on team select: after the team a human side dresses its field player (Left/Right shirt, Up/Down shorts) then its keeper, live on the figures with the side's marker; B steps back; a CPU side takes a random non-clashing kit; a red line while the kits clash; human kits saved per team; the match wears the screen's picks (2026-12-09)
 - E20.h: E20.h: kit picks from T358's kit table (KitPick: field and keeper kit bytes, RGB kits, clash test, side defaults $00/$3A from the hack's boot code, random non-clashing pick for a CPU side); picks saved per team in settings ([kits] teams); MatchKitChoice builds the match kits from the picks when T358's image is present (2026-12-09)
-- E19.j: E19.j: the fill frame made of the characters' sprites: SpriteFrameArt builds a 192x64 tile in memory from the pack's T358 image (the two sides' players alternating, stand/run/cheer poses, 55% towards the dark background); MatchRunner takes the teams from RAM and the kit colours of player objects 0/1 from the frame's colour rows (match kits and clash rule included), builds the tile after 30 stable field frames and hides the frame until then; without T358 players (original menus) the placeholder stays (2026-12-09)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E20.k 90m: ["Netplay protocol and server: kit picks (T358 table), AI random non-clashing, clash refuses ready and Start"](E20-kit-colours/k-netplay-kit-picks/TASK.md)
+- E20.l 90m: ["Netplay team select on the game's team select screen, kits dressed as offline"](E20-kit-colours/l-netplay-team-select/TASK.md)
 - E22.i 45m: [Chosen menu items shown in red, as used teams; stats view of team select keeps the team](E22-screen-polish/i-chosen-red/TASK.md)
 - E23.a 90m: [T358 super shots: finish the reading (no-super window, forced facing, new chains and scripts)](E23-super-rules/a-t358-supers-research/TASK.md)
 

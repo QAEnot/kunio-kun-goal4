@@ -56,7 +56,7 @@ public static class NetSession
             (config, seed) => ClassicNetMatch.Create(prg, config, seed))
         {
             RoomName = roomName,
-            KitRule = MatchKitChoice.NetRule(KunioSession.Content, prg, KunioSession.Palette),   // E20.f: the guest side changes on a clash
+            KitTable = KunioSession.SpriteImage is { } image ? Kunio.Game.Net.Lobbies.KitTable.From(image) : null,   // E20.k: T358's kit table
         });
         Host.Hashed += (step, h) => { lock (HostHashes) HostHashes[step] = h; };
         AddLog($"hosting on UDP {Host.Port}");
@@ -76,8 +76,27 @@ public static class NetSession
         client.LobbyChanged += () =>
         {
             if (client.ReconnectToken.Length > 0) LastRoom = (address, port, key, name, client.ReconnectToken);
+            SendSavedKit(client);
         };
         return client;
+    }
+
+    /// <summary>E20.k: whether the own captain sends the team's saved kit once its team is picked (the smoke sends its own).</summary>
+    public static bool SavedKits { get; set; } = true;
+
+    private static (int Team, int Pick)? s_kitSentFor;
+
+    // E20.k: in Team select, once the own side picked its team, its captain sends the team's saved kit (else the side's default)
+    // once per pick; the captain changes it later (lobby buttons until E20.l). Again after a stale refusal: until the lobby has it.
+    private static void SendSavedKit(NetClient client)
+    {
+        if (client.Lobby is not { Phase: LobbyPhase.TeamSelect } lobby || client.HumanNumber == 0) { s_kitSentFor = null; return; }
+        int own = client.HumanNumber, side = SideOf(own), pick = lobby.Series.Pick(side);
+        if (!SavedKits || !lobby.Slots[own - 1].Captain || pick < 0 || s_kitSentFor == (side, pick)) return;
+        Kunio.Game.Presentation.Modern.KitPick wanted = MatchKitChoice.Saved(pick)
+            ?? Kunio.Game.Presentation.Modern.KitPick.Default(side == lobby.Config.HostTeam ? 0 : 1);
+        if (lobby.Pick(side) == wanted) { s_kitSentFor = (side, pick); return; }
+        client.Edit(MenuEditKind.Kit, MatchKitChoice.NetPayload(side, wanted));
     }
 
     /// <summary>Another client of this process (smoke only).</summary>

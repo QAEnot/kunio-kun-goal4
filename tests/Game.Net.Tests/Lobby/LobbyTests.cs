@@ -243,75 +243,97 @@ public sealed class LobbyTests
         Assert.Equal(0, lobby.Config.Humans(0));                                                    // humans come from the numbers
         Assert.StartsWith("invalid", Edit(lobby, 1, MenuEditKind.Settings, new byte[3]));
         Assert.Equal("not in team select", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 1));
-        Assert.Equal("kits are chosen in tactics", Edit(lobby, 1, MenuEditKind.Kit, KitPayload(0, "away", Away, Kit.Original)));
+        Assert.Equal("kits are chosen in team select and tactics", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x5B, 0x11));
     }
 
-    private static readonly Kit Away = Kit.Original.With(KitRole.Shirt, KitColour.Rgb(10, 20, 200)).With(KitRole.Shorts, KitColour.Nes(0x0F));
+    // E20.k: a kit table whose shirts clash when their shirt nibbles are equal; a random pick is the next shirt (keeper 0x22); the
+    // match's kits carry the field bytes in the shirt's red (screen side 0, then 1).
+    private static readonly KitTable Table = new KitTable(
+        (a, b) => KitPick.Shirt(a) == KitPick.Shirt(b),
+        (opponent, seed) => new KitPick(KitPick.Of(KitPick.Shirt(opponent) + 1, 0), 0x22),
+        (side0, side1) => new MatchKits(Shirt(side0.Field), Shirt(side0.Keeper), Shirt(side1.Field), Shirt(side1.Keeper)));
 
-    // E20.e: MenuEdit 3: B config team, B name length, name, the field kit then the keeper kit (32 bytes each, MatchKits wire form).
-    private static byte[] KitPayload(int team, string name, Kit field, Kit keeper)
-    {
-        byte[] wire = new MatchKits(field, keeper, Kit.Original, Kit.Original).ToBytes();
-        return new[] { (byte)team, (byte)name.Length }.Concat(name.Select(c => (byte)c)).Concat(wire.Take(2 * MatchKits.KitBytes)).ToArray();
-    }
+    private static Kit Shirt(byte value) => Kit.Original.With(KitRole.Shirt, KitColour.Rgb(value, 0, 0));
 
     [Fact]
-    public void CaptainsChooseTheirSidesKitInTactics()
+    public void CaptainsSendKitPicksInTeamSelectAndTactics()
     {
-        Lobby lobby = InTactics();                                                      // captains: number 1 (player 1), number 2 (player 3)
-        Assert.Equal(MatchKits.Original.ToBytes(), lobby.Kits.ToBytes());
-        Assert.Equal("only that side's captain", Edit(lobby, 2, MenuEditKind.Kit, KitPayload(0, "away", Away, Kit.Original)));
-        Assert.Equal("only that side's captain", Edit(lobby, 1, MenuEditKind.Kit, KitPayload(1, "away", Away, Kit.Original)));
-        Assert.Equal("no such side", Edit(lobby, 1, MenuEditKind.Kit, KitPayload(2, "away", Away, Kit.Original)));
-        Assert.StartsWith("payload", Edit(lobby, 1, MenuEditKind.Kit, KitPayload(0, "away", Away, Kit.Original).Take(60).ToArray()));
-        Assert.StartsWith("invalid", Edit(lobby, 1, MenuEditKind.Kit, KitPayload(0, "Away", Away, Kit.Original)));
-        byte[] badColour = KitPayload(0, "", Away, Kit.Original);
-        badColour[2] = 7;                                                               // colour kind 7
-        Assert.StartsWith("invalid", Edit(lobby, 1, MenuEditKind.Kit, badColour));
-        Assert.Equal(MatchKits.Original.ToBytes(), lobby.Kits.ToBytes());               // refused edits change nothing
-
-        ushort revision = lobby.Revision;
-        Kit keeper = Kit.Original.With(KitRole.Shirt, KitColour.Nes(0x2A));
-        Assert.Equal("", Edit(lobby, 1, MenuEditKind.Kit, KitPayload(0, "away", Away, keeper)));
-        Assert.Equal(revision + 1, lobby.Revision);
-        Assert.Equal(("away", KitColour.Rgb(10, 20, 200), KitColour.Nes(0x2A)),
-            (lobby.Kits.Name(0), lobby.Kits.For(0, false)[KitRole.Shirt], lobby.Kits.For(0, true)[KitRole.Shirt]));
-        Assert.Equal(lobby.Kits.ToBytes(), lobby.State.Kits.ToBytes());                 // broadcast in LobbyState
-        Assert.Equal("", lobby.Kits.Name(1));
-
-        Assert.Equal("", Edit(lobby, 3, MenuEditKind.Kit, KitPayload(1, "red-2", Away, Kit.Original)));
-        Assert.Equal(("away", "red-2"), (lobby.Kits.Name(0), lobby.Kits.Name(1)));
-        Assert.Equal(KitColour.Rgb(10, 20, 200), lobby.Kits.For(1, false)[KitRole.Shirt]);  // no clash rule set: sent as chosen
-
+        Lobby lobby = NewLobby(3);                                                      // captains: number 1 (player 1), number 2 (player 3)
+        lobby.KitTable = Table;
+        Assert.True(Do(lobby, 1, LobbyAction.TakeHumanNumber, 1));
+        Assert.True(Do(lobby, 2, LobbyAction.TakeHumanNumber, 1));
+        Assert.True(Do(lobby, 3, LobbyAction.TakeHumanNumber, 2));
+        ReadyAll(lobby);
+        Assert.Equal((KitPick.Default(0), KitPick.Default(1)), (lobby.Pick(0), lobby.Pick(1)));   // the sides' defaults
+        Assert.Equal("pick a team first", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x5B, 0x11));
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 4));
+        Assert.Equal("only that side's captain", Edit(lobby, 2, MenuEditKind.Kit, 0, 0x5B, 0x11));
+        Assert.Equal("only that side's captain", Edit(lobby, 1, MenuEditKind.Kit, 1, 0x5B, 0x11));
+        Assert.Equal("no such side", Edit(lobby, 1, MenuEditKind.Kit, 2, 0x5B, 0x11));
+        Assert.StartsWith("payload", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x5B));
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x5B, 0x11));
+        Assert.Equal(new KitPick(0x5B, 0x11), lobby.Pick(0));
+        Assert.Equal(new KitPick(0x5B, 0x11), lobby.State.Pick(0));                    // broadcast in LobbyState
+        Assert.Equal(KitColour.Rgb(0x5B, 0, 0), lobby.Kits.For(0, false)[KitRole.Shirt]);  // the match's kits from the table
         Assert.True(Do(lobby, 1, LobbyAction.Ready));
+
+        // Side 1 wears side 0's shirt: everybody ready, but the lobby holds in Team select until a captain changes.
+        Assert.Equal("", Edit(lobby, 3, MenuEditKind.TeamPick, 1, 7));
+        Assert.Equal("", Edit(lobby, 3, MenuEditKind.Kit, 1, 0x0B, 0x00));
+        Assert.True(lobby.KitClash);
+        Assert.True(lobby.State.KitClash);
         Assert.True(Do(lobby, 2, LobbyAction.Ready));
         Assert.True(Do(lobby, 3, LobbyAction.Ready));
+        Assert.Equal(LobbyPhase.TeamSelect, lobby.Phase);
+        Assert.Equal("", Edit(lobby, 3, MenuEditKind.Kit, 1, 0x0C, 0x00));             // another shirt: on to Tactics
+        Assert.False(lobby.KitClash);
+        Assert.Equal(LobbyPhase.Tactics, lobby.Phase);
+        Assert.Equal((new KitPick(0x5B, 0x11), new KitPick(0x0C, 0x00)), (lobby.Pick(0), lobby.Pick(1)));   // kept into Tactics
+
+        // Tactics: a clash refuses the start.
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x0C, 0x11));
+        ReadyAll(lobby);
+        Assert.Equal("kits clash", Why(lobby, 1, LobbyAction.StartMatch));
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x0D, 0x11));
         Assert.True(Do(lobby, 1, LobbyAction.StartMatch));
-        Assert.Equal("kits are chosen in tactics", Edit(lobby, 1, MenuEditKind.Kit, KitPayload(0, "", Kit.Original, Kit.Original)));
-        Assert.Equal("away", lobby.Kits.Name(0));                                       // kept for the whole match
+        Assert.Equal("kits are chosen in team select and tactics", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x00, 0x00));
         lobby.FinishMatch(0);
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.NextGame, 0));
-        Assert.Equal(MatchKits.Original.ToBytes(), lobby.Kits.ToBytes());               // a new game: defaults again
+        Assert.Equal((KitPick.Default(0), KitPick.Default(1)), (lobby.Pick(0), lobby.Pick(1)));   // a new game: defaults again
     }
 
     [Fact]
-    public void KitSidesFollowTheHostTeamAndTheClashRuleApplies()
+    public void AComputerSideTakesAKitThatDoesNotClash()
     {
-        Lobby lobby = InTactics(new MatchConfig(hostTeam: 1));                          // config team 1 plays on the left (screen side 0)
-        var calls = new List<(int, int)>();
-        Kit dark = Kit.Original.With(KitRole.Shirt, KitColour.Rgb(1, 2, 3));
-        lobby.KitRule = (chosen, team0, team1) =>
-        {
-            calls.Add((team0, team1));
-            return chosen.WithSide(1, dark, chosen.For(1, true), "dark");
-        };
-        Assert.Equal("", Edit(lobby, 1, MenuEditKind.Kit, KitPayload(0, "away", Away, Kit.Original)));
-        Assert.Equal((7, 4), calls.Single());                                           // teams of screen side 0 and 1
-        Assert.Equal(("dark", KitColour.Rgb(1, 2, 3)), (lobby.Kits.Name(1), lobby.Kits.For(1, false)[KitRole.Shirt]));   // config team 0 → side 1
-        Assert.Equal("", lobby.Kits.Name(0));
+        Lobby lobby = NewLobby(1, new MatchConfig(hostTeam: 1));                        // config team 1 (the computer's) on the left
+        lobby.KitTable = Table;
+        Assert.True(Do(lobby, 1, LobbyAction.TakeHumanNumber, 1));
+        ReadyAll(lobby);
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 4));
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x5B, 0x11));
+        Assert.True(Do(lobby, 1, LobbyAction.Ready));
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.TeamPick, 1, 7));                 // the host picks the computer's team
+        Assert.Equal(new KitPick(0x0C, 0x22), lobby.Pick(1));                           // random against shirt B
+        Assert.Equal(KitColour.Rgb(0x0C, 0, 0), lobby.Kits.For(0, false)[KitRole.Shirt]);  // config team 1 on screen side 0
+        Assert.True(Do(lobby, 1, LobbyAction.Ready));
+        Assert.Equal(LobbyPhase.Tactics, lobby.Phase);
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x0C, 0x11));             // the captain takes the computer's shirt
+        Assert.False(lobby.KitClash);
+        Assert.Equal(new KitPick(0x0D, 0x22), lobby.Pick(1));                           // the computer moves aside
+        ReadyAll(lobby);
+        Assert.True(lobby.CanStart(out _));
+    }
 
-        Assert.Equal("", Edit(lobby, 3, MenuEditKind.Kit, KitPayload(1, "home", Away, Kit.Original)));
-        Assert.Equal(("home", "dark"), (lobby.Kits.Name(0), lobby.Kits.Name(1)));     // the rule runs on the captains' choice each time
+    [Fact]
+    public void WithoutAKitTablePicksGoOutAsChosen()
+    {
+        Lobby lobby = InTactics();
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.Kit, 0, 0x3A, 0x00));
+        Assert.Equal("", Edit(lobby, 3, MenuEditKind.Kit, 1, 0x3A, 0x00));
+        Assert.False(lobby.KitClash);
+        Assert.Equal(MatchKits.Original.ToBytes(), lobby.Kits.ToBytes());
+        ReadyAll(lobby);
+        Assert.True(lobby.CanStart(out _));
     }
 
     [Fact]
