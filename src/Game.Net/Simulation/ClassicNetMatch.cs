@@ -1,0 +1,136 @@
+using System;
+using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
+using Kunio.Game.Net.Messages;
+
+namespace Kunio.Game.Net.Simulation
+{
+    /// <summary>
+    /// A <see cref="ClassicMatch"/> as an <see cref="INetMatch"/> (E5.f) with the mode adapter of NETPLAY.md §7.1: a classic line-up steps
+    /// with the four pads' humans (<see cref="MatchStart.PadHumans"/>), an extended one with the 12 bytes by human number. The server
+    /// (E5.f) and the clients (E5.g) build it the same way from <c>Start</c> (<see cref="Create"/>), so their hashes agree.
+    /// </summary>
+    public sealed class ClassicNetMatch : INetMatch
+    {
+        private readonly MatchConfig _config;
+        private readonly byte[] _padHumans;
+        private readonly byte[] _pads = new byte[ClassicPadPoll.PadCount];
+
+        /// <param name="padHumans">Human number (1-12) of each of the four pads, 0 = none; ignored when the match has
+        /// <see cref="ClassicMatch.Humans"/>.</param>
+        public ClassicNetMatch(ClassicMatch match, MatchConfig config, ReadOnlySpan<byte> padHumans)
+        {
+            Match = match ?? throw new ArgumentNullException(nameof(match));
+            _config = config ?? throw new ArgumentNullException(nameof(config));
+            if (padHumans.Length != ClassicPadPoll.PadCount) throw new ArgumentException("Four pad humans expected.", nameof(padHumans));
+            _padHumans = padHumans.ToArray();
+        }
+
+        /// <summary>The match of a network start (NETPLAY.md §5 "Start"): <see cref="MatchStarter.Start"/>, the config's
+        /// <see cref="MatchRules"/> with held breaks when a team has humans (their captains set the half settings).</summary>
+        public static ClassicNetMatch Create(ClassicPrgRom rom, MatchConfig config, ushort seed)
+        {
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            if (config is null) throw new ArgumentNullException(nameof(config));
+            MatchStart start = MatchStarter.Start(config, rom, seed);
+            bool captains = config.Humans(0) + config.Humans(1) > 0;
+            return new ClassicNetMatch(start.Match(rom, new MatchRules(config, captains)), config, start.PadHumans);
+        }
+
+        public ClassicMatch Match { get; }
+
+        public int Frames => Match.Ram[0x5E6] == 0 ? 1 : Match.Ram[0x5E6];
+
+        public bool Over => Match.Over;
+
+        /// <summary>The score bytes <c>$052E</c> (left) and <c>$052F</c> (right) are BCD, so they compare as numbers; the left side is
+        /// the host team's (as the client's MatchRunner).</summary>
+        public int Winner
+        {
+            get
+            {
+                int left = Match.Ram[0x52E], right = Match.Ram[0x52F];
+                if (left == right) return -1;
+                return left > right ? _config.HostTeam : _config.HostTeam ^ 1;
+            }
+        }
+
+        public bool HeldBreak => Match.HalfBreak && Match.Rules is { HoldsBreaks: true };
+
+        public bool Changeable => Match.Pause != 0 || Match.HalfBreak;
+
+        public string Check(Command command)
+        {
+            string args = MatchCommands.CheckArgs(command);
+            if (args.Length > 0) return args;
+            ReadOnlySpan<byte> a = command.Args;
+            switch (command.Id)
+            {
+                case CommandId.ReleasePause:
+                    return PauseFlow.Owner(Match.Pause) >= 0 ? "" : "no pause waits for its owner";
+                case CommandId.EndBreak:
+                    return HeldBreak ? "" : "no held break";
+                case CommandId.SetController:
+                    if (Match.Humans == null) return "a classic line-up";
+                    if (a[2] != 0 && !Changeable) return "a human takes a position in a pause or a break";
+                    if (a[2] != 0 && ((a[2] - 1) % 2 ^ _config.HostTeam) != a[0]) return "the human plays on the other side";
+                    return "";
+                case CommandId.SwapPositions:
+                    if (Match.Humans == null) return "a classic line-up";
+                    return Changeable ? "" : "positions change in a pause or a break";
+                default:
+                    return "unknown command";
+            }
+        }
+
+        public void Apply(Command command)
+        {
+            string why = Check(command);
+            if (why.Length > 0) throw new InvalidOperationException($"Command {command.Id}: {why}.");
+            ReadOnlySpan<byte> a = command.Args;
+            switch (command.Id)
+            {
+                case CommandId.ReleasePause:
+                    Match.ReleasePause();
+                    break;
+                case CommandId.EndBreak:
+                    byte[] args = a.ToArray();
+                    Match.EndBreak(ram =>
+                    {
+                        for (int side = 0; side < 2; side++)
+                        {
+                            int team = side ^ _config.HostTeam;
+                            TeamLineup old = _config.Lineup(team);
+                            var lineup = new TeamLineup((Formation)args[side * 7], args.AsSpan(side * 7 + 1, TeamLineup.Positions),
+                                old.Controllers, old.Captain);
+                            MatchRules.WriteLineup(ram, side, lineup, Teams.FirstCharacter(_config.Team(team)));
+                        }
+                    });
+                    break;
+                case CommandId.SetController:
+                    Match.SetController(a[0], a[1], a[2]);
+                    break;
+                case CommandId.SwapPositions:
+                    Match.SwapControllers(a[0], a[1], a[2]);
+                    break;
+            }
+        }
+
+        public void Step(ReadOnlySpan<byte> inputs)
+        {
+            if (inputs.Length != Messages.LobbyState.Humans) throw new ArgumentException("Twelve input bytes expected.", nameof(inputs));
+            if (Match.Humans != null)
+            {
+                Match.Step(inputs);
+                return;
+            }
+
+            for (int i = 0; i < _pads.Length; i++) _pads[i] = _padHumans[i] == 0 ? (byte)0 : inputs[_padHumans[i] - 1];
+            Match.Step(_pads);
+        }
+
+        public ulong Hash() => Match.Hash();
+
+        public byte[] SaveState() => Match.SaveState();
+    }
+}

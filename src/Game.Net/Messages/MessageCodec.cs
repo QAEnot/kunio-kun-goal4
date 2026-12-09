@@ -47,6 +47,7 @@ namespace Kunio.Game.Net.Messages
                     MessageType.PeerInfo => PeerInfo.ReadBody(ref r),
                     MessageType.MenuEdit => MenuEdit.ReadBody(ref r),
                     MessageType.Start => Start.ReadBody(ref r),
+                    MessageType.Players => Players.ReadBody(ref r),
                     MessageType.Input => Input.ReadBody(ref r),
                     MessageType.Confirmed => Confirmed.ReadBody(ref r),
                     MessageType.Ping => Ping.ReadBody(ref r),

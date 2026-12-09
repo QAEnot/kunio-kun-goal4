@@ -13,6 +13,7 @@ namespace Kunio.Game.Net.Messages
         PeerInfo = 0x12,
         MenuEdit = 0x13,
         Start = 0x14,
+        Players = 0x15,
         Input = 0x20,
         Confirmed = 0x21,
         Ping = 0x22,

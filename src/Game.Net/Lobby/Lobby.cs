@@ -40,6 +40,7 @@ namespace Kunio.Game.Net.Lobbies
         private readonly bool[] _ready = new bool[Humans];
         private readonly byte[] _hash;
         private readonly Func<uint> _seeds;
+        private bool _breakOpen;
 
         /// <param name="gameplayHash">The server's gameplay hash (CONTENT_PACKS.md §6), 32 bytes.</param>
         /// <param name="seeds">Seeds for new series (the server's random source).</param>
@@ -70,6 +71,23 @@ namespace Kunio.Game.Net.Lobbies
 
         /// <summary>A player the host kicked: the server disconnects it (with Reject(Kicked)).</summary>
         public event Action<int>? Kicked;
+
+        /// <summary>The players in the room (ids ascending), numbers held or not.</summary>
+        public IEnumerable<int> PlayerIds => _players.Keys;
+
+        /// <summary>E5.f: the server holds a half break of the running match: the captains may edit their line-ups (MenuEdit 5) as in
+        /// Tactics; the server ends the break with those line-ups.</summary>
+        public bool BreakOpen
+        {
+            get => _breakOpen;
+            set
+            {
+                if (value && Phase != LobbyPhase.Match) throw new InvalidOperationException("A break needs a running match.");
+                if (_breakOpen == value) return;
+                _breakOpen = value;
+                Changed();
+            }
+        }
 
         public bool HasPlayer(int playerId) => _players.ContainsKey(playerId);
         public string NameOf(int playerId) => _players[playerId].Name;
@@ -290,7 +308,7 @@ namespace Kunio.Game.Net.Lobbies
 
                 case MenuEditKind.Lineup:
                 {
-                    if (Phase != LobbyPhase.Tactics) return "not in tactics";
+                    if (Phase != LobbyPhase.Tactics && !(Phase == LobbyPhase.Match && _breakOpen)) return "not in tactics or a break";
                     if (data.Length != 2 + 2 * TeamLineup.Positions + 1) return "payload: side, formation, 6 characters, 6 controllers, captain";
                     int side = data[0];
                     if (side > 1) return "no such side";
@@ -335,6 +353,7 @@ namespace Kunio.Game.Net.Lobbies
             if (Phase != LobbyPhase.Match) throw new InvalidOperationException("No match is running.");
             Series.FinishGame(winner);
             Phase = LobbyPhase.Result;
+            _breakOpen = false;
             ClearReady();
             Changed();
         }
@@ -410,6 +429,7 @@ namespace Kunio.Game.Net.Lobbies
             {
                 _slots[number - 1] = 0;
                 _ready[number - 1] = false;
+                Succeed(number);
             }
             else
             {
@@ -424,6 +444,21 @@ namespace Kunio.Game.Net.Lobbies
             }
 
             Changed();
+        }
+
+        // Developer 2026-12-09: a captain whose connection fails is replaced by the lowest-numbered human of the team still present
+        // (as HumanCommands does inside the match). Nobody left: the captain stays (the number is reserved for a reconnect).
+        private void Succeed(int number)
+        {
+            int team = Team(number);
+            if (Config.Lineup(team).Captain != number) return;
+            for (int i = 0; i < Humans / 2; i++)
+            {
+                int next = Number(team, i);
+                if (next == number || _slots[next - 1] == 0) continue;
+                Config = ConfigEdit.Captain(Config, team, (byte)next);
+                return;
+            }
         }
 
         // Removes a number and moves the team's higher numbers down one place (with their ready flags).

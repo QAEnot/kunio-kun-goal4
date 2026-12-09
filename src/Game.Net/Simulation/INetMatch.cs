@@ -1,0 +1,43 @@
+using System;
+using Kunio.Game.Net.Messages;
+
+namespace Kunio.Game.Net.Simulation
+{
+    /// <summary>
+    /// The match as the netcode sees it (E5.f): steps by 12 input bytes (one per human number, NETPLAY.md §1), commands applied before a
+    /// step (§8), the state hash and snapshot (§7.3). <see cref="ClassicNetMatch"/> is the real one (a <c>ClassicMatch</c> and the mode
+    /// adapter of §7.1); tests use small fakes so the server and client logic runs without the ROM.
+    /// </summary>
+    public interface INetMatch
+    {
+        /// <summary>NES frames of the next step: <c>max($05E6, 1)</c> read from the state after the last step (NETPLAY.md §6).</summary>
+        int Frames { get; }
+
+        /// <summary>The match is over (further steps change nothing).</summary>
+        bool Over { get; }
+
+        /// <summary>The config team (0/1) that won, -1 for a draw; meaningful once <see cref="Over"/>.</summary>
+        int Winner { get; }
+
+        /// <summary>A held half break (<c>MatchRules.HoldsBreaks</c>) waits for <see cref="CommandId.EndBreak"/>: the server stops
+        /// issuing steps (NETPLAY.md §6 "Held break").</summary>
+        bool HeldBreak { get; }
+
+        /// <summary>A pause or a held break: the captains' controller changes are allowed.</summary>
+        bool Changeable { get; }
+
+        /// <summary>Empty when <paramref name="command"/> can be applied now, else why not. The server checks before it schedules a
+        /// command, so every peer can apply it.</summary>
+        string Check(Command command);
+
+        /// <summary>Applies a command before the next step (§8). Throws when <see cref="Check"/> would refuse it.</summary>
+        void Apply(Command command);
+
+        /// <summary>One step with the 12 input bytes by human number (index 0 = human 1).</summary>
+        void Step(ReadOnlySpan<byte> inputs);
+
+        ulong Hash();
+
+        byte[] SaveState();
+    }
+}

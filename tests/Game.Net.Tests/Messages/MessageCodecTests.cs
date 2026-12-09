@@ -61,6 +61,8 @@ public sealed class MessageCodecTests
         [MessageType.MenuEdit] = r => new MenuEdit((MenuEditKind)r.Next(1, 7), (ushort)r.Next(65536), Bytes(r, r.Next(256))),
         [MessageType.Start] = r => new Start(Config(r), new Series((uint)r.Next()), (ushort)r.Next(65536),
             (ulong)r.NextInt64(), (uint)r.Next()),
+        [MessageType.Players] = r => new Players(Enumerable.Range(1, 32).Where(_ => r.Next(3) == 0)
+            .Select(id => new PlayerEntry(id, Text(r), r.Next(2))).ToArray()),
         [MessageType.Input] = r => new Input(r.Next(1, 13), r.Next(1 << 20), Bytes(r, r.Next(1, 17)), r.Next(-1, 1 << 20)),
         [MessageType.Confirmed] = r => new Confirmed(r.Next(1 << 20),
             Enumerable.Range(0, r.Next(1, 9)).Select(_ => new ConfirmedStep(Bytes(r, 12),
@@ -201,6 +203,15 @@ public sealed class MessageCodecTests
         var known = Enum.GetValues<MessageType>().Select(t => (int)t).ToHashSet();
         for (int t = 0; t < 256; t++)
             if (!known.Contains(t)) Assert.Throws<FormatException>(() => MessageCodec.Read(new[] { (byte)t, (byte)0, (byte)0, (byte)0, (byte)0 }));
+
+        // Players: 33 entries, ids not ascending, player 0, unknown flags.
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 33 }.Concat(Enumerable.Range(1, 33)
+            .SelectMany(i => new byte[] { (byte)i, 0, 0 })).ToArray()));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 2, 5, 0, 0, 5, 0, 0 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 1, 0, 0, 0 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 1, 3, 2, 0 }));
+        var players = (Players)MessageCodec.Read(new byte[] { 0x15, 2, 3, 1, 1, 0x41, 9, 0, 0 });
+        Assert.Equal(new[] { (3, "A", true), (9, "", false) }, players.Entries.Select(e => ((int)e.PlayerId, e.Name, e.Matches)).ToArray());
 
         // Input count 0 and 17, human 0 and 13.
         byte[] input = MessageCodec.ToBytes(new Input(1, 0, new byte[1], -1));

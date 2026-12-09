@@ -1,7 +1,7 @@
 # Netplay (protocol 1)
 
-Status: specification, milestone M2. Written by E5.a (2026-11-19), revised by E5.o (2026-12-08) for the new match flow (E13-E18) and
-the 12-player mode (E6.a, `research/notes/TWELVE_PLAYERS.md`). Nothing of it is implemented yet. Implemented by the E5 leaves
+Status: specification, milestone M2; E5.b-f implemented. Written by E5.a (2026-11-19), revised by E5.o (2026-12-08) for the new match flow (E13-E18) and
+the 12-player mode (E6.a, `research/notes/TWELVE_PLAYERS.md`). Implemented by the E5 leaves
 (`tasks/E5-netplay/`). Developer's decisions: `docs/EXECUTION_PLAN.md` (2026-11-27 "сеть, позиции и капитан", 2026-12-01 modes).
 Words *must*, *should* as in RFC 2119. All integers little-endian; sizes in bytes.
 
@@ -59,6 +59,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..6), U16 base revision, B length, bytes | ≤ 260 |
 | 0x14 | Start | S→C | 0 | Cfg, Ser, U16 seed, U64 start state hash, U32 server time of step 0 (ms) | 81 |
+| 0x15 | Players | S→C | 0 | B count (0..32), count × (B player id, B flags: bit0 same gameplay hash, S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 1122 |
 | 0x20 | Input | C→S | 1 | B human number (1..12), I32 first step, B count n (1..16), n × B pad byte, I32 last confirmed step seen (-1: none) | 11 + n |
 | 0x21 | Confirmed | S→C | 1 | I32 first step, B count n (1..8), n × (12 B inputs, B command count (0..12), commands as Cmd), B has hash (0/1), [I32 step, U64 hash] | 7 + 13n (+12) (+ commands) |
 | 0x22 | Ping | either | 1 | U32 sender time (ms), U32 echo time, I32 sender current step | 13 |
@@ -127,7 +128,10 @@ phase):
 - Team select order: side 0's captain picks, then readies (a captain cannot ready without a pick); then side 1's captain picks.
   A side without humans is decided by the host.
 - A player who leaves in Team select or Tactics sends the lobby back to the Room; in Match and Result its number stays reserved,
-  empty, for a reconnect (E5.k); "next game" with an empty number goes to the Room.
+  empty, for a reconnect (E5.k); "next game" with an empty number goes to the Room. A captain who leaves or drops in Match or
+  Result is replaced by the lowest-numbered human of the team still present (developer 2026-12-09; in the Room the team's default
+  line-up does the same).
+- The server sends Players (0x15) whenever a player joins, leaves or sends PeerInfo, so clients show the names.
 - MenuEdit payloads: 1 Settings = a whole `MatchConfig` (only its settings are taken: humans, teams and line-ups stay the lobby's);
   2 Team pick = B side, B team; 3 Colours = E20.e (kits, refused until then); 4 Autoban = empty (draws `AutobanCount` bans, before
   the first game, host or a captain); 5 Line-up = B side, B formation, 6 B characters, 6 B controllers, B captain (that side's
@@ -156,9 +160,19 @@ by 1, between steps.
 **Rollback window.** A client never predicts more than `W = 4` steps past its last confirmed step plus `d`. If it would (loss, server
 stall), it holds its step clock until confirmations arrive.
 
+**Server core** (E5.f, `Kunio.Game.Net.Server.ServerCore`, `StepClock`): D = 3 frames (49.92 ms). Step k is confirmed in the
+first `Tick` at or after due(k) + D: each human's byte for k if it arrived, else that human's last confirmed byte (0 before the
+first; 0 for a number nobody holds); then the pending commands (re-checked against the state, at most 12; the rest wait), the step,
+Confirmed(k) with steps max(0, k − 7)..k to every authenticated peer (spectators too). The hash of the state **after** step k is
+taken for k = 19, 39, 59, ... and rides in every Confirmed that still carries step k. Inputs are kept up to 64 steps ahead; an
+input for a confirmed step is dropped.
+
 **Held break.** At a half break with `MatchRules.HoldsBreaks` (`ClassicMatch.HalfBreak`) the server stops issuing steps; the
 captains edit their line-ups (phase 2 screens) and the server confirms the next step with an `EndBreak` command (§8). The step clock
-of every peer restarts from that step's due time (`T0` is re-based).
+of every peer restarts from that step's due time (`T0` is re-based). E5.f: while the break is held the lobby accepts MenuEdit 5
+(line-up) from the captains (LobbyState revision changes as usual); a captain signals ready with CommandRequest EndBreak (any valid
+arguments: the server sends its own); when every captain still present is ready, or after the time limit (`BreakLimitMs`, 2 min
+for now), the server makes the next step due at that moment and sends EndBreak with the lobby's line-ups.
 
 ## 7. Client simulation
 
@@ -202,6 +216,12 @@ rollback re-applies it). Commands are part of the confirmed history and of repla
 | 2 | EndBreak | server, when both captains are ready or after a time limit | held half break | `ClassicMatch.EndBreak(settings)` with the captains' line-ups (`MatchRules.WriteLineup`) |
 | 3 | SetController | server (disconnect, reconnect), the human itself (SELECT held 10 s in pause: to the AI) | any time | E6.g |
 | 4 | SwapPositions / Formation | captain | pause or held break | E6.g |
+
+Arguments (E5.f, `Kunio.Game.Net.Simulation.MatchCommands`; sides are engine sides, 0 = left = `HostTeam`): 1 none;
+2 for side 0 then 1: B formation, 6 B characters (14 bytes; `MatchRules.WriteLineup`, controllers and captain stay); 3 B side,
+B position, B human (0 = AI); 4 B side, B position a, B position b. Commands 3 and 4 need an extended match (E6). In E5.f clients may
+ask only for 2 (a captain in a held break: "ready") and 4 (a captain, for their side, in a pause or a break); the rest is the
+server's.
 
 Pause and resume themselves are pad input (Start; `PauseFlow`): no command is needed, the owner is the human whose input paused.
 
@@ -256,7 +276,8 @@ content pack's gameplay data itself and refuses clients with another hash. Docke
 
 ## 13. Open questions
 
-- The time limit for a held break and for the team select before the server decides for a silent captain.
+- The time limit for a held break (E5.f uses 2 min, `ServerOptions.BreakLimitMs`) and for the team select before the server decides
+  for a silent captain.
 - Whether a client that joins during a match may take a free human number (now: only spectate until the next game).
 - The pause owner is a pad 1-4 in `PauseFlow`; in extended matches it must become a human number (E6.c/E6.g).
 - NAT: no relay is planned (IP + key is the requirement).

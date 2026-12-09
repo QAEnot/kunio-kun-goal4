@@ -1,0 +1,50 @@
+using System;
+using Kunio.Game.Core.Flow;
+using Kunio.Game.Net.Authentication;
+using Kunio.Game.Net.Simulation;
+
+namespace Kunio.Game.Net.Server
+{
+    /// <summary>The settings of a <see cref="ServerCore"/> (E5.f): the room, the clock and how a match is built.</summary>
+    public sealed class ServerOptions
+    {
+        public ServerOptions(RoomKey key, string gameVersion, byte[] gameplayHash, Func<long> clock, Func<MatchConfig, ushort, INetMatch> matchFactory)
+        {
+            Key = key ?? throw new ArgumentNullException(nameof(key));
+            GameVersion = gameVersion ?? throw new ArgumentNullException(nameof(gameVersion));
+            GameplayHash = gameplayHash ?? throw new ArgumentNullException(nameof(gameplayHash));
+            Clock = clock ?? throw new ArgumentNullException(nameof(clock));
+            MatchFactory = matchFactory ?? throw new ArgumentNullException(nameof(matchFactory));
+        }
+
+        public RoomKey Key { get; }
+        public string GameVersion { get; }
+
+        /// <summary>The server's gameplay hash (CONTENT_PACKS.md §6), 32 bytes.</summary>
+        public byte[] GameplayHash { get; }
+
+        /// <summary>Milliseconds, monotonic, non-negative (the step clock and the handshake's timeouts).</summary>
+        public Func<long> Clock { get; }
+
+        /// <summary>Builds the match of a Start from the lobby's config and the drawn seed: normally
+        /// <see cref="ClassicNetMatch.Create"/> with the content pack's ROM data; a development server may load a capture state.</summary>
+        public Func<MatchConfig, ushort, INetMatch> MatchFactory { get; }
+
+        public uint RoomId { get; set; } = 1;
+        public string RoomName { get; set; } = "";
+
+        /// <summary>The settings the room opens with (humans, teams and line-ups are the lobby's).</summary>
+        public MatchConfig? Config { get; set; }
+
+        /// <summary>Fills nonces, tokens and seeds; default the system's cryptographic random source.</summary>
+        public Action<byte[]>? Random { get; set; }
+
+        public AttemptLimiter? Limiter { get; set; }
+
+        /// <summary>Step 0 is due this long after Start is sent, so every client builds the match (and may show the versus screen).</summary>
+        public int StartDelayMs { get; set; } = 3000;
+
+        /// <summary>A held half break ends after this long even when a captain is not ready (NETPLAY.md §13: the value is open; 2 min).</summary>
+        public int BreakLimitMs { get; set; } = 120_000;
+    }
+}
