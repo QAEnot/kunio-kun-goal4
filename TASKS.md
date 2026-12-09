@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 237 из 245 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 237 из 247 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -265,12 +265,14 @@
 | E5.g | &nbsp;&nbsp;&nbsp;&nbsp;[Client rollback core (prediction, rollback window, re-simulation)](tasks/E5-netplay/g-rollback/TASK.md) | ✅ | 60m | E5.c | → claude |
 | E5.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client clock sync, lead control and adaptive input delay](tasks/E5-netplay/h-timing/TASK.md) | ☐ ▶ | 45m | E5.g | → claude |
 | E5.i | &nbsp;&nbsp;&nbsp;&nbsp;[End-to-end netplay simulation: 12 clients, latency and loss](tasks/E5-netplay/i-simulation/TASK.md) | ☐ | 60m | E5.f, E5.g, E5.h | → claude |
-| E5.j | &nbsp;&nbsp;&nbsp;&nbsp;[Desync detection and resync](tasks/E5-netplay/j-resync/TASK.md) | ☐ | 45m | E5.i | → claude |
-| E5.k | &nbsp;&nbsp;&nbsp;&nbsp;[Leave, disconnect handling and reconnect](tasks/E5-netplay/k-reconnect/TASK.md) | ☐ | 45m | E5.j | → claude |
+| E5.j | &nbsp;&nbsp;&nbsp;&nbsp;[Desync detection and resync](tasks/E5-netplay/j-resync/TASK.md) | ☐ | 45m | E5.i, E5.p | → claude |
+| E5.k | &nbsp;&nbsp;&nbsp;&nbsp;[Leave, disconnect handling and reconnect](tasks/E5-netplay/k-reconnect/TASK.md) | ☐ | 60m | E5.j, E5.p | → claude |
 | E5.l | &nbsp;&nbsp;&nbsp;&nbsp;[Dedicated server CLI, allowlist, Dockerfile and systemd unit](tasks/E5-netplay/l-dedicated/TASK.md) | ☐ ▶ | 60m | E5.f | → claude |
 | E5.m | &nbsp;&nbsp;&nbsp;&nbsp;[Godot host and join screens, in-client host](tasks/E5-netplay/m-godot-netplay/TASK.md) | ☐ | 60m | E5.i, E5.k | → claude |
 | E5.n | &nbsp;&nbsp;&nbsp;&nbsp;[Audio under rollback](tasks/E5-netplay/n-audio-rollback/TASK.md) | ☐ | 45m | E5.m, E4.6.c | → claude |
 | E5.o | &nbsp;&nbsp;&nbsp;&nbsp;[Update NETPLAY.md for MatchConfig, rules, pauses, breaks, series and the 12-pad step](tasks/E5-netplay/o-spec-update/TASK.md) | ✅ | 60m | E6.a | → claude |
+| E5.p | &nbsp;&nbsp;&nbsp;&nbsp;[Player health states and AI take-over](tasks/E5-netplay/p-health/TASK.md) | ☐ ▶ | 45m | E5.f | → claude |
+| E5.q | &nbsp;&nbsp;&nbsp;&nbsp;[Break vote for absent players and the everybody-gone timer](tasks/E5-netplay/q-break-vote/TASK.md) | ☐ | 45m | E5.k | → claude |
 | E6 | **[12 human players (extended mode)](tasks/E6-twelve-players/GROUP.md)** | ✅ |  |  |  |
 | E6.a | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and design: one human per player](tasks/E6-twelve-players/a-control-design/TASK.md) | ✅ | 60m | E5.a |  |
 | E6.b | &nbsp;&nbsp;&nbsp;&nbsp;[`HumanControl` state, snapshot and hash](tasks/E6-twelve-players/b-human-control/TASK.md) | ✅ | 60m | E6.a | → claude |

@@ -3,7 +3,7 @@ id: E5.j
 title: Desync detection and resync
 status: todo
 estimate: 45m
-depends: E5.i
+depends: E5.i, E5.p
 scope: src/Game.Net/Resync/; src/Game.Net/Server/ServerCore.cs; src/Game.Net/Client/Rollback/RollbackSession.cs; tests/Game.Net.Tests/Resync/; tasks/E5-netplay/j-resync/
 owner:
 assignee: claude

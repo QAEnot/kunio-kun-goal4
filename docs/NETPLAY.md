@@ -59,7 +59,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..6), U16 base revision, B length, bytes | ≤ 260 |
 | 0x14 | Start | S→C | 0 | Cfg, Ser, U16 seed, U64 start state hash, U32 server time of step 0 (ms) | 81 |
-| 0x15 | Players | S→C | 0 | B count (0..32), count × (B player id, B flags: bit0 same gameplay hash, S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 1122 |
+| 0x15 | Players | S→C | 0 | B count (0..32), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 1122 |
 | 0x20 | Input | C→S | 1 | B human number (1..12), I32 first step, B count n (1..16), n × B pad byte, I32 last confirmed step seen (-1: none) | 11 + n |
 | 0x21 | Confirmed | S→C | 1 | I32 first step, B count n (1..8), n × (12 B inputs, B command count (0..12), commands as Cmd), B has hash (0/1), [I32 step, U64 hash] | 7 + 13n (+12) (+ commands) |
 | 0x22 | Ping | either | 1 | U32 sender time (ms), U32 echo time, I32 sender current step | 13 |
@@ -127,8 +127,8 @@ phase):
   select (MenuEdit 6, 0) or Room (MenuEdit 6, 1: new series). Ready flags are cleared at each change.
 - Team select order: side 0's captain picks, then readies (a captain cannot ready without a pick); then side 1's captain picks.
   A side without humans is decided by the host.
-- A player who leaves in Team select or Tactics sends the lobby back to the Room; in Match and Result its number stays reserved,
-  empty, for a reconnect (E5.k); "next game" with an empty number goes to the Room. A captain who leaves or drops in Match or
+- A player who leaves in Team select or Tactics sends the lobby back to the Room; in Match and Result the number of one who drops
+  stays reserved, empty, for a reconnect within 5 minutes, and the number of one who quits is freed (§10, E5.k); "next game" with an empty number goes to the Room. A captain who leaves or drops in Match or
   Result is replaced by the lowest-numbered human of the team still present (developer 2026-12-09; in the Room the team's default
   line-up does the same).
 - The server sends Players (0x15) whenever a player joins, leaves or sends PeerInfo, so clients show the names.
@@ -223,7 +223,7 @@ rollback re-applies it). Commands are part of the confirmed history and of repla
 |---|---|---|---|---|
 | 1 | ReleasePause | server only | the pause owner left; captains may resume (developer 2026-12-01) | `ClassicMatch.ReleasePause` |
 | 2 | EndBreak | server, when both captains are ready or after a time limit | held half break | `ClassicMatch.EndBreak(settings)` with the captains' line-ups (`MatchRules.WriteLineup`) |
-| 3 | SetController | server (disconnect, reconnect), the human itself (SELECT held 10 s in pause: to the AI) | any time | E6.g |
+| 3 | SetController | server (health, §10), the human itself (SELECT held 10 s in pause: to the AI), the captain (a present human of its team to a position the AI plays, §10) | any time; the captain: pause or held break | E6.g |
 | 4 | SwapPositions / Formation | captain | pause or held break | E6.g |
 
 Arguments (E5.f, `Kunio.Game.Net.Simulation.MatchCommands`; sides are engine sides, 0 = left = `HostTeam`): 1 none;
@@ -243,11 +243,30 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
 
 ## 10. Leave, reconnect, spectators, errors
 
-- Leave (either side) is reliable. A human who leaves or drops (no packet for 1 s) gets a SetController(AI) command for its position
-  at the next unconfirmed step (developer 2026-11-27: the AI plays free and disconnected places); until then its last input is
-  repeated. A pause it owns can be released by the captains (command 1).
-- **Reconnect** within 60 s with the token: the server sends State at its latest confirmed step and the commands/inputs since; the
-  player gets its human number back with SetController(human) at the next step.
+- **Health** (developer 2026-12-09). The match never waits for one human: a missing input repeats the last one (§6). The server
+  keeps a state per human from what it already receives (Input every step, Ping every 250 ms with the client's step) and sends it
+  in Players (bits 1-2):
+  - *active*;
+  - *stalled*: packets arrive (Ping) but no Input or no step progress for 1 s (a frozen game loop, a dragged window): the AI takes
+    the position (SetController(AI) at the next unconfirmed step) and gives it back by itself when inputs resume;
+  - *away*: inputs arrive but no button changes for 60 s of play (not in a pause or break), or the player says so: the AI plays,
+    any button gives the position back;
+  - *disconnected*: no packet for 5 s or the connection drops: the AI plays and the slot (human number and position) is kept
+    for 5 minutes.
+- **Leave** (either side) is reliable. A human who quits on purpose frees its slot at once: the AI plays its position and a
+  captain is succeeded as in §5. A pause it owns can be released by the captains (command 1).
+- **Reconnect** within 5 minutes with the token: the server sends State at its latest confirmed step and the commands/inputs since;
+  the player gets its human number and its position back with SetController(human) at the next step, unless the captain has put
+  another human there meanwhile: then it returns as a reserve of its team and the captain may put it on any position the AI plays.
+  After 5 minutes the slot is freed.
+- **Replacement.** The captain (or, if the captain cannot, the lowest-numbered human of the team still present, §5) may put a
+  present human of its team on a position the AI plays, in a pause or a held break (CommandRequest SetController).
+- **Waiting in a held break.** If a team has a stalled, away or disconnected human, the present humans of the team vote "wait" or
+  "go on" (CommandRequest 5 BreakVote, B 1 wait / 0 go on; not part of the confirmed history). A majority of the present humans
+  decides; no majority means wait. While a team waits, the break time limit does not end the break; a disconnected slot still ends
+  after 5 minutes, which bounds the wait.
+- **Everybody gone.** If no human of the match is connected, the server keeps the match state for 5 minutes, ends the match (no
+  result) and closes the room if nobody returned.
 - **Spectators** are authenticated clients without a human number: they receive Confirmed only and render the confirmed state.
 - Reject reasons: 1 VersionMismatch, 2 BadKey, 3 NotAllowed (IP), 4 Full, 5 StartMismatch, 6 Desync, 7 Kicked, 8 ServerShutdown,
   9 PackMismatch.
@@ -278,14 +297,16 @@ content pack's gameplay data itself and refuses clients with another hash. Docke
 | E5.h | timing | step clock re-based after a held break |
 | E5.i | 12-client simulation | extended line-ups (needs E6.d) |
 | E5.j | desync and resync | snapshot instead of RAM |
-| E5.k | leave and reconnect | SetController commands (needs E6.g) |
+| E5.p | health states (active, stalled, away, disconnected), AI take-over and give-back | new (developer 2026-12-09) |
+| E5.k | leave, reconnect within 5 min, replacement by the captain |
+| E5.q | break vote for absent players, everybody gone | new (developer 2026-12-09) | SetController commands (needs E6.g) |
 | E5.l | dedicated server CLI, Docker, systemd | Windows build too |
 | E5.m | Godot host/join and the menu phases over the network | the E14/E18 screens driven by LobbyState |
 | E5.n | audio under rollback | — |
 
 ## 13. Open questions
 
-- The time limit for a held break (E5.f uses 2 min, `ServerOptions.BreakLimitMs`) and for the team select before the server decides
+- The time limit for a held break when nobody is absent (E5.f uses 2 min, `ServerOptions.BreakLimitMs`) and for the team select before the server decides
   for a silent captain.
 - Whether a client that joins during a match may take a free human number (now: only spectate until the next game).
 - The pause owner is a pad 1-4 in `PauseFlow`; in extended matches it must become a human number (E6.c/E6.g).

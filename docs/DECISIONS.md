@@ -45,6 +45,10 @@ the linked file.
   (`"name"`) in kit files; similar shirts → the guest side takes its second kit or a darkened one. [E20.a NOTES](../tasks/E20-kit-colours/a-design/NOTES.md)
 - 2026-12-09: the lobby sends the list of players with their names (message 0x15 Players); a captain whose connection fails is
   replaced by the lowest-numbered human of the team still present. [E5.f NOTES](../tasks/E5-netplay/f-server-core/NOTES.md)
+- 2026-12-09: player health: stalled 1 s / away 60 s without buttons / disconnected 5 s without packets → the AI plays, the player
+  takes over again on return; a dropped player's slot is kept 5 minutes unless the captain (or its successor) puts another human
+  there; quitting frees the slot at once; in a held break the team votes to wait for its absent players (majority, undecided =
+  wait); if everybody is gone the match is kept 5 minutes, then ended. [docs/NETPLAY.md §10](NETPLAY.md)
 
 ## Workflow
 - 2026-12-08: token-economy flow: `scripts/task.py start/finish`, `tasks/NOW.md` read first, this file, short

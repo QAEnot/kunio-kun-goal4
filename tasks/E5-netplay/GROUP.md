@@ -29,5 +29,6 @@ Developer, 2026-12-08: take epic E5 now; the leaves are `todo` for claude. Order
 E5.b transport ─ E5.c messages ─┬─ E5.d auth ──┐
                                 ├─ E5.e lobby ─┴─ E5.f server core ─┬─ E5.l dedicated server
                                 └─ E5.g rollback ─ E5.h timing ─────┴─ E5.i simulation (acceptance)
-E5.i ─ E5.j resync ─ E5.k reconnect ─ E5.m Godot host/join ─ E5.n audio under rollback (+ E4.6.c)
+E5.f ─ E5.p health ─┐
+E5.i ─ E5.j resync ─ E5.k reconnect ─ E5.q break vote ─ E5.m Godot host/join ─ E5.n audio under rollback (+ E4.6.c)
 ```
