@@ -342,6 +342,16 @@ Kunio.Game.Server host --port 7777 --key-file key.txt [--allow allow.txt] --pack
 `allow.txt`: one IPv4/IPv6 address or CIDR per line, `#` comments; reloaded on SIGHUP (Linux) or file change. The server builds the
 content pack's gameplay data itself and refuses clients with another hash. Docker image and a systemd unit (E5.l).
 
+Implementation (E5.l, `src/Game.Server`: `HostCommand`, `HostOptions`, `Allowlist`, `ProbeCommand`; `deploy/`): defaults port 7777,
+`key.txt` (its first line is the key), `packs/classic`; `--config <file>` reads `name value` lines (the command line wins);
+`--name` sets the room name, `--max-players` (1..32) caps the player ids (`ServerHandshake.MaxPlayers`, then `Reject(Full)`),
+`--admin` makes the player of that name the host when it joins (`ServerOptions.AdminName`). The game version of Hello is
+`Hello.CurrentGameVersion` for both server and client. The loop ticks `ServerCore` every 1 ms (Windows: `timeBeginPeriod(1)`).
+SIGTERM/SIGINT call `ServerCore.Shutdown` (the match ends without a result, Leave(ServerShutdown) to every player) and exit 0
+after the linger; `RoomClosed` (everybody gone, E5.q) opens a fresh room (next room id) on the same port. An allowlist that does
+not parse on reload keeps the previous one. `probe` is a client-side deploy check (handshake, first LobbyState, optional pack hash
+compare). Exit codes 0 / 1 cannot start / 2 bad arguments. Deploy guide: `deploy/README.md`.
+
 **In-client host:** the Godot client starts `ServerCore` on a local port in-process and joins it as a normal client over loopback
 (same code path). Its RTT is ~0, so `d = 0`.
 

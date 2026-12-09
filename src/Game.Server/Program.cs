@@ -1,11 +1,15 @@
 using Kunio.Game.Content;
 using Kunio.Game.Core;
 
-// Dedicated server entry point. Networking is implemented in phase 6 (docs/EXECUTION_PLAN.md);
-// for now the server runs matches headless from replays to check determinism.
+// Dedicated server entry point: host (E5.l, NETPLAY.md §11) runs a netplay room; probe checks a running server; replay and play
+// run matches headless to check determinism.
+if (args.Length >= 1 && args[0] == "host") return Kunio.Game.Server.HostCommand.Execute(args[1..], Console.Out, Console.Error);
+if (args.Length >= 1 && args[0] == "probe") return Kunio.Game.Server.ProbeCommand.Execute(args[1..], Console.Out, Console.Error);
 if (args.Length == 3 && args[0] == "replay") return Replay(args[1], args[2]);
 if (args.Length >= 1 && args[0] == "play") return Kunio.Game.Server.ServerPlay.Execute(args[1..], Console.Out, Console.Error);
-Console.Error.WriteLine("Usage: Kunio.Game.Server replay <rom.nes> <replay.knrp>");
+Console.Error.WriteLine("Usage: Kunio.Game.Server host [--port N] [--key-file key.txt] [--allow allow.txt] [--pack packs/classic] ... (host --help)");
+Console.Error.WriteLine("       Kunio.Game.Server probe [--host 127.0.0.1] [--port N] --key-file key.txt [--pack dir] (probe --help)");
+Console.Error.WriteLine("       Kunio.Game.Server replay <rom.nes> <replay.knrp>");
 Console.Error.WriteLine("       Kunio.Game.Server play <rom.nes> --team0 N --team1 N --mode M --humans H --seed S [--steps N] --out match.knrp");
 return 2;
 

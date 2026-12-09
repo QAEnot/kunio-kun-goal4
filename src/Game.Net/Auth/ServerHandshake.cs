@@ -69,6 +69,20 @@ namespace Kunio.Game.Net.Authentication
         public uint RoomId { get; }
         public AttemptLimiter Limiter { get; }
 
+        /// <summary>E5.l: the room holds at most this many players (humans and spectators, kept slots included): ids 1..MaxPlayers;
+        /// 1..<see cref="Welcome.MaxPlayerId"/>, default the protocol's 32. A later Auth gets Reject(Full).</summary>
+        public int MaxPlayers
+        {
+            get => _maxPlayers;
+            set
+            {
+                if (value < 1 || value > Welcome.MaxPlayerId) throw new ArgumentOutOfRangeException(nameof(value), $"1..{Welcome.MaxPlayerId}.");
+                _maxPlayers = value;
+            }
+        }
+
+        private int _maxPlayers = Welcome.MaxPlayerId;
+
         /// <summary>Raised when a peer is welcomed.</summary>
         public event Action<AuthenticatedPeer>? Authenticated;
 
@@ -188,7 +202,7 @@ namespace Kunio.Game.Net.Authentication
         {
             var used = new bool[Welcome.MaxPlayerId + 1];
             foreach (AuthenticatedPeer a in _done.Values) used[a.PlayerId] = true;
-            for (int id = 1; id <= Welcome.MaxPlayerId; id++)
+            for (int id = 1; id <= MaxPlayers; id++)
                 if (!used[id] && Reserved?.Invoke(id) != true) return id;
             return 0;
         }

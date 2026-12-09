@@ -1,0 +1,12 @@
+# E5.l: the build context is the repository root; send only the server's sources (BuildKit reads <Dockerfile>.dockerignore).
+# Never send a ROM, a content pack or extracted assets.
+*
+!global.json
+!Directory.Build.props
+!src/Game.Core/
+!src/Game.Net/
+!src/Game.Content/
+!src/Game.Server/
+**/bin/
+**/obj/
+**/*.nes

@@ -8,6 +8,10 @@ namespace Kunio.Game.Net.Messages
         /// <summary>Protocol 1 of NETPLAY.md.</summary>
         public const ushort CurrentProtocol = 1;
 
+        /// <summary>E5.l: the game version a Hello carries; the dedicated server and the client (E5.m) use this one, so both builds
+        /// of one commit match. Change it when the code changes a match's result without changing the gameplay hash.</summary>
+        public const string CurrentGameVersion = "0.1.0";
+
         public Hello(ushort protocol, string gameVersion, string playerName)
         {
             Protocol = protocol;

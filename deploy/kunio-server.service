@@ -1,0 +1,32 @@
+# E5.l: systemd unit of the dedicated server (deploy/README.md).
+# Install: copy the single-file build to /opt/kunio/Kunio.Game.Server, the key, the pack and server.conf to /opt/kunio,
+# then:  sudo cp kunio-server.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now kunio-server
+# Reload the allowlist:  sudo systemctl reload kunio-server      Logs:  journalctl -u kunio-server -f
+
+[Unit]
+Description=Kunio-kun soccer dedicated netplay server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/kunio
+ExecStart=/opt/kunio/Kunio.Game.Server host --config /opt/kunio/server.conf
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+# The single-file build unpacks nothing at run time except native libraries; give it a private temp folder.
+PrivateTmp=yes
+Environment=DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp/kunio
+# Hardening: the server only reads its folder and sends UDP.
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=512M
+# For --log: "log /var/log/kunio/server.log" in server.conf (journald has the same lines anyway).
+LogsDirectory=kunio
+
+[Install]
+WantedBy=multi-user.target

@@ -47,5 +47,13 @@ namespace Kunio.Game.Net.Server
         /// <summary>A held half break ends after this long even when a captain is not ready; 0 (the default) = no limit: the break waits
         /// for the players as long as needed (developer 2026-12-09; the server keeps answering meanwhile).</summary>
         public int BreakLimitMs { get; set; }
+
+        /// <summary>E5.l, §5: the dedicated server's <c>--admin</c>: a player who authenticates with this name becomes the host (also
+        /// when somebody else joined first). Null or empty: the first player is the host. Anyone with the room key may use the name, so
+        /// it orders the room, it does not secure it.</summary>
+        public string? AdminName { get; set; }
+
+        /// <summary>E5.l: <c>--max-players</c>, see <see cref="ServerHandshake.MaxPlayers"/> (1..32, default 32).</summary>
+        public int MaxPlayers { get; set; } = Messages.Welcome.MaxPlayerId;
     }
 }
