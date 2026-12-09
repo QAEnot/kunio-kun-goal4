@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 274 из 279 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 274 из 280 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -193,6 +193,7 @@
 | E22.l | &nbsp;&nbsp;&nbsp;&nbsp;[Network game screens (Join, Lobby) in the game's style](tasks/E22-screen-polish/l-net-screens-style/TASK.md) | ✅ | 60m | E24.d | → claude |
 | E22.m | &nbsp;&nbsp;&nbsp;&nbsp;[Boot screen and remaining dialogs in the game's style](tasks/E22-screen-polish/m-boot-style/TASK.md) | ✅ | 60m | E22.l | → claude |
 | E22.n | &nbsp;&nbsp;&nbsp;&nbsp;[Network lobby screens fill the window](tasks/E22-screen-polish/n-lobby-fill/TASK.md) | ✅ | 20m | E22.l | → claude |
+| E22.o | &nbsp;&nbsp;&nbsp;&nbsp;[Menu values in their old colours; a value the player picked is marked (dotted underline, pale tone)](tasks/E22-screen-polish/o-picked-mark/TASK.md) | ☐ ▶ | 30m | E22.e | → claude |
 | E23 | **[Super shot rules: Original or Hack (T358), a game setting](tasks/E23-super-rules/GROUP.md)** | ✅ |  | E17, E13 |  |
 | E23.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 super shots: finish the reading (no-super window, forced facing, new chains and scripts)](tasks/E23-super-rules/a-t358-supers-research/TASK.md) | ✅ | 90m |  | → claude |
 | E23.b | &nbsp;&nbsp;&nbsp;&nbsp;[Core: ShotRule Original / Hack and the T358 super shots](tasks/E23-super-rules/b-core-shot-rule/TASK.md) | ✅ | 120m | E23.a | → claude |
