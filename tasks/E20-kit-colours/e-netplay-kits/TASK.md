@@ -1,7 +1,7 @@
 ---
 id: E20.e
 title: Netplay: match kits in LobbyState and Start, captain MenuEdit "kit"
-status: todo
+status: done
 estimate: 60m
 depends: E20.c, E5.c, E5.e
 scope: src/Game.Net/; tests/Game.Net.Tests/; docs/NETPLAY.md; tasks/E20-kit-colours/e-netplay-kits/
@@ -40,6 +40,6 @@ python scripts/task.py test Game.Net.Tests "Lobby|Message"
 Expected: all pass.
 
 ## Done when
-- [ ] The lobby shares the match kits: a captain's MenuEdit "kit" (name + 64 bytes) for their side; the server applies the clash rule and sends `MatchKits` in LobbyState and Start.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E20.e: …`.
+- [x] The lobby shares the match kits: a captain's MenuEdit "kit" (name + 64 bytes) for their side; the server applies the clash rule and sends `MatchKits` in LobbyState and Start.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E20.e: …`.

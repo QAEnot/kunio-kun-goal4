@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Game.Core\Game.Core.csproj" />
+    <!-- E20.e: MatchKits and the clash rule (engine-independent) travel in LobbyState and Start. -->
+    <ProjectReference Include="..\Game.Presentation\Game.Presentation.csproj" />
   </ItemGroup>
 
   <ItemGroup>

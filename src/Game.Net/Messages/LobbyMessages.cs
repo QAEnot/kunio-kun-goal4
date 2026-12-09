@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Kunio.Game.Core.Flow;
+using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Game.Net.Messages
 {
@@ -24,8 +25,8 @@ namespace Kunio.Game.Net.Messages
     }
 
     /// <summary>
-    /// 0x10 S→C: U16 revision, 12 × (B player id or 0, B flags), B host player id, 32-byte gameplay hash, Cfg, Ser, B phase,
-    /// S room name. <c>Slots[i]</c> is human number i + 1.
+    /// 0x10 S→C: U16 revision, 12 × (B player id or 0, B flags), B host player id, 32-byte gameplay hash, Cfg, Ser, Kits, B phase,
+    /// S room name. <c>Slots[i]</c> is human number i + 1. Kits (E20.e): the match's kits, <see cref="MatchKits"/> wire form (130-162 bytes).
     /// </summary>
     public sealed class LobbyState : Message
     {
@@ -33,8 +34,9 @@ namespace Kunio.Game.Net.Messages
         private readonly LobbySlot[] _slots;
         private readonly byte[] _hash, _config, _series;
 
+        /// <param name="kits">E20.e: the match's kits (null: <see cref="MatchKits.Original"/>).</param>
         public LobbyState(ushort revision, IReadOnlyList<LobbySlot> slots, int hostPlayerId, ReadOnlySpan<byte> gameplayHash,
-            MatchConfig config, Series series, LobbyPhase phase, string roomName)
+            MatchConfig config, Series series, LobbyPhase phase, string roomName, MatchKits? kits = null)
         {
             if (slots is null) throw new ArgumentNullException(nameof(slots));
             if (slots.Count != Humans) throw new ArgumentException($"Exactly {Humans} slots.", nameof(slots));
@@ -49,9 +51,12 @@ namespace Kunio.Game.Net.Messages
             _series = (series ?? throw new ArgumentNullException(nameof(series))).ToBytes();   // a copy: Series is mutable
             Phase = phase;
             RoomName = Wire.CheckString(roomName, nameof(roomName));
+            Kits = kits ?? MatchKits.Original;
         }
 
         public override MessageType Type => MessageType.LobbyState;
+        /// <summary>E20.e: the match's kits (immutable).</summary>
+        public MatchKits Kits { get; }
         public ushort Revision { get; }
         public IReadOnlyList<LobbySlot> Slots => _slots;
         public byte HostPlayerId { get; }
@@ -75,6 +80,7 @@ namespace Kunio.Game.Net.Messages
             w.Bytes(_hash);
             w.Bytes(_config);
             w.Bytes(_series);
+            WriteKits(ref w, Kits);
             w.U8((byte)Phase);
             w.String(RoomName);
         }
@@ -84,8 +90,24 @@ namespace Kunio.Game.Net.Messages
             ushort revision = r.U16();
             var slots = new LobbySlot[Humans];
             for (int i = 0; i < Humans; i++) slots[i] = new LobbySlot(r.U8(), r.U8());
-            return new LobbyState(revision, slots, r.U8(), r.Bytes(HashSize), MatchConfig.Read(r.Bytes(MatchConfig.Size)),
-                Series.Read(r.Bytes(Series.Size)), (LobbyPhase)r.U8(), r.String());
+            byte host = r.U8();
+            ReadOnlySpan<byte> hash = r.Bytes(HashSize);
+            MatchConfig config = MatchConfig.Read(r.Bytes(MatchConfig.Size));
+            Series series = Series.Read(r.Bytes(Series.Size));
+            MatchKits kits = ReadKits(ref r);
+            return new LobbyState(revision, slots, host, hash, config, series, (LobbyPhase)r.U8(), r.String(), kits);
+        }
+
+        internal static void WriteKits(ref SpanWriter w, MatchKits kits)
+        {
+            w.Bytes(kits.ToBytes());
+        }
+
+        internal static MatchKits ReadKits(ref SpanReader r)
+        {
+            MatchKits kits = MatchKits.Read(r.Rest, out int length);                    // FormatException on anything Write cannot make
+            r.Bytes(length);
+            return kits;
         }
     }
 
@@ -177,21 +199,26 @@ namespace Kunio.Game.Net.Messages
         }
     }
 
-    /// <summary>0x14 S→C: Cfg, Ser, U16 seed, U64 start state hash, U32 server time of step 0 (ms).</summary>
+    /// <summary>0x14 S→C: Cfg, Ser, Kits (E20.e, as in <see cref="LobbyState"/>), U16 seed, U64 start state hash, U32 server time of
+    /// step 0 (ms).</summary>
     public sealed class Start : Message
     {
         private readonly byte[] _config, _series;
 
-        public Start(MatchConfig config, Series series, ushort seed, ulong startStateHash, uint stepZeroTimeMs)
+        /// <param name="kits">E20.e: the match's kits (null: <see cref="MatchKits.Original"/>).</param>
+        public Start(MatchConfig config, Series series, ushort seed, ulong startStateHash, uint stepZeroTimeMs, MatchKits? kits = null)
         {
             _config = (config ?? throw new ArgumentNullException(nameof(config))).ToBytes();
             _series = (series ?? throw new ArgumentNullException(nameof(series))).ToBytes();
             Seed = seed;
             StartStateHash = startStateHash;
             StepZeroTimeMs = stepZeroTimeMs;
+            Kits = kits ?? MatchKits.Original;
         }
 
         public override MessageType Type => MessageType.Start;
+        /// <summary>E20.e: the match's kits (presentation only: not in the start state hash).</summary>
+        public MatchKits Kits { get; }
         public MatchConfig Config => MatchConfig.Read(_config);
         /// <summary>A fresh copy of the series each time.</summary>
         public Series Series => Series.Read(_series);
@@ -203,13 +230,19 @@ namespace Kunio.Game.Net.Messages
         {
             w.Bytes(_config);
             w.Bytes(_series);
+            LobbyState.WriteKits(ref w, Kits);
             w.U16(Seed);
             w.U64(StartStateHash);
             w.U32(StepZeroTimeMs);
         }
 
-        internal static Start ReadBody(ref SpanReader r) => new Start(MatchConfig.Read(r.Bytes(MatchConfig.Size)),
-            Series.Read(r.Bytes(Series.Size)), r.U16(), r.U64(), r.U32());
+        internal static Start ReadBody(ref SpanReader r)
+        {
+            MatchConfig config = MatchConfig.Read(r.Bytes(MatchConfig.Size));
+            Series series = Series.Read(r.Bytes(Series.Size));
+            MatchKits kits = LobbyState.ReadKits(ref r);
+            return new Start(config, series, r.U16(), r.U64(), r.U32(), kits);
+        }
     }
 
     /// <summary>One entry of <see cref="Players"/>.</summary>

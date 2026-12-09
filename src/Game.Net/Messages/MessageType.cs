@@ -68,7 +68,8 @@ namespace Kunio.Game.Net.Messages
     {
         Settings = 1,
         TeamPick = 2,
-        Colours = 3,
+        /// <summary>E20.e: a captain's kit for their side (NETPLAY.md §5).</summary>
+        Kit = 3,
         Autoban = 4,
         Lineup = 5,
         NextGame = 6,

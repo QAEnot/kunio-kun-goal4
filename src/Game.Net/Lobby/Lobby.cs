@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Messages;
+using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Game.Net.Lobbies
 {
@@ -18,7 +19,7 @@ namespace Kunio.Game.Net.Lobbies
     /// (in the Room) moves the team's higher numbers down.</item>
     /// <item>Only players whose gameplay hash equals the server's may take a number; one number per player.</item>
     /// <item>Room → Team select when every taken number is ready; Team select → Tactics when every taken number is ready and both
-    /// sides picked; Tactics → Match by the host's <see cref="LobbyAction.StartMatch"/> when <see cref="CanStart"/>; Match → Result by
+    /// sides picked (the kits reset to the defaults, E20.e); Tactics → Match by the host's <see cref="LobbyAction.StartMatch"/> when <see cref="CanStart"/>; Match → Result by
     /// <see cref="FinishMatch"/>; Result → Team select (next game) or Room (end of series) by the host's MenuEdit 6.</item>
     /// <item>A player who leaves in Team select or Tactics sends the lobby back to the Room; during Match and Result the number stays
     /// reserved (empty) for a reconnect (E5.k).</item>
@@ -41,6 +42,7 @@ namespace Kunio.Game.Net.Lobbies
         private readonly byte[] _hash;
         private readonly Func<uint> _seeds;
         private bool _breakOpen;
+        private MatchKits _chosenKits = MatchKits.Original;
 
         /// <param name="gameplayHash">The server's gameplay hash (CONTENT_PACKS.md §6), 32 bytes.</param>
         /// <param name="seeds">Seeds for new series (the server's random source).</param>
@@ -65,6 +67,14 @@ namespace Kunio.Game.Net.Lobbies
 
         /// <summary>The host's player id, 0 when the room is empty. The first player to join, or set by the server (`--admin`).</summary>
         public int Host { get; private set; }
+
+        /// <summary>E20.e: the match's kits by screen side (side 0 the left: config team <see cref="MatchConfig.HostTeam"/>), after
+        /// <see cref="KitRule"/>. The defaults until a captain sends MenuEdit 3 in Tactics; reset when the lobby enters Tactics again.</summary>
+        public MatchKits Kits { get; private set; } = MatchKits.Original;
+
+        /// <summary>E20.e: the clash rule (<see cref="KitRules.Classic"/>): the captains' choice, the teams of screen side 0 and 1 →
+        /// the kits to send. Null: the choice is sent as it is.</summary>
+        public Func<MatchKits, int, int, MatchKits>? KitRule { get; set; }
 
         /// <summary>The state to broadcast, rebuilt on every change.</summary>
         public LobbyState State { get; private set; }
@@ -311,8 +321,24 @@ namespace Kunio.Game.Net.Lobbies
                     return "";
                 }
 
-                case MenuEditKind.Colours:
-                    return "kits travel with E20.e";
+                case MenuEditKind.Kit:
+                {
+                    if (Phase != LobbyPhase.Tactics) return "kits are chosen in tactics";
+                    // B config team, B name length, name (a-z 0-9 -), 64 bytes: the field players' kit, then the keeper's (MatchKits wire form).
+                    if (data.Length < 2 || data.Length != 2 + data[1] + 2 * MatchKits.KitBytes) return "payload: team, name, 64 bytes of kits";
+                    int team = data[0];
+                    if (team > 1) return "no such side";
+                    if (own == 0 || Team(own) != team || !IsCaptain(own)) return "only that side's captain";
+                    int screen = team == Config.HostTeam ? 0 : 1, nameLength = data[1];
+                    var wire = new byte[MatchKits.ColourBytes + 2 + nameLength];             // the side's part in a full wire form
+                    data.Slice(2 + nameLength, 2 * MatchKits.KitBytes).CopyTo(wire.AsSpan(screen * 2 * MatchKits.KitBytes));
+                    wire[MatchKits.ColourBytes + screen] = (byte)nameLength;
+                    data.Slice(2, nameLength).CopyTo(wire.AsSpan(MatchKits.ColourBytes + 1 + screen));
+                    MatchKits side = MatchKits.Read(wire, out _);                           // FormatException: not a kit
+                    _chosenKits = _chosenKits.WithSide(screen, side.For(screen, false), side.For(screen, true), side.Name(screen));
+                    ResolveKits();
+                    return "";
+                }
 
                 case MenuEditKind.Autoban:
                     if (Phase != LobbyPhase.TeamSelect || Series.Games != 0) return "autoban is drawn before the first game";
@@ -340,6 +366,7 @@ namespace Kunio.Game.Net.Lobbies
                     if (Phase != LobbyPhase.Result) return "not at the result";
                     if (!host) return "only the host";
                     if (data.Length != 1 || data[0] > 1) return "payload: 0 next game, 1 end the series";
+                    ResetKits();
                     if (data[0] == 1 || HasEmptyNumber())
                     {
                         if (data[0] == 1) Series = new Series(_seeds(), Config.AllowSameTeam);
@@ -382,6 +409,7 @@ namespace Kunio.Game.Net.Lobbies
             Phase = LobbyPhase.Room;
             _breakOpen = false;
             ClearReady();
+            ResetKits();
             Changed();
         }
 
@@ -399,6 +427,7 @@ namespace Kunio.Game.Net.Lobbies
                 Config = ConfigEdit.Teams(Config, Series.Pick(0), Series.Pick(1));
                 Phase = LobbyPhase.Tactics;
                 ClearReady();
+                ResetKits();
             }
         }
 
@@ -424,6 +453,19 @@ namespace Kunio.Game.Net.Lobbies
             }
 
             return false;
+        }
+
+        // A new match: every side in its default kit (AI sides keep it: only a human captain chooses), then the clash rule.
+        private void ResetKits()
+        {
+            _chosenKits = MatchKits.Original;
+            ResolveKits();
+        }
+
+        private void ResolveKits()
+        {
+            int team0 = Config.Team(Config.HostTeam), team1 = Config.Team(Config.HostTeam ^ 1);
+            Kits = KitRule?.Invoke(_chosenKits, team0, team1) ?? _chosenKits;
         }
 
         private bool IsCaptain(int number) => Config.Lineup(Team(number)).Captain == number;
@@ -465,6 +507,7 @@ namespace Kunio.Game.Net.Lobbies
                 {
                     Phase = LobbyPhase.Room;
                     ClearReady();
+                    ResetKits();
                 }
 
                 SyncHumans();
@@ -540,7 +583,7 @@ namespace Kunio.Game.Net.Lobbies
                 slots[i] = new LobbySlot(_slots[i], (_ready[i] ? LobbySlot.ReadyFlag : 0) | (captain ? LobbySlot.CaptainFlag : 0));
             }
 
-            return new LobbyState(Revision, slots, Host, _hash, Config, Series, Phase, RoomName);
+            return new LobbyState(Revision, slots, Host, _hash, Config, Series, Phase, RoomName, Kits);
         }
 
         private static int Team(int number) => (number - 1) % 2;
