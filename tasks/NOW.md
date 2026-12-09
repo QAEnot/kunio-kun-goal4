@@ -8,6 +8,8 @@ The top part is written by hand by the coordinator; the part below the marker is
   f server core, h timing → i simulation → j, k, l → m Godot host/join → n audio. Spec: [docs/NETPLAY.md](../docs/NETPLAY.md).
 - E5 netplay and E20 kits (incl. netplay kits E20.e/f) are done.
 - Next: **E22 screen and menu polish** (developer's review 2026-12-09), one chain starting with E22.a (window fill).
+- Netplay order (2026-12-09): E20.l → m → n (kits on the game's screens), then **E24 lobby draft** (captains pick the
+  players into positions; E24.a asks the open points of its GROUP.md first), then E22.l.
 
 ## Open questions for the developer
 - (none: E20.g answered 2026-12-09: an AI side takes a random kit that does not clash.)

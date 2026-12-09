@@ -60,6 +60,10 @@ the linked file.
   warning. [E20.h](../tasks/E20-kit-colours/h-kit-pick-model/TASK.md)
 - 2026-12-09: netplay follows the local kit flow (team select dressing, locker room Kit menu, AI random non-clashing,
   start refused on a clash); the developer gives the server the T358 pack when needed. [E20.k](../tasks/E20-kit-colours/k-netplay-kit-picks/TASK.md)
+- 2026-12-09: the lobby's Room phase is a captains' draft: common list of players in the middle, the two teams' positions on
+  the sides; the first two players are captains (handover by cursor + confirmation); captains pick in turn (A on a name,
+  A on an own position) until the list is empty or the positions are full, then rearrange or return players; "Ready"
+  confirms a line-up; "Reset" with both captains' agreement. [E24](../tasks/E24-lobby-draft/GROUP.md)
 - 2026-12-09: the lobby sends the list of players with their names (message 0x15 Players); a captain whose connection fails is
   replaced by the lowest-numbered human of the team still present. [E5.f NOTES](../tasks/E5-netplay/f-server-core/NOTES.md)
 - 2026-12-09: player health: stalled 1 s / away 60 s without buttons / disconnected 5 s without packets → the AI plays, the player
