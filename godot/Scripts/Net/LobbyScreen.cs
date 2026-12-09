@@ -31,7 +31,7 @@ public partial class LobbyScreen : Control
     private Label _log = null!;
     private Strings _text = null!;
     private NetClient? _client;
-    private bool _dirty = true, _leaving, _shot, _lockerShot;
+    private bool _dirty = true, _leaving, _shot, _lockerShot, _refusedShot;
 
     // E20.l/E20.m: the game's screen over the lobby, by phase.
     private enum Overlay { None, Teams, Locker, Kit, Tactics }
@@ -81,6 +81,7 @@ public partial class LobbyScreen : Control
         if (phase != LobbyPhase.Tactics) { _tacticsScreen = Overlay.Locker; _wishes = null; }
         else _wishes ??= new NetWishes(_client);
         ShowOverlay(phase == LobbyPhase.TeamSelect ? Overlay.Teams : phase == LobbyPhase.Tactics ? _tacticsScreen : Overlay.None);
+        if (NetSession.SmokeSeconds > 0 && _overlay != null && _client.Lobby is { } now) NetSmoke.Drive(_overlay, now);
         _wishes?.Tick();
         StartWhenReady();
         if (_dirty) { _dirty = false; Rebuild(); }
@@ -119,6 +120,7 @@ public partial class LobbyScreen : Control
             }
             if (_overlay != null)
             {
+                if (NetSession.SmokeSeconds > 0) _overlay.ReadPads = false;      // E20.n: the smoke presses the pads (NetSmoke.Drive)
                 AddChild(_overlay);
                 if (_overlayLeave == null)
                 {
@@ -140,7 +142,8 @@ public partial class LobbyScreen : Control
         Screenshots();
     }
 
-    // Smoke screenshots (KUNIO_SCREENSHOTS): the net team select once side 0 picked (E20.l), the net locker room (E20.m).
+    // Smoke screenshots (KUNIO_SCREENSHOTS): the net team select once side 0 picked (E20.l), the net locker room (E20.m), В игру
+    // refused on a clash (E20.n).
     private void Screenshots()
     {
         if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is not { } shots || _client!.Lobby is not { } lobby) return;
@@ -159,6 +162,13 @@ public partial class LobbyScreen : Control
             locker.Refresh();
             locker.Redraw();
             locker.SavePng(System.IO.Path.Combine(shots, "e20m-net-locker.png"));
+        }
+        if (_overlay is NetLockerView refused && !_refusedShot && refused.Locker is { Refused: true })
+        {
+            _refusedShot = true;                                                // E20.n: В игру refused on the kit clash
+            refused.Refresh();
+            refused.Redraw();
+            refused.SavePng(System.IO.Path.Combine(shots, "e20n-net-locker-refused.png"));
         }
     }
 

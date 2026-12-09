@@ -1,6 +1,9 @@
 using System.Linq;
 using Godot;
 using Kunio.Client.Boot;
+using Kunio.Client.Input;
+using Kunio.Client.Ui;
+using Kunio.Client.Ui.Screens;
 using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Messages;
 using Kunio.Game.Presentation.Modern;
@@ -13,8 +16,10 @@ namespace Kunio.Client.Net;
 /// (the picture runs), the second one ticked alongside; <see cref="LobbyPilot"/>s take numbers 1 and 2 and start the match. After
 /// <see cref="NetSession.SmokeSeconds"/> of match (default 10) it compares the confirmed-state hashes of both clients with the host's at
 /// every 20th step and prints <c>KUNIO SMOKE NETPLAY hashes-equal</c> (exit 0) or the first difference (exit 1).
-/// <para>E20.k: in Team select the side-0 captain first wears side 1's shirt (the lobby must hold on the clash), then another kit;
-/// the line gets <c>kits=…</c>, and a Start without the captain's pick or without the held clash fails.</para>
+/// <para>E20.n: from Team select on the own client is driven through the game's screens by pad presses (<see cref="Drive"/>): it picks
+/// its team and kit on the team select screen; in Tactics the second captain puts on the same shirt, the locker room refuses В игру,
+/// Форма changes the shirt, В игру readies and the host starts. The line gets <c>kits=…</c>; the run fails unless the clash was held,
+/// В игру refused, the kit changed and both clients' Start carry the same picks and kits.</para>
 /// </summary>
 public static class NetSmoke
 {
@@ -29,48 +34,108 @@ public static class NetSmoke
         tree.CallDeferred(SceneTree.MethodName.ChangeSceneToFile, LobbyScreen.ScenePath);
     }
 
-    private const int Team0 = 3, Team1 = 5;
-    private static readonly KitPick Fixed = new(0x5B, 0x11);
-    private static bool _clashSeen;
+    private const int Team1 = 5;
+    private static readonly byte[] Released = new byte[PadBindings.Pads];
+    private static readonly byte[] Pressed = new byte[PadBindings.Pads];
+    private static long _frame;
+    private static bool _clashSeen, _refused, _changed;
+    private static LockerRoomScreen? _watched;
+    private static KitPick? _twoKit;
 
-    /// <summary>In Tactics the own pilot (the host: it readies and starts the match) waits until the clash was seen and ended.</summary>
+    /// <summary>E20.n: the own pilot acts in the Room only (takes number 1, readies); from Team select on the own client goes through
+    /// the game's screens (<see cref="Drive"/>).</summary>
     public static bool HoldsOwnPilot { get; private set; }
 
     public static void AddPilots()
     {
-        NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, Team0));
+        NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, 0));
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Extra[0], 2, Team1));
-        _clashSeen = false;
+        _clashSeen = _refused = _changed = false;
+        _watched = null;
+        _twoKit = null;
         HoldsOwnPilot = false;
-        NetClient own = NetSession.Client!;
-        // E20.k: the side-0 captain wears side 1's shirt: with T358's table the lobby must hold (KitClash: no Tactics, or no Start);
-        // then it changes to Fixed and the lobby moves on. Sent again on every state until the lobby has it (an edit on a revision the
-        // server has moved past is refused as stale).
+        NetClient own = NetSession.Client!, two = NetSession.Extra[0];
         own.LobbyChanged += () =>
         {
-            HoldsOwnPilot = false;
-            if (own.Lobby is not { } lobby || lobby.Phase is not (LobbyPhase.TeamSelect or LobbyPhase.Tactics)
-                || lobby.Phase == LobbyPhase.TeamSelect && lobby.Series.Pick(0) < 0) return;
-            if (lobby.KitClash) _clashSeen = true;
-            bool table = KunioSession.SpriteImage != null;
-            KitPick wanted = _clashSeen || !table ? Fixed : new KitPick(KitPick.Of(KitPick.Shirt(lobby.Pick(1).Field), 0), 0x11);
-            HoldsOwnPilot = lobby.Phase == LobbyPhase.Tactics && lobby.Pick(0) != Fixed;
-            if (lobby.Pick(0) != wanted) own.Edit(MenuEditKind.Kit, MatchKitChoice.NetPayload(0, wanted));
+            HoldsOwnPilot = own.Lobby is { Phase: not LobbyPhase.Room };
+            if (own.Lobby is { Phase: LobbyPhase.Tactics, KitClash: true }) _clashSeen = true;
+        };
+        // E20.n: in Tactics the second captain puts on the own side's shirt once (a clash of two humans: no Start), sent again on every
+        // state until the lobby has it (an edit on a revision the server has moved past is refused as stale).
+        two.LobbyChanged += () =>
+        {
+            if (two.Lobby is not { Phase: LobbyPhase.Tactics } lobby || KunioSession.SpriteImage == null) return;
+            _twoKit ??= new KitPick(KitPick.Of(KitPick.Shirt(lobby.Pick(0).Field), 0), 0x11);
+            if (!_changed && lobby.Pick(1) != _twoKit) two.Edit(MenuEditKind.Kit, MatchKitChoice.NetPayload(1, _twoKit.Value));
         };
     }
 
-    // The clash held the lobby, the change ended it, and Start carries the picks (the server's kits from them with the table).
+    /// <summary>
+    /// E20.n: pad 0 of the own client (side 0's captain, the host) on the game's screen over the lobby, a press every other frame
+    /// (the screens act on a press). Team select: A on the team under the cursor, the field shirt changed while it clashes with side
+    /// 1's kit, A, A. Locker room: once the lobby reports the second captain's clash, В игру (refused: the cursor goes to Форма), A on
+    /// Форма; there the field shirt changes until it no longer clashes, B back; В игру once the lobby has no clash. Without T358's
+    /// image there are no kits to choose: A on В игру.
+    /// </summary>
+    public static void Drive(UiScreenView view, LobbyState lobby)
+    {
+        if (_frame++ % 2 == 1) { view.Screen.Update(Released); return; }
+        Pressed[0] = view switch
+        {
+            NetTeamSelectView teams => TeamSelectPress(teams.TeamSelect, lobby),
+            NetLockerView locker => LockerPress(locker.Locker, lobby),
+            NetKitView kit => KitPress((KitScreen)kit.Screen),
+            _ => PadBits.B,                                                     // Тактика is not part of the run: back
+        };
+        view.Screen.Update(Pressed);
+    }
+
+    private static byte TeamSelectPress(TeamSelectScreen s, LobbyState lobby) => s.StageOf(0) switch
+    {
+        TeamSelectScreen.KitStage.Team => PadBits.A,
+        TeamSelectScreen.KitStage.Field when s.Kits is { } kits && kits.Clashes(s.KitOf(0).Field, lobby.Pick(1).Field) => PadBits.Right,
+        TeamSelectScreen.KitStage.Field or TeamSelectScreen.KitStage.Keeper => PadBits.A,
+        _ => 0,
+    };
+
+    private static byte LockerPress(LockerRoomScreen s, LobbyState lobby)
+    {
+        if (_watched != s)
+        {
+            _watched = s;
+            s.PlayRefused += () => _refused = true;
+        }
+        int own = NetSession.Client!.HumanNumber;
+        if (own == 0 || lobby.Slots[own - 1].Ready) return 0;
+        bool play = s.Cursor == (int)LockerRoomScreen.Item.Play;
+        if (KunioSession.SpriteImage == null) return (byte)(play ? PadBits.A : PadBits.B);
+        if (!_refused) return (byte)(lobby.KitClash && play ? PadBits.A : 0);              // wait for the clash, then В игру
+        if (!_changed) return (byte)(s.Cursor == (int)LockerRoomScreen.Item.Kit ? PadBits.A : 0);
+        if (lobby.KitClash) return 0;                                             // the change is not in the lobby yet
+        return (byte)(play ? PadBits.A : PadBits.B);                                      // B puts the cursor on В игру
+    }
+
+    private static byte KitPress(KitScreen s)
+    {
+        if (!s.Clash) { _changed |= _refused; return PadBits.B; }
+        return (byte)(s.Item == 0 ? PadBits.Right : PadBits.Up);                          // item 0: the field player's shirt
+    }
+
+    // The clash held the lobby, В игру was refused, the change ended it, and both clients' Start carries the same picks and kits (the
+    // server's kits from the picks with the table).
     private static string KitCheck(NetClient own, out bool ok)
     {
         ok = true;
         if (own.LastStart is not { } start) return "kits=skipped";
+        NetClient two = NetSession.Extra[0];
         var config = start.Config;
-        KitPick other = KitPick.Default(config.HostTeam == 1 ? 0 : 1);
-        bool picks = start.Pick(0) == Fixed && start.Pick(1) == other;
-        bool table = KunioSession.SpriteImage is not { } image
-            || _clashSeen && SameKits(start.Kits, KitPick.ToMatchKits(image, start.Pick(config.HostTeam), start.Pick(config.HostTeam ^ 1)));
-        ok = picks && table;
-        return $"kits={(ok ? "picks" : "WRONG")} {start.Pick(0)}/{start.Pick(1)} clash-held={_clashSeen}";
+        if (KunioSession.SpriteImage is not { } image) return $"kits=no-table {start.Pick(0)}/{start.Pick(1)}";
+        bool picks = _twoKit is { } twoKit && start.Pick(1) == twoKit && !KitPick.Clashes(image, start.Pick(0).Field, start.Pick(1).Field);
+        bool table = SameKits(start.Kits, KitPick.ToMatchKits(image, start.Pick(config.HostTeam), start.Pick(config.HostTeam ^ 1)));
+        bool same = two.LastStart is { } other && other.Pick(0) == start.Pick(0) && other.Pick(1) == start.Pick(1) && SameKits(other.Kits, start.Kits);
+        ok = picks && table && same && _clashSeen && _refused && _changed;
+        return $"kits={(ok ? "picks" : "WRONG")} {start.Pick(0)}/{start.Pick(1)} clash-held={_clashSeen} refused={_refused} changed={_changed} " +
+               $"table={table} both-clients={same}";
     }
 
     private static bool SameKits(MatchKits a, MatchKits b)
