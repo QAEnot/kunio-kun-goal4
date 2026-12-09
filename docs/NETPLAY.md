@@ -41,7 +41,7 @@ has not completed authentication after 5 s is dropped.
 ## 3. Messages
 
 Every message starts with a 1-byte type. "B" = byte, "U16/U32/I32/U64" = integers, "S" = string (U8 length + UTF-8, ≤ 32 bytes for
-names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 2: the last byte is the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c)), "Ser" = `Series`
+names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 3: then the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c), and last the super shot rule, 0 Original, 1 Hack (E23)), "Ser" = `Series`
 binary form (`Series.Size` bytes, version 2). "Cmd" = a command (§8): B id (1..4), B length (0..61), argument bytes.
 
 The serializer is `Kunio.Game.Net.Messages.MessageCodec` (E5.c). A message is exactly its layout: trailing bytes, a truncated
@@ -54,11 +54,11 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..32), H32 server proof, 16 B reconnect token | 50 |
 | 0x05 | Reject | S→C | 0 | B reason (§10), S text | ≤ 35 |
-| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name | ≤ 327 |
+| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name | ≤ 328 |
 | 0x11 | LobbyRequest | C→S | 0 | B action (1 take human number, 2 leave it, 3 ready, 4 not ready, 5 make captain [host or captain], 6 kick [host], 7 start the match [host, phase 2]), B human number (0..12), B player id (0..32) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..6), U16 base revision, B length, bytes | ≤ 260 |
-| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms) | 215-247 |
+| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms) | 216-248 |
 | 0x15 | Players | S→C | 0 | B count (0..32), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 1122 |
 | 0x20 | Input | C→S | 1 | B human number (1..12), I32 first step, B count n (1..16), n × B pad byte, I32 last confirmed step seen (-1: none) | 11 + n |
 | 0x21 | Confirmed | S→C | 1 | I32 first step, B count n (1..8), n × (12 B inputs, B command count (0..12), commands as Cmd), B has hash (0/1), [I32 step, U64 hash] | 7 + 13n (+12) (+ commands) |

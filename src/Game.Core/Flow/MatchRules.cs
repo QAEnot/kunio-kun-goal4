@@ -17,7 +17,8 @@ namespace Kunio.Game.Core.Flow
     /// </summary>
     public sealed class MatchRules
     {
-        public MatchRules(int halfSeconds, bool overtime, int overtimeSeconds, bool penalties, MatchMode mode = MatchMode.Minibattle, bool holdsBreaks = false)
+        public MatchRules(int halfSeconds, bool overtime, int overtimeSeconds, bool penalties, MatchMode mode = MatchMode.Minibattle, bool holdsBreaks = false,
+            ShotRule shotRule = ShotRule.Hack)
         {
             if (mode != MatchMode.Minibattle && mode != MatchMode.PenaltyTournament && mode != MatchMode.PenaltyTraining)
                 throw new ArgumentOutOfRangeException(nameof(mode));
@@ -29,16 +30,22 @@ namespace Kunio.Game.Core.Flow
             Penalties = penalties;
             Mode = mode;
             HoldsBreaks = holdsBreaks;
+            if (shotRule != ShotRule.Original && shotRule != ShotRule.Hack) throw new ArgumentOutOfRangeException(nameof(shotRule));
+            ShotRule = shotRule;
         }
 
         public MatchRules(MatchConfig config, bool holdsBreaks = false)
-            : this((config ?? throw new ArgumentNullException(nameof(config))).HalfSeconds, config.Overtime, config.OvertimeSeconds, config.Penalties, config.Mode, holdsBreaks)
+            : this((config ?? throw new ArgumentNullException(nameof(config))).HalfSeconds, config.Overtime, config.OvertimeSeconds, config.Penalties, config.Mode, holdsBreaks,
+                config.ShotRule)
         {
         }
 
         /// <summary>E14.n: a break between halves waits for <see cref="EndBreak"/> (the captains' half settings); the RAM stays where the
         /// original's half-time menu would start (<c>$58</c> = 2, <c>$59</c> = 4, <c>$0559</c> the next half). A step there throws.</summary>
         public bool HoldsBreaks { get; }
+
+        /// <summary>E23: the super shots (<see cref="Flow.ShotRule"/>; <see cref="T358Supers"/> for Hack).</summary>
+        public ShotRule ShotRule { get; }
 
 
         public int HalfSeconds { get; }

@@ -63,9 +63,12 @@ namespace Kunio.Game.Core
         {
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex, owner = Owner(ram);
-            ram[0x4A3 + x] = ram[0x4A3 + owner];
+            Flow.T358Supers? supers = ClassicStepState.CurrentSupers;
+            bool hack = supers != null;
+            ram[0x4A3 + x] = supers?.Facing(ram, owner) ?? ram[0x4A3 + owner];   // E23.b: T358's $6750
             ram[0x4B0 + x] = ram[0x4B0 + owner];
             ram[0x510] = ram[0x50F] = ram[0x512] = 0;
+            ClassicStepState.CurrentPasses?.Reset();                                // E17.c: the hack's 3D:6439 also clears $078F here
             ram[0x2C] = ram[0x314 + x]; ram[0x2D] = ram[0x327 + x];
             if (ram[0x4A3 + x] >= 0x80)
             {
@@ -76,19 +79,21 @@ namespace Kunio.Game.Core
             int y = 0;
             while (true)
             {
-                int hi = B4(ram, rom, 0xBB0F + y);
-                if (ram[0x2D] < hi) break;
-                if (ram[0x2D] == hi && ram[0x2C] < B4(ram, rom, 0xBB0E + y)) break;
+                int bound = hack ? Flow.T358Supers.Zone(y >> 1) : B4(ram, rom, 0xBB0E + y) | B4(ram, rom, 0xBB0F + y) << 8;   // E23.b: T358's $BB0E
+                if ((ram[0x2C] | ram[0x2D] << 8) < bound) break;
                 y += 2;
                 if (y >= 6) break;
             }
             ram[0x1C] = (byte)y;
+            supers?.CloseWindow(ram);                            // E23.b: T358's $7160
             if (ram[0x399 + x] == 0)
             {
                 int m = ram[0x459 + owner] & 0x7F;
                 bool high = m == 0x33 || m == 0x37;
                 int difficulty = DifficultyIndex(ram, owner);
-                bool reached = ram[0x386 + x] >= B4(ram, rom, (high ? 0xBDD7 : 0xBDDD) + difficulty);
+                byte threshold = B4(ram, rom, (high ? 0xBDD7 : 0xBDDD) + difficulty);
+                if (hack && high) threshold = Flow.T358Supers.HighThreshold(difficulty, threshold);   // E23.b: T358's $BDD7
+                bool reached = ram[0x386 + x] >= threshold;
                 if (reached)
                 {
                     if (high) ram[0x1C]++;
@@ -161,7 +166,8 @@ namespace Kunio.Game.Core
         {
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
-            ram[0x510] = B4(ram, rom, 0xBD69 + ((ram[0x50F] << 1) & 0xFF));
+            ram[0x510] = ClassicStepState.CurrentSupers != null && Flow.T358Supers.Link(ram[0x50F] & 0x7F, out _, out byte subtype)
+                ? subtype : B4(ram, rom, 0xBD69 + ((ram[0x50F] << 1) & 0xFF));                 // E23.b: T358's 08:$8401
             int y = (ram[0x510] << 1) & 0xFF;
             int factor = B4(ram, rom, 0xBD4A + y);
             if (factor != 0)
@@ -196,12 +202,16 @@ namespace Kunio.Game.Core
         {
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
-            int a = B4(ram, rom, 0xBD68 + ((ram[0x50F] << 1) & 0xFF));
+            byte link = 0;
+            bool hack = ClassicStepState.CurrentSupers != null && Flow.T358Supers.Link(ram[0x50F] & 0x7F, out link, out _);
+            int a = hack ? link : B4(ram, rom, 0xBD68 + ((ram[0x50F] << 1) & 0xFF));    // E23.b: T358's 08:$8400
             if (a == 0) { ram[0x510] = 0; ram[0x4F0] = 0; return; }
             if (a >= 0x80)
             {
                 if (ram[0x386 + x] != 0 && ram[0x4C9] == 0) return;
                 a &= 0x7F;
+                // $FF in T358 ($2C, $30) would go on to $7F, whose row is code bytes: the remake holds the super (T358-SUPERS.md).
+                if (hack && a == 0x7F) return;
             }
             ram[0x50F] = (byte)a;
             ram[0x87 + x] = ram[0x94 + x] = 0;
@@ -217,7 +227,7 @@ namespace Kunio.Game.Core
             if (end != 0xBCE3) throw new NotSupportedException("Shot script end handler differs from 04:BCE3.");
             ram[0x30] = (byte)scripts; ram[0x31] = (byte)(scripts >> 8);
             ram[0x32] = (byte)end; ram[0x33] = (byte)(end >> 8);
-            byte index = (ram[0x5C] & 0x40) != 0 ? (byte)0 : ram[0x50F];
+            byte index = (ram[0x5C] & 0x40) != 0 ? (byte)0 : ClassicStepState.CurrentSupers != null ? Flow.T358Supers.Script(ram[0x50F]) : ram[0x50F];
             ClassicAnimationScript.Run(ram, x, index, rom, 4, AnimationEnd);
         }
 

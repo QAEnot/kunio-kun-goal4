@@ -55,7 +55,10 @@ namespace Kunio.Game.Core
         {
             if (ram[0x510] != 0) return jumpY; // Y left by 07:EC8F
             if (ram[0x4C9] != 0 && ram[0x1D] == ram[0x4D6]) return ram[0x1D];
-            return Take(ram, 5, rom);
+            if (!(ClassicStepState.CurrentSupers is { } supers)) return Take(ram, 5, rom);
+            ram[0x4D6] = ram[0x1D];
+            supers.OneTouch(ram);                                                 // E23.b: T358's $6730 at AD86
+            return SetBall(ram, 5, rom);
         }
 
         /// <summary>ADC9..AEA9.</summary>
