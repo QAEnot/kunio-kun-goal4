@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 265 из 276 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 266 из 276 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -190,8 +190,8 @@
 | E22.h | &nbsp;&nbsp;&nbsp;&nbsp;[Menu sounds: move, choose and cancel as the original or T358 plays them](tasks/E22-screen-polish/h-menu-sounds/TASK.md) | ☐ | 60m | E22.g | → claude |
 | E22.i | &nbsp;&nbsp;&nbsp;&nbsp;[Chosen menu items shown in red, as used teams; stats view of team select keeps the team](tasks/E22-screen-polish/i-chosen-red/TASK.md) | ☐ ▶ | 45m | E22.a, E20.g | → claude |
 | E22.k | &nbsp;&nbsp;&nbsp;&nbsp;[Half time of 1 minute (choices 1, 2, 3, 4; default 2)](tasks/E22-screen-polish/k-one-minute-half/TASK.md) | ☐ | 45m | E22.i | → claude |
-| E22.l | &nbsp;&nbsp;&nbsp;&nbsp;[Network game screens (Join, Lobby) in the game's style](tasks/E22-screen-polish/l-net-screens-style/TASK.md) | ☐ | 60m | E22.f, E24.d | → claude |
-| E22.m | &nbsp;&nbsp;&nbsp;&nbsp;[Boot screen and remaining dialogs in the game's style](tasks/E22-screen-polish/m-boot-style/TASK.md) | ☐ | 60m | E22.l | → claude |
+| E22.l | &nbsp;&nbsp;&nbsp;&nbsp;[Network game screens (Join, Lobby) in the game's style](tasks/E22-screen-polish/l-net-screens-style/TASK.md) | ✅ | 60m | E24.d | → claude |
+| E22.m | &nbsp;&nbsp;&nbsp;&nbsp;[Boot screen and remaining dialogs in the game's style](tasks/E22-screen-polish/m-boot-style/TASK.md) | ☐ ▶ | 60m | E22.l | → claude |
 | E23 | **[Super shot rules: Original or Hack (T358), a game setting](tasks/E23-super-rules/GROUP.md)** | ✅ |  | E17, E13 |  |
 | E23.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 super shots: finish the reading (no-super window, forced facing, new chains and scripts)](tasks/E23-super-rules/a-t358-supers-research/TASK.md) | ✅ | 90m |  | → claude |
 | E23.b | &nbsp;&nbsp;&nbsp;&nbsp;[Core: ShotRule Original / Hack and the T358 super shots](tasks/E23-super-rules/b-core-shot-rule/TASK.md) | ✅ | 120m | E23.a | → claude |

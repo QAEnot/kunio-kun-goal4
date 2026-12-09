@@ -22,18 +22,19 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E22.l: E22.l: Join and the lobby's info panel in the game's UI kit (JoinMenuScreen: fields with typing, Создать/Подключиться/Переподключиться/Назад; RoomInfoScreen: room, players, host's next game/end series, Выйти из комнаты, log tail); built-in glyphs * _ #; net texts without brackets/guillemets; smoke screenshots e22l-join, e22l-net-room (2026-12-09)
 - E24.d: E24.d: netplay smoke drives the captains' draft by pad with four players: handover to a list player and back, picks in turn, the other captain's pick, a swap, a return and the owed pick, a reset both agree to, the draft again, ready; result line draft=ok ...; the own pilot's hold is computed when asked; a request press waits for the lobby's answer (2026-12-09)
 - E24.c: E24.c: the draft screen in the game's UI kit over the Room (list in the middle, both teams' six positions, turn marker, owed picks, ready marks, Готово/Сброс, captaincy offer on Start, reset answer Да/Нет, selections red for everybody), NetDraftView sends the requests; smoke drafts a third player by pad (clients join in turn); server clears a selection of a player who became a captain; RU/EN texts (2026-12-09)
 - E24.b: E24.b: Game.Net captains' draft (protocol 3): Lobby Room as the draft (list, 2x6 positions incl. keeper, captains by join, turns from side 0, owed pick per return, swap inside the team, handover swap with a list player, draft ready, reset by both, leaves and joins, numbers/controllers from positions), LobbyDraft in LobbyState, LobbyRequest actions 1-10, LobbyPilot readies as captain; tests rewritten for the draft; lobby's number buttons removed (2026-12-09)
 - E24.a: E24.a: design of the captains' draft: NETPLAY §5 rules (6 positions incl. the keeper, captains in join order, handover swaps with a list player, side 0 picks first, owed pick per return, ready, reset by both, joins/leaves, spectators, numbers from positions) and §3 protocol 3 (LobbyState Draft block, LobbyRequest actions 1-10); developer's answers in DECISIONS (2026-12-09)
 - E20.n: E20.n: netplay smoke through the game's screens: the own client presses pad 0 on team select (team, kit, ready), the second captain puts on the same shirt in Tactics, the locker room refuses В игру (red line, cursor on Форма), Форма changes the shirt, В игру readies, the host starts; checks clash held, refusal, change, Start picks and kits equal on both clients; screenshot of the refusal; last KitScreen comment mojibake repaired (2026-12-09)
-- E20.m: E20.m: netplay Tactics phase on the game's locker room: NetLockerView (Тактика, Форма, В игру for the captain on pad 0; В игру refused with the red line and the cursor on Форма on a LobbyState kit clash; status line; non-captains watch and are readied), NetKitView (kit changes wished as MenuEdit 3, saved per team), NetTacticsView (line-up as MenuEdit 5), NetWishes (one wish at a time until the lobby has it), the host starts once all are ready and no clash; temporary kit buttons removed; KitScreen comment mojibake repaired (2026-12-09)
 
 ## In progress
 - none
 
 ## Ready for claude
 - E22.i 45m: [Chosen menu items shown in red, as used teams; stats view of team select keeps the team](E22-screen-polish/i-chosen-red/TASK.md)
+- E22.m 60m: [Boot screen and remaining dialogs in the game's style](E22-screen-polish/m-boot-style/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none
