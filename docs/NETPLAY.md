@@ -55,7 +55,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x04 | Welcome | S→C | 0 | B player id (1..32), H32 server proof, 16 B reconnect token | 50 |
 | 0x05 | Reject | S→C | 0 | B reason (§10), S text | ≤ 35 |
 | 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, B phase (§5), S room name | ≤ 160 |
-| 0x11 | LobbyRequest | C→S | 0 | B action (1 take human number, 2 leave it, 3 ready, 4 not ready, 5 make captain [host], 6 kick [host]), B human number (0..12), B player id (0..32) | 4 |
+| 0x11 | LobbyRequest | C→S | 0 | B action (1 take human number, 2 leave it, 3 ready, 4 not ready, 5 make captain [host or captain], 6 kick [host], 7 start the match [host, phase 2]), B human number (0..12), B player id (0..32) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..6), U16 base revision, B length, bytes | ≤ 260 |
 | 0x14 | Start | S→C | 0 | Cfg, Ser, U16 seed, U64 start state hash, U32 server time of step 0 (ms) | 81 |
@@ -113,6 +113,26 @@ phase):
   (`MatchStarter.Start(config, rom, seed)`, plus `MatchRules(config)` with held breaks), and sends Start with `Cfg`, `Ser`, seed and
   the start state hash; each client builds the same match and must get the same hash (else `Reject(StartMismatch)`).
 - PK tournament and PK training are `MatchConfig` modes and go the same way.
+
+**Lobby rules** (E5.e, `Kunio.Game.Net.Lobbies.Lobby`):
+- Human numbers are dense per team (team t holds 2i + 1 + t for i below its human count, as `MatchConfig` line-ups expect).
+  LobbyRequest 1 joins the team of the number's parity at its lowest free number (moving from the other team if needed); 2 and a
+  leave in the Room move the team's higher numbers down. One number per player; only players whose PeerInfo hash equals the
+  server's may take one (a later different hash loses it). `MatchConfig` humans follow the numbers; a team whose count changes gets
+  the default line-up (captain = its lowest number).
+- Phase changes: Room → Team select when every taken number is ready (a new `Series` starts with the settings); Team select →
+  Tactics when every taken number is ready and both sides picked (the picks become the `MatchConfig` teams); Tactics → Match by
+  LobbyRequest 7 from the host when every taken number is ready; Match → Result when the server ends the match; Result → Team
+  select (MenuEdit 6, 0) or Room (MenuEdit 6, 1: new series). Ready flags are cleared at each change.
+- Team select order: side 0's captain picks, then readies (a captain cannot ready without a pick); then side 1's captain picks.
+  A side without humans is decided by the host.
+- A player who leaves in Team select or Tactics sends the lobby back to the Room; in Match and Result its number stays reserved,
+  empty, for a reconnect (E5.k); "next game" with an empty number goes to the Room.
+- MenuEdit payloads: 1 Settings = a whole `MatchConfig` (only its settings are taken: humans, teams and line-ups stay the lobby's);
+  2 Team pick = B side, B team; 3 Colours = E20.e (kits, refused until then); 4 Autoban = empty (draws `AutobanCount` bans, before
+  the first game, host or a captain); 5 Line-up = B side, B formation, 6 B characters, 6 B controllers, B captain (that side's
+  captain, or the host for a side without humans; without Cfg flag bit 5 it may move only itself, and handing over the captaincy
+  is allowed); 6 Next game = B 0 next game / 1 end the series (host). Every edit must carry the current revision.
 
 ## 6. Timing
 

@@ -56,7 +56,7 @@ public sealed class MessageCodecTests
         [MessageType.LobbyState] = r => new LobbyState((ushort)r.Next(65536),
             Enumerable.Range(0, 12).Select(_ => new LobbySlot(r.Next(33), r.Next(4))).ToArray(), r.Next(33), Bytes(r, 32),
             Config(r), new Series((uint)r.Next(), r.Next(2) == 1), (LobbyPhase)r.Next(5), Text(r)),
-        [MessageType.LobbyRequest] = r => new LobbyRequest((LobbyAction)r.Next(1, 7), r.Next(13), r.Next(33)),
+        [MessageType.LobbyRequest] = r => new LobbyRequest((LobbyAction)r.Next(1, 8), r.Next(13), r.Next(33)),
         [MessageType.PeerInfo] = r => new PeerInfo(Bytes(r, 32), Text(r)),
         [MessageType.MenuEdit] = r => new MenuEdit((MenuEditKind)r.Next(1, 7), (ushort)r.Next(65536), Bytes(r, r.Next(256))),
         [MessageType.Start] = r => new Start(Config(r), new Series((uint)r.Next()), (ushort)r.Next(65536),
@@ -219,7 +219,7 @@ public sealed class MessageCodecTests
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x05, 0, 0 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x05, 10, 0 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x40, 10 }));
-        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x11, 7, 1, 1 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x11, 8, 1, 1 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x11, 1, 13, 1 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x13, 7, 0, 0, 0 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x23, 5, 0 }));
