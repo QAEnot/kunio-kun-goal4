@@ -3,6 +3,7 @@ using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Messages;
 using Kunio.Game.Net.Server;
+using Kunio.Game.Net.Server.Health;
 using Kunio.Game.Net.Simulation;
 using Kunio.Game.Net.Transport;
 using Kunio.Nes.Oracle;
@@ -29,20 +30,42 @@ public sealed class ServerCoreTests
         public bool Over => Inputs.Count >= OverAfter;
         public int Winner => 1;
         public bool HeldBreak { get; private set; }
-        public bool Changeable => HeldBreak;
+        public bool Paused { get; set; }
+        public bool Changeable => HeldBreak || Paused;
+
+        /// <summary>E5.p: with controller commands, human n drives engine object n − 1 at the start (obj → human).</summary>
+        public Dictionary<int, int>? Drivers { get; set; }
 
         public string Check(Command command) => command.Id switch
         {
             CommandId.EndBreak => HeldBreak ? "" : "no held break",
             CommandId.SwapPositions => HeldBreak ? "" : "not now",
+            CommandId.SetController => Drivers == null ? "a classic line-up"
+                : command.Args[2] != 0 && !Changeable ? "a human takes a position in a pause or a break" : "",
             _ => "",
         };
+
+        public int PositionOf(int human)
+        {
+            if (Drivers == null) return -1;
+            foreach (var d in Drivers) if (d.Value == human) return d.Key;
+            return -1;
+        }
+
+        public int HumanAt(int obj) => Drivers == null ? -1 : Drivers.TryGetValue(obj, out int h) ? h : 0;
 
         public void Apply(Command command)
         {
             if (Check(command).Length > 0) throw new InvalidOperationException();
             Commands.Add((Inputs.Count, command));
             if (command.Id == CommandId.EndBreak) HeldBreak = false;
+            if (command.Id == CommandId.SetController)
+            {
+                int obj = command.Args[0] + 2 * command.Args[1], human = command.Args[2];
+                Dictionary<int, int> drivers = Drivers!;
+                foreach (int o in drivers.Where(d => d.Value == human && human != 0).Select(d => d.Key).ToList()) drivers.Remove(o);
+                if (human == 0) drivers.Remove(obj); else drivers[obj] = human;
+            }
             Mix((byte)command.Id);
         }
 
@@ -188,6 +211,98 @@ public sealed class ServerCoreTests
     private static void SendInput(Client c, int number, int step, params byte[] pads) =>
         c.Send(new Input(number, step, pads, step - 1));
 
+    /// <summary>Pumps <paramref name="ms"/> with the given clients playing: an input for the server's next step + 1 every 50 ms
+    /// (pad from <paramref name="pad"/> by step and human number) and a Ping every 250 ms.</summary>
+    private static void Play(Room room, int ms, Func<int, int, byte>? pad = null, params (Client Client, int Number)[] players)
+    {
+        int t = 0;
+        room.Pump(ms, () =>
+        {
+            t++;
+            int step = room.Core.NextStep + 1;
+            foreach ((Client c, int n) in players)
+            {
+                if (t % 50 == 0) SendInput(c, n, step, pad?.Invoke(step, n) ?? (byte)0);
+                if (t % 250 == 0) c.Send(new Ping((uint)room.Network.Now, 0, step));
+            }
+        });
+    }
+
+    [Fact]
+    public void HealthTakeOverAndGiveBackAreCommands()
+    {
+        var room = new Room();
+        (Client a, Client b) = room.Started();
+        room.Fake.Drivers = new Dictionary<int, int> { [0] = 1, [1] = 2 };             // human 1: side 0 position 0; 2: side 1 position 0
+        Play(room, 100 + 900, null, (a, 1), (b, 2));
+        Assert.Equal(HealthState.Active, room.Core.HealthOf(2));
+
+        int frozen = room.Core.NextStep;                                                    // b's game stops; its Pings do not
+        for (int i = 0; i < 6; i++)
+        {
+            b.Send(new Ping((uint)room.Network.Now, 0, frozen));
+            Play(room, 250, null, (a, 1));
+        }
+
+        Assert.Equal(HealthState.Stalled, room.Core.HealthOf(2));
+        Assert.Contains(room.Fake.Commands, c => c.Command.Id == CommandId.SetController && c.Command.Args.ToArray().SequenceEqual(new byte[] { 1, 0, 0 }));
+        Assert.Contains(a.Got<Players>(), p => p.Entries.Any(e => e.Name == "b" && e.Health == (int)HealthState.Stalled));
+
+        // Back: active again, but the position returns only in a pause (developer 2026-11-27).
+        Play(room, 500, null, (a, 1), (b, 2));
+        Assert.Equal(HealthState.Active, room.Core.HealthOf(2));
+        Assert.Equal(0, room.Fake.HumanAt(1));
+        room.Fake.Paused = true;
+        Play(room, 200, null, (a, 1), (b, 2));
+        Assert.Equal(2, room.Fake.HumanAt(1));
+        Assert.Equal(1, room.Fake.HumanAt(0));
+        Assert.Equal((int)HealthState.Active, a.Got<Players>().Last().Entries.Single(e => e.Name == "b").Health);
+    }
+
+    [Fact]
+    public void HealthSilenceIsDisconnectedAndAClassicLineupGetsNeutralInput()
+    {
+        var room = new Room();
+        (Client a, Client b) = room.Started();
+        Play(room, 100 + 1000, (s, n) => 5, (a, 1), (b, 2));
+        Assert.Equal(5, room.Fake.Inputs[^1][1]);
+        Play(room, 6000, (s, n) => 5, (a, 1));                                                   // b sends nothing at all
+        Assert.Equal(HealthState.Disconnected, room.Core.HealthOf(2));
+        Assert.Equal(HealthState.Active, room.Core.HealthOf(1));
+        Assert.Equal(0, room.Fake.Inputs[^1][1]);                                           // not its last pad repeated
+        Assert.Equal(5, room.Fake.Inputs[^1][0]);
+        Assert.DoesNotContain(room.Fake.Commands, c => c.Command.Id == CommandId.SetController);
+    }
+
+    [Fact]
+    public void HealthAwayAfterAMinuteWithoutButtons()
+    {
+        var room = new Room();
+        (Client a, Client b) = room.Started();
+        Play(room, 100 + 59_000, (s, n) => n == 1 ? (byte)(s / 20 % 2) : (byte)0, (a, 1), (b, 2));                  // a presses something now and then
+        Assert.Equal(HealthState.Active, room.Core.HealthOf(2));
+        Play(room, 2000, (s, n) => n == 1 ? (byte)(s / 20 % 2) : (byte)0, (a, 1), (b, 2));
+        Assert.Equal(HealthState.Away, room.Core.HealthOf(2));
+        Assert.Equal(HealthState.Active, room.Core.HealthOf(1));
+        Play(room, 200, (s, n) => 8, (a, 1), (b, 2));                                            // any button
+        Assert.Equal(HealthState.Active, room.Core.HealthOf(2));
+    }
+
+    [Fact]
+    public void HeldBreakWaitsWithoutALimitByDefault()
+    {
+        var room = new Room();
+        (Client a, Client b) = room.Started();
+        room.Fake.BreakAfter = 5;
+        Play(room, 100 + 50 * 7, null, (a, 1), (b, 2));
+        Assert.Equal(5, room.Core.NextStep);
+        int pongs = a.Got<Ping>().Count();
+        Play(room, 10 * 60_000, null, (a, 1), (b, 2));                                      // ten minutes: still waiting, still answering
+        Assert.Equal(5, room.Core.NextStep);
+        Assert.True(a.Got<Ping>().Count() >= pongs + 2000);
+        Assert.Equal(HealthState.Active, room.Core.HealthOf(2));                            // nobody stalls in a held break
+    }
+
     [Fact]
     public void StepClockIsExact()
     {
@@ -262,8 +377,14 @@ public sealed class ServerCoreTests
     {
         var room = new Room();
         (Client a, Client b) = room.Started();
-        for (int s = 0; s < 30; s++) SendInput(a, 1, s, (byte)(s + 1));
-        room.Pump(100 + 50 * 30);
+        room.Pump(100);
+        for (int s = 0; s < 30; s++)                                                           // a keeps playing (E5.p: else stalled)
+        {
+            SendInput(a, 1, s, (byte)(s + 1));
+            room.Pump(50);
+        }
+
+        room.Pump(50);
 
         List<Confirmed> got = b.Got<Confirmed>().ToList();
         Assert.True(got.Count >= 29);

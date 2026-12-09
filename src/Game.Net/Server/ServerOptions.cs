@@ -44,7 +44,8 @@ namespace Kunio.Game.Net.Server
         /// <summary>Step 0 is due this long after Start is sent, so every client builds the match (and may show the versus screen).</summary>
         public int StartDelayMs { get; set; } = 3000;
 
-        /// <summary>A held half break ends after this long even when a captain is not ready (NETPLAY.md §13: the value is open; 2 min).</summary>
-        public int BreakLimitMs { get; set; } = 120_000;
+        /// <summary>A held half break ends after this long even when a captain is not ready; 0 (the default) = no limit: the break waits
+        /// for the players as long as needed (developer 2026-12-09; the server keeps answering meanwhile).</summary>
+        public int BreakLimitMs { get; set; }
     }
 }

@@ -182,8 +182,8 @@ input for a confirmed step is dropped.
 captains edit their line-ups (phase 2 screens) and the server confirms the next step with an `EndBreak` command (§8). The step clock
 of every peer restarts from that step's due time (`T0` is re-based). E5.f: while the break is held the lobby accepts MenuEdit 5
 (line-up) from the captains (LobbyState revision changes as usual); a captain signals ready with CommandRequest EndBreak (any valid
-arguments: the server sends its own); when every captain still present is ready, or after the time limit (`BreakLimitMs`, 2 min
-for now), the server makes the next step due at that moment and sends EndBreak with the lobby's line-ups.
+arguments: the server sends its own); when every captain still present is ready (no time limit by default: the break waits as long
+as the players need, developer 2026-12-09; `BreakLimitMs` > 0 sets one), the server makes the next step due at that moment and sends EndBreak with the lobby's line-ups.
 
 ## 7. Client simulation
 
@@ -264,6 +264,14 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
     any button gives the position back;
   - *disconnected*: no packet for 5 s or the connection drops: the AI plays and the slot (human number and position) is kept
     for 5 minutes.
+
+  E5.p (`Kunio.Game.Net.Server.Health.PlayerHealth`, `ServerCore.HealthOf`): progress is a newer Input step or a higher client step
+  in Ping; nothing counts as stalled while the server holds a break (Pings keep coming) or before step 0 is due. A human who leaves
+  *active* gets neutral input (0, not its last byte) and, with controller commands (`INetMatch.PositionOf`), SetController(AI) for
+  its object at the next step. Back to *active*, the position returns with SetController(human) as soon as the match is
+  `Changeable` (a pause or a break: a human takes a position only then, developer 2026-11-27), if the AI still drives it. A classic
+  line-up (four pads) has no controller commands: neutral input only. "Away" on request: CommandRequest SetController of the
+  human's own position to the AI (0).
 - **Leave** (either side) is reliable. A human who quits on purpose frees its slot at once: the AI plays its position and a
   captain is succeeded as in §5. A pause it owns can be released by the captains (command 1).
 - **Reconnect** within 5 minutes with the token: the server sends State at its latest confirmed step and the commands/inputs since;
@@ -317,7 +325,9 @@ content pack's gameplay data itself and refuses clients with another hash. Docke
 
 ## 13. Open questions
 
-- The time limit for a held break when nobody is absent (E5.f uses 2 min, `ServerOptions.BreakLimitMs`) and for the team select before the server decides
+- Whether a human who is active again may take its position back during play (now: at the next pause or break, the
+  2026-11-27 rule for humans taking positions; E5.p).
+- The time limit for the team select before the server decides
   for a silent captain.
 - Whether a client that joins during a match may take a free human number (now: only spectate until the next game).
 - The pause owner is a pad 1-4 in `PauseFlow`; in extended matches it must become a human number (E6.c/E6.g).

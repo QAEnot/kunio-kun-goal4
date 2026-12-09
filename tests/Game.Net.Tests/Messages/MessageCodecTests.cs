@@ -209,9 +209,10 @@ public sealed class MessageCodecTests
             .SelectMany(i => new byte[] { (byte)i, 0, 0 })).ToArray()));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 2, 5, 0, 0, 5, 0, 0 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 1, 0, 0, 0 }));
-        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 1, 3, 2, 0 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 1, 3, 8, 0 }));
         var players = (Players)MessageCodec.Read(new byte[] { 0x15, 2, 3, 1, 1, 0x41, 9, 0, 0 });
         Assert.Equal(new[] { (3, "A", true), (9, "", false) }, players.Entries.Select(e => ((int)e.PlayerId, e.Name, e.Matches)).ToArray());
+        Assert.Equal(3, ((Players)MessageCodec.Read(new byte[] { 0x15, 1, 3, 7, 0 })).Entries[0].Health);      // E5.p: bits 1-2
 
         // Input count 0 and 17, human 0 and 13.
         byte[] input = MessageCodec.ToBytes(new Input(1, 0, new byte[1], -1));
