@@ -1,0 +1,65 @@
+using Kunio.Client.Settings;
+using Kunio.Client.Ui;
+using Kunio.Client.Ui.Screens;
+using Kunio.Game.Net.Client;
+using Kunio.Game.Net.Messages;
+
+namespace Kunio.Client.Net;
+
+/// <summary>
+/// E24.c: the lobby's Room phase on <see cref="DraftScreen"/>: each frame the newest LobbyState's draft, this client's player id and the
+/// players' names go onto the screen; a captain's presses go to the server as LobbyRequests at once (the server answers with a new
+/// LobbyState; a refused request changes nothing). Created and removed by <see cref="LobbyScreen"/>.
+/// </summary>
+public partial class NetDraftView : UiScreenView
+{
+    private DraftScreen _screen = null!;
+    private NetClient _client = null!;
+
+    public DraftScreen Draft => _screen;
+
+    protected override UiScreen CreateScreen(ClientSettings settings)
+    {
+        _client = NetSession.Client!;
+        _screen = new DraftScreen(ClientText.For(settings));
+        _screen.NameOf = NameOf;
+        _screen.Playable = Playable;
+        _screen.Request += (action, a, b) =>
+        {
+            NetSession.AddLog($"draft: {action} {a} {b}");
+            _client.Request(action, a, b);
+        };
+        Sync();
+        return _screen;
+    }
+
+    /// <summary>The newest LobbyState onto the screen (each frame; the lobby calls it before a screenshot).</summary>
+    public void Sync()
+    {
+        if (_screen == null || _client.Lobby is not { } lobby) return;
+        _screen.Draft = lobby.Draft;
+        _screen.PlayerId = _client.PlayerId;
+    }
+
+    public override void _Process(double delta)
+    {
+        Sync();
+        base._Process(delta);
+    }
+
+    private string NameOf(int id)
+    {
+        if (_client.Players != null)
+            foreach (PlayerEntry p in _client.Players.Entries)
+                if (p.PlayerId == id) return p.Name;
+        return "#" + id;
+    }
+
+    private bool Playable(int id)
+    {
+        if (_client.Players != null)
+            foreach (PlayerEntry p in _client.Players.Entries)
+                if (p.PlayerId == id) return p.Matches;
+        return true;
+    }
+}

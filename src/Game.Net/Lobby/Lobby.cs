@@ -826,6 +826,7 @@ namespace Kunio.Game.Net.Lobbies
             }
 
             if (_turn == 1 && _captain[1] == 0) _turn = 0;
+            ForgetSelections();                                                             // a selected player may have become a captain
             Array.Clear(_slots, 0, Humans);
             var count = new int[2];
             var lineups = new TeamLineup[2];

@@ -246,6 +246,15 @@ public sealed class LobbyTests
     }
 
     [Fact]
+    public void ASelectedPlayerWhoBecomesTheOtherCaptainIsNoLongerSelected()
+    {
+        Lobby lobby = NewLobby(3);
+        Assert.True(Do(lobby, 1, LobbyAction.Select, 3));
+        lobby.Leave(2);                                                                             // side 1 takes 3 from the list
+        Assert.Equal((3, 0), (lobby.State.Draft.Captain(1), lobby.State.Draft.Selected(0)));
+    }
+
+    [Fact]
     public void TeamSelectGoesCaptainZeroThenCaptainOne()
     {
         Lobby lobby = NewLobby(3);

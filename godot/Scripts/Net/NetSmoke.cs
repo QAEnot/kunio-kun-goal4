@@ -29,12 +29,13 @@ public static class NetSmoke
     {
         NetSession.SmokeSeconds = seconds;
         var host = NetSession.StartHost(0, Key, "smoke");
-        NetSession.Join("127.0.0.1", host.Port, Key, "one");
-        NetSession.JoinExtra("127.0.0.1", host.Port, Key, "two");
+        _port = host.Port;
+        NetSession.Join("127.0.0.1", host.Port, Key, "one");                   // E24: "two" and "three" join in turn (AddPilots)
         tree.CallDeferred(SceneTree.MethodName.ChangeSceneToFile, LobbyScreen.ScenePath);
     }
 
     private const int Team1 = 5;
+    private static int _port;
     private static readonly byte[] Released = new byte[PadBindings.Pads];
     private static readonly byte[] Pressed = new byte[PadBindings.Pads];
     private static long _frame;
@@ -42,24 +43,46 @@ public static class NetSmoke
     private static LockerRoomScreen? _watched;
     private static KitPick? _twoKit;
 
-    /// <summary>E20.n: the own pilot acts in the Room only (takes number 1, readies); from Team select on the own client goes through
-    /// the game's screens (<see cref="Drive"/>).</summary>
+    /// <summary>E20.n: the own pilot acts in the Room only (readies the own captain, E24: once the draft is done); from Team select on
+    /// the own client goes through the game's screens (<see cref="Drive"/>).</summary>
     public static bool HoldsOwnPilot { get; private set; }
 
     public static void AddPilots()
     {
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, 0));
-        NetSession.Pilots.Add(new LobbyPilot(NetSession.Extra[0], 2, Team1));
         _clashSeen = _refused = _changed = false;
         _watched = null;
         _twoKit = null;
         HoldsOwnPilot = false;
-        NetClient own = NetSession.Client!, two = NetSession.Extra[0];
+        NetClient own = NetSession.Client!;
         own.LobbyChanged += () =>
         {
-            HoldsOwnPilot = own.Lobby is { Phase: not LobbyPhase.Room };
+            // The own pilot readies the own captain in the Room only, once "three" has joined and was picked (one captain alone would
+            // start at once: a side without a captain is the AI's).
+            HoldsOwnPilot = own.Lobby is not { Phase: LobbyPhase.Room } r || Placed(r.Draft) < 3 || r.Draft.List.Count > 0;
             if (own.Lobby is { Phase: LobbyPhase.Tactics, KitClash: true }) _clashSeen = true;
+            // E24: the captains are the first two players to join: "two" joins once "one" is side 0's captain, "three" once "two"
+            // captains side 1 ("three" waits in the list for the own captain's pick, E24.c's screenshot).
+            if (own.Lobby is not { Phase: LobbyPhase.Room } room) return;
+            if (NetSession.Extra.Count == 0 && room.Draft.Captain(0) == own.PlayerId) AddTwo();
+            else if (NetSession.Extra.Count == 1 && room.Draft.Captain(1) != 0)
+                NetSession.Pilots.Add(new LobbyPilot(NetSession.JoinExtra("127.0.0.1", _port, Key, "three"), 3, 0));
         };
+    }
+
+    private static int Placed(LobbyDraft d)
+    {
+        int n = 0;
+        for (int side = 0; side < 2; side++)
+            for (int p = 0; p < LobbyDraft.Positions; p++)
+                if (d.At(side, p) != 0) n++;
+        return n;
+    }
+
+    private static void AddTwo()
+    {
+        NetClient two = NetSession.JoinExtra("127.0.0.1", _port, Key, "two");
+        NetSession.Pilots.Add(new LobbyPilot(two, 2, Team1));
         // E20.n: in Tactics the second captain puts on the own side's shirt once (a clash of two humans: no Start), sent again on every
         // state until the lobby has it (an edit on a revision the server has moved past is refused as stale).
         two.LobbyChanged += () =>
@@ -85,9 +108,36 @@ public static class NetSmoke
             NetTeamSelectView teams => TeamSelectPress(teams.TeamSelect, lobby),
             NetLockerView locker => LockerPress(locker.Locker, lobby),
             NetKitView kit => KitPress((KitScreen)kit.Screen),
+            NetDraftView draft => DraftPress(draft.Draft),
             _ => PadBits.B,                                                     // Тактика is not part of the run: back
         };
         view.Screen.Update(Pressed);
+    }
+
+    // E24.c: the own captain (side 0) picks every playable list player on its turn: A on the name in the list, then A on the first
+    // empty own position; the pilots ready the captains once the list is empty.
+    private static byte DraftPress(DraftScreen s)
+    {
+        LobbyDraft d = s.Draft;
+        int own = s.OwnSide;
+        if (own < 0 || s.Question) return own < 0 ? (byte)0 : PadBits.B;
+        int waiting = -1;
+        for (int i = 0; i < d.List.Count; i++)
+            if (s.Playable(d.List[i])) { waiting = i; break; }
+        if (waiting < 0 || d.Turn != own && d.Owed(own) == 0) return 0;
+        var column = DraftScreen.Column.List;
+        int row = waiting;
+        if (d.Selected(own) == d.List[waiting])
+        {
+            column = own == 0 ? DraftScreen.Column.Left : DraftScreen.Column.Right;
+            row = 0;
+            while (row < DraftScreen.Positions && d.At(own, row) != 0) row++;
+            if (row == DraftScreen.Positions) return 0;
+        }
+        if (s.CursorColumn == DraftScreen.Column.Items) return PadBits.Up;
+        if (s.CursorColumn != column) return s.CursorColumn < column ? PadBits.Right : PadBits.Left;
+        if (s.CursorRow != row) return s.CursorRow < row ? PadBits.Down : PadBits.Up;
+        return PadBits.A;
     }
 
     private static byte TeamSelectPress(TeamSelectScreen s, LobbyState lobby) => s.StageOf(0) switch

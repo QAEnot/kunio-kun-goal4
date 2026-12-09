@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 263 из 276 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 264 из 276 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -199,8 +199,8 @@
 | E24 | **["Netplay lobby: captains draft the players into the teams' positions"](tasks/E24-lobby-draft/GROUP.md)** | ◐ |  | E5, E20 |  |
 | E24.a | &nbsp;&nbsp;&nbsp;&nbsp;["Design: the captains' draft in the lobby (rules, messages, protocol 3)"](tasks/E24-lobby-draft/a-draft-design/TASK.md) | ✅ | 45m | E20.n | → claude |
 | E24.b | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: the lobby's draft rules and the protocol 3 messages"](tasks/E24-lobby-draft/b-draft-server/TASK.md) | ✅ | 60m | E24.a | → claude |
-| E24.c | &nbsp;&nbsp;&nbsp;&nbsp;["Client: the draft screen (common list in the middle, two teams' positions, cursor, Ready, Reset)"](tasks/E24-lobby-draft/c-draft-screen/TASK.md) | ☐ ▶ | 60m | E24.b | → claude |
-| E24.d | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay smoke: captaincy handover, alternating picks, swap, return, reset by both, ready"](tasks/E24-lobby-draft/d-draft-smoke/TASK.md) | ☐ | 45m | E24.c | → claude |
+| E24.c | &nbsp;&nbsp;&nbsp;&nbsp;["Client: the draft screen (common list in the middle, two teams' positions, cursor, Ready, Reset)"](tasks/E24-lobby-draft/c-draft-screen/TASK.md) | ✅ | 60m | E24.b | → claude |
+| E24.d | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay smoke: captaincy handover, alternating picks, swap, return, reset by both, ready"](tasks/E24-lobby-draft/d-draft-smoke/TASK.md) | ☐ ▶ | 45m | E24.c | → claude |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ✅ |  |  |  |
 | E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ✅ |  |  |  |
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |

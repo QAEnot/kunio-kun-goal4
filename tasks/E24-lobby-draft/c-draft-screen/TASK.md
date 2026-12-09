@@ -1,10 +1,10 @@
 ---
 id: E24.c
 title: "Client: the draft screen (common list in the middle, two teams' positions, cursor, Ready, Reset)"
-status: todo
+status: done
 estimate: 60m
 depends: E24.b
-scope: godot/Scripts/Net/; godot/Scripts/Ui/; godot/Scenes/; data/text/; tasks/E24-lobby-draft/c-draft-screen/
+scope: godot/Scripts/Net/; godot/Scripts/Ui/; godot/Scenes/; data/text/; src/Game.Net/Lobby/Lobby.cs; tests/Game.Net.Tests/Lobby/; tasks/E24-lobby-draft/c-draft-screen/
 owner:
 assignee: claude
 needs: rom
@@ -45,6 +45,6 @@ python scripts/task.py test Game.Presentation.Tests "Draft"
 Expected: pass; Godot smoke and `--smoke-netplay` pass.
 
 ## Done when
-- [ ] A captain drafts with the pad alone; the others see the same state.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E24.c: …`.
+- [x] A captain drafts with the pad alone; the others see the same state.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E24.c: …`.
