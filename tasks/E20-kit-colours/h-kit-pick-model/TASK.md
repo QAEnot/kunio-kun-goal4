@@ -1,10 +1,10 @@
 ---
 id: E20.h
 title: Kit picks from T358's kit table, saved per team; random non-clashing kit for an AI side
-status: todo
+status: done
 estimate: 60m
 depends: E20.f
-scope: src/Game.Presentation/Modern/; godot/Scripts/Boot/MatchKitChoice.cs; godot/Scripts/Settings/; tests/Game.Presentation.Tests/; tasks/E20-kit-colours/h-kit-pick-model/
+scope: src/Game.Presentation/Modern/; godot/Scripts/Boot/MatchKitChoice.cs; godot/Scripts/Boot/RomPicker.cs; godot/Scripts/Settings/; tests/Game.Presentation.Tests/; tasks/E20-kit-colours/h-kit-pick-model/
 owner:
 assignee: claude
 needs: rom
@@ -50,6 +50,6 @@ python scripts/task.py test Game.Presentation.Tests "KitPick|KitClash"
 ```
 
 ## Done when
-- [ ] Picks become match kits, are saved per team and an AI side never clashes.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E20.h: …`.
+- [x] Picks become match kits, are saved per team and an AI side never clashes.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E20.h: …`.

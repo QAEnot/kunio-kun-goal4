@@ -4,7 +4,9 @@ using Kunio.Game.Content.Kits;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Core;
 using Kunio.Game.Core.Flow;
+using Kunio.Game.Core.Sprites;
 using Kunio.Game.Presentation.Modern;
+using Kunio.Client.Settings;
 
 namespace Kunio.Client.Boot;
 
@@ -13,11 +15,61 @@ namespace Kunio.Client.Boot;
 /// half (<see cref="Names"/>); a computer side wears its default kit. <see cref="Build"/> turns the choices into <see cref="MatchKits"/>
 /// (side 0 is the left side, <see cref="MatchConfig.HostTeam"/>) and applies the clash rule (<see cref="KitClash.Resolve"/>: the guest side
 /// changes). Presentation only: nothing here reaches the gameplay or <see cref="MatchConfig"/>.
+/// <para>E20.h (developer, 2026-12-09): with T358's image the kits are picks from its kit table (<see cref="KitPick"/>): a human side
+/// wears its team's saved pick (<see cref="Saved"/>, <see cref="Remember"/>; none yet: the side's default), a computer side a random
+/// pick that does not clash; the picks of the match are kept in <see cref="Picks"/> (team select and the Kit menu set them).</para>
 /// </summary>
 public static class MatchKitChoice
 {
     /// <summary>The kit name chosen for config team 0 and 1 ("" = the default kit). One for the match: set before the first half.</summary>
     public static readonly string[] Names = { "", "" };
+
+    /// <summary>E20.h: the kit picks of the match by config team, each with the team id it was made for (a pick for another team is
+    /// not used). Set by team select and the Kit menu; <see cref="Build"/> fills the missing ones.</summary>
+    public static readonly (int Team, KitPick Pick)?[] Picks = new (int, KitPick)?[2];
+
+    /// <summary>E20.h: forgets the match's picks (a new team select).</summary>
+    public static void ClearPicks() => Picks[0] = Picks[1] = null;
+
+    /// <summary>E20.h: the pick team <paramref name="team"/> (0-13) was last given by a human, or null.</summary>
+    public static KitPick? Saved(int team)
+    {
+        string[] kits = new SettingsStore().Load().Kits;
+        return (uint)team < (uint)kits.Length && KitPick.TryParse(kits[team], out KitPick pick) ? pick : null;
+    }
+
+    /// <summary>E20.h: saves <paramref name="pick"/> as team <paramref name="team"/>'s kit (the settings file).</summary>
+    public static void Remember(int team, KitPick pick)
+    {
+        if ((uint)team >= ClientSettings.KitTeams) return;
+        var store = new SettingsStore();
+        ClientSettings settings = store.Load();
+        settings.Kits[team] = pick.ToString();
+        store.Save(settings);
+    }
+
+    /// <summary>E20.h: the match's picks by config team: a pick of <see cref="Picks"/> made for the team; else a human team's saved
+    /// pick or its side's default (<see cref="KitPick.Default"/>); then a computer team a random pick that does not clash with the other
+    /// side. The results are kept in <see cref="Picks"/> (the second half wears the same).</summary>
+    public static KitPick[] PicksFor(MatchConfig config, T358SpriteImage image, uint seed)
+    {
+        if (config is null) throw new ArgumentNullException(nameof(config));
+        var picks = new KitPick?[2];
+        for (int ct = 0; ct < 2; ct++)
+        {
+            int team = config.Team(ct), side = ct == config.HostTeam ? 0 : 1;
+            if (Picks[ct] is { } kept && kept.Team == team) picks[ct] = kept.Pick;
+            else if (config.Humans(ct) > 0) picks[ct] = Saved(team) ?? KitPick.Default(side);
+        }
+        for (int ct = 0; ct < 2; ct++)
+        {
+            if (picks[ct] != null) continue;
+            KitPick other = picks[ct ^ 1] ?? KitPick.Default(ct == config.HostTeam ? 1 : 0);
+            picks[ct] = KitPick.RandomAgainst(image, other.Field, seed + (uint)ct * 0x9E3779B9u);
+        }
+        for (int ct = 0; ct < 2; ct++) Picks[ct] = (config.Team(ct), picks[ct]!.Value);
+        return new[] { picks[0]!.Value, picks[1]!.Value };
+    }
 
     /// <summary>A new match: both teams in their default kits until a captain chooses.</summary>
     public static void Reset() => Names[0] = Names[1] = "";
@@ -43,6 +95,16 @@ public static class MatchKitChoice
     public static MatchKits Build(MatchConfig config, ResolvedContent? content, ClassicPrgRom rom, byte[] systemPalette)
     {
         if (config is null) throw new ArgumentNullException(nameof(config));
+        if (KunioSession.SpriteImage is { } image)
+        {
+            // E20.h: picks from T358's kit table by side (side 0 the host team); two humans' clashing picks: the guest darkened until
+            // E20.g blocks the start.
+            KitPick[] picks = PicksFor(config, image, unchecked((uint)Environment.TickCount));
+            KitPick host = picks[config.HostTeam], guest = picks[config.HostTeam ^ 1];
+            MatchKits picked = KitPick.ToMatchKits(image, host, guest);
+            return KitClash.Resolve(picked, config.Team(config.HostTeam), config.Team(config.HostTeam ^ 1),
+                Array.Empty<(string, Kit, Kit)>(), rom, systemPalette);
+        }
         var teams = new int[2];
         var names = new string[2];
         var kits = new Kit[4];
