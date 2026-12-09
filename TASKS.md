@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 270 из 278 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 270 из 279 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -288,7 +288,7 @@
 | E4.10 | &nbsp;&nbsp;&nbsp;&nbsp;[Pad 3 Select freeze (07:CEA0) hangs Core forever; make it a multi-step freeze](tasks/E4-client/E4.10-pad3-freeze/TASK.md) | ✅ | 60m | E4.9 | → claude |
 | E4.11 | &nbsp;&nbsp;&nbsp;&nbsp;[Sound requests' APU writes reach the synth (stuck notes on pause and screen changes); audio latency 40 ms](tasks/E4-client/E4.11-sound-requests/TASK.md) | ✅ | 60m | E4.9 | → claude |
 | E4.12 | &nbsp;&nbsp;&nbsp;&nbsp;[Start during the attract demo stops Core (terrain pointer into PPU registers on screen 01/0A)](tasks/E4-client/E4.12-demo-start-terrain/TASK.md) | ✅ | 60m | E4.10, E4.11 | → claude |
-| E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ✅ |  |  |  |
+| E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ◐ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ✅ | 60m | E5.a | → claude |
 | E5.c | &nbsp;&nbsp;&nbsp;&nbsp;[Messages and binary serializer](tasks/E5-netplay/c-messages/TASK.md) | ✅ | 60m | E5.b | → claude |
@@ -307,6 +307,7 @@
 | E5.p | &nbsp;&nbsp;&nbsp;&nbsp;[Player health states and AI take-over](tasks/E5-netplay/p-health/TASK.md) | ✅ | 45m | E5.f | → claude |
 | E5.q | &nbsp;&nbsp;&nbsp;&nbsp;[Break vote for absent players and the everybody-gone timer](tasks/E5-netplay/q-break-vote/TASK.md) | ✅ | 45m | E5.k | → claude |
 | E5.r | &nbsp;&nbsp;&nbsp;&nbsp;[The network match plays under the room's view rule (wide screen in netplay)](tasks/E5-netplay/r-net-view-rule/TASK.md) | ✅ | 30m | E5.m | → claude |
+| E5.s | &nbsp;&nbsp;&nbsp;&nbsp;[The host's match settings in the netplay room (mode, half time, bots, humidity, view, super shots)](tasks/E5-netplay/s-room-settings/TASK.md) | ☐ ▶ | 60m | E5.r, E24.c | → claude |
 | E6 | **[12 human players (extended mode)](tasks/E6-twelve-players/GROUP.md)** | ✅ |  |  |  |
 | E6.a | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and design: one human per player](tasks/E6-twelve-players/a-control-design/TASK.md) | ✅ | 60m | E5.a |  |
 | E6.b | &nbsp;&nbsp;&nbsp;&nbsp;[`HumanControl` state, snapshot and hash](tasks/E6-twelve-players/b-human-control/TASK.md) | ✅ | 60m | E6.a | → claude |
