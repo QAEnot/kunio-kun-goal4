@@ -446,8 +446,20 @@ public partial class RomPicker : Control
                 for (int i = 0; i < 16 && Kunio.Game.Presentation.Modern.KitPick.Shirt(three.KitOf(1).Field) != Kunio.Game.Presentation.Modern.KitPick.Shirt(three.KitOf(0).Field); i++)
                     Tap3(1, PadBits.Right);
                 bool shown = three.Clash;
+                // E20.g: both sides done in clashing kits: player 1's A does not start; side 1 steps back, changes its shirt, starts.
+                int starts = 0;
+                three.Done += _ => starts++;
+                Tap3(1, PadBits.A); Tap3(1, PadBits.A); Tap3(0, PadBits.A); Tap3(0, PadBits.A);
+                bool done3 = three.StageOf(0) == Kunio.Client.Ui.Screens.TeamSelectScreen.KitStage.Done
+                    && three.StageOf(1) == Kunio.Client.Ui.Screens.TeamSelectScreen.KitStage.Done;
+                Tap3(0, PadBits.A); Tap3(0, PadBits.Start);
+                bool blocked = done3 && three.Clash && starts == 0;
+                Tap3(1, PadBits.B); Tap3(1, PadBits.B);
                 Tap3(1, PadBits.Right);
-                clash = shown && !three.Clash;
+                bool changed = !three.Clash;
+                Tap3(1, PadBits.A); Tap3(1, PadBits.A); Tap3(0, PadBits.A);
+                clash = shown && blocked && changed && starts == 1;
+                if (!clash) throw new InvalidOperationException($"team select clash: shown={shown} done={done3} blocked={blocked} changed={changed} starts={starts} stages {three.StageOf(0)}/{three.StageOf(1)}");
             }
             if (!ask || !bans || !cpuTurn || !back || !red || !config || !own || !both || !kits || !cpuKit || !clash)
                 throw new InvalidOperationException($"team select: ask={ask} bans={bans} cpuTurn={cpuTurn} back={back} red={red} config={config} ({done?.Team(0)}/{left} {done?.Team(1)}/{right} {done?.AutobanCount}) own={own} both={both} kits={kits} cpuKit={cpuKit} clash={clash}");
@@ -605,6 +617,15 @@ public partial class RomPicker : Control
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14h1-locker-room.png")); }
+            // E20.g: В игру in clashing kits is refused: the cursor goes to Форма (when offered) and the screen says why.
+            var shown = (Kunio.Client.Ui.Screens.LockerRoomScreen)view.Screen;
+            shown.PlayBlocked = () => true;
+            var both = new byte[4];
+            both[0] = both[1] = PadBits.A; shown.Update(both); both[0] = both[1] = 0; shown.Update(both);
+            bool refused = shown.Refused && shown.Cursor == (shown.Enabled.Contains(Kunio.Client.Ui.Screens.LockerRoomScreen.Item.Kit) ? 7 : 2);
+            view.Redraw();
+            if (shots != null) view.SavePng(Path.Combine(shots, "e20g-locker-clash.png"));
+            shown.PlayBlocked = null;
             var s = new Kunio.Client.Ui.Screens.LockerRoomScreen(Kunio.Game.Content.Text.Strings.Create("ru"), 2, 1);
             var pads = new byte[4];
             void Tap(int pad, byte bits) { pads[pad] = bits; s.Update(pads); pads[pad] = 0; s.Update(pads); }
@@ -624,8 +645,8 @@ public partial class RomPicker : Control
             bool captains = two.Count == 2 && two[0] == (1, 0) && two[1] == (0, 1)
                 && Kunio.Client.Ui.Screens.LockerRoomView.Captains(new Kunio.Game.Core.Flow.MatchConfig(1, 0)).Count == 1
                 && Kunio.Client.Ui.Screens.LockerRoomView.Captains(new Kunio.Game.Core.Flow.MatchConfig(0, 0)).Count == 0;
-            if (!owner || !moves || !disabled || !back || !play || !captains)
-                throw new InvalidOperationException($"locker room: owner={owner} moves={moves} disabled={disabled} back={back} play={play} captains={captains}");
+            if (!owner || !moves || !disabled || !back || !play || !captains || !refused)
+                throw new InvalidOperationException($"locker room: owner={owner} moves={moves} disabled={disabled} back={back} play={play} captains={captains} refused={refused}");
             GD.Print("KUNIO SMOKE LOCKER ROOM ok");
         }
         finally { RemoveChild(view); view.QueueFree(); }
@@ -796,7 +817,10 @@ public partial class RomPicker : Control
         Kunio.Client.Ui.Screens.KitView.Save = false;                       // the smoke leaves the settings file alone
         var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.KitView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.KitView>();
         view.ReadPads = false;
+        var humans = new Kunio.Game.Core.Flow.MatchConfig(1, 1, team0: 0, team1: 0, allowSameTeam: true);
+        KunioSession.Config = humans;                                       // E20.g: two humans, so the opponent stays put
         AddChild(view);
+        KunioSession.Config = config;
         try
         {
             var locker = new Kunio.Client.Ui.Screens.LockerRoomScreen(Kunio.Game.Content.Text.Strings.Create("ru"), 1, 0);
@@ -838,7 +862,8 @@ public partial class RomPicker : Control
             {
                 Tap(PadBits.Up); Tap(PadBits.Up); Tap(PadBits.Up);              // Футболка
                 for (int i = 0; i < 16 && !s.Clash; i++) Tap(PadBits.Right);
-                clash = s.Clash;
+                // E20.g: the clash refuses the start; a computer opponent would take another kit instead.
+                clash = s.Clash && MatchKitChoice.Clash(humans) && MatchKitChoice.Avoid(config, 0, 7) && !MatchKitChoice.Clash(config);
             }
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");

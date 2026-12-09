@@ -178,6 +178,7 @@ public sealed class TeamSelectScreen : UiScreen
         bool both = _stage[0] == KitStage.Done && _stage[1] == KitStage.Done;
         if (pad == 0 && both && (pressed & (PadBits.A | PadBits.Start)) != 0)
         {
+            if (Clash) return true;                                             // E20.g: two humans in clashing kits do not start
             Done?.Invoke(ToConfig());
             return true;
         }

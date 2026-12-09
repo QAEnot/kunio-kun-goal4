@@ -67,6 +67,8 @@ public partial class LockerRoomView : UiScreenView
         screen.Enabled.Add(LockerRoomScreen.Item.Weather);                     // E14.h.4
         screen.Enabled.Add(LockerRoomScreen.Item.Info);                        // E18.k
         if (Half == 1 && KunioSession.SpriteImage != null) screen.Enabled.Add(LockerRoomScreen.Item.Kit);   // E20.d/E20.j: one kit for the match, from T358's table
+        if (Half == 1) screen.PlayBlocked = () => MatchKitChoice.Clash(config);  // E20.g: no start in clashing kits
+        screen.PlayRefused += () => GD.Print($"Locker room: kits clash ({MatchKitChoice.Picks[0]?.Pick} / {MatchKitChoice.Picks[1]?.Pick}), В игру refused");
         screen.Chosen += item =>
         {
             if (item == LockerRoomScreen.Item.Tactics)

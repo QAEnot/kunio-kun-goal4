@@ -36,8 +36,7 @@ public partial class KitView : UiScreenView
             if (MatchKitChoice.Picks[0]?.Team != config.Team(0) || MatchKitChoice.Picks[1]?.Team != config.Team(1))
                 MatchKitChoice.PicksFor(config, image, unchecked((uint)System.Environment.TickCount));
             pick = MatchKitChoice.Picks[Team]!.Value.Pick;
-            byte opponent = MatchKitChoice.Picks[Team ^ 1]!.Value.Pick.Field;
-            clashes = field => KitPick.Clashes(image, field, opponent);
+            clashes = field => KitPick.Clashes(image, field, MatchKitChoice.Picks[Team ^ 1]!.Value.Pick.Field);
         }
         TeamLineup lineup = config.Lineup(Team);
         int team = config.Team(Team);
@@ -45,6 +44,8 @@ public partial class KitView : UiScreenView
         screen.Changed += kit =>
         {
             MatchKitChoice.Picks[Team] = (team, kit);
+            if (MatchKitChoice.Avoid(config, Team, unchecked((uint)System.Environment.TickCount)))   // E20.g: a computer side moves aside
+                GD.Print($"Kit: the computer side takes {MatchKitChoice.Picks[Team ^ 1]!.Value.Pick}");
             GD.Print($"Kit: config team {Team} (team {team}) wears {kit}{(screen.Clash ? ", clashes" : "")}");
             if (Save) MatchKitChoice.Remember(team, kit);
         };

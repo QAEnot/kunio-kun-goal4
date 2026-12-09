@@ -14,7 +14,7 @@ namespace Kunio.Client.Boot;
 /// E20.d (design E20.a §4): the kits of an offline match. Each human captain chooses their team's kit in the locker room before the first
 /// half (<see cref="Names"/>); a computer side wears its default kit. <see cref="Build"/> turns the choices into <see cref="MatchKits"/>
 /// (side 0 is the left side, <see cref="MatchConfig.HostTeam"/>) and applies the clash rule (<see cref="KitClash.Resolve"/>: the guest side
-/// changes). Presentation only: nothing here reaches the gameplay or <see cref="MatchConfig"/>.
+/// changes; without T358's image only, E20.g). Presentation only: nothing here reaches the gameplay or <see cref="MatchConfig"/>.
 /// <para>E20.h (developer, 2026-12-09): with T358's image the kits are picks from its kit table (<see cref="KitPick"/>): a human side
 /// wears its team's saved pick (<see cref="Saved"/>, <see cref="Remember"/>; none yet: the side's default), a computer side a random
 /// pick that does not clash; the picks of the match are kept in <see cref="Picks"/> (team select and the Kit menu set them).</para>
@@ -71,6 +71,26 @@ public static class MatchKitChoice
         return new[] { picks[0]!.Value, picks[1]!.Value };
     }
 
+    /// <summary>E20.g: whether the match's picks (<see cref="Picks"/>, both made for <paramref name="config"/>'s teams) clash: the match
+    /// must not start. False without T358's image or without both picks.</summary>
+    public static bool Clash(MatchConfig config)
+    {
+        if (config is null) throw new ArgumentNullException(nameof(config));
+        return KunioSession.SpriteImage is { } image && Picks[0] is { } a && Picks[1] is { } b && a.Team == config.Team(0) && b.Team == config.Team(1)
+            && KitPick.Clashes(image, a.Pick.Field, b.Pick.Field);
+    }
+
+    /// <summary>E20.g: after config team <paramref name="changed"/>'s pick changed, a computer opponent whose pick now clashes takes a
+    /// new random one; returns whether it did.</summary>
+    public static bool Avoid(MatchConfig config, int changed, uint seed)
+    {
+        if (config is null) throw new ArgumentNullException(nameof(config));
+        int other = changed ^ 1;
+        if (config.Humans(other) > 0 || !Clash(config) || KunioSession.SpriteImage is not { } image) return false;
+        Picks[other] = (config.Team(other), KitPick.RandomAgainst(image, Picks[changed]!.Value.Pick.Field, seed));
+        return true;
+    }
+
     /// <summary>A new match: both teams in their default kits until a captain chooses.</summary>
     public static void Reset() => Names[0] = Names[1] = "";
 
@@ -97,13 +117,10 @@ public static class MatchKitChoice
         if (config is null) throw new ArgumentNullException(nameof(config));
         if (KunioSession.SpriteImage is { } image)
         {
-            // E20.h: picks from T358's kit table by side (side 0 the host team); two humans' clashing picks: the guest darkened until
-            // E20.g blocks the start.
+            // E20.h: picks from T358's kit table by side (side 0 the host team), worn as they are. E20.g (developer, 2026-12-09): no
+            // automatic change: a computer side never clashes and two humans' clashing picks do not start (team select, locker room).
             KitPick[] picks = PicksFor(config, image, unchecked((uint)Environment.TickCount));
-            KitPick host = picks[config.HostTeam], guest = picks[config.HostTeam ^ 1];
-            MatchKits picked = KitPick.ToMatchKits(image, host, guest);
-            return KitClash.Resolve(picked, config.Team(config.HostTeam), config.Team(config.HostTeam ^ 1),
-                Array.Empty<(string, Kit, Kit)>(), rom, systemPalette);
+            return KitPick.ToMatchKits(image, picks[config.HostTeam], picks[config.HostTeam ^ 1]);
         }
         var teams = new int[2];
         var names = new string[2];

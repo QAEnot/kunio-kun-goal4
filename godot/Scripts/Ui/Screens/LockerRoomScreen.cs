@@ -75,6 +75,17 @@ public sealed class LockerRoomScreen : UiScreen
     /// <summary>A or Start on an enabled item.</summary>
     public event Action<Item>? Chosen;
 
+    /// <summary>E20.g: whether В игру is refused now (the two sides' kits clash): the cursor goes to Форма and the screen says why.</summary>
+    public Func<bool>? PlayBlocked { get; set; }
+
+    /// <summary>E20.g: В игру was refused and the clash is still there.</summary>
+    public bool Refused => _refused && PlayBlocked?.Invoke() == true;
+
+    /// <summary>E20.g: В игру refused.</summary>
+    public event Action? PlayRefused;
+
+    private bool _refused;
+
     protected override void Build()
     {
         Strings t = Text;
@@ -89,7 +100,17 @@ public sealed class LockerRoomScreen : UiScreen
         int move = (pressed & PadBits.Up) != 0 ? 0 : (pressed & PadBits.Down) != 0 ? 1 : (pressed & PadBits.Left) != 0 ? 2 : (pressed & PadBits.Right) != 0 ? 3 : -1;
         if (move >= 0) Cursor = Next(Cursor, move);
         if ((pressed & PadBits.B) != 0) Cursor = (int)Item.Play;
-        else if ((pressed & (PadBits.A | PadBits.Start)) != 0 && Enabled.Contains((Item)Cursor)) Chosen?.Invoke((Item)Cursor);
+        else if ((pressed & (PadBits.A | PadBits.Start)) != 0 && Enabled.Contains((Item)Cursor))
+        {
+            if (Cursor == (int)Item.Play && PlayBlocked?.Invoke() == true)
+            {
+                _refused = true;
+                if (Enabled.Contains(Item.Kit)) Cursor = (int)Item.Kit;
+                PlayRefused?.Invoke();
+                return true;
+            }
+            Chosen?.Invoke((Item)Cursor);
+        }
         return true;
     }
 
@@ -176,6 +197,7 @@ public sealed class LockerRoomScreen : UiScreen
 
         public override void Draw(UiCanvas canvas, bool focused)
         {
+            if (_s.Refused) canvas.Centred(Y + 91, _s.Text["teams.kit_clash"], UiColors.Used);   // E20.g: under the box
             canvas.Frame(24, Y, 208, 88, UiColors.Text);                       // E18.j: 2 px, as the hack's tiles 40C-41A
             canvas.Frame(25, Y + 1, 206, 86, UiColors.Text);
             for (int i = 0; i < Places.Length; i++)
