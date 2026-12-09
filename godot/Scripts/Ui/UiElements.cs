@@ -66,7 +66,7 @@ public sealed class UiHeader : UiElement
 }
 
 /// <summary>
-/// A row of choices: an optional label, then the values one space apart; the chosen value is red (E22.i, as used teams; white when the row has one value), the others teal (T358). The row with the
+/// A row of choices: an optional label, then the values one space apart; the chosen value is white, the others teal (T358); a value the player picked has the E22.o mark. The row with the
 /// focus has the marker left of its chosen value (E18.f, T358: no underline). Left/right change the choice (no wrap).
 /// </summary>
 public sealed class UiOptionRow : UiElement
@@ -103,12 +103,16 @@ public sealed class UiOptionRow : UiElement
 
     public override bool Focusable => true;
 
+    /// <summary>E22.o: the player changed the value on this screen (set by <see cref="Step"/>; the screen may set or clear it).</summary>
+    public bool Picked { get; set; }
+
     /// <summary>Moves the choice by <paramref name="delta"/>; true when it changed.</summary>
     public override bool Step(int delta)
     {
         int before = _selected;
         Selected = _selected + delta;
         if (before == _selected) return false;
+        Picked = true;
         Changed?.Invoke(_selected);
         return true;
     }
@@ -126,7 +130,7 @@ public sealed class UiOptionRow : UiElement
         for (int i = 0; i < Values.Count; i++)
         {
             int w = UiCanvas.Measure(Values[i]);
-            canvas.Text(x, Y, Values[i], UiColors.Choice(i == _selected, Values.Count, Bright));
+            canvas.Choice(x, Y, Values[i], i == _selected, Picked, Bright);
             if (focused && i == _selected) canvas.Marker(x - 8, Y);
             x += w + 8;
         }
@@ -159,11 +163,15 @@ public sealed class UiOptionGrid : UiElement
 
     public override bool Focusable => true;
 
+    /// <summary>E22.o: the player changed the value on this screen.</summary>
+    public bool Picked { get; set; }
+
     public override bool Step(int delta)
     {
         int before = _selected;
         Selected = _selected + delta;
         if (before == _selected) return false;
+        Picked = true;
         Changed?.Invoke(_selected);
         return true;
     }
@@ -173,13 +181,13 @@ public sealed class UiOptionGrid : UiElement
         for (int i = 0; i < Values.Count; i++)
         {
             (string text, int x, int y) = Values[i];
-            canvas.Text(x, y, text, UiColors.Choice(i == _selected, Values.Count, Bright));
+            canvas.Choice(x, y, text, i == _selected, Picked, Bright);
             if (focused && i == _selected) canvas.Marker(x - 8, y);
         }
     }
 }
 
-/// <summary>An on/off option ("+пенальти"): white when on, teal when off, grey and skipped by the focus when not <see cref="Enabled"/>.
+/// <summary>An on/off option ("+пенальти"): white when on (E22.o: marked when the player turned it on), teal when off, grey and skipped by the focus when not <see cref="Enabled"/>.
 /// Left/right flip it (A moves on, as on every row).</summary>
 public sealed class UiToggle : UiElement
 {
@@ -193,26 +201,31 @@ public sealed class UiToggle : UiElement
 
     public override bool Focusable => Enabled;
 
+    /// <summary>E22.o: the player flipped it on this screen.</summary>
+    public bool Picked { get; set; }
+
     public override bool Step(int delta) => Flip();
 
     private bool Flip()
     {
         if (!Enabled) return false;
         On = !On;
+        Picked = true;
         Changed?.Invoke(On);
         return true;
     }
 
     public override void Draw(UiCanvas canvas, bool focused)
     {
-        canvas.Text(X, Y, Text, !Enabled ? UiColors.Dim : On ? UiColors.Used : UiColors.Other);   // E22.i: on is red, as a chosen value
+        canvas.Text(X, Y, Text, !Enabled ? UiColors.Dim : UiColors.Choice(On, Picked, bright: false));
+        if (Enabled && On && Picked) canvas.PickedMark(X, Y, Text);                          // E22.o
         if (Enabled && Text.StartsWith('+')) canvas.Text(X, Y, "+", UiColors.Text);           // E18.g: T358's "+" is white either way
         if (focused) canvas.Marker(X - 8, Y);
     }
 }
 
-/// <summary>E22.e: a setting on one line: the label at <see cref="LabelX"/>, the current value at <see cref="ValueX"/> (red, as a chosen
-/// value; grey when not <see cref="Enabled"/>). Left/right step through the values (no wrap). The marker left of the label.</summary>
+/// <summary>E22.e: a setting on one line: the label at <see cref="LabelX"/>, the current value at <see cref="ValueX"/> (white; marked
+/// when the player changed it, E22.o; grey when not <see cref="Enabled"/>). Left/right step through the values (no wrap). The marker left of the label.</summary>
 public sealed class UiValueRow : UiElement
 {
     public UiValueRow(string label, IEnumerable<string> values, int selected = 0)
@@ -240,11 +253,15 @@ public sealed class UiValueRow : UiElement
 
     public override bool Focusable => Enabled;
 
+    /// <summary>E22.o: the player changed the value on this screen.</summary>
+    public bool Picked { get; set; }
+
     public override bool Step(int delta)
     {
         int before = _selected;
         Selected = _selected + delta;
         if (before == _selected) return false;
+        Picked = true;
         Changed?.Invoke(_selected);
         return true;
     }
@@ -252,7 +269,8 @@ public sealed class UiValueRow : UiElement
     public override void Draw(UiCanvas canvas, bool focused)
     {
         canvas.Text(LabelX, Y, Label, Enabled ? UiColors.Text : UiColors.Dim);
-        canvas.Text(ValueX, Y, Values[_selected], Enabled ? UiColors.Used : UiColors.Dim);
+        if (Enabled) canvas.Choice(ValueX, Y, Values[_selected], chosen: true, Picked);
+        else canvas.Text(ValueX, Y, Values[_selected], UiColors.Dim);
         if (focused) canvas.Marker(LabelX - 8, Y);
     }
 }
@@ -266,6 +284,9 @@ public sealed class UiActionRow : UiElement
 
     /// <summary>A value shown at <see cref="ValueX"/> (a key's name), or null.</summary>
     public string? Value { get; set; }
+
+    /// <summary>E22.o: the player set <see cref="Value"/> on this screen (a key rebound).</summary>
+    public bool Picked { get; set; }
     public int ValueX { get; set; } = 136;
     public event Action? Chosen;
 
@@ -280,7 +301,7 @@ public sealed class UiActionRow : UiElement
     public override void Draw(UiCanvas canvas, bool focused)
     {
         canvas.Text(X, Y, Text, Value == null ? UiColors.Other : UiColors.Text);
-        if (Value != null) canvas.Text(ValueX, Y, Value, UiColors.Used);
+        if (Value != null) canvas.Choice(ValueX, Y, Value, chosen: true, Picked);
         if (focused) canvas.Marker(X - 8, Y);
     }
 }

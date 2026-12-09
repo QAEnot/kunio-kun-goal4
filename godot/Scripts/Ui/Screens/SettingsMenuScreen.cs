@@ -138,10 +138,12 @@ public sealed class SettingsMenuScreen : UiScreen
             int button = b;
             AddAction($"key{b}", t[ButtonNames[b]], () => Rebinding = button);
             ((UiActionRow)Rows[$"key{b}"]).Value = KeyName(Bindings.Keys[Pad, b]);
+            ((UiActionRow)Rows[$"key{b}"]).Picked = _picked.Contains($"key{Pad}.{b}");
         }
         AddAction("gamepad", t["options.controls.gamepad"], () => Rebinding = -1);
         ((UiActionRow)Rows["gamepad"]).Value = Bindings.Joypad[Pad] < 0 ? t["common.none"] : (Bindings.Joypad[Pad] + 1).ToString();
-        AddAction("defaults", t["settings.defaults"], () => { Bindings = PadBindings.Defaults(); Relabel(Text); });
+        ((UiActionRow)Rows["gamepad"]).Picked = _picked.Contains($"key{Pad}.gamepad");
+        AddAction("defaults", t["settings.defaults"], () => { Bindings = PadBindings.Defaults(); _picked.RemoveWhere(k => k.StartsWith("key")); Relabel(Text); });
         AddAction("back", t["common.back"], () => Open(Page.Main));
     }
 
@@ -186,11 +188,13 @@ public sealed class SettingsMenuScreen : UiScreen
                 for (int b = 0; b < 8; b++)
                     if (Bindings.Keys[p, b] == k) Bindings.Keys[p, b] = Key.None;
             Bindings.Keys[Pad, button] = k;
+            _picked.Add($"key{Pad}.{button}");
         }
         else if (slot is int s)
         {
             for (int p = 0; p < PadBindings.Pads; p++) if (Bindings.Joypad[p] == s) Bindings.Joypad[p] = -1;
             Bindings.Joypad[Pad] = s;
+            _picked.Add($"key{Pad}.gamepad");
         }
         else return;
         Rebinding = null;
@@ -218,11 +222,16 @@ public sealed class SettingsMenuScreen : UiScreen
 
     private void AddValue(string name, string label, IEnumerable<string> values, int selected, Action<int> changed)
     {
-        var row = new UiValueRow(label, values, Math.Max(0, selected)) { Y = NextY() };
+        string key = name == "pad" ? name : $"{Shown}.{name}";
+        var row = new UiValueRow(label, values, Math.Max(0, selected)) { Y = NextY(), Picked = _picked.Contains(key) };
+        row.Changed += i => _picked.Add(key);
         row.Changed += changed;
         Rows[name] = row;
         Elements.Add(row);
     }
+
+    /// <summary>E22.o: the rows the player changed while the screen is open (kept over rebuilds; keys per pad).</summary>
+    private readonly HashSet<string> _picked = new();
 
     private void AddAction(string name, string text, System.Action chosen)
     {

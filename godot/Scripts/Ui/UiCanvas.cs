@@ -42,10 +42,14 @@ public static class UiColors
     /// <summary>Teams already played in the series (developer: red text).</summary>
     public const byte Used = 0x16;
 
-    /// <summary>E22.i: the colour of a value in a row of <paramref name="count"/> choices: the chosen one red (as used teams; white when
-    /// there is nothing else to choose), the others white on a <paramref name="bright"/> row (T358's main menu), else teal.</summary>
-    public static byte Choice(bool chosen, int count, bool bright) =>
-        chosen ? (count > 1 ? Used : Text) : bright ? Text : Other;
+    /// <summary>E22.o: a value the player picked on the screen (developer 2026-12-09: a slightly different tone of the default white,
+    /// with <see cref="UiCanvas.PickedMark"/>): NES $38, pale cream.</summary>
+    public const byte Picked = 0x38;
+
+    /// <summary>The colour of a value in a row of choices (as before E22.i, E22.o): the chosen one white, or <see cref="Picked"/> when the
+    /// player picked it; the others white on a <paramref name="bright"/> row (T358's main menu), else teal.</summary>
+    public static byte Choice(bool chosen, bool picked, bool bright) =>
+        chosen ? (picked ? Picked : Text) : bright ? Text : Other;
 }
 
 /// <summary>
@@ -107,6 +111,17 @@ public sealed class UiCanvas
 
     /// <summary>The marker of <see cref="Side"/>.</summary>
     public void Marker(int x, int y) => Marker(x, y, Side);
+
+    /// <summary>E22.o: the mark of a value the player picked: a dotted underline in <see cref="UiColors.Picked"/> one line under the
+    /// glyphs of <paramref name="text"/> drawn at (<paramref name="x"/>, <paramref name="y"/>).</summary>
+    public void PickedMark(int x, int y, string text) => Dots(x + 1, x + Measure(text), y + 8, UiColors.Picked);
+
+    /// <summary>Text in the colour of a chosen value (<see cref="UiColors.Choice"/>), with the mark when <paramref name="picked"/>.</summary>
+    public void Choice(int x, int y, string text, bool chosen, bool picked, bool bright = false)
+    {
+        Text(x, y, text, UiColors.Choice(chosen, picked, bright));
+        if (chosen && picked) PickedMark(x, y, text);
+    }
 
     /// <summary>Width of <paramref name="text"/> in pixels.</summary>
     public static int Measure(string text) => text.Length == 0 ? 0 : PixelFont.Measure(text);

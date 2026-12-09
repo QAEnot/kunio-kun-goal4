@@ -29,6 +29,7 @@ public partial class RomPicker : Control
     private Kunio.Game.Content.Text.Strings _text = null!;
     private FileDialog _dialog = null!;
     private BootMenuScreen _menu = null!;                                       // E22.m: the boot screen in the UI kit
+    private BootView? _boot;
     private static bool s_started;                                              // E14.g: release builds open the menu once, at start
 
     public override void _Ready()
@@ -55,6 +56,7 @@ public partial class RomPicker : Control
         AddChild(view);
         MoveChild(view, 0);                                                     // the file dialogs stay above it
         _menu = view.Menu;
+        _boot = view;
         _menu.Chosen += item =>
         {
             switch (item)
@@ -1049,7 +1051,9 @@ public partial class RomPicker : Control
             Tap(PadBits.Up); Tap(PadBits.Up);
             Tap(PadBits.A);
             bool walk = chosen == BootMenuScreen.Item.Play && menu.Items.Count == 6;
-            if (!before || !walk) throw new InvalidOperationException($"boot menu: before={before} walk={walk} chosen={chosen}");
+            // E22.o: the boot screen made before the pack draws with the pack's font once it is loaded (Cyrillic, not boxes).
+            bool font = _boot == null || KunioSession.Content == null || _boot.Canvas.Font.Covers("Ж");
+            if (!before || !walk || !font) throw new InvalidOperationException($"boot menu: before={before} walk={walk} chosen={chosen} font={font}");
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e22m-boot.png")); }
@@ -1060,6 +1064,7 @@ public partial class RomPicker : Control
 
     private void SetLoaded(bool loaded, bool network = false)
     {
+        if (loaded && _boot?.IsInsideTree() == true) _boot.ReloadContent();              // E22.o: the pack's font (Cyrillic) once it is loaded
         _menu.Enable(BootMenuScreen.Item.Play, loaded);
         _menu.Enable(BootMenuScreen.Item.Classic, loaded);
         _menu.Enable(BootMenuScreen.Item.Capture, loaded);
