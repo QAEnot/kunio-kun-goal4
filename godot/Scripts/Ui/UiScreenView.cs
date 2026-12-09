@@ -78,6 +78,17 @@ public abstract partial class UiScreenView : Control
         Redraw();
     }
 
+    /// <summary>E22.o: the pack's font, palette and menu objects taken again (the boot screen is made before the pack loads; the
+    /// built-in font has no Cyrillic, so the texts were boxes).</summary>
+    public void ReloadContent()
+    {
+        _canvas = new UiCanvas(ClientText.Font(), _canvas.Width, _canvas.Height) { Side = _canvas.Side };
+        _palette = new NesPalette(KunioSession.Palette ?? FallbackPalette());
+        _sprites = MenuSprites.Create(KunioSession.SpriteImage);
+        _canvas.Sprites = _sprites != null;
+        Redraw();
+    }
+
     /// <summary>E22.e: the pads read again from the saved bindings, keys held now ignored until released (after a rebind).</summary>
     protected void ReloadPads()
     {

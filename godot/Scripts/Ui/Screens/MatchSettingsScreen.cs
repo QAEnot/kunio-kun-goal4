@@ -85,6 +85,9 @@ public sealed class MatchSettingsScreen : UiScreen
 
         public override bool Focusable => true;
 
+        /// <summary>E22.o: the player changed the half time on this screen.</summary>
+        public bool Picked { get; set; }
+
         public override bool Step(int delta)
         {
             if (Editing)
@@ -92,11 +95,13 @@ public sealed class MatchSettingsScreen : UiScreen
                 int m = Math.Clamp(_s.Custom + delta, MinMinutes, MaxMinutes);
                 if (m == _s.Custom) return false;
                 _s.Custom = m;
+                Picked = true;
                 return true;
             }
             int c = Math.Clamp(_s.HalfChoice + delta, 0, Fixed.Length);
             if (c == _s.HalfChoice) return false;
             _s.HalfChoice = c;
+            Picked = true;
             return true;
         }
 
@@ -124,13 +129,15 @@ public sealed class MatchSettingsScreen : UiScreen
             for (int i = 0; i < values.Length; i++)
             {
                 int w = UiCanvas.Measure(values[i]);
-                canvas.Text(x, Y, values[i], UiColors.Choice(i == _s.HalfChoice, values.Length, bright: false));   // E22.i
+                bool own = i == values.Length - 1;
+                canvas.Text(x, Y, values[i], UiColors.Choice(i == _s.HalfChoice, Picked, bright: false));
+                if (i == _s.HalfChoice && Picked && !own) canvas.PickedMark(x, Y, values[i]);   // E22.o (the own value keeps T358's dots)
                 if (i == _s.HalfChoice && focused)
                 {
                     canvas.Marker(x - 8, Y);                                                  // E18.f: T358's cursor
                 }
                 // E18.i: T358 underlines the own value's digits with white dots 11 lines down (02/86, always shown).
-                if (i == values.Length - 1)
+                if (own)
                     canvas.Dots(x + 1, x + UiCanvas.Measure(_s.Custom.ToString()), Y + 11, UiColors.Text);
                 x += w + MinutesGap;
             }

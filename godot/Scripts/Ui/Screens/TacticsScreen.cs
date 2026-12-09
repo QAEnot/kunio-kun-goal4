@@ -104,6 +104,9 @@ public sealed class TacticsScreen : UiScreen
     }
 
     /// <summary>The value 0-2 of plan row <paramref name="row"/> (3 reads as 0, as 05:9CB3 does).</summary>
+    /// <summary>E22.o: the plan rows the player changed on this screen (bit per row).</summary>
+    public int PlanPicked { get; private set; }
+
     public int PlanValue(int row) { int v = Plan >> (2 * row) & 3; return v == 3 ? 0 : v; }
 
     /// <summary>The screen is closed: the line-up with the choices (the controllers and captain unchanged) and the tactics byte.</summary>
@@ -195,6 +198,7 @@ public sealed class TacticsScreen : UiScreen
                 if (change != 0)
                 {
                     int v = Math.Clamp(PlanValue(PlanRow) + change, 0, 2);
+                    if (v != PlanValue(PlanRow)) PlanPicked |= 1 << PlanRow;          // E22.o
                     Plan = (byte)(Plan & ~(3 << 2 * PlanRow) | v << 2 * PlanRow);   // 05:9CEA: mask 9D07, value 9D08
                 }
                 if (a) Finish();
@@ -343,7 +347,9 @@ public sealed class TacticsScreen : UiScreen
                 {
                     int x = 24 + 72 * v;
                     bool chosen = _s.PlanValue(row) == v;
-                    canvas.Text(x, y + 10, t[PlanRows[row][v + 1]], chosen ? UiColors.Used : UiColors.Dim);   // E22.i: the chosen plan value red
+                    bool picked = chosen && (_s.PlanPicked >> row & 1) != 0;
+                    canvas.Text(x, y + 10, t[PlanRows[row][v + 1]], picked ? UiColors.Picked : chosen ? UiColors.Text : UiColors.Dim);
+                    if (picked) canvas.PickedMark(x, y + 10, t[PlanRows[row][v + 1]]);   // E22.o
                     if (on && chosen) canvas.Marker(x - 8, y + 10);
                 }
             }

@@ -1,7 +1,7 @@
 ---
 id: E22.o
 title: Menu values in their old colours; a value the player picked is marked (dotted underline, pale tone)
-status: todo
+status: done
 estimate: 30m
 depends: E22.e
 scope: godot/Scripts/Ui/; godot/Scripts/Boot/RomPicker.cs; tasks/E22-screen-polish/o-picked-mark/
