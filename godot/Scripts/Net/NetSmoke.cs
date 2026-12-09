@@ -322,6 +322,9 @@ public static class NetSmoke
         return true;
     }
 
+    /// <summary>E22.n: lobby frames whose game screen had the lobby's size, and ones that did not.</summary>
+    public static int Filled, Unfilled;
+
     public static void Finish(Node node, long shownFrames, string audio = "")
     {
         NetClient own = NetSession.Client!;
@@ -338,8 +341,11 @@ public static class NetSmoke
         string seen = string.Join(",", _draftSeen);
         bool draftOk = seen == DraftSteps;                                              // E24.d: every step of the draft, in order
         string draftText = $"draft={(draftOk ? "ok" : "WRONG")} {seen}";
-        stats += " " + kitText + " " + draftText;
-        kitsOk &= draftOk;
+        bool fillOk = Filled > 0 && Unfilled == 0;                                     // E22.n: the lobby's screens fill the lobby
+        string fillText = $"fill={(fillOk ? "ok" : "WRONG")} {Filled}/{Unfilled}";
+        stats += " " + kitText + " " + draftText + " " + fillText;
+        kitsOk &= draftOk && fillOk;
+        if (!fillOk) kitText = fillText;
         if (!draftOk) kitText = draftText;
         bool ok = steps.Length >= 3 && bad < 0 && kitsOk;
         if (ok) GD.Print($"KUNIO SMOKE NETPLAY hashes-equal {stats}");

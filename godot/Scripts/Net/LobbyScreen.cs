@@ -88,6 +88,10 @@ public partial class LobbyScreen : Control
             _ => Overlay.None,
         });
         if (NetSession.SmokeSeconds > 0 && _overlay != null && _info == null && _client.Lobby is { } now) NetSmoke.Drive(_overlay, now);
+        if (NetSession.SmokeSeconds > 0 && _overlay is { } shown && shown.IsNodeReady() && Size.X > 0)
+        {
+            if (shown.Size == Size) NetSmoke.Filled++; else NetSmoke.Unfilled++;   // E22.n
+        }
         _wishes?.Tick();
         StartWhenReady();
         if (_dirty) { _dirty = false; Rebuild(); }
