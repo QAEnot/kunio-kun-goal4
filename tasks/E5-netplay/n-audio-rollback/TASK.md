@@ -1,7 +1,7 @@
 ---
 id: E5.n
 title: Audio under rollback
-status: todo
+status: done
 estimate: 45m
 depends: E5.m, E4.6.c
 scope: godot/Scripts/Net/AudioRollback.cs; tasks/E5-netplay/n-audio-rollback/
@@ -42,6 +42,6 @@ python scripts/tasks.py --check
 Expected: the client smoke still passes; measurements are in NOTES.md.
 
 ## Done when
-- [ ] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
-- [ ] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
-- [ ] `status: done`, `owner:` empty, committed as `E5.n: <summary>`.
+- [x] `NOTES.md`: files, decisions with reasons, verification results (numbers), open questions, handoff.
+- [x] `python scripts/tasks.py --check` shows no new warning; `git diff --check` is clean.
+- [x] `status: done`, `owner:` empty, committed as `E5.n: <summary>`.

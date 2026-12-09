@@ -20,19 +20,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E5.n: E5.n: audio under rollback: the tap keeps the session's APU register shadow with every saved snapshot and restores it on a rollback; before each drawn step the picture writes the registers that differ ($4015 first), re-simulations never reach the synth; measured on the loopback smoke: predicted vs confirmed APU writes differ in 0.2% of steps (input change every 400 ms) and 4.4% (every 100 ms) (2026-12-09)
 - E5.m: E5.m: network game in the Godot client: NetClient (handshake, lobby, MatchClient, reconnect token) and LobbyPilot in Game.Net, ServerThread in-client host (1 ms ticks), boot 'Network game' -> Join (host/join/reconnect) -> Lobby (12 numbers, ready, team pick, start, next game, players' health) -> NetMatch (picture follows the rollback session through a tapped match and PpuFrameSource.LoadSnapshot; held-break ready and vote); --smoke-netplay: host + 2 clients over loopback, hashes equal (2026-12-09)
 - E5.l: E5.l: dedicated server: host command (port/key-file/allow/max-players/pack/mods/admin/name/log/config, defaults 7777, key.txt, packs/classic; exit codes 0/1/2), IP/CIDR allowlist reloaded on SIGHUP or file change (a bad reload keeps the old list), graceful stop via ServerCore.Shutdown, fresh room after RoomClosed, probe deploy check, single-file linux-x64/win-x64 publish, Dockerfile (pack mounted, never baked), systemd unit, deploy guide (2026-12-09)
 - E5.q: E5.q: held-break vote (CommandRequest BreakVote: a team with absent humans waits unless a strict majority of its present humans votes go on; outlasts the break limit, ends with the freed slot) and everybody gone (match held, ended without a result after 5 minutes, room closed: Leave(ServerShutdown), RoomClosed) (2026-12-09)
 - E5.k: E5.k: player sessions: a dropped human's number kept 5 min (listed disabled, id reserved), Reconnect with the token from a new connection takes it back (Start + State, position in the next pause, or a reserve if the captain placed somebody else); quit/kick free at once; wrong token -> Reject; captain (or active stand-in) replacement; waiting-to-join flag; stuck resyncs not counted; fixes: no prediction past a held break (E5.g), no stall before step 0 (E5.p) (2026-12-09)
 - E5.j: E5.j: desync resync: ResyncRequest on a hash mismatch or a stuck confirmed edge, State = the server snapshot before NextStep loaded as the confirmed edge and replayed to the present; 4th request in 60 s -> Leave(Desync); corrupted client resynced 2 steps after the corruption, hashes equal afterwards (2026-12-09)
-- E5.i: E5.i: end-to-end netplay acceptance over MemoryNetwork with the ROM (2, 4, 4+8 spectators, 12 humans 6v6; 30-80 ms, jitter, 2-5 % loss): all client hashes equal the server's, holds <= 0.5 %; MatchClient (the client's match loop for E5.m) (2026-12-09)
 
 ## In progress
 - none
 
 ## Ready for claude
 - E20.e 60m: [Netplay: match kits in LobbyState and Start, captain MenuEdit "kit"](E20-kit-colours/e-netplay-kits/TASK.md)
-- E5.n 45m: [Audio under rollback](E5-netplay/n-audio-rollback/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

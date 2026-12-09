@@ -25,7 +25,8 @@ namespace Kunio.Client.Net;
 /// tapped (<see cref="TappedNetMatch"/>), and for every step not drawn yet the picture loads the tapped state before it and runs the step
 /// through its own <see cref="PpuFrameSource"/>, which queues the console frames. One frame is shown per console frame (<see cref="NesClock"/>);
 /// when the queue grows past a few frames the oldest are dropped (their sound writes kept). The status line shows RTT, input delay,
-/// rollbacks and held steps; a held break shows the captains' Ready and the wait vote (E5.q). The own pad is pad 1's keys.
+/// rollbacks and held steps; a held break shows the captains' Ready and the wait vote (E5.q). The own pad is pad 1's keys. The sound
+/// follows the first simulation of each step and is put back on the corrected run's registers after a rollback (<see cref="AudioRollback"/>, E5.n).
 /// </summary>
 public partial class NetMatchRunner : Node
 {
@@ -47,6 +48,7 @@ public partial class NetMatchRunner : Node
     private MatchConfig _config = null!;
     private NesPalette? _palette;
     private ApuPlayer? _audio;
+    private readonly AudioRollback _rollbackAudio = new();
     private Image? _image;
     private ImageTexture? _texture;
     private TextureRect _screen = null!;
@@ -86,6 +88,8 @@ public partial class NetMatchRunner : Node
         _picture.Ppu.SpriteLimit = settings.SpriteLimit;
         _picture.Rules = new MatchRules(_config, _config.Humans(0) + _config.Humans(1) > 0);    // as ClassicNetMatch.Create
         _picture.LoadSnapshot(start);
+        _picture.SetApuRegisters(tap.Inner.Match.Apu.Registers);                 // E5.n: both shadows start from the session's
+        tap.Audio = _rollbackAudio;
         if (KunioSession.Palette is { } system && view != null)
         {
             if (KunioSession.Content?.Kits is { Count: > 0 } kits) _picture.UseKits(kits, system);
@@ -99,6 +103,7 @@ public partial class NetMatchRunner : Node
         }
         _drawn = client.Match.Session.Present;
         tap.Take(0);
+        tap.Sync(_drawn);
 
         _width = _picture.Width;
         _height = _picture.Height;
@@ -160,19 +165,23 @@ public partial class NetMatchRunner : Node
                 System.IO.Directory.CreateDirectory(dir);
                 _image.SavePng(System.IO.Path.Combine(dir, "e5m-netplay.png"));
             }
-            NetSmoke.Finish(this, _shownFrames);
+            NetSmoke.Finish(this, _shownFrames, _rollbackAudio.Summary);
         }
     }
 
     // The steps the session ran since the last frame, newest first chosen (at most a few: the picture follows the present).
     private void DrawNewSteps(RollbackSession session)
     {
+        _tap.Sync(session.Present);
+        _rollbackAudio.Confirm(session.ConfirmedSteps);
         int due = session.Present - _drawn;
         if (due <= 0) { _tap.Take(0); return; }
         List<TappedNetMatch.Entry> entries = _tap.Take(Math.Min(due, MaxStepsPerFrame));
+        _rollbackAudio.SkippedSteps += due - entries.Count;
         _drawn = session.Present;
         foreach (TappedNetMatch.Entry e in entries)
         {
+            _rollbackAudio.Correct(_picture, e.ApuBefore);                      // E5.n: the synth follows the corrected run
             _picture.LoadSnapshot(e.Before);
             try { _picture.Step(PadsOf(e.Inputs)); }
             catch (NotSupportedException ex) { GD.PrintErr("NetMatch: picture step: " + ex.Message); }
@@ -252,7 +261,7 @@ public partial class NetMatchRunner : Node
         if (_leaving) return;
         _leaving = true;
         GD.Print($"NetMatch: the match ended ({_client.Stage}, {_client.CloseText ?? "lobby"})");
-        if (NetSession.SmokeSeconds > 0) { NetSmoke.Finish(this, _shownFrames); return; }
+        if (NetSession.SmokeSeconds > 0) { NetSmoke.Finish(this, _shownFrames, _rollbackAudio.Summary); return; }
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, LobbyScreen.ScenePath);
     }
 

@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 245 из 247 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 246 из 247 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -255,7 +255,7 @@
 | E4.10 | &nbsp;&nbsp;&nbsp;&nbsp;[Pad 3 Select freeze (07:CEA0) hangs Core forever; make it a multi-step freeze](tasks/E4-client/E4.10-pad3-freeze/TASK.md) | ✅ | 60m | E4.9 | → claude |
 | E4.11 | &nbsp;&nbsp;&nbsp;&nbsp;[Sound requests' APU writes reach the synth (stuck notes on pause and screen changes); audio latency 40 ms](tasks/E4-client/E4.11-sound-requests/TASK.md) | ✅ | 60m | E4.9 | → claude |
 | E4.12 | &nbsp;&nbsp;&nbsp;&nbsp;[Start during the attract demo stops Core (terrain pointer into PPU registers on screen 01/0A)](tasks/E4-client/E4.12-demo-start-terrain/TASK.md) | ✅ | 60m | E4.10, E4.11 | → claude |
-| E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ◐ |  |  |  |
+| E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ✅ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ✅ | 60m | E5.a | → claude |
 | E5.c | &nbsp;&nbsp;&nbsp;&nbsp;[Messages and binary serializer](tasks/E5-netplay/c-messages/TASK.md) | ✅ | 60m | E5.b | → claude |
@@ -269,7 +269,7 @@
 | E5.k | &nbsp;&nbsp;&nbsp;&nbsp;[Leave, disconnect handling and reconnect](tasks/E5-netplay/k-reconnect/TASK.md) | ✅ | 60m | E5.j, E5.p | → claude |
 | E5.l | &nbsp;&nbsp;&nbsp;&nbsp;[Dedicated server CLI, allowlist, Dockerfile and systemd unit](tasks/E5-netplay/l-dedicated/TASK.md) | ✅ | 60m | E5.f | → claude |
 | E5.m | &nbsp;&nbsp;&nbsp;&nbsp;[Godot host and join screens, in-client host](tasks/E5-netplay/m-godot-netplay/TASK.md) | ✅ | 60m | E5.i, E5.k | → claude |
-| E5.n | &nbsp;&nbsp;&nbsp;&nbsp;[Audio under rollback](tasks/E5-netplay/n-audio-rollback/TASK.md) | ☐ ▶ | 45m | E5.m, E4.6.c | → claude |
+| E5.n | &nbsp;&nbsp;&nbsp;&nbsp;[Audio under rollback](tasks/E5-netplay/n-audio-rollback/TASK.md) | ✅ | 45m | E5.m, E4.6.c | → claude |
 | E5.o | &nbsp;&nbsp;&nbsp;&nbsp;[Update NETPLAY.md for MatchConfig, rules, pauses, breaks, series and the 12-pad step](tasks/E5-netplay/o-spec-update/TASK.md) | ✅ | 60m | E6.a | → claude |
 | E5.p | &nbsp;&nbsp;&nbsp;&nbsp;[Player health states and AI take-over](tasks/E5-netplay/p-health/TASK.md) | ✅ | 45m | E5.f | → claude |
 | E5.q | &nbsp;&nbsp;&nbsp;&nbsp;[Break vote for absent players and the everybody-gone timer](tasks/E5-netplay/q-break-vote/TASK.md) | ✅ | 45m | E5.k | → claude |
