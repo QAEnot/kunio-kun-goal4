@@ -114,4 +114,26 @@ public sealed class HeldBreakTests
         Assert.Contains("4/60/Sand: 00", all);
         Assert.Contains("0/40/Grass: 20", all);                                 // no rain: as it was
     }
+
+    /// <summary>E22.k: a 1-minute half starts its clock at 1:00 and ends after 60 clock seconds, sooner than the 2-minute default.</summary>
+    [SkippableFact]
+    public void AOneMinuteHalfEndsAfterSixtySeconds()
+    {
+        ClassicPrgRom rom = Rom();
+        var config = new MatchConfig(team0: 0, team1: 3, halfSeconds: MatchConfig.MinHalfSeconds);
+        Assert.Equal(60, config.HalfSeconds);
+        var match = new ClassicMatch(rom, MatchStarter.Start(config, rom, 0x2468).Ram) { Rules = new MatchRules(config, true) };
+        Assert.Equal((1, 0, 0), (match.Ram[0x5C1], match.Ram[0x5C0], match.Ram[0x5BF]));
+        int ticks = 0, s = 0;
+        int Clock() => match.Ram[0x5C1] * 60 + match.Ram[0x5C0] * 10 + match.Ram[0x5BF];
+        for (int last = Clock(); !match.HalfBreak; s++)
+        {
+            Assert.True(s < 20000, "no break");
+            match.Step(new byte[] { Press(s), Press(s), 0, 0 });
+            int now = Clock();
+            if (now != last) { Assert.Equal(last - 1, now); ticks++; last = now; }
+        }
+        Assert.Equal(60, ticks);
+        Assert.True(s < ToBreak(Start(rom, true)), "the 1-minute half is not shorter than the default");
+    }
 }

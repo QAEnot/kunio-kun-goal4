@@ -22,12 +22,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E22.k: half time of 1 minute: MinHalfSeconds 60, match settings choices 1/2/3/4 min (default 2), own value and room settings from 1 min; test: a 1-minute half ends after 60 clock seconds (2026-12-09)
 - E22.o: menu values in their colours before E22.i (chosen white, others teal); a value the player changed is marked: pale cream NES 38 and a dotted underline (option rows, grid, toggles, half time, tactics plan, settings values and keys); boot screen takes the pack's font once loaded (was boxes when run from the editor) (2026-12-09)
 - E22.e: E22.e: settings screen in the game's style (SettingsMenuScreen in the UI kit: main page with every ClientSettings option, controls page with per-pad rebinding and an in-kit prompt, T358's cheerleader dancing); OptionsScreen hosts it (same scene, same settings file); OPTIONS smoke drives it by pad; short settings texts, old Godot-screen texts removed (2026-12-09)
 - E22.h: E22.h: menu sounds as the original's menus (05:817E/83F4): A/Start $33, B $34, a direction $32, one per press in UiScreen (also screens with their own input), played over the tune by MenuMusic.Effect; UI smoke checks the sequence and that each sound writes the APU (2026-12-09)
 - E22.g: E22.g: Ctrl+R resets to the title screen from anywhere (ResetKey on the root; KunioSession.ResetGame clears the match, held match, menus' choices, series, kits, plans; the pack stays); in a network game a confirmation first, then the room is left; flow smoke --smoke-reset (resets=menu,match) and netplay smoke reset=asks (2026-12-09)
 - E5.s: E5.s: the host's match settings in the netplay room (Настройки матча over the draft: mode +penalties +overtime, half time 2-10 min, bots, humidity, view 16:9/4:3, super shots; MenuEdit Settings resent until the room has them; read-only for the others; room info shows them); smoke settings=ok and e5s-net-settings screenshot; lobby test (2026-12-09)
-- E5.r: E5.r: the network match plays under the room's view rule (ClassicNetMatch sets ClassicMatch.ViewRule from the config: Wide by default, as offline); game version 0.1.1; reconnect tests pinned to a Classic room (2026-12-09)
 
 ## In progress
 - none
@@ -35,7 +35,6 @@ The top part is written by hand by the coordinator; the part below the marker is
 ## Ready for claude
 - E22.b 60m: [T358 captures of the goal screen and the victory animation; survey and split](E22-screen-polish/b-goal-victory-survey/TASK.md)
 - E22.f 45m: [Esc opens the settings anywhere: offline match pauses, netplay keeps running, leave-room item](E22-screen-polish/f-esc-settings/TASK.md)
-- E22.k 45m: [Half time of 1 minute (choices 1, 2, 3, 4; default 2)](E22-screen-polish/k-one-minute-half/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

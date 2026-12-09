@@ -1,10 +1,10 @@
 ---
 id: E22.k
 title: Half time of 1 minute (choices 1, 2, 3, 4; default 2)
-status: todo
+status: done
 estimate: 45m
 depends: E22.i
-scope: src/Game.Core/Flow/; tests/Game.Core.Tests/; godot/Scripts/Ui/Screens/MatchSettingsScreen.cs; godot/Scripts/Ui/Screens/MatchSettingsView.cs; tasks/E22-screen-polish/k-one-minute-half/
+scope: src/Game.Core/Flow/; tests/Game.Core.Tests/; godot/Scripts/Ui/Screens/MatchSettingsScreen.cs; godot/Scripts/Ui/Screens/MatchSettingsView.cs; tasks/E22-screen-polish/k-one-minute-half/; godot/Scripts/Ui/Screens/RoomSettingsScreen.cs; godot/Scripts/Boot/RomPicker.cs
 owner:
 assignee: claude
 needs: 

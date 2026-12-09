@@ -541,7 +541,9 @@ public partial class RomPicker : Control
             void Tap(byte bits) { pads[0] = bits; s.Update(pads); pads[0] = 0; s.Update(pads); }
             void Taps(byte bits, int n) { for (int i = 0; i < n; i++) Tap(bits); }
             bool start = s.Minutes == 2 && s.BotSpeed == 0 && s.Humidity == 0;
-            Taps(PadBits.Right, 3);                                             // the own value (5 min)
+            Tap(PadBits.Left);                                                  // E22.k: 1 min, left of the default 2
+            bool one = s.Minutes == 1;
+            Taps(PadBits.Right, 4);                                             // the own value (5 min)
             Tap(PadBits.A); Taps(PadBits.Right, 7); Tap(PadBits.Left);          // edit: 5 -> 10 (stops) -> 9
             bool editing = s.HalfRow.Editing;
             view.Redraw();
@@ -560,8 +562,8 @@ public partial class RomPicker : Control
             bool rowBack = !back && s.Focused == s.BotRow;
             Tap(PadBits.B); Tap(PadBits.B);
             back &= rowBack;
-            if (!start || !editing || !own || !config || !back)
-                throw new InvalidOperationException($"match settings: start={start} editing={editing} own={own} config={config} back={back}");
+            if (!start || !one || !editing || !own || !config || !back)
+                throw new InvalidOperationException($"match settings: start={start} one={one} editing={editing} own={own} config={config} back={back}");
             GD.Print("KUNIO SMOKE MATCH SETTINGS ok");
         }
         finally { RemoveChild(view); view.QueueFree(); }
