@@ -54,11 +54,11 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..32), H32 server proof, 16 B reconnect token | 50 |
 | 0x05 | Reject | S→C | 0 | B reason (§10), S text | ≤ 35 |
-| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, B phase (§5), S room name | ≤ 160 |
+| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), B phase (§5), S room name | ≤ 322 |
 | 0x11 | LobbyRequest | C→S | 0 | B action (1 take human number, 2 leave it, 3 ready, 4 not ready, 5 make captain [host or captain], 6 kick [host], 7 start the match [host, phase 2]), B human number (0..12), B player id (0..32) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..6), U16 base revision, B length, bytes | ≤ 260 |
-| 0x14 | Start | S→C | 0 | Cfg, Ser, U16 seed, U64 start state hash, U32 server time of step 0 (ms) | 81 |
+| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), U16 seed, U64 start state hash, U32 server time of step 0 (ms) | 211-243 |
 | 0x15 | Players | S→C | 0 | B count (0..32), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 1122 |
 | 0x20 | Input | C→S | 1 | B human number (1..12), I32 first step, B count n (1..16), n × B pad byte, I32 last confirmed step seen (-1: none) | 11 + n |
 | 0x21 | Confirmed | S→C | 1 | I32 first step, B count n (1..8), n × (12 B inputs, B command count (0..12), commands as Cmd), B has hash (0/1), [I32 step, U64 hash] | 7 + 13n (+12) (+ commands) |
@@ -68,6 +68,12 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x31 | State | S→C | 0 | I32 step, U16 length, snapshot (deflate, RFC 1951) (§7.3); inflated: `SnapshotSize` or `ExtendedSnapshotSize` bytes | ≈ 900 (E5.c: 815-882 over 90 s of play) |
 | 0x40 | Leave | either | 0 | B reason (§10; 0 = quit) | 2 |
 | 0x41 | Reconnect | C→S | 0 | 16 B token, I32 last confirmed step (-1: none) | 21 |
+
+Kits (E20.e, `MatchKits` wire form, design `tasks/E20-kit-colours/a-design/NOTES.md` §2): 4 kits (screen side 0 field players,
+side 0 keeper, side 1 field players, side 1 keeper) × 8 roles × 4 bytes (kind 0 default / 1 NES / 2 RGB, then NES index, 0, 0 /
+r, g, b / 0, 0, 0) = 128 bytes, then per side B name length (0-16) and the name (`a-z 0-9 -`): 130-162 bytes. Screen side 0 is
+config team `HostTeam`. Anything `MatchKits.Write` cannot produce is a malformed message. Presentation only: not in the gameplay
+hash, the start state hash or `MatchConfig`.
 
 Bandwidth at 12 players: input ≈ 16 B × 20/s up per client; confirmed ≈ 120 B × 20/s down per client ⇒ server ≈ 29 KB/s up for 12
 clients. Resync ≈ 2.3 KiB.
@@ -133,7 +139,11 @@ phase):
   line-up does the same).
 - The server sends Players (0x15) whenever a player joins, leaves or sends PeerInfo, so clients show the names.
 - MenuEdit payloads: 1 Settings = a whole `MatchConfig` (only its settings are taken: humans, teams and line-ups stay the lobby's);
-  2 Team pick = B side, B team; 3 Colours = E20.e (kits, refused until then); 4 Autoban = empty (draws `AutobanCount` bans, before
+  2 Team pick = B side, B team; 3 Kit (E20.e) = B config team, B name length (0-16), the name, 64 B: that side's field kit and
+  keeper kit (32 B each, the Kits form), in Tactics only, from that side's captain only (a side without humans keeps its default
+  kit); the server checks the format, applies the clash rule (`KitClash.Resolve` through `ServerOptions.KitRule`, built by
+  `KitRules.Classic`: the guest side changes) to the captains' choices and sends the result; the kits reset to the defaults whenever
+  the lobby enters Tactics, at "next game" and back in the Room, and stay for the whole match; 4 Autoban = empty (draws `AutobanCount` bans, before
   the first game, host or a captain); 5 Line-up = B side, B formation, 6 B characters, 6 B controllers, B captain (that side's
   captain, or the host for a side without humans; without Cfg flag bit 5 it may move only itself, and handing over the captaincy
   is allowed); 6 Next game = B 0 next game / 1 end the series (host). Every edit must carry the current revision.

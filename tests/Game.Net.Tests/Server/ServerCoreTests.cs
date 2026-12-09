@@ -333,6 +333,7 @@ public sealed class ServerCoreTests
         Assert.Equal(room.Fake.Hash(), start.StartStateHash);
         Assert.NotEqual(0, start.Seed);
         Assert.Equal(3, start.Config.Team(0));
+        Assert.Equal(room.Core.Lobby.Kits.ToBytes(), start.Kits.ToBytes());                    // E20.e: the lobby's kits
         long t0 = start.StepZeroTimeMs;
 
         room.Pump((int)(t0 - room.Network.Now) + 49);                                          // due(0) + 49 ms: not yet

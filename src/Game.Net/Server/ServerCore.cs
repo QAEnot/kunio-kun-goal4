@@ -85,7 +85,7 @@ namespace Kunio.Game.Net.Server
             _handshake.Reserved = _sessions.Reserved;
             _handshake.MaxPlayers = options.MaxPlayers;
             _handshake.Failed += (peer, why) => Log?.Invoke($"peer {peer}: handshake failed: {why}");
-            Lobby = new Lobby(options.GameplayHash, options.RoomName, options.Config, Seed);
+            Lobby = new Lobby(options.GameplayHash, options.RoomName, options.Config, Seed) { KitRule = options.KitRule };
             Lobby.Kicked += OnKicked;
             _transport.Connected += _handshake.OnConnected;
             _transport.Received += OnReceived;
@@ -413,7 +413,7 @@ namespace Kunio.Game.Net.Server
 
             ulong hash = match.Hash();
             Flush();                                                                    // LobbyState (phase Match) before Start
-            _start = new Start(Lobby.Config, Lobby.Series, seed, hash, (uint)t0);
+            _start = new Start(Lobby.Config, Lobby.Series, seed, hash, (uint)t0, Lobby.Kits);
             Broadcast(_start);
             MatchStarted?.Invoke(seed, hash);
             Log?.Invoke($"match started: seed {seed:X4}, hash {hash:X16}, step 0 at {t0} ms");

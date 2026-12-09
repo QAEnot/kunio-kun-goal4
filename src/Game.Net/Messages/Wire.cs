@@ -68,6 +68,9 @@ namespace Kunio.Game.Net.Messages
         public ulong U64() => BinaryPrimitives.ReadUInt64LittleEndian(Take(8));
         public ReadOnlySpan<byte> Bytes(int count) => Take(count);
 
+        /// <summary>The bytes not read yet (nothing is consumed).</summary>
+        public ReadOnlySpan<byte> Rest => _data.Slice(_position);
+
         public string String()
         {
             int length = U8();
