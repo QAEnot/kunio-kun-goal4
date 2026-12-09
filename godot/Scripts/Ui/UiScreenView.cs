@@ -9,8 +9,8 @@ namespace Kunio.Client.Ui;
 
 /// <summary>
 /// Shows a <see cref="UiScreen"/> (E14.a): the canvas in NES colours of the pack's palette (and T358's navy background, E18.f), the hack's
-/// menu objects over it (<see cref="MenuSprites"/>, E18.f), scaled by a whole number and centred on a black
-/// window; the pads (keyboard or gamepads, <see cref="PadReader"/>) drive it once a frame. No Godot theme or font: all text is the pack font.
+/// menu objects over it (<see cref="MenuSprites"/>, E18.f), scaled to the window (by a whole number with integer scaling, else to fit)
+/// and centred; the bars around it take the picture's background colour (<see cref="Video.Backdrop"/>, E22.a); the pads (keyboard or gamepads, <see cref="PadReader"/>) drive it once a frame. No Godot theme or font: all text is the pack font.
 /// Subclasses create the screen in <see cref="CreateScreen"/>.
 /// </summary>
 public abstract partial class UiScreenView : Control
@@ -19,6 +19,7 @@ public abstract partial class UiScreenView : Control
     private PadReader _reader = null!;
     private NesPalette _palette = null!;
     private TextureRect _rect = null!;
+    private ColorRect _backdrop = null!;
     private Image _image = null!;
     private ImageTexture _texture = null!;
     private byte[] _rgb = Array.Empty<byte>();
@@ -41,7 +42,8 @@ public abstract partial class UiScreenView : Control
     {
         Settings = new SettingsStore().Load();
         SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
+        _backdrop = new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 };
+        AddChild(_backdrop);
         _canvas = new UiCanvas(ClientText.Font());
         _palette = new NesPalette(KunioSession.Palette ?? FallbackPalette());
         UiColors.BackgroundRgb.CopyTo(_extra, (UiColors.Background - 64) * 3);
@@ -83,6 +85,7 @@ public abstract partial class UiScreenView : Control
         _palette.ToRgb(_canvas.Pixels, _rgb, _extra);
         _sprites?.Draw(_rgb, _canvas.Width, _canvas.Height, _canvas.Objects);
         Finish(_rgb);
+        _backdrop.Color = Kunio.Client.Video.Backdrop.EdgeColour(_rgb, _canvas.Width, _canvas.Height);
         _image.SetData(_canvas.Width, _canvas.Height, false, Image.Format.Rgb8, _rgb);
         _texture.Update(_image);
     }
@@ -102,8 +105,9 @@ public abstract partial class UiScreenView : Control
     private void Layout()
     {
         Vector2 size = Size;
-        int scale = Math.Max(1, (int)Math.Min(size.X / _canvas.Width, size.Y / _canvas.Height));
-        var shown = new Vector2(_canvas.Width * scale, _canvas.Height * scale);
+        float fit = Math.Min(size.X / _canvas.Width, size.Y / _canvas.Height);
+        float scale = Settings.IntegerScaling ? Math.Max(1, (int)fit) : Math.Max(fit, 0.25f);
+        var shown = new Vector2(_canvas.Width * scale, _canvas.Height * scale).Floor();
         _rect.Size = shown;
         _rect.Position = ((size - shown) / 2).Floor();
     }

@@ -48,7 +48,8 @@ public partial class FlowPilot : Node
         Node? scene = GetTree().CurrentScene;
         if (scene == null) return;
         string name = scene.Name;
-        if (_seen.Count == 0 || _seen[^1] != name) { _seen.Add(name); _press = 0; GD.Print($"KUNIO FLOW screen {name}"); }
+        if (_seen.Count == 0 || _seen[^1] != name) { _seen.Add(name); _press = 0; _windowShotAt = _godotFrames + 20; GD.Print($"KUNIO FLOW screen {name}"); }
+        WindowShot(name);
         int rooms = 0;
         for (int i = 1; i < _seen.Count; i++) if (_seen[i] == "LockerRoom" && _seen[i - 1] != "LockerRoom") rooms++;
         if (rooms > 8)
@@ -118,6 +119,21 @@ public partial class FlowPilot : Node
             : _press % 2 == 0 ? PadBits.A : PadBits.Start;
         _press++;
         Press(view, bits);
+    }
+
+    // E22.a (KUNIO_WINDOW_SHOTS=<dir>, a real window): the whole window, 20 frames after each new scene and every 4 s of a match,
+    // to check what fills the window around the picture.
+    private long _godotFrames, _windowShotAt = -1;
+    private int _windowShots;
+
+    private void WindowShot(string name)
+    {
+        _godotFrames++;
+        if (System.Environment.GetEnvironmentVariable("KUNIO_WINDOW_SHOTS") is not { } dir || DisplayServer.GetName() == "headless") return;
+        if (name == "MatchRunner" && _godotFrames % 240 == 0) _windowShotAt = _godotFrames;
+        if (_godotFrames != _windowShotAt) return;
+        System.IO.Directory.CreateDirectory(dir);
+        GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, $"window-{_windowShots++:D2}-{name}.png"));
     }
 
     private void Shot(UiScreenView view, string name)

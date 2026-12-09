@@ -52,6 +52,7 @@ public partial class NetMatchRunner : Node
     private Image? _image;
     private ImageTexture? _texture;
     private TextureRect _screen = null!;
+    private ColorRect? _backdrop;
     private Label _status = null!;
     private Control _breakPanel = null!;
     private Label _breakText = null!;
@@ -112,6 +113,7 @@ public partial class NetMatchRunner : Node
         _height = _picture.Height;
         Resize(_width, _height, force: true);
         VideoApplier.Attach(settings, _screen);
+        _backdrop = Kunio.Client.Video.Backdrop.Create(_screen.GetParent());     // E22.a
         _audio = new ApuPlayer { Name = "Audio" };
         _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless");
         AddChild(_audio);
@@ -204,6 +206,7 @@ public partial class NetMatchRunner : Node
         Resize(_picture.TakenWidth, _picture.TakenHeight, force: false);
         if (_palette != null) _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _picture.HasExtraColours ? _colours : null);
         else new Kunio.Client.Debug.DebugFrameSource().Render(_picture.Ram, _rgb);
+        if (_backdrop != null) _backdrop.Color = _picture.TakenField || _palette == null ? Colors.Black : Kunio.Client.Video.Backdrop.FillPillarbox(_rgb, _width, _height);
         _image!.SetData(_width, _height, false, Image.Format.Rgb8, _rgb);
         _texture!.Update(_image);
     }

@@ -21,18 +21,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E22.a: E22.a: full-screen pictures fill the window: bars (and the 16:9 pillarbox of non-field match frames) take the picture's background colour (most frequent colour of its outer columns, per frame), the Fill frame hides on non-field frames, menus scale integer or to fit by the setting; PpuFrameSource.TakenField; FlowPilot KUNIO_WINDOW_SHOTS window screenshots (2026-12-09)
 - E20.f: E20.f: netplay kits end to end: both hosts set the clash rule (in-client host from KunioSession via MatchKitChoice.NetRule, dedicated server from its packs via ServerKits), the captain picks the side's kit in Tactics (MenuEdit 3 with colours), the lobby shows both sides' kits, NetMatchRunner draws Start.Kits; netplay smoke forces a clash and checks the guest changed; RU/EN texts (2026-12-09)
 - E20.e: E20.e: netplay kits: MatchKits after Ser in LobbyState (<=322 B) and Start (211-243 B), MenuEdit 3 Kit (config team, name, 64 B) from that side's captain in Tactics, validated by MatchKits.Read; the clash rule via ServerOptions.KitRule (KitRules.Classic over KitClash.Resolve) on the captains' choices; kits reset on entering Tactics, next game and the Room; Game.Net references Game.Presentation; NETPLAY §3/§5 (2026-12-09)
 - E5.n: E5.n: audio under rollback: the tap keeps the session's APU register shadow with every saved snapshot and restores it on a rollback; before each drawn step the picture writes the registers that differ ($4015 first), re-simulations never reach the synth; measured on the loopback smoke: predicted vs confirmed APU writes differ in 0.2% of steps (input change every 400 ms) and 4.4% (every 100 ms) (2026-12-09)
 - E5.m: E5.m: network game in the Godot client: NetClient (handshake, lobby, MatchClient, reconnect token) and LobbyPilot in Game.Net, ServerThread in-client host (1 ms ticks), boot 'Network game' -> Join (host/join/reconnect) -> Lobby (12 numbers, ready, team pick, start, next game, players' health) -> NetMatch (picture follows the rollback session through a tapped match and PpuFrameSource.LoadSnapshot; held-break ready and vote); --smoke-netplay: host + 2 clients over loopback, hashes equal (2026-12-09)
 - E5.l: E5.l: dedicated server: host command (port/key-file/allow/max-players/pack/mods/admin/name/log/config, defaults 7777, key.txt, packs/classic; exit codes 0/1/2), IP/CIDR allowlist reloaded on SIGHUP or file change (a bad reload keeps the old list), graceful stop via ServerCore.Shutdown, fresh room after RoomClosed, probe deploy check, single-file linux-x64/win-x64 publish, Dockerfile (pack mounted, never baked), systemd unit, deploy guide (2026-12-09)
-- E5.q: E5.q: held-break vote (CommandRequest BreakVote: a team with absent humans waits unless a strict majority of its present humans votes go on; outlasts the break limit, ends with the freed slot) and everybody gone (match held, ended without a result after 5 minutes, room closed: Leave(ServerShutdown), RoomClosed) (2026-12-09)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E22.a 60m: [Every full-screen picture fills the window: height scale, side bars in the background colour](E22-screen-polish/a-window-fill/TASK.md)
+- E22.i 45m: [Chosen menu items shown in red, as used teams; stats view of team select keeps the team](E22-screen-polish/i-chosen-red/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

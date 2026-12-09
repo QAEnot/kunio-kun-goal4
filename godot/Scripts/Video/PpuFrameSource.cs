@@ -121,6 +121,9 @@ public sealed class PpuFrameSource : IDisposable
     /// (<see cref="ModernView.FillContent"/>).</summary>
     public (int X, int Y, int Width, int Height) TakenContent { get; private set; }
 
+    /// <summary>E22.a: the taken frame shows the match field (the presentation's field view); false for every other screen.</summary>
+    public bool TakenField { get; private set; }
+
     /// <summary>The match's visibility rule (E11.g), fixed for the match.</summary>
     public ClassicViewRule ViewRule => _presentation.StepState.ViewRule;
 
@@ -368,6 +371,7 @@ public sealed class PpuFrameSource : IDisposable
         TakenWidth = f.Width;
         TakenHeight = f.Height;
         TakenContent = f.Content;
+        TakenField = f.Field;
         if (colours != null) Buffer.BlockCopy(f.Colours, 0, colours, 0, ExtraColours);
         writes?.AddRange(f.Writes);
         Release(f);
@@ -528,6 +532,7 @@ public sealed class PpuFrameSource : IDisposable
             f.Content = (0, 0, f.Width, f.Height);
         }
         if (_presentation.Sprites?.Palettes is { } palettes) palettes.Colours.CopyTo(f.Colours);
+        f.Field = _presentation.FieldViewRendered;
         f.Writes.AddRange(_carry);
         _carry.Clear();
         _writeTarget = f.Writes;
@@ -541,6 +546,7 @@ public sealed class PpuFrameSource : IDisposable
         public byte[] Pixels;
         public int Width, Height;
         public (int X, int Y, int Width, int Height) Content;
+        public bool Field;
         public readonly byte[] Colours = new byte[ExtraColours];       // E16.c: RGB of the indices 64-255 (T358 players)
         public readonly List<int> Writes = new();
     }
