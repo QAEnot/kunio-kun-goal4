@@ -157,6 +157,17 @@ offset (offset from the sample with the smallest RTT).
 `d = 1` (players in Europe, ping usually up to 100 ms: developer 2026-11-27). Hysteresis: change only after 2 s past the threshold,
 by 1, between steps.
 
+**Client timing** (E5.h, `Kunio.Game.Net.Client.Timing`). `ClientTiming.OnPong` takes each Ping reply (our echoed time, the
+server's time and next step, our arrival time and present step). Jitter is half the range of the last 9 RTTs **without the highest
+and the lowest** (one late reply is not jitter; the plain range kept d = 1 for 2.25 s after a single spike). The lead error is the
+input step (present + d) minus the server's step now (its next step at the reply, plus half a step for the unknown phase, plus the
+time since the reply) minus L, averaged over the last 4 replies; the step period is stretched by error / 5 per 10 000 (a whole step
+of error = the full 2 %), so the whole-step lead stays at L or above (in the tests below L in under 5 % of the time). d changes after
+the other value has been wanted for 2 s; `RollbackSession.SetDelay` changes it by 1: raising it gives the skipped step the next
+sample too, lowering it drops the sample that would land on a step that has one. `ClientStepClock` runs the steps in the server's
+time units stretched by the scale; when it lags more than 24 frames (a held break, a stalled loop, a rollback hold) it re-bases to
+now instead of running a burst, and the lead control converges again (no separate re-base message after a held break).
+
 **Rollback window.** A client never predicts more than `W = 4` steps past its last confirmed step plus `d`. If it would (loss, server
 stall), it holds its step clock until confirmations arrive.
 

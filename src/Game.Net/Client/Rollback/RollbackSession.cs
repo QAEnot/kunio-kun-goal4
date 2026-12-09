@@ -25,6 +25,7 @@ namespace Kunio.Game.Net.Client.Rollback
     public sealed class RollbackSession
     {
         public const int DefaultWindow = 4;
+        public const int MaxDelay = 8;
 
         private const int Humans = LobbyState.Humans;
         private const int Ring = 64;                                     // > window + delay + the 8-step Confirmed redundancy
@@ -44,6 +45,7 @@ namespace Kunio.Game.Net.Client.Rollback
         private readonly Dictionary<int, ulong> _localHashes = new Dictionary<int, ulong>();
         private readonly byte[] _own = new byte[Ring];
         private readonly int[] _ownStep = new int[Ring];
+        private bool _delayRaised;
         private readonly byte[] _latest = new byte[Humans];             // the newest confirmed step's inputs: the prediction
         private readonly byte[] _inputs = new byte[Humans];
 
@@ -55,7 +57,7 @@ namespace Kunio.Game.Net.Client.Rollback
         {
             Match = match ?? throw new ArgumentNullException(nameof(match));
             if (human < 0 || human > Humans) throw new ArgumentOutOfRangeException(nameof(human));
-            if (delay < 0 || delay > 8) throw new ArgumentOutOfRangeException(nameof(delay));
+            if (delay < 0 || delay > MaxDelay) throw new ArgumentOutOfRangeException(nameof(delay));
             if (window < 0 || window + delay > 16) throw new ArgumentOutOfRangeException(nameof(window));
             Human = human;
             Delay = delay;
@@ -71,7 +73,7 @@ namespace Kunio.Game.Net.Client.Rollback
         public INetMatch Match { get; }
 
         public int Human { get; }
-        public int Delay { get; }
+        public int Delay { get; private set; }
         public int Window { get; }
 
         /// <summary>The next step to simulate: steps 0 .. Present − 1 have run.</summary>
@@ -100,8 +102,31 @@ namespace Kunio.Game.Net.Client.Rollback
         {
             if (Human == 0) throw new InvalidOperationException("A spectator has no input.");
             int step = Present + Delay;
+            if (_ownStep[Mod(step)] == step) return;                                   // d was lowered: this step already has its input
             _own[Mod(step)] = pad;
             _ownStep[Mod(step)] = step;
+            if (_delayRaised)
+            {
+                _delayRaised = false;                                                   // d was raised: the skipped step gets the same pad
+                int gap = step - 1;
+                if (gap >= Present && _ownStep[Mod(gap)] != gap)
+                {
+                    _own[Mod(gap)] = pad;
+                    _ownStep[Mod(gap)] = gap;
+                }
+            }
+        }
+
+        /// <summary>Changes the input delay d by at most 1 between steps (NETPLAY.md §6, E5.h). Raising it leaves one step without a
+        /// sample: the next sample fills it too. Lowering it points the next sample at a step that already has one: that sample is
+        /// dropped. Either way every step gets exactly one own input.</summary>
+        public void SetDelay(int delay)
+        {
+            if (delay < 0 || delay > MaxDelay || delay - Delay > 1 || Delay - delay > 1)
+                throw new ArgumentOutOfRangeException(nameof(delay));
+            if (delay > Delay) _delayRaised = true;
+            else if (delay < Delay) _delayRaised = false;
+            Delay = delay;
         }
 
         /// <summary>The Input message with every own input the server has not confirmed yet (at most <see cref="Input.MaxPads"/>, the
