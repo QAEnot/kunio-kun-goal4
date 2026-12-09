@@ -64,7 +64,9 @@ the linked file.
   the sides; the first two players are captains (handover by cursor + confirmation); captains pick in turn (A on a name,
   A on an own position) until the list is empty or the positions are full, then rearrange or return players (a return
   gives that captain one extra pick); "Ready"
-  confirms a line-up; "Reset" with both captains' agreement. [E24](../tasks/E24-lobby-draft/GROUP.md)
+  confirms a line-up; "Reset" with both captains' agreement. E24.a answers: the keeper is drafted too (6 positions,
+  up to 6 v 6), side 0's captain picks first, a handover to a list player swaps them, players left in the list are
+  spectators. [E24](../tasks/E24-lobby-draft/GROUP.md), [NETPLAY §5](NETPLAY.md#5-lobby-menus-and-series)
 - 2026-12-09: the lobby sends the list of players with their names (message 0x15 Players); a captain whose connection fails is
   replaced by the lowest-numbered human of the team still present. [E5.f NOTES](../tasks/E5-netplay/f-server-core/NOTES.md)
 - 2026-12-09: player health: stalled 1 s / away 60 s without buttons / disconnected 5 s without packets → the AI plays, the player
