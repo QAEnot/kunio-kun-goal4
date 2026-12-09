@@ -56,12 +56,7 @@ Addresses are CPU addresses with the 8 KiB PRG bank named first (`20:$9120` = ba
   +$10 / +$20 when `$050D` >= $40 / $80 (not traced: weather or light), +$30 for the alternate ball.
 
 ### Super shots
-- **Chooser** (08/09 $BA40-$BAD3, T358's version of the original 04:BA1B): zone and height as in the original (`$BB16`: values 01,
-  02 for everyone); otherwise **per character**: Y = `$052C[side]` x 6 + `$0532[owner]`, power `$BE20,Y`, super `$BEF0,Y`.
-  Japan 1 players: $04-$09, Japan 2: $0A-$0F; one super per other team: Italy $20, Germany $21, Argentina $1C, Brazil $1D,
-  Cameroon $19, Mexico $1E, Mongolia $18, Thailand $17, England $1F, Guinea $1A, Senegal $1B, Korea $16.
-- **Chain and subtype**: 08:$8400 + 2s (next, subtype; read at 08:$BCE8 and $BBF1). Bit 7 of next = after the flight timer, as in
-  the original. Differs from the original's 04:BD68 at entries $08, $11, $12, $23 and from $2C on.
+- Chooser, chains and the differences from the original: [T358-SUPERS.md](T358-SUPERS.md) (E23.a).
 - **Animation**: T358's own script interpreter 1C:$8000 (same commands as the original 07:CEBD: frame pairs, FF end, FE loop,
   FC goto, F0-F2), frame to `$7A20,X`. Shot scripts: table 1C:$8300 (big-endian pointers), index = `$50F` & $7F; $00-$32 used.
 
