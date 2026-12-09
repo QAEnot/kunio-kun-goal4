@@ -1,10 +1,10 @@
 ---
 id: E5.h
 title: Client clock sync, lead control and adaptive input delay
-status: todo
+status: done
 estimate: 45m
 depends: E5.g
-scope: src/Game.Net/Client/Timing/; tests/Game.Net.Tests/Client/Timing/; tasks/E5-netplay/h-timing/
+scope: src/Game.Net/Client/Timing/; src/Game.Net/Client/Rollback/RollbackSession.cs; docs/NETPLAY.md; tests/Game.Net.Tests/Client/Timing/; tasks/E5-netplay/h-timing/
 owner:
 assignee: claude
 needs:
