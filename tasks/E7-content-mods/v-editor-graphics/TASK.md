@@ -1,7 +1,7 @@
 ---
 id: E7.v
 title: Team editor: graphics tab (pixel tools on frames and tiles, colours, template export/import)
-status: todo
+status: done
 estimate: 60m
 depends: E7.u
 scope: godot/Scripts/TeamEditor/; src/Game.Content/; tasks/E7-content-mods/v-editor-graphics/
@@ -37,4 +37,4 @@ python scripts/task.py test Game.Content.Tests "TeamArt"
 ```
 
 ## Done when
-- [ ] A new team's heads, colours and emblem can be drawn, saved and seen in a match.
+- [x] A new team's heads, colours and emblem can be drawn, saved and seen in a match.

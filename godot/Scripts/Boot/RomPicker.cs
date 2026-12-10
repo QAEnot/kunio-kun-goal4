@@ -657,14 +657,20 @@ public partial class RomPicker : Control
 
             view.NewTeam();                                                         // E7.l: a new team from Brazil, saved, then deleted
             view.Draft!.NameEn = "Smoke"; view.Draft.NameRu = "Дым"; view.Draft.Characters[0].Hp = 0x42;
+            var artView = view.ArtView;                                             // E7.v: the template round trip, then one head pixel
+            bool art = KunioSession.SpriteImage is not { } image || artView.Art is { } a0
+                && artView.Import(Kunio.Game.Content.TeamFiles.TeamArtSheet.Export(image, a0, 5))
+                && a0.ToBytes().AsSpan().SequenceEqual(Kunio.Game.Core.Sprites.TeamArt.FromImage(image, 5).ToBytes());
+            artView.Art?.SetHeadPixel(0, 0, 0, 0, artView.Art.HeadPixel(0, 0, 0, 0) ^ 1);
             bool stored = view.Save();
             var made = view.Entry;
             ok &= stored && view.Teams.Count == 16 && made?.StableId == "my-teams/team-1" && made.ClassicIndex == 5
-                && made.Record.Roster(Kunio.Game.Core.Flow.Teams.FirstCharacter(5), 0) == 0x42 && KunioSession.Content!.Teams.Find("my-teams/team-1") != null;
+                && made.Record.Roster(Kunio.Game.Core.Flow.Teams.FirstCharacter(5), 0) == 0x42 && KunioSession.Content!.Teams.Find("my-teams/team-1") != null
+                && art && (KunioSession.SpriteImage == null || made.ArtData != null && KunioSession.ArtTeam(made) >= Kunio.Game.Core.Sprites.T358SpriteImage.Teams);
             bool deleted = view.Delete();
             ok &= deleted && view.Teams.Count == 15 && !System.IO.Directory.Exists(System.IO.Path.Combine(mods, "my-teams"));
-            if (!ok) throw new InvalidOperationException($"team editor: teams={view.Teams.Count} skipped={skipped.Count} entry={view.Entry?.StableId} shot={shot?.Super}/{shot?.End} saved={stored} deleted={deleted} status='{view.Status}'");
-            GD.Print($"KUNIO SMOKE TEAM EDITOR ok: {view.Teams.Count} teams, skipped '{skipped[0].Split(':')[0]}', Brazil's super ${shot!.Super:X2} {shot.Frames.Count} frames {shot.End}, new team saved and deleted");
+            if (!ok) throw new InvalidOperationException($"team editor: teams={view.Teams.Count} skipped={skipped.Count} entry={view.Entry?.StableId} shot={shot?.Super}/{shot?.End} saved={stored} art={art} deleted={deleted} status='{view.Status}'");
+            GD.Print($"KUNIO SMOKE TEAM EDITOR ok: {view.Teams.Count} teams, skipped '{skipped[0].Split(':')[0]}', Brazil's super ${shot!.Super:X2} {shot.Frames.Count} frames {shot.End}, new team with own art saved and deleted");
         }
         finally
         {
