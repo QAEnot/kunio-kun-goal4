@@ -1,7 +1,7 @@
 ---
 id: E7.h
 title: Format: team, character and super files, team registry and hide list (CONTENT_PACKS.md §3.5/§3.6)
-status: todo
+status: done
 estimate: 60m
 depends: E7.c, E7.d
 scope: docs/CONTENT_PACKS.md; tasks/E7-content-mods/h-team-format/
@@ -43,4 +43,4 @@ supers/faces/poses per character; supers are picked from existing ids only (comp
 - `python scripts/tasks.py --check` clean; the schema covers every TEAM_DATA.md §3 field.
 
 ## Done when
-- [ ] §3.5, §3.6 and the registry section written; NOTES.md lists decisions.
+- [x] §3.5, §3.6 and the registry section written; NOTES.md lists decisions.

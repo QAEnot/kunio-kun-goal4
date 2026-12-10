@@ -1,7 +1,7 @@
 # Content packs (format 1)
 
 Status: specification (task E7.a, 2026-11-19). Implemented by E7.b (loader), E8.c (classic pack builder),
-E8.d (client), E7.c–f (teams, shots, music, graphics). Sections marked **pending** are filled by the task named.
+E8.d (client), E7.h–j (teams, supers), E7.e–g (music, graphics). Sections marked **pending** are filled by the task named.
 
 A content pack is a folder (or a zip of that folder) with a `manifest.json` and data files. The game runs from
 exactly one **base** pack (the classic pack, built from the player's or developer's ROM by E8.c) plus zero or more
@@ -26,7 +26,6 @@ classic/                         (base pack, built by E8.c; never committed to g
 my-team-mod/                     (a mod)
   manifest.json
   teams/nekketsu.team.json       typed data (E7.c)
-  shots/tiger.shot.json          typed data (E7.d)
   graphics/players-a.png         indexed PNG replacing CHR banks (E7.f)
   music/title.nsf                replaces one song (E7.e)
   patches/fix-cursor.patch.json  raw byte patch inside the classic ranges
@@ -90,8 +89,8 @@ Unknown top-level fields: rejected (`UnknownField`), so typos fail loudly; futur
 | `system-palette` | base, mod | no | display RGB of the 64 NES colours | this spec, §3.3 |
 | `dmc-samples` + `dmc-index` | base | no | PRG bytes the APU plays as DMC samples | this spec, §3.9 (E8.e) |
 | `patch` | mod | yes | raw bytes over classic ranges | this spec, §3.4 |
-| `team`, `player` | mod | yes | team and player characteristics (JSON) | E7.c, §3.5 |
-| `shot` | mod | yes | special-shot trajectories (JSON) | E7.d, §3.6 |
+| `team` | mod | yes | a new team: behaviour, characters, supers picked, art (JSON) | E7.h, §3.5 |
+| `shot` | mod | yes | reserved: composed supers (deferred) | E7.h, §3.6 |
 | `graphics` | mod | no² | indexed PNG replacing CHR tiles, palette swaps | E7.f, §3.7 |
 | `music` | base, mod | no | songs as `.nsf` | E7.e, §3.8 |
 | `sfx` | mod | no | sound effect replacement | E7.e, §3.8 |
@@ -153,51 +152,62 @@ A `patch` file is JSON:
   readable bytes, so the sparse-ROM guarantees of E8.b still hold. Violation: `PatchOutsideBase`.
 - A patch is the low-level escape hatch. Typed files (§3.5–3.6) are preferred because they are validated.
 
-### 3.5 Teams and players — **pending E7.c**
+### 3.5 Teams (E7.h)
 
-`teams/<name>.team.json` (kind `team`) and optionally `players/<name>.player.json` (kind `player`). Each file
-targets one classic slot and is compiled by the loader into bytes in the ROM table layout (JSON → bytes), then
-applied like a patch. Placeholder schema:
+Design: research/notes/TEAM_DATA.md (E7.c), decisions of 2026-12-10 (docs/DECISIONS.md). A team file **adds** a team to the
+registry (§3.19); it never replaces a classic team or another pack's team. Core does not read team data by the original's team id
+any more but from a per-side team record built from this file (E7.i), so the number of teams is not limited by the ROM and the
+same team may play on both sides.
 
-```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "team (format 1, placeholder)",
-  "type": "object",
-  "required": ["slot"],
-  "properties": {
-    "slot": { "type": "integer", "minimum": 0, "description": "classic team index (range defined by E7.c)" },
-    "name": { "type": "string", "description": "encoding and length limits defined by E7.c" },
-    "palette": { "description": "defined by E7.c" },
-    "players": { "type": "array", "description": "per-player stats; fields defined by E7.c" }
-  },
-  "additionalProperties": false
-}
-```
-
-Rule fixed now: every field maps 1:1 to bytes of classic tables (no new mechanics in format 1); values outside
-the byte range or the classic domain are `InvalidValue` errors, never clamped.
-
-### 3.6 Special shots — **pending E7.d**
-
-`shots/<name>.shot.json` (kind `shot`) describes a special-shot trajectory in the language E7.d defines, bound to a
-classic shot slot. Placeholder:
+`teams/<name>.team.json` (kind `team`), one team per file:
 
 ```json
 {
-  "title": "shot (format 1, placeholder)",
-  "type": "object",
-  "required": ["slot", "phases"],
-  "properties": {
-    "slot": { "type": "integer", "description": "classic special-shot id (defined by E7.d)" },
-    "phases": { "type": "array", "description": "trajectory phases; language defined by E7.d" }
-  },
-  "additionalProperties": false
+  "id": "red-wolves",
+  "template": "classic/brazil",
+  "names": { "ru": "Красные волки", "en": "Red Wolves" },
+  "behaviour": { "aiSet": 2, "forceFormation1": false, "scriptPose": true, "kickoffFlag": false, "carrierAi": [ 0, 0 ] },
+  "environment": { "stadium": 1, "field": 1, "weather": 5, "music": 3 },
+  "series": { "points": 4 },
+  "palettes": [ 5, 6 ],
+  "characters": [
+    { "names": { "ru": "Волк", "en": "Wolf" }, "hp": 48, "speedClass": 1, "contact": 2, "aiClass": 1, "skills": 0,
+      "super": { "id": "0x0F", "power": 32 } }
+  ],
+  "art": { "sheet": "graphics/red-wolves.team.png" }
 }
 ```
 
-Rule fixed now: a shot file is accepted only if the language can express it bit-exactly in the Core's integer
-arithmetic; shots that need a native handler are not moddable in format 1.
+| Field | Rules |
+|---|---|
+| `id` | `^[a-z0-9][a-z0-9-]{0,31}$`, unique in its pack. The team's stable id is `<pack id>/<id>` (§3.19). |
+| `template` | Optional stable id of a team loaded earlier (a classic team or an earlier pack's). Every field the file leaves out is **copied** from it at load time; afterwards the team has no link to it (its own behaviour, not inherited at run time). Without `template` every field is required. |
+| `names` | `ru` and `en`, 1..16 characters each, every character in the loaded font (§3.11); the screens draw them with the font (no name tiles). |
+| `behaviour.aiSet` | 0-3: the AI table of the original's group (03:BAA1). |
+| `behaviour.forceFormation1` | the AI's formation rule of the original's teams 6, 9, $A, $B, $E. |
+| `behaviour.scriptPose` | false = the pose skip of the original's team $F in goal/half-end scripts. |
+| `behaviour.kickoffFlag` | bit 6 of the side's team byte at kickoff (00:BEF6). |
+| `behaviour.carrierAi` | 2 bytes, the ball carrier's AI row (03:8DF5); copy from a template unless known. |
+| `environment` | `stadium` 0-3 (05:BA8E group), `field` 0-3 (field background group of `$05AD`), `weather` 0-15 (05:BA92 row), `music` 0-255 (song id, 05:A6D1 values); default: a classic group's values (via `template`). |
+| `series.points` | points for beating the team in the series (05:B46C). |
+| `palettes` | 2 bytes: the original view's sprite palette sets of the team (05:BDD6/BDD7 row, `$05AF-$05B1`); copy from a template. The modern view uses kits (§3.14), and a team's kits are given by its stable id. |
+| `characters` | exactly 6 (the team's line-up 1-6; Japan 1 and Japan 2 are two classic teams of 6). Each: `names` (as above, 1..8 characters), `hp` 0-255, `speedClass` 0-3, `contact` 0-3 (contact strength 20/15/12/8), `aiClass` 0-3, `skills` 0-255 (byte 3 of the original's record; bits as in T358-LINEUP.md), `extra` optional `[b1, b2]`: the record's other bits (default 0; kept so classic teams round-trip), `super` `{ "id": 0-0x30 (an existing super, §3.6), "power": 0-255 }`. |
+| `art` | the team's graphics: a team sheet (§3.7, E7.g) with idle body, heads, super frames, emblem, flag, VS vehicle and screen poses. A team without `art` takes its template's art. |
+
+Values that the original takes from screen tables by team id (VS figures, goal-screen poses, half-time figures, victory scene,
+line-up screen) are given by the team's art (E7.g); until E7.g a team takes them from its template.
+
+The classic pack has no team files: the loader builds the 14 classic teams (`classic/japan-1` … §3.19) from the ROM rows
+(`TeamRecord.FromClassic`, E7.i), so they are byte-equal to the original. Errors: `InvalidValue` (never clamped), `UnknownField`,
+`UnknownTeam` (template not loaded earlier), `DuplicateTeam`, `UnknownSuper`. Gameplay data: in the gameplay hash (§6).
+
+### 3.6 Special shots (E7.h)
+
+Design: research/notes/SHOT_DATA.md (E7.d). A super is the original's table data (choice, chain, subtype physics, timer, ball
+frames); one handler runs every shot. In format 1 a character **picks** an existing super (`characters[].super.id`, 0-$2B the
+original's, $2C/$2E/$2F/$30 T358's) and its power; the game's "Original / Hack" rule (E23) decides the chooser and chains as for the
+classic teams. Composing new supers from phases (a per-match super table, ids after $30) is deferred by the developer
+(2026-12-10); kind `shot` stays reserved (`KindNotSupported`). Classic supers are never edited in place.
 
 ### 3.7 Graphics — **pending E7.f**
 
@@ -381,6 +391,22 @@ their tiles with these.
 - A later pack's image replaces an earlier one's. One per pack. Errors: `InvalidValue`, `ManifestInvalid`.
 - In the presentation hash after the intro image (`stadium-image 0 <length>`).
 
+### 3.19 Team registry and hidden teams (E7.h)
+
+- **Registry**: the list of playable teams = the classic pack's 14 teams in T358's order (stable ids `classic/japan-1`,
+  `classic/japan-2`, then the others by their English names in lower case with `-`, fixed by E7.j), then every mod's teams in load
+  order and, inside a pack, manifest order. A team is addressed by its stable id everywhere outside Core (settings, kit choices,
+  series progress, replays, netplay messages); the numbering 0-13 of `Teams` and §3.14 stays as the classic teams' index.
+- **Every mode** (developer, 2026-12-10): free modes, the series and netplay list the registry. The series takes Japan and the
+  opponents of the registry (more than 12); its progress is kept by stable id in the client's save, not in the original's
+  per-opponent bytes.
+- **Hidden teams**: a client setting `hiddenTeams` (stable ids); hidden teams are not offered on team select and in the series,
+  but still load (a replay or a peer may use them). Classic teams can only be hidden; a mod's team is **deleted** by removing it
+  from its pack (the editor rewrites the mod) or the whole mod.
+- **Netplay**: the room offers the host's registry; a team is playable only when every peer has its pack with the same gameplay
+  hash; the server holds the packs it was given and may send a missing mod pack to a client (E7.m). Both team records of a match
+  are part of the match start and of the compared state.
+
 ## 4. Loading
 
 1. Read every pack's `manifest.json`; validate fields (§2) and paths (§1).
@@ -396,7 +422,8 @@ their tiles with these.
 ## 5. Override rules
 
 - Later wins. A byte written by several mods takes the value of the last one in load order; inside one pack the
-  manifest's `files` order decides. Typed files and patches are both byte writes, so they follow the same rule.
+  manifest's `files` order decides. Patches are byte writes and follow this rule. Team files do not write bytes and never
+  override: each adds a team (§3.19).
 - The loader reports every byte written by more than one pack as a warning (`OverrideConflict`, with the pack
   ids and the range); it is not an error, because deliberate layering is allowed.
 - Whole-file kinds (`system-palette`, a `music` song id, a `graphics` bank) are replaced whole by the last pack.
@@ -413,6 +440,7 @@ folder and zip forms, file names and manifest wording do not matter.
 "KNPK-GAMEPLAY-1\n"
 for each maximal run of present PRG bytes, ascending:  "prg " + start (5 hex digits, uppercase) + " " + length (decimal) + "\n" + bytes
 "chr 131072\n" + the 131 072 final CHR bytes (gameplay CHR: base + patches, without graphics replacements)
+for each mod team in registry order (§3.19): "team " + stable id + " " + length + "\n" + its canonical record bytes (E7.j)
 ```
 
 Maximal runs (not the index entries) make the hash independent of how a pack splits its ranges. Every peer must
@@ -455,7 +483,9 @@ offset). Codes:
 | `InvalidValue` | a typed field outside its domain (E7.c/E7.d) |
 | `GraphicsTouchesGameplayChr` | a graphics file changes CHR bytes Core reads |
 | `LimitExceeded` | a size or count limit of §7 |
-| `KindNotSupported` | a reserved file kind (`team`, `player`, `shot`, `graphics`, `music`, `sfx`) that this loader cannot apply yet |
+| `KindNotSupported` | a reserved file kind (`team` until E7.j, `shot`, `graphics`, `music`, `sfx`) that this loader cannot apply yet |
+| `UnknownTeam`, `DuplicateTeam` | a team's `template` is not loaded earlier; two teams with one stable id |
+| `UnknownSuper` | a character's super id is not an existing super (§3.6) |
 | `OverrideConflict` (warning) | bytes written by more than one pack |
 
 At run time (not load time) a read outside the loaded ranges throws `ClassicDataMissingException` (E8.b).
@@ -468,12 +498,8 @@ contain only their own work; a `patch` that copies large parts of the ROM is dis
 
 ## 10. Open questions
 
-For E7.c (teams/players): which tables define a team and a player (stats, abilities, names, palettes, formations,
-AI parameters); the text encoding of names; the slot ranges; whether teams can be added in format 1 or only
-replaced (current answer: only replaced, because slots are fixed by the classic tables).
-
-For E7.d (shots): the trajectory language; which classic shots are expressible; how a shot binds to a player
-(slot in the team data or in the shot file).
+E7.c/E7.d: answered by §3.5, §3.6 and §3.19 (2026-12-10). Open for E7.g: the team sheet layout (`art`); for later: composed
+supers (kind `shot`).
 
 For E7.e (music): NSF version and limits; how the classic song ids map to NSF tracks for the classic pack
 (export the classic songs to NSF, or keep the classic driver's output as the default and NSF only for mods);
