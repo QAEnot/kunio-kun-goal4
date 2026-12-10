@@ -1,7 +1,7 @@
 ---
 id: E7.x
 title: Netplay UI: mod teams in the network team select and screens; smoke with a new team
-status: todo
+status: done
 estimate: 60m
 depends: E7.m, E7.w
 scope: godot/Scripts/Net/; godot/Scripts/Ui/; godot/Scripts/Boot/; tasks/E7-content-mods/x-net-ui/
@@ -35,4 +35,4 @@ python scripts/task.py test Game.Net.Tests "Lobby"
 ```
 
 ## Done when
-- [ ] Goal reached; tests pass; `NOTES.md` written.
+- [x] Goal reached; tests pass; `NOTES.md` written.

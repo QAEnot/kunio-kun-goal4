@@ -100,7 +100,12 @@ public partial class NetMatchRunner : Node
             Kunio.Game.Presentation.Modern.MatchKits matchKits = MatchKitChoice.NetKits(client.LastStart, _config);
             if (!MatchKitChoice.AllOriginal(matchKits)) _picture.SetMatchKits(matchKits, system);
             GD.Print($"NetMatch kits: {client.LastStart.Pick(0)} / {client.LastStart.Pick(1)}: {MatchKitChoice.Describe(matchKits, _config, KunioSession.Prg, system)}");
-            if (KunioSession.SpriteImage is { } sprites) _picture.UseT358Players(sprites, system);
+            if (KunioSession.SpriteImage is { } sprites)
+            {
+                _picture.UseT358Players(sprites, system);
+                TeamChoice.SetNet(_config, client.LastStart.ModTeams);              // E7.x: a mod team's own art (RAM side 0 = the host's team)
+                for (int side = 0; side < 2; side++) _picture.SetArtTeam(side, TeamChoice.ArtTeam(_config, _config.HostTeam ^ side));
+            }
         }
         if (view is ClassicViewRule.Wide or ClassicViewRule.Fill)
         {

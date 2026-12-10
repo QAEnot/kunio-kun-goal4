@@ -35,7 +35,8 @@ public partial class NetKitView : UiScreenView
             ? field => client.Lobby is { } now && KitPick.Clashes(image, field, now.Pick(side ^ 1).Field)
             : null;
         TeamLineup lineup = config.Lineup(side);
-        _screen = new KitScreen(ClientText.For(settings), 0, Wishes.Kit ?? lobby.Pick(side), clashes, team, lineup.Characters[0],
+        TeamChoice.SetNet(config, lobby.ModTeams);                                // E7.x: a mod team's own art
+        _screen = new KitScreen(ClientText.For(settings), 0, Wishes.Kit ?? lobby.Pick(side), clashes, TeamChoice.ImageTeam(config, side), lineup.Characters[0],
             lineup.Characters[TeamLineup.Goalkeeper]);
         _screen.Changed += kit =>
         {

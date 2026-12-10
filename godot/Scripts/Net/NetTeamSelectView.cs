@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Kunio.Client.Boot;
 using Kunio.Client.Settings;
 using Kunio.Client.Ui;
@@ -38,7 +39,7 @@ public partial class NetTeamSelectView : UiScreenView
         _client = NetSession.Client!;
         LobbyState lobby = _client.Lobby!;
         MatchConfig config = lobby.Config;
-        _screen = new TeamSelectScreen(ClientText.For(settings), config, lobby.Series, Kits(config));
+        _screen = new TeamSelectScreen(ClientText.For(settings), config, lobby.Series, Kits(config), Rows(settings), Ids(lobby));
         int own = _client.HumanNumber;
         bool captain = own != 0 && lobby.Slots[own - 1].Captain;
         _screen.UseNet(captain ? NetSession.SideOf(own) : -1, _client.IsHost);
@@ -56,6 +57,33 @@ public partial class NetTeamSelectView : UiScreenView
         Sync();
         return _screen;
     }
+
+    /// <summary>E7.x: the room's teams with their registry numbers (the classic teams in T358's order, then the mod teams; the same
+    /// registry on every client of the room, NETPLAY.md §5), hidden teams included; null without a pack: the classic list.</summary>
+    public static List<TeamSelectScreen.TeamRow>? Rows(ClientSettings settings)
+    {
+        if (KunioSession.Content is not { } content) return null;
+        var text = ClientText.For(settings);
+        var rows = new List<TeamSelectScreen.TeamRow>();
+        foreach (int t in TeamSelectScreen.Order) rows.Add(new TeamSelectScreen.TeamRow(t, Number: t));
+        var entries = content.Teams.Entries;
+        for (int n = MatchConfig.TeamCount; n < entries.Count; n++)
+            rows.Add(new TeamSelectScreen.TeamRow(entries[n].ClassicIndex, entries[n].StableId, entries[n].Name(text), n));
+        return rows;
+    }
+
+    // The stable ids of the sides' mod teams, for the screen's first cursor.
+    private static string?[] Ids(LobbyState lobby)
+    {
+        var ids = new string?[2];
+        var entries = KunioSession.Content?.Teams.Entries;
+        for (int side = 0; side < 2; side++)
+            if (entries != null && lobby.ModTeams[side] >= 0 && lobby.ModTeams[side] < entries.Count) ids[side] = entries[lobby.ModTeams[side]].StableId;
+        return ids;
+    }
+
+    // Config team side's pick as a registry number (-1: none).
+    private static int PickNumber(LobbyState lobby, int side) => lobby.ModTeams[side] >= 0 ? lobby.ModTeams[side] : lobby.Series.Pick(side);
 
     // A human side starts from the team's saved kit, else the side's default (left side $00, right side $3A); the computer side's
     // kit is the server's.
@@ -94,7 +122,7 @@ public partial class NetTeamSelectView : UiScreenView
             }
             if (_screen.Steers(side) && stage == TeamSelectScreen.KitStage.Field && _screen.StageOf(side) == TeamSelectScreen.KitStage.Keeper)
                 stage = TeamSelectScreen.KitStage.Keeper;
-            _screen.ShowSide(side, pick, lobby.Pick(side), stage);
+            _screen.ShowSide(side, pick, lobby.Pick(side), stage, lobby.ModTeams[side]);
         }
     }
 
@@ -118,7 +146,7 @@ public partial class NetTeamSelectView : UiScreenView
         {
             int want = _wantPick[side];
             if (want < 0) continue;
-            if (lobby.Series.Pick(side) == want) { _wantPick[side] = -1; continue; }
+            if (PickNumber(lobby, side) == want) { _wantPick[side] = -1; continue; }
             if (side == 1 && !SideDone(lobby, 0)) continue;
             Sent(lobby);
             _client.Edit(MenuEditKind.TeamPick, (byte)side, (byte)want);

@@ -22,13 +22,21 @@ public partial class NetTacticsView : UiScreenView
 
     protected override byte Tune => 0;
 
+    // E7.x: a mod team's own faces.
+    private static int SetArt(LobbyState lobby, int side)
+    {
+        TeamChoice.SetNet(lobby.Config, lobby.ModTeams);
+        return TeamChoice.ArtTeam(lobby.Config, side);
+    }
+
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         NetClient client = NetSession.Client!;
         LobbyState lobby = client.Lobby!;
         int side = NetSession.SideOf(client.HumanNumber), team = lobby.Config.Team(side);
         var screen = new TacticsScreen(ClientText.For(settings), team, Wishes.Lineup ?? lobby.Config.Lineup(side),
-            c => KunioSession.Prg is { } prg ? PlayerCards.Read(prg, team, c) : default, 0);
+            c => KunioSession.Prg is { } prg ? PlayerCards.Read(prg, team, c) : default, 0)
+        { FaceTeam = SetArt(lobby, side) };
         screen.Done += (lineup, plan) =>
         {
             Wishes.Lineup = lineup;

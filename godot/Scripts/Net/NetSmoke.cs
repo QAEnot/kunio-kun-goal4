@@ -33,6 +33,7 @@ public static class NetSmoke
     public static void Start(SceneTree tree, double seconds)
     {
         NetSession.SmokeSeconds = seconds;
+        UseModTeam();
         var host = NetSession.StartHost(0, Key, "smoke");
         _port = host.Port;
         NetSession.Join("127.0.0.1", host.Port, Key, "one");                   // E24: "two" and "three" join in turn (AddPilots)
@@ -41,7 +42,37 @@ public static class NetSmoke
             tree.Root.CallDeferred(Node.MethodName.AddChild, new JoinScreen { ReadPads = false });   // E22.l: a picture of the join screen
     }
 
-    private const int Team1 = 5;
+    // Side 1's team: Brazil, or (E7.x) the registry number of the smoke mod's "wolves" (Brazil's look, other HP).
+    private static int Team1 = 5;
+    private static string? _modDir;
+
+    /// <summary>E7.x: without a mod team in the content, the smoke loads the pack with a mods folder holding the smoke mod (one team,
+    /// "smoke/wolves") before the host starts, and side 1 plays it: the server and both clients build its record from the registry.</summary>
+    private static void UseModTeam()
+    {
+        if (KunioSession.Content is not { } content) return;
+        if (!content.Teams.ModTeams.Any() && RomPicker.PackPath is { Length: > 0 } pack)
+        {
+            _modDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kunio-smoke-net-mods-" + System.Guid.NewGuid().ToString("N"));
+            RomPicker.WriteSmokeMod(System.IO.Path.Combine(_modDir, "smoke"));
+            KunioSession.UsePack(Kunio.Game.Content.Packs.ModSet.Load(pack, _modDir, null, out _));
+            content = KunioSession.Content!;
+        }
+        var entries = content.Teams.Entries;
+        for (int n = Kunio.Game.Core.Flow.MatchConfig.TeamCount; n < entries.Count; n++)
+            if (entries[n].ClassicIndex == 5) { Team1 = n; return; }
+    }
+
+    // E7.x: both clients' Start carry side 1's mod team (or the smoke had none).
+    private static string ModCheck(NetClient own, out bool ok)
+    {
+        ok = true;
+        if (Team1 < Kunio.Game.Core.Flow.MatchConfig.TeamCount) return "mod-team=none";
+        NetClient two = NetSession.Extra[0];
+        ok = own.LastStart?.ModTeams[1] == Team1 && two.LastStart?.ModTeams[1] == Team1;
+        string id = KunioSession.Content?.Teams.Entries[Team1].StableId ?? "?";
+        return $"mod-team={(ok ? "ok" : "WRONG")} {id} #{Team1}";
+    }
     private static int _port;
     private static readonly byte[] Released = new byte[PadBindings.Pads];
     private static readonly byte[] Pressed = new byte[PadBindings.Pads];
@@ -392,6 +423,10 @@ public static class NetSmoke
         string settingsText = $"settings={(_settingsOk ? "ok" : "WRONG")} {_settingsWant} min";   // E5.s
         stats += " " + kitText + " " + draftText + " " + fillText + " " + settingsText;
         kitsOk &= draftOk && fillOk && _settingsOk;
+        string modText = ModCheck(own, out bool modOk);                               // E7.x
+        stats += " " + modText;
+        kitsOk &= modOk;
+        if (!modOk) kitText = modText;
         if (!_settingsOk) kitText = settingsText;
         if (!fillOk) kitText = fillText;
         if (!draftOk) kitText = draftText;
@@ -403,6 +438,7 @@ public static class NetSmoke
             : $"KUNIO SMOKE NETPLAY FAILED: only {steps.Length} hashes to compare; {stats}");
         NetSession.SmokeSeconds = 0;
         NetSession.Leave();
+        if (_modDir != null) try { System.IO.Directory.Delete(_modDir, true); } catch (System.IO.IOException) { }
         node.GetTree().Quit(ok ? 0 : 1);
     }
 }
