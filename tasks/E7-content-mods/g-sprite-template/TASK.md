@@ -1,7 +1,7 @@
 ---
 id: E7.g
 title: Template for custom team sprites, and the choice of sprite system for mods
-status: deferred
+status: done
 estimate: 60m
 depends: E4.3.x, E7.f
 scope: research/notes/SPRITE_TEMPLATE.md; tasks/E7-content-mods/g-sprite-template/
@@ -54,6 +54,6 @@ python scripts/tasks.py --check
 ```
 
 ## Done when
-- [ ] Developer decision (A, B, or both) recorded in `NOTES.md`.
-- [ ] `SPRITE_TEMPLATE.md` written; implementation leaves created in card format.
+- [x] Developer decision (A, B, or both) recorded in `NOTES.md`.
+- [x] `SPRITE_TEMPLATE.md` written; implementation leaves created in card format.
 - [ ] `status: done`, owner cleared, committed with `E7.g: …`.
