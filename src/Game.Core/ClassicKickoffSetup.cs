@@ -45,7 +45,7 @@ namespace Kunio.Game.Core
             }
             ram[0x5B8] = 8;
             ram[0x5BB] = 9;
-            ram[0x52D] |= Bank00(rom, 0xBEF6 + (ram[0x52D] & 0x0F));
+            ram[0x52D] |= TeamRecord.Current(1)?.KickoffFlag ?? Bank00(rom, 0xBEF6 + (ram[0x52D] & 0x0F));   // E7.i
             Palettes(ram, rom);                                                 // far $1A
             ClassicCpuSpace.FarCallEffects(ram, rom, 0x1A);
             Faces(ram, rom);                                                    // far $19

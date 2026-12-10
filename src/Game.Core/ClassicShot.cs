@@ -108,8 +108,17 @@ namespace Kunio.Game.Core
                         }
                         a = (a << 1) & 0xFF;
                         ram[0x1C] = (byte)a;
-                        AddPower(ram, B4(ram, rom, 0xBD13 + a));
-                        a = B4(ram, rom, 0xBD12 + a);
+                        int shooter = ram[0x4D6];
+                        if (TeamRecord.Current(shooter & 1) is { } record)        // E7.i: the character's super of the side's team
+                        {
+                            AddPower(ram, record.SuperPower(ram[0x532 + shooter]));
+                            a = record.SuperId(ram[0x532 + shooter]);
+                        }
+                        else
+                        {
+                            AddPower(ram, B4(ram, rom, 0xBD13 + a));
+                            a = B4(ram, rom, 0xBD12 + a);
+                        }
                     }
                     ram[0x50F] = (byte)a;
                     if (a == 0x1E) ram[0x525] = 0x7F;

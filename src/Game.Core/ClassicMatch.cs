@@ -97,6 +97,14 @@ namespace Kunio.Game.Core
             set => _state.Rules = value;
         }
 
+        /// <summary>E7.i: the team records of the two sides (<see cref="ClassicStepState.Teams"/>); null: the original's tables. A setting all
+        /// peers share, not in snapshots.</summary>
+        public TeamRecord[]? Teams
+        {
+            get => _state.Teams;
+            set => _state.Teams = value;
+        }
+
         /// <summary>E14.h.5: the sound data the driver reads (<see cref="ClassicSoundImage"/>); null: the ROM's. A setting, not in snapshots.</summary>
         public ClassicSoundImage? Sound
         {

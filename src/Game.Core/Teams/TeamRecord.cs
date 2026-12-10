@@ -1,0 +1,135 @@
+using System;
+
+namespace Kunio.Game.Core
+{
+    /// <summary>
+    /// E7.i: the gameplay data of the team of one side (research/notes/TEAM_DATA.md §3). Core reads the original's team-indexed tables
+    /// through it when the match has records (<see cref="ClassicStepState.Teams"/>), so a team is not limited to the ROM's 16 ids and the
+    /// same team may play on both sides. Every value is the byte the original reads; the scratch RAM the original writes on the way
+    /// (pointers, indexes) still comes from the side's team byte <c>$052C/$052D</c>, so a classic team's record
+    /// (<see cref="FromClassic"/>) leaves the RAM byte-equal to the original. Constant for a match: a setting, not in snapshots.
+    /// </summary>
+    public sealed class TeamRecord
+    {
+        /// <summary>Roster rows a record holds: the values of <c>$0532</c> (Japan's 12 characters; other teams use 0-5).</summary>
+        public const int Rows = 12;
+
+        /// <summary>Bytes of one roster row: HP, speed class, contact and AI class, skills (01:BC12).</summary>
+        public const int RowSize = 4;
+
+        private readonly byte[] _roster = new byte[Rows * RowSize];
+        private readonly byte[] _supers = new byte[Rows * 2];
+
+        /// <summary>The original's team id written to the low nibble of <c>$052C/$052D</c>.</summary>
+        public byte EngineId { get; private set; }
+
+        /// <summary>01:BD18[2·id]: the roster pointer the original leaves in <c>$2C/$2D</c>.</summary>
+        public ushort RosterPointer { get; private set; }
+
+        /// <summary>Roster rows read (a classic roster may end before <see cref="Rows"/> where the ROM ranges end).</summary>
+        public int RosterRows { get; private set; }
+
+        /// <summary>00:BEF6[id]: ORed into <c>$052D</c> at kickoff (right side only, as the original).</summary>
+        public byte KickoffFlag { get; set; }
+
+        /// <summary>03:8DF5/8DF6[2·id]: the ball carrier's AI pair <c>$1D/$1E</c>.</summary>
+        public byte CarrierAi0 { get; set; }
+
+        /// <inheritdoc cref="CarrierAi0"/>
+        public byte CarrierAi1 { get; set; }
+
+        /// <summary>0-3: the AI table of 03:BAA1 (the original: <c>(id &amp; $0C) &gt;&gt; 2</c>).</summary>
+        public byte AiGroup { get; set; }
+
+        /// <summary>The AI's formation rule of the original's ids 6, 9, $A, $B, $E (03 AI team, <c>$0530</c> := 1).</summary>
+        public bool ForceFormation1 { get; set; }
+
+        /// <summary>05:BD18/BD19[2·id]: a computer side's tactics <c>$05D3</c> and formation <c>$0530</c> at the second half.</summary>
+        public byte SecondHalfTactics { get; set; }
+
+        /// <inheritdoc cref="SecondHalfTactics"/>
+        public byte SecondHalfFormation { get; set; }
+
+        /// <summary>Byte <paramref name="index"/> (0-3) of roster row <paramref name="row"/>.</summary>
+        public byte Roster(int row, int index)
+        {
+            if ((uint)index >= RowSize) throw new ArgumentOutOfRangeException(nameof(index));
+            if ((uint)row >= RosterRows) throw new InvalidOperationException($"Roster row {row} is not in the team record ({RosterRows} rows).");
+            return _roster[row * RowSize + index];
+        }
+
+        /// <summary>Sets byte <paramref name="index"/> of roster row <paramref name="row"/>.</summary>
+        public void SetRoster(int row, int index, byte value)
+        {
+            if ((uint)index >= RowSize) throw new ArgumentOutOfRangeException(nameof(index));
+            if ((uint)row >= Rows) throw new ArgumentOutOfRangeException(nameof(row));
+            _roster[row * RowSize + index] = value;
+            if (row >= RosterRows) RosterRows = row + 1;
+        }
+
+        /// <summary>04:BD12[2·k]: the super of the character in roster row <paramref name="row"/> (k = $10 + row for the original's id 0,
+        /// the id otherwise).</summary>
+        public byte SuperId(int row) => _supers[Check(row) * 2];
+
+        /// <summary>04:BD13[2·k]: the power the super adds.</summary>
+        public byte SuperPower(int row) => _supers[Check(row) * 2 + 1];
+
+        /// <summary>Sets the super and its power of roster row <paramref name="row"/>.</summary>
+        public void SetSuper(int row, byte id, byte power)
+        {
+            _supers[Check(row) * 2] = id;
+            _supers[row * 2 + 1] = power;
+        }
+
+        /// <summary>The record of the original's team <paramref name="engineId"/> (0-15), every value read from the ROM rows.</summary>
+        public static TeamRecord FromClassic(ClassicPrgRom rom, int engineId)
+        {
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            if ((uint)engineId > 15) throw new ArgumentOutOfRangeException(nameof(engineId));
+            int y = engineId << 1;
+            var r = new TeamRecord
+            {
+                EngineId = (byte)engineId,
+                RosterPointer = (ushort)(Read(rom, 1, 0xBD18 + y) | Read(rom, 1, 0xBD19 + y) << 8),
+                KickoffFlag = Read(rom, 0, 0xBEF6 + engineId),
+                CarrierAi0 = Read(rom, 3, 0x8DF5 + y),
+                CarrierAi1 = Read(rom, 3, 0x8DF6 + y),
+                AiGroup = (byte)((engineId & 0x0C) >> 2),
+                ForceFormation1 = engineId == 6 || engineId == 0x0E || engineId == 9 || engineId == 0x0A || engineId == 0x0B,
+                SecondHalfTactics = Read(rom, 5, 0xBD18 + y),
+                SecondHalfFormation = Read(rom, 5, 0xBD19 + y),
+            };
+            for (int row = 0; row < Rows; row++)
+            {
+                try
+                {
+                    for (int i = 0; i < RowSize; i++) r.SetRoster(row, i, RosterByte(rom, r.RosterPointer + row * RowSize + i));
+                }
+                catch (ClassicDataMissingException) { break; }
+            }
+            for (int row = 0; row < Rows; row++)
+            {
+                int k = (engineId == 0 ? 0x10 + row : engineId) << 1 & 0xFF;      // 04:BA1B: ADC #$10 with the carry clear, ASL
+                r.SetSuper(row, Read(rom, 4, 0xBD12 + k), Read(rom, 4, 0xBD13 + k));
+            }
+            return r;
+        }
+
+        /// <summary>The record of side <paramref name="side"/> (0 left, 1 right) of the step running on this thread; null when the match
+        /// has no records (the original's tables are read).</summary>
+        internal static TeamRecord? Current(int side) => ClassicStepState.Current?.Teams is { } teams ? teams[side & 1] : null;
+
+        private static int Check(int row) => (uint)row < Rows ? row : throw new ArgumentOutOfRangeException(nameof(row));
+
+        private static byte Read(ClassicPrgRom rom, int bank, int address) => rom.ReadByte(ClassicRomAddress.Source(bank, (ushort)address));
+
+        // ClassicTeamStats.Read for a ROM address: $8000-$BFFF is bank 01, $C000- the fixed bank.
+        private static byte RosterByte(ClassicPrgRom rom, int address)
+        {
+            address &= 0xFFFF;
+            if (address >= 0x8000 && address < 0xC000) return Read(rom, 1, address);
+            if (address >= 0xC000) return Read(rom, 7, address);
+            throw new InvalidOperationException($"Roster pointer ${address:X4} is not ROM.");
+        }
+    }
+}

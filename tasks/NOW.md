@@ -22,18 +22,19 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E7.i: E7.i: per-side TeamRecord (gameplay): roster, second-half tactics/formation, per-character super and power, kickoff flag, carrier AI, AI group, formation rule read from the side's record (ClassicStepState/ClassicMatch/MatchStart.Teams, MatchStarter.Records); classic records byte-equal: 4 CPU matches of 2x600 s equal at every step with and without records, mirror match deterministic, record values reach the match; existing Core 169/169, Net 17/17; card E7.n (2026-12-10)
 - E22.p: E22.p: stadium screens: the bars beside the picture stay black (the per-frame edge colour flickered with the panning crowd); the victory screen 00/0A draws no figures with the T358 stadium art (developer 2026-12-10) (2026-12-10)
 - E22.d: E22.d: stadium figures as T358 draws them: on 00/05, 00/08 and 00/0A the original's figures are drawn with T358 player frames (character heads and colours) in place of the original's sprites; 00/05 and 00/08 take the hack's own cycles ($E1 $EC $E2 $EC / $EE $EF $EC $ED, 9 frames each from frame 7, 00/08 checked against T358Machine for 400 frames), 00/0A the original's poses mapped to $E0/$E1/$E3/$EC (hypothesis: the hack drew no 00/0A figures in T358Machine runs); DumpVictory probe; research note (2026-12-10)
 - E7.h: E7.h: team format: CONTENT_PACKS.md §3.5 team file (stable id, load-time template, RU/EN names in the font, behaviour and environment fields, 6 characters with lossless record fields, picked supers, art), §3.6 supers picked (shot reserved), §3.19 registry, hidden teams, every mode, netplay; hash and errors; card E7.j (2026-12-10)
 - E7.d: E7.d: supers as data: one shot handler, a super = choice + chain (next, subtype, wait) + physics per subtype (scale, vz) + timer + ball-frame script; value-tied rules; proposal: pick existing supers, compose new ones as phases in a per-match super table; preview runs ClassicShot on a scratch match (research/notes/SHOT_DATA.md) (2026-12-10)
 - E7.c: E7.c: team data survey: the id's derived values (Japan id&3==0, group id>>2, opponent number, AI and pose tests), 25 team-indexed tables, 61 Core reads accounted for, per-side TeamRecord design (mirror matches), 12 screens with team art (research/notes/TEAM_DATA.md); E7 group refreshed for the team editor; cards E7.d, E7.h, E7.i (2026-12-10)
-- E22.c: E22.c: stadium screens and the GOAL! band as T358 draws them: pack file graphics/t358-stadium.bin (stadium-image: T358 tiles of CHR $A000 and $0000, palette rows as NES colours) drawn over the original's name tables (ground rows $10/$20/$02, left column shown), the band over the HUD lines after a goal ($5C bit 1) with the hack's shine timing; stadium screens fill 16:9 and Fill (name tables wrap, no bars); tests against T358Machine: 00/08 720 cells pixel-equal, band 188 frames equal (2026-12-10)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E7.i 60m: [Core: per-side TeamRecord replaces the team-id table reads (classic teams byte-equal)](E7-content-mods/i-core-team-record/TASK.md)
+- E7.j 60m: [Loader and registry: team files, classic teams by stable id, team lists of every mode, hidden teams](E7-content-mods/j-team-loader/TASK.md)
+- E7.n 60m: [Core display and environment reads from TeamRecord (palettes, faces, screens, field set, music, weather)](E7-content-mods/n-core-display-reads/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none
