@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 280 из 284 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 281 из 284 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -323,11 +323,11 @@
 | E7.a | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack format specification](tasks/E7-content-mods/a-pack-format/TASK.md) | ✅ | 60m |  | → claude |
 | E7.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack loader and validator](tasks/E7-content-mods/b-pack-loader/TASK.md) | ✅ | 60m | E7.a, E8.b | → claude |
 | E7.c | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: every table indexed by the team id, the id's behaviour bits, per-side team record](tasks/E7-content-mods/c-team-data-survey/TASK.md) | ✅ | 60m | E8.a | → claude |
-| E7.d | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: supers as data (which ids and parameters a team may set, trajectory view for the editor)](tasks/E7-content-mods/d-shot-survey/TASK.md) | ☐ ▶ | 60m | E7.c | → claude |
+| E7.d | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: supers as data (which ids and parameters a team may set, trajectory view for the editor)](tasks/E7-content-mods/d-shot-survey/TASK.md) | ✅ | 60m | E7.c | → claude |
 | E7.e | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: NSF music playback for packs](tasks/E7-content-mods/e-nsf/TASK.md) | ⏸ | 45m | E4.6.b |  |
 | E7.f | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: editable graphics (CHR ↔ indexed PNG, palettes)](tasks/E7-content-mods/f-graphics/TASK.md) | ⏸ | 45m | E7.a |  |
 | E7.g | &nbsp;&nbsp;&nbsp;&nbsp;[Template for custom team sprites, and the choice of sprite system for mods](tasks/E7-content-mods/g-sprite-template/TASK.md) | ⏸ | 60m | E4.3.x, E7.f | → claude |
-| E7.h | &nbsp;&nbsp;&nbsp;&nbsp;[Format: team, character and super files, team registry and hide list (CONTENT_PACKS.md §3.5/§3.6)](tasks/E7-content-mods/h-team-format/TASK.md) | ☐ | 60m | E7.c, E7.d | → claude |
+| E7.h | &nbsp;&nbsp;&nbsp;&nbsp;[Format: team, character and super files, team registry and hide list (CONTENT_PACKS.md §3.5/§3.6)](tasks/E7-content-mods/h-team-format/TASK.md) | ☐ ▶ | 60m | E7.c, E7.d | → claude |
 | E7.i | &nbsp;&nbsp;&nbsp;&nbsp;[Core: per-side TeamRecord replaces the team-id table reads (classic teams byte-equal)](tasks/E7-content-mods/i-core-team-record/TASK.md) | ☐ | 60m | E7.c, E7.h | → claude |
 | E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ✅ |  |  |  |
 | E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ✅ | 60m |  | → claude |
