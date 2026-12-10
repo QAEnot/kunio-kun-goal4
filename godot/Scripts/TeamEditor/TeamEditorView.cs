@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Godot;
+using Kunio.Game.Core.Sprites;
 using Kunio.Client.Boot;
 using Kunio.Client.Settings;
 using Kunio.Game.Content.Packs;
@@ -38,6 +39,8 @@ public partial class TeamEditorView : Control
     private ShotPreviewView _preview = null!;
     private Label _previewInfo = null!;
     private CheckBox _hackRule = null!;
+    private ArtEditorView _artView = null!;
+    private TeamArt? _art;
     private ConfirmationDialog _confirm = null!;
     private Action? _confirmed;
     private readonly List<TeamEntry> _teams = new();
@@ -96,8 +99,16 @@ public partial class TeamEditorView : Control
         left.AddChild(_list);
         split.AddChild(left);
 
-        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Auto };
-        split.AddChild(scroll);
+        var tabs = new TabContainer();                                          // E7.v: team | graphics
+        split.AddChild(tabs);
+        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Auto, Name = _text["editor.tab.team"] };
+        tabs.AddChild(scroll);
+        var artScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Auto, Name = _text["editor.tab.graphics"] };
+        tabs.AddChild(artScroll);
+        _artView = new ArtEditorView(_text) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _artView.Changed += Changed;
+        _artView.Message += m => _status.Text = m;
+        artScroll.AddChild(_artView);
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
         scroll.AddChild(right);
 
@@ -151,6 +162,7 @@ public partial class TeamEditorView : Control
         string[] args = OS.GetCmdlineUserArgs();                                // --team <stable id>: open on that team
         int at = Array.IndexOf(args, "--team");
         FillList(at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
+        if (Array.IndexOf(args, "--art") >= 0) Callable.From(() => tabs.CurrentTab = 1).CallDeferred();   // E7.v: open on the graphics tab
     }
 
     private Button Tool(HBoxContainer box, string key, Action pressed)
@@ -207,6 +219,7 @@ public partial class TeamEditorView : Control
         IsNew = false;
         Dirty = false;
         Draft = TeamDraft.Of(_teams[index], _text, _teams[0].PackId);
+        _art = ArtOf(_teams[index]);
         _status.Text = _teams[index].IsClassic ? _text["editor.classic_readonly"] : "";
         ShowDraft();
     }
@@ -218,6 +231,7 @@ public partial class TeamEditorView : Control
         var taken = new HashSet<string>(_teams.Select(t => t.StableId));
         int n = 1;
         while (taken.Contains($"{ModWriter.EditorPackId}/team-{n}")) n++;
+        _art = _art?.Clone();                                                    // E7.v: the new team starts with the shown art
         Draft = TeamDraft.NewFrom(from, _text, _teams[0].PackId, $"team-{n}", _text.WithLanguage("ru")["editor.new_name"], _text.WithLanguage("en")["editor.new_name"]);
         _selected = -1;
         _list.DeselectAll();
@@ -281,10 +295,34 @@ public partial class TeamEditorView : Control
             Range(row, ColPower, null, c.SuperPower, 255, edit);
         }
         root.GetFirstChild()?.Select(0);                                         // previews the first character's super
+        _artView.ShowArt(KunioSession.SpriteImage, _art, Entry?.ClassicIndex ?? ClassicOf(d.Template), edit);
         _filling = false;
         UpdateButtons();
         ShowSuper();
     }
+
+    // E7.v: a team's art: its own (or inherited) file, else the classic team's art in the sprite image; null without an image.
+    private static TeamArt? ArtOf(TeamEntry e)
+    {
+        if (KunioSession.SpriteImage is not { } image) return null;
+        if (e.ArtData is { } data)
+        {
+            try { return TeamArt.Parse(data); }
+            catch (FormatException) { }
+        }
+        return TeamArt.FromImage(image, e.ClassicIndex);
+    }
+
+    // E7.v: the art bytes to save: null when the art equals its classic team's (the team needs no art file then).
+    private byte[]? ArtToSave(int classic)
+    {
+        if (_art == null || KunioSession.SpriteImage is not { } image) return null;
+        byte[] bytes = _art.ToBytes();
+        return Entry?.ArtFile == null && bytes.AsSpan().SequenceEqual(TeamArt.FromImage(image, classic).ToBytes()) ? null : bytes;
+    }
+
+    /// <summary>E7.v: the graphics tab.</summary>
+    public ArtEditorView ArtView => _artView;
 
     private int ClassicOf(string template) => Math.Max(0, _teams.FindIndex(t => t.StableId == template));
 
@@ -405,7 +443,8 @@ public partial class TeamEditorView : Control
         try
         {
             string[] list = KunioSession.Content!.PackList.Split(',')[0].Trim().Split('@');
-            string folder = ModWriter.SaveTeam(ModsDir, pack, _text["editor.my_teams"], list[0], list.Length > 1 ? list[1] : "1.0.0", d, IsNew);
+            string folder = ModWriter.SaveTeam(ModsDir, pack, _text["editor.my_teams"], list[0], list.Length > 1 ? list[1] : "1.0.0", d, IsNew,
+                ArtToSave(Entry?.ClassicIndex ?? ClassicOf(d.Template)));
             string id = $"{pack}/{d.Id}";
             string skipped = Reload(id);
             bool loaded = KunioSession.Content!.Teams.Find(id) != null;
