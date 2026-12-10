@@ -22,18 +22,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E7.w: E7.w: mod transfer: ModList/ModRequest/ModChunk (protocol 5), server offers its mods, client downloads into a checked cache, loads the room's mods and sends its new hash (2026-12-10)
 - E7.m: E7.m: netplay mod teams: registry numbers in TeamPick, LobbyState/Start carry the sides' mod teams (protocol 4), server and clients build the records from their registry (2026-12-10)
 - E7.r: E7.r: team editor animations: every match state's T358 script played with the team's art, direction, keeper body, step, edit this frame; smoke counts the states (2026-12-10)
 - E7.v: E7.v: team editor graphics tab: pixel tools on frames and emblem, colours, undo/redo, PNG template export/import, art saved with the team (2026-12-10)
 - E7.u: E7.u: team art: TeamArt (T358 heads, colours, emblem), kind team-art and art.file, template PNG export/import, mod teams drawn with their art in match, versus, locker, kit, tactics (2026-12-10)
 - E7.g: E7.g: team art template: T358 tiles (developer), frame survey (148 frames, 136 head tiles), PNG layout and import rules (2026-12-10)
-- E7.f: E7.f: graphics survey: team art in T358 tiles (developer), GRAPHICS_PACKS.md, leaves E7.u (team art) and E7.v (editor graphics tab) (2026-12-10)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E7.w 60m: [Netplay: mod transfer server to client (mod list, missing files, cache, hash check)](E7-content-mods/w-net-transfer/TASK.md)
+- E7.x 60m: [Netplay UI: mod teams in the network team select and screens; smoke with a new team](E7-content-mods/x-net-ui/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

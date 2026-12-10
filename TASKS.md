@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 299 из 301 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 300 из 301 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -342,8 +342,8 @@
 | E7.t | &nbsp;&nbsp;&nbsp;&nbsp;[Smoke TEAM EDITOR restores the whole session after the editor reloads content](tasks/E7-content-mods/t-smoke-session/TASK.md) | ✅ | 10m | E7.s | → claude |
 | E7.u | &nbsp;&nbsp;&nbsp;&nbsp;[Team art: T358 heads, colours and emblem of a mod team (format, loader, renderer)](tasks/E7-content-mods/u-team-art/TASK.md) | ✅ | 60m | E7.f, E7.g | → claude |
 | E7.v | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: graphics tab (pixel tools on frames and tiles, colours, template export/import)](tasks/E7-content-mods/v-editor-graphics/TASK.md) | ✅ | 60m | E7.u | → claude |
-| E7.w | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay: mod transfer server to client (mod list, missing files, cache, hash check)](tasks/E7-content-mods/w-net-transfer/TASK.md) | ☐ ▶ | 60m | E7.m | → claude |
-| E7.x | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay UI: mod teams in the network team select and screens; smoke with a new team](tasks/E7-content-mods/x-net-ui/TASK.md) | ☐ | 60m | E7.m, E7.w | → claude |
+| E7.w | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay: mod transfer server to client (mod list, missing files, cache, hash check)](tasks/E7-content-mods/w-net-transfer/TASK.md) | ✅ | 60m | E7.m | → claude |
+| E7.x | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay UI: mod teams in the network team select and screens; smoke with a new team](tasks/E7-content-mods/x-net-ui/TASK.md) | ☐ ▶ | 60m | E7.m, E7.w | → claude |
 | E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ✅ |  |  |  |
 | E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ✅ | 60m |  | → claude |
 | E8.b | &nbsp;&nbsp;&nbsp;&nbsp;[ClassicPrgRom built from byte ranges (no full ROM needed)](tasks/E8-rom-free-data/b-sparse-rom/TASK.md) | ✅ | 60m | E8.a | → claude |

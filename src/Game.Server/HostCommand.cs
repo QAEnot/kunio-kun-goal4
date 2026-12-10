@@ -134,6 +134,14 @@ public static class HostCommand
         log.Write("stopped");
         return 0;
 
+        // E7.w: the mods of the content (the --mods folders, in load order), offered to the clients; null without mods.
+        Kunio.Game.Net.Mods.ModOfferSet? ServerMods()
+        {
+            var mods = ModShare.ForContent(options.Mods.Select(options.ModPath), content.PackList);
+            try { return mods.Count == 0 ? null : new Kunio.Game.Net.Mods.ModOfferSet(mods); }
+            catch (ArgumentException e) { log.Write($"mods are not offered: {e.Message}"); return null; }
+        }
+
         ServerCore OpenRoom(uint id)
         {
             var serverOptions = new ServerOptions(key!, Hello.CurrentGameVersion, gameplayHash, Clock,
@@ -146,6 +154,7 @@ public static class HostCommand
                 KitTable = kitTable,
                 // E7.m: the registry's teams (classic, then the mods' teams); a mod team's record comes from the registry.
                 TeamLooks = content.Teams.Looks(),
+                Mods = ServerMods(),                                                // E7.w: offered to the clients
                 TeamMatchFactory = (config, seed, mod0, mod1) =>
                     ClassicNetMatch.Create(content.Rom, config, seed, content.Teams.MatchRecords(config, content.Rom, mod0, mod1)),
                 Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: options.Shots),   // E23: the room's super shots

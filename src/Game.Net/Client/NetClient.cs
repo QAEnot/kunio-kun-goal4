@@ -31,8 +31,8 @@ namespace Kunio.Game.Net.Client
         private readonly ITransport _transport;
         private readonly RoomKey _key;
         private readonly string _gameVersion;
-        private readonly byte[] _gameplayHash;
-        private readonly string _packList;
+        private byte[] _gameplayHash;
+        private string _packList;
         private readonly Func<long> _clock;
         private readonly Func<Start, INetMatch> _matchFactory;
         private readonly byte[]? _reconnectToken;
@@ -151,6 +151,15 @@ namespace Kunio.Game.Net.Client
             Send(new Leave(Messages.CloseReason.Quit));
             _transport.Poll();
             Close("quit", null);
+        }
+
+        /// <summary>E7.w: the client loaded other content (the server's mods): its new gameplay hash and pack list go to the server
+        /// (PeerInfo), which places the player when the hash is the room's.</summary>
+        public void UpdateGameplay(byte[] gameplayHash, string packList)
+        {
+            _gameplayHash = gameplayHash ?? throw new ArgumentNullException(nameof(gameplayHash));
+            _packList = packList ?? throw new ArgumentNullException(nameof(packList));
+            if (Stage == NetClientStage.Lobby) Send(new PeerInfo(_gameplayHash, _packList));
         }
 
         public void Send(Message message)
