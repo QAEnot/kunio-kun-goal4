@@ -3,7 +3,7 @@ id: E7.r
 title: Team editor: characters' animations and states (T358 sprite records, the real renderer)
 status: todo
 estimate: 90m
-depends: E7.k
+depends: E7.k, E7.v
 scope: godot/Scripts/TeamEditor/; src/Game.Presentation/; tests/Game.Presentation.Tests/; tasks/E7-content-mods/r-editor-animations/
 owner: claude
 assignee: claude

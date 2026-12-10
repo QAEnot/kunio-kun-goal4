@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 293 из 294 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 294 из 297 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -326,7 +326,7 @@
 | E7.c | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: every table indexed by the team id, the id's behaviour bits, per-side team record](tasks/E7-content-mods/c-team-data-survey/TASK.md) | ✅ | 60m | E8.a | → claude |
 | E7.d | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: supers as data (which ids and parameters a team may set, trajectory view for the editor)](tasks/E7-content-mods/d-shot-survey/TASK.md) | ✅ | 60m | E7.c | → claude |
 | E7.e | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: NSF music playback for packs](tasks/E7-content-mods/e-nsf/TASK.md) | ⏸ | 45m | E4.6.b |  |
-| E7.f | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: editable graphics (CHR ↔ indexed PNG, palettes)](tasks/E7-content-mods/f-graphics/TASK.md) | ⏸ | 45m | E7.a |  |
+| E7.f | &nbsp;&nbsp;&nbsp;&nbsp;[Survey and split: editable graphics (CHR ↔ indexed PNG, palettes)](tasks/E7-content-mods/f-graphics/TASK.md) | ✅ | 45m | E7.a |  |
 | E7.g | &nbsp;&nbsp;&nbsp;&nbsp;[Template for custom team sprites, and the choice of sprite system for mods](tasks/E7-content-mods/g-sprite-template/TASK.md) | ⏸ | 60m | E4.3.x, E7.f | → claude |
 | E7.h | &nbsp;&nbsp;&nbsp;&nbsp;[Format: team, character and super files, team registry and hide list (CONTENT_PACKS.md §3.5/§3.6)](tasks/E7-content-mods/h-team-format/TASK.md) | ✅ | 60m | E7.c, E7.d | → claude |
 | E7.i | &nbsp;&nbsp;&nbsp;&nbsp;[Core: per-side TeamRecord replaces the team-id table reads (classic teams byte-equal)](tasks/E7-content-mods/i-core-team-record/TASK.md) | ✅ | 60m | E7.c, E7.h | → claude |
@@ -336,9 +336,11 @@
 | E7.n | &nbsp;&nbsp;&nbsp;&nbsp;[Core display and environment reads from TeamRecord (palettes, faces, screens, field set, music, weather)](tasks/E7-content-mods/n-core-display-reads/TASK.md) | ✅ | 60m | E7.i | → claude |
 | E7.o | &nbsp;&nbsp;&nbsp;&nbsp;[Team select of the registry: mod teams offered and played locally, hidden teams setting](tasks/E7-content-mods/o-team-select-registry/TASK.md) | ✅ | 90m | E7.j | → claude |
 | E7.q | &nbsp;&nbsp;&nbsp;&nbsp;[Super preview in the team editor (trajectory from Core) and descriptive names of the supers](tasks/E7-content-mods/q-super-preview/TASK.md) | ✅ | 90m | E7.k | → claude |
-| E7.r | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: characters' animations and states (T358 sprite records, the real renderer)](tasks/E7-content-mods/r-editor-animations/TASK.md) | ☐ | 90m | E7.k | claude |
+| E7.r | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: characters' animations and states (T358 sprite records, the real renderer)](tasks/E7-content-mods/r-editor-animations/TASK.md) | ☐ | 90m | E7.k, E7.v | claude |
 | E7.s | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor - a save succeeds while another mod of the folder is broken](tasks/E7-content-mods/s-editor-reload/TASK.md) | ✅ | 20m | E7.l | → claude |
 | E7.t | &nbsp;&nbsp;&nbsp;&nbsp;[Smoke TEAM EDITOR restores the whole session after the editor reloads content](tasks/E7-content-mods/t-smoke-session/TASK.md) | ✅ | 10m | E7.s | → claude |
+| E7.u | &nbsp;&nbsp;&nbsp;&nbsp;[Team art: T358 heads, colours and emblem of a mod team (format, loader, renderer)](tasks/E7-content-mods/u-team-art/TASK.md) | ☐ | 60m | E7.f, E7.g | → claude |
+| E7.v | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: graphics tab (pixel tools on frames and tiles, colours, template export/import)](tasks/E7-content-mods/v-editor-graphics/TASK.md) | ☐ | 60m | E7.u | → claude |
 | E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ✅ |  |  |  |
 | E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ✅ | 60m |  | → claude |
 | E8.b | &nbsp;&nbsp;&nbsp;&nbsp;[ClassicPrgRom built from byte ranges (no full ROM needed)](tasks/E8-rom-free-data/b-sparse-rom/TASK.md) | ✅ | 60m | E8.a | → claude |
