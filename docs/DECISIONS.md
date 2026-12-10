@@ -41,6 +41,10 @@ the linked file.
   screens as T358 draws them. [E22](../tasks/E22-screen-polish/GROUP.md)
 - 2026-12-09: super shot rules are a general game setting "Original / Hack" (default Hack, T358's supers); passes unchanged;
   the classic game keeps the original's; in netplay the host's value. [E23](../tasks/E23-super-rules/GROUP.md)
+- 2026-12-10: custom teams (team editor, E7): own behaviour and graphics on every screen, mirror matches later; playable in every
+  mode incl. the series (more than 12 opponents) and netplay; stadium/weather/music/AI set are own fields defaulting to a classic
+  group; supers, faces and poses per character for every team; new supers composed of phases deferred (pick existing ones first);
+  mod teams deleted or hidden, classic teams only hidden; Godot/C# editor exe, no "team code". [E7](../tasks/E7-content-mods/GROUP.md)
 
 ## Players and netplay
 - 2026-11-19: gameplay mods are allowed in netplay; clients compare gameplay hashes. [docs/NETPLAY.md](NETPLAY.md)

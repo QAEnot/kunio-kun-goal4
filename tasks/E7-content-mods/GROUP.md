@@ -13,7 +13,10 @@ replacing), hides or deletes them; new teams play locally and in netplay (server
 
 Developer's answers (2026-12-10): the prototype's "team code" field is dropped (internal stable id `mod/team`, only the name
 is shown); the editor is a Godot/C# exe, not the Go/HTML prototype; work starts now unless it disturbs E22/E24; mod teams can
-be deleted or hidden, classic teams only hidden.
+be deleted or hidden, classic teams only hidden. Answers to E7.c/E7.d (2026-12-10): custom teams are playable **in every mode, the series
+included** (more than 12 opponents: the series' progress record grows); stadium, weather odds, music and AI set are own fields
+defaulting to a classic group; supers, faces and poses are per character for every team; **new supers composed of phases are
+deferred** (format 1 picks existing supers); the supers get descriptive names chosen by us (from their trajectories, E7.k).
 
 Prototype for the UI only (not its data or formats): `team_editor/TeamForge-source/` (untracked; tabs team / characters /
 animations / supers / graphics / check, pixel editor with undo/redo, PNG template export/import).

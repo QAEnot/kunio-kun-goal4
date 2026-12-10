@@ -20,8 +20,9 @@ references) and the super fields of SHOT_DATA.md, the stable team id `<pack id>/
 teams in load order, never replacing) and the hide list (client setting, not pack data).
 
 ## Context
-E7.c (TEAM_DATA.md) and E7.d (SHOT_DATA.md) list the fields. The developer's answers in E7.c/E7.d NOTES.md decide series
-membership and group fields. The old placeholder rule "every field maps to one classic slot" is replaced by the record.
+E7.c (TEAM_DATA.md) and E7.d (SHOT_DATA.md) list the fields. Developer (2026-12-10, docs/DECISIONS.md): custom teams in every mode
+incl. the series; group-derived values (stadium, weather odds, music, AI set) are own fields with a classic group as default;
+supers/faces/poses per character; supers are picked from existing ids only (composed supers deferred). The old placeholder rule "every field maps to one classic slot" is replaced by the record.
 
 ## Read first
 - `research/notes/TEAM_DATA.md` §3-§4, `research/notes/SHOT_DATA.md`, `docs/CONTENT_PACKS.md` §2-§6.
@@ -29,10 +30,11 @@ membership and group fields. The old placeholder rule "every field maps to one c
 ## Steps
 1. Replace §3.5 with the `team` schema: id, names (RU/EN), behaviour fields, team rows, `characters[12]`, art references
    (sprite sheet, emblem, flag, faces) as files of the pack; ranges and errors (`InvalidValue`, never clamped).
-2. Replace §3.6 with the super fields (pick from classic ids; parameters as E7.d decides).
-3. New §: registry order, id rules, deletion = the mod is removed; hide = client setting `hiddenTeams`; netplay: a team is
+2. Replace §3.6: a character's super = an existing id (0-$30) and its power; composed supers are reserved for a later format.
+3. Series: how custom teams join the opponent list and the progress record (more than 12 opponents; save format).
+4. New §: registry order, id rules, deletion = the mod is removed; hide = client setting `hiddenTeams`; netplay: a team is
    playable only if all peers have its pack (hash), E7.m.
-4. Example files: one classic team written in the format (values from the ROM rows are not committed: placeholders).
+5. Example files: one classic team written in the format (values from the ROM rows are not committed: placeholders).
 
 ## Do not
 - Do not write loader code (E7.j). Do not commit ROM values.
