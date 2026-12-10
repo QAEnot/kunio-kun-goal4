@@ -1,11 +1,11 @@
 ---
 id: E7.l
 title: Team editor editing - new team from a template, save as a mod, hide and delete
-status: todo
+status: done
 estimate: 150m
 depends: E7.q
 scope: src/Game.Content/Teams/; src/Game.Content/Packs/; godot/Scripts/TeamEditor/; godot/Scripts/Boot/RomPicker.cs; data/text/; tests/Game.Content.Tests/Teams/; tasks/E7-content-mods/l-editor-edit/
-owner: claude
+owner:
 assignee: claude
 needs: rom
 ---
@@ -29,4 +29,4 @@ team's fields, characters and supers are edited and saved back into its mod; a n
 4. Smoke TEAM EDITOR: new team from Brazil saved, loaded, deleted.
 
 ## Done when
-- [ ] A team made in the editor appears in team select after a restart; tests and smoke pass.
+- [x] A team made in the editor appears in team select after a restart; tests and smoke pass.

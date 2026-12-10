@@ -253,4 +253,53 @@ public sealed class TeamRegistryTests : IDisposable
             }
         }
     }
+
+    /// <summary>E7.l: the editor's draft of every classic team, saved into a mod by <see cref="ModWriter"/>, loads as the same record
+    /// and names; a mod team is edited and saved back, then deleted, and the emptied mod goes away.</summary>
+    [SkippableFact]
+    public void EditorDraftsSaveEditAndDelete()
+    {
+        string classic = Classic();
+        string mods = Path.Combine(_root, "mods");
+        ResolvedContent c = ContentPack.LoadSet(classic);
+        var text = Kunio.Game.Content.Text.Strings.Create("ru", c.Text);
+        for (int t = 0; t < 14; t++)
+        {
+            TeamDraft d = TeamDraft.NewFrom(c.Teams.Entries[t], text, "classic", $"copy-{t}", $"Копия {t}", $"Copy {t}");
+            ModWriter.SaveTeam(mods, ModWriter.EditorPackId, "My teams", "classic", "1.0.0", d, isNew: true);
+        }
+        ResolvedContent saved = ModSet.Load(classic, mods, null, out IReadOnlyList<string> errors);
+        Assert.Empty(errors);
+        for (int t = 0; t < 14; t++)
+        {
+            TeamEntry copy = saved.Teams.Find($"my-teams/copy-{t}")!;
+            Assert.Equal(saved.Teams.Entries[t].Record.Canonical(), copy.Record.Canonical());
+            Assert.Equal(t, copy.ClassicIndex);
+            Assert.Equal($"Copy {t}", copy.Names!["en"]);
+            Assert.Equal(TeamSheet.Of(saved.Teams.Entries[t], text).Characters[3].Name, copy.PlayerNames[3]!["ru"]);
+        }
+
+        TeamDraft wolves = TeamDraft.NewFrom(saved.Teams.Find("classic/brazil")!, text, "classic", "copy-5", "В", "W");
+        Assert.Equal(PackError.DuplicateTeam, Fails(() => ModWriter.SaveTeam(mods, ModWriter.EditorPackId, "My teams", "classic", "1.0.0", wolves, isNew: true)));
+        TeamDraft edit = TeamDraft.Of(saved.Teams.Find("my-teams/copy-5")!, text, "classic");
+        edit.Characters[0].Hp = 0x77; edit.Characters[0].SuperId = 0x0D; edit.Weather = 3; edit.NameRu = "Волки";
+        ModWriter.SaveTeam(mods, ModWriter.EditorPackId, "My teams", "classic", "1.0.0", edit, isNew: false);
+        edit.Characters[1].SuperId = 0x2D;                                                    // not a super: refused, nothing written
+        Assert.Equal(PackError.UnknownSuper, Fails(() => edit.ToJson()));
+        ResolvedContent edited = ModSet.Load(classic, mods, null, out errors);
+        Assert.Empty(errors);
+        TeamEntry w = edited.Teams.Find("my-teams/copy-5")!;
+        int row = Kunio.Game.Core.Flow.Teams.FirstCharacter(w.ClassicIndex);
+        Assert.Equal(0x77, w.Record.Roster(row, 0));
+        Assert.Equal(0x0D, w.Record.SuperId(row));
+        Assert.Equal(3, w.Record.WeatherRow);
+        Assert.Equal("Волки", w.Names!["ru"]);
+        Assert.NotEqual(saved.GameplayHash, edited.GameplayHash);
+        string manifest = File.ReadAllText(Path.Combine(mods, "my-teams", "manifest.json"));
+        Assert.Contains("\"version\": \"1.0.14\"", manifest);                               // 13 saves into the mod after its creation, then the edit
+
+        for (int t = 0; t < 14; t++) Assert.Equal(t == 13, ModWriter.DeleteTeam(mods, ModWriter.EditorPackId, $"copy-{t}"));
+        Assert.False(Directory.Exists(Path.Combine(mods, "my-teams")));
+        Assert.Equal(c.GameplayHash, ModSet.Load(classic, mods, null, out _).GameplayHash);
+    }
 }
