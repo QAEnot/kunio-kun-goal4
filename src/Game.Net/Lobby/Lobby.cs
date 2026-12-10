@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Messages;
 using Kunio.Game.Presentation.Modern;
@@ -98,6 +99,38 @@ namespace Kunio.Game.Net.Lobbies
 
         /// <summary>The state to broadcast, rebuilt on every change.</summary>
         public LobbyState State { get; private set; }
+
+        private IReadOnlyList<byte> _looks = Enumerable.Range(0, MatchConfig.TeamCount).Select(t => (byte)t).ToArray();
+        private readonly int[] _mod = { -1, -1 };
+
+        /// <summary>
+        /// E7.m: the teams the room offers by registry number (CONTENT_PACKS.md §3.19: 0-13 the classic teams, then the mod teams in load
+        /// order), each given by its look (the classic team 0-13 the config and the series hold). Clients with the server's gameplay hash
+        /// have the same registry, so a number names the same team everywhere. Default: the 14 classic teams.
+        /// </summary>
+        public IReadOnlyList<byte> TeamLooks
+        {
+            get => _looks;
+            set
+            {
+                if (value is null) throw new ArgumentNullException(nameof(value));
+                if (value.Count < MatchConfig.TeamCount || value.Count > LobbyState.MaxTeams) throw new ArgumentException("14 to 255 teams.", nameof(value));
+                for (int t = 0; t < value.Count; t++)
+                    if (t < MatchConfig.TeamCount ? value[t] != t : value[t] >= MatchConfig.TeamCount) throw new ArgumentException("Bad look.", nameof(value));
+                _looks = value.ToArray();
+                State = BuildState();
+            }
+        }
+
+        /// <summary>E7.m: config team <paramref name="team"/>'s mod team (registry number from 14) while its pick (or, without one, its
+        /// config team) is still that team's look, else -1.</summary>
+        public int ModTeam(int team)
+        {
+            int m = _mod[team];
+            if (m < 0 || m >= _looks.Count) return -1;
+            int look = Series.Pick(team) >= 0 ? Series.Pick(team) : Config.Team(team);
+            return look == _looks[m] ? m : -1;
+        }
 
         /// <summary>A player the host kicked: the server disconnects it (with Reject(Kicked)).</summary>
         public event Action<int>? Kicked;
@@ -393,11 +426,13 @@ namespace Kunio.Game.Net.Lobbies
                     if (Phase != LobbyPhase.TeamSelect) return "not in team select";
                     if (data.Length != 2) return "payload: side, team";
                     int side = data[0], team = data[1];
-                    if (side > 1 || team >= MatchConfig.TeamCount) return "no such side or team";
+                    if (side > 1 || team >= _looks.Count) return "no such side or team";     // E7.m: a registry number
                     if (!MayDecide(side, own, host)) return "only that side's captain";
                     if (side == 1 && !SideDone(0)) return "side 0 picks first";
-                    if (!Series.CanPick(side, team)) return "team not available";
-                    Series.SetPick(side, team);
+                    int look = _looks[team];                                                    // the series' rules by the look
+                    if (!Series.CanPick(side, look)) return "team not available";
+                    Series.SetPick(side, look);
+                    _mod[side] = team >= MatchConfig.TeamCount ? team : -1;
                     UpdateKits();
                     return "";
                 }
@@ -892,7 +927,11 @@ namespace Kunio.Game.Net.Lobbies
                 slots[i] = new LobbySlot(_slots[i], (_ready[i] ? LobbySlot.ReadyFlag : 0) | (captain ? LobbySlot.CaptainFlag : 0));
             }
 
-            return new LobbyState(Revision, slots, Host, _hash, Config, Series, Phase, RoomName, Kits, _picks, KitClash, DraftState());
+            return new LobbyState(Revision, slots, Host, _hash, Config, Series, Phase, RoomName, Kits, _picks, KitClash, DraftState())
+            {
+                ModTeams = new[] { ModTeam(0), ModTeam(1) },                                // E7.m
+                TeamCount = _looks.Count,
+            };
         }
 
         private static int Team(int number) => (number - 1) % 2;

@@ -56,6 +56,11 @@ public static class NetSession
             (config, seed) => ClassicNetMatch.Create(prg, config, seed))
         {
             RoomName = roomName,
+            // E7.m: the registry's teams; a mod team's record from the registry (listen server).
+            TeamLooks = KunioSession.Content?.Teams.Looks(),
+            TeamMatchFactory = KunioSession.Content is { } content
+                ? (config, seed, mod0, mod1) => ClassicNetMatch.Create(prg, config, seed, content.Teams.MatchRecords(config, prg, mod0, mod1))
+                : null,
             // E23: the room's super shots are the host's setting.
             Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: new Kunio.Client.Settings.SettingsStore().Load().ShotRule),
             KitTable = KunioSession.SpriteImage is { } image ? Kunio.Game.Net.Lobbies.KitTable.From(image) : null,   // E20.k: T358's kit table
@@ -100,7 +105,8 @@ public static class NetSession
         client = new NetClient(LiteNetTransport.Connect(address, port), RoomKey.FromText(key), Hello.CurrentGameVersion, name, hash,
             KunioSession.Content?.PackList ?? "", () => Now, start =>
             {
-                var tap = new TappedNetMatch(ClassicNetMatch.Create(prg, start.Config, start.Seed));
+                var tap = new TappedNetMatch(ClassicNetMatch.Create(prg, start.Config, start.Seed,      // E7.m: the Start's mod teams
+                    KunioSession.Content?.Teams.MatchRecords(start.Config, prg, start.ModTeams[0], start.ModTeams[1])));
                 if (ReferenceEquals(client, Client)) Tap = tap;
                 return tap;
             }, token);

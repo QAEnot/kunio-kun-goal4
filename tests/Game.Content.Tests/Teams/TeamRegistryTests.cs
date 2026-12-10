@@ -86,6 +86,26 @@ public sealed class TeamRegistryTests : IDisposable
     }
 
     [SkippableFact]
+    public void NetworkMatchRecordsComeFromTheRegistryByNumber()
+    {
+        // E7.m: a mod team picked by registry number plays its own record on its config side; left = the host's team.
+        string classic = Classic();
+        var wolves = new JsonObject { ["id"] = "wolves", ["template"] = "classic/brazil", ["names"] = Names("Волки", "Wolves"),
+            ["behaviour"] = new JsonObject { ["aiSet"] = 1 } };
+        ResolvedContent c = ContentPack.LoadSet(classic, Mod("demo", ("wolves", wolves)));
+        TeamRegistry teams = c.Teams;
+        Assert.Equal(Enumerable.Range(0, 14).Select(t => (byte)t).Append((byte)5).ToArray(), teams.Looks());
+        Assert.Null(teams.MatchRecords(new MatchConfig(team0: 5, team1: 9), c.Rom, -1, -1));
+        TeamEntry mod = teams.Entries[14];
+        var config = new MatchConfig(team0: 5, team1: 9, hostTeam: 1);
+        TeamRecord[] records = teams.MatchRecords(config, c.Rom, 14, -1)!;
+        Assert.Equal(mod.Record.Canonical(), records[1].Canonical());                       // config team 0 is the right side here
+        Assert.Equal(MatchStarter.Records(config, c.Rom)[0].Canonical(), records[0].Canonical());
+        Assert.NotSame(mod.Record, records[1]);                                             // a copy: the match never changes the registry
+        Assert.Throws<ArgumentOutOfRangeException>(() => teams.MatchRecords(config, c.Rom, 15, -1));
+    }
+
+    [SkippableFact]
     public void ClassicTeamsComeFirstByStableId()
     {
         ClassicPrgRom rom;

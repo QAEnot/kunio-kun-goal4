@@ -54,11 +54,11 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..32), H32 server proof, 16 B reconnect token | 50 |
 | 0x05 | Reject | S→C | 0 | B reason (§10), S text | ≤ 35 |
-| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name, Draft (E24, protocol 3) | ≤ 381 |
+| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name, Draft (E24, protocol 3), 2 × B mod team (E7.m, protocol 4: config team 0/1, registry number 14-254, 255 none), B team count (14-255) | ≤ 384 |
 | 0x11 | LobbyRequest | C→S | 0 | B action, B argument 1, B argument 2 (protocol 3, E24; actions and arguments below) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..6), U16 base revision, B length, bytes | ≤ 260 |
-| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms) | 216-248 |
+| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms), 2 × B mod team (E7.m) | 218-250 |
 | 0x15 | Players | S→C | 0 | B count (0..32), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 1122 |
 | 0x20 | Input | C→S | 1 | B human number (1..12), I32 first step, B count n (1..16), n × B pad byte, I32 last confirmed step seen (-1: none) | 11 + n |
 | 0x21 | Confirmed | S→C | 1 | I32 first step, B count n (1..8), n × (12 B inputs, B command count (0..12), commands as Cmd), B has hash (0/1), [I32 step, U64 hash] | 7 + 13n (+12) (+ commands) |
@@ -203,7 +203,10 @@ phase):
   line-up does the same).
 - The server sends Players (0x15) whenever a player joins, leaves or sends PeerInfo, so clients show the names.
 - MenuEdit payloads: 1 Settings = a whole `MatchConfig` (only its settings are taken: humans, teams and line-ups stay the lobby's);
-  2 Team pick = B side, B team; 3 Kit (E20.k) = B config team, B field kit, B keeper kit (a pick), in Team select once that side
+  2 Team pick = B side, B team (E7.m: a registry number 0..team count-1, CONTENT_PACKS.md §3.19: 0-13 the classic teams, then the
+  mod teams in load order; the config and the series hold its look, the classic team it was made from, so the series' bans and the
+  same-team rule go by looks; the server and every client build a mod team's record from their registry, which the gameplay hash
+  makes equal); 3 Kit (E20.k) = B config team, B field kit, B keeper kit (a pick), in Team select once that side
   picked its team and in Tactics, from that side's captain only (the client sends the team's saved kit after the pick, then the
   captain's changes). The picks reset to the sides' defaults (`KitPick.Default`: `$00`/`$3A`) when the lobby enters Team select and
   back in the Room, and stay for the whole match. With T358's kit table (`ServerOptions.KitTable`, `KitTable.From` with the packs'

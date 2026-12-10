@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 298 из 301 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 299 из 301 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -333,7 +333,7 @@
 | E7.j | &nbsp;&nbsp;&nbsp;&nbsp;[Loader and registry: team files, classic teams by stable id, team lists of every mode, hidden teams](tasks/E7-content-mods/j-team-loader/TASK.md) | ✅ | 60m | E7.h, E7.i | → claude |
 | E7.k | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor exe (view): mods folder loading, team list and team sheet (behaviour, environment, characters, stats, supers)](tasks/E7-content-mods/k-editor-view/TASK.md) | ✅ | 90m | E7.o | → claude |
 | E7.l | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor editing - new team from a template, save as a mod, hide and delete](tasks/E7-content-mods/l-editor-edit/TASK.md) | ✅ | 150m | E7.q | → claude |
-| E7.m | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay: mod teams in the room and the match (registry numbers, Start, records on server and client)](tasks/E7-content-mods/m-net-teams/TASK.md) | ☐ ▶ | 60m | E7.j, E7.o | → claude |
+| E7.m | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay: mod teams in the room and the match (registry numbers, Start, records on server and client)](tasks/E7-content-mods/m-net-teams/TASK.md) | ✅ | 60m | E7.j, E7.o | → claude |
 | E7.n | &nbsp;&nbsp;&nbsp;&nbsp;[Core display and environment reads from TeamRecord (palettes, faces, screens, field set, music, weather)](tasks/E7-content-mods/n-core-display-reads/TASK.md) | ✅ | 60m | E7.i | → claude |
 | E7.o | &nbsp;&nbsp;&nbsp;&nbsp;[Team select of the registry: mod teams offered and played locally, hidden teams setting](tasks/E7-content-mods/o-team-select-registry/TASK.md) | ✅ | 90m | E7.j | → claude |
 | E7.q | &nbsp;&nbsp;&nbsp;&nbsp;[Super preview in the team editor (trajectory from Core) and descriptive names of the supers](tasks/E7-content-mods/q-super-preview/TASK.md) | ✅ | 90m | E7.k | → claude |
@@ -342,7 +342,7 @@
 | E7.t | &nbsp;&nbsp;&nbsp;&nbsp;[Smoke TEAM EDITOR restores the whole session after the editor reloads content](tasks/E7-content-mods/t-smoke-session/TASK.md) | ✅ | 10m | E7.s | → claude |
 | E7.u | &nbsp;&nbsp;&nbsp;&nbsp;[Team art: T358 heads, colours and emblem of a mod team (format, loader, renderer)](tasks/E7-content-mods/u-team-art/TASK.md) | ✅ | 60m | E7.f, E7.g | → claude |
 | E7.v | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: graphics tab (pixel tools on frames and tiles, colours, template export/import)](tasks/E7-content-mods/v-editor-graphics/TASK.md) | ✅ | 60m | E7.u | → claude |
-| E7.w | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay: mod transfer server to client (mod list, missing files, cache, hash check)](tasks/E7-content-mods/w-net-transfer/TASK.md) | ☐ | 60m | E7.m | → claude |
+| E7.w | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay: mod transfer server to client (mod list, missing files, cache, hash check)](tasks/E7-content-mods/w-net-transfer/TASK.md) | ☐ ▶ | 60m | E7.m | → claude |
 | E7.x | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay UI: mod teams in the network team select and screens; smoke with a new team](tasks/E7-content-mods/x-net-ui/TASK.md) | ☐ | 60m | E7.m, E7.w | → claude |
 | E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ✅ |  |  |  |
 | E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ✅ | 60m |  | → claude |

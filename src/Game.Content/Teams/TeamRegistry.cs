@@ -97,6 +97,23 @@ namespace Kunio.Game.Content.TeamFiles
         public TeamRecord[] MatchRecords(string left, string right) =>
             new[] { Get(left).MatchRecord(), Get(right).MatchRecord() };
 
+        /// <summary>E7.m: the looks of the registry's teams by number (<c>Lobby.TeamLooks</c>): each team's classic team.</summary>
+        public byte[] Looks() => _entries.Select(e => (byte)e.ClassicIndex).ToArray();
+
+        /// <summary>E7.m: the records of a network match whose config teams 0 and 1 play registry numbers <paramref name="mod0"/> and
+        /// <paramref name="mod1"/> (-1: the config's classic team); left = the host's team. Null when both are classic.</summary>
+        public TeamRecord[]? MatchRecords(MatchConfig config, ClassicPrgRom rom, int mod0, int mod1)
+        {
+            if (config is null) throw new ArgumentNullException(nameof(config));
+            if (mod0 < 0 && mod1 < 0) return null;
+            if (mod0 >= _entries.Count || mod1 >= _entries.Count) throw new ArgumentOutOfRangeException(nameof(mod0), "Not a team of this registry.");
+            TeamRecord[] records = MatchStarter.Records(config, rom);
+            int left = config.HostTeam == 0 ? mod0 : mod1, right = config.HostTeam == 0 ? mod1 : mod0;
+            if (left >= 0) records[0] = _entries[left].MatchRecord();
+            if (right >= 0) records[1] = _entries[right].MatchRecord();
+            return records;
+        }
+
         private TeamEntry Get(string id) => Find(id) ?? throw new ArgumentException($"Team '{id}' is not in the registry.", nameof(id));
 
         /// <summary>Builds the registry: the classic teams from <paramref name="rom"/>, then the team files of
