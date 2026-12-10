@@ -294,7 +294,8 @@ namespace Kunio.Game.Core
             }
             int t = (ram[0x52C + ram[Team]] & 0x0F) << 1;
             ram[0x5BA] = ClassicHalfTimeMenu.Bank05(rom, 0xBDF6 + t);
-            ram[0x5AE] = ram[0x5AF] = ram[0x5B0] = ram[0x5B1] = ClassicHalfTimeMenu.Bank05(rom, 0xBDD6 + t);
+            ram[0x5AE] = ram[0x5AF] = ram[0x5B0] = ram[0x5B1] =
+                TeamRecord.Current(ram[Team])?.Palette0 ?? ClassicHalfTimeMenu.Bank05(rom, 0xBDD6 + t);   // E7.n
             ram[0x5B8] = 0x26;
             ram[0x5B9] = 0x27;
             ram[0x5BB] = 0x09;

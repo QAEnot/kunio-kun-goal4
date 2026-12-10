@@ -1,10 +1,10 @@
 ---
 id: E7.n
 title: Core display and environment reads from TeamRecord (palettes, faces, screens, field set, music, weather)
-status: todo
+status: done
 estimate: 60m
 depends: E7.i
-scope: src/Game.Core/Teams/; src/Game.Core/ClassicKickoffSetup.cs; src/Game.Core/ClassicStorm.cs; src/Game.Core/ClassicHalfTimeMenu.cs; src/Game.Core/ClassicScoreScreenMotion.cs; src/Game.Core/ClassicVictoryMotion.cs; src/Game.Core/ClassicMatchClock.cs; src/Game.Core/ClassicPlayerAnimation.cs; src/Game.Core/ClassicCrowdSetup.cs; src/Game.Core/Screens/HalfTime/; src/Game.Core/Flow/MatchStarter.cs; tests/Game.Core.Tests/TeamData/; tasks/E7-content-mods/n-core-display-reads/
+scope: src/Game.Core/Teams/; src/Game.Core/ClassicKickoffSetup.cs; src/Game.Core/ClassicStorm.cs; src/Game.Core/ClassicHalfTimeMenu.cs; src/Game.Core/ClassicScoreScreenMotion.cs; src/Game.Core/ClassicVictoryMotion.cs; src/Game.Core/ClassicMatchClock.cs; src/Game.Core/ClassicPlayerAnimation.cs; src/Game.Core/ClassicCrowdSetup.cs; src/Game.Core/Start/ClassicStartEnvironment.cs; src/Game.Core/Screens/HalfTime/; src/Game.Core/Flow/MatchStarter.cs; tests/Game.Core.Tests/TeamData/; tasks/E7-content-mods/n-core-display-reads/
 owner:
 assignee: claude
 needs: rom
@@ -42,4 +42,4 @@ rows. The original flow screens of the classic game (story, VS of the classic me
 - TeamRecordTests and the existing tests of the touched classes pass unchanged.
 
 ## Done when
-- [ ] Display rows read through `TeamRecord`; tests pass.
+- [x] Display rows read through `TeamRecord`; tests pass. Screen tables the art gives stay on `EngineId` (NOTES.md).

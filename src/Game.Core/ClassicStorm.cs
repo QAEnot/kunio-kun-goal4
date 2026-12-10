@@ -56,11 +56,12 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             ram[0x5AE] = 1;
+            TeamRecord? left = TeamRecord.Current(0), right = TeamRecord.Current(1);   // E7.n
             int y = ((ram[0x52C] & 0x0F) << 1) & 0xFF;
-            ram[0x5AF] = Bank05(rom, 0xBDD6 + y);
+            ram[0x5AF] = left?.Palette0 ?? Bank05(rom, 0xBDD6 + y);
             y = ((ram[0x52D] & 0x0F) << 1) & 0xFF;
-            ram[0x5B0] = Bank05(rom, 0xBDD6 + y);
-            ram[0x5B1] = Bank05(rom, 0xBDD7 + y);
+            ram[0x5B0] = right?.Palette0 ?? Bank05(rom, 0xBDD6 + y);
+            ram[0x5B1] = right?.Palette1 ?? Bank05(rom, 0xBDD7 + y);
         }
 
         // BA05

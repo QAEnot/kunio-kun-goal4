@@ -99,7 +99,9 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             ram[0x1C] = (byte)(ram[0x52C] & 0x0C);
-            ram[0x5AD] = (byte)((((ram[0x52D] & 0x0C) >> 2) | ram[0x1C]) + 0x29);
+            TeamRecord? left = TeamRecord.Current(0), right = TeamRecord.Current(1);   // E7.n
+            int group = left != null && right != null ? left.FieldGroup << 2 | right.FieldGroup : ((ram[0x52D] & 0x0C) >> 2) | ram[0x1C];
+            ram[0x5AD] = (byte)(group + 0x29);
         }
 
         /// <summary>Far $13 = 03:BAF9. The far-call wrapper's RAM effects are applied by the caller.</summary>

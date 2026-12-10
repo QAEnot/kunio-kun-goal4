@@ -239,8 +239,9 @@ namespace Kunio.Game.Core
             ram[0x55D] = (byte)((type == 0 ? 0 : 0x0C) + ram[0x532 + team]);
             int t = type << 1;
             ram[0x5BA] = Bank05(rom, 0xBDF6 + t);
-            ram[0x5B0] = Bank05(rom, 0xBDD6 + t);
-            ram[0x5B1] = ram[0x5CC] == 0 ? ram[0x5B0] : Bank05(rom, 0xBDD7 + t);
+            TeamRecord? record = TeamRecord.Current(team);                      // E7.n
+            ram[0x5B0] = record?.Palette0 ?? Bank05(rom, 0xBDD6 + t);
+            ram[0x5B1] = ram[0x5CC] == 0 ? ram[0x5B0] : record?.Palette1 ?? Bank05(rom, 0xBDD7 + t);
             ram[0x5AE] = ram[0x5AF] = 1;
             int y = 0;
             if (ram[0x52E] != ram[0x52F]) y = ram[0x52E] < ram[0x52F] ? 1 : 2;

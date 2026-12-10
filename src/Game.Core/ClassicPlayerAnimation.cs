@@ -38,7 +38,7 @@ namespace Kunio.Game.Core
             {
                 int team = x & 1;
                 if ((ram[0x52A + team] & 1) != 0) { AssignSubtype(ram, x, 4); return; }
-                if ((ram[0x52C + team] & 0x0F) != 0x0F)
+                if (TeamRecord.Current(team)?.ScriptPose ?? (ram[0x52C + team] & 0x0F) != 0x0F)   // E7.n
                 { AssignSubtype(ram, x, Read(rom, 0xA242 + (x >> 1))); return; }
             }
             if (x >= 10 && ram[0x67C + x] < 0x80 && (script & 0x40) == 0)
