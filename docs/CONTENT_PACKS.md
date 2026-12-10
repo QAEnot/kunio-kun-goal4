@@ -397,7 +397,8 @@ their tiles with these.
   `classic/japan-2`, then the others by their English names in lower case with `-`, fixed by E7.j), then every mod's teams in load
   order and, inside a pack, manifest order. A team is addressed by its stable id everywhere outside Core (settings, kit choices,
   series progress, replays, netplay messages); the numbering 0-13 of `Teams` and §3.14 stays as the classic teams' index.
-- **Every mode** (developer, 2026-12-10): free modes, the series and netplay list the registry. The series takes Japan and the
+- **Every new mode** (developer, 2026-12-10): free modes, the series and netplay list the registry; the classic 4:3 game
+  offers only the classic teams (it stays the original). The series takes Japan and the
   opponents of the registry (more than 12); its progress is kept by stable id in the client's save, not in the original's
   per-opponent bytes.
 - **Hidden teams**: a client setting `hiddenTeams` (stable ids); hidden teams are not offered on team select and in the series,
