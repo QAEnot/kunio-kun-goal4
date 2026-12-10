@@ -74,8 +74,8 @@ namespace Kunio.Game.Content.TeamFiles
         }
 
         /// <summary>Frame <paramref name="m"/> of <paramref name="character"/> with <paramref name="art"/>'s heads and the bodies of
-        /// classic team <paramref name="bodyTeam"/>.</summary>
-        public static ArtCell Layout(T358SpriteImage image, TeamArt art, int bodyTeam, int character, int m)
+        /// classic team <paramref name="bodyTeam"/> (E7.r: a goalkeeper's bodies with <paramref name="keeper"/>).</summary>
+        public static ArtCell Layout(T358SpriteImage image, TeamArt art, int bodyTeam, int character, int m, bool keeper = false)
         {
             if (image is null) throw new ArgumentNullException(nameof(image));
             if (art is null) throw new ArgumentNullException(nameof(art));
@@ -87,7 +87,7 @@ namespace Kunio.Game.Content.TeamFiles
             {
                 T358Piece p = pieces[i];
                 bool head = p.Tile < 0x80;
-                int chr = head ? image.HeadOffset(m, p.Tile) : image.PlayerTile(bodyTeam, character, m, p.Tile, false);
+                int chr = head ? image.HeadOffset(m, p.Tile) : image.PlayerTile(bodyTeam, character, m, p.Tile, keeper);
                 for (int row = 0; row < 8; row++)
                     for (int column = 0; column < 8; column++)
                     {

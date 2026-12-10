@@ -662,6 +662,8 @@ public partial class RomPicker : Control
                 && artView.Import(Kunio.Game.Content.TeamFiles.TeamArtSheet.Export(image, a0, 5))
                 && a0.ToBytes().AsSpan().SequenceEqual(Kunio.Game.Core.Sprites.TeamArt.FromImage(image, 5).ToBytes());
             artView.Art?.SetHeadPixel(0, 0, 0, 0, artView.Art.HeadPixel(0, 0, 0, 0) ^ 1);
+            int states = artView.Animations.States.Count;                           // E7.r: the match states with their frames
+            art &= KunioSession.SpriteImage == null || states >= 20 && artView.Animations.States.All(s => s.Frames.Count > 0);
             bool stored = view.Save();
             var made = view.Entry;
             ok &= stored && view.Teams.Count == 16 && made?.StableId == "my-teams/team-1" && made.ClassicIndex == 5
@@ -669,8 +671,8 @@ public partial class RomPicker : Control
                 && art && (KunioSession.SpriteImage == null || made.ArtData != null && KunioSession.ArtTeam(made) >= Kunio.Game.Core.Sprites.T358SpriteImage.Teams);
             bool deleted = view.Delete();
             ok &= deleted && view.Teams.Count == 15 && !System.IO.Directory.Exists(System.IO.Path.Combine(mods, "my-teams"));
-            if (!ok) throw new InvalidOperationException($"team editor: teams={view.Teams.Count} skipped={skipped.Count} entry={view.Entry?.StableId} shot={shot?.Super}/{shot?.End} saved={stored} art={art} deleted={deleted} status='{view.Status}'");
-            GD.Print($"KUNIO SMOKE TEAM EDITOR ok: {view.Teams.Count} teams, skipped '{skipped[0].Split(':')[0]}', Brazil's super ${shot!.Super:X2} {shot.Frames.Count} frames {shot.End}, new team with own art saved and deleted");
+            if (!ok) throw new InvalidOperationException($"team editor: teams={view.Teams.Count} skipped={skipped.Count} entry={view.Entry?.StableId} shot={shot?.Super}/{shot?.End} saved={stored} art={art} states={states} deleted={deleted} status='{view.Status}'");
+            GD.Print($"KUNIO SMOKE TEAM EDITOR ok: {view.Teams.Count} teams, skipped '{skipped[0].Split(':')[0]}', Brazil's super ${shot!.Super:X2} {shot.Frames.Count} frames {shot.End}, {states} animation states, new team with own art saved and deleted");
         }
         finally
         {

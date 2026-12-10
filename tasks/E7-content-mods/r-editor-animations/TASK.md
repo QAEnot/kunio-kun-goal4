@@ -1,11 +1,11 @@
 ---
 id: E7.r
 title: Team editor: characters' animations and states (T358 sprite records, the real renderer)
-status: todo
+status: done
 estimate: 90m
 depends: E7.k, E7.v
 scope: godot/Scripts/TeamEditor/; src/Game.Presentation/; tests/Game.Presentation.Tests/; tasks/E7-content-mods/r-editor-animations/
-owner: claude
+owner:
 assignee: claude
 needs: rom
 ---
@@ -19,4 +19,4 @@ The editor shows a selected character in every animation and state the match use
 team's kit, drawn by the same code as the match (T358 sprite image), frame by frame and animated.
 
 ## Done when
-- [ ] Every state of a character viewable; smoke passes.
+- [x] Every state of a character viewable; smoke passes.
