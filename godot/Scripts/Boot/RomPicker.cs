@@ -86,6 +86,9 @@ public partial class RomPicker : Control
     private static string? FindPack(string configured)
     {
         var candidates = new System.Collections.Generic.List<string>();
+        string[] args = OS.GetCmdlineUserArgs();                                // E7.k: --pack <folder> first
+        int at = Array.IndexOf(args, "--pack");
+        if (at >= 0 && at + 1 < args.Length) candidates.Add(args[at + 1]);
         if (configured.Length != 0) candidates.Add(configured);
         candidates.Add(Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath()) ?? ".", "packs", "classic"));
         if (OS.HasFeature("editor")) candidates.Add(Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "artifacts", "packs", "classic")));
@@ -94,15 +97,37 @@ public partial class RomPicker : Control
         return null;
     }
 
+    /// <summary>E7.k: the content pack and mods as the boot loads them, for a scene started on its own (the team editor run from the
+    /// Godot editor); false when no pack is found or it cannot be loaded.</summary>
+    internal static bool LoadContentOnce()
+    {
+        if (KunioSession.Content != null) return true;
+        var config = new ConfigFile();
+        config.Load(SettingsPath);
+        if (FindPack((string)config.GetValue("pack", "path", "")) is not { } pack) return false;
+        try { KunioSession.UsePack(ModSet.Load(pack, ModsFolder(), new SettingsStore().Load().Mods, out _)); return true; }
+        catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException) { GD.PrintErr(e.Message); return false; }
+    }
+
+    /// <summary>E7.k: mods/ next to the executable; in the Godot editor ../artifacts/mods.</summary>
+    public static string ModsFolder() => OS.HasFeature("editor")
+        ? Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "artifacts", "mods"))
+        : Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath()) ?? ".", "mods");
+
     private void LoadPack(string path)
     {
         try
         {
-            KunioSession.UsePack(ContentPack.LoadSet(path));
-            Show(_text.Format("boot.pack_loaded", KunioSession.Content!.PackList, KunioSession.Content.GameplayHash[..16]), ok: true);
+            // E7.k: with the mods of the mods folder; a mod that fails is skipped and named.
+            KunioSession.UsePack(ModSet.Load(path, ModsFolder(), new SettingsStore().Load().Mods, out var skipped));
+            string loaded = _text.Format("boot.pack_loaded", KunioSession.Content!.PackList, KunioSession.Content.GameplayHash[..16]);
+            foreach (string s in skipped) loaded += "\n" + _text.Format("boot.mod_skipped", s);
+            Show(loaded, ok: true);
             SetLoaded(true, network: true);
             // E14.g: a player's build goes straight to the main menu; the boot screen stays for errors and the developer's options.
-            if (!OS.IsDebugBuild() && !s_started) GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.IntroView.ScenePath);
+            if (Kunio.Client.TeamEditor.TeamEditorView.Requested())                   // E7.k: the team editor's executable
+                GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.TeamEditor.TeamEditorView.ScenePath);
+            else if (!OS.IsDebugBuild() && !s_started) GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.IntroView.ScenePath);
             s_started = true;
         }
         catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException)
@@ -537,15 +562,7 @@ public partial class RomPicker : Control
         ResolvedContent? saved = KunioSession.Content;
         try
         {
-            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dir, "teams"));
-            string hp = string.Join(",", Enumerable.Repeat("{\"hp\":119}", 6));
-            byte[] team = System.Text.Encoding.UTF8.GetBytes(
-                "{\"id\":\"wolves\",\"template\":\"classic/brazil\",\"names\":{\"ru\":\"Волки\",\"en\":\"Wolves\"},\"characters\":[" + hp + "]}");
-            System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "teams", "wolves.team.json"), team);
-            string sha = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(team)).ToLowerInvariant();
-            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "manifest.json"),
-                "{\"format\":1,\"id\":\"smoke\",\"name\":\"smoke\",\"version\":\"1.0.0\",\"kind\":\"mod\",\"requires\":[{\"id\":\"classic\",\"version\":\">=1.0.0 <2.0.0\"}]," +
-                $"\"files\":[{{\"path\":\"teams/wolves.team.json\",\"kind\":\"team\",\"sha256\":\"{sha}\",\"size\":{team.Length}}}]}}");
+            WriteSmokeMod(dir);
             KunioSession.Content = ContentPack.LoadSet(packPath, dir);
             var settings = new ClientSettings();
             var rows = Kunio.Client.Ui.Screens.TeamSelectView.Rows(settings)!;
@@ -582,6 +599,52 @@ public partial class RomPicker : Control
             TeamChoice.Clear();
             KunioSession.Content = saved;
             try { System.IO.Directory.Delete(dir, true); } catch (System.IO.IOException) { }
+        }
+    }
+
+    /// <summary>E7.o: a mod pack "smoke" in <paramref name="dir"/> with one team, "wolves" (template Brazil, HP $77).</summary>
+    private static void WriteSmokeMod(string dir)
+    {
+        System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dir, "teams"));
+        string hp = string.Join(",", Enumerable.Repeat("{\"hp\":119}", 6));
+        byte[] team = System.Text.Encoding.UTF8.GetBytes(
+            "{\"id\":\"wolves\",\"template\":\"classic/brazil\",\"names\":{\"ru\":\"Волки\",\"en\":\"Wolves\"},\"characters\":[" + hp + "]}");
+        System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "teams", "wolves.team.json"), team);
+        string sha = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(team)).ToLowerInvariant();
+        System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "manifest.json"),
+            "{\"format\":1,\"id\":\"smoke\",\"name\":\"smoke\",\"version\":\"1.0.0\",\"kind\":\"mod\",\"requires\":[{\"id\":\"classic\",\"version\":\">=1.0.0 <2.0.0\"}]," +
+            $"\"files\":[{{\"path\":\"teams/wolves.team.json\",\"kind\":\"team\",\"sha256\":\"{sha}\",\"size\":{team.Length}}}]}}");
+    }
+
+    /// <summary>E7.k: the team editor over the base pack and a mods folder holding the smoke mod: every team listed, the mod team's sheet.</summary>
+    private void TeamEditorSmoke(string packPath)
+    {
+        string mods = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kunio-smoke-mods-" + System.Guid.NewGuid().ToString("N"));
+        ResolvedContent? saved = KunioSession.Content;
+        Kunio.Client.TeamEditor.TeamEditorView? view = null;
+        try
+        {
+            WriteSmokeMod(System.IO.Path.Combine(mods, "smoke"));
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(mods, "broken"));
+            System.IO.File.WriteAllText(System.IO.Path.Combine(mods, "broken", "manifest.json"), "{");
+            KunioSession.Content = ModSet.Load(packPath, mods, null, out var skipped);
+            view = GD.Load<PackedScene>(Kunio.Client.TeamEditor.TeamEditorView.ScenePath).Instantiate<Kunio.Client.TeamEditor.TeamEditorView>();
+            AddChild(view);
+            int last = view.Teams.Count - 1;
+            view.Select(last);
+            var sheet = view.Sheet;
+            bool ok = view.Teams.Count == 15 && skipped.Count == 1 && sheet != null && sheet.Entry.StableId == "smoke/wolves"
+                && sheet.Characters.Count == 6 && sheet.Characters.All(c => c.Hp == 0x77);
+            view.Select(5);
+            ok &= view.Sheet!.Entry.StableId == "classic/brazil" && view.Sheet.Characters.Count == 6;
+            if (!ok) throw new InvalidOperationException($"team editor: teams={view.Teams.Count} skipped={skipped.Count} sheet={sheet?.Entry.StableId}");
+            GD.Print($"KUNIO SMOKE TEAM EDITOR ok: {view.Teams.Count} teams, {sheet!.Name}, skipped '{skipped[0].Split(':')[0]}'");
+        }
+        finally
+        {
+            if (view != null) { RemoveChild(view); view.QueueFree(); }
+            KunioSession.Content = saved;
+            try { System.IO.Directory.Delete(mods, true); } catch (System.IO.IOException) { }
         }
     }
 
@@ -1166,6 +1229,7 @@ public partial class RomPicker : Control
             MainMenuSmoke();
             TeamSelectSmoke();
             if (packPath != null) ModTeamSmoke(packPath);
+            if (packPath != null) TeamEditorSmoke(packPath);
             MatchSettingsSmoke();
             WeatherSmoke();
             LockerRoomSmoke();

@@ -99,6 +99,7 @@ public sealed class FontTests : IDisposable
         // Text of the tables that this font cannot draw (the Options screen still uses Godot's font).
         // E15.c, E22.m: the native file dialogs and the match's error line are Godot labels.
         static bool GodotFont(string id) => id.StartsWith("boot.dialog.", StringComparison.Ordinal) ||   // E22.m: the native file dialogs
+             id.StartsWith("editor.", StringComparison.Ordinal) ||                                        // E7.k: the team editor's Godot controls
              id == "match.no_data" || id == "match.core_stopped";
         var uncovered = Strings.BuiltIn.SelectMany(t => t.Strings.Where(s => !GodotFont(s.Key)).Select(s => s.Value)).SelectMany(v => v.Select(c => c.ToString())).Where(c => c != "\n" && !font.Covers(c)).Distinct();
         Assert.Equal(new[] { "{", "}" }, uncovered.OrderBy(c => c, StringComparer.Ordinal));   // placeholders, never drawn
