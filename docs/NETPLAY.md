@@ -60,6 +60,9 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..6), U16 base revision, B length, bytes | ≤ 260 |
 | 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms), 2 × B mod team (E7.m) | 218-250 |
 | 0x15 | Players | S→C | 0 | B count (0..32), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 1122 |
+| 0x16 | ModList | S→C | 0 | B count (0..16), count × (S id, S version, B file count (1..255), files × (B path length, path: lower-case a-z 0-9 . _ - segments joined by /, no . or .., ≤ 96; U32 size ≤ 4 MiB; H32 SHA-256)); manifest.json among each mod's files (E7.w, protocol 5) | ≤ 8192 |
+| 0x17 | ModRequest | C→S | 0 | B mod, B file (indices into ModList), U32 offset (E7.w) | 7 |
+| 0x18 | ModChunk | S→C | 0 | B mod, B file, U32 offset, U16 length (0..4096), the bytes (E7.w) | ≤ 4105 |
 | 0x20 | Input | C→S | 1 | B human number (1..12), I32 first step, B count n (1..16), n × B pad byte, I32 last confirmed step seen (-1: none) | 11 + n |
 | 0x21 | Confirmed | S→C | 1 | I32 first step, B count n (1..8), n × (12 B inputs, B command count (0..12), commands as Cmd), B has hash (0/1), [I32 step, U64 hash] | 7 + 13n (+12) (+ commands) |
 | 0x22 | Ping | either | 1 | U32 sender time (ms), U32 echo time, I32 sender current step | 13 |
@@ -218,6 +221,16 @@ phase):
   the first game, host or a captain); 5 Line-up = B side, B formation, 6 B characters, 6 B controllers, B captain (that side's
   captain, or the host for a side without humans; without Cfg flag bit 5 it may move only itself, and handing over the captaincy
   is allowed); 6 Next game = B 0 next game / 1 end the series (host). Every edit must carry the current revision.
+
+### Mods (E7.w, protocol 5)
+
+A server whose content has mods (the dedicated server's `--mods`, a listen server's mods folder) sends **ModList** right after
+Welcome: its mods in load order, never the base pack (built from each player's own ROM). A client whose own mods (ids and versions in
+order) differ asks for every file it lacks with **ModRequest** and gets one **ModChunk** (≤ 4096 bytes) per request; files go to
+`<user data>/net-mods/<id>-<version>-<12 hex of the manifest's SHA-256>/`, each checked against its SHA-256 (a file already there
+with that hash is not fetched again). Then the client loads its base pack with exactly those mods, in the server's order, and sends
+PeerInfo with its new gameplay hash; equal to the room's, it takes a human number (§3: the same hash means the same team registry).
+Leaving the room restores the client's own content. Limits: 16 mods, 255 files a mod, 4 MiB a file, 64 MiB in all.
 
 ## 6. Timing
 

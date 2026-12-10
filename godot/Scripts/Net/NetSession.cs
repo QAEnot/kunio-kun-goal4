@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using Godot;
 using Kunio.Client.Boot;
 using Kunio.Game.Net.Authentication;
@@ -58,6 +59,7 @@ public static class NetSession
             RoomName = roomName,
             // E7.m: the registry's teams; a mod team's record from the registry (listen server).
             TeamLooks = KunioSession.Content?.Teams.Looks(),
+            Mods = OwnMods(),                                                   // E7.w: offered to the clients
             TeamMatchFactory = KunioSession.Content is { } content
                 ? (config, seed, mod0, mod1) => ClassicNetMatch.Create(prg, config, seed, content.Teams.MatchRecords(config, prg, mod0, mod1))
                 : null,
@@ -68,6 +70,16 @@ public static class NetSession
         Host.Hashed += (step, h) => { lock (HostHashes) HostHashes[step] = h; };
         AddLog($"hosting on UDP {Host.Port}");
         return Host;
+    }
+
+    // E7.w: the mods of the host's content (the mods folder's, in load order), offered to its clients.
+    private static Kunio.Game.Net.Mods.ModOfferSet? OwnMods()
+    {
+        if (KunioSession.Content is not { } content) return null;
+        var folders = Kunio.Game.Content.Packs.ModSet.Folders(RomPicker.ModsFolder(), null);
+        var mods = Kunio.Game.Content.Packs.ModShare.ForContent(folders, content.PackList);
+        try { return mods.Count == 0 ? null : new Kunio.Game.Net.Mods.ModOfferSet(mods); }
+        catch (ArgumentException e) { AddLog("mods: not offered: " + e.Message); return null; }
     }
 
     /// <summary>The last room joined and its reconnect token (E5.k: the slot is kept 5 minutes after a drop), for "Reconnect".</summary>
@@ -111,6 +123,11 @@ public static class NetSession
                 return tap;
             }, token);
         client.Log += line => AddLog($"{name}: {line}");
+        client.Other += m =>                                                    // E7.w: the server's mods
+        {
+            if (m is ModList list) BeginDownload(client, list);
+            else if (m is ModChunk chunk && ReferenceEquals(client, s_downloadClient)) OnChunk(client, chunk);
+        };
         client.MatchStarted += m => m.Session.StepConfirmed += (step, h) => { if ((step + 1) % ServerCore.HashInterval == 0) hashes[step] = h; };
         client.MatchEnded += () => { if (ReferenceEquals(client, Client)) Tap = null; };
         return client;
@@ -153,6 +170,65 @@ public static class NetSession
         Extra.Clear();
         Pilots.Clear();
         if (stopHost) StopHost();
+        Download = null;
+        s_downloadClient = null;
+        if (s_ownContent != null)                                               // E7.w: back to the player's own mods
+        {
+            KunioSession.UsePack(s_ownContent);
+            s_ownContent = null;
+        }
+    }
+
+    /// <summary>E7.w: the download of the room's mods (null: none running or needed).</summary>
+    public static Kunio.Game.Net.Mods.ModDownload? Download { get; private set; }
+
+    /// <summary>E7.w: the cache of downloaded mods (one folder per mod version).</summary>
+    public static string ModCache => System.IO.Path.Combine(OS.GetUserDataDir(), "net-mods");
+
+    private static NetClient? s_downloadClient;
+    private static Kunio.Game.Content.Packs.ResolvedContent? s_ownContent;
+
+    // A client whose mods (ids and versions, in order) are not the server's downloads them into the cache, then loads the base pack with
+    // exactly those mods and sends its new gameplay hash.
+    private static void BeginDownload(NetClient client, ModList list)
+    {
+        if (Client != null && !ReferenceEquals(client, Client)) return;        // the smoke's extra clients share this content
+        string own = string.Join(",", (KunioSession.Content?.PackList ?? "").Split(',').Skip(1).Select(p => p.Trim()));
+        string room = string.Join(",", list.Mods.Select(m => $"{m.Id}@{m.Version}"));
+        if (own == room) return;
+        if (RomPicker.PackPath is null) { AddLog("mods: no base pack folder to load the room's mods with"); return; }
+        s_downloadClient = client;
+        Download = new Kunio.Game.Net.Mods.ModDownload(list, ModCache, client.Send);
+        AddLog($"mods: the room has {room}; downloading what is missing ({Download.Total} bytes in all)");
+        Download.Start();
+        Finish(client);
+    }
+
+    private static void OnChunk(NetClient client, ModChunk chunk)
+    {
+        if (Download == null) return;
+        Download.OnChunk(chunk);
+        Finish(client);
+    }
+
+    private static void Finish(NetClient client)
+    {
+        if (Download is not { } d) return;
+        if (d.Error != null) { AddLog("mods: download failed: " + d.Error); Download = null; return; }
+        if (!d.Done) return;
+        Download = null;
+        try
+        {
+            var content = Kunio.Game.Content.Packs.ContentPack.LoadSet(RomPicker.PackPath!, d.Folders.ToArray());
+            s_ownContent ??= KunioSession.Content;
+            KunioSession.UsePack(content);
+            client.UpdateGameplay(Convert.FromHexString(content.GameplayHash), content.PackList);
+            AddLog($"mods: loaded {content.PackList} ({d.Received} bytes downloaded), gameplay {content.GameplayHash.Substring(0, 12)}");
+        }
+        catch (Exception e) when (e is Kunio.Game.Content.Packs.PackValidationException or System.IO.IOException or InvalidOperationException)
+        {
+            AddLog("mods: the room's mods do not load: " + e.Message);
+        }
     }
 
     private static void StopHost()

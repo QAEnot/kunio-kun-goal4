@@ -1,7 +1,7 @@
 ---
 id: E7.w
 title: Netplay: mod transfer server to client (mod list, missing files, cache, hash check)
-status: todo
+status: done
 estimate: 60m
 depends: E7.m
 scope: src/Game.Net/; src/Game.Content/Packs/; godot/Scripts/Net/; tests/Game.Net.Tests/; docs/NETPLAY.md; tasks/E7-content-mods/w-net-transfer/
@@ -35,4 +35,4 @@ python scripts/task.py test Game.Net.Tests "Transfer"
 ```
 
 ## Done when
-- [ ] Goal reached; tests pass; `NOTES.md` written.
+- [x] Goal reached; tests pass; `NOTES.md` written.

@@ -107,6 +107,11 @@ public sealed class MessageCodecTests
         [MessageType.State] = r => new State(r.Next(), Bytes(r, r.Next(2) == 0 ? ClassicMatch.SnapshotSize : ClassicMatch.ExtendedSnapshotSize)),
         [MessageType.Leave] = r => new Leave((CloseReason)r.Next(10)),
         [MessageType.Reconnect] = r => new Reconnect(Bytes(r, 16), r.Next(-1, 1 << 20)),
+        [MessageType.ModList] = r => new ModList(Enumerable.Range(0, r.Next(4)).Select(i => new ModOffer($"mod-{i}", Text(r),
+            Enumerable.Range(0, r.Next(1, 5)).Select(k => new ModFile(k == 0 ? "manifest.json" : $"teams/t{k}.team.json", r.Next(ModFile.MaxSize + 1),
+                Bytes(r, 32))).ToList())).ToList()),                                       // E7.w
+        [MessageType.ModRequest] = r => new ModRequest(r.Next(16), r.Next(255), r.Next(ModFile.MaxSize + 1)),
+        [MessageType.ModChunk] = r => new ModChunk(r.Next(16), r.Next(255), r.Next(ModFile.MaxSize + 1), Bytes(r, r.Next(ModChunk.MaxData + 1))),
     };
 
     public static IEnumerable<object[]> Types() => Enum.GetValues<MessageType>().Select(t => new object[] { t });

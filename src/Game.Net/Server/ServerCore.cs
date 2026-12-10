@@ -204,6 +204,7 @@ namespace Kunio.Game.Net.Server
             }
             _playersChanged = true;
             _sentRevision = -1;                                                         // the new player needs the state
+            if (_options.Mods is { } mods && mods.List.Mods.Count > 0) Send(p.Peer, mods.List);   // E7.w: what a client may download
             Log?.Invoke($"player {p.PlayerId} ({p.Name}) joined");
         }
 
@@ -327,6 +328,10 @@ namespace Kunio.Game.Net.Server
                 case Ping ping:
                     health?.OnClientStep(now, ping.SenderStep);
                     Send(peer, new Ping((uint)_options.Clock(), ping.SenderTimeMs, Match != null ? NextStep : -1));
+                    break;
+                case ModRequest request:                                                // E7.w: one chunk per request
+                    if (_options.Mods?.Chunk(request) is { } chunk) Send(peer, chunk);
+                    else refused = "no such mod file";
                     break;
                 case PeerInfo info:
                     Lobby.SetPeerInfo(player, info.GameplayHash);
