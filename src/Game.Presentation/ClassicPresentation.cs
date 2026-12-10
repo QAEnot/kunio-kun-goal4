@@ -443,11 +443,13 @@ namespace Kunio.Game.Presentation
             _renderer.SkipOutputLines = !ConsoleFieldLines && FieldViewRendered && Sprites != null ? FieldLines : 0;
             // E22.d: with the stadium art and T358's players, the figures of 00/05, 00/08 and 00/0A are T358 players drawn over the
             // frame in place of the original's sprites (all of these screens' sprites are the figures).
+            // E22.p (developer 2026-12-10): the victory screen 00/0A draws no figures for now (the hack drew none in T358Machine runs).
             _stadiumParts.Clear();
-            bool figures = StadiumRendered && Stadium != null && Sprites?.Players is { } players && (ram[0x59] == 5 || ram[0x59] == 8 || ram[0x59] == 0x0A)
+            bool victory = StadiumRendered && Stadium != null && ram[0x58] == 0 && ram[0x59] == 0x0A;
+            bool figures = !victory && StadiumRendered && Stadium != null && Sprites?.Players is { } players && (ram[0x59] == 5 || ram[0x59] == 8)
                 && players.EmitStadium(ram, _stadiumFrame, _stadiumParts);
             bool show = State.ShowSprites;
-            if (figures) State.ShowSprites = false;
+            if (figures || victory) State.ShowSprites = false;
             _renderer.RenderFrame(_frame, _split != null ? _splitHook : null);
             State.ShowSprites = show;
             if (figures)

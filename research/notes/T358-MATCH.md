@@ -57,3 +57,4 @@ table, so the map's scale and dots are not established; E14.f scales the field t
   the camera at $0100) within a few pixels. 00/0A: in three T358Machine runs (the player's side won 1-0) the hack drew no figure and no
   pan for 778 frames; the E22.b Mednafen run (CPU against CPU) showed two figures, one standing, one jumping arms up. Not traced: what
   the hack's choice depends on.
+- E22.p (developer 2026-12-10): until that is traced, the remake draws no figures on 00/0A with the stadium art (decision, not evidence).

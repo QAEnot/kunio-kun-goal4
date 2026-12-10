@@ -1,7 +1,7 @@
 ---
 id: E22.p
 title: Stadium screens: steady side bars, no victory figures
-status: todo
+status: done
 estimate: 30m
 depends: E22.d
 scope: godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Net/NetMatchRunner.cs; godot/Scripts/Video/Backdrop.cs; src/Game.Presentation/; tests/Game.Presentation.Tests/; tasks/E22-screen-polish/p-stadium-steady/; research/notes/T358-MATCH.md
@@ -43,6 +43,6 @@ python scripts/task.py test Game.Presentation.Tests "T358Stadium"
 Expected: pass; the client smoke passes.
 
 ## Done when
-- [ ] The stadium bars keep one colour; 00/0A shows no figures.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E22.p: …`.
+- [x] The stadium bars keep one colour; 00/0A shows no figures.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E22.p: …`.
