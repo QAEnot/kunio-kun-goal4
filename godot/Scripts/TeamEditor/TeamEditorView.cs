@@ -407,11 +407,12 @@ public partial class TeamEditorView : Control
             string[] list = KunioSession.Content!.PackList.Split(',')[0].Trim().Split('@');
             string folder = ModWriter.SaveTeam(ModsDir, pack, _text["editor.my_teams"], list[0], list.Length > 1 ? list[1] : "1.0.0", d, IsNew);
             string id = $"{pack}/{d.Id}";
-            if (!Reload(id)) return false;
-            _status.Text = _text.Format("editor.saved", folder);
-            return true;
+            string skipped = Reload(id);
+            bool loaded = KunioSession.Content!.Teams.Find(id) != null;
+            _status.Text = (loaded ? _text.Format("editor.saved", folder) : _text.Format("editor.save_failed", id)) + skipped;
+            return loaded;
         }
-        catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             _status.Text = _text.Format("editor.save_failed", e.Message);
             return false;
@@ -448,26 +449,27 @@ public partial class TeamEditorView : Control
                 _settings.HiddenTeams = _settings.HiddenTeams.Where(h => h != e.StableId).ToArray();
                 new SettingsStore().Save(_settings);
             }
-            if (!Reload(null)) return false;
-            _status.Text = _text.Format("editor.deleted", e.Name(_text));
-            return true;
+            string skipped = Reload(null);
+            bool gone = KunioSession.Content!.Teams.Find(e.StableId) == null;
+            _status.Text = (gone ? _text.Format("editor.deleted", e.Name(_text)) : _text.Format("editor.save_failed", e.StableId)) + skipped;
+            return gone;
         }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception x) when (x is PackValidationException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             _status.Text = _text.Format("editor.save_failed", x.Message);
             return false;
         }
     }
 
-    // The registry again from the pack and the mods folder; a mod that no longer loads is named in the status line.
-    private bool Reload(string? select)
+    // The registry again from the pack and the mods folder; returns the lines naming the mods that were skipped (a broken mod
+    // elsewhere in the folder does not fail the save: the caller checks its own team).
+    private string Reload(string? select)
     {
-        if (RomPicker.PackPath is not { } pack) { _status.Text = _text["editor.no_pack"]; return false; }
+        if (RomPicker.PackPath is not { } pack) throw new InvalidOperationException(_text["editor.no_pack"]);
         KunioSession.UsePack(ModSet.Load(pack, ModsDir, _settings.Mods, out IReadOnlyList<string> skipped));
         Dirty = false;
         FillList(select);
-        if (skipped.Count > 0) { _status.Text = string.Join("\n", skipped.Select(s => _text.Format("boot.mod_skipped", s))); return false; }
-        return true;
+        return string.Concat(skipped.Select(s => "\n" + _text.Format("boot.mod_skipped", s)));
     }
 
     /// <summary>E7.q: runs the selected character's super in Core (<see cref="ShotPreview"/>) and draws it.</summary>

@@ -1,11 +1,11 @@
 ---
 id: E7.s
 title: Team editor - a save succeeds while another mod of the folder is broken
-status: todo
+status: done
 estimate: 20m
 depends: E7.l
 scope: godot/Scripts/TeamEditor/; tasks/E7-content-mods/s-editor-reload/
-owner: claude
+owner:
 assignee: claude
 ---
 
@@ -17,4 +17,4 @@ After a save or a delete the editor loads the content again; a broken mod elsewh
 still named in the status line.
 
 ## Done when
-- [ ] Smoke TEAM EDITOR passes with the broken mod in its folder.
+- [x] Smoke TEAM EDITOR passes with the broken mod in its folder.

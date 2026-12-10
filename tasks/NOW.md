@@ -22,12 +22,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E7.s: E7.s: team editor save/delete succeed when the own team is (no longer) in the reloaded registry; skipped mods named in the status line; smoke TEAM EDITOR with the broken mod passes (2026-12-10)
 - E7.l: E7.l: team editor editing: TeamDraft (every team-file field, both languages, checked by TeamFile.Parse) and ModWriter (save into my-teams or the team's own mod with manifest sha256/size and patch bump, delete, empty mod removed); editor fields and character cells editable for mod teams, New from this team / Save / Hide-Show / Delete with confirmations, classic teams read-only, registry reloaded after changes, scrolling layout; --mods and --team arguments; smoke TEAM EDITOR saves and deletes a new team (2026-12-10)
 - E7.q: E7.q: super preview run by Core (ShotPreview: blank match RAM, ClassicShot.RunHandler + bounds; frames, chain, end) drawn in the team editor (top and side views, chain line, T358 rule checkbox); descriptive RU/EN names editor.super.xx for every super id shown in the sheet; SHOT_DATA.md §4-5; smoke TEAM EDITOR checks Brazil's preview (2026-12-10)
 - E7.k: E7.k: team editor (view): mods folder loading (ModSet: settings order then by name, broken mods skipped and named), --pack argument, TeamSheet (fields and 6 characters), editor scene opened by KunioTeamEditor.exe/--team-editor/F6, export copies the editor exe and adds mods/; smoke TEAM EDITOR (2026-12-10)
 - E7.o: E7.o: team select lists the registry (classic teams, then mod teams, without settings.HiddenTeams); a picked mod team plays the local match with its record (TeamChoice beside the config's classic look; MatchConfig/Series/net unchanged); mod team names on team select, information line, results and VS; smoke MOD TEAM with a temporary mod pack (2026-12-10)
 - E7.j: E7.j: team files (TeamFile: §3.5 fields, template copy, UnknownTeam/DuplicateTeam/UnknownSuper), TeamRegistry (14 classic teams by stable id, mod teams after them, hidden/classic-only lists, match records), mod teams in the gameplay hash, TeamRecord.Clone/Canonical, local client plays with MatchStart.Teams; decision: new modes keep today's stadium/music; card E7.o (team select of the registry) (2026-12-10)
-- E7.n: E7.n: TeamRecord display/environment fields (palettes, script pose, field group, stadium, weather row, music) read by kickoff/storm/half-time/line-up palettes, scripted pose, $05AD, start environment; screen tables the art gives stay on EngineId (template's until E7.g); classic records byte-equal in 5 CPU matches 2x600 s incl. lightning (2026-12-10)
 
 ## In progress
 - none
