@@ -22,18 +22,17 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E22.d: E22.d: stadium figures as T358 draws them: on 00/05, 00/08 and 00/0A the original's figures are drawn with T358 player frames (character heads and colours) in place of the original's sprites; 00/05 and 00/08 take the hack's own cycles ($E1 $EC $E2 $EC / $EE $EF $EC $ED, 9 frames each from frame 7, 00/08 checked against T358Machine for 400 frames), 00/0A the original's poses mapped to $E0/$E1/$E3/$EC (hypothesis: the hack drew no 00/0A figures in T358Machine runs); DumpVictory probe; research note (2026-12-10)
 - E7.h: E7.h: team format: CONTENT_PACKS.md §3.5 team file (stable id, load-time template, RU/EN names in the font, behaviour and environment fields, 6 characters with lossless record fields, picked supers, art), §3.6 supers picked (shot reserved), §3.19 registry, hidden teams, every mode, netplay; hash and errors; card E7.j (2026-12-10)
 - E7.d: E7.d: supers as data: one shot handler, a super = choice + chain (next, subtype, wait) + physics per subtype (scale, vz) + timer + ball-frame script; value-tied rules; proposal: pick existing supers, compose new ones as phases in a per-match super table; preview runs ClassicShot on a scratch match (research/notes/SHOT_DATA.md) (2026-12-10)
 - E7.c: E7.c: team data survey: the id's derived values (Japan id&3==0, group id>>2, opponent number, AI and pose tests), 25 team-indexed tables, 61 Core reads accounted for, per-side TeamRecord design (mirror matches), 12 screens with team art (research/notes/TEAM_DATA.md); E7 group refreshed for the team editor; cards E7.d, E7.h, E7.i (2026-12-10)
 - E22.c: E22.c: stadium screens and the GOAL! band as T358 draws them: pack file graphics/t358-stadium.bin (stadium-image: T358 tiles of CHR $A000 and $0000, palette rows as NES colours) drawn over the original's name tables (ground rows $10/$20/$02, left column shown), the band over the HUD lines after a goal ($5C bit 1) with the hack's shine timing; stadium screens fill 16:9 and Fill (name tables wrap, no bars); tests against T358Machine: 00/08 720 cells pixel-equal, band 188 frames equal (2026-12-10)
 - E22.b: T358 captures of the goal and victory screens (Mednafen, CPU against CPU): GOAL! band over the field, 00/05 / 00/08 / 00/0A in the original's stadium layout with T358's blue band, orange scoreboard digits, grass ground and sprites; client saves 00/05 and 00/0A shots; comparison table, research note, E22.c/d steps refined (2026-12-10)
-- E22.f: Esc opens the settings anywhere (SettingsOverlay on the root, OptionsScreen in an overlay layer): offline the tree pauses; in a network game the match runs on with neutral own pads (PadReader.Block) and the page has Покинуть комнату; on close held keys are ignored and new bindings taken; flow smoke --smoke-esc (esc=menu,match), netplay smoke esc=runs (2026-12-09)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E22.d 60m: [Victory animation as T358 draws it](E22-screen-polish/d-victory-screen/TASK.md)
 - E7.i 60m: [Core: per-side TeamRecord replaces the team-id table reads (classic teams byte-equal)](E7-content-mods/i-core-team-record/TASK.md)
 
 ## Waiting on the developer (needs: user)
