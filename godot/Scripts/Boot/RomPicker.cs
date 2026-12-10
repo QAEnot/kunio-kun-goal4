@@ -633,6 +633,7 @@ public partial class RomPicker : Control
     {
         string mods = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kunio-smoke-mods-" + System.Guid.NewGuid().ToString("N"));
         ResolvedContent? saved = KunioSession.Content;
+        var (savedPrg, savedRom, savedRomPath, savedSource) = (KunioSession.Prg, KunioSession.Rom, KunioSession.RomPath, KunioSession.SourceName);
         Kunio.Client.TeamEditor.TeamEditorView? view = null;
         try
         {
@@ -669,7 +670,8 @@ public partial class RomPicker : Control
         {
             if (view != null) { RemoveChild(view); view.QueueFree(); }
             Kunio.Client.TeamEditor.TeamEditorView.ModsDir = "";
-            KunioSession.Content = saved;
+            KunioSession.Content = saved;                                       // E7.t: the editor's reload replaced the whole session
+            (KunioSession.Prg, KunioSession.Rom, KunioSession.RomPath, KunioSession.SourceName) = (savedPrg, savedRom, savedRomPath, savedSource);
             try { System.IO.Directory.Delete(mods, true); } catch (System.IO.IOException) { }
         }
     }
