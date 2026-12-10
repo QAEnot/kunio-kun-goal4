@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 289 из 291 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 290 из 291 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -334,7 +334,7 @@
 | E7.k | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor exe (view): mods folder loading, team list and team sheet (behaviour, environment, characters, stats, supers)](tasks/E7-content-mods/k-editor-view/TASK.md) | ✅ | 90m | E7.o | → claude |
 | E7.n | &nbsp;&nbsp;&nbsp;&nbsp;[Core display and environment reads from TeamRecord (palettes, faces, screens, field set, music, weather)](tasks/E7-content-mods/n-core-display-reads/TASK.md) | ✅ | 60m | E7.i | → claude |
 | E7.o | &nbsp;&nbsp;&nbsp;&nbsp;[Team select of the registry: mod teams offered and played locally, hidden teams setting](tasks/E7-content-mods/o-team-select-registry/TASK.md) | ✅ | 90m | E7.j | → claude |
-| E7.q | &nbsp;&nbsp;&nbsp;&nbsp;[Super preview in the team editor (trajectory from Core) and descriptive names of the supers](tasks/E7-content-mods/q-super-preview/TASK.md) | ☐ | 90m | E7.k | claude |
+| E7.q | &nbsp;&nbsp;&nbsp;&nbsp;[Super preview in the team editor (trajectory from Core) and descriptive names of the supers](tasks/E7-content-mods/q-super-preview/TASK.md) | ✅ | 90m | E7.k | → claude |
 | E7.r | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: characters' animations and states (T358 sprite records, the real renderer)](tasks/E7-content-mods/r-editor-animations/TASK.md) | ☐ | 90m | E7.k | claude |
 | E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ✅ |  |  |  |
 | E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ✅ | 60m |  | → claude |

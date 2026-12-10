@@ -637,8 +637,10 @@ public partial class RomPicker : Control
                 && sheet.Characters.Count == 6 && sheet.Characters.All(c => c.Hp == 0x77);
             view.Select(5);
             ok &= view.Sheet!.Entry.StableId == "classic/brazil" && view.Sheet.Characters.Count == 6;
-            if (!ok) throw new InvalidOperationException($"team editor: teams={view.Teams.Count} skipped={skipped.Count} sheet={sheet?.Entry.StableId}");
-            GD.Print($"KUNIO SMOKE TEAM EDITOR ok: {view.Teams.Count} teams, {sheet!.Name}, skipped '{skipped[0].Split(':')[0]}'");
+            var shot = view.Preview;                                                // E7.q: Brazil's bouncing super, run by Core
+            ok &= shot != null && shot.Super == 0x1D && shot.Chain.Count > 1 && shot.End == Kunio.Game.Core.Shots.ShotEnd.Goal;
+            if (!ok) throw new InvalidOperationException($"team editor: teams={view.Teams.Count} skipped={skipped.Count} sheet={sheet?.Entry.StableId} shot={shot?.Super}/{shot?.End}");
+            GD.Print($"KUNIO SMOKE TEAM EDITOR ok: {view.Teams.Count} teams, {sheet!.Name}, skipped '{skipped[0].Split(':')[0]}', Brazil's super ${shot!.Super:X2} {shot.Frames.Count} frames {shot.End}");
         }
         finally
         {
