@@ -1,0 +1,170 @@
+using Kunio.Game.Content.Packs;
+using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
+using Kunio.Game.Presentation.Modern;
+using Kunio.Game.Presentation.Ppu;
+using Kunio.Nes.Oracle;
+using Kunio.Nes.Oracle.T358;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Kunio.Game.Presentation.Tests;
+
+/// <summary>
+/// E22.c: the presentation's stadium and "GOAL!" band drawn with the pack's stadium image (<see cref="T358Stadium"/>,
+/// <see cref="StadiumArt"/>) against the running T358 hack (T358Machine). The hack's RGB colours are the NES colours named in
+/// <see cref="T358Stadium"/>. Private ROMs; skipped when absent.
+/// </summary>
+public sealed class T358StadiumTests(ITestOutputHelper output)
+{
+    private static readonly Dictionary<(int, int, int), byte> Nes = new()
+    {
+        [(0, 0, 0)] = 0x0F, [(252, 252, 252)] = 0x30, [(60, 188, 252)] = 0x21, [(0, 112, 236)] = 0x12, [(76, 220, 72)] = 0x2A,
+        [(0, 144, 56)] = 0x1A, [(116, 116, 116)] = 0x00, [(252, 152, 56)] = 0x27, [(88, 248, 152)] = 0x2B, [(252, 116, 96)] = 0x26,
+        [(252, 216, 168)] = 0x37,
+    };
+
+    private static byte[] T358Rom()
+    {
+        string path = Path.Combine(LocalAssets.RepositoryRoot, "research", "roms", "Goal 3 NST [T358].nes");
+        Skip.IfNot(File.Exists(path), "Private T358 ROM not available.");
+        return File.ReadAllBytes(path);
+    }
+
+    private static bool Crowd(int tile) => (tile >= 0xE1 && tile <= 0xF8) || (tile & 0xEC) == 0x60;
+
+    private static StadiumArt Art(byte[] t358)
+    {
+        byte[] file = T358Stadium.PackFile(t358);
+        return new StadiumArt(T358Stadium.Palette(file), T358Stadium.TilePixelValues(file), T358Stadium.HudPixelValues(file));
+    }
+
+    private static byte Colour(T358Machine m, int i)
+    {
+        int c = m.FrameRaw[i];
+        var rgb = (m.Colours[3 * c], m.Colours[3 * c + 1], m.Colours[3 * c + 2]);
+        Assert.True(Nes.TryGetValue(rgb, out byte nes), $"pixel {i % 256},{i / 256}: colour {rgb} is not one of the stadium's");
+        return nes;
+    }
+
+    /// <summary>T358: menus to the match, A at the kickoff, the clock set to 0:03 once play runs (a configured experiment), until the
+    /// half-time screen 00/08 has run <paramref name="frames"/> frames; background only.</summary>
+    private static T358Machine T358HalfTime(byte[] rom, int frames)
+    {
+        var m = new T358Machine(rom) { LatchedOuter = true, PlanarSprites = true, HideSprites = true };
+        T358Menus.ToMatch(m);
+        bool poked = false;
+        int seen = 0;
+        for (long i = 0; i < 3000; i++)
+        {
+            int now = m.Ram[0x58] << 8 | m.Ram[0x59];
+            m.Pads[0] = m.Pads[1] = (byte)(now == 0x0001 && i % 60 < 6 ? T358Menus.A : 0);
+            if (!poked && now == 0x0002) { m.Poke(0x5C1, 0); m.Poke(0x5C0, 0); m.Poke(0x5BF, 3); poked = true; }
+            m.RunFrame();
+            if ((m.Ram[0x58] << 8 | m.Ram[0x59]) == 0x0008 && ++seen == frames) return m;
+        }
+        throw new InvalidOperationException("T358 did not reach 00/08.");
+    }
+
+    /// <summary>
+    /// Both runs reach 00/08 with the clock set to 0:03 (a configured experiment) and are compared after <c>Frames</c> frames of it, cell
+    /// by cell: where the presentation's tile (the original's name table through <see cref="StadiumArt.Tile"/>) is the hack's, all 64
+    /// pixels are equal. Other cells may only be the crowd (tiles $E1-$F8, or $60-$63 / $70-$73 as the original wrote them in this run;
+    /// the runs do not share their state) or the score's digits.
+    /// </summary>
+    [SkippableFact]
+    public void HalfTimeStadiumIsTheHacks()
+    {
+        byte[] t358 = T358Rom();
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        const int Frames = 100;
+        T358Machine m = T358HalfTime(t358, Frames);
+
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var config = new MatchConfig(1, 0, MatchMode.Minibattle, false, MatchConfig.MinOvertimeSeconds, false, 0, false, MatchConfig.MinHalfSeconds,
+            team0: 13, team1: 12);
+        byte[] ram = MatchStarter.Start(config, rom, 7).Ram.ToArray();
+        var p = new ClassicPresentation(LocalAssets.Rom!.Chr) { Stadium = Art(t358) };
+        p.State.ShowSprites = false;
+        p.StepState.Rules = new MatchRules(config);
+        p.InterruptsFromState(ram);
+        byte[]? picture = null;
+        var tiles = new int[30 * 32];
+        int seen = 0;
+        bool poked = false;
+        for (int s = 0; s < 6000 && picture == null; s++)
+        {
+            int screen = ram[0x58] << 8 | ram[0x59];
+            if (!poked && screen == 0x0002) { ram[0x5C1] = 0; ram[0x5C0] = 0; ram[0x5BF] = 3; poked = true; }
+            byte pad = (byte)(screen == 0x0001 && s % 60 < 6 ? 0x80 : 0);
+            p.Step(ram, rom, new byte[] { pad, 0, 0, 0 }, f =>
+            {
+                if (picture != null || !p.StadiumRendered || ram[0x59] != 8 || ++seen != Frames) return;
+                picture = (byte[])f.Pixels.Clone();
+                for (int cell = 0; cell < tiles.Length; cell++)
+                {
+                    int px = (p.StadiumScrollX + (cell & 31) * 8) & 511, row = cell >> 5;
+                    int nt = 0x2000 | (px >= 256 ? 0x400 : 0);
+                    tiles[cell] = StadiumArt.Tile(p.State.Vram[p.State.VramIndex(nt | row << 5 | (px & 255) >> 3)], row);
+                }
+            });
+        }
+        Assert.NotNull(picture);
+        Assert.Equal(0, p.StadiumScrollX & 7);
+
+        int same = 0, crowd = 0, score = 0;
+        for (int cell = 0; cell < tiles.Length; cell++)
+        {
+            int cx = cell & 31, cy = cell >> 5, hackTile = (m.BackgroundChr[cell] - 0xA000) >> 5;
+            Assert.InRange(hackTile, 0, 255);
+            if (hackTile != tiles[cell])
+            {
+                bool isCrowd = Crowd(hackTile) && Crowd(tiles[cell]);
+                bool isScore = cy >= 9 && cy < 15 && cx >= 8 && cx < 24;
+                Assert.True(isCrowd || isScore, $"cell {cx},{cy}: the hack's tile {hackTile:X2}, the presentation's {tiles[cell]:X2}");
+                if (isCrowd) crowd++; else score++;
+                continue;
+            }
+            for (int y = cy * 8; y < cy * 8 + 8; y++)
+                for (int x = cx * 8; x < cx * 8 + 8; x++)
+                {
+                    byte hack = Colour(m, y * 256 + x);
+                    Assert.True(hack == picture![y * PpuFrame.Width + x], $"pixel {x},{y} (tile {hackTile:X2}): the hack {hack:X2}, the presentation {picture[y * PpuFrame.Width + x]:X2}");
+                }
+            same++;
+        }
+        Assert.True(same > 700, $"only {same} cells compared");
+        output.WriteLine($"00/08 frame {Frames}: {same} cells pixel for pixel as T358's; other cells: crowd {crowd}, score {score}.");
+    }
+
+    [SkippableFact]
+    public void GoalBandIsTheHacks()
+    {
+        byte[] t358 = T358Rom();
+        StadiumArt art = Art(t358);
+        var m = new T358Machine(t358) { LatchedOuter = true, PlanarSprites = true, HideSprites = true };
+        T358Menus.ToMatch(m);
+        int seen = 0, checkedFrames = 0;
+        var band = new byte[PpuFrame.Width * StadiumArt.BandLines];
+        for (long i = 0; i < 9000 && seen < 195; i++)                       // from frame 196 the hack fades its RGB colours
+        {
+            int now = m.Ram[0x58] << 8 | m.Ram[0x59];
+            m.Pads[0] = m.Pads[1] = (byte)(now == 0x0001 && i % 60 < 6 ? T358Menus.A : 0);
+            if (now == 0x0002) m.Pads[0] = (byte)(0x80 | (i % 24 < 4 ? 0x02 : 0));   // run right and shoot (B): a goal
+            m.RunFrame();
+            if ((m.Ram[0x58] << 8 | m.Ram[0x59]) != 0x0003) continue;
+            seen++;
+            if (seen < 8) continue;                                               // frames 1-7: the attributes of the HUD's last lines are left
+            art.RenderBand(seen, band, PpuFrame.Width, 0, StadiumArt.BandLines);
+            for (int y = 0; y < 53; y++)                                          // lines 237-239: the hack's overscan
+                for (int x = 0; x < PpuFrame.Width; x++)
+                {
+                    byte hack = Colour(m, (StadiumArt.BandTop + y) * 256 + x);
+                    Assert.True(hack == band[y * PpuFrame.Width + x], $"band frame {seen}, pixel {x},{y}: the hack {hack:X2}, ours {band[y * PpuFrame.Width + x]:X2}");
+                }
+            checkedFrames++;
+        }
+        Assert.True(checkedFrames > 150, $"only {checkedFrames} band frames");
+        output.WriteLine($"GOAL! band: {checkedFrames} frames equal to T358's.");
+    }
+}

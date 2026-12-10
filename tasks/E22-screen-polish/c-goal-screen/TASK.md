@@ -1,10 +1,10 @@
 ---
 id: E22.c
 title: Goal screen as T358 draws it
-status: todo
+status: done
 estimate: 60m
 depends: E22.b
-scope: godot/Scripts/; src/Game.Content/Packs/; src/Game.Presentation/; tests/; tasks/E22-screen-polish/c-goal-screen/
+scope: godot/Scripts/; src/Game.Content/Packs/; src/Game.Presentation/; tests/; docs/CONTENT_PACKS.md; research/notes/T358-MATCH.md; tasks/E22-screen-polish/c-goal-screen/
 owner:
 assignee: claude
 needs: rom
@@ -48,6 +48,6 @@ python scripts/task.py test <Project> "<filter>"
 Expected: the client smoke passes; screenshot matches the capture.
 
 ## Done when
-- [ ] The goal screen matches the T358 capture (screenshot in NOTES).
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E22.c: …`.
+- [x] The goal screen matches the T358 capture (screenshot in NOTES).
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E22.c: …`.

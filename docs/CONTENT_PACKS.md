@@ -103,6 +103,7 @@ Unknown top-level fields: rejected (`UnknownField`), so typos fail loudly; futur
 | `sprite-sheet` | base, mod | no | player art with up to 15 colour indices for CHR tiles | this spec, §3.15 (E16.b) |
 | `title-image` | base, mod | no | T358's title screen background as NES colours | this spec, §3.16 (E18.p) |
 | `intro-image` | base, mod | no | T358's intro screens (logo, story page) and their colours | this spec, §3.17 (E18.q) |
+| `stadium-image` | base, mod | no | T358's stadium tiles and colours (score screens) and its "GOAL!" band tiles | this spec, §3.18 (E22.c) |
 
 ¹ CHR holds the compressed screen streams that Core reads (screen loader 07:E8E6), so the CHR bytes are part of the
 gameplay hash. ² Graphics mods that touch the CHR banks holding screen streams are rejected (§3.7). ³ The sound driver's state is
@@ -366,6 +367,19 @@ story page 01/03, shown by the client's intro screen.
   (fades, the shine, the boy's and the monk's frames) is the client's code (`T358Intro`).
 - A later pack's image replaces an earlier one's. One per pack. Errors: `InvalidValue`, `ManifestInvalid`.
 - In the presentation hash after the title image (`intro-image 0 <length>`).
+
+### 3.18 Stadium image (E22.c)
+
+`graphics/<name>.bin` (kind `stadium-image`): how the T358 hack draws the stadium screens (00/05 after a goal, 00/08 half time,
+00/0A victory, 00/0C tie) and the "GOAL!" band under the field after a goal. The client keeps the original's name tables and draws
+their tiles with these.
+- "KT358ST1"; 4 palette rows × 16 NES colours (row 0 the band, 1 the ground, 2 the scoreboard, 3 the crowd; index = a tile pixel's
+  colour number); 256 stadium tiles × 64 colour numbers (0-15, rows top to bottom); 256 HUD tiles × 64 colour numbers (the band).
+- The classic pack's `graphics/t358-stadium.bin` is built by `Kunio.PackBuilder ... --t358` from the developer's own T358 ROM (SHA-256
+  checked, `T358Stadium`): the background tables at CHR $A000 and $0000. ROM-derived: never committed. The ground rows' tiles, the
+  band's layout, colours and shine are the client's code (`StadiumArt`).
+- A later pack's image replaces an earlier one's. One per pack. Errors: `InvalidValue`, `ManifestInvalid`.
+- In the presentation hash after the intro image (`stadium-image 0 <length>`).
 
 ## 4. Loading
 

@@ -63,6 +63,24 @@ public static class KunioSession
         }
     }
 
+    /// <summary>E22.c: the pack's stadium image (T358's stadium tiles and "GOAL!" band, <c>stadium-image</c>), or null.</summary>
+    public static Kunio.Game.Presentation.Modern.StadiumArt? Stadium
+    {
+        get
+        {
+            byte[]? file = Content?.StadiumImage;
+            if (!ReferenceEquals(file, s_stadiumFile))
+            {
+                s_stadiumFile = file;
+                s_stadium = file == null ? null : new Kunio.Game.Presentation.Modern.StadiumArt(Kunio.Game.Content.Packs.T358Stadium.Palette(file),
+                    Kunio.Game.Content.Packs.T358Stadium.TilePixelValues(file), Kunio.Game.Content.Packs.T358Stadium.HudPixelValues(file));
+            }
+            return s_stadium;
+        }
+    }
+
+    private static byte[]? s_stadiumFile;
+    private static Kunio.Game.Presentation.Modern.StadiumArt? s_stadium;
     private static byte[]? s_spriteFile;
     private static Kunio.Game.Core.Sprites.T358SpriteImage? s_sprites;
     private static byte[]? s_soundFile;

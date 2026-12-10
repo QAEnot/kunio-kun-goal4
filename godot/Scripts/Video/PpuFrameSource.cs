@@ -124,6 +124,9 @@ public sealed class PpuFrameSource : IDisposable
     /// <summary>E22.a: the taken frame shows the match field (the presentation's field view); false for every other screen.</summary>
     public bool TakenField { get; private set; }
 
+    /// <summary>E22.c: the taken frame is a stadium sub-screen, which fills the canvas itself (no bars to paint).</summary>
+    public bool TakenStadium { get; private set; }
+
     /// <summary>The match's visibility rule (E11.g), fixed for the match.</summary>
     public ClassicViewRule ViewRule => _presentation.StepState.ViewRule;
 
@@ -143,6 +146,9 @@ public sealed class PpuFrameSource : IDisposable
 
     /// <summary>Bytes of the RGB of the colour indices 64-255.</summary>
     public const int ExtraColours = SpritePalettes.Bytes;
+
+    /// <summary>E22.c: draw the stadium screens and the "GOAL!" band as T358 (null: the original's pictures).</summary>
+    public void UseStadium(Kunio.Game.Presentation.Modern.StadiumArt? art) => _presentation.Stadium = art;
 
     /// <summary>E16.c: draw the players of the modern view with the T358 hack's graphics (<paramref name="image"/>; null: the
     /// original's). <paramref name="systemPalette"/> gives the kit colours. Set before the first step.</summary>
@@ -372,6 +378,7 @@ public sealed class PpuFrameSource : IDisposable
         TakenHeight = f.Height;
         TakenContent = f.Content;
         TakenField = f.Field;
+        TakenStadium = f.Stadium;
         if (colours != null) Buffer.BlockCopy(f.Colours, 0, colours, 0, ExtraColours);
         writes?.AddRange(f.Writes);
         Release(f);
@@ -533,6 +540,7 @@ public sealed class PpuFrameSource : IDisposable
         }
         if (_presentation.Sprites?.Palettes is { } palettes) palettes.Colours.CopyTo(f.Colours);
         f.Field = _presentation.FieldViewRendered;
+        f.Stadium = _presentation.StadiumRendered && _modern;
         f.Writes.AddRange(_carry);
         _carry.Clear();
         _writeTarget = f.Writes;
@@ -546,7 +554,7 @@ public sealed class PpuFrameSource : IDisposable
         public byte[] Pixels;
         public int Width, Height;
         public (int X, int Y, int Width, int Height) Content;
-        public bool Field;
+        public bool Field, Stadium;
         public readonly byte[] Colours = new byte[ExtraColours];       // E16.c: RGB of the indices 64-255 (T358 players)
         public readonly List<int> Writes = new();
     }

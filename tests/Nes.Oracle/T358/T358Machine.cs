@@ -78,6 +78,14 @@ public sealed class T358Machine : ICpuBus
     /// <summary>E12.f: sprite memory (planar: Y[256], tile[256], attribute[256], X[256]) and palette RAM ($3F00-$3FFF, values up to $FF).</summary>
     public ReadOnlySpan<byte> Oam => _oam;
     public ReadOnlySpan<byte> Palette => _palette;
+    /// <summary>E22.c: name tables and attributes ($2000-$2FFF as stored, mirrored by <see cref="NameTableIndex"/>).</summary>
+    public ReadOnlySpan<byte> Vram => _vram;
+    /// <summary>E22.c: index into <see cref="Vram"/> of PPU address <paramref name="address"/> ($2000-$2FFF) under the current mirroring.</summary>
+    public int NameTableIndex(int address) => NameTable(address);
+    /// <summary>E22.c: CHR file offset (after the PRG) of background tile byte <paramref name="offset"/> of table <paramref name="table"/> now.</summary>
+    public int BackgroundChrOffset(int table, int offset) => ChrOffset(table, offset);
+    /// <summary>E22.c: PPU control and scroll (t) registers.</summary>
+    public (int Ctrl, int T, int FineX) Scroll => (_ctrl, _t, _fineX);
     /// <summary>E12.f: writes through $2007 to PPU $4000-$FFFF (v), last value per address; $A000-$BFFF holds the uploaded sprite tiles.</summary>
     public byte[] ExtraPpu { get; } = new byte[0x10000];
     /// <summary>E12.f: called before every instruction (research breakpoints).</summary>
