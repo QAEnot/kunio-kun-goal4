@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Kunio.Game.Core
 {
@@ -20,8 +21,8 @@ namespace Kunio.Game.Core
         /// <summary>Bytes of one roster row: HP, speed class, contact and AI class, skills (01:BC12).</summary>
         public const int RowSize = 4;
 
-        private readonly byte[] _roster = new byte[Rows * RowSize];
-        private readonly byte[] _supers = new byte[Rows * 2];
+        private byte[] _roster = new byte[Rows * RowSize];
+        private byte[] _supers = new byte[Rows * 2];
 
         /// <summary>The original's team id written to the low nibble of <c>$052C/$052D</c>.</summary>
         public byte EngineId { get; private set; }
@@ -144,6 +145,26 @@ namespace Kunio.Game.Core
                 r.SetSuper(row, Read(rom, 4, 0xBD12 + k), Read(rom, 4, 0xBD13 + k));
             }
             return r;
+        }
+
+        /// <summary>E7.j: a copy with every value (a mod team starts from its template's record).</summary>
+        public TeamRecord Clone()
+        {
+            var r = (TeamRecord)MemberwiseClone();
+            r._roster = (byte[])_roster.Clone();
+            r._supers = (byte[])_supers.Clone();
+            return r;
+        }
+
+        /// <summary>E7.j: the record's values in a fixed order, for the gameplay hash (docs/CONTENT_PACKS.md §6) and comparisons.</summary>
+        public byte[] Canonical()
+        {
+            var b = new List<byte> { EngineId, (byte)RosterPointer, (byte)(RosterPointer >> 8), (byte)RosterRows };
+            b.AddRange(_roster);
+            b.AddRange(_supers);
+            b.AddRange(new[] { KickoffFlag, CarrierAi0, CarrierAi1, AiGroup, (byte)(ForceFormation1 ? 1 : 0), SecondHalfTactics,
+                SecondHalfFormation, Palette0, Palette1, (byte)(ScriptPose ? 1 : 0), FieldGroup, Stadium, WeatherRow, Music });
+            return b.ToArray();
         }
 
         /// <summary>The record of side <paramref name="side"/> (0 left, 1 right) of the step running on this thread; null when the match

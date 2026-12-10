@@ -14,9 +14,9 @@ score board names: CONTENT_PACKS §3.5 says the team's art gives them (E7.g); un
 (E7.j) sets a custom team's `EngineId` to its template's engine id, and these reads by the id already give the template's rows.
 Moving their bytes into the record now would add fields without a source; E7.g defines them with the art format.
 
-## Open (asked the developer)
+## Stadium and music (developer 2026-12-10: keep as now)
 New modes fix `$0529` = 0 (MatchStarter.Environment) and so the music A6D1[0] and weather from the room. The team's `Stadium`/`Music`
-are carried but unused there. Original: stadium and music of the right-hand team. Waiting for the answer; one line in MatchStarter.
+are carried but unused there. Original: stadium and music of the right-hand team. Developer: the new modes keep today's (DECISIONS.md).
 
 ## Tests
 - TeamRecordTests 10/10: ROM rows of the new fields for 16 ids; 5 CPU matches 2 × 600 s (3 with lightning and rain, so the storm

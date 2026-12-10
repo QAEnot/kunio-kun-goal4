@@ -33,6 +33,9 @@ public static class KunioSession
     /// <summary>E14.m: the original's versus screen shown before <see cref="StartState"/>'s match (<c>MatchStarter.Versus</c>); null: none.</summary>
     public static byte[]? VersusState { get; internal set; }
 
+    /// <summary>E7.j: the team records of <see cref="StartState"/>'s match (MatchStart.Teams); null: the original's tables.</summary>
+    public static Kunio.Game.Core.TeamRecord[]? StartTeams { get; internal set; }
+
     /// <summary>E14.h.5: the pack's sound image (T358's music, <c>sound-image</c>), or null.</summary>
     public static Kunio.Game.Core.ClassicSoundImage? SoundImage
     {
@@ -101,6 +104,7 @@ public static class KunioSession
         HeldMatch = null;
         Config = null;
         StartState = null;
+        StartTeams = null;
         VersusState = null;
         StartHumans = null;
         PadHumans = new byte[] { 1, 2, 3, 4 };

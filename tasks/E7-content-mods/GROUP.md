@@ -62,8 +62,8 @@ animations / supers / graphics / check, pixel editor with undo/redo, PNG templat
 
 1. **c** inventory of team-indexed tables (gameplay and display screens) and id bits, record fields (research, ROM). → 2. **d** supers as data: which super
    ids and parameters a team may set (research). → 3. **h** format: §3.5/§3.6 of CONTENT_PACKS.md, team registry, hide list.
-   → 4. **i** Core: per-side team record, classic teams byte-equal; Presentation screens read team art from it. → 5. **j** loader + registry in the client (team select,
-   AI, local match). → 6. **k** editor exe: view (roster, stats, supers, animations from the real renderer). → 7. **l** editor:
+   → 4. **i** Core: per-side team record, classic teams byte-equal; Presentation screens read team art from it. (**n**: display/environment reads) → 5. **j** loader + registry, records in the local client
+   → 5a. **o** team select of the registry: team numbers past 14 in MatchConfig/Series, hidden teams setting, mod team names/art. → 6. **k** editor exe: view (roster, stats, supers, animations from the real renderer). → 7. **l** editor:
    edit, new team from template, save as mod, hide/delete. → 8. **f/g** graphics template export/import and pixel tools.
    → 9. **m** netplay: room's mod list, hash check, pack transfer server → client, smoke with a new team.
 

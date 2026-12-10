@@ -45,6 +45,8 @@ the linked file.
   new mode incl. the series (more than 12 opponents) and netplay, not in the classic 4:3 game (stays the original); stadium/weather/music/AI set are own fields defaulting to a classic
   group; supers, faces and poses per character for every team; new supers composed of phases deferred (pick existing ones first);
   mod teams deleted or hidden, classic teams only hidden; Godot/C# editor exe, no "team code". [E7](../tasks/E7-content-mods/GROUP.md)
+- 2026-12-10: the new modes keep today's stadium and music (stadium row 0, weather from the room); a team's `stadium`/`music` are
+  carried in its record but not used there. [E7.n](../tasks/E7-content-mods/n-core-display-reads/NOTES.md)
 
 ## Players and netplay
 - 2026-11-19: gameplay mods are allowed in netplay; clients compare gameplay hashes. [docs/NETPLAY.md](NETPLAY.md)

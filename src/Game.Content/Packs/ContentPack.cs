@@ -9,6 +9,8 @@ using Kunio.Game.Content.Kits;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core;
 
+using Kunio.Game.Content.TeamFiles;
+
 namespace Kunio.Game.Content.Packs
 {
     /// <summary>One PRG range of a base pack: PRG offset and its bytes.</summary>
@@ -54,6 +56,9 @@ namespace Kunio.Game.Content.Packs
         public IReadOnlyList<(IReadOnlyList<KitEntry> Kits, byte[] Bytes)> KitFiles { get; private set; } = Array.Empty<(IReadOnlyList<KitEntry>, byte[])>();
 
         /// <summary>E16.b: sprite sheets (§3.15) in manifest order, with their bytes (presentation hash).</summary>
+        /// <summary>E7.j: the pack's team files in manifest order (§3.5).</summary>
+        public IReadOnlyList<TeamFile> TeamFiles { get; private set; } = Array.Empty<TeamFile>();
+
         public IReadOnlyList<(SpriteSheet Sheet, byte[] Bytes)> SpriteSheetFiles { get; private set; } = Array.Empty<(SpriteSheet, byte[])>();
 
         public IReadOnlyList<(IReadOnlyDictionary<string, byte[]> Glyphs, byte[] Bytes)> FontFiles { get; private set; } = Array.Empty<(IReadOnlyDictionary<string, byte[]>, byte[])>();
@@ -105,6 +110,7 @@ namespace Kunio.Game.Content.Packs
             byte[]? sound = null, sprites = null, title = null, intro = null, stadium = null;
             var kits = new List<(IReadOnlyList<KitEntry>, byte[])>();
             var sheets = new List<(SpriteSheet, byte[])>();
+            var teams = new List<TeamFile>();
             foreach (PackFileEntry e in m.Files)
             {
                 byte[] bytes = data[e.Path];
@@ -175,6 +181,12 @@ namespace Kunio.Game.Content.Packs
                     case "kits":
                         kits.Add((KitFile.Parse(bytes, m.Id, e.Path), bytes));
                         break;
+                    case "team":
+                        if (m.IsBase) throw new PackValidationException(PackError.ManifestInvalid, m.Id, e.Path, "the base pack's teams are built from the ROM (§3.5)");
+                        TeamFile team = TeamFile.Parse(bytes, m.Id, e.Path);
+                        if (teams.Any(t => t.Id == team.Id)) throw new PackValidationException(PackError.DuplicateTeam, m.Id, e.Path, $"team '{team.Id}' is defined twice in the pack");
+                        teams.Add(team);
+                        break;
                     case "sprite-sheet":
                         sheets.Add((SpriteSheet.Parse(bytes, e.ChrTile!.Value, m.Id, e.Path), bytes));
                         break;
@@ -186,7 +198,7 @@ namespace Kunio.Game.Content.Packs
             if (m.IsBase && chr == null) throw new PackValidationException(PackError.FileMissing, m.Id, null, "a base pack needs a chr file");
             if (text.GroupBy(t => t.Item1.Language).Any(g => g.Count() > 1))
                 throw new PackValidationException(PackError.ManifestInvalid, m.Id, null, "a pack has one text file per language");
-            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text) { FontFiles = fonts, SoundImageFile = sound, SpriteImageFile = sprites, TitleImageFile = title, IntroImageFile = intro, StadiumImageFile = stadium, KitFiles = kits, SpriteSheetFiles = sheets };
+            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text) { FontFiles = fonts, SoundImageFile = sound, SpriteImageFile = sprites, TitleImageFile = title, IntroImageFile = intro, StadiumImageFile = stadium, KitFiles = kits, SpriteSheetFiles = sheets, TeamFiles = teams };
         }
 
         /// <summary>
@@ -254,7 +266,12 @@ namespace Kunio.Game.Content.Packs
             ranges.Add((ClassicPrgRom.RangeChr, 0, chr));
             ClassicPrgRom rom = ClassicPrgRom.FromRanges(ranges);
 
-            string gameplay = GameplayHash(prg, present, chr);
+            // The classic teams read the ROM's rows: built when first used unless a mod has teams (their records are in the hash).
+            var modTeams = order.Skip(1).Select(p => (p.Manifest.Id, p.TeamFiles)).ToList();
+            var registry = new Lazy<TeamRegistry>(() => TeamRegistry.Build(rom, basePack.Manifest.Id, modTeams));
+            string gameplay = modTeams.Any(t => t.TeamFiles.Count > 0)
+                ? GameplayHash(prg, present, chr, registry.Value.ModTeams.Select(t => (t.StableId, t.Record.Canonical())))
+                : GameplayHash(prg, present, chr);
             var text = order.SelectMany(p => p.TextFiles).ToList();
             var fonts = order.SelectMany(p => p.FontFiles).ToList();
             byte[]? sound = order.Select(p => p.SoundImageFile).LastOrDefault(f => f != null);   // a later pack's replaces
@@ -278,6 +295,7 @@ namespace Kunio.Game.Content.Packs
                 Kits = kits.SelectMany(k => k.Kits).Where(k => k.Name.Length == 0).ToList(),
                 AllKits = kits.SelectMany(k => k.Kits).ToList(),
                 SpriteSheets = sheets.Select(s => s.Sheet).ToList(),
+                LazyTeams = registry,
             };
         }
 
@@ -286,7 +304,10 @@ namespace Kunio.Game.Content.Packs
             Resolve(Load(basePath), modPaths.Select(Load).ToList());
 
         /// <summary>§6 gameplay hash: every maximal run of present PRG bytes, then the gameplay CHR.</summary>
-        public static string GameplayHash(byte[] prg, bool[] present, byte[] chr)
+        public static string GameplayHash(byte[] prg, bool[] present, byte[] chr) => GameplayHash(prg, present, chr, Array.Empty<(string, byte[])>());
+
+        /// <summary>§6 with the mod teams (E7.j): after the CHR, each mod team's stable id and canonical record in registry order.</summary>
+        public static string GameplayHash(byte[] prg, bool[] present, byte[] chr, IEnumerable<(string Id, byte[] Record)> teams)
         {
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             sha.AppendData(Encoding.ASCII.GetBytes("KNPK-GAMEPLAY-1\n"));
@@ -297,6 +318,11 @@ namespace Kunio.Game.Content.Packs
             }
             sha.AppendData(Encoding.ASCII.GetBytes($"chr {chr.Length.ToString(CultureInfo.InvariantCulture)}\n"));
             sha.AppendData(chr);
+            foreach ((string id, byte[] record) in teams)
+            {
+                sha.AppendData(Encoding.UTF8.GetBytes($"team {id} {record.Length.ToString(CultureInfo.InvariantCulture)}\n"));
+                sha.AppendData(record);
+            }
             return Hex(sha.GetHashAndReset());
         }
 
@@ -616,6 +642,11 @@ namespace Kunio.Game.Content.Packs
 
         /// <summary>Sparse ROM for Core (<see cref="ClassicPrgRom.FromRanges"/>).</summary>
         public ClassicPrgRom Rom { get; }
+
+        /// <summary>E7.j: the playable teams (§3.19).</summary>
+        public TeamRegistry Teams => LazyTeams.Value;
+
+        internal Lazy<TeamRegistry> LazyTeams { get; set; } = null!;
         /// <summary>CHR for the renderer (equal to the gameplay CHR until graphics mods exist, E7.f).</summary>
         public byte[] PresentationChr { get; }
         public byte[]? SystemPalette { get; }
