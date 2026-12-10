@@ -1,7 +1,7 @@
 ---
 id: E7.f
 title: Survey and split: editable graphics (CHR ↔ indexed PNG, palettes)
-status: deferred
+status: done
 estimate: 45m
 depends: E7.a
 scope: research/notes/GRAPHICS_PACKS.md; tasks/E7-content-mods/f-graphics/
