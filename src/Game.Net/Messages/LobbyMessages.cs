@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Presentation.Modern;
@@ -31,7 +32,30 @@ namespace Kunio.Game.Net.Messages
     /// </summary>
     public sealed class LobbyState : Message
     {
-        public const int Humans = 12, HashSize = 32;
+        public const int Humans = 12, HashSize = 32, MaxTeams = 255;
+
+        /// <summary>E7.m (protocol 4): config team 0's and 1's mod team (registry number from 14), -1 for a classic team.</summary>
+        public int[] ModTeams { get; set; } = { -1, -1 };
+
+        /// <summary>E7.m: the teams the room offers (registry numbers 0..count-1; CONTENT_PACKS.md §3.19).</summary>
+        public int TeamCount { get; set; } = MatchConfig.TeamCount;
+
+        internal static void WriteModTeams(ref SpanWriter w, int[] mods)
+        {
+            foreach (int m in mods) w.U8((byte)(m < 0 ? 0xFF : m));
+        }
+
+        internal static int[] ReadModTeams(ref SpanReader r)
+        {
+            var mods = new int[2];
+            for (int i = 0; i < 2; i++)
+            {
+                byte b = r.U8();
+                if (b != 0xFF && b < MatchConfig.TeamCount) throw new FormatException("A mod team's number is 14 or more.");
+                mods[i] = b == 0xFF ? -1 : b;
+            }
+            return mods;
+        }
         private readonly LobbySlot[] _slots;
         private readonly byte[] _hash, _config, _series;
 
@@ -125,6 +149,8 @@ namespace Kunio.Game.Net.Messages
             w.U8((byte)Phase);
             w.String(RoomName);
             Draft.Write(ref w);
+            WriteModTeams(ref w, ModTeams);
+            w.U8((byte)TeamCount);
         }
 
         internal static LobbyState ReadBody(ref SpanReader r)
@@ -142,7 +168,11 @@ namespace Kunio.Game.Net.Messages
             if (flags > 1) throw new FormatException("Unknown kit flags.");
             var phase = (LobbyPhase)r.U8();
             string room = r.String();
-            return new LobbyState(revision, slots, host, hash, config, series, phase, room, kits, picks, flags == 1, LobbyDraft.Read(ref r));
+            LobbyDraft draft = LobbyDraft.Read(ref r);
+            int[] mods = ReadModTeams(ref r);
+            int count = r.U8();
+            if (count < MatchConfig.TeamCount || mods.Any(m => m >= count)) throw new FormatException("Bad team count.");
+            return new LobbyState(revision, slots, host, hash, config, series, phase, room, kits, picks, flags == 1, draft) { ModTeams = mods, TeamCount = count };
         }
 
         internal static void WriteKits(ref SpanWriter w, MatchKits kits)
@@ -373,6 +403,10 @@ namespace Kunio.Game.Net.Messages
         public KitPick Pick(int team) => _picks[team];
 
         public override MessageType Type => MessageType.Start;
+
+        /// <summary>E7.m (protocol 4): config team 0's and 1's mod team (registry number from 14), -1 for a classic team: the server and
+        /// every client build the match's team records from their registry (same gameplay hash, same registry).</summary>
+        public int[] ModTeams { get; set; } = { -1, -1 };
         /// <summary>E20.e: the match's kits (presentation only: not in the start state hash).</summary>
         public MatchKits Kits { get; }
         public MatchConfig Config => MatchConfig.Read(_config);
@@ -391,6 +425,7 @@ namespace Kunio.Game.Net.Messages
             w.U16(Seed);
             w.U64(StartStateHash);
             w.U32(StepZeroTimeMs);
+            LobbyState.WriteModTeams(ref w, ModTeams);
         }
 
         internal static Start ReadBody(ref SpanReader r)
@@ -399,7 +434,10 @@ namespace Kunio.Game.Net.Messages
             Series series = Series.Read(r.Bytes(Series.Size));
             MatchKits kits = LobbyState.ReadKits(ref r);
             KitPick[] picks = LobbyState.ReadPicks(ref r);
-            return new Start(config, series, r.U16(), r.U64(), r.U32(), kits, picks);
+            ushort seed = r.U16();
+            ulong hash = r.U64();
+            uint t0 = r.U32();
+            return new Start(config, series, seed, hash, t0, kits, picks) { ModTeams = LobbyState.ReadModTeams(ref r) };
         }
     }
 

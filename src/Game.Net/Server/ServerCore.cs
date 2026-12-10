@@ -86,6 +86,7 @@ namespace Kunio.Game.Net.Server
             _handshake.MaxPlayers = options.MaxPlayers;
             _handshake.Failed += (peer, why) => Log?.Invoke($"peer {peer}: handshake failed: {why}");
             Lobby = new Lobby(options.GameplayHash, options.RoomName, options.Config, Seed) { KitTable = options.KitTable };
+            if (options.TeamLooks != null) Lobby.TeamLooks = options.TeamLooks;          // E7.m
             Lobby.Kicked += OnKicked;
             _transport.Connected += _handshake.OnConnected;
             _transport.Received += OnReceived;
@@ -378,7 +379,9 @@ namespace Kunio.Game.Net.Server
             INetMatch match;
             try
             {
-                match = _options.MatchFactory(Lobby.Config, seed);
+                int mod0 = Lobby.ModTeam(0), mod1 = Lobby.ModTeam(1);                       // E7.m
+                match = _options.TeamMatchFactory != null && (mod0 >= 0 || mod1 >= 0)
+                    ? _options.TeamMatchFactory(Lobby.Config, seed, mod0, mod1) : _options.MatchFactory(Lobby.Config, seed);
             }
             catch (NotSupportedException e)
             {
@@ -413,7 +416,10 @@ namespace Kunio.Game.Net.Server
 
             ulong hash = match.Hash();
             Flush();                                                                    // LobbyState (phase Match) before Start
-            _start = new Start(Lobby.Config, Lobby.Series, seed, hash, (uint)t0, Lobby.Kits, new[] { Lobby.Pick(0), Lobby.Pick(1) });
+            _start = new Start(Lobby.Config, Lobby.Series, seed, hash, (uint)t0, Lobby.Kits, new[] { Lobby.Pick(0), Lobby.Pick(1) })
+            {
+                ModTeams = _options.TeamMatchFactory != null ? new[] { Lobby.ModTeam(0), Lobby.ModTeam(1) } : new[] { -1, -1 },
+            };
             Broadcast(_start);
             MatchStarted?.Invoke(seed, hash);
             Log?.Invoke($"match started: seed {seed:X4}, hash {hash:X16}, step 0 at {t0} ms");

@@ -79,6 +79,32 @@ public sealed class LobbyTests
     }
 
     [Fact]
+    public void ModTeamsArePickedByRegistryNumber()
+    {
+        // E7.m: 16 teams (14 classic, then two mod teams with the looks 5 and 9); the series keeps the look, the lobby the number.
+        Lobby lobby = NewLobby(3);
+        Assert.Throws<ArgumentException>(() => lobby.TeamLooks = new byte[] { 0, 1 });
+        lobby.TeamLooks = Enumerable.Range(0, 14).Select(t => (byte)t).Concat(new byte[] { 5, 9 }).ToArray();
+        Assert.Equal(16, lobby.State.TeamCount);
+        Assert.Equal("", Pick(lobby, 0, 3, 5));
+        DraftReady(lobby);
+        Assert.Equal("no such side or team", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 16));
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 15));
+        Assert.Equal((9, 15), (lobby.Series.Pick(0), lobby.ModTeam(0)));
+        Assert.Equal(new[] { 15, -1 }, lobby.State.ModTeams);
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 9));                   // the classic team of the same look
+        Assert.Equal((9, -1), (lobby.Series.Pick(0), lobby.ModTeam(0)));
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 14));
+        Assert.True(Do(lobby, 1, LobbyAction.Ready));
+        Assert.Equal("", Edit(lobby, 2, MenuEditKind.TeamPick, 1, 7));
+        Assert.True(Do(lobby, 2, LobbyAction.Ready));
+        Assert.True(Do(lobby, 3, LobbyAction.Ready));
+        Assert.Equal(LobbyPhase.Tactics, lobby.Phase);
+        Assert.Equal((5, 7), (lobby.Config.Team(0), lobby.Config.Team(1)));
+        Assert.Equal((14, -1), (lobby.ModTeam(0), lobby.ModTeam(1)));
+    }
+
+    [Fact]
     public void MismatchedHashIsNotPlaced()
     {
         var lobby = new Lobby(Hash, "room");

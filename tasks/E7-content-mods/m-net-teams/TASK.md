@@ -1,7 +1,7 @@
 ---
 id: E7.m
 title: Netplay: mod teams in the room and the match (registry numbers, Start, records on server and client)
-status: todo
+status: done
 estimate: 60m
 depends: E7.j, E7.o
 scope: src/Game.Net/; src/Game.Content/Teams/; src/Game.Server/; godot/Scripts/Net/; tests/Game.Net.Tests/; docs/NETPLAY.md; tasks/E7-content-mods/m-net-teams/
@@ -35,4 +35,4 @@ python scripts/task.py test Game.Net.Tests "Lobby|Messages|NetMatch"
 ```
 
 ## Done when
-- [ ] Goal reached; tests pass; `NOTES.md` written.
+- [x] Goal reached; tests pass; `NOTES.md` written.

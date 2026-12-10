@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Simulation;
@@ -29,6 +30,13 @@ namespace Kunio.Game.Net.Server
         /// <summary>Builds the match of a Start from the lobby's config and the drawn seed: normally
         /// <see cref="ClassicNetMatch.Create"/> with the content pack's ROM data; a development server may load a capture state.</summary>
         public Func<MatchConfig, ushort, INetMatch> MatchFactory { get; }
+
+        /// <summary>E7.m: builds the match when a side plays a mod team: config, seed, config team 0's and 1's mod team (registry number,
+        /// -1 classic). Null: <see cref="MatchFactory"/> (mod teams play their look).</summary>
+        public Func<MatchConfig, ushort, int, int, INetMatch>? TeamMatchFactory { get; set; }
+
+        /// <summary>E7.m: the room's teams by registry number (<see cref="Lobbies.Lobby.TeamLooks"/>); null: the 14 classic teams.</summary>
+        public IReadOnlyList<byte>? TeamLooks { get; set; }
 
         public uint RoomId { get; set; } = 1;
         public string RoomName { get; set; } = "";

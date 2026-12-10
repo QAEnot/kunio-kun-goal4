@@ -144,6 +144,10 @@ public static class HostCommand
                 AdminName = options.Admin,
                 MaxPlayers = options.MaxPlayers,
                 KitTable = kitTable,
+                // E7.m: the registry's teams (classic, then the mods' teams); a mod team's record comes from the registry.
+                TeamLooks = content.Teams.Looks(),
+                TeamMatchFactory = (config, seed, mod0, mod1) =>
+                    ClassicNetMatch.Create(content.Rom, config, seed, content.Teams.MatchRecords(config, content.Rom, mod0, mod1)),
                 Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: options.Shots),   // E23: the room's super shots
             };
             var core = new ServerCore(transport, serverOptions);

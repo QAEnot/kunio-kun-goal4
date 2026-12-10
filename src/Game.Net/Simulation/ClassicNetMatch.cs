@@ -29,11 +29,15 @@ namespace Kunio.Game.Net.Simulation
         /// <summary>The match of a network start (NETPLAY.md §5 "Start"): <see cref="MatchStarter.Start"/>, the config's
         /// <see cref="MatchRules"/> with held breaks when a team has humans (their captains set the half settings), under the config's
         /// <see cref="MatchConfig.ViewRule"/> (E5.r).</summary>
-        public static ClassicNetMatch Create(ClassicPrgRom rom, MatchConfig config, ushort seed)
+        public static ClassicNetMatch Create(ClassicPrgRom rom, MatchConfig config, ushort seed) => Create(rom, config, seed, null);
+
+        /// <summary>E7.m: <see cref="Create(ClassicPrgRom, MatchConfig, ushort)"/> with the sides' team records (left = the host's team,
+        /// as <see cref="MatchStarter.Records"/>); null: the config's classic teams.</summary>
+        public static ClassicNetMatch Create(ClassicPrgRom rom, MatchConfig config, ushort seed, TeamRecord[]? teams)
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (config is null) throw new ArgumentNullException(nameof(config));
-            MatchStart start = MatchStarter.Start(config, rom, seed);
+            MatchStart start = MatchStarter.Start(config, rom, seed, teams);
             bool captains = config.Humans(0) + config.Humans(1) > 0;
             ClassicMatch match = start.Match(rom, new MatchRules(config, captains));
             match.ViewRule = config.ViewRule;                                   // E5.r: the room's visibility rule, as offline (E11.g, E19.c)
