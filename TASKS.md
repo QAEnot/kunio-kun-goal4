@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 301 из 301 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 302 из 302 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -58,8 +58,9 @@
 | E1.8.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Run the driver once per NMI in the match loop; verify $07xx against recordings](tasks/E1-core-match/E1.8-sound-driver/b-integration/TASK.md) | ✅ | 60m | E1.8.a |  |
 | E1.9 | &nbsp;&nbsp;&nbsp;&nbsp;**[NMI weather routines are simulation state](tasks/E1-core-match/E1.9-nmi-weather/GROUP.md)** | ✅ |  |  |  |
 | E1.9.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Core runs the full NMI's weather routines](tasks/E1-core-match/E1.9-nmi-weather/a-weather-in-core/TASK.md) | ✅ | 60m | E4.3.n, E4.3.x | → claude |
-| E10 | **[Weak PCs, release builds and installer](tasks/E10-release/GROUP.md)** | ⏸ |  |  |  |
+| E10 | **[Weak PCs, release builds and installer](tasks/E10-release/GROUP.md)** | ✅ |  |  |  |
 | E10.a | &nbsp;&nbsp;&nbsp;&nbsp;[Performance budget, reference machine and release plan](tasks/E10-release/a-budget/TASK.md) | ⏸ | 45m |  |  |
+| E10.b | &nbsp;&nbsp;&nbsp;&nbsp;[Release archive: game, team editor, server, packs and instructions in one zip; build guide](tasks/E10-release/b-release-archive/TASK.md) | ✅ | 45m |  | → claude |
 | E11 | **[Modern view: 16:9 widescreen, no sprite flicker or limits](tasks/E11-modern-view/GROUP.md)** | ✅ |  |  |  |
 | E11.a | &nbsp;&nbsp;&nbsp;&nbsp;[Research: field background streaming, OAM builder, camera limits](tasks/E11-modern-view/a-research/TASK.md) | ✅ | 60m | E4.12 | → claude |
 | E11.b | &nbsp;&nbsp;&nbsp;&nbsp;[Whole-field background layer for any view width](tasks/E11-modern-view/b-wide-background/TASK.md) | ✅ | 60m | E11.g | → claude |

@@ -90,3 +90,6 @@ the linked file.
 ## Workflow
 - 2026-12-08: token-economy flow: `scripts/task.py start/finish`, `tasks/NOW.md` read first, this file, short
   reports (about 15 lines) linking NOTES.md, related small leaves taken together. [E21](../tasks/E21-agent-workflow/GROUP.md)
+- 2026-12-10: release archive: after a milestone or on request, one zip with the game and team editor (Windows), the dedicated
+  server (Windows, Linux), the current classic pack and Russian instructions (`scripts/Build-Release.ps1`); the developer strips
+  legally doubtful parts before sharing. [docs/BUILD.md](BUILD.md)

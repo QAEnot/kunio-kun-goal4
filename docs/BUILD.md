@@ -1,0 +1,60 @@
+# Сборка релиза (для разработчика)
+
+Правило (2026-12-10): после завершения крупного этапа или по запросу собирается **один архив**: игра и редактор команд (Windows),
+выделенный сервер (Windows и Linux), актуальный пак `packs/classic`, инструкции. Пак в архиве есть всегда; перед раздачей
+разработчик сам убирает то, что может быть юридической проблемой (список — в `README.txt` архива).
+
+## Что нужно один раз
+
+| Что | Где | Откуда |
+|---|---|---|
+| Godot 4.7.2 .NET (console) | `Godot4/Godot_v4.7.2-stable_mono_win64_console.exe` | godotengine.org, архив `Godot_v4.7.2-stable_mono_win64.zip` |
+| Шаблоны экспорта Godot | `Godot4/templates/Godot_v4.7.2-stable_mono_export_templates.tpz` | там же; скрипт распакует сам |
+| .NET 8 SDK | `.tools/dotnet` | уже лежит в рабочей папке |
+| ROM оригинала и ROM хака T358 | `research/roms/` (имена как сейчас) | ваши файлы; без них берётся текущий `artifacts/packs/classic` |
+| Палитра Mesen | `artifacts/palette/mesen.pal` | уже есть |
+
+Всё это git-ignored и в репозиторий не попадает.
+
+## Сборка
+
+В PowerShell из `E:\kunio-kun`:
+
+```
+./scripts/Build-Release.ps1
+```
+
+Скрипт:
+1. пересобирает пак из обоих ROM (`tools/Kunio.PackBuilder`) и сравнивает с `artifacts/packs/classic`; если отличается — заменяет
+   (старый остаётся рядом как `classic.old-<дата>`);
+2. экспортирует клиент Godot (`scripts/Export-Client.ps1`): `Kunio.exe` и `KunioTeamEditor.exe`;
+3. публикует сервер одним файлом для `win-x64` и `linux-x64`;
+4. раскладывает всё по папкам `game/` и `server/`, кладёт пак в обе, `server.conf`, `run-server.cmd/.sh`, `README.txt` (по-русски,
+   шаблон `deploy/release/README.ru.txt`) и `BUILD-INFO.txt` (версия, коммит, пак);
+5. упаковывает в `artifacts/release/kunio-<дата>-<коммит>.zip` (папка рядом остаётся для проверки).
+
+Время: 10–15 минут. Размер: около 165 МБ в архиве (360 МБ распакованным).
+
+Параметры:
+- `-Version preview-6` — своё имя версии вместо `<дата>-<коммит>`;
+- `-KeepPack` — не пересобирать пак, взять текущий;
+- `-Mods E:\путь\к\модам` — положить папки модов в `game/mods` и `server/packs` (на сервере их надо ещё вписать в `server.conf`);
+- `-Out <папка>` — куда класть (по умолчанию `artifacts/release`).
+
+## Проверка после сборки
+
+1. Распаковать архив в чистую папку, запустить `game\Kunio.exe`: титул, матч.
+2. `game\KunioTeamEditor.exe`: список команд открывается.
+3. `server\run-server.cmd`: в консоли `Room key: ...` и строка о прослушивании порта; подключиться из игры к `127.0.0.1:7777`.
+
+## Перед раздачей
+
+Открыть `README.txt` архива, раздел «Юридически чувствительное», и убрать из `game\packs\classic` и `server\packs\classic` то, что
+решили не распространять (или сами папки целиком — тогда пак раздаётся отдельно). Если экспорт Godot упал, скрипт печатает
+хвост его лога (`artifacts/release/kunio-<версия>/export.log`).
+
+## Если что-то не так
+
+- «Export templates not found» — положить `.tpz` в `Godot4/templates/`.
+- «No content pack ... and no ROMs» — нет ни ROM в `research/roms/`, ни готового пака.
+- Сборка из рабочей копии задачи (`.worktrees/...`) тоже работает: Godot, шаблоны, ROM и пак берутся из основной папки.

@@ -9,12 +9,17 @@
 param(
     [string]$Out = 'artifacts/export',
     [string]$Version = 'preview',
-    [switch]$WithPack
+    [switch]$WithPack,
+    [switch]$NoZip             # E10.b: only the folder (Build-Release.ps1 packs it with the server)
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Use-Godot.ps1')
 $repo = Split-Path $PSScriptRoot -Parent
 $templates = Join-Path $repo 'Godot4/templates'
+if (-not (Test-Path -LiteralPath $templates)) {                             # E10.b: in a worktree, the main checkout's (git-ignored)
+    . (Join-Path $PSScriptRoot 'Get-MainCheckout.ps1')
+    $templates = Join-Path $KunioMainCheckout 'Godot4/templates'
+}
 $release = Get-ChildItem -LiteralPath $templates -Recurse -Filter 'windows_release_x86_64.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $release) {
     $tpz = Join-Path $templates 'Godot_v4.7.2-stable_mono_export_templates.tpz'
@@ -33,7 +38,7 @@ if (-not (Test-Path -LiteralPath $sln)) {
     if (-not (Test-Path -LiteralPath $sln)) { throw 'Could not create godot/Kunio.Client.sln.' }
 }
 
-$outDir = Join-Path $repo $Out
+$outDir = if ([System.IO.Path]::IsPathRooted($Out)) { $Out } else { Join-Path $repo $Out }
 $gameDir = Join-Path $outDir "kunio-$Version"
 if (Test-Path -LiteralPath $gameDir) { Remove-Item -LiteralPath $gameDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $gameDir | Out-Null
@@ -96,6 +101,7 @@ Kunio-kun no Nekketsu Soccer League - fan remake, preview build ($Version).
 3. Mods (teams): put each mod's folder (with its manifest.json) in mods/. KunioTeamEditor.exe shows every team.
 "@ | Set-Content -LiteralPath (Join-Path $gameDir 'README.txt') -Encoding utf8
 
+if ($NoZip) { Write-Output "Game: $gameDir"; return }
 $zip = Join-Path $outDir "kunio-$Version-windows.zip"
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 Compress-Archive -Path (Join-Path $gameDir '*') -DestinationPath $zip
