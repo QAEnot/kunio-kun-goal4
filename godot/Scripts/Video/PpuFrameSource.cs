@@ -144,6 +144,13 @@ public sealed class PpuFrameSource : IDisposable
         set => _presentation.StepState.Rules = value;
     }
 
+    /// <summary>E7.j: the sides' team records (<see cref="Kunio.Game.Core.TeamRecord"/>); null: the original's tables. Set before the first step.</summary>
+    public Kunio.Game.Core.TeamRecord[]? Teams
+    {
+        get => _presentation.StepState.Teams;
+        set => _presentation.StepState.Teams = value;
+    }
+
     /// <summary>Bytes of the RGB of the colour indices 64-255.</summary>
     public const int ExtraColours = SpritePalettes.Bytes;
 

@@ -22,18 +22,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E7.j: E7.j: team files (TeamFile: §3.5 fields, template copy, UnknownTeam/DuplicateTeam/UnknownSuper), TeamRegistry (14 classic teams by stable id, mod teams after them, hidden/classic-only lists, match records), mod teams in the gameplay hash, TeamRecord.Clone/Canonical, local client plays with MatchStart.Teams; decision: new modes keep today's stadium/music; card E7.o (team select of the registry) (2026-12-10)
 - E7.n: E7.n: TeamRecord display/environment fields (palettes, script pose, field group, stadium, weather row, music) read by kickoff/storm/half-time/line-up palettes, scripted pose, $05AD, start environment; screen tables the art gives stay on EngineId (template's until E7.g); classic records byte-equal in 5 CPU matches 2x600 s incl. lightning (2026-12-10)
 - E7.i: E7.i: per-side TeamRecord (gameplay): roster, second-half tactics/formation, per-character super and power, kickoff flag, carrier AI, AI group, formation rule read from the side's record (ClassicStepState/ClassicMatch/MatchStart.Teams, MatchStarter.Records); classic records byte-equal: 4 CPU matches of 2x600 s equal at every step with and without records, mirror match deterministic, record values reach the match; existing Core 169/169, Net 17/17; card E7.n (2026-12-10)
 - E22.p: E22.p: stadium screens: the bars beside the picture stay black (the per-frame edge colour flickered with the panning crowd); the victory screen 00/0A draws no figures with the T358 stadium art (developer 2026-12-10) (2026-12-10)
 - E22.d: E22.d: stadium figures as T358 draws them: on 00/05, 00/08 and 00/0A the original's figures are drawn with T358 player frames (character heads and colours) in place of the original's sprites; 00/05 and 00/08 take the hack's own cycles ($E1 $EC $E2 $EC / $EE $EF $EC $ED, 9 frames each from frame 7, 00/08 checked against T358Machine for 400 frames), 00/0A the original's poses mapped to $E0/$E1/$E3/$EC (hypothesis: the hack drew no 00/0A figures in T358Machine runs); DumpVictory probe; research note (2026-12-10)
 - E7.h: E7.h: team format: CONTENT_PACKS.md §3.5 team file (stable id, load-time template, RU/EN names in the font, behaviour and environment fields, 6 characters with lossless record fields, picked supers, art), §3.6 supers picked (shot reserved), §3.19 registry, hidden teams, every mode, netplay; hash and errors; card E7.j (2026-12-10)
-- E7.d: E7.d: supers as data: one shot handler, a super = choice + chain (next, subtype, wait) + physics per subtype (scale, vz) + timer + ball-frame script; value-tied rules; proposal: pick existing supers, compose new ones as phases in a per-match super table; preview runs ClassicShot on a scratch match (research/notes/SHOT_DATA.md) (2026-12-10)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E7.j 60m: [Loader and registry: team files, classic teams by stable id, team lists of every mode, hidden teams](E7-content-mods/j-team-loader/TASK.md)
+- none
 
 ## Waiting on the developer (needs: user)
 - none

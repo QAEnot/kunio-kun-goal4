@@ -292,8 +292,10 @@ public sealed class ContentPackTests : IDisposable
         b.Manifest["source"] = new JsonObject { ["romSha256"] = new string('0', 64) };
         Fails(() => ContentPack.Load(b.Write()), PackError.RomMismatch);
 
-        string mod = Mod("team-mod").File("teams/x.team.json", "team", Encoding.UTF8.GetBytes("{\"slot\":0}")).Write();
-        Assert.Contains("E7.c", Fails(() => ContentPack.Load(mod), PackError.KindNotSupported).Message);
+        string mod = Mod("shot-mod").File("shots/x.shot.json", "shot", Encoding.UTF8.GetBytes("{\"slot\":0}")).Write();
+        Fails(() => ContentPack.Load(mod), PackError.KindNotSupported);
+        mod = Mod("team-mod").File("teams/x.team.json", "team", Encoding.UTF8.GetBytes("{\"slot\":0}")).Write();
+        Fails(() => ContentPack.Load(mod), PackError.UnknownField);   // E7.j: team files are read
     }
 
     [Fact]

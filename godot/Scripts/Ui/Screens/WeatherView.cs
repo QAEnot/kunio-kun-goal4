@@ -49,6 +49,7 @@ public partial class WeatherView : UiScreenView
     {
         KunioSession.Config = config;
         KunioSession.StartState = start.Ram.ToArray();
+        KunioSession.StartTeams = start.Teams;                                  // E7.j
         KunioSession.PadHumans = start.PadHumans.ToArray();
         KunioSession.StartHumans = start.Extended ? Save(start.Humans()!) : null;     // E6.h
         KunioSession.PowerOn = false;

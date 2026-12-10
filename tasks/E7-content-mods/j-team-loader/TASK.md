@@ -1,10 +1,10 @@
 ---
 id: E7.j
 title: Loader and registry: team files, classic teams by stable id, team lists of every mode, hidden teams
-status: todo
+status: done
 estimate: 60m
 depends: E7.h, E7.i
-scope: src/Game.Content/Teams/; src/Game.Content/Packs/; godot/Scripts/Ui/Screens/TeamSelect*; tests/Game.Content.Tests/Teams/; tasks/E7-content-mods/j-team-loader/
+scope: src/Game.Content/Teams/; src/Game.Content/Packs/; src/Game.Core/Teams/; src/Game.Core/Flow/MatchStarter.cs; godot/Scripts/Ui/Screens/TeamSelect*; godot/Scripts/Ui/Screens/WeatherView.cs; godot/Scripts/Video/PpuFrameSource.cs; godot/Scripts/Loop/MatchRunner.cs; godot/Scripts/Boot/KunioSession.cs; godot/Scripts/Boot/RomPicker.cs; tests/Game.Content.Tests/Packs/; docs/DECISIONS.md; tasks/E7-content-mods/GROUP.md; tasks/E7-content-mods/n-core-display-reads/; tasks/E7-content-mods/o-team-select-registry/; tests/Game.Content.Tests/Teams/; tasks/E7-content-mods/j-team-loader/
 owner:
 assignee: claude
 needs: 
@@ -40,4 +40,4 @@ by stable id; E7.m netplay).
 - Filtered tests of `Game.Content.Tests` Teams; client smoke with a test mod team.
 
 ## Done when
-- [ ] Loader, registry, team select; tests pass; series/netplay leaves carded.
+- [x] Loader, registry, records in the local client; tests pass; team select carded as E7.o (NOTES.md), netplay E7.m.

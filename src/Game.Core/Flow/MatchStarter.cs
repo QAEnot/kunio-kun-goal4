@@ -66,7 +66,7 @@ namespace Kunio.Game.Core.Flow
         public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed) => Start(config, rom, seed, Records(config, rom));
 
         /// <summary>E7.i: <paramref name="teams"/> null: the setup reads the original's tables (tests compare both ways).</summary>
-        internal static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed, TeamRecord[]? teams)
+        public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed, TeamRecord[]? teams)
         {
             using var scope = ClassicStepState.Enter(new ClassicStepState { Teams = teams });   // E7.i: the setup reads the records
             byte[] ram = Prepare(config, rom, seed, out byte[] pads, out HumanControl? humans);

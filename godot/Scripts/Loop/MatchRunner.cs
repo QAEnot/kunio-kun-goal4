@@ -508,6 +508,7 @@ public partial class MatchRunner : Node
         if (KunioSession.Config is { } config)
         {
             _match.Rules = new MatchRules(config, Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0);
+            _match.Teams = KunioSession.StartTeams;                             // E7.j
             if (KunioSession.StartHumans is { } saved)
             {
                 var humans = new HumanControl();                                // E6.h: an extended line-up steps 12 bytes by human number

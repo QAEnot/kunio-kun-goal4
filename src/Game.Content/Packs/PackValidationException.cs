@@ -24,6 +24,9 @@ namespace Kunio.Game.Content.Packs
         GraphicsTouchesGameplayChr,
         LimitExceeded,
         KindNotSupported,
+        UnknownTeam,
+        DuplicateTeam,
+        UnknownSuper,
     }
 
     /// <summary>A pack that cannot be loaded: code, pack id, file path and detail (docs/CONTENT_PACKS.md §8).</summary>

@@ -153,6 +153,7 @@ public partial class RomPicker : Control
         try
         {
             KunioSession.StartState = ReadCapture(path);
+            KunioSession.StartTeams = null;
             KunioSession.VersusState = null;
             KunioSession.PowerOn = false;
             KunioSession.Config = null;
@@ -1160,7 +1161,7 @@ public partial class RomPicker : Control
                     MatchKitChoice.ClearPicks();
                 }
                 else if (play) KunioSession.PowerOn = true;                     // E4.8: from power-on (title)
-                else KunioSession.StartState = ReadCapture(capture!);
+                else { KunioSession.StartState = ReadCapture(capture!); KunioSession.StartTeams = null; }
                 int seconds = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-seconds");
                 KunioSession.SmokeInput = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-input") >= 0;
                 KunioSession.SmokeAutoplay = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-autoplay") >= 0;
