@@ -22,4 +22,4 @@
 - Client flow smoke with screenshots after the merge (see the report).
 
 ## Handoff
-- Open: what the hack draws on 00/0A and when (CPU-vs-CPU shows two figures, the player's win showed none).
+- Closed (developer 2026-12-10, not important for now): what the hack draws on 00/0A and when (CPU-vs-CPU shows two figures, the player's win showed none).
