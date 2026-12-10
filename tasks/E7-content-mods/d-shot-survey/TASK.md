@@ -1,7 +1,7 @@
 ---
 id: E7.d
 title: Survey: supers as data (which ids and parameters a team may set, trajectory view for the editor)
-status: todo
+status: done
 estimate: 60m
 depends: E7.c
 scope: research/notes/SHOT_DATA.md; tasks/E7-content-mods/d-shot-survey/
@@ -45,5 +45,5 @@ pick existing supers and, at most, edit table parameters shared by all teams (to
 - Every super id reachable in T358-SUPERS.md appears in the note.
 
 ## Done when
-- [ ] SHOT_DATA.md written; questions to the developer in NOTES.md.
-- [ ] Super fields drafted for E7.h.
+- [x] SHOT_DATA.md written; questions to the developer in NOTES.md.
+- [x] Super fields drafted for E7.h.
