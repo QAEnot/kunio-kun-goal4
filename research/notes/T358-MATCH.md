@@ -50,3 +50,10 @@ table, so the map's scale and dots are not established; E14.f scales the field t
   rows 24-26 (tiles $04-$0E, $4C; $14-$1C, $1E, $1F; $24-$2F; CHR $0000), shown from HUD pixel line 187 at screen line 184; letters from
   the sub-screen's 11th frame, a white shine (attribute $FF, palette row 3) over 32-pixel groups, 3 frames each, 1-7 from frame 16, then
   1-6 every 24 frames from frame 43; from frame 196 the hack fades its RGB colours. Sub-screen 3 after a goal: `$5C` = $42.
+- E22.d (T358Machine; `T358StadiumProbe.DumpVictory`, KUNIO_T358_VICTORY): the hack's RAM on these screens is not the original's
+  (objects' positions, `$0459`, `$0074` stay 0), so the figures come from its own code. 00/05 and 00/08 show one figure, an object of type 4
+  (player frames) on screen from the sub-screen's 4th frame, frame $7F until frame 6, then 9 frames each: 00/05 $E1 $EC $E2 $EC, 00/08
+  $EE $EF $EC $ED, repeated (confirmed frame by frame on 00/08, 400 frames). Its place matches the original's figure (object 1, X $0150 with
+  the camera at $0100) within a few pixels. 00/0A: in three T358Machine runs (the player's side won 1-0) the hack drew no figure and no
+  pan for 778 frames; the E22.b Mednafen run (CPU against CPU) showed two figures, one standing, one jumping arms up. Not traced: what
+  the hack's choice depends on.

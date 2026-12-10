@@ -1,10 +1,10 @@
 ---
 id: E22.d
 title: Victory animation as T358 draws it
-status: todo
+status: done
 estimate: 60m
 depends: E22.c
-scope: godot/Scripts/; src/Game.Content/Packs/; src/Game.Presentation/; tests/; tasks/E22-screen-polish/d-victory-screen/
+scope: godot/Scripts/; src/Game.Content/Packs/; src/Game.Presentation/; tests/; tasks/E22-screen-polish/d-victory-screen/; research/notes/T358-MATCH.md
 owner:
 assignee: claude
 needs: rom
@@ -43,6 +43,6 @@ python scripts/task.py test <Project> "<filter>"
 Expected: the client smoke passes.
 
 ## Done when
-- [ ] The victory animation matches the T358 captures (screenshots in NOTES).
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E22.d: …`.
+- [x] The victory animation matches the T358 captures (screenshots in NOTES).
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E22.d: …`.

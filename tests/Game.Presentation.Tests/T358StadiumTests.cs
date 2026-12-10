@@ -137,6 +137,61 @@ public sealed class T358StadiumTests(ITestOutputHelper output)
         output.WriteLine($"00/08 frame {Frames}: {same} cells pixel for pixel as T358's; other cells: crowd {crowd}, score {score}.");
     }
 
+    /// <summary>
+    /// E22.d: the hack's figure on 00/08 (its object of type 4 shown on screen: $7A00 = 4, $7A40 set; frame $7B60) frame by frame against
+    /// <see cref="T358Players.StadiumFrame"/> for a visible figure of sprite set 4.
+    /// </summary>
+    [SkippableFact]
+    public void HalfTimeFigureFramesAreTheHacks()
+    {
+        byte[] t358 = T358Rom();
+        var m = new T358Machine(t358) { LatchedOuter = true, PlanarSprites = true, HideSprites = true };
+        T358Menus.ToMatch(m);
+        bool poked = false;
+        int seen = 0, compared = 0;
+        var ram = new byte[0x800];
+        ram[0x59] = 8;
+        ram[0x61 + 1] = 4;
+        for (long i = 0; i < 3000 && seen < 400; i++)
+        {
+            int now = m.Ram[0x58] << 8 | m.Ram[0x59];
+            m.Pads[0] = m.Pads[1] = (byte)(now == 0x0001 && i % 60 < 6 ? T358Menus.A : 0);
+            if (!poked && now == 0x0002) { m.Poke(0x5C1, 0); m.Poke(0x5C0, 0); m.Poke(0x5BF, 3); poked = true; }
+            m.RunFrame();
+            if ((m.Ram[0x58] << 8 | m.Ram[0x59]) != 0x0008) continue;
+            if (++seen < 4) continue;                                           // frames 1-3: the objects of play are left
+            int figure = Enumerable.Range(0, 16).FirstOrDefault(o => m.Wram[0x1A40 + o] != 0 && m.Wram[0x1A00 + o] == 4, -1);
+            if (figure < 0) continue;
+            int hack = m.Wram[0x1B60 + figure];
+            int ours = T358Players.StadiumFrame(ram, 1, seen);
+            Assert.True(hack == 0x7F ? ours < 0 : hack == ours, $"00/08 frame {seen}: the hack's figure {hack:X2}, ours {ours:X2}");
+            compared++;
+        }
+        Assert.True(compared > 380, $"only {compared} frames of {seen}");
+        output.WriteLine($"00/08 figure: {compared} frames as T358's.");
+    }
+
+    [Fact]
+    public void StadiumFiguresTakeTheHacksFrames()
+    {
+        var ram = new byte[0x800];
+        ram[0x59] = 5;
+        ram[0x61] = 4;
+        Assert.Equal(-1, T358Players.StadiumFrame(ram, 0, 6));
+        Assert.Equal(new[] { 0xE1, 0xE1, 0xEC, 0xE2, 0xEC, 0xE1 }, new[] { 7, 15, 16, 25, 34, 43 }.Select(f => T358Players.StadiumFrame(ram, 0, f)));
+        ram[0x74] = 0x7F;
+        Assert.Equal(-1, T358Players.StadiumFrame(ram, 0, 20));
+        ram[0x74] = 0x83;
+        ram[0x59] = 0x0A;
+        Assert.Equal(-1, T358Players.StadiumFrame(ram, 0, 20));                // set 4 on the victory screen: not a figure
+        ram[0x61] = 7;
+        Assert.Equal(0xE1, T358Players.StadiumFrame(ram, 0, 20));
+        ram[0x74] = 0x01;
+        Assert.Equal(0xE0, T358Players.StadiumFrame(ram, 0, 20));
+        ram[0x59] = 2;
+        Assert.Equal(-1, T358Players.StadiumFrame(ram, 0, 20));
+    }
+
     [SkippableFact]
     public void GoalBandIsTheHacks()
     {

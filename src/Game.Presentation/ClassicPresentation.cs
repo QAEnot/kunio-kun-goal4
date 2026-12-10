@@ -194,6 +194,11 @@ namespace Kunio.Game.Presentation
         /// <summary>E22.c: T358's stadium tiles and "GOAL!" band (the pack's stadium image), or null for the original's pictures.</summary>
         public StadiumArt? Stadium { get; set; }
 
+        // E22.d: frames of the current stadium sub-screen, the T358 figures drawn over it.
+        private int _stadiumFrame, _stadiumScreen = -1;
+        private readonly List<SpritePart> _stadiumParts = new List<SpritePart>();
+        private static readonly bool[] NoBackground = new bool[PpuFrame.Width * PpuFrame.Height];
+
         /// <summary>E22.c: the frame just rendered is a stadium sub-screen (00/05, 00/08, 00/0A, 00/0C), with or without <see cref="Stadium"/>.</summary>
         public bool StadiumRendered { get; private set; }
 
@@ -428,12 +433,28 @@ namespace Kunio.Game.Presentation
                 StadiumScrollY = ((t >> 5) & 0x1F) * 8 + ((t >> 12) & 7);
             }
             GoalBandFrame = Stadium != null && StadiumArt.IsGoal(ram) ? GoalBandFrame + 1 : 0;
+            int screen = ram[0x58] << 8 | ram[0x59];
+            _stadiumFrame = StadiumRendered && screen == _stadiumScreen ? _stadiumFrame + 1 : 1;
+            _stadiumScreen = StadiumRendered ? screen : -1;
             RenderProbe?.Invoke(0);
             RenderField(ram);
             RenderProbe?.Invoke(1);
             _splitNext = 0;
             _renderer.SkipOutputLines = !ConsoleFieldLines && FieldViewRendered && Sprites != null ? FieldLines : 0;
+            // E22.d: with the stadium art and T358's players, the figures of 00/05, 00/08 and 00/0A are T358 players drawn over the
+            // frame in place of the original's sprites (all of these screens' sprites are the figures).
+            _stadiumParts.Clear();
+            bool figures = StadiumRendered && Stadium != null && Sprites?.Players is { } players && (ram[0x59] == 5 || ram[0x59] == 8 || ram[0x59] == 0x0A)
+                && players.EmitStadium(ram, _stadiumFrame, _stadiumParts);
+            bool show = State.ShowSprites;
+            if (figures) State.ShowSprites = false;
             _renderer.RenderFrame(_frame, _split != null ? _splitHook : null);
+            State.ShowSprites = show;
+            if (figures)
+            {
+                if (_rom != null) Sprites!.Palettes?.Update(ram, _rom, State, null);
+                SpriteLayer.Render(State, _stadiumParts, 0, PpuFrame.Width, PpuFrame.Height, _frame.Pixels, NoBackground, false, Sprites!.Players);
+            }
             RenderProbe?.Invoke(2);
             _split = null;
             Frames++;

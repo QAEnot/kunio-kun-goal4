@@ -143,6 +143,78 @@ namespace Kunio.Game.Presentation.Modern
             }
         }
 
+        // E22.d: the hack's figure on the score screens (T358Machine, frame by frame from the sub-screen's frame 7): four frames of 9.
+        private static readonly byte[] GoalCycle = { 0xE1, 0xEC, 0xE2, 0xEC }, HalfTimeCycle = { 0xEE, 0xEF, 0xEC, 0xED };
+
+        /// <summary>
+        /// E22.d: the T358 player frame of the original's figure <paramref name="o"/> on a stadium sub-screen in its
+        /// <paramref name="frame"/>-th frame (1 = the first), or -1 for none. Score screens 00/05 and 00/08 (sprite set 4): the hack's own
+        /// cycles, from frame 7. Victory 00/0A (set 7): the original's pose (animation $74 & $7F) as a T358 frame: 1 standing → $E0, 3 in
+        /// the air → $E1, 4 / 5 cheering → $E3 / $EC (chosen from the sheets and the E22.b captures; a hypothesis).
+        /// </summary>
+        public static int StadiumFrame(ReadOnlySpan<byte> ram, int o, int frame)
+        {
+            int animation = ram[0x74 + o], set = ram[0x61 + o], sub = ram[0x59];
+            if (ram[0x58] != 0 || animation == 0x7F) return -1;
+            if (set == 4 && (sub == 5 || sub == 8))
+            {
+                if (frame < 7) return -1;
+                return (sub == 5 ? GoalCycle : HalfTimeCycle)[(frame - 7) / 9 % 4];
+            }
+            if (set != 7 || sub != 0x0A) return -1;
+            switch (animation & 0x7F)
+            {
+                case 3: return 0xE1;
+                case 4: return 0xE3;
+                case 5: return 0xEC;
+                default: return 0xE0;
+            }
+        }
+
+        /// <summary>
+        /// E22.d: the figures of the stadium sub-screens (objects 0-3, <see cref="StadiumFrame"/>) as T358 parts at their OAM position
+        /// (X relative to the camera $F0, Y the OAM Y byte $03C2), facing by animation bit 7 as the original's builder. The character: on
+        /// the score screens the object's own ($052C side, $0532), on the victory screen the winners' ($001F) slot 0 for object 1 and
+        /// slot 1 for object 3 (a hypothesis). Writes the character's colours (slots 7-11) into the row the parts use. Returns whether a
+        /// figure was emitted.
+        /// </summary>
+        public bool EmitStadium(Span<byte> ram, int frame, List<SpritePart> parts)
+        {
+            if (parts is null) throw new ArgumentNullException(nameof(parts));
+            bool any = false;
+            int camera = ram[0xF0] | ram[0xF1] << 8;
+            Span<byte> character = stackalloc byte[15];
+            for (int o = 0; o < 4; o++)
+            {
+                int m = StadiumFrame(ram, o, frame);
+                if (m < 0 || !_image.PlayerFrame(m, _pieces)) continue;
+                int side = o & 1, slot = o;
+                if (ram[0x59] == 0x0A)
+                {
+                    side = ram[0x1F] & 1;
+                    slot = side + (o >> 1) * 2;
+                }
+                (int team, int c) = Teams.FromEngine(ram[0x52C + side], ram[0x532 + slot] % 12);
+                _image.CharacterColours(team, c, character);
+                character.CopyTo(_palettes.Row(slot).Slice(21));
+                int x = (ram[0x314 + o] | ram[0x327 + o] << 8) - camera, lifted = ram[0x3C2 + o];
+                bool mirrored = ram[0x74 + o] < 0x80;
+                int flip = mirrored ? 0x40 : 0;
+                for (int k = 0; k < _pieces.Count; k++)
+                {
+                    T358Piece p = _pieces[k];
+                    int y = ((byte)p.Dy + lifted) & 0xFF;
+                    int dx = (byte)p.Dx;
+                    if (mirrored) dx = ((dx ^ 0xFF) - 7) & 0xFF;
+                    int sdx = dx >= 0x80 ? dx - 0x100 : dx;
+                    int row = (p.Attributes & 0x0F) != 0 ? p.Attributes & 0x0F : slot;
+                    parts.Add(SpritePart.T358(x + sdx, y, _image.PlayerTile(team, c, m, p.Tile, false), (byte)((p.Attributes ^ flip) & 0xE0), (byte)row));
+                }
+                any = true;
+            }
+            return any;
+        }
+
         /// <summary>Colour slot of a pixel of a T358 part.</summary>
         public int Pixel(int tile, int row, int column) => _image.Pixel(tile, row, column);
 
