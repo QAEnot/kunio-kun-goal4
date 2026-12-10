@@ -104,8 +104,13 @@ public partial class ArtEditorView : VBoxContainer
         AddChild(_swatches);
         _hint = new Label { Modulate = new Color(0.75f, 0.75f, 0.75f), AutowrapMode = TextServer.AutowrapMode.WordSmart };
         AddChild(_hint);
+        var work = new HBoxContainer();
         _canvas = new ArtCanvas(this) { CustomMinimumSize = new Vector2(72 * 6, 64 * 6) };
-        AddChild(_canvas);
+        work.AddChild(_canvas);
+        work.AddChild(new VSeparator());
+        Animations = new AnimationView(this, _text);
+        work.AddChild(Animations);
+        AddChild(work);
 
         _export = new FileDialog { FileMode = FileDialog.FileModeEnum.SaveFile, Access = FileDialog.AccessEnum.Filesystem, Filters = new[] { "*.png" } };
         _export.FileSelected += Export;
@@ -160,6 +165,7 @@ public partial class ArtEditorView : VBoxContainer
         float zoom = (float)_zoom.Value;
         _canvas.CustomMinimumSize = emblem ? new Vector2(TeamArt.EmblemSize, TeamArt.EmblemSize) * zoom : new Vector2(TeamArtSheet.CellWidth, TeamArtSheet.CellHeight) * zoom;
         _canvas.QueueRedraw();
+        Animations?.Refresh();
     }
 
     // The slots of the current view: a character's 15 (7-11 its own colours, editable), or the emblem's (3-15 editable).
@@ -204,6 +210,24 @@ public partial class ArtEditorView : VBoxContainer
     internal float Zoom => (float)(_zoom?.Value ?? 6);
 
     internal bool Emblem => Character == TeamArt.Characters;
+
+    internal T358SpriteImage? Image => _image;
+
+    internal int Body => _body;
+
+    /// <summary>E7.r: the animation panel beside the canvas.</summary>
+    public AnimationView Animations { get; private set; } = null!;
+
+    /// <summary>E7.r: shows player frame <paramref name="m"/> in the canvas (false when the frame has no head to draw).</summary>
+    public bool ShowFrame(int m)
+    {
+        int i = _frames is List<int> list ? list.IndexOf(m) : -1;
+        if (i < 0) return false;
+        if (Emblem) _character.Select(0);
+        _frame.Value = i;
+        Redraw();
+        return true;
+    }
 
     private void Push()
     {

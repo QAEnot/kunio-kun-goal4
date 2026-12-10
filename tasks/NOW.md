@@ -22,12 +22,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E7.r: E7.r: team editor animations: every match state's T358 script played with the team's art, direction, keeper body, step, edit this frame; smoke counts the states (2026-12-10)
 - E7.v: E7.v: team editor graphics tab: pixel tools on frames and emblem, colours, undo/redo, PNG template export/import, art saved with the team (2026-12-10)
 - E7.u: E7.u: team art: TeamArt (T358 heads, colours, emblem), kind team-art and art.file, template PNG export/import, mod teams drawn with their art in match, versus, locker, kit, tactics (2026-12-10)
 - E7.g: E7.g: team art template: T358 tiles (developer), frame survey (148 frames, 136 head tiles), PNG layout and import rules (2026-12-10)
 - E7.f: E7.f: graphics survey: team art in T358 tiles (developer), GRAPHICS_PACKS.md, leaves E7.u (team art) and E7.v (editor graphics tab) (2026-12-10)
 - E7.t: E7.t: smoke TEAM EDITOR restores the whole session (Prg, Rom, RomPath, SourceName) after the editor's reload (2026-12-10)
-- E7.s: E7.s: team editor save/delete succeed when the own team is (no longer) in the reloaded registry; skipped mods named in the status line; smoke TEAM EDITOR with the broken mod passes (2026-12-10)
 
 ## In progress
 - none
