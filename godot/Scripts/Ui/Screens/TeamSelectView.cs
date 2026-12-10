@@ -23,7 +23,8 @@ public partial class TeamSelectView : UiScreenView
     {
         MatchConfig config = MainMenuView.Chosen ?? new MatchConfig();
         Series ??= new Series(unchecked((uint)System.Environment.TickCount64) | 1, config.AllowSameTeam);
-        var screen = new TeamSelectScreen(ClientText.For(settings), config, Series, Kits(settings));
+        var screen = new TeamSelectScreen(ClientText.For(settings), config, Series, Kits(settings), Rows(settings),
+            new[] { TeamChoice.Id(config, 0), TeamChoice.Id(config, 1) });
         screen.KitChosen += (side, team, pick) =>
         {
             GD.Print($"Team select: side {side} team {team} kit {pick}");
@@ -34,6 +35,7 @@ public partial class TeamSelectView : UiScreenView
         screen.Done += c =>
         {
             NextMatch = c;
+            TeamChoice.Set(c, screen.PickedId(0), screen.PickedId(1));        // E7.o
             if (screen.Kits != null)
             {
                 // E20.i: the match wears the kits of this screen (config team = side).
@@ -46,6 +48,21 @@ public partial class TeamSelectView : UiScreenView
         };
         screen.GoBack += () => { if (ReadPads) GetTree().ChangeSceneToFile(MainMenuView.ScenePath); };
         return screen;
+    }
+
+    /// <summary>E7.o: the registry's teams without the hidden ones (docs/CONTENT_PACKS.md §3.19); null without a pack: the classic list.</summary>
+    public static System.Collections.Generic.List<TeamSelectScreen.TeamRow>? Rows(ClientSettings settings)
+    {
+        if (KunioSession.Content is not { } content) return null;
+        var hidden = new System.Collections.Generic.HashSet<string>(settings.HiddenTeams);
+        var text = ClientText.For(settings);
+        var rows = new System.Collections.Generic.List<TeamSelectScreen.TeamRow>();
+        // The classic teams in T358's order, then the mod teams in registry order.
+        foreach (int t in TeamSelectScreen.Order)
+            if (!hidden.Contains(content.Teams.ClassicId(t))) rows.Add(new TeamSelectScreen.TeamRow(t));
+        foreach (var e in content.Teams.ModTeams)
+            if (!hidden.Contains(e.StableId)) rows.Add(new TeamSelectScreen.TeamRow(e.ClassicIndex, e.StableId, e.Name(text)));
+        return rows;
     }
 
     /// <summary>E20.i: the kit rules of the screen from T358's image (null without it: no kit stages). A human side starts from the team's

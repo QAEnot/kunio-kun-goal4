@@ -1,0 +1,54 @@
+using Kunio.Game.Content.Text;
+using Kunio.Game.Content.TeamFiles;
+using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
+
+namespace Kunio.Client.Boot;
+
+/// <summary>
+/// E7.o: the mod teams picked on team select (docs/CONTENT_PACKS.md §3.19). <see cref="MatchConfig"/> keeps each side's classic team
+/// (0-13, the look of the team until E7.g: <see cref="TeamEntry.ClassicIndex"/>); this holds the stable id beside it. A choice applies
+/// only while the config's team is still its look, so a config changed elsewhere (network, captures) plays the classic team.
+/// </summary>
+public static class TeamChoice
+{
+    private static readonly string?[] Ids = new string?[2];
+    private static readonly int[] Looks = { -1, -1 };
+
+    /// <summary>The teams of <paramref name="config"/> (config team 0/1): a mod team's stable id or null for a classic team.</summary>
+    public static void Set(MatchConfig config, string? team0, string? team1)
+    {
+        for (int t = 0; t < 2; t++)
+        {
+            Ids[t] = t == 0 ? team0 : team1;
+            Looks[t] = Ids[t] == null ? -1 : config.Team(t);
+        }
+    }
+
+    public static void Clear() => Set(new MatchConfig(), null, null);
+
+    /// <summary>The picked mod team of config team <paramref name="team"/>, or null.</summary>
+    public static TeamEntry? Entry(MatchConfig config, int team)
+    {
+        if (Ids[team] is not { } id || Looks[team] != config.Team(team)) return null;
+        return KunioSession.Content?.Teams.Find(id);
+    }
+
+    /// <summary>The stable id of config team <paramref name="team"/>, or null for a classic team.</summary>
+    public static string? Id(MatchConfig config, int team) => Entry(config, team)?.StableId;
+
+    /// <summary>The name of config team <paramref name="team"/>.</summary>
+    public static string Name(Strings text, MatchConfig config, int team) =>
+        Entry(config, team) is { } e ? e.Name(text) : text[$"team.{config.Team(team)}"];
+
+    /// <summary>The records of a match (left = the host's team, as <see cref="MatchStarter.Records"/>), or null when both are classic.</summary>
+    public static TeamRecord[]? Records(MatchConfig config, ClassicPrgRom rom)
+    {
+        TeamEntry? a = Entry(config, config.HostTeam), b = Entry(config, config.HostTeam ^ 1);
+        if (a == null && b == null) return null;
+        TeamRecord[] records = MatchStarter.Records(config, rom);
+        if (a != null) records[0] = a.MatchRecord();
+        if (b != null) records[1] = b.MatchRecord();
+        return records;
+    }
+}

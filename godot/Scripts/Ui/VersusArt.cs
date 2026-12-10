@@ -75,7 +75,8 @@ public sealed class VersusArt
             if (teams[side] < 0 || teams[side] >= T358SpriteImage.Teams) return null;
             emblems[side] = new byte[Size * Size * 3];
             if (!image.Emblem(teams[side], emblems[side])) return null;
-            names[side] = Regex.Replace(text[$"team.{teams[side]}"], @"\s+\d+$", "").ToUpperInvariant();     // "Япония 1": no variant digit
+            names[side] = Kunio.Client.Boot.TeamChoice.Entry(config, side) is { } mod ? mod.Name(text).ToUpperInvariant()   // E7.o
+                : Regex.Replace(text[$"team.{teams[side]}"], @"\s+\d+$", "").ToUpperInvariant();     // "Япония 1": no variant digit
         }
 
         var logo = new byte[T358SpriteImage.VersusWidth * T358SpriteImage.VersusHeight];

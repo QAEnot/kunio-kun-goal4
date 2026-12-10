@@ -71,7 +71,7 @@ public sealed class InformationScreen : UiScreen
     public string MatchLine()
     {
         int left = _config.HostTeam, right = left ^ 1;
-        return $"{Text[$"team.{_config.Team(left)}"]} {_score} {Text[$"team.{_config.Team(right)}"]}";
+        return $"{Kunio.Client.Boot.TeamChoice.Name(Text, _config, left)} {_score} {Kunio.Client.Boot.TeamChoice.Name(Text, _config, right)}";   // E7.o
     }
 
     private static int TileCentre(string s, int width) => (width - UiCanvas.Measure(s)) / 2 & ~7;

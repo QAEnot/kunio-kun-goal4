@@ -37,7 +37,9 @@ public partial class WeatherView : UiScreenView
         try
         {
             ushort seed = (ushort)(System.Environment.TickCount64 % 0xFFFF + 1);
-            MatchStart start = MatchStarter.Start(config, KunioSession.Prg, seed);
+            MatchStart start = TeamChoice.Records(config, KunioSession.Prg) is { } teams   // E7.o: a picked mod team
+                ? MatchStarter.Start(config, KunioSession.Prg, seed, teams)
+                : MatchStarter.Start(config, KunioSession.Prg, seed);
             if (start.Extended && Kunio.Client.Input.LocalHumans.Check(config) is { } local) { error = local; return null; }   // E6.h
             return start;
         }

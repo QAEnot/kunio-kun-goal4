@@ -1,11 +1,11 @@
 ---
 id: E7.o
 title: Team select of the registry: mod teams offered and played locally, hidden teams setting
-status: todo
+status: done
 estimate: 90m
 depends: E7.j
-scope: src/Game.Core/Flow/MatchConfig.cs; src/Game.Core/Flow/Series.cs; src/Game.Core/Flow/Teams.cs; godot/Scripts/Ui/Screens/TeamSelect*; godot/Scripts/Ui/Screens/WeatherView.cs; godot/Scripts/Settings/; godot/Scripts/Boot/KunioSession.cs; tests/Game.Core.Tests/Flow/; tests/Game.Content.Tests/Teams/; tasks/E7-content-mods/o-team-select-registry/
-owner: claude
+scope: godot/Scripts/Ui/Screens/TeamSelect*; godot/Scripts/Ui/Screens/WeatherView.cs; godot/Scripts/Ui/Screens/InformationScreen.cs; godot/Scripts/Ui/Screens/ResultsView.cs; godot/Scripts/Ui/VersusArt.cs; godot/Scripts/Settings/ClientSettings.cs; godot/Scripts/Boot/KunioSession.cs; godot/Scripts/Boot/TeamChoice.cs; godot/Scripts/Boot/RomPicker.cs; tasks/E7-content-mods/o-team-select-registry/
+owner:
 assignee: claude
 needs: rom
 ---
@@ -39,4 +39,4 @@ each in its bytes), `Series` (14-bit masks of used and banned teams, `Series.Ver
 - Filtered tests of the touched classes; client smoke with a test mod pack holding one team.
 
 ## Done when
-- [ ] A mod team is offered, picked and played locally; hidden teams are not offered; tests pass.
+- [x] A mod team is offered, picked and played locally; hidden teams are not offered; tests pass (smoke; NOTES.md: step 1 done client-side).
