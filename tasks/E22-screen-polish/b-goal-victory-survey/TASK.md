@@ -1,10 +1,10 @@
 ---
 id: E22.b
 title: T358 captures of the goal screen and the victory animation; survey and split
-status: todo
+status: done
 estimate: 60m
 depends: E22.e
-scope: research/notes/; tasks/E22-screen-polish/b-goal-victory-survey/; tasks/E22-screen-polish/c-goal-screen/TASK.md; tasks/E22-screen-polish/d-victory-screen/TASK.md
+scope: research/notes/; godot/Scripts/Loop/MatchRunner.cs; tasks/E22-screen-polish/b-goal-victory-survey/; tasks/E22-screen-polish/c-goal-screen/TASK.md; tasks/E22-screen-polish/d-victory-screen/TASK.md
 owner:
 assignee: claude
 needs: rom

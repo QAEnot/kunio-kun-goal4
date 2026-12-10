@@ -212,7 +212,7 @@ public partial class MatchRunner : Node
                     // E8.g: the match ended in the last step: the results now, before another step (several run in one host frame).
                     if (!_versus && KunioSession.Config is { } ended && MatchRules.IsOver(_match.Ram)) { Finish(ended); return; }
                     if (_auto != null) _auto.Next(_pads); else _reader.Read(_pads);
-                    if (_auto != null && s_shotsDir != null && _match.Ram[0x58] == 0 && _match.Ram[0x59] is 0x08 or 0x0C) Array.Clear(_pads);   // E18.r
+                    if (_auto != null && s_shotsDir != null && _match.Ram[0x58] == 0 && _match.Ram[0x59] is 0x08 or 0x0C or 0x0A) Array.Clear(_pads);   // E18.r, E22.b
                     if ((_pads[0] & PadBits.Right) != 0) _smokeRightPolls++;
                     _match.Begin(StepPads());
                 }
@@ -455,7 +455,7 @@ public partial class MatchRunner : Node
                 .SavePng(System.IO.Path.Combine(dir, $"e19h-fill-{shot}-{_canvasWidth}x{_canvasHeight}.png"));
     }
 
-    // E18.r: with KUNIO_SCREENSHOTS the score screens 00/08 (half time) and 00/0C (a tie) are saved once each, 60 shown frames after they
+    // E18.r: with KUNIO_SCREENSHOTS the score screens 00/08 (half time), 00/0C (a tie), 00/05 (a goal) and 00/0A (the victory) are saved once each, 60 shown frames after they
     // open (faded in, the text drawn; they fade out before they end): flow-match-0008.png, flow-match-000C.png. The autoplay's A/B would
     // close them at once, so its pads stay empty there.
     private static readonly System.Collections.Generic.HashSet<int> s_scoreboards = new();
@@ -467,7 +467,15 @@ public partial class MatchRunner : Node
         if (_match == null || !_shown || s_shotsDir is not { } dir) return;
         int screen = _match.Ram[0x58] << 8 | _match.Ram[0x59];
         if (screen != _scoreboard) { _scoreboard = screen; _scoreboardFrames = 0; }
-        if (screen is not (0x0008 or 0x000C) || ++_scoreboardFrames != 60 || !s_scoreboards.Add(screen)) return;
+        // E22.b: also the goal screen 00/05 and the victory scene 00/0A (T358 draws both anew: E22.c, E22.d).
+        ++_scoreboardFrames;
+        if (screen == 0x000A && _scoreboardFrames % 40 == 0 && _scoreboardFrames <= 400)   // E22.b: the victory scene moves: a shot every 40 frames
+        {
+            System.IO.Directory.CreateDirectory(dir);
+            _image!.SavePng(System.IO.Path.Combine(dir, $"flow-match-000A-{_scoreboardFrames:D3}.png"));
+            return;
+        }
+        if (screen is not (0x0008 or 0x000C or 0x0005) || _scoreboardFrames != 60 || !s_scoreboards.Add(screen)) return;
         System.IO.Directory.CreateDirectory(dir);
         _image!.SavePng(System.IO.Path.Combine(dir, $"flow-match-{screen:X4}.png"));
         GD.Print($"KUNIO FLOW shot scoreboard {screen >> 8:X2}/{screen & 0xFF:X2} at step {_match.Steps}");

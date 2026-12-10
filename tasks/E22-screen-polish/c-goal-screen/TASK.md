@@ -24,10 +24,19 @@ Decision 2026-12-09: goal and victory screens as T358. Steps are refined by E22.
 - `tasks/E22-screen-polish/b-goal-victory-survey/NOTES.md`.
 
 ## Steps
-1. Pack: the art E22.b found missing (built from the ROM, never committed).
-2. Draw the screen from it; the gameplay (Core) is unchanged.
-3. Screenshot next to the T358 capture.
-
+E22.b found (NOTES there; captures `artifacts/t358/dev/e22b/`): T358 keeps the original's layout of the stadium screens (00/05 after
+a goal, also 00/08 half time and 00/0C tie, which share the art) and changes colours, the ground and the figures; during sub-screen 3 it
+draws a "GOAL!" band over the field.
+1. "GOAL!" band: black band (rows about 172-222 of the 224 picture) with orange "GOAL!" ($27, light $37) while sub-screen 3 runs after a
+   goal (not after a half's end). First trace or capture where T358 draws it (tiles: background rows of the HUD area, or sprites) and
+   whether the client's original shows anything there (capture the client's 00/03 too).
+2. Stadium palette as T358: band $12 (blue) with white TECHNOS text, scoreboard digits $26/$27 (orange) instead of white, crowd colours.
+   Find the hack's palette bytes (its $3F00 writes for these screens, T358Machine) rather than guessing per pixel.
+3. Ground: T358 shows striped grass ($2A / $1A) where the original has the orange dirt; the tiles and their attributes from T358's CHR
+   (pack `t358-stadium` kind, built from the ROM like `T358Title`, never committed).
+4. Figures: the running/celebrating player drawn with T358's sprites (pack sheets of E12.f/E16).
+5. The picture fills the window (E22.a): today 00/05 and 00/08 have black side bars at 416x234.
+6. Screenshots next to `t358-1166.png` (00/05) and `t358-0229.png` (00/08).
 ## Do not
 - Do not edit files outside `scope:`.
 - Do not change Core's match simulation or its hash.
