@@ -25,7 +25,7 @@ namespace Kunio.Game.Presentation.Ppu
         public delegate void DotHook(int line, int dot);
 
         private readonly PpuState _state;
-        private readonly byte[] _tileLow = new byte[34], _tileHigh = new byte[34], _tilePalette = new byte[34];
+        private readonly byte[] _tileLow = new byte[34], _tileHigh = new byte[34], _tilePalette = new byte[34], _tileId = new byte[34], _tileRow = new byte[34];
         private readonly byte[] _sprites = new byte[PpuFrame.Width];
         private int _nextTable, _nextAttribute, _nextLow;
 
@@ -35,6 +35,10 @@ namespace Kunio.Game.Presentation.Ppu
         /// evaluated; the PPU state (fetches, scroll, v) still advances dot by dot. For a client that draws those lines
         /// from other layers (E11.f). 0 = every line.</summary>
         public int SkipOutputLines { get; set; }
+
+        /// <summary>E22.c: when set, background pixels are this art's tiles and colours (T358's stadium) instead of the CHR's; the
+        /// name tables, attributes, scroll and timing stay the PPU's.</summary>
+        public Kunio.Game.Presentation.Modern.StadiumArt? Skin { get; set; }
 
         /// <summary>Renders lines -1 (pre-render) to 239.</summary>
         public void RenderFrame(PpuFrame frame, DotHook? hook)
@@ -96,6 +100,7 @@ namespace Kunio.Game.Presentation.Ppu
             {
                 case 1:
                     _nextTable = s.Vram[s.VramIndex(0x2000 | (v & 0x0FFF))];
+                    if (Skin != null) _nextTable = Kunio.Game.Presentation.Modern.StadiumArt.Tile(_nextTable, (v >> 5) & 0x1F);
                     break;
                 case 3:
                     int attribute = s.Vram[s.VramIndex(0x23C0 | (v & 0x0C00) | ((v >> 4) & 0x38) | ((v >> 2) & 0x07))];
@@ -109,6 +114,8 @@ namespace Kunio.Game.Presentation.Ppu
                     _tileLow[slot] = (byte)_nextLow;
                     _tileHigh[slot] = (byte)s.ReadChr(((s.Control & 0x10) << 8) | (_nextTable << 4) | 8 | ((v >> 12) & 7));
                     _tilePalette[slot] = (byte)_nextAttribute;
+                    _tileId[slot] = (byte)_nextTable;
+                    _tileRow[slot] = (byte)((v >> 12) & 7);
                     s.V = (v & 0x1F) == 0x1F ? (v & ~0x1F) ^ 0x0400 : v + 1;
                     break;
             }
@@ -118,18 +125,19 @@ namespace Kunio.Game.Presentation.Ppu
         {
             PpuState s = _state;
             int value = 0, palette = 0;
-            if (s.BackgroundEnabled && (x >= 8 || (s.Mask & 0x02) != 0))
+            if (s.BackgroundEnabled && (x >= 8 || (s.Mask & 0x02) != 0 || Skin != null))   // T358 does not hide the left 8 pixels
             {
                 int position = (x & 7) + s.FineX;
                 int slot = (x >> 3) + (position >> 3);
                 int bit = 7 - (position & 7);
-                value = (((_tileHigh[slot] >> bit) & 1) << 1) | ((_tileLow[slot] >> bit) & 1);
+                value = Skin != null ? Skin.Value(_tileId[slot], _tileRow[slot], position & 7)
+                    : (((_tileHigh[slot] >> bit) & 1) << 1) | ((_tileLow[slot] >> bit) & 1);
                 palette = _tilePalette[slot];
             }
 
             bool opaque = value != 0;
             frame.BackgroundOpaque[row + x] = opaque;
-            byte colour = opaque ? s.PaletteColor((palette << 2) | value) : s.PaletteColor(0);
+            byte colour = !opaque ? s.PaletteColor(0) : Skin != null ? Skin.Colour(palette, value, s.Palette[1]) : s.PaletteColor((palette << 2) | value);
             if (s.SpritesEnabled && s.ShowSprites && (x >= 8 || (s.Mask & 0x04) != 0))
             {
                 byte sprite = SpriteRenderer.Pixel(s, _sprites[x], opaque);

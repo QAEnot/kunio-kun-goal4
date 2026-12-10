@@ -191,6 +191,20 @@ namespace Kunio.Game.Presentation
         /// that shows <see cref="ViewPixels"/> there, E11.f). On (default): the whole console frame, as tests compare it.</summary>
         public bool ConsoleFieldLines { get; set; } = true;
 
+        /// <summary>E22.c: T358's stadium tiles and "GOAL!" band (the pack's stadium image), or null for the original's pictures.</summary>
+        public StadiumArt? Stadium { get; set; }
+
+        /// <summary>E22.c: the frame just rendered is a stadium sub-screen (00/05, 00/08, 00/0A, 00/0C), with or without <see cref="Stadium"/>.</summary>
+        public bool StadiumRendered { get; private set; }
+
+        /// <summary>E22.c: that frame's scroll over the two name tables side by side (X 0-511) and down (Y).</summary>
+        public int StadiumScrollX { get; private set; }
+        public int StadiumScrollY { get; private set; }
+
+        /// <summary>E22.c: frames of the "GOAL!" band so far (1 = the first frame of sub-screen 3 after a goal), 0 when not shown;
+        /// only with <see cref="Stadium"/>.</summary>
+        public int GoalBandFrame { get; private set; }
+
         /// <summary>Frames produced so far.</summary>
         public long Frames { get; private set; }
 
@@ -405,6 +419,15 @@ namespace Kunio.Game.Presentation
         private void Render(Span<byte> ram)
         {
             Bus.Write(0x2001, ram[0x4D]);
+            StadiumRendered = StadiumArt.IsStadium(ram);                        // E22.c
+            _renderer.Skin = StadiumRendered ? Stadium : null;
+            if (StadiumRendered)
+            {
+                int t = State.T;
+                StadiumScrollX = ((t >> 10) & 1) * 256 + (t & 0x1F) * 8 + State.FineX;
+                StadiumScrollY = ((t >> 5) & 0x1F) * 8 + ((t >> 12) & 7);
+            }
+            GoalBandFrame = Stadium != null && StadiumArt.IsGoal(ram) ? GoalBandFrame + 1 : 0;
             RenderProbe?.Invoke(0);
             RenderField(ram);
             RenderProbe?.Invoke(1);

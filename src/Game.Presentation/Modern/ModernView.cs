@@ -58,12 +58,14 @@ namespace Kunio.Game.Presentation.Modern
             {
                 frame.Pixels.AsSpan(0, width * height).CopyTo(canvas);
                 if (field) presentation.ViewPixels.AsSpan().CopyTo(canvas);
+                GoalBand(presentation, canvas.Slice(StadiumArt.BandTop * width), width, height - StadiumArt.BandTop);
                 return;
             }
 
             int side = (width - PpuFrame.Width) / 2;
             if (!field)
             {
+                if (presentation.StadiumRendered) { Stadium(presentation, frame, canvas, width, 0, 0, width, height, side, -PillarboxTop); return; }
                 canvas.Slice(0, width * height).Fill(backdrop);
                 for (int y = 0; y < height; y++)
                     frame.Pixels.AsSpan((y + PillarboxTop) * PpuFrame.Width, PpuFrame.Width).CopyTo(canvas.Slice(y * width + side, PpuFrame.Width));
@@ -71,17 +73,36 @@ namespace Kunio.Game.Presentation.Modern
             }
 
             presentation.ViewPixels.AsSpan().CopyTo(canvas);
-            if (hud != null)
-            {
-                hud.Render(presentation.FrameRam, presentation.StepState, canvas, width, ClassicPresentation.FieldLines);
-                return;
-            }
-            for (int y = ClassicPresentation.FieldLines; y < height; y++)
-            {
-                Span<byte> line = canvas.Slice(y * width, width);
-                line.Fill(backdrop);
-                frame.Pixels.AsSpan(y * PpuFrame.Width, PpuFrame.Width).CopyTo(line.Slice(side, PpuFrame.Width));
-            }
+            if (hud != null) hud.Render(presentation.FrameRam, presentation.StepState, canvas, width, ClassicPresentation.FieldLines);
+            else
+                for (int y = ClassicPresentation.FieldLines; y < height; y++)
+                {
+                    Span<byte> line = canvas.Slice(y * width, width);
+                    line.Fill(backdrop);
+                    frame.Pixels.AsSpan(y * PpuFrame.Width, PpuFrame.Width).CopyTo(line.Slice(side, PpuFrame.Width));
+                }
+            GoalBand(presentation, canvas.Slice(ClassicPresentation.FieldLines * width), width, height - ClassicPresentation.FieldLines);
+        }
+
+        // E22.c: T358's "GOAL!" band over the HUD lines (the panel's first line = screen line 184).
+        private static void GoalBand(ClassicPresentation presentation, Span<byte> panel, int width, int lines)
+        {
+            if (presentation.GoalBandFrame > 0 && presentation.Stadium is { } art)
+                art.RenderBand(presentation.GoalBandFrame, panel, width, 0, Min(lines, StadiumArt.BandLines));
+        }
+
+        // E22.c: a stadium sub-screen filling w × h of the canvas at (x0, y0): the name tables around the console frame, whose pixel
+        // (0, 0) lies at canvas (frameX, frameY), then the frame itself (its sprites) where it lies inside.
+        private static void Stadium(ClassicPresentation presentation, PpuFrame frame, Span<byte> canvas, int canvasWidth, int x0, int y0, int w, int h,
+            int frameX, int frameY)
+        {
+            StadiumArt.RenderWide(presentation.State, presentation.Stadium, presentation.StadiumScrollX, presentation.StadiumScrollY,
+                canvas, canvasWidth, x0, y0, w, h, frameX, frameY);
+            int top = y0 > frameY ? y0 : frameY, bottom = Min(y0 + h, frameY + PpuFrame.Height);
+            int edge = frameX + (presentation.Stadium == null ? 8 : 0);       // the original hides the frame's left 8 pixels: the name table there
+            int left = x0 > edge ? x0 : edge, right = Min(x0 + w, frameX + PpuFrame.Width);
+            for (int y = top; y < bottom; y++)
+                frame.Pixels.AsSpan((y - frameY) * PpuFrame.Width + left - frameX, right - left).CopyTo(canvas.Slice(y * canvasWidth + left, right - left));
         }
 
         // ---------------------------------------------------------------- Fill canvas (E19.f, E19.a NOTES §2)
@@ -172,6 +193,13 @@ namespace Kunio.Game.Presentation.Modern
                 Blit(own, w, 0, skip, l.Width, l.Height, canvas, canvasWidth, l.X, l.Y);
                 return;
             }
+            if (!field && presentation.StadiumRendered)
+            {
+                // E22.c: the stadium fills the drawn column; the console frame's 240 lines centred in it.
+                Stadium(presentation, frame, canvas, canvasWidth, l.X, l.Y, l.Width, l.Height, l.X + (l.Width - PpuFrame.Width) / 2,
+                    l.Y + (l.Height - PpuFrame.Height) / 2);
+                return;
+            }
             if (!field)
             {
                 int x = (canvasWidth - PpuFrame.Width) / 2, y = (canvasHeight - WideHeight) / 2;
@@ -195,6 +223,7 @@ namespace Kunio.Game.Presentation.Modern
                 for (int y = 0; y < HudBand; y++)
                     frame.Pixels.AsSpan((ClassicPresentation.FieldLines + y) * PpuFrame.Width, PpuFrame.Width).CopyTo(panel.Slice(y * l.Width + side, PpuFrame.Width));
             }
+            GoalBand(presentation, panel, l.Width, HudBand);
             Blit(hudPixels, l.Width, 0, 0, l.Width, HudBand, canvas, canvasWidth, l.X, band);
         }
 
@@ -205,7 +234,7 @@ namespace Kunio.Game.Presentation.Modern
         {
             if (presentation is null) throw new ArgumentNullException(nameof(presentation));
             ClassicViewRule rule = presentation.StepState.ViewRule;
-            if (rule == ClassicViewRule.Fill && !FillField(presentation))
+            if (rule == ClassicViewRule.Fill && !FillField(presentation) && !presentation.StadiumRendered)
                 return ((canvasWidth - PpuFrame.Width) / 2, (canvasHeight - WideHeight) / 2, PpuFrame.Width, WideHeight);
             FillLayout l = Layout(canvasWidth, canvasHeight, rule);
             return (l.X, l.Y, l.Width, l.Height);

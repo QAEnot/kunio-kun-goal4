@@ -43,4 +43,10 @@ table, so the map's scale and dots are not established; E14.f scales the field t
 - 00/08 (half time) and 00/0A (victory, scoreboard with the final score, the winner jumping) use the same stadium.
 - Differences from the original, by colour (Mednafen RGB -> NES index): band blue $12 (original green), scoreboard digits orange
   $26/$27 (original white), the ground striped grass $2A/$1A (original orange dirt), figures in T358's sprites.
-- Not traced: where the hack's palette and ground tiles for these screens come from (ROM addresses), and the "GOAL!" band's tiles.
+- E22.c (T358Machine, 00/08 after a clock poke, a goal by running right and shooting): the hack keeps the original's stadium name tables
+  and attributes cell for cell, except the ground rows 24-29 (tiles $10, $20, $02, $02, $20, $20 for the original's $11, $21 ×5) and the
+  crowd, whose tiles come from a state the runs do not share. Background tile n = the 32-byte tile at CHR $A000 + n × 32; palette rows 0-3:
+  band $21/$12, ground $2A/$1A, scoreboard $00/$27, crowd $2B/$26 (+ $30 white, $0F black). The "GOAL!" band: the HUD name table's
+  rows 24-26 (tiles $04-$0E, $4C; $14-$1C, $1E, $1F; $24-$2F; CHR $0000), shown from HUD pixel line 187 at screen line 184; letters from
+  the sub-screen's 11th frame, a white shine (attribute $FF, palette row 3) over 32-pixel groups, 3 frames each, 1-7 from frame 16, then
+  1-6 every 24 frames from frame 43; from frame 196 the hack fades its RGB colours. Sub-screen 3 after a goal: `$5C` = $42.

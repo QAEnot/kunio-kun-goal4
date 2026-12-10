@@ -87,7 +87,7 @@ public sealed class FillCanvasTests(ITestOutputHelper output)
         var own = new byte[rw * rh];
         var random = new Random(7);
         byte[] pads = new byte[4];
-        int fieldFrames = 0, otherFrames = 0, frames = 0;
+        int fieldFrames = 0, otherFrames = 0, stadiumFrames = 0, frames = 0;
         for (int step = 0; step < 900; step++)
         {
             pads[0] = (byte)(random.Next(256) & 0xDF);
@@ -113,6 +113,23 @@ public sealed class FillCanvasTests(ITestOutputHelper output)
                     if (p.FieldViewRendered) fieldFrames++; else otherFrames++;
                     return;
                 }
+                if (!p.FieldViewRendered && p.StadiumRendered)
+                {
+                    // E22.c: a stadium sub-screen fills the drawn column; the console frame (but its hidden left 8 pixels) in its middle.
+                    otherFrames++;
+                    stadiumFrames++;
+                    int fx = l.X + (l.Width - 256) / 2, fy = l.Y + (l.Height - 240) / 2;
+                    for (int y = 0; y < ch; y++)
+                        for (int x = 0; x < cw; x++)
+                        {
+                            bool inside = x >= l.X && x < l.X + l.Width && y >= l.Y && y < l.Y + l.Height;
+                            Assert.True(inside != (canvas[y * cw + x] == ModernView.FrameIndex), $"stadium ({x},{y}) inside {inside}");
+                        }
+                    for (int y = 0; y < 240; y++)
+                        if (fy + y >= l.Y && fy + y < l.Y + l.Height)
+                            Assert.True(canvas.AsSpan((fy + y) * cw + fx + 8, 248).SequenceEqual(frame.Pixels.AsSpan(y * 256 + 8, 248)));
+                    return;
+                }
                 if (!p.FieldViewRendered)
                 {
                     otherFrames++;
@@ -135,7 +152,7 @@ public sealed class FillCanvasTests(ITestOutputHelper output)
                     Assert.True(canvas.AsSpan((l.Y + l.FieldHeight + y) * cw + l.X, l.Width).SequenceEqual(band.AsSpan(y * l.Width, l.Width)));
             });
         }
-        output.WriteLine($"{rule} {cw}x{ch}: column {l.Width}x{l.Height} at ({l.X},{l.Y}), field {l.FieldHeight}; {fieldFrames} field frames, {otherFrames} other");
+        output.WriteLine($"{rule} {cw}x{ch}: column {l.Width}x{l.Height} at ({l.X},{l.Y}), field {l.FieldHeight}; {fieldFrames} field frames, {otherFrames} other ({stadiumFrames} stadium)");
         Assert.True(fieldFrames > 0);
     }
 }

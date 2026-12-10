@@ -22,18 +22,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E22.c: E22.c: stadium screens and the GOAL! band as T358 draws them: pack file graphics/t358-stadium.bin (stadium-image: T358 tiles of CHR $A000 and $0000, palette rows as NES colours) drawn over the original's name tables (ground rows $10/$20/$02, left column shown), the band over the HUD lines after a goal ($5C bit 1) with the hack's shine timing; stadium screens fill 16:9 and Fill (name tables wrap, no bars); tests against T358Machine: 00/08 720 cells pixel-equal, band 188 frames equal (2026-12-10)
 - E22.b: T358 captures of the goal and victory screens (Mednafen, CPU against CPU): GOAL! band over the field, 00/05 / 00/08 / 00/0A in the original's stadium layout with T358's blue band, orange scoreboard digits, grass ground and sprites; client saves 00/05 and 00/0A shots; comparison table, research note, E22.c/d steps refined (2026-12-10)
 - E22.f: Esc opens the settings anywhere (SettingsOverlay on the root, OptionsScreen in an overlay layer): offline the tree pauses; in a network game the match runs on with neutral own pads (PadReader.Block) and the page has Покинуть комнату; on close held keys are ignored and new bindings taken; flow smoke --smoke-esc (esc=menu,match), netplay smoke esc=runs (2026-12-09)
 - E22.k: half time of 1 minute: MinHalfSeconds 60, match settings choices 1/2/3/4 min (default 2), own value and room settings from 1 min; test: a 1-minute half ends after 60 clock seconds (2026-12-09)
 - E22.o: menu values in their colours before E22.i (chosen white, others teal); a value the player changed is marked: pale cream NES 38 and a dotted underline (option rows, grid, toggles, half time, tactics plan, settings values and keys); boot screen takes the pack's font once loaded (was boxes when run from the editor) (2026-12-09)
 - E22.e: E22.e: settings screen in the game's style (SettingsMenuScreen in the UI kit: main page with every ClientSettings option, controls page with per-pad rebinding and an in-kit prompt, T358's cheerleader dancing); OptionsScreen hosts it (same scene, same settings file); OPTIONS smoke drives it by pad; short settings texts, old Godot-screen texts removed (2026-12-09)
-- E22.h: E22.h: menu sounds as the original's menus (05:817E/83F4): A/Start $33, B $34, a direction $32, one per press in UiScreen (also screens with their own input), played over the tune by MenuMusic.Effect; UI smoke checks the sequence and that each sound writes the APU (2026-12-09)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E22.c 60m: [Goal screen as T358 draws it](E22-screen-polish/c-goal-screen/TASK.md)
+- E22.d 60m: [Victory animation as T358 draws it](E22-screen-polish/d-victory-screen/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

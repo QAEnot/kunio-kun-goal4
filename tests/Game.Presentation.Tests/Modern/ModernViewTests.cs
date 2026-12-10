@@ -52,8 +52,9 @@ public sealed class ModernViewTests(ITestOutputHelper output)
                 {
                     otherFrames++;
                     int top = rule == ClassicViewRule.Wide ? ModernView.PillarboxTop : 0;
+                    int skip = rule == ClassicViewRule.Wide && p.StadiumRendered ? 8 : 0;   // E22.c: the stadium's name table under the hidden 8 pixels
                     for (int y = 0; y < height; y++)
-                        Assert.True(canvas.AsSpan(y * width + side, 256).SequenceEqual(frame.Pixels.AsSpan((y + top) * 256, 256)));
+                        Assert.True(canvas.AsSpan(y * width + side + skip, 256 - skip).SequenceEqual(frame.Pixels.AsSpan((y + top) * 256 + skip, 256 - skip)));
                 }
                 if (palette != null && frames % 700 == 350)
                     StartScreenshots.SavePng(canvas, width, height, palette, Path.Combine(folder!, $"e11d-{rule}-rain{rain}-{shots++:D2}-{ram[0x58]:X2}-{ram[0x59]:X2}.png"));

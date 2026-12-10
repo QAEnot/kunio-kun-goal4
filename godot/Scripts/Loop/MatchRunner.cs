@@ -247,7 +247,10 @@ public partial class MatchRunner : Node
                 if (_versus) _versusArt?.Draw(_rgb, _width, _height, _versusFrames - 1);
                 // E22.a: a screen other than the field: the bars (and in Fill the frame's place) take its background colour.
                 bool field = _match.TakenField;
-                if (_backdrop != null) _backdrop.Color = field ? Colors.Black : Kunio.Client.Video.Backdrop.FillPillarbox(_rgb, _width, _height);
+                if (_backdrop != null)
+                    _backdrop.Color = field ? Colors.Black
+                        : _match.TakenStadium ? Kunio.Client.Video.Backdrop.EdgeColour(_rgb, _width, _height)   // E22.c: the stadium fills its canvas
+                        : Kunio.Client.Video.Backdrop.FillPillarbox(_rgb, _width, _height);
                 if (_frame != null) _frame.Visible = field && FrameArt(field);
             }
             else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
@@ -475,6 +478,12 @@ public partial class MatchRunner : Node
             _image!.SavePng(System.IO.Path.Combine(dir, $"flow-match-000A-{_scoreboardFrames:D3}.png"));
             return;
         }
+        if (screen == 0x0003 && (_match.Ram[0x5C] & 0x02) != 0 && _scoreboardFrames == 12 && s_scoreboards.Add(0x0103))   // 12 shown: sub-screen 3 is short
+        {
+            System.IO.Directory.CreateDirectory(dir);                       // E22.c: the GOAL! band after a goal
+            _image!.SavePng(System.IO.Path.Combine(dir, "flow-match-0003-goal.png"));
+            return;
+        }
         if (screen is not (0x0008 or 0x000C or 0x0005) || _scoreboardFrames != 60 || !s_scoreboards.Add(screen)) return;
         System.IO.Directory.CreateDirectory(dir);
         _image!.SavePng(System.IO.Path.Combine(dir, $"flow-match-{screen:X4}.png"));
@@ -507,6 +516,7 @@ public partial class MatchRunner : Node
                 _match.Humans = humans;
             }
             _match.Sound = KunioSession.SoundImage;                             // E14.h.5: T358's tunes ($055A $51-$56) can be chosen
+            _match.UseStadium(KunioSession.Stadium);                           // E22.c: T358's stadium screens and GOAL! band
             if (KunioSession.Palette is { } system && _view != null)
             {
                 if (KunioSession.Content?.Kits is { Count: > 0 } kits) _match.UseKits(kits, system);   // E16.a: the pack's kits
