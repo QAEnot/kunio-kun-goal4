@@ -25,6 +25,19 @@ public static class TeamChoice
         }
     }
 
+    /// <summary>E7.x: the teams of a network match or lobby: <paramref name="modTeams"/> are config teams 0 and 1's registry numbers
+    /// (LobbyState/Start <c>ModTeams</c>, -1: the classic team); a number this client's registry does not have, or whose look is not the
+    /// config's team, plays the classic team.</summary>
+    public static void SetNet(MatchConfig config, int[]? modTeams)
+    {
+        var ids = new string?[2];
+        if (KunioSession.Content?.Teams is { } teams && modTeams is { Length: 2 })
+            for (int t = 0; t < 2; t++)
+                if (modTeams[t] >= MatchConfig.TeamCount && modTeams[t] < teams.Entries.Count && teams.Entries[modTeams[t]].ClassicIndex == config.Team(t))
+                    ids[t] = teams.Entries[modTeams[t]].StableId;
+        Set(config, ids[0], ids[1]);
+    }
+
     public static void Clear() => Set(new MatchConfig(), null, null);
 
     /// <summary>The picked mod team of config team <paramref name="team"/>, or null.</summary>

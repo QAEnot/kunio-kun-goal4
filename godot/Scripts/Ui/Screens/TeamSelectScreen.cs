@@ -58,8 +58,13 @@ public sealed class TeamSelectScreen : UiScreen
     private readonly KitPick[] _kits = new KitPick[2];
 
     /// <summary>E7.o: a row of the list: the classic team <paramref name="Look"/> (0-13) the match plays as and shows until E7.g, and for a
-    /// mod team its stable id and name (null: the classic team itself).</summary>
-    public sealed record TeamRow(int Look, string? StableId = null, string? Name = null);
+    /// mod team its stable id and name (null: the classic team itself). E7.x: <paramref name="Number"/> is the team's registry number in a
+    /// network lobby (TeamPick, NETPLAY.md §5), -1: the look.</summary>
+    public sealed record TeamRow(int Look, string? StableId = null, string? Name = null, int Number = -1)
+    {
+        /// <summary>E7.x: the number a network pick sends.</summary>
+        public int Pick => Number >= 0 ? Number : Look;
+    }
 
     private readonly IReadOnlyList<TeamRow> _rows;
     private readonly TeamRow?[] _picked = new TeamRow?[2];
@@ -162,15 +167,21 @@ public sealed class TeamSelectScreen : UiScreen
             if (Series.Pick(side) < 0 && Visible().Count > 0) _cursor[side] %= Visible().Count;
     }
 
-    /// <summary>E20.l: shows a side as the lobby has it: its team (-1: none, the list stays where it is), kit and stage.</summary>
-    public void ShowSide(int side, int team, KitPick kit, KitStage stage)
+    /// <summary>E20.l: shows a side as the lobby has it: its team (-1: none, the list stays where it is), kit and stage. E7.x:
+    /// <paramref name="number"/> is the side's registry number (LobbyState ModTeams: a mod team, -1: the classic team), null: the row
+    /// picked here stays.</summary>
+    public void ShowSide(int side, int team, KitPick kit, KitStage stage, int? number = null)
     {
         if (team >= 0 && Series.CanPick(side, team)) Series.SetPick(side, team);
         else { Series.ClearPick(side); team = -1; }
         if (team >= 0)
         {
-            int at = Visible().IndexOf(team);
-            if (at >= 0) _cursor[side] = at;
+            List<TeamRow> visible = VisibleRows();
+            int at = number is >= 0 ? visible.FindIndex(r => r.Number == number)
+                : number == null && _picked[side] is { } own && own.Look == team ? visible.IndexOf(own)
+                : visible.FindIndex(r => r.Look == team && r.StableId == null);
+            if (at < 0) at = visible.FindIndex(r => r.Look == team);
+            if (at >= 0) { _cursor[side] = at; _picked[side] = visible[at]; }
         }
         _kits[side] = kit;
         _stage[side] = team < 0 ? KitStage.Team : stage;
@@ -352,7 +363,7 @@ public sealed class TeamSelectScreen : UiScreen
     {
         Series.SetPick(side, Under(side));
         _picked[side] = UnderRow(side);
-        if (Net) NetPicked?.Invoke(side, Under(side));
+        if (Net) NetPicked?.Invoke(side, UnderRow(side).Pick);             // E7.x: the registry number
         if (Kits == null || Net && !Human(side))
         {
             _stage[side] = KitStage.Done;                                        // E20.l: the server draws a computer side's kit

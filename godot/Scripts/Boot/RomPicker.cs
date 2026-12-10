@@ -615,7 +615,7 @@ public partial class RomPicker : Control
     }
 
     /// <summary>E7.o: a mod pack "smoke" in <paramref name="dir"/> with one team, "wolves" (template Brazil, HP $77).</summary>
-    private static void WriteSmokeMod(string dir)
+    internal static void WriteSmokeMod(string dir)
     {
         System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dir, "teams"));
         string hp = string.Join(",", Enumerable.Repeat("{\"hp\":119}", 6));
