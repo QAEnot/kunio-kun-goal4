@@ -29,6 +29,9 @@ namespace Kunio.Game.Content.TeamFiles
     {
         public static readonly IReadOnlyList<int> ContactStrengths = new[] { 20, 15, 12, 8 };
 
+        /// <summary>E7.q: the text key of a super's descriptive name (research/notes/SHOT_DATA.md §5).</summary>
+        public static string SuperKey(int superId) => "editor.super." + superId.ToString("x2", System.Globalization.CultureInfo.InvariantCulture);
+
         private TeamSheet(TeamEntry e, string name, IReadOnlyList<SheetField> fields, IReadOnlyList<SheetCharacter> characters)
         {
             Entry = e; Name = name; Fields = fields; Characters = characters;

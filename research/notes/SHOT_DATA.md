@@ -49,14 +49,44 @@ These stay as Core rules; a custom super inherits them through the values it pic
    pack art.
 3. **Editing a classic super's rows** in place would change every team using it: proposed **not** allowed; copy it as a new super.
 
-## 4. Trajectory preview for the editor (design; implemented in E7.k)
+## 4. Trajectory preview for the editor (implemented in E7.q: `src/Game.Core/Shots/ShotPreview.cs`)
 
 `ShotPreview.Run(SuperTable, superId, kickX, kickY, facing, frames)`: build a match RAM with the ball held by object 0 at the
 kick point, set `$050F` = the super, call `ClassicShot.RunHandler` each frame with the integrator, record ball X/Y/Z, link,
 subtype and frame per frame until the shot ends or a frame limit. No separate model: the editor draws what Core does. Collisions
 with players are off in the preview (no other objects on the field); the goal line and walls stay.
 
+**As built (E7.q):** blank match RAM, object 2 owns the ball at X $200, Y $B0, Z $10 facing right; the chooser is skipped
+(`$050F` given, `$0525` = $7F for $1E as the chooser does); each frame `ClassicShot.RunHandler` and `ClassicBallBounds.Run`. Ends:
+Goal (`$052A/B` set; no keeper), Landed (movement 06), Missed (landed behind a goal line: over the bar), Limit. The other objects
+stand at ($10, $10). Measured: every team super reaches the goal from mid-field in 45-110 frames; the ordinary shot drops at X ~$280.
+
+Subtypes as seen in the preview (scale, vz, timer from 04:BD4A/BD5E): 0 ordinary; 1 dives to the ground (vz $F8); 2 slow rising
+arc, timer by distance; 3 double speed, climbs (over the bar from mid-field); 4 flat and straight; 5 holds the ball in place 32
+frames; 6 holds and rises; 7 flat, timer by distance; 8 half speed; 9 half-speed hop, the next link waits for the touch-down.
+
+## 5. Descriptive names (E7.q, developer: "назови сам")
+
+Text keys `editor.super.<id, lowercase hex>` in `data/text/{en,ru}.json`, named by the path's shape and the team that uses the
+super (04:BD12 rows; Japan per character, Japan 1 #1-#6 = $04-$09, Japan 2 #1-#6 = $0A-$0F). Chain links (never a team's super)
+are named "Link of $xx". The supers whose path is only subtype 4 (Korea, Argentina, Mexico, England, Italy, Germany, Japan $04,
+$06, $0B, $0C) fly the same; they differ in the ball frames (script 04:BE08), which the preview does not show.
+
+| Id | Name (EN) | Id | Name (EN) |
+|---|---|---|---|
+| 00 | Ordinary shot | 01 | Dip and rocket (generic) |
+| 02 | Arc and rocket (generic) | 03 | Rising rocket (generic) |
+| 05 | Stepped rocket (Japan 1, #2) | 07 | Ground skimmer (Japan 1, #4) |
+| 08 | Delayed shot (Japan 1, #5) | 09 | Floating rocket (Japan 1, #6) |
+| 0A | Slow shot (Japan 2, #1) | 0D | Hopping with pauses (Japan 2, #4) |
+| 0E | Stop-and-go (Japan 2, #5) | 0F | Arc, dip and rocket (Japan 2, #6) |
+| 17 | Hop and skimmer (Thailand) | 18 | Hop and skimmer (Mongolia) |
+| 19 | Flat and straight (Cameroon) | 1A | Ground skimmer (Guinea) |
+| 1B | Floating and dip (Senegal) | 1D | Bouncing (Brazil) |
+
+The rest: "Straight (<team>)", "Link of $xx: <shape>", T358's $2C/$2E/$2F/$30 "T358: ...". Full list in the text files.
+
 ## Open
 - The meaning of scale factor values (06:9867, `FarCallEffects` $25) in screen units: measure with the preview.
 - T358's ball frame records (1C:`$8300`) are not decoded; the remake shows the original's script for the T358-only ids.
-- Developer's names of the supers (for the editor's list).
+- The ball frames of each super (script 04:BE08) in the preview: they tell the "straight" supers apart.

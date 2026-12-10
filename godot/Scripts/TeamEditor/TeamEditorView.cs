@@ -7,6 +7,8 @@ using Kunio.Client.Boot;
 using Kunio.Client.Settings;
 using Kunio.Game.Content.TeamFiles;
 using Kunio.Game.Content.Text;
+using Kunio.Game.Core.Flow;
+using Kunio.Game.Core.Shots;
 
 namespace Kunio.Client.TeamEditor;
 
@@ -25,6 +27,9 @@ public partial class TeamEditorView : Control
     private Label _title = null!;
     private GridContainer _fields = null!;
     private Tree _characters = null!;
+    private ShotPreviewView _preview = null!;
+    private Label _previewInfo = null!;
+    private CheckBox _hackRule = null!;
     private readonly List<TeamEntry> _teams = new();
 
     /// <summary>The editor was asked for: the executable's name or the command line.</summary>
@@ -34,6 +39,9 @@ public partial class TeamEditorView : Control
 
     /// <summary>The teams listed (registry order).</summary>
     public IReadOnlyList<TeamEntry> Teams => _teams;
+
+    /// <summary>E7.q: the super previewed (the selected character's), or null.</summary>
+    public ShotPath? Preview => _preview?.Path;
 
     /// <summary>The sheet shown, or null.</summary>
     public TeamSheet? Sheet { get; private set; }
@@ -71,7 +79,20 @@ public partial class TeamEditorView : Control
         _characters.SetColumnCustomMinimumWidth(0, 44);
         _characters.SetColumnCustomMinimumWidth(1, 120);
         _characters.SetColumnCustomMinimumWidth(6, 150);
+        _characters.SetColumnCustomMinimumWidth(8, 300);
+        _characters.ItemSelected += ShowSuper;
         right.AddChild(_characters);
+
+        var previewHead = new HBoxContainer();
+        previewHead.AddChild(new Label { Text = _text["editor.preview"] + "  (" + _text["editor.preview.top"] + " | " + _text["editor.preview.side"] + ")" });
+        _hackRule = new CheckBox { Text = _text["editor.preview.hack"], ButtonPressed = _settings.ShotRule == ShotRule.Hack };
+        _hackRule.Toggled += _ => ShowSuper();
+        previewHead.AddChild(_hackRule);
+        right.AddChild(previewHead);
+        _preview = new ShotPreviewView { CustomMinimumSize = new Vector2(0, 200) };
+        right.AddChild(_preview);
+        _previewInfo = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        right.AddChild(_previewInfo);
         split.AddChild(right);
 
         if (KunioSession.Content is not { } content) { _title.Text = _text["editor.no_pack"]; return; }
@@ -111,10 +132,37 @@ public partial class TeamEditorView : Control
             {
                 c.Number.ToString(CultureInfo.InvariantCulture), c.Name, c.Hp.ToString(CultureInfo.InvariantCulture),
                 c.SpeedLetter.ToString(), c.ContactStrength.ToString(CultureInfo.InvariantCulture), AiIcons[c.AiClass],
-                Hex(c.Skills) + " " + Convert.ToString(c.Skills, 2).PadLeft(8, '0'), $"{Hex(c.Extra1)} {Hex(c.Extra2)}", Hex(c.SuperId),
+                Hex(c.Skills) + " " + Convert.ToString(c.Skills, 2).PadLeft(8, '0'), $"{Hex(c.Extra1)} {Hex(c.Extra2)}", Hex(c.SuperId) + " " + _text[TeamSheet.SuperKey(c.SuperId)],
                 c.SuperPower.ToString(CultureInfo.InvariantCulture),
             };
             for (int i = 0; i < cells.Length; i++) row.SetText(i, cells[i]);
         }
+        TreeItem? first = root.GetFirstChild();
+        if (first != null) first.Select(0);                                        // previews the first character's super
+        ShowSuper();
+    }
+
+    /// <summary>E7.q: runs the selected character's super in Core (<see cref="ShotPreview"/>) and draws it.</summary>
+    public void ShowSuper()
+    {
+        _preview.Path = null;
+        TreeItem? item = _characters.GetSelected();
+        if (Sheet is null || item is null || KunioSession.Prg is not { } rom) { _previewInfo.Text = _text["editor.preview.none"]; return; }
+        SheetCharacter c = Sheet.Characters[item.GetIndex()];
+        ShotRule rule = _hackRule.ButtonPressed ? ShotRule.Hack : ShotRule.Original;
+        string head = $"${c.SuperId:X2} {_text[TeamSheet.SuperKey(c.SuperId)]}: ";
+        if (!ShotPreview.IsSuper(rule, c.SuperId)) { _previewInfo.Text = head + _text["editor.preview.original_only"]; return; }
+        ShotPath path = ShotPreview.Run(rom, rule, (byte)c.SuperId);
+        _preview.Path = path;
+        var links = new List<string>();
+        int subtype = -1;
+        foreach (ShotFrame f in path.Frames)
+        {
+            if (f.Subtype == subtype) continue;
+            subtype = f.Subtype;
+            links.Add($"${f.Super:X2}/{subtype}");
+        }
+        _previewInfo.Text = head + _text.Format("editor.preview.chain", string.Join(" → ", links)) + "; "
+            + _text.Format("editor.preview.frames", path.Frames.Count) + "; " + _text["editor.preview.end." + path.End.ToString().ToLowerInvariant()];
     }
 }

@@ -237,4 +237,20 @@ public sealed class TeamRegistryTests : IDisposable
         Assert.Equal("W3", wolves.Characters[3].Name);
         Assert.Contains(wolves.Fields, f => f.Key == "editor.field.look" && f.Value == "JAPAN 2");
     }
+
+    /// <summary>E7.q: every super a team file may name has a descriptive name in both languages.</summary>
+    [Fact]
+    public void EverySuperHasAName()
+    {
+        foreach (string language in new[] { "en", "ru" })
+        {
+            var strings = JsonNode.Parse(File.ReadAllText(Path.Combine(LocalAssets.RepositoryRoot, "data", "text", language + ".json")))!["strings"]!.AsObject();
+            for (int s = 0; s <= 0x30; s++)
+            {
+                string key = TeamSheet.SuperKey(s);
+                Assert.Equal(TeamFile.IsSuper(s), strings.ContainsKey(key));
+                if (TeamFile.IsSuper(s)) Assert.False(string.IsNullOrWhiteSpace((string?)strings[key]), key);
+            }
+        }
+    }
 }
