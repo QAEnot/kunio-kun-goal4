@@ -35,8 +35,11 @@ namespace Kunio.Game.Content.TeamFiles
         /// <summary>Points for beating the team in the series; null: the original's 05:B46C value of <see cref="ClassicIndex"/>.</summary>
         public int? SeriesPoints { get; internal set; }
 
-        /// <summary>The team sheet's path in its pack (E7.g); null: the art of <see cref="ClassicIndex"/>.</summary>
-        public string? ArtSheet { get; internal set; }
+        /// <summary>E7.u: the team art file's path in its pack (kind <c>team-art</c>, §3.5); null: the art of <see cref="ClassicIndex"/>.</summary>
+        public string? ArtFile { get; internal set; }
+
+        /// <summary>E7.u: the team art file's bytes (<c>TeamArt</c>), the template's when the file names none; null: the classic art.</summary>
+        public byte[]? ArtData { get; internal set; }
 
         /// <summary>The team's name in <paramref name="text"/>'s language.</summary>
         public string Name(Strings text)
@@ -98,7 +101,13 @@ namespace Kunio.Game.Content.TeamFiles
 
         /// <summary>Builds the registry: the classic teams from <paramref name="rom"/>, then the team files of
         /// <paramref name="mods"/> (pack id and its files in manifest order).</summary>
-        public static TeamRegistry Build(ClassicPrgRom rom, string basePackId, IEnumerable<(string PackId, IReadOnlyList<TeamFile> Files)> mods)
+        public static TeamRegistry Build(ClassicPrgRom rom, string basePackId, IEnumerable<(string PackId, IReadOnlyList<TeamFile> Files)> mods) =>
+            Build(rom, basePackId, mods, null);
+
+        /// <summary>E7.u: <see cref="Build(ClassicPrgRom, string, IEnumerable{ValueTuple{string, IReadOnlyList{TeamFile}}})"/> with the
+        /// team art files: <paramref name="art"/> gives the bytes of a pack's file (pack id, path) or null.</summary>
+        public static TeamRegistry Build(ClassicPrgRom rom, string basePackId, IEnumerable<(string PackId, IReadOnlyList<TeamFile> Files)> mods,
+            Func<string, string, byte[]?>? art)
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             var entries = new List<TeamEntry>();
@@ -118,6 +127,10 @@ namespace Kunio.Game.Content.TeamFiles
                     if (f.Template != null && !byId.TryGetValue(f.Template, out template))
                         throw new PackValidationException(PackError.UnknownTeam, packId, f.Path, $"template '{f.Template}' is not a team loaded earlier");
                     TeamEntry e = Make(rom, id, packId, f, template);
+                    if (f.ArtFile != null)
+                        e.ArtData = art?.Invoke(packId, f.ArtFile) ?? throw new PackValidationException(PackError.FileMissing, packId, f.Path,
+                            $"art file '{f.ArtFile}' is not a team-art file of the pack");
+                    else e.ArtData = template?.ArtData;
                     entries.Add(e);
                     byId.Add(id, e);
                 }
@@ -166,7 +179,7 @@ namespace Kunio.Game.Content.TeamFiles
                 Names = f.Names ?? template?.Names ?? throw new PackValidationException(PackError.ManifestInvalid, packId, f.Path, "a team made from a classic template needs its own names"),
                 PlayerNames = players,
                 SeriesPoints = f.SeriesPoints ?? template?.SeriesPoints,
-                ArtSheet = f.ArtSheet ?? template?.ArtSheet,
+                ArtFile = f.ArtFile,
             };
         }
 

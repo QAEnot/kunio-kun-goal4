@@ -159,6 +159,9 @@ public sealed class PpuFrameSource : IDisposable
 
     /// <summary>E16.c: draw the players of the modern view with the T358 hack's graphics (<paramref name="image"/>; null: the
     /// original's). <paramref name="systemPalette"/> gives the kit colours. Set before the first step.</summary>
+    /// <summary>E7.u: RAM side <paramref name="side"/>'s players drawn with image team <paramref name="team"/> (-1: the engine team).</summary>
+    public void SetArtTeam(int side, int team) => _presentation.Sprites?.Players?.SetArtTeam(side, team);
+
     public void UseT358Players(Kunio.Game.Core.Sprites.T358SpriteImage? image, byte[] systemPalette)
     {
         if (_presentation.Sprites is not { } sprites) return;

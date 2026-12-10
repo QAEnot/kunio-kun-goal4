@@ -71,19 +71,19 @@ public sealed class VersusArt
         var teams = new int[2];
         for (int side = 0; side < 2; side++)
         {
-            teams[side] = config.Team(side);
-            if (teams[side] < 0 || teams[side] >= T358SpriteImage.Teams) return null;
+            teams[side] = Kunio.Client.Boot.TeamChoice.ImageTeam(config, side);                          // E7.u: a mod team's own emblem
+            if (teams[side] < 0 || teams[side] >= image.TeamCount) return null;
             emblems[side] = new byte[Size * Size * 3];
             if (!image.Emblem(teams[side], emblems[side])) return null;
             names[side] = Kunio.Client.Boot.TeamChoice.Entry(config, side) is { } mod ? mod.Name(text).ToUpperInvariant()   // E7.o
-                : Regex.Replace(text[$"team.{teams[side]}"], @"\s+\d+$", "").ToUpperInvariant();     // "Япония 1": no variant digit
+                : Regex.Replace(text[$"team.{image.Classic(teams[side])}"], @"\s+\d+$", "").ToUpperInvariant();     // "Япония 1": no variant digit
         }
 
         var logo = new byte[T358SpriteImage.VersusWidth * T358SpriteImage.VersusHeight];
         if (!image.VersusLogo(logo)) return null;
-        string key = ContinentKeys[Continent[teams[0]]];
+        string key = ContinentKeys[Continent[image.Classic(teams[0])]];
         string[] header = { text[$"versus.{key}.1"], text[$"versus.{key}.2"] };
-        return new VersusArt(sprites, font, emblems, names, header, teams, logo, image.Vehicle(teams[0]));
+        return new VersusArt(sprites, font, emblems, names, header, Array.ConvertAll(teams, image.Classic), logo, image.Vehicle(teams[0]));
     }
 
     /// <summary>Draws the screen of frame <paramref name="frame"/> (0: the first of the versus screen) over <paramref name="rgb"/>

@@ -174,7 +174,7 @@ same team may play on both sides.
     { "names": { "ru": "Волк", "en": "Wolf" }, "hp": 48, "speedClass": 1, "contact": 2, "aiClass": 1, "skills": 0,
       "super": { "id": "0x0F", "power": 32 } }
   ],
-  "art": { "sheet": "graphics/red-wolves.team.png" }
+  "art": { "file": "graphics/red-wolves.art.bin" }
 }
 ```
 
@@ -192,10 +192,10 @@ same team may play on both sides.
 | `series.points` | points for beating the team in the series (05:B46C). |
 | `palettes` | 2 bytes: the original view's sprite palette sets of the team (05:BDD6/BDD7 row, `$05AF-$05B1`); copy from a template. The modern view uses kits (§3.14), and a team's kits are given by its stable id. |
 | `characters` | exactly 6 (the team's line-up 1-6; Japan 1 and Japan 2 are two classic teams of 6). Each: `names` (as above, 1..8 characters), `hp` 0-255, `speedClass` 0-3, `contact` 0-3 (contact strength 20/15/12/8), `aiClass` 0-3, `skills` 0-255 (byte 3 of the original's record; bits as in T358-LINEUP.md), `extra` optional `[b1, b2]`: the record's other bits (default 0; kept so classic teams round-trip), `super` `{ "id": 0-0x30 (an existing super, §3.6), "power": 0-255 }`. |
-| `art` | the team's graphics: a team sheet (§3.7, E7.g) with idle body, heads, super frames, emblem, flag, VS vehicle and screen poses. A team without `art` takes its template's art. |
+| `art` | `file`: the team's graphics, a `team-art` file of the same pack (§3.20, E7.u). A team without `art` takes its template's art. |
 
 Values that the original takes from screen tables by team id (VS figures, goal-screen poses, half-time figures, victory scene,
-line-up screen) are given by the team's art (E7.g); until E7.g a team takes them from its template.
+line-up screen) are the template's, except the heads, character colours and emblem of the team's art (§3.20).
 
 The classic pack has no team files: the loader builds the 14 classic teams (`classic/japan-1` … §3.19) from the ROM rows
 (`TeamRecord.FromClassic`, E7.i), so they are byte-equal to the original. Errors: `InvalidValue` (never clamped), `UnknownField`,
@@ -413,6 +413,19 @@ their tiles with these.
   hash; the server holds the packs it was given and may send a missing mod pack to a client (E7.m). Both team records of a match
   are part of the match start and of the compared state.
 
+### 3.20 Team art (E7.u)
+
+`graphics/<id>.art.bin` (kind `team-art`, mods only), named by a team file's `art.file`: the team's own graphics in the T358 tile
+system (research/notes/SPRITE_TEMPLATE.md, `TeamArt`). "KTEAMAR1"; per character 0-5: 8 192 bytes of heads (256 tiles of 32 bytes,
+planar, the layout of the image's head banks) and 15 bytes (five RGB, palette slots 7-11); the emblem's 56 × 56 colour slots (0-15,
+one byte each); its 39 colour bytes (RGB of slots 3-15). Size 52 425 bytes.
+- The new modes draw the team's players (match, kit, tactics, locker room) with these heads and colours and the versus screen with
+  this emblem; bodies, flags and the vehicle stay the template's. The classic game is unchanged.
+- The editor writes it (template PNG export/import, E7.v); the loader never reads the PNG.
+- Errors: `InvalidValue` (size, magic, a slot above 15), `FileMissing` (a team names a file the pack does not list as `team-art`),
+  `ManifestInvalid` (in a base pack). Display only: in the presentation hash after the stadium image, in load order
+  (`team-art 0 <length>`).
+
 ## 4. Loading
 
 1. Read every pack's `manifest.json`; validate fields (§2) and paths (§1).
@@ -455,7 +468,7 @@ present the same gameplay hash; the server refuses a client whose hash differs
 used).
 
 **Presentation hash** (display only): SHA-256 of `"KNPK-PRESENT-1\n"`, then for every presentation asset in a
-fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`; font files in load order, `font 0 <length>`; the sound image, `sound-image 0 <length>`; the sprite image, `sprite-image 0 <length>`; kit files in load order, `kits 0 <length>`; sprite sheets in load order, `sprite-sheet <chrTile> <length>`; the title image, `title-image 0 <length>`; the intro image, `intro-image 0 <length>`) a line
+fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`; font files in load order, `font 0 <length>`; the sound image, `sound-image 0 <length>`; the sprite image, `sprite-image 0 <length>`; kit files in load order, `kits 0 <length>`; sprite sheets in load order, `sprite-sheet <chrTile> <length>`; the title image, `title-image 0 <length>`; the intro image, `intro-image 0 <length>`; the stadium image; team art files in load order, `team-art 0 <length>`) a line
 `<kind> <id> <length>\n` followed by its bytes. Peers may differ; the lobby shows a notice, not an error.
 
 **Pack list** (display, diagnostics): `id@version` of every loaded pack in load order, e.g.

@@ -22,18 +22,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E7.u: E7.u: team art: TeamArt (T358 heads, colours, emblem), kind team-art and art.file, template PNG export/import, mod teams drawn with their art in match, versus, locker, kit, tactics (2026-12-10)
 - E7.g: E7.g: team art template: T358 tiles (developer), frame survey (148 frames, 136 head tiles), PNG layout and import rules (2026-12-10)
 - E7.f: E7.f: graphics survey: team art in T358 tiles (developer), GRAPHICS_PACKS.md, leaves E7.u (team art) and E7.v (editor graphics tab) (2026-12-10)
 - E7.t: E7.t: smoke TEAM EDITOR restores the whole session (Prg, Rom, RomPath, SourceName) after the editor's reload (2026-12-10)
 - E7.s: E7.s: team editor save/delete succeed when the own team is (no longer) in the reloaded registry; skipped mods named in the status line; smoke TEAM EDITOR with the broken mod passes (2026-12-10)
 - E7.l: E7.l: team editor editing: TeamDraft (every team-file field, both languages, checked by TeamFile.Parse) and ModWriter (save into my-teams or the team's own mod with manifest sha256/size and patch bump, delete, empty mod removed); editor fields and character cells editable for mod teams, New from this team / Save / Hide-Show / Delete with confirmations, classic teams read-only, registry reloaded after changes, scrolling layout; --mods and --team arguments; smoke TEAM EDITOR saves and deletes a new team (2026-12-10)
-- E7.q: E7.q: super preview run by Core (ShotPreview: blank match RAM, ClassicShot.RunHandler + bounds; frames, chain, end) drawn in the team editor (top and side views, chain line, T358 rule checkbox); descriptive RU/EN names editor.super.xx for every super id shown in the sheet; SHOT_DATA.md §4-5; smoke TEAM EDITOR checks Brazil's preview (2026-12-10)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E7.u 60m: [Team art: T358 heads, colours and emblem of a mod team (format, loader, renderer)](E7-content-mods/u-team-art/TASK.md)
+- E7.v 60m: [Team editor: graphics tab (pixel tools on frames and tiles, colours, template export/import)](E7-content-mods/v-editor-graphics/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

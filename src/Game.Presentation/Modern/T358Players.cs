@@ -91,7 +91,7 @@ namespace Kunio.Game.Presentation.Modern
                 Stage(0x31, row.Slice(3), one);
                 Stage(0x32, row.Slice(6), one);
                 // Slots 3-6 (shirt and shorts, light and dark): SpritePalettes.Update, from the kit.
-                (int team, int c) = Teams.FromEngine(ram[0x52C + (o & 1)], ram[0x532 + o] % 12);
+                (int team, int c) = Who(ram, o & 1, o);
                 _image.CharacterColours(team, c, character);
                 character.CopyTo(row.Slice(21));
                 ReadOnlySpan<byte> shared = Shared[o & 3];
@@ -125,7 +125,7 @@ namespace Kunio.Game.Presentation.Modern
             if (!_image.PlayerFrame(m, _pieces)) return;
             int facing = T358SpriteImage.Facing(ram, o);
             int flip = (((facing & 0x80) ^ 0x80) >> 1) | flag;
-            (int team, int character) = Teams.FromEngine(ram[0x52C + (o & 1)], ram[0x532 + o] % 12);
+            (int team, int character) = Who(ram, o & 1, o);
             bool keeper = o >= 10;
             for (int k = 0; k < _pieces.Count; k++)
             {
@@ -194,7 +194,7 @@ namespace Kunio.Game.Presentation.Modern
                     side = ram[0x1F] & 1;
                     slot = side + (o >> 1) * 2;
                 }
-                (int team, int c) = Teams.FromEngine(ram[0x52C + side], ram[0x532 + slot] % 12);
+                (int team, int c) = Who(ram, side, slot);
                 _image.CharacterColours(team, c, character);
                 character.CopyTo(_palettes.Row(slot).Slice(21));
                 int x = (ram[0x314 + o] | ram[0x327 + o] << 8) - camera, lifted = ram[0x3C2 + o];
@@ -217,6 +217,18 @@ namespace Kunio.Game.Presentation.Modern
 
         /// <summary>Colour slot of a pixel of a T358 part.</summary>
         public int Pixel(int tile, int row, int column) => _image.Pixel(tile, row, column);
+
+        private readonly int[] _artTeams = { -1, -1 };
+
+        /// <summary>E7.u: draws RAM side <paramref name="side"/>'s players with the image's team <paramref name="team"/> (a mod team's own
+        /// art, <see cref="T358SpriteImage.AddArt"/>) instead of the engine team; -1 back to the engine team.</summary>
+        public void SetArtTeam(int side, int team) => _artTeams[side & 1] = team;
+
+        private (int Team, int Character) Who(ReadOnlySpan<byte> ram, int side, int slot)
+        {
+            (int team, int c) = Teams.FromEngine(ram[0x52C + side], ram[0x532 + slot] % 12);
+            return (_artTeams[side] >= 0 ? _artTeams[side] : team, c);
+        }
 
         // 0C:$9D29
         // Same shape: equal command bytes (durations, effects, ends) step by step and equal FC targets; the frame values may differ.
