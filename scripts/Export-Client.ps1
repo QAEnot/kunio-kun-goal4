@@ -83,12 +83,17 @@ $ErrorActionPreference = 'Continue'                                         # Go
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath $exe)) { Get-Content $log -Tail 40; throw "Export failed (see $log)." }
 New-Item -ItemType Directory -Force -Path (Join-Path $gameDir 'packs') | Out-Null
+# E7.k: the team editor is the same build under its own name (it opens the editor by its file name) and reads mods/ like the game.
+Copy-Item -LiteralPath $exe -Destination (Join-Path $gameDir 'KunioTeamEditor.exe') -Force
+Copy-Item -LiteralPath ([System.IO.Path]::ChangeExtension($exe, '.pck')) -Destination (Join-Path $gameDir 'KunioTeamEditor.pck') -Force
+New-Item -ItemType Directory -Force -Path (Join-Path $gameDir 'mods') | Out-Null
 @"
 Kunio-kun no Nekketsu Soccer League - fan remake, preview build ($Version).
 
 1. Put the classic content pack in packs/classic next to Kunio.exe
    (the folder that holds manifest.json). The pack is built from your own ROM and is not part of this archive.
 2. Run Kunio.exe. Options: Video -> Screen 16:9 / 4:3.
+3. Mods (teams): put each mod's folder (with its manifest.json) in mods/. KunioTeamEditor.exe shows every team.
 "@ | Set-Content -LiteralPath (Join-Path $gameDir 'README.txt') -Encoding utf8
 
 $zip = Join-Path $outDir "kunio-$Version-windows.zip"

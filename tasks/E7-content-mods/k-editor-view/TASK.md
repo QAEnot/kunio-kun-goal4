@@ -1,11 +1,11 @@
 ---
 id: E7.k
 title: Team editor exe (view): mods folder loading, team list and team sheet (behaviour, environment, characters, stats, supers)
-status: todo
+status: done
 estimate: 90m
 depends: E7.o
-scope: src/Game.Content/Teams/; tests/Game.Content.Tests/Teams/; godot/Scripts/TeamEditor/; godot/Scenes/TeamEditor.tscn; godot/Scripts/Boot/RomPicker.cs; godot/Scripts/Boot/KunioSession.cs; godot/Scripts/Settings/ClientSettings.cs; data/text/; scripts/Export-Client.ps1; tasks/E7-content-mods/k-editor-view/
-owner: claude
+scope: src/Game.Content/Teams/; tests/Game.Content.Tests/Teams/; godot/Scripts/TeamEditor/; godot/Scenes/TeamEditor.tscn; godot/Scripts/Boot/RomPicker.cs; godot/Scripts/Boot/KunioSession.cs; godot/Scripts/Settings/ClientSettings.cs; data/text/; scripts/Export-Client.ps1; tasks/E7-content-mods/k-editor-view/; src/Game.Content/Packs/ModSet.cs; tests/Game.Content.Tests/FontTests.cs
+owner:
 assignee: claude
 needs: rom
 ---
@@ -34,4 +34,4 @@ super and power). Read-only; editing is E7.l, super previews E7.q, animations E7
 5. Smoke: the editor view with a temporary mod shows 15 teams and the mod team's sheet.
 
 ## Done when
-- [ ] Mods load in the client; editor exe shows every team's sheet; tests and smoke pass.
+- [x] Mods load in the client; editor exe shows every team's sheet; tests and smoke pass.

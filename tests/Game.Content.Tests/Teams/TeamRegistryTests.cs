@@ -183,4 +183,58 @@ public sealed class TeamRegistryTests : IDisposable
         Assert.True(m.Over);
         Assert.Equal(0x77, wolves.Record.Roster(0, 0));   // the match played a copy
     }
+
+    /// <summary>E7.k: the mods folder: the player's order first, then by name; a broken mod is skipped with its error.</summary>
+    [SkippableFact]
+    public void ModsFolderLoadsInOrderAndSkipsBrokenMods()
+    {
+        string classic = Classic();
+        string mods = Path.Combine(_root, "mods");
+        Directory.CreateDirectory(mods);
+        foreach (string id in new[] { "a-mod", "b-mod" })
+            Directory.Move(Mod(id, ("t", new JsonObject { ["id"] = "t", ["template"] = "classic/italy", ["names"] = Names("Т", "T") })), Path.Combine(mods, id));
+        Directory.CreateDirectory(Path.Combine(mods, "broken"));
+        File.WriteAllText(Path.Combine(mods, "broken", "manifest.json"), "{");
+        Directory.CreateDirectory(Path.Combine(mods, "no-manifest"));
+
+        ResolvedContent c = ModSet.Load(classic, mods, new[] { "b-mod", "missing" }, out IReadOnlyList<string> errors);
+        Assert.Equal(new[] { "b-mod/t", "a-mod/t" }, c.Teams.ModTeams.Select(t => t.StableId));
+        Assert.Single(errors);
+        Assert.StartsWith("broken:", errors[0]);
+        Assert.Empty(ModSet.Folders(Path.Combine(_root, "nowhere"), null));
+        ResolvedContent none = ModSet.Load(classic, null, null, out errors);
+        Assert.Equal(ContentPack.LoadSet(classic).GameplayHash, none.GameplayHash);
+        Assert.Empty(errors);
+    }
+
+    /// <summary>E7.k: the editor's sheet of a classic team and of a mod team.</summary>
+    [SkippableFact]
+    public void TeamSheetShowsTheRecord()
+    {
+        string classic = Classic();
+        var team = new JsonObject
+        {
+            ["id"] = "w", ["template"] = "classic/japan-2", ["names"] = Names("Волки", "Wolves"),
+            ["characters"] = new JsonArray(Enumerable.Range(0, 6).Select(i => (JsonNode)new JsonObject
+                { ["names"] = Names($"В{i}", $"W{i}"), ["contact"] = 3, ["speedClass"] = 2 }).ToArray()),
+        };
+        ResolvedContent c = ContentPack.LoadSet(classic, Mod("m", ("w", team)));
+        var en = Kunio.Game.Content.Text.Strings.Create("en", c.Text);
+        TeamSheet brazil = TeamSheet.Of(c.Teams.Find("classic/brazil")!, en);
+        Assert.Equal("BRAZIL", brazil.Name);
+        Assert.Equal(6, brazil.Characters.Count);
+        TeamRecord r = brazil.Entry.Record;
+        Assert.Equal(r.Roster(2, 0), brazil.Characters[2].Hp);
+        Assert.Equal(TeamSheet.ContactStrengths[r.Roster(2, 2) & 3], brazil.Characters[2].ContactStrength);
+        Assert.Equal(r.SuperId(2), brazil.Characters[2].SuperId);
+        Assert.Contains(brazil.Fields, f => f.Key == "editor.field.id" && f.Value == "classic/brazil");
+
+        TeamSheet wolves = TeamSheet.Of(c.Teams.Find("m/w")!, en);
+        Assert.Equal("Wolves", wolves.Name);
+        Assert.Equal(new[] { 7, 8, 9, 10, 11, 12 }, wolves.Characters.Select(ch => ch.Number));   // Japan 2's numbers
+        Assert.All(wolves.Characters, ch => Assert.Equal(8, ch.ContactStrength));
+        Assert.All(wolves.Characters, ch => Assert.Equal('C', ch.SpeedLetter));
+        Assert.Equal("W3", wolves.Characters[3].Name);
+        Assert.Contains(wolves.Fields, f => f.Key == "editor.field.look" && f.Value == "JAPAN 2");
+    }
 }

@@ -63,6 +63,9 @@ public sealed class ClientSettings
     /// <summary>E7.o: teams not offered on team select (stable ids, docs/CONTENT_PACKS.md §3.19); they still load.</summary>
     public string[] HiddenTeams { get; set; } = Array.Empty<string>();
 
+    /// <summary>E7.k: the load order of the mods folder (folder names, top first); folders not listed load after them by name.</summary>
+    public string[] Mods { get; set; } = Array.Empty<string>();
+
     private static string[] NewKits()
     {
         var kits = new string[KitTeams];
@@ -75,6 +78,7 @@ public sealed class ClientSettings
         var c = (ClientSettings)MemberwiseClone();
         c.Kits = (string[])Kits.Clone();
         c.HiddenTeams = (string[])HiddenTeams.Clone();
+        c.Mods = (string[])Mods.Clone();
         return c;
     }
 
@@ -95,6 +99,8 @@ public sealed class ClientSettings
             if (Kits[i] is null || Kits[i].Length > 0 && !Kunio.Game.Presentation.Modern.KitPick.TryParse(Kits[i], out _)) { Kits[i] = ""; changed = true; }
         if (HiddenTeams is null || System.Linq.Enumerable.Any(HiddenTeams, h => string.IsNullOrEmpty(h)))
         { HiddenTeams = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(HiddenTeams ?? Array.Empty<string>(), h => !string.IsNullOrEmpty(h))); changed = true; }
+        if (Mods is null || System.Linq.Enumerable.Any(Mods, m => string.IsNullOrEmpty(m)))
+        { Mods = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(Mods ?? Array.Empty<string>(), m => !string.IsNullOrEmpty(m))); changed = true; }
         int v = Math.Clamp(MasterVolume, 0, 100);
         if (v != MasterVolume) { MasterVolume = v; changed = true; }
         return changed;
@@ -104,7 +110,8 @@ public sealed class ClientSettings
         obj is ClientSettings o && o.WindowMode == WindowMode && o.WindowWidth == WindowWidth && o.WindowHeight == WindowHeight
         && o.IntegerScaling == IntegerScaling && o.Aspect == Aspect && o.Screen == Screen && o.Filter == Filter && o.VSync == VSync && o.FpsCap == FpsCap
         && o.SpriteLimit == SpriteLimit && o.MasterVolume == MasterVolume && o.TapBuffer == TapBuffer && o.Language == Language
-        && System.Linq.Enumerable.SequenceEqual(o.Kits, Kits) && System.Linq.Enumerable.SequenceEqual(o.HiddenTeams, HiddenTeams);
+        && System.Linq.Enumerable.SequenceEqual(o.Kits, Kits) && System.Linq.Enumerable.SequenceEqual(o.HiddenTeams, HiddenTeams)
+        && System.Linq.Enumerable.SequenceEqual(o.Mods, Mods);
 
     public override int GetHashCode() => HashCode.Combine(WindowMode, WindowWidth, WindowHeight, Aspect, FpsCap, MasterVolume);
 }

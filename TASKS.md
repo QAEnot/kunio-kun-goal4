@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 288 из 288 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 289 из 291 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -320,7 +320,7 @@
 | E6.g | &nbsp;&nbsp;&nbsp;&nbsp;[Controller changes during a match as step commands](tasks/E6-twelve-players/g-commands/TASK.md) | ✅ | 60m | E6.d | → claude |
 | E6.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client: extended line-ups with local pads; markers for every human](tasks/E6-twelve-players/h-client/TASK.md) | ✅ | 60m | E6.d | → claude |
 | E6.i | &nbsp;&nbsp;&nbsp;&nbsp;[Soak: 12-human matches to the end, determinism and snapshot round trips](tasks/E6-twelve-players/i-soak/TASK.md) | ✅ | 60m | E6.e, E6.f, E6.g | → claude |
-| E7 | **[Content packs and mods: team editor, custom teams, supers, graphics](tasks/E7-content-mods/GROUP.md)** | ✅ |  |  |  |
+| E7 | **[Content packs and mods: team editor, custom teams, supers, graphics](tasks/E7-content-mods/GROUP.md)** | ◐ |  |  |  |
 | E7.a | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack format specification](tasks/E7-content-mods/a-pack-format/TASK.md) | ✅ | 60m |  | → claude |
 | E7.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack loader and validator](tasks/E7-content-mods/b-pack-loader/TASK.md) | ✅ | 60m | E7.a, E8.b | → claude |
 | E7.c | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: every table indexed by the team id, the id's behaviour bits, per-side team record](tasks/E7-content-mods/c-team-data-survey/TASK.md) | ✅ | 60m | E8.a | → claude |
@@ -331,8 +331,11 @@
 | E7.h | &nbsp;&nbsp;&nbsp;&nbsp;[Format: team, character and super files, team registry and hide list (CONTENT_PACKS.md §3.5/§3.6)](tasks/E7-content-mods/h-team-format/TASK.md) | ✅ | 60m | E7.c, E7.d | → claude |
 | E7.i | &nbsp;&nbsp;&nbsp;&nbsp;[Core: per-side TeamRecord replaces the team-id table reads (classic teams byte-equal)](tasks/E7-content-mods/i-core-team-record/TASK.md) | ✅ | 60m | E7.c, E7.h | → claude |
 | E7.j | &nbsp;&nbsp;&nbsp;&nbsp;[Loader and registry: team files, classic teams by stable id, team lists of every mode, hidden teams](tasks/E7-content-mods/j-team-loader/TASK.md) | ✅ | 60m | E7.h, E7.i | → claude |
+| E7.k | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor exe (view): mods folder loading, team list and team sheet (behaviour, environment, characters, stats, supers)](tasks/E7-content-mods/k-editor-view/TASK.md) | ✅ | 90m | E7.o | → claude |
 | E7.n | &nbsp;&nbsp;&nbsp;&nbsp;[Core display and environment reads from TeamRecord (palettes, faces, screens, field set, music, weather)](tasks/E7-content-mods/n-core-display-reads/TASK.md) | ✅ | 60m | E7.i | → claude |
 | E7.o | &nbsp;&nbsp;&nbsp;&nbsp;[Team select of the registry: mod teams offered and played locally, hidden teams setting](tasks/E7-content-mods/o-team-select-registry/TASK.md) | ✅ | 90m | E7.j | → claude |
+| E7.q | &nbsp;&nbsp;&nbsp;&nbsp;[Super preview in the team editor (trajectory from Core) and descriptive names of the supers](tasks/E7-content-mods/q-super-preview/TASK.md) | ☐ | 90m | E7.k | claude |
+| E7.r | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: characters' animations and states (T358 sprite records, the real renderer)](tasks/E7-content-mods/r-editor-animations/TASK.md) | ☐ | 90m | E7.k | claude |
 | E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ✅ |  |  |  |
 | E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ✅ | 60m |  | → claude |
 | E8.b | &nbsp;&nbsp;&nbsp;&nbsp;[ClassicPrgRom built from byte ranges (no full ROM needed)](tasks/E8-rom-free-data/b-sparse-rom/TASK.md) | ✅ | 60m | E8.a | → claude |
