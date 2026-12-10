@@ -90,8 +90,9 @@ namespace Kunio.Game.Core
             {
                 if (ram[0x52C + x] < 0x80) continue;
                 int y = (ram[0x52C + x] & 0x0F) << 1;
-                ram[0x5D3 + x] = Bank05(rom, 0xBD18 + y);
-                ram[0x530 + x] = Bank05(rom, 0xBD19 + y);
+                TeamRecord? side = TeamRecord.Current(x);                       // E7.i
+                ram[0x5D3 + x] = side?.SecondHalfTactics ?? Bank05(rom, 0xBD18 + y);
+                ram[0x530 + x] = side?.SecondHalfFormation ?? Bank05(rom, 0xBD19 + y);
             }
             ram[0x668] = ram[0x66C] = ram[0x670] = 0x44;
             ram[0x669] = ram[0x66D] = ram[0x671] = 0x43;

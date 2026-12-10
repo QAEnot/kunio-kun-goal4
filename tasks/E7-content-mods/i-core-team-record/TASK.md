@@ -1,10 +1,10 @@
 ---
 id: E7.i
 title: Core: per-side TeamRecord replaces the team-id table reads (classic teams byte-equal)
-status: todo
+status: done
 estimate: 60m
 depends: E7.c, E7.h
-scope: src/Game.Core/Teams/; src/Game.Core/Classic*.cs; src/Game.Core/Start/; src/Game.Core/Screens/; src/Game.Core/Flow/; tests/Game.Core.Tests/Teams/; tasks/E7-content-mods/i-core-team-record/
+scope: src/Game.Core/Teams/; src/Game.Core/Classic*.cs; src/Game.Core/Start/; src/Game.Core/Screens/; src/Game.Core/Flow/; tests/Game.Core.Tests/TeamData/; tasks/E7-content-mods/i-core-team-record/
 owner:
 assignee: claude
 needs: rom
@@ -32,7 +32,7 @@ gameplay part already fills the hour: E7.i.2 display reads). Custom teams come f
 2. `MatchStarter` fills two records from the flow teams; the match snapshot includes them.
 3. Replace the gameplay reads (roster 01:BD18, super 04:BD12, kickoff 00:BEF6, AI 03:8DF5/BAA1/AADC, id tests {6,9,A,B,E},
    environment 05:BA8E/BA92/BAA2) by `record[side]` with the same arithmetic; keep the `$2C/$2D` pointer bytes for RAM equality.
-4. Tests `tests/Game.Core.Tests/Teams/TeamRecordTests.cs`: `FromClassic` of all 14 teams equals the ROM rows; a mirror match
+4. Tests `tests/Game.Core.Tests/TeamData/TeamRecordTests.cs`: `FromClassic` of all 14 teams equals the ROM rows; a mirror match
    (same flow team both sides) runs 2 halves without exception and is deterministic.
 
 ## Do not
@@ -42,4 +42,4 @@ gameplay part already fills the hour: E7.i.2 display reads). Custom teams come f
 - Filtered tests of the touched classes plus the existing ROM-equality / trace tests of kickoff, shots and AI: all pass unchanged.
 
 ## Done when
-- [ ] Gameplay reads go through `TeamRecord`; tests above pass; display reads split into a card if not done.
+- [x] Gameplay reads go through `TeamRecord`; tests above pass; display reads split into a card if not done.

@@ -45,7 +45,7 @@ namespace Kunio.Game.Core
             int group = Group(movement);
             if (group < 0) return 0;
             ram[0x1C] = (byte)group;
-            int y = (ram[0x52C + team] & 0x0C) >> 1;
+            int y = TeamRecord.Current(team) is { } record ? record.AiGroup << 1 : (ram[0x52C + team] & 0x0C) >> 1;   // E7.i
             ram[0x2C] = B3(rom, 0xBAA1 + y); ram[0x2D] = B3(rom, 0xBAA2 + y);
             y = (ram[0x45] & 3) | ram[0x1C];
             return (byte)(ClassicCpuSpace.Read(ram, rom, (ram[0x2C] | ram[0x2D] << 8) + y, 3) | 0x80);

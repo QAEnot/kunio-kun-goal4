@@ -132,7 +132,8 @@ namespace Kunio.Game.Core
             int y = x & 1;
             if ((ram[0x5D3 + y] & 3) == 0) { PassUnlessMode2(ram, x, y, rom); return; }
             y = ((ram[0x52C + (x & 1)] & 0x0F) << 1) & 0xFF;
-            ram[0x1D] = B3(rom, 0x8DF5 + y); ram[0x1E] = B3(rom, 0x8DF6 + y);
+            TeamRecord? record = TeamRecord.Current(x & 1);                     // E7.i
+            ram[0x1D] = record?.CarrierAi0 ?? B3(rom, 0x8DF5 + y); ram[0x1E] = record?.CarrierAi1 ?? B3(rom, 0x8DF6 + y);
             // 9812
             ram[0x1F] = (byte)((ram[0x4FD + x] & 0xC0) >> 4);
             ram[0x20] = (byte)((ram[0x45] & 7) - 4);

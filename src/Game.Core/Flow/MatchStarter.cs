@@ -8,9 +8,10 @@ namespace Kunio.Game.Core.Flow
         private readonly byte[] _ram, _padHumans;
         private readonly byte[]? _humans;
 
-        internal MatchStart(byte[] ram, byte[] padHumans, HumanControl? humans)
+        internal MatchStart(byte[] ram, byte[] padHumans, HumanControl? humans, TeamRecord[] teams)
         {
             _ram = ram;
+            Teams = teams;
             _padHumans = padHumans;
             if (humans != null)
             {
@@ -26,6 +27,10 @@ namespace Kunio.Game.Core.Flow
         /// depend on the host side.</summary>
         public ReadOnlySpan<byte> PadHumans => _padHumans;
 
+        /// <summary>E7.i: the team records of the two sides (0 left, 1 right) the setup read and the match reads
+        /// (<see cref="ClassicMatch.Teams"/>).</summary>
+        public TeamRecord[] Teams { get; }
+
         /// <summary>E6.d: the line-up is not the four pads' (<see cref="Humans"/>): the match steps with 12 pad bytes by human number.</summary>
         public bool Extended => _humans != null;
 
@@ -39,7 +44,7 @@ namespace Kunio.Game.Core.Flow
         }
 
         /// <summary>The match of this start (<paramref name="rules"/>: <see cref="ClassicMatch.Rules"/>), its humans set when <see cref="Extended"/>.</summary>
-        public ClassicMatch Match(ClassicPrgRom rom, MatchRules? rules) => new ClassicMatch(rom, _ram) { Rules = rules, Humans = Humans() };
+        public ClassicMatch Match(ClassicPrgRom rom, MatchRules? rules) => new ClassicMatch(rom, _ram) { Rules = rules, Humans = Humans(), Teams = Teams };
     }
 
     /// <summary>
@@ -58,8 +63,12 @@ namespace Kunio.Game.Core.Flow
         public const byte TournamentMode = 0x62, TrainingMode = 0x22;
 
         /// <param name="seed">RNG state ($45 low, $46 high) before the setup; 0 is a fixed point of the generator.</param>
-        public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed)
+        public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed) => Start(config, rom, seed, Records(config, rom));
+
+        /// <summary>E7.i: <paramref name="teams"/> null: the setup reads the original's tables (tests compare both ways).</summary>
+        internal static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed, TeamRecord[]? teams)
         {
+            using var scope = ClassicStepState.Enter(new ClassicStepState { Teams = teams });   // E7.i: the setup reads the records
             byte[] ram = Prepare(config, rom, seed, out byte[] pads, out HumanControl? humans);
             ClassicStartTransition.Run(ram, rom);
             ram[0x55A] = ClassicHalfTimeMenu.Read(ram, rom, 0xA6D1 + ram[0x529]);
@@ -67,7 +76,7 @@ namespace Kunio.Game.Core.Flow
             ram[0x496] = 0x40;                                                  // the last direction of object 0, from the menus
             SetClock(ram, config.HalfSeconds);                                  // a PK mode's first kickoff sets the kick's
             if (humans != null) HumanSetup.Apply(ram, humans);
-            return new MatchStart(ram, pads, humans);
+            return new MatchStart(ram, pads, humans, teams ?? Records(config, rom));
         }
 
         /// <summary>
@@ -121,6 +130,15 @@ namespace Kunio.Game.Core.Flow
             Environment(ram, config);
             ClassicStartReset.Initialize(ram, rom);
             return ram;
+        }
+
+        /// <summary>E7.i: the records of the sides (the host's team on the left, as <see cref="Prepare"/>).</summary>
+        public static TeamRecord[] Records(MatchConfig config, ClassicPrgRom rom)
+        {
+            if (config is null) throw new ArgumentNullException(nameof(config));
+            int left = config.HostTeam;
+            return new[] { TeamRecord.FromClassic(rom, Teams.EngineTeam(config.Team(left))),
+                           TeamRecord.FromClassic(rom, Teams.EngineTeam(config.Team(left ^ 1))) };
         }
 
         /// <summary>$57 at the start of a match in <paramref name="mode"/>.</summary>

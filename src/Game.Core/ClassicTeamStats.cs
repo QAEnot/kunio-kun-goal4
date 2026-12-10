@@ -34,8 +34,9 @@ namespace Kunio.Game.Core
         private static void Team(Span<byte> ram, ClassicPrgRom rom, int team)
         {
             int y = (ram[0x52C + team] & 0x0F) << 1;
-            ram[0x2C] = Bank01(rom, 0xBD18 + y);
-            ram[0x2D] = Bank01(rom, 0xBD19 + y);
+            TeamRecord? record = TeamRecord.Current(team);                      // E7.i
+            ram[0x2C] = record != null ? (byte)record.RosterPointer : Bank01(rom, 0xBD18 + y);
+            ram[0x2D] = record != null ? (byte)(record.RosterPointer >> 8) : Bank01(rom, 0xBD19 + y);
             int roster = ram[0x2C] | ram[0x2D] << 8;
             for (int x = team; x < 0x0C; x += 2)
             {
@@ -51,10 +52,20 @@ namespace Kunio.Game.Core
                 else control = (ram[0x650 + x] & 0xF0) | 0x08;
                 ram[0x650 + x] = (byte)control;
                 int p = (ram[0x532 + x] << 2) & 0xFF;
-                ram[0x4E4 + x] = Read(ram, rom, roster + p);
-                ram[0x4D7 + x] = Read(ram, rom, roster + p + 1);
-                ram[0x4FD + x] = Read(ram, rom, roster + p + 2);
-                ram[0x4F1 + x] = Read(ram, rom, roster + p + 3);
+                if (record != null)
+                {
+                    ram[0x4E4 + x] = record.Roster(p >> 2, 0);
+                    ram[0x4D7 + x] = record.Roster(p >> 2, 1);
+                    ram[0x4FD + x] = record.Roster(p >> 2, 2);
+                    ram[0x4F1 + x] = record.Roster(p >> 2, 3);
+                }
+                else
+                {
+                    ram[0x4E4 + x] = Read(ram, rom, roster + p);
+                    ram[0x4D7 + x] = Read(ram, rom, roster + p + 1);
+                    ram[0x4FD + x] = Read(ram, rom, roster + p + 2);
+                    ram[0x4F1 + x] = Read(ram, rom, roster + p + 3);
+                }
                 Modify(ram, rom, x);
             }
             int f = (ram[0x530 + team] & 0x03) << 1;

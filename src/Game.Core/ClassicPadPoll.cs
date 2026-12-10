@@ -52,6 +52,10 @@ namespace Kunio.Game.Core
         /// <summary>E23.b: the T358 hack's super shot state in a match with <see cref="Flow.ShotRule.Hack"/> (<see cref="Flow.T358Supers"/>).</summary>
         public Flow.T358Supers Supers { get; } = new Flow.T358Supers();
 
+        /// <summary>E7.i: the team records of the two sides (index 0 left, 1 right; research/notes/TEAM_DATA.md); null: the original's
+        /// team-indexed tables are read. A setting of the match, not changed by the steps, not in snapshots.</summary>
+        public TeamRecord[]? Teams { get; set; }
+
         /// <summary>E6.b: the humans of a match outside the four-pad line-up (<see cref="Flow.HumanControl"/>); null: the classic line-up,
         /// whose pads are the RAM's four. Part of the snapshot while set.</summary>
         public Flow.HumanControl? Humans { get; set; }

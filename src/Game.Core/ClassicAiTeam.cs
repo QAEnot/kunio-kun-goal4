@@ -957,8 +957,7 @@ namespace Kunio.Game.Core
             }
             y = ram[0x4D6];
             ram[0x65C + y] = 0x0F;
-            int type = ram[0x52C + x] & 0x0F;
-            if (type == 6 || type == 0x0E || type == 9 || type == 0x0A || type == 0x0B)
+            if (ForcesFormation1(ram, x))                                       // E7.i: the original's ids 6, 9, $A, $B, $E
             {
                 ram[0x530 + x] = (byte)((ram[0x530 + x] & 0xFC) | 1);
                 ApplyFormationRoles(ram, x, rom);
@@ -1043,8 +1042,7 @@ namespace Kunio.Game.Core
             int nearest = ram[0x674 + ((keeper ^ 1) & 1)];
             ram[0x1C] = ClassicAiMath.Distance(ram, keeper, nearest);
             ram[0x666 + x] = B3(rom, 0xA597 + TopBits(ram, x)) >= ram[0x1C] ? (byte)0x28 : (byte)0x0D;
-            int type = ram[0x52C + x] & 0x0F;
-            if (type == 6 || type == 0x0E || type == 9 || type == 0x0A || type == 0x0B)
+            if (ForcesFormation1(ram, x))                                       // E7.i: the original's ids 6, 9, $A, $B, $E
             {
                 ram[0x530 + x] = (byte)((ram[0x530 + x] & 0xFC) | 2);
                 ApplyFormationRoles(ram, x, rom);
@@ -1271,5 +1269,13 @@ namespace Kunio.Game.Core
             ClassicCpuSpace.Read(ram, rom, (ram[zp] | ram[zp + 1] << 8) + y, 3);
 
         private static byte B3(ClassicPrgRom rom, int address) => rom.ReadByte(ClassicRomAddress.Source(3, (ushort)address));
+
+        // E7.i: the side's record, else the original's id test.
+        private static bool ForcesFormation1(Span<byte> ram, int x)
+        {
+            if (TeamRecord.Current(x) is { } record) return record.ForceFormation1;
+            int type = ram[0x52C + x] & 0x0F;
+            return type == 6 || type == 0x0E || type == 9 || type == 0x0A || type == 0x0B;
+        }
     }
 }
