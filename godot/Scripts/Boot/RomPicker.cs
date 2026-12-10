@@ -105,14 +105,25 @@ public partial class RomPicker : Control
         var config = new ConfigFile();
         config.Load(SettingsPath);
         if (FindPack((string)config.GetValue("pack", "path", "")) is not { } pack) return false;
-        try { KunioSession.UsePack(ModSet.Load(pack, ModsFolder(), new SettingsStore().Load().Mods, out _)); return true; }
+        try { KunioSession.UsePack(ModSet.Load(pack, ModsFolder(), new SettingsStore().Load().Mods, out _)); s_packPath = pack; return true; }
         catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException) { GD.PrintErr(e.Message); return false; }
     }
 
-    /// <summary>E7.k: mods/ next to the executable; in the Godot editor ../artifacts/mods.</summary>
-    public static string ModsFolder() => OS.HasFeature("editor")
-        ? Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "artifacts", "mods"))
-        : Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath()) ?? ".", "mods");
+    private static string? s_packPath;
+
+    /// <summary>E7.l: the content pack loaded last (the team editor loads it again with its mods after a save or a delete).</summary>
+    internal static string? PackPath { get => s_packPath; set => s_packPath = value; }
+
+    /// <summary>E7.k: mods/ next to the executable; in the Godot editor ../artifacts/mods; <c>--mods &lt;folder&gt;</c> before both.</summary>
+    public static string ModsFolder()
+    {
+        string[] args = OS.GetCmdlineUserArgs();                                // E7.l: --mods <folder> first
+        int at = Array.IndexOf(args, "--mods");
+        if (at >= 0 && at + 1 < args.Length) return Path.GetFullPath(args[at + 1]);
+        return OS.HasFeature("editor")
+            ? Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "artifacts", "mods"))
+            : Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath()) ?? ".", "mods");
+    }
 
     private void LoadPack(string path)
     {
@@ -120,6 +131,7 @@ public partial class RomPicker : Control
         {
             // E7.k: with the mods of the mods folder; a mod that fails is skipped and named.
             KunioSession.UsePack(ModSet.Load(path, ModsFolder(), new SettingsStore().Load().Mods, out var skipped));
+            s_packPath = path;
             string loaded = _text.Format("boot.pack_loaded", KunioSession.Content!.PackList, KunioSession.Content.GameplayHash[..16]);
             foreach (string s in skipped) loaded += "\n" + _text.Format("boot.mod_skipped", s);
             Show(loaded, ok: true);
@@ -628,23 +640,35 @@ public partial class RomPicker : Control
             System.IO.Directory.CreateDirectory(System.IO.Path.Combine(mods, "broken"));
             System.IO.File.WriteAllText(System.IO.Path.Combine(mods, "broken", "manifest.json"), "{");
             KunioSession.Content = ModSet.Load(packPath, mods, null, out var skipped);
+            Kunio.Client.TeamEditor.TeamEditorView.ModsDir = mods;
+            RomPicker.PackPath = packPath;
             view = GD.Load<PackedScene>(Kunio.Client.TeamEditor.TeamEditorView.ScenePath).Instantiate<Kunio.Client.TeamEditor.TeamEditorView>();
             AddChild(view);
             int last = view.Teams.Count - 1;
             view.Select(last);
-            var sheet = view.Sheet;
-            bool ok = view.Teams.Count == 15 && skipped.Count == 1 && sheet != null && sheet.Entry.StableId == "smoke/wolves"
-                && sheet.Characters.Count == 6 && sheet.Characters.All(c => c.Hp == 0x77);
+            var wolves = view.Draft;
+            bool ok = view.Teams.Count == 15 && skipped.Count == 1 && view.Entry?.StableId == "smoke/wolves"
+                && wolves != null && wolves.Characters.All(c => c.Hp == 0x77);
             view.Select(5);
-            ok &= view.Sheet!.Entry.StableId == "classic/brazil" && view.Sheet.Characters.Count == 6;
+            ok &= view.Entry?.StableId == "classic/brazil" && !view.Save();                 // a classic team is read-only
             var shot = view.Preview;                                                // E7.q: Brazil's bouncing super, run by Core
             ok &= shot != null && shot.Super == 0x1D && shot.Chain.Count > 1 && shot.End == Kunio.Game.Core.Shots.ShotEnd.Goal;
-            if (!ok) throw new InvalidOperationException($"team editor: teams={view.Teams.Count} skipped={skipped.Count} sheet={sheet?.Entry.StableId} shot={shot?.Super}/{shot?.End}");
-            GD.Print($"KUNIO SMOKE TEAM EDITOR ok: {view.Teams.Count} teams, {sheet!.Name}, skipped '{skipped[0].Split(':')[0]}', Brazil's super ${shot!.Super:X2} {shot.Frames.Count} frames {shot.End}");
+
+            view.NewTeam();                                                         // E7.l: a new team from Brazil, saved, then deleted
+            view.Draft!.NameEn = "Smoke"; view.Draft.NameRu = "Дым"; view.Draft.Characters[0].Hp = 0x42;
+            bool stored = view.Save();
+            var made = view.Entry;
+            ok &= stored && view.Teams.Count == 16 && made?.StableId == "my-teams/team-1" && made.ClassicIndex == 5
+                && made.Record.Roster(Kunio.Game.Core.Flow.Teams.FirstCharacter(5), 0) == 0x42 && KunioSession.Content!.Teams.Find("my-teams/team-1") != null;
+            bool deleted = view.Delete();
+            ok &= deleted && view.Teams.Count == 15 && !System.IO.Directory.Exists(System.IO.Path.Combine(mods, "my-teams"));
+            if (!ok) throw new InvalidOperationException($"team editor: teams={view.Teams.Count} skipped={skipped.Count} entry={view.Entry?.StableId} shot={shot?.Super}/{shot?.End} saved={stored} deleted={deleted} status='{view.Status}'");
+            GD.Print($"KUNIO SMOKE TEAM EDITOR ok: {view.Teams.Count} teams, skipped '{skipped[0].Split(':')[0]}', Brazil's super ${shot!.Super:X2} {shot.Frames.Count} frames {shot.End}, new team saved and deleted");
         }
         finally
         {
             if (view != null) { RemoveChild(view); view.QueueFree(); }
+            Kunio.Client.TeamEditor.TeamEditorView.ModsDir = "";
             KunioSession.Content = saved;
             try { System.IO.Directory.Delete(mods, true); } catch (System.IO.IOException) { }
         }

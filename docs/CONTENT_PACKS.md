@@ -404,6 +404,11 @@ their tiles with these.
 - **Hidden teams**: a client setting `hiddenTeams` (stable ids); hidden teams are not offered on team select and in the series,
   but still load (a replay or a peer may use them). Classic teams can only be hidden; a mod's team is **deleted** by removing it
   from its pack (the editor rewrites the mod) or the whole mod.
+- **Team editor** (E7.l): a classic team is read-only (hide it, or make a new team from it); a new team is saved into the mod
+  `my-teams` of the mods folder (created with `requires` the base pack's major version); a mod team is saved back into its own mod.
+  The editor writes the team file with every field and `template` = the classic team whose art it shows, updates the file's
+  `sha256`/`size` in the manifest and raises the patch version; deleting a team removes its file and entry, and a mod left without
+  files is removed. Arguments: `--pack <folder>`, `--mods <folder>`, `--team <stable id>`.
 - **Netplay**: the room offers the host's registry; a team is playable only when every peer has its pack with the same gameplay
   hash; the server holds the packs it was given and may send a missing mod pack to a client (E7.m). Both team records of a match
   are part of the match start and of the compared state.

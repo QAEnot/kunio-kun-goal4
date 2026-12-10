@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 290 из 291 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 291 из 292 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -332,6 +332,7 @@
 | E7.i | &nbsp;&nbsp;&nbsp;&nbsp;[Core: per-side TeamRecord replaces the team-id table reads (classic teams byte-equal)](tasks/E7-content-mods/i-core-team-record/TASK.md) | ✅ | 60m | E7.c, E7.h | → claude |
 | E7.j | &nbsp;&nbsp;&nbsp;&nbsp;[Loader and registry: team files, classic teams by stable id, team lists of every mode, hidden teams](tasks/E7-content-mods/j-team-loader/TASK.md) | ✅ | 60m | E7.h, E7.i | → claude |
 | E7.k | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor exe (view): mods folder loading, team list and team sheet (behaviour, environment, characters, stats, supers)](tasks/E7-content-mods/k-editor-view/TASK.md) | ✅ | 90m | E7.o | → claude |
+| E7.l | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor editing - new team from a template, save as a mod, hide and delete](tasks/E7-content-mods/l-editor-edit/TASK.md) | ✅ | 150m | E7.q | → claude |
 | E7.n | &nbsp;&nbsp;&nbsp;&nbsp;[Core display and environment reads from TeamRecord (palettes, faces, screens, field set, music, weather)](tasks/E7-content-mods/n-core-display-reads/TASK.md) | ✅ | 60m | E7.i | → claude |
 | E7.o | &nbsp;&nbsp;&nbsp;&nbsp;[Team select of the registry: mod teams offered and played locally, hidden teams setting](tasks/E7-content-mods/o-team-select-registry/TASK.md) | ✅ | 90m | E7.j | → claude |
 | E7.q | &nbsp;&nbsp;&nbsp;&nbsp;[Super preview in the team editor (trajectory from Core) and descriptive names of the supers](tasks/E7-content-mods/q-super-preview/TASK.md) | ✅ | 90m | E7.k | → claude |

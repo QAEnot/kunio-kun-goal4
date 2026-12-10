@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using Godot;
 using Kunio.Client.Boot;
 using Kunio.Client.Settings;
+using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.TeamFiles;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core.Flow;
@@ -13,74 +16,120 @@ using Kunio.Game.Core.Shots;
 namespace Kunio.Client.TeamEditor;
 
 /// <summary>
-/// E7.k: the team editor (docs/CONTENT_PACKS.md §3.5, §3.19), read-only: the registry's teams (classic, then mod teams; hidden ones
-/// marked) and the selected team's sheet (<see cref="TeamSheet"/>). Opened by the boot when the executable is <c>KunioTeamEditor.exe</c>
-/// or with <c>--team-editor</c>, after the content pack and the mods are loaded. Desktop controls, not the game's pixel UI.
+/// E7.k/E7.l: the team editor (docs/CONTENT_PACKS.md §3.5, §3.19): the registry's teams (classic, then mod teams; hidden ones marked)
+/// and the selected team as a <see cref="TeamDraft"/>. A classic team is read-only (hide it, or make a new team from it); a mod team
+/// is edited and saved back into its mod (<see cref="ModWriter"/>); a new team goes into <see cref="ModWriter.EditorPackId"/>. Opened by
+/// the boot when the executable is <c>KunioTeamEditor.exe</c> or with <c>--team-editor</c>. Desktop controls, not the game's pixel UI.
 /// </summary>
 public partial class TeamEditorView : Control
 {
     public const string ScenePath = "res://Scenes/TeamEditor.tscn";
 
+    private static readonly Regex IdPattern = new("^[a-z0-9][a-z0-9-]{0,31}$", RegexOptions.CultureInvariant);
+
     private Strings _text = null!;
     private ClientSettings _settings = null!;
     private ItemList _list = null!;
     private Label _title = null!;
+    private Label _status = null!;
+    private Button _newButton = null!, _saveButton = null!, _hideButton = null!, _deleteButton = null!;
     private GridContainer _fields = null!;
     private Tree _characters = null!;
     private ShotPreviewView _preview = null!;
     private Label _previewInfo = null!;
     private CheckBox _hackRule = null!;
+    private ConfirmationDialog _confirm = null!;
+    private Action? _confirmed;
     private readonly List<TeamEntry> _teams = new();
+    private int _selected = -1;
+    private bool _filling;
 
     /// <summary>The editor was asked for: the executable's name or the command line.</summary>
     public static bool Requested() =>
         Path.GetFileNameWithoutExtension(OS.GetExecutablePath()).Contains("TeamEditor", StringComparison.OrdinalIgnoreCase)
         || Array.IndexOf(OS.GetCmdlineUserArgs(), "--team-editor") >= 0;
 
+    /// <summary>The mods folder written by the editor (the smoke points it at a temporary folder).</summary>
+    public static string ModsDir { get; set; } = "";
+
     /// <summary>The teams listed (registry order).</summary>
     public IReadOnlyList<TeamEntry> Teams => _teams;
+
+    /// <summary>The selected registry team, or null for a new team not saved yet.</summary>
+    public TeamEntry? Entry => _selected >= 0 && _selected < _teams.Count ? _teams[_selected] : null;
+
+    /// <summary>The team shown, as edited.</summary>
+    public TeamDraft? Draft { get; private set; }
+
+    /// <summary>The draft is a new team (not in a mod yet).</summary>
+    public bool IsNew { get; private set; }
+
+    /// <summary>The draft has changes not saved.</summary>
+    public bool Dirty { get; private set; }
+
+    /// <summary>The last message of the status line.</summary>
+    public string Status => _status.Text;
 
     /// <summary>E7.q: the super previewed (the selected character's), or null.</summary>
     public ShotPath? Preview => _preview?.Path;
 
-    /// <summary>The sheet shown, or null.</summary>
-    public TeamSheet? Sheet { get; private set; }
+    private bool Editable => Draft != null && (IsNew || Entry is { IsClassic: false });
 
     public override void _Ready()
     {
         _settings = new SettingsStore().Load();
         RomPicker.LoadContentOnce();                                            // started on its own (F6 in the Godot editor)
+        if (ModsDir.Length == 0) ModsDir = RomPicker.ModsFolder();
         _text = ClientText.For(_settings);                                      // with the pack's text (players' names)
         GetWindow().Title = _text["editor.title"];
         var background = new Panel();
         background.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(background);
-        var split = new HSplitContainer { SplitOffsets = new[] { 260 } };
+        var split = new HSplitContainer { SplitOffsets = new[] { 230 } };
         split.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(split);
 
         var left = new VBoxContainer();
         left.AddChild(new Label { Text = _text["editor.teams"] });
         _list = new ItemList { SizeFlagsVertical = SizeFlags.ExpandFill };
-        _list.ItemSelected += i => Select((int)i);
+        _list.ItemSelected += i => Ask((int)i);
         left.AddChild(_list);
         split.AddChild(left);
 
-        var right = new VBoxContainer();
+        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Auto };
+        split.AddChild(scroll);
+        var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
+        scroll.AddChild(right);
+
+        var tools = new HBoxContainer();
+        _newButton = Tool(tools, "editor.new", () => NewTeam());
+        _saveButton = Tool(tools, "editor.save", () => Save());
+        _hideButton = Tool(tools, "editor.hide", ToggleHidden);
+        _deleteButton = Tool(tools, "editor.delete", () => AskDelete());
+        right.AddChild(tools);
         _title = new Label();
         _title.AddThemeFontSizeOverride("font_size", 22);
         right.AddChild(_title);
+        _status = new Label { Modulate = new Color(1f, 0.85f, 0.5f), AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        right.AddChild(_status);
         _fields = new GridContainer { Columns = 4 };
         right.AddChild(_fields);
         right.AddChild(new HSeparator());
         right.AddChild(new Label { Text = _text["editor.characters"] });
-        _characters = new Tree { Columns = Columns.Length, HideRoot = true, ColumnTitlesVisible = true, SizeFlagsVertical = SizeFlags.ExpandFill };
-        for (int c = 0; c < Columns.Length; c++) _characters.SetColumnTitle(c, _text[$"editor.col.{Columns[c]}"]);
-        _characters.SetColumnCustomMinimumWidth(0, 44);
-        _characters.SetColumnCustomMinimumWidth(1, 120);
-        _characters.SetColumnCustomMinimumWidth(6, 150);
-        _characters.SetColumnCustomMinimumWidth(8, 300);
+        _characters = new Tree
+        {
+            Columns = Columns.Length, HideRoot = true, ColumnTitlesVisible = true, CustomMinimumSize = new Vector2(0, 250),
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+        };
+        for (int c = 0; c < Columns.Length; c++)
+        {
+            _characters.SetColumnTitle(c, _text[$"editor.col.{Columns[c]}"]);
+            _characters.SetColumnExpand(c, c == ColSuper);
+        }
+        foreach ((int col, int width) in new[] { (0, 40), (1, 110), (2, 110), (3, 60), (4, 80), (5, 80), (6, 50), (7, 70), (8, 90), (ColSuper, 300), (10, 60) })
+            _characters.SetColumnCustomMinimumWidth(col, width);
         _characters.ItemSelected += ShowSuper;
+        _characters.ItemEdited += CharacterEdited;
         right.AddChild(_characters);
 
         var previewHead = new HBoxContainer();
@@ -89,57 +138,336 @@ public partial class TeamEditorView : Control
         _hackRule.Toggled += _ => ShowSuper();
         previewHead.AddChild(_hackRule);
         right.AddChild(previewHead);
-        _preview = new ShotPreviewView { CustomMinimumSize = new Vector2(0, 200) };
+        _preview = new ShotPreviewView { CustomMinimumSize = new Vector2(0, 180) };
         right.AddChild(_preview);
         _previewInfo = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         right.AddChild(_previewInfo);
-        split.AddChild(right);
 
-        if (KunioSession.Content is not { } content) { _title.Text = _text["editor.no_pack"]; return; }
+        _confirm = new ConfirmationDialog { Title = _text["editor.title"] };
+        _confirm.Confirmed += () => { Action? a = _confirmed; _confirmed = null; a?.Invoke(); };
+        AddChild(_confirm);
+
+        if (KunioSession.Content is null) { _title.Text = _text["editor.no_pack"]; UpdateButtons(); return; }
+        string[] args = OS.GetCmdlineUserArgs();                                // --team <stable id>: open on that team
+        int at = Array.IndexOf(args, "--team");
+        FillList(at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
+    }
+
+    private Button Tool(HBoxContainer box, string key, Action pressed)
+    {
+        var b = new Button { Text = _text[key] };
+        b.Pressed += pressed;
+        box.AddChild(b);
+        return b;
+    }
+
+    private static readonly string[] Columns = { "number", "name_ru", "name_en", "hp", "speed", "contact", "ai", "skills", "extra", "super", "power" };
+    private const int ColNameRu = 1, ColNameEn = 2, ColHp = 3, ColSpeed = 4, ColContact = 5, ColAi = 6, ColSkills = 7, ColSuper = 9, ColPower = 10;
+
+    // AI class icons of the locker room (? heart x star, research/notes/T358-LINEUP.md).
+    private static readonly string[] AiIcons = { "?", "♥", "×", "★" };
+
+    // The supers a character may pick (§3.6), in the order of the super column's list.
+    private static readonly int[] SuperIds = Enumerable.Range(0, 0x31).Where(TeamFile.IsSuper).ToArray();
+
+    private void FillList(string? select)
+    {
+        _teams.Clear();
+        _list.Clear();
         var hidden = new HashSet<string>(_settings.HiddenTeams);
-        foreach (TeamEntry e in content.Teams.Entries)
+        foreach (TeamEntry e in KunioSession.Content!.Teams.Entries)
         {
             _teams.Add(e);
             string label = e.Name(_text) + (e.IsClassic ? "" : $"  [{e.PackId}]") + (hidden.Contains(e.StableId) ? $"  ({_text["editor.hidden"]})" : "");
             _list.AddItem(label);
         }
-        if (_teams.Count > 0) { _list.Select(0); Select(0); }
+        int index = select is null ? 0 : Math.Max(0, _teams.FindIndex(t => t.StableId == select));
+        if (_teams.Count > 0) { _list.Select(index); Select(index); }
     }
 
-    private static readonly string[] Columns = { "number", "name", "hp", "speed", "contact", "ai", "skills", "extra", "super", "power" };
+    // A click on the list: unsaved changes are dropped only after a confirmation.
+    private void Ask(int index)
+    {
+        if (!Dirty) { Select(index); return; }
+        if (_selected >= 0) _list.Select(_selected); else _list.DeselectAll();
+        Confirm(_text["editor.discard_confirm"], () => { Dirty = false; _list.Select(index); Select(index); });
+    }
 
-    // AI class icons of the locker room (? heart x star, research/notes/T358-LINEUP.md).
-    private static readonly string[] AiIcons = { "?", "♥", "×", "★" };
+    private void Confirm(string message, Action action)
+    {
+        _confirmed = action;
+        _confirm.DialogText = message;
+        _confirm.PopupCentered();
+    }
 
     /// <summary>Shows team <paramref name="index"/> of <see cref="Teams"/>.</summary>
     public void Select(int index)
     {
-        Sheet = TeamSheet.Of(_teams[index], _text);
-        _title.Text = Sheet.Name;
+        _selected = index;
+        IsNew = false;
+        Dirty = false;
+        Draft = TeamDraft.Of(_teams[index], _text, _teams[0].PackId);
+        _status.Text = _teams[index].IsClassic ? _text["editor.classic_readonly"] : "";
+        ShowDraft();
+    }
+
+    /// <summary>Starts a new team from the selected one (its draft under a free id of <see cref="ModWriter.EditorPackId"/>).</summary>
+    public void NewTeam()
+    {
+        if (Entry is not { } from) return;
+        var taken = new HashSet<string>(_teams.Select(t => t.StableId));
+        int n = 1;
+        while (taken.Contains($"{ModWriter.EditorPackId}/team-{n}")) n++;
+        Draft = TeamDraft.NewFrom(from, _text, _teams[0].PackId, $"team-{n}", _text.WithLanguage("ru")["editor.new_name"], _text.WithLanguage("en")["editor.new_name"]);
+        _selected = -1;
+        _list.DeselectAll();
+        IsNew = true;
+        Dirty = true;
+        _status.Text = _text.Format("editor.new_from", from.Name(_text));
+        ShowDraft();
+    }
+
+    private void ShowDraft()
+    {
+        TeamDraft d = Draft!;
+        _filling = true;
+        UpdateTitle();
         foreach (Node n in _fields.GetChildren()) { _fields.RemoveChild(n); n.QueueFree(); }
-        foreach (SheetField f in Sheet.Fields)
+        bool edit = Editable;
+        string look = _text[$"team.{(Entry?.ClassicIndex ?? ClassicOf(d.Template))}"];
+        if (IsNew)
         {
-            _fields.AddChild(new Label { Text = _text[f.Key] + ":", Modulate = new Color(0.75f, 0.75f, 0.75f) });
-            _fields.AddChild(new Label { Text = f.Value });
+            var id = new LineEdit { Text = d.Id, MaxLength = 32, CustomMinimumSize = new Vector2(160, 0) };
+            id.TextChanged += t => { d.Id = t; Changed(); };
+            Field("editor.field.id", id);
         }
+        else Field("editor.field.id", new Label { Text = Entry!.StableId });
+        Field("editor.field.look", new Label { Text = look });
+        Field("editor.field.name_ru", Text(d.NameRu, TeamFile.MaxTeamName, edit, t => d.NameRu = t));
+        Field("editor.field.name_en", Text(d.NameEn, TeamFile.MaxTeamName, edit, t => d.NameEn = t));
+        Field("editor.field.ai_set", Spin(d.AiSet, 0, 3, edit, v => d.AiSet = v));
+        Field("editor.field.formation1", Check(d.ForceFormation1, edit, v => d.ForceFormation1 = v));
+        Field("editor.field.script_pose", Check(d.ScriptPose, edit, v => d.ScriptPose = v));
+        Field("editor.field.kickoff_flag", Check(d.KickoffFlag, edit, v => d.KickoffFlag = v));
+        Field("editor.field.carrier_ai", Pair(Spin(d.CarrierAi0, 0, 255, edit, v => d.CarrierAi0 = v), Spin(d.CarrierAi1, 0, 255, edit, v => d.CarrierAi1 = v)));
+        Field("editor.field.stadium", Spin(d.Stadium, 0, 3, edit, v => d.Stadium = v));
+        Field("editor.field.field", Spin(d.Field, 0, 3, edit, v => d.Field = v));
+        Field("editor.field.weather", Spin(d.Weather, 0, 15, edit, v => d.Weather = v));
+        Field("editor.field.music", Spin(d.Music, 0, 255, edit, v => d.Music = v));
+        Field("editor.field.palettes", Pair(Spin(d.Palette0, 0, 255, edit, v => d.Palette0 = v), Spin(d.Palette1, 0, 255, edit, v => d.Palette1 = v)));
+        SpinBox points = Spin(d.SeriesPoints ?? 0, 0, 255, edit && d.SeriesPoints != null, v => d.SeriesPoints = v);
+        CheckBox own = Check(d.SeriesPoints != null, edit, v => { d.SeriesPoints = v ? (int)points.Value : null; points.Editable = v; });
+        own.Text = _text["editor.field.own_points"];
+        Field("editor.field.series_points", Pair(own, points));
+
         _characters.Clear();
         TreeItem root = _characters.CreateItem();
-        static string Hex(int v) => "$" + v.ToString("X2", CultureInfo.InvariantCulture);
-        foreach (SheetCharacter c in Sheet.Characters)
+        string superList = string.Join(",", SuperIds.Select(s => $"${s:X2} {_text[TeamSheet.SuperKey(s)]}".Replace(",", " /")));
+        for (int i = 0; i < d.Characters.Count; i++)
         {
+            CharacterDraft c = d.Characters[i];
             TreeItem row = _characters.CreateItem(root);
-            string[] cells =
-            {
-                c.Number.ToString(CultureInfo.InvariantCulture), c.Name, c.Hp.ToString(CultureInfo.InvariantCulture),
-                c.SpeedLetter.ToString(), c.ContactStrength.ToString(CultureInfo.InvariantCulture), AiIcons[c.AiClass],
-                Hex(c.Skills) + " " + Convert.ToString(c.Skills, 2).PadLeft(8, '0'), $"{Hex(c.Extra1)} {Hex(c.Extra2)}", Hex(c.SuperId) + " " + _text[TeamSheet.SuperKey(c.SuperId)],
-                c.SuperPower.ToString(CultureInfo.InvariantCulture),
-            };
-            for (int i = 0; i < cells.Length; i++) row.SetText(i, cells[i]);
+            row.SetText(0, Kunio.Game.Core.Flow.Teams.Number(Entry?.ClassicIndex ?? ClassicOf(d.Template), i).ToString(CultureInfo.InvariantCulture));
+            Cell(row, ColNameRu, c.NameRu, edit);
+            Cell(row, ColNameEn, c.NameEn, edit);
+            Range(row, ColHp, null, c.Hp, 255, edit);
+            Range(row, ColSpeed, "A,B,C,D", c.SpeedClass, 3, edit);
+            Range(row, ColContact, string.Join(",", TeamSheet.ContactStrengths), c.Contact, 3, edit);
+            Range(row, ColAi, string.Join(",", AiIcons), c.AiClass, 3, edit);
+            Range(row, ColSkills, null, c.Skills, 255, edit);
+            row.SetTooltipText(ColSkills, Convert.ToString(c.Skills, 2).PadLeft(8, '0'));
+            row.SetText(8, $"${c.Extra1:X2} ${c.Extra2:X2}");
+            Range(row, ColSuper, superList, Array.IndexOf(SuperIds, c.SuperId), SuperIds.Length - 1, edit);
+            Range(row, ColPower, null, c.SuperPower, 255, edit);
         }
-        TreeItem? first = root.GetFirstChild();
-        if (first != null) first.Select(0);                                        // previews the first character's super
+        root.GetFirstChild()?.Select(0);                                         // previews the first character's super
+        _filling = false;
+        UpdateButtons();
         ShowSuper();
+    }
+
+    private int ClassicOf(string template) => Math.Max(0, _teams.FindIndex(t => t.StableId == template));
+
+    private void Field(string key, Control value)
+    {
+        _fields.AddChild(new Label { Text = _text[key] + ":", Modulate = new Color(0.75f, 0.75f, 0.75f) });
+        _fields.AddChild(value);
+    }
+
+    private LineEdit Text(string value, int max, bool edit, Action<string> set)
+    {
+        var e = new LineEdit { Text = value, MaxLength = max, Editable = edit, CustomMinimumSize = new Vector2(160, 0) };
+        e.TextChanged += t => { set(t); Changed(); };
+        return e;
+    }
+
+    private SpinBox Spin(int value, int min, int max, bool edit, Action<int> set)
+    {
+        var s = new SpinBox { MinValue = min, MaxValue = max, Step = 1, Value = value, Editable = edit };
+        s.ValueChanged += v => { set((int)v); Changed(); };
+        return s;
+    }
+
+    private CheckBox Check(bool value, bool edit, Action<bool> set)
+    {
+        var c = new CheckBox { ButtonPressed = value, Disabled = !edit };
+        c.Toggled += v => { set(v); Changed(); };
+        return c;
+    }
+
+    private static HBoxContainer Pair(Control a, Control b)
+    {
+        var box = new HBoxContainer();
+        box.AddChild(a);
+        box.AddChild(b);
+        return box;
+    }
+
+    private static void Cell(TreeItem row, int col, string text, bool edit)
+    {
+        row.SetText(col, text);
+        row.SetEditable(col, edit);
+    }
+
+    // A number cell (options == null) or a list cell (comma-separated options, the value is the option's index).
+    // Godot draws no text in a list cell that is not editable, so a read-only cell shows the option as plain text.
+    private static void Range(TreeItem row, int col, string? options, int value, int max, bool edit)
+    {
+        if (!edit)
+        {
+            row.SetText(col, options != null && value >= 0 ? options.Split(',')[value] : value.ToString(CultureInfo.InvariantCulture));
+            return;
+        }
+        row.SetCellMode(col, TreeItem.TreeCellMode.Range);
+        if (options != null) row.SetText(col, options);
+        row.SetRangeConfig(col, 0, max, 1);
+        row.SetRange(col, value);
+        row.SetEditable(col, edit);
+    }
+
+    private void CharacterEdited()
+    {
+        if (_filling || Draft is null || _characters.GetEdited() is not { } row) return;
+        CharacterDraft c = Draft.Characters[row.GetIndex()];
+        int col = _characters.GetEditedColumn();
+        int v = (int)row.GetRange(col);
+        switch (col)
+        {
+            case ColNameRu: c.NameRu = Fit(row.GetText(col), TeamFile.MaxPlayerName); row.SetText(col, c.NameRu); break;
+            case ColNameEn: c.NameEn = Fit(row.GetText(col), TeamFile.MaxPlayerName); row.SetText(col, c.NameEn); break;
+            case ColHp: c.Hp = v; break;
+            case ColSpeed: c.SpeedClass = v; break;
+            case ColContact: c.Contact = v; break;
+            case ColAi: c.AiClass = v; break;
+            case ColSkills: c.Skills = v; row.SetTooltipText(col, Convert.ToString(v, 2).PadLeft(8, '0')); break;
+            case ColSuper: c.SuperId = SuperIds[v]; break;
+            case ColPower: c.SuperPower = v; break;
+        }
+        Changed();
+        if (col == ColSuper) { row.Select(0); ShowSuper(); }
+    }
+
+    private static string Fit(string s, int max) => s.Length <= max ? s : s.Substring(0, max);
+
+    private void Changed()
+    {
+        if (_filling) return;
+        Dirty = true;
+        UpdateTitle();
+        UpdateButtons();
+    }
+
+    private void UpdateTitle()
+    {
+        if (Draft is null) return;
+        string name = _text.Language == "ru" ? Draft.NameRu : Draft.NameEn;
+        _title.Text = name + (IsNew ? $"  ({_text["editor.unsaved"]})" : "") + (Dirty && !IsNew ? "  *" : "");
+    }
+
+    private void UpdateButtons()
+    {
+        bool loaded = Draft != null;
+        _newButton.Disabled = Entry is null;
+        _saveButton.Disabled = !loaded || !Editable || !Dirty;
+        _hideButton.Disabled = Entry is null;
+        _deleteButton.Disabled = Entry is null || Entry.IsClassic;
+        if (Entry is { } e) _hideButton.Text = _text[_settings.HiddenTeams.Contains(e.StableId) ? "editor.show" : "editor.hide"];
+    }
+
+    /// <summary>Saves the draft into its mod (a new team into <see cref="ModWriter.EditorPackId"/>) and loads the content again;
+    /// returns false with the reason in <see cref="Status"/>.</summary>
+    public bool Save()
+    {
+        if (Draft is not { } d || !Editable) return false;
+        string pack = IsNew ? ModWriter.EditorPackId : Entry!.PackId;
+        if (IsNew && !IdPattern.IsMatch(d.Id)) { _status.Text = _text.Format("editor.save_failed", _text["editor.bad_id"]); return false; }
+        if (IsNew && _teams.Any(t => t.StableId == $"{pack}/{d.Id}")) { _status.Text = _text.Format("editor.save_failed", _text["editor.id_taken"]); return false; }
+        try
+        {
+            string[] list = KunioSession.Content!.PackList.Split(',')[0].Trim().Split('@');
+            string folder = ModWriter.SaveTeam(ModsDir, pack, _text["editor.my_teams"], list[0], list.Length > 1 ? list[1] : "1.0.0", d, IsNew);
+            string id = $"{pack}/{d.Id}";
+            if (!Reload(id)) return false;
+            _status.Text = _text.Format("editor.saved", folder);
+            return true;
+        }
+        catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException)
+        {
+            _status.Text = _text.Format("editor.save_failed", e.Message);
+            return false;
+        }
+    }
+
+    private void ToggleHidden()
+    {
+        if (Entry is not { } e) return;
+        var hidden = _settings.HiddenTeams.ToList();
+        if (!hidden.Remove(e.StableId)) hidden.Add(e.StableId);
+        _settings.HiddenTeams = hidden.ToArray();
+        new SettingsStore().Save(_settings);
+        _list.SetItemText(_selected, e.Name(_text) + (e.IsClassic ? "" : $"  [{e.PackId}]") + (hidden.Contains(e.StableId) ? $"  ({_text["editor.hidden"]})" : ""));
+        UpdateButtons();
+    }
+
+    /// <summary>Asks, then deletes the selected mod team (<see cref="Delete"/>).</summary>
+    public void AskDelete()
+    {
+        if (Entry is not { IsClassic: false } e) return;
+        Confirm(_text.Format("editor.delete_confirm", e.Name(_text), e.PackId), () => Delete());
+    }
+
+    /// <summary>Deletes the selected mod team from its mod and loads the content again.</summary>
+    public bool Delete()
+    {
+        if (Entry is not { IsClassic: false } e) return false;
+        try
+        {
+            ModWriter.DeleteTeam(ModsDir, e.PackId, e.StableId.Substring(e.PackId.Length + 1));
+            if (_settings.HiddenTeams.Contains(e.StableId))
+            {
+                _settings.HiddenTeams = _settings.HiddenTeams.Where(h => h != e.StableId).ToArray();
+                new SettingsStore().Save(_settings);
+            }
+            if (!Reload(null)) return false;
+            _status.Text = _text.Format("editor.deleted", e.Name(_text));
+            return true;
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _status.Text = _text.Format("editor.save_failed", x.Message);
+            return false;
+        }
+    }
+
+    // The registry again from the pack and the mods folder; a mod that no longer loads is named in the status line.
+    private bool Reload(string? select)
+    {
+        if (RomPicker.PackPath is not { } pack) { _status.Text = _text["editor.no_pack"]; return false; }
+        KunioSession.UsePack(ModSet.Load(pack, ModsDir, _settings.Mods, out IReadOnlyList<string> skipped));
+        Dirty = false;
+        FillList(select);
+        if (skipped.Count > 0) { _status.Text = string.Join("\n", skipped.Select(s => _text.Format("boot.mod_skipped", s))); return false; }
+        return true;
     }
 
     /// <summary>E7.q: runs the selected character's super in Core (<see cref="ShotPreview"/>) and draws it.</summary>
@@ -147,8 +475,8 @@ public partial class TeamEditorView : Control
     {
         _preview.Path = null;
         TreeItem? item = _characters.GetSelected();
-        if (Sheet is null || item is null || KunioSession.Prg is not { } rom) { _previewInfo.Text = _text["editor.preview.none"]; return; }
-        SheetCharacter c = Sheet.Characters[item.GetIndex()];
+        if (Draft is null || item is null || KunioSession.Prg is not { } rom) { _previewInfo.Text = _text["editor.preview.none"]; return; }
+        CharacterDraft c = Draft.Characters[item.GetIndex()];
         ShotRule rule = _hackRule.ButtonPressed ? ShotRule.Hack : ShotRule.Original;
         string head = $"${c.SuperId:X2} {_text[TeamSheet.SuperKey(c.SuperId)]}: ";
         if (!ShotPreview.IsSuper(rule, c.SuperId)) { _previewInfo.Text = head + _text["editor.preview.original_only"]; return; }
