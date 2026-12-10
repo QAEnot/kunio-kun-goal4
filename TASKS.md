@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 285 из 287 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 286 из 287 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -331,7 +331,7 @@
 | E7.h | &nbsp;&nbsp;&nbsp;&nbsp;[Format: team, character and super files, team registry and hide list (CONTENT_PACKS.md §3.5/§3.6)](tasks/E7-content-mods/h-team-format/TASK.md) | ✅ | 60m | E7.c, E7.d | → claude |
 | E7.i | &nbsp;&nbsp;&nbsp;&nbsp;[Core: per-side TeamRecord replaces the team-id table reads (classic teams byte-equal)](tasks/E7-content-mods/i-core-team-record/TASK.md) | ✅ | 60m | E7.c, E7.h | → claude |
 | E7.j | &nbsp;&nbsp;&nbsp;&nbsp;[Loader and registry: team files, classic teams by stable id, team lists of every mode, hidden teams](tasks/E7-content-mods/j-team-loader/TASK.md) | ☐ ▶ | 60m | E7.h, E7.i | → claude |
-| E7.n | &nbsp;&nbsp;&nbsp;&nbsp;[Core display and environment reads from TeamRecord (palettes, faces, screens, field set, music, weather)](tasks/E7-content-mods/n-core-display-reads/TASK.md) | ☐ ▶ | 60m | E7.i | → claude |
+| E7.n | &nbsp;&nbsp;&nbsp;&nbsp;[Core display and environment reads from TeamRecord (palettes, faces, screens, field set, music, weather)](tasks/E7-content-mods/n-core-display-reads/TASK.md) | ✅ | 60m | E7.i | → claude |
 | E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ✅ |  |  |  |
 | E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ✅ | 60m |  | → claude |
 | E8.b | &nbsp;&nbsp;&nbsp;&nbsp;[ClassicPrgRom built from byte ranges (no full ROM needed)](tasks/E8-rom-free-data/b-sparse-rom/TASK.md) | ✅ | 60m | E8.a | → claude |

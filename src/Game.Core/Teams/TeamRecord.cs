@@ -8,6 +8,9 @@ namespace Kunio.Game.Core
     /// same team may play on both sides. Every value is the byte the original reads; the scratch RAM the original writes on the way
     /// (pointers, indexes) still comes from the side's team byte <c>$052C/$052D</c>, so a classic team's record
     /// (<see cref="FromClassic"/>) leaves the RAM byte-equal to the original. Constant for a match: a setting, not in snapshots.
+    /// E7.n: the screen tables the team's art will give (E7.g: faces 05:BDF6/BE16, half-time title 05:9313 and line-up screen 05:98A8,
+    /// score-screen poses 02:B4FF/B501, victory scene 02:B63F) are still read by <see cref="EngineId"/>; a custom team's
+    /// <see cref="EngineId"/> is its template's, so it shows the template's screens until E7.g.
     /// </summary>
     public sealed class TeamRecord
     {
@@ -49,6 +52,27 @@ namespace Kunio.Game.Core
 
         /// <inheritdoc cref="SecondHalfTactics"/>
         public byte SecondHalfFormation { get; set; }
+
+        /// <summary>E7.n: 05:BDD6/BDD7[2·id]: the original view's sprite palette sets (<c>$05AF</c> left; <c>$05B0/$05B1</c> right).</summary>
+        public byte Palette0 { get; set; }
+
+        /// <inheritdoc cref="Palette0"/>
+        public byte Palette1 { get; set; }
+
+        /// <summary>E7.n: false skips the scripted pose of goal and half-end scripts (02:A242; the original's team $F).</summary>
+        public bool ScriptPose { get; set; }
+
+        /// <summary>E7.n: 0-3, the field background group of <c>$05AD</c> (07:D01F; the original: <c>(id &amp; $0C) &gt;&gt; 2</c>).</summary>
+        public byte FieldGroup { get; set; }
+
+        /// <summary>E7.n: 05:BA8E[g]: the stadium <c>$0529</c> of a match where this team plays on the right (05:B9C4).</summary>
+        public byte Stadium { get; set; }
+
+        /// <summary>E7.n: 05:BA92[id]: the weather row ORed with the random 0-3 to pick the ground (05:BAA2) and the weather.</summary>
+        public byte WeatherRow { get; set; }
+
+        /// <summary>E7.n: 05:A6D1[<see cref="Stadium"/>]: the match song <c>$055A</c>.</summary>
+        public byte Music { get; set; }
 
         /// <summary>Byte <paramref name="index"/> (0-3) of roster row <paramref name="row"/>.</summary>
         public byte Roster(int row, int index)
@@ -98,7 +122,14 @@ namespace Kunio.Game.Core
                 ForceFormation1 = engineId == 6 || engineId == 0x0E || engineId == 9 || engineId == 0x0A || engineId == 0x0B,
                 SecondHalfTactics = Read(rom, 5, 0xBD18 + y),
                 SecondHalfFormation = Read(rom, 5, 0xBD19 + y),
+                Palette0 = Read(rom, 5, 0xBDD6 + y),
+                Palette1 = Read(rom, 5, 0xBDD7 + y),
+                ScriptPose = engineId != 0x0F,
+                FieldGroup = (byte)((engineId & 0x0C) >> 2),
+                Stadium = Read(rom, 5, 0xBA8E + (engineId >> 2)),
+                WeatherRow = Read(rom, 5, 0xBA92 + engineId),
             };
+            r.Music = Read(rom, 5, 0xA6D1 + r.Stadium);
             for (int row = 0; row < Rows; row++)
             {
                 try

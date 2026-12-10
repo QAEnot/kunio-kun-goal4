@@ -9,11 +9,13 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            ram[0x529] = Read(rom, 0xBA8E + ((ram[0x52D] & 15) >> 2));
+            TeamRecord? right = TeamRecord.Current(1);                          // E7.n
+            ram[0x529] = right?.Stadium ?? Read(rom, 0xBA8E + ((ram[0x52D] & 15) >> 2));
             ram[0x1C] = (byte)(NesRandom.Next(ram) & 3);
             int team = (ram[0x54A] < 0x80 ? 11 : ram[0x52D]) & 15;
             ram[0x1D] = (byte)(team << 2);
-            int index = (ram[0x1C] | Read(rom, 0xBA92 + team)) & 15;
+            int row = ram[0x54A] >= 0x80 && right != null ? right.WeatherRow : Read(rom, 0xBA92 + team);
+            int index = (ram[0x1C] | row) & 15;
             ram[0x5FB] = (byte)(Read(rom, 0xBAA2 + index) & 3);
             ram[0x494] = 0;
             ram[0x495] = 0;
