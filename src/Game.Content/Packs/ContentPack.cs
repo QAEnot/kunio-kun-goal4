@@ -59,6 +59,9 @@ namespace Kunio.Game.Content.Packs
         /// <summary>E7.j: the pack's team files in manifest order (§3.5).</summary>
         public IReadOnlyList<TeamFile> TeamFiles { get; private set; } = Array.Empty<TeamFile>();
 
+        /// <summary>E7.u: team art files (kind <c>team-art</c>, §3.5) in manifest order: path and bytes (presentation hash).</summary>
+        public IReadOnlyList<(string Path, byte[] Bytes)> TeamArtFiles { get; private set; } = Array.Empty<(string, byte[])>();
+
         public IReadOnlyList<(SpriteSheet Sheet, byte[] Bytes)> SpriteSheetFiles { get; private set; } = Array.Empty<(SpriteSheet, byte[])>();
 
         public IReadOnlyList<(IReadOnlyDictionary<string, byte[]> Glyphs, byte[] Bytes)> FontFiles { get; private set; } = Array.Empty<(IReadOnlyDictionary<string, byte[]>, byte[])>();
@@ -110,6 +113,7 @@ namespace Kunio.Game.Content.Packs
             byte[]? sound = null, sprites = null, title = null, intro = null, stadium = null;
             var kits = new List<(IReadOnlyList<KitEntry>, byte[])>();
             var sheets = new List<(SpriteSheet, byte[])>();
+            var teamArt = new List<(string, byte[])>();
             var teams = new List<TeamFile>();
             foreach (PackFileEntry e in m.Files)
             {
@@ -187,6 +191,12 @@ namespace Kunio.Game.Content.Packs
                         if (teams.Any(t => t.Id == team.Id)) throw new PackValidationException(PackError.DuplicateTeam, m.Id, e.Path, $"team '{team.Id}' is defined twice in the pack");
                         teams.Add(team);
                         break;
+                    case "team-art":
+                        if (m.IsBase) throw new PackValidationException(PackError.ManifestInvalid, m.Id, e.Path, "the base pack's art is its sprite image (§3.13)");
+                        try { Kunio.Game.Core.Sprites.TeamArt.Parse(bytes); }
+                        catch (FormatException x) { throw new PackValidationException(PackError.InvalidValue, m.Id, e.Path, x.Message); }
+                        teamArt.Add((e.Path, bytes));
+                        break;
                     case "sprite-sheet":
                         sheets.Add((SpriteSheet.Parse(bytes, e.ChrTile!.Value, m.Id, e.Path), bytes));
                         break;
@@ -198,7 +208,7 @@ namespace Kunio.Game.Content.Packs
             if (m.IsBase && chr == null) throw new PackValidationException(PackError.FileMissing, m.Id, null, "a base pack needs a chr file");
             if (text.GroupBy(t => t.Item1.Language).Any(g => g.Count() > 1))
                 throw new PackValidationException(PackError.ManifestInvalid, m.Id, null, "a pack has one text file per language");
-            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text) { FontFiles = fonts, SoundImageFile = sound, SpriteImageFile = sprites, TitleImageFile = title, IntroImageFile = intro, StadiumImageFile = stadium, KitFiles = kits, SpriteSheetFiles = sheets, TeamFiles = teams };
+            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text) { FontFiles = fonts, SoundImageFile = sound, SpriteImageFile = sprites, TitleImageFile = title, IntroImageFile = intro, StadiumImageFile = stadium, KitFiles = kits, SpriteSheetFiles = sheets, TeamFiles = teams, TeamArtFiles = teamArt };
         }
 
         /// <summary>
@@ -268,7 +278,8 @@ namespace Kunio.Game.Content.Packs
 
             // The classic teams read the ROM's rows: built when first used unless a mod has teams (their records are in the hash).
             var modTeams = order.Skip(1).Select(p => (p.Manifest.Id, p.TeamFiles)).ToList();
-            var registry = new Lazy<TeamRegistry>(() => TeamRegistry.Build(rom, basePack.Manifest.Id, modTeams));
+            byte[]? Art(string pack, string path) => order.FirstOrDefault(p => p.Manifest.Id == pack)?.TeamArtFiles.FirstOrDefault(a => a.Path == path).Bytes;
+            var registry = new Lazy<TeamRegistry>(() => TeamRegistry.Build(rom, basePack.Manifest.Id, modTeams, Art));
             string gameplay = modTeams.Any(t => t.TeamFiles.Count > 0)
                 ? GameplayHash(prg, present, chr, registry.Value.ModTeams.Select(t => (t.StableId, t.Record.Canonical())))
                 : GameplayHash(prg, present, chr);
@@ -282,7 +293,8 @@ namespace Kunio.Game.Content.Packs
             var kits = order.SelectMany(p => p.KitFiles).ToList();
             var sheets = order.SelectMany(p => p.SpriteSheetFiles).ToList();
             string presentation = PresentationHash(palette, chr, basePack.DmcSamples, text, fonts.Select(f => f.Bytes).ToList(), sound, sprites,
-                kits.Select(k => k.Bytes).ToList(), sheets.Select(s => (s.Sheet.FirstTile, s.Bytes)).ToList(), title, intro, stadium);
+                kits.Select(k => k.Bytes).ToList(), sheets.Select(s => (s.Sheet.FirstTile, s.Bytes)).ToList(), title, intro, stadium,
+                order.SelectMany(p => p.TeamArtFiles).Select(a => a.Bytes).ToList());
             string list = string.Join(", ", order.Select(p => $"{p.Manifest.Id}@{p.Manifest.Version}"));
             return new ResolvedContent(rom, chr, palette, gameplay, presentation, list, warnings, basePack.DmcSamples, text.Select(t => t.Table).ToList())
             {
@@ -375,7 +387,13 @@ namespace Kunio.Game.Content.Packs
         /// <summary>§6 presentation hash with the stadium image (§3.18) last; without one it is the hash above.</summary>
         public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc, IReadOnlyList<(TextTable Table, byte[] Bytes)> text,
             IReadOnlyList<byte[]> fonts, byte[]? soundImage, byte[]? spriteImage, IReadOnlyList<byte[]> kits, IReadOnlyList<(int ChrTile, byte[] Bytes)> sheets,
-            byte[]? titleImage, byte[]? introImage, byte[]? stadiumImage)
+            byte[]? titleImage, byte[]? introImage, byte[]? stadiumImage) =>
+            PresentationHash(palette, chr, dmc, text, fonts, soundImage, spriteImage, kits, sheets, titleImage, introImage, stadiumImage, Array.Empty<byte[]>());
+
+        /// <summary>E7.u: §6 presentation hash with the team art files (§3.5) last, in load order; without them it is the hash above.</summary>
+        public static string PresentationHash(byte[]? palette, byte[] chr, IReadOnlyList<PrgRange> dmc, IReadOnlyList<(TextTable Table, byte[] Bytes)> text,
+            IReadOnlyList<byte[]> fonts, byte[]? soundImage, byte[]? spriteImage, IReadOnlyList<byte[]> kits, IReadOnlyList<(int ChrTile, byte[] Bytes)> sheets,
+            byte[]? titleImage, byte[]? introImage, byte[]? stadiumImage, IReadOnlyList<byte[]> teamArt)
         {
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             sha.AppendData(Encoding.ASCII.GetBytes("KNPK-PRESENT-1\n"));
@@ -435,6 +453,11 @@ namespace Kunio.Game.Content.Packs
             {
                 sha.AppendData(Encoding.ASCII.GetBytes($"stadium-image 0 {stadiumImage.Length.ToString(CultureInfo.InvariantCulture)}\n"));
                 sha.AppendData(stadiumImage);
+            }
+            foreach (byte[] art in teamArt)
+            {
+                sha.AppendData(Encoding.ASCII.GetBytes($"team-art 0 {art.Length.ToString(CultureInfo.InvariantCulture)}\n"));
+                sha.AppendData(art);
             }
             return Hex(sha.GetHashAndReset());
         }

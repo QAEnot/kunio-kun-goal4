@@ -34,6 +34,12 @@ public static class TeamChoice
         return KunioSession.Content?.Teams.Find(id);
     }
 
+    /// <summary>E7.u: the sprite image's team that draws config team <paramref name="team"/>: a mod team's own art, or -1 (its look).</summary>
+    public static int ArtTeam(MatchConfig config, int team) => Entry(config, team) is { } e ? KunioSession.ArtTeam(e) : -1;
+
+    /// <summary>E7.u: <see cref="ArtTeam"/>, or the config's classic team.</summary>
+    public static int ImageTeam(MatchConfig config, int team) => ArtTeam(config, team) is var a and >= 0 ? a : config.Team(team);
+
     /// <summary>The stable id of config team <paramref name="team"/>, or null for a classic team.</summary>
     public static string? Id(MatchConfig config, int team) => Entry(config, team)?.StableId;
 

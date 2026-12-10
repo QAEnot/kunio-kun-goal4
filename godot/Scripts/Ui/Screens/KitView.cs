@@ -39,7 +39,7 @@ public partial class KitView : UiScreenView
             clashes = field => KitPick.Clashes(image, field, MatchKitChoice.Picks[Team ^ 1]!.Value.Pick.Field);
         }
         TeamLineup lineup = config.Lineup(Team);
-        int team = config.Team(Team);
+        int team = Kunio.Client.Boot.TeamChoice.ImageTeam(config, Team);   // E7.u: a mod team's own art
         var screen = new KitScreen(ClientText.For(settings), Pad, pick, clashes, team, lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
         screen.Changed += kit =>
         {

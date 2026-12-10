@@ -52,7 +52,7 @@ namespace Kunio.Game.Content.TeamFiles
         public int? SeriesPoints { get; set; }
 
         /// <summary>The team sheet's path in its own pack (§3.7, E7.g); kept when a mod team is saved back.</summary>
-        public string? ArtSheet { get; set; }
+        public string? ArtFile { get; set; }
 
         public int Palette0 { get; set; }
         public int Palette1 { get; set; }
@@ -85,7 +85,7 @@ namespace Kunio.Game.Content.TeamFiles
                 SeriesPoints = e.SeriesPoints,
                 Palette0 = r.Palette0,
                 Palette1 = r.Palette1,
-                ArtSheet = e.IsClassic ? null : e.ArtSheet,
+                ArtFile = e.IsClassic ? null : e.ArtFile,
             };
             TeamSheet sheetRu = TeamSheet.Of(e, ru), sheetEn = TeamSheet.Of(e, en);
             for (int i = 0; i < TeamFile.Characters; i++)
@@ -104,7 +104,7 @@ namespace Kunio.Game.Content.TeamFiles
         public static TeamDraft NewFrom(TeamEntry e, Strings text, string basePackId, string id, string nameRu, string nameEn)
         {
             TeamDraft d = Of(e, text, basePackId);
-            d.Id = id; d.ArtSheet = null; d.NameRu = Fit(nameRu, TeamFile.MaxTeamName); d.NameEn = Fit(nameEn, TeamFile.MaxTeamName);
+            d.Id = id; d.ArtFile = null; d.NameRu = Fit(nameRu, TeamFile.MaxTeamName); d.NameEn = Fit(nameEn, TeamFile.MaxTeamName);
             return d;
         }
 
@@ -152,7 +152,7 @@ namespace Kunio.Game.Content.TeamFiles
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
-                if (ArtSheet != null) { w.WriteStartObject("art"); w.WriteString("sheet", ArtSheet); w.WriteEndObject(); }
+                if (ArtFile != null) { w.WriteStartObject("art"); w.WriteString("file", ArtFile); w.WriteEndObject(); }
                 w.WriteEndObject();
             }
             byte[] json = stream.ToArray();

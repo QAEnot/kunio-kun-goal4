@@ -36,10 +36,13 @@ namespace Kunio.Game.Content.Packs
 
         /// <summary>Writes <paramref name="draft"/> into mod <paramref name="packId"/> (created when missing, requiring
         /// <paramref name="basePackId"/> of <paramref name="baseVersion"/>'s major version). A new team (<paramref name="isNew"/>) may not
-        /// take a file name the mod already has. Returns the mod folder.</summary>
-        public static string SaveTeam(string modsDir, string packId, string packName, string basePackId, string baseVersion, TeamDraft draft, bool isNew)
+        /// take a file name the mod already has. E7.u: <paramref name="art"/> (a <c>TeamArt</c> file) is written as the team's
+        /// <c>graphics/&lt;id&gt;.art.bin</c> (kind <c>team-art</c>) and named by the team file. Returns the mod folder.</summary>
+        public static string SaveTeam(string modsDir, string packId, string packName, string basePackId, string baseVersion, TeamDraft draft, bool isNew,
+            byte[]? art = null)
         {
             if (draft is null) throw new ArgumentNullException(nameof(draft));
+            if (art != null) draft.ArtFile = ArtPath(draft.Id);
             byte[] json = draft.ToJson(packId);
             string dir = Folder(modsDir, packId);
             JsonObject manifest = Read(dir) ?? New(packId, packName, basePackId, baseVersion);
@@ -54,6 +57,19 @@ namespace Kunio.Game.Content.Packs
             }
             entry["sha256"] = Sha(json);
             entry["size"] = json.Length;
+            if (art != null)
+            {
+                JsonObject? a = files.OfType<JsonObject>().FirstOrDefault(f => (string?)f["path"] == draft.ArtFile);
+                if (a == null)
+                {
+                    a = new JsonObject { ["path"] = draft.ArtFile, ["kind"] = "team-art" };
+                    files.Add(a);
+                }
+                a["sha256"] = Sha(art);
+                a["size"] = art.Length;
+                Directory.CreateDirectory(Path.Combine(dir, "graphics"));
+                File.WriteAllBytes(Path.Combine(dir, draft.ArtFile!), art);
+            }
             if (Read(dir) != null) manifest["version"] = Bump((string?)manifest["version"]);
             Directory.CreateDirectory(Path.Combine(dir, "teams"));
             File.WriteAllBytes(Path.Combine(dir, draft.Path), json);
@@ -68,13 +84,15 @@ namespace Kunio.Game.Content.Packs
             string dir = Folder(modsDir, packId);
             JsonObject manifest = Read(dir) ?? throw new DirectoryNotFoundException($"mod '{packId}' is not in {modsDir}");
             JsonArray files = manifest["files"]!.AsArray();
-            string path = $"teams/{teamId}.team.json";
-            JsonNode? entry = files.FirstOrDefault(f => (string?)f?["path"] == path);
-            if (entry != null) files.Remove(entry);
-            string file = Path.Combine(dir, path);
-            if (File.Exists(file)) File.Delete(file);
-            string teams = Path.Combine(dir, "teams");
-            if (Directory.Exists(teams) && !Directory.EnumerateFileSystemEntries(teams).Any()) Directory.Delete(teams);
+            foreach (string path in new[] { $"teams/{teamId}.team.json", ArtPath(teamId) })
+            {
+                JsonNode? entry = files.FirstOrDefault(f => (string?)f?["path"] == path);
+                if (entry != null) files.Remove(entry);
+                string file = Path.Combine(dir, path);
+                if (File.Exists(file)) File.Delete(file);
+                string folder = Path.GetDirectoryName(file)!;
+                if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+            }
             if (files.Count == 0 && Directory.EnumerateFileSystemEntries(dir).All(p => Path.GetFileName(p) == "manifest.json"))
             {
                 Directory.Delete(dir, true);
@@ -84,6 +102,9 @@ namespace Kunio.Game.Content.Packs
             Write(dir, manifest);
             return false;
         }
+
+        /// <summary>E7.u: the path of team <paramref name="teamId"/>'s art file in its mod.</summary>
+        public static string ArtPath(string teamId) => $"graphics/{teamId}.art.bin";
 
         private static JsonObject? Read(string dir)
         {

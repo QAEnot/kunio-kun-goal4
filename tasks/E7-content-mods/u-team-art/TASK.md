@@ -1,7 +1,7 @@
 ---
 id: E7.u
 title: Team art: T358 heads, colours and emblem of a mod team (format, loader, renderer)
-status: todo
+status: done
 estimate: 60m
 depends: E7.f, E7.g
 scope: src/Game.Core/Sprites/; src/Game.Content/; src/Game.Presentation/Modern/; godot/Scripts/; docs/CONTENT_PACKS.md; tasks/E7-content-mods/u-team-art/
@@ -40,4 +40,4 @@ python scripts/task.py test Game.Content.Tests "TeamArt"
 ```
 
 ## Done when
-- [ ] A mod team with art shows its heads and emblem in a match and on the screens; classic teams unchanged.
+- [x] A mod team with art shows its heads and emblem in a match and on the screens; classic teams unchanged.

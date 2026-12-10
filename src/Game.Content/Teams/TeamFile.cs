@@ -50,7 +50,7 @@ namespace Kunio.Game.Content.TeamFiles
         public int? SeriesPoints { get; private set; }
         public int[]? Palettes { get; private set; }
         public IReadOnlyList<CharacterFile>? Roster { get; private set; }
-        public string? ArtSheet { get; private set; }
+        public string? ArtFile { get; private set; }
 
         /// <summary>Super ids of format 1: the original's 0-$2B and T358's $2C, $2E-$30 (§3.6).</summary>
         public static bool IsSuper(int id) => id >= 0 && id <= 0x30 && id != 0x2D;
@@ -110,8 +110,8 @@ namespace Kunio.Game.Content.TeamFiles
                 else if (all) throw r.Missing("", "characters");
                 if (r.Object(root, "", "art", false) is { } art)
                 {
-                    r.Fields(art, "/art", "sheet");
-                    t.ArtSheet = r.String(art, "/art", "sheet");
+                    r.Fields(art, "/art", "file");
+                    t.ArtFile = r.String(art, "/art", "file");
                 }
                 return t;
             }

@@ -29,7 +29,10 @@ namespace Kunio.Game.Content.Packs
         public byte[] Palette { get; }
 
         /// <summary>Decodes <paramref name="png"/>; a malformed or unsupported image throws <see cref="InvalidDataException"/>.</summary>
-        public static IndexedPng Decode(byte[] png)
+        public static IndexedPng Decode(byte[] png) => Decode(png, MaxSide);
+
+        /// <summary>E7.u: <see cref="Decode(byte[])"/> with another side limit (the team art template is 4672 px high).</summary>
+        public static IndexedPng Decode(byte[] png, int maxSide)
         {
             if (png is null) throw new ArgumentNullException(nameof(png));
             if (png.Length < 8 || !png.AsSpan(0, 8).SequenceEqual(Signature)) throw new InvalidDataException("not a PNG file");
@@ -55,7 +58,7 @@ namespace Kunio.Game.Content.Packs
                         if (depth != 1 && depth != 2 && depth != 4 && depth != 8) throw new InvalidDataException("bit depth must be 1, 2, 4 or 8");
                         if (body[10] != 0 || body[11] != 0) throw new InvalidDataException("unknown compression or filter method");
                         if (body[12] != 0) throw new InvalidDataException("interlaced images are not supported");
-                        if (width < 1 || height < 1 || width > MaxSide || height > MaxSide) throw new InvalidDataException($"the image must be 1..{MaxSide} px on each side");
+                        if (width < 1 || height < 1 || width > maxSide || height > maxSide) throw new InvalidDataException($"the image must be 1..{maxSide} px on each side");
                         header = true;
                         break;
                     case "PLTE":

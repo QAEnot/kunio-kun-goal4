@@ -25,7 +25,8 @@ public partial class TacticsView : UiScreenView
         MatchConfig config = KunioSession.Config ?? new MatchConfig();
         int team = config.Team(Team);
         var screen = new TacticsScreen(ClientText.For(settings), team, config.Lineup(Team),
-            c => KunioSession.Prg is { } prg ? PlayerCards.Read(prg, team, c) : default, Pad, Plans[Team]);
+            c => KunioSession.Prg is { } prg ? PlayerCards.Read(prg, team, c) : default, Pad, Plans[Team])
+        { FaceTeam = Kunio.Client.Boot.TeamChoice.ArtTeam(config, Team) };   // E7.u
         screen.Done += (lineup, plan) =>
         {
             if (!ReadPads) return;                                              // the smoke test checks the line-up itself

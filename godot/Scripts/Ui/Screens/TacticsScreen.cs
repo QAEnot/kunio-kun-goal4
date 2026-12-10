@@ -55,6 +55,9 @@ public sealed class TacticsScreen : UiScreen
     private static readonly string[] FormationNames = { "2—1—2", "1—2—2", "2—2—1" };
 
     private readonly int _team;
+
+    /// <summary>E7.u: the sprite image's team that draws the faces (a mod team's own art), or -1: the team.</summary>
+    public int FaceTeam { get; init; } = -1;
     private readonly Func<int, PlayerCard> _card;
     private readonly byte[] _characters;
     private readonly byte[] _before = new byte[TeamLineup.Positions];
@@ -260,7 +263,7 @@ public sealed class TacticsScreen : UiScreen
                     if (canvas.Sprites)
                     {
                         // E14.r: while positions are filled, the later ones have no face yet.
-                        if (!open) canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, Face, hx, hy - 7, _s._team, character));
+                        if (!open) canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, Face, hx, hy - 7, _s.FaceTeam >= 0 ? _s.FaceTeam : _s._team, character));
                         canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, LabelFrames[role], hx, hy - 7));
                     }
                     else canvas.Text(hx - 24, hy - 11, t[RoleNames[role]], UiColors.Text);

@@ -59,7 +59,7 @@ public partial class LockerRoomView : UiScreenView
         (int team, int pad) = Turn < captains.Count ? captains[Turn] : (config.HostTeam, 0);
         Strings text = ClientText.For(settings);
         TeamLineup lineup = config.Lineup(team);                   // E18.j: the hack's $0532 of objects 0/1 and 10/11
-        var figures = new LockerFigures(config.Team(team), team, lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
+        var figures = new LockerFigures(Kunio.Client.Boot.TeamChoice.ImageTeam(config, team), team, lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
         var screen = new LockerRoomScreen(text, Half, pad, figures);
         _screen = screen;
         screen.Enabled.Add(LockerRoomScreen.Item.Tactics);                     // E14.h.2

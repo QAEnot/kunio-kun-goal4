@@ -69,6 +69,56 @@ namespace Kunio.Game.Core.Sprites
         private readonly Func<int, bool> _hasChr;
         private readonly int _chrMask;
 
+        /// <summary>E7.u: CHR offsets from here name a head tile of a team's own art (<see cref="AddArt"/>), not the image's CHR.</summary>
+        public const int ArtBase = 0x40000000;
+
+        private readonly List<(TeamArt Art, int Body)> _art = new List<(TeamArt, int)>();
+
+        /// <summary>E7.u: the teams the image draws: the 14 classic teams, then the art added with <see cref="AddArt"/>.</summary>
+        public int TeamCount => Teams + _art.Count;
+
+        /// <summary>E7.u: adds a team's own art; the result is the team number to draw it with (14, 15, …). Bodies, flags and the
+        /// vehicle stay those of classic team <paramref name="classicTeam"/> (its template).</summary>
+        public int AddArt(TeamArt art, int classicTeam)
+        {
+            if (art is null) throw new ArgumentNullException(nameof(art));
+            if (classicTeam < 0 || classicTeam >= Teams) throw new ArgumentOutOfRangeException(nameof(classicTeam));
+            _art.Add((art, classicTeam));
+            return Teams + _art.Count - 1;
+        }
+
+        /// <summary>E7.u: removes every added art.</summary>
+        public void ClearArt() => _art.Clear();
+
+        /// <summary>E7.u: the art of team <paramref name="team"/>, null for a classic team.</summary>
+        public TeamArt? Art(int team) => team >= Teams && team < TeamCount ? _art[team - Teams].Art : null;
+
+        /// <summary>E7.u: the classic team whose bodies, flags and vehicle team <paramref name="team"/> uses.</summary>
+        public int Classic(int team) => team >= Teams && team < TeamCount ? _art[team - Teams].Body : team;
+
+        /// <summary>E7.u: the byte offset in a character's 8 KiB of heads of tile <paramref name="tile"/> (below $80) of player frame
+        /// <paramref name="m"/>: half 20:$9700[m] &amp; 2, 2 KiB bank tile / 64, then (tile &amp; 63) × 32 (as <see cref="PlayerTile"/>).</summary>
+        public int HeadOffset(int m, byte tile) => ((B20(0x9700 + (m & 0xFF)) & 2) | (tile >> 6 & 1)) * ChrUnit + (tile & 63) * 32;
+
+        /// <summary>E7.u: copies classic team <paramref name="team"/>'s character heads (4 banks of 2 KiB, 8 KiB).</summary>
+        public void CopyHeads(int team, int character, Span<byte> heads)
+        {
+            if (team < 0 || team >= Teams) throw new ArgumentOutOfRangeException(nameof(team));
+            int index = team * PlayersPerTeam + character;
+            for (int k = 0; k < 4; k++)
+            {
+                int start = Chr((index / 64 + 2) & 0x0F, ((index & 63) * 4 + k) & 0xFF, 0);
+                for (int i = 0; i < ChrUnit; i++) heads[k * ChrUnit + i] = _chr(start + i);
+            }
+        }
+
+        /// <summary>Colour slot 0-15 of a 32-byte planar tile at <paramref name="tile"/> in <paramref name="bytes"/>.</summary>
+        public static int PlanarPixel(byte[] bytes, int tile, int row, int column)
+        {
+            int bit = 7 - column, a = tile + row;
+            return (bytes[a] >> bit & 1) | (bytes[a + 8] >> bit & 1) << 1 | (bytes[a + 16] >> bit & 1) << 2 | (bytes[a + 24] >> bit & 1) << 3;
+        }
+
         private T358SpriteImage(Dictionary<int, byte[]> prg, Func<int, byte> chr, Func<int, bool> hasChr, int chrMask)
         {
             _prg = prg; _chr = chr; _hasChr = hasChr; _chrMask = chrMask;
@@ -328,6 +378,7 @@ namespace Kunio.Game.Core.Sprites
         public int ObjectTile(int type, int frame, byte tile, int team, int character, bool keeper)
         {
             frame &= 0xFF;
+            if (type == PresentationType) team = Classic(team);
             switch (type)
             {
                 case MenuType when frame < MenuOwnFrames:
@@ -412,7 +463,8 @@ namespace Kunio.Game.Core.Sprites
         /// </summary>
         public (int Frame, int Block) Vehicle(int team)
         {
-            if (team < 0 || team >= Teams) throw new ArgumentOutOfRangeException(nameof(team));
+            if (team < 0 || team >= TeamCount) throw new ArgumentOutOfRangeException(nameof(team));
+            team = Classic(team);
             int kind = Prg(0x16, 0x93E0 + team) & 0x7F;
             return (FirstVehicleFrame + VehicleFrames * (4 - kind), Prg(0x16, 0x9410 + team));
         }
@@ -504,9 +556,14 @@ namespace Kunio.Game.Core.Sprites
         /// </summary>
         public int PlayerTile(int team, int character, int m, byte tile, bool keeper)
         {
-            if (team < 0 || team >= Teams) throw new ArgumentOutOfRangeException(nameof(team));
+            if (team < 0 || team >= TeamCount) throw new ArgumentOutOfRangeException(nameof(team));
             if (character < 0 || character >= PlayersPerTeam) throw new ArgumentOutOfRangeException(nameof(character));
             m &= 0xFF;
+            if (team >= Teams)
+            {
+                if (tile < 0x80) return ArtBase + ((team - Teams) * PlayersPerTeam + character) * TeamArt.HeadBytes + HeadOffset(m, tile);
+                team = Classic(team);
+            }
             if (tile < 0x80)
             {
                 int index = team * PlayersPerTeam + character;
@@ -528,21 +585,37 @@ namespace Kunio.Game.Core.Sprites
         /// </summary>
         public bool Emblem(int team, Span<byte> rgb)
         {
-            if (team < 0 || team >= Teams) throw new ArgumentOutOfRangeException(nameof(team));
+            if (team < 0 || team >= TeamCount) throw new ArgumentOutOfRangeException(nameof(team));
             if (rgb.Length < EmblemSize * EmblemSize * 3) throw new ArgumentException("Too small.", nameof(rgb));
+            var slots = new byte[EmblemSize * EmblemSize];
+            var own = new byte[39];
+            if (Art(team) is { } art) { art.Emblem.CopyTo(slots, 0); art.EmblemColours.CopyTo(own, 0); }
+            else if (!EmblemSlots(team, slots, own)) return false;
+            Span<byte> colours = stackalloc byte[16 * 3];
+            if (!StageColour(0x31, colours.Slice(3, 3)) || !StageColour(0x32, colours.Slice(6, 3))) return false;
+            own.AsSpan().CopyTo(colours.Slice(9));
+            rgb.Slice(0, EmblemSize * EmblemSize * 3).Clear();
+            for (int i = 0; i < slots.Length; i++)
+                if (slots[i] != 0) colours.Slice(slots[i] * 3, 3).CopyTo(rgb.Slice(i * 3, 3));
+            return true;
+        }
+
+        /// <summary>E7.u: classic team <paramref name="team"/>'s emblem as colour slots (0 = no piece) and its 13 colours (slots 3-15, RGB),
+        /// placed as <see cref="Emblem"/> describes.</summary>
+        public bool EmblemSlots(int team, Span<byte> slots, Span<byte> rgb39)
+        {
+            if (team < 0 || team >= Teams) throw new ArgumentOutOfRangeException(nameof(team));
             if (!_prg.ContainsKey(0x28)) return false;
             foreach (int bank in EmblemBanks(team))
                 if (!_hasChr(Chr(EmblemOuter, bank, 0))) return false;
-            Span<byte> colours = stackalloc byte[16 * 3];
-            if (!StageColour(0x31, colours.Slice(3, 3)) || !StageColour(0x32, colours.Slice(6, 3))) return false;
-            for (int i = 9; i < colours.Length; i++) colours[i] = B1A(0x8930 + team * 0x30 + i - 9);
+            for (int i = 0; i < 39; i++) rgb39[i] = B1A(0x8930 + team * 0x30 + i);
 
             int frame = 8 + (team & 1);
             int record = B20(0x8970 + frame) << 8 | B20(0x8A70 + frame);
             int count = B28(record);
             Span<int> pointers = stackalloc int[4];
             for (int k = 0; k < 4; k++) pointers[k] = B28(record + 1 + 2 * k) << 8 | B28(record + 2 + 2 * k);
-            rgb.Slice(0, EmblemSize * EmblemSize * 3).Clear();
+            slots.Slice(0, EmblemSize * EmblemSize).Clear();
             int first = EmblemBanks(team)[0];
             for (int i = 0; i < count; i++)
             {
@@ -555,7 +628,7 @@ namespace Kunio.Game.Core.Sprites
                     {
                         int x = left + column, y = top + row, slot = Pixel(offset, row, column);
                         if (slot == 0 || x < 0 || y < 0 || x >= EmblemSize || y >= EmblemSize) continue;
-                        colours.Slice(slot * 3, 3).CopyTo(rgb.Slice((y * EmblemSize + x) * 3, 3));
+                        slots[y * EmblemSize + x] = (byte)slot;
                     }
             }
 
@@ -573,6 +646,11 @@ namespace Kunio.Game.Core.Sprites
         /// <summary>Colour slot 0-15 of a 32-byte tile pixel (planes at +0, +8, +16, +24).</summary>
         public int Pixel(int tile, int row, int column)
         {
+            if (tile >= ArtBase)
+            {
+                int o = tile - ArtBase, head = o / TeamArt.HeadBytes;
+                return _art[head / PlayersPerTeam].Art.HeadPixel(head % PlayersPerTeam, o % TeamArt.HeadBytes, row, column);
+            }
             int bit = 7 - column, a = tile + row;
             return (_chr(a) >> bit & 1) | (_chr(a + 8) >> bit & 1) << 1 | (_chr(a + 16) >> bit & 1) << 2 | (_chr(a + 24) >> bit & 1) << 3;
         }
@@ -580,6 +658,7 @@ namespace Kunio.Game.Core.Sprites
         /// <summary>The five colours (RGB) of a character, palette slots 7-11: 1A:$8400/$8500[team × 6 + character].</summary>
         public void CharacterColours(int team, int character, Span<byte> rgb15)
         {
+            if (Art(team) is { } art) { art.Colours[character].AsSpan().CopyTo(rgb15); return; }
             int index = team * PlayersPerTeam + character;
             int address = B1A(0x8400 + index) << 8 | B1A(0x8500 + index);
             for (int i = 0; i < 15; i++) rgb15[i] = B1A(address + i);

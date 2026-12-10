@@ -66,6 +66,29 @@ public static class KunioSession
         }
     }
 
+    /// <summary>E7.u: the sprite image's team that draws mod team <paramref name="entry"/>'s own art (added to the image once per
+    /// content), or -1 when it has none or there is no image.</summary>
+    public static int ArtTeam(Kunio.Game.Content.TeamFiles.TeamEntry entry)
+    {
+        if (SpriteImage is not { } image || entry.ArtData is not { } data || entry.IsClassic) return -1;
+        if (!ReferenceEquals(s_artContent, Content) || !ReferenceEquals(s_artImage, image))
+        {
+            image.ClearArt();
+            s_artTeams.Clear();
+            s_artContent = Content;
+            s_artImage = image;
+        }
+        if (s_artTeams.TryGetValue(entry.StableId, out int team)) return team;
+        try { team = image.AddArt(Kunio.Game.Core.Sprites.TeamArt.Parse(data), entry.ClassicIndex); }
+        catch (System.FormatException) { team = -1; }
+        s_artTeams[entry.StableId] = team;
+        return team;
+    }
+
+    private static object? s_artContent;
+    private static Kunio.Game.Core.Sprites.T358SpriteImage? s_artImage;
+    private static readonly System.Collections.Generic.Dictionary<string, int> s_artTeams = new();
+
     /// <summary>E22.c: the pack's stadium image (T358's stadium tiles and "GOAL!" band, <c>stadium-image</c>), or null.</summary>
     public static Kunio.Game.Presentation.Modern.StadiumArt? Stadium
     {

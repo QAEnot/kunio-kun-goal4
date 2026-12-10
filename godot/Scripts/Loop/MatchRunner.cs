@@ -527,7 +527,12 @@ public partial class MatchRunner : Node
                 if (!matchKits.For(0, false).IsOriginal || !matchKits.For(0, true).IsOriginal || !matchKits.For(1, false).IsOriginal || !matchKits.For(1, true).IsOriginal)
                     _match.SetMatchKits(matchKits, system);
                 GD.Print($"Match kits: {MatchKitChoice.Describe(matchKits, config, KunioSession.Prg!, system)}");
-                if (KunioSession.SpriteImage is { } sprites) _match.UseT358Players(sprites, system); // E16.c: the players as T358 draws them
+                if (KunioSession.SpriteImage is { } sprites)
+                {
+                    _match.UseT358Players(sprites, system);                         // E16.c: the players as T358 draws them
+                    for (int side = 0; side < 2; side++)                            // E7.u: a mod team's own art (RAM side 0 = the host's team)
+                        _match.SetArtTeam(side, TeamChoice.ArtTeam(config, config.HostTeam ^ side));
+                }
             }
         }
         if (_view is ClassicViewRule.Wide or ClassicViewRule.Fill)
