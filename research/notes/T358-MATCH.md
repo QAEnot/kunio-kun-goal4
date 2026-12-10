@@ -36,3 +36,11 @@ table, so the map's scale and dots are not established; E14.f scales the field t
   So the score belongs to the side (its players), not to left/right. One game = one point.
 - After a game the flow is 02/81 (main menu again, host row included) -> 02/85 -> 02/86 ...; settings are kept.
 - The red marks of used teams were not found in RAM (developer's rule used).
+
+## Goal and victory screens (E22.b, 2026-12-10; Mednafen captures, CPU against CPU, 2-minute halves)
+- After a goal (sub-screen 3) a black band with orange "GOAL!" covers the HUD area of the field picture (t358-0331/0332). Then 00/05:
+  the original's stadium layout (crowd, scoreboard with the score, TECHNOS band, a running player), the camera panning as in the original.
+- 00/08 (half time) and 00/0A (victory, scoreboard with the final score, the winner jumping) use the same stadium.
+- Differences from the original, by colour (Mednafen RGB -> NES index): band blue $12 (original green), scoreboard digits orange
+  $26/$27 (original white), the ground striped grass $2A/$1A (original orange dirt), figures in T358's sprites.
+- Not traced: where the hack's palette and ground tiles for these screens come from (ROM addresses), and the "GOAL!" band's tiles.
