@@ -22,7 +22,7 @@ public partial class ResultsView : UiScreenView
         (MatchConfig config, int[] goals, int winner) = Last ?? (new MatchConfig(), new[] { 0, 0 }, -1);
         Series? series = TeamSelectView.Series;
         int[] wins = series == null ? new[] { 0, 0 } : new[] { series.Wins(0), series.Wins(1) };
-        var screen = new ResultsScreen(text, new[] { text[$"team.{config.Team(0)}"], text[$"team.{config.Team(1)}"] }, goals, wins, winner);
+        var screen = new ResultsScreen(text, new[] { TeamChoice.Name(text, config, 0), TeamChoice.Name(text, config, 1) }, goals, wins, winner);
         screen.Next += () => { if (ReadPads) GetTree().ChangeSceneToFile(TeamSelectView.ScenePath); };
         return screen;
     }

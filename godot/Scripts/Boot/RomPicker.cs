@@ -529,6 +529,62 @@ public partial class RomPicker : Control
     }
 
     /// <summary>E14.d: half time (fixed and own value with its editor), bot speed, humidity, back.</summary>
+    /// <summary>E7.o: a mod pack with one team (template Brazil, HP $77): offered after the classic teams, hidden by the setting, picked
+    /// on team select, named on the screens and played with its record.</summary>
+    private static void ModTeamSmoke(string packPath)
+    {
+        string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kunio-smoke-mod-" + System.Guid.NewGuid().ToString("N"));
+        ResolvedContent? saved = KunioSession.Content;
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dir, "teams"));
+            string hp = string.Join(",", Enumerable.Repeat("{\"hp\":119}", 6));
+            byte[] team = System.Text.Encoding.UTF8.GetBytes(
+                "{\"id\":\"wolves\",\"template\":\"classic/brazil\",\"names\":{\"ru\":\"Волки\",\"en\":\"Wolves\"},\"characters\":[" + hp + "]}");
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "teams", "wolves.team.json"), team);
+            string sha = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(team)).ToLowerInvariant();
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "manifest.json"),
+                "{\"format\":1,\"id\":\"smoke\",\"name\":\"smoke\",\"version\":\"1.0.0\",\"kind\":\"mod\",\"requires\":[{\"id\":\"classic\",\"version\":\">=1.0.0 <2.0.0\"}]," +
+                $"\"files\":[{{\"path\":\"teams/wolves.team.json\",\"kind\":\"team\",\"sha256\":\"{sha}\",\"size\":{team.Length}}}]}}");
+            KunioSession.Content = ContentPack.LoadSet(packPath, dir);
+            var settings = new ClientSettings();
+            var rows = Kunio.Client.Ui.Screens.TeamSelectView.Rows(settings)!;
+            bool offered = rows.Count == 15 && rows[^1].StableId == "smoke/wolves" && rows[^1].Look == 5;
+            settings.HiddenTeams = new[] { "smoke/wolves", "classic/korea" };
+            bool hidden = Kunio.Client.Ui.Screens.TeamSelectView.Rows(settings)!.Count == 13;
+
+            var text = ClientText.For(new ClientSettings());
+            var s = new Kunio.Client.Ui.Screens.TeamSelectScreen(text, new Kunio.Game.Core.Flow.MatchConfig(1, 0), new Kunio.Game.Core.Flow.Series(9), null, rows);
+            Kunio.Game.Core.Flow.MatchConfig? done = null;
+            s.Done += c => done = c;
+            var pads = new byte[4];
+            void Tap(byte bits) { pads[0] = bits; s.Update(pads); pads[0] = 0; s.Update(pads); }
+            Tap(PadBits.A);                                                     // the autoban question: no bans
+            Tap(PadBits.Up);                                                    // from Japan 1 up to the last row: the mod team
+            bool under = s.UnderRow(0).StableId == "smoke/wolves";
+            Tap(PadBits.A);                                                     // side 0 picks it, then player 1 picks side 1's team
+            Tap(PadBits.A);
+            Tap(PadBits.A);
+            bool picked = done != null && s.PickedId(0) == "smoke/wolves" && s.PickedId(1) == null && done.Team(0) == 5;
+            if (done == null) throw new InvalidOperationException($"mod team: offered={offered} hidden={hidden} under={under}: team select did not end");
+            TeamChoice.Set(done, s.PickedId(0), s.PickedId(1));
+            var records = TeamChoice.Records(done!, KunioSession.Prg!);
+            var match = records != null ? Kunio.Game.Core.Flow.MatchStarter.Start(done!, KunioSession.Prg!, 0x1357, records) : null;
+            bool played = match != null && Enumerable.Range(0, 6).All(i => match.Ram[0x4E4 + 2 * i] == 0x77) && match.Ram[0x4E5] != 0x77;
+            bool named = TeamChoice.Name(text, done!, 0) == KunioSession.Content.Teams.Find("smoke/wolves")!.Name(text)
+                && TeamChoice.Name(text, done!, 1) == text[$"team.{done!.Team(1)}"];
+            if (!offered || !hidden || !under || !picked || !played || !named)
+                throw new InvalidOperationException($"mod team: offered={offered} hidden={hidden} under={under} picked={picked} played={played} named={named}");
+            GD.Print($"KUNIO SMOKE MOD TEAM ok: {TeamChoice.Name(text, done, 0)} vs {TeamChoice.Name(text, done, 1)}, gameplay hash {KunioSession.Content.GameplayHash[..12]}");
+        }
+        finally
+        {
+            TeamChoice.Clear();
+            KunioSession.Content = saved;
+            try { System.IO.Directory.Delete(dir, true); } catch (System.IO.IOException) { }
+        }
+    }
+
     private void MatchSettingsSmoke()
     {
         using var _ = new Kunio.Client.Ui.Screens.MenuState();
@@ -1109,6 +1165,7 @@ public partial class RomPicker : Control
             UiSmoke();
             MainMenuSmoke();
             TeamSelectSmoke();
+            if (packPath != null) ModTeamSmoke(packPath);
             MatchSettingsSmoke();
             WeatherSmoke();
             LockerRoomSmoke();

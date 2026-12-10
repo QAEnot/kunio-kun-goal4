@@ -105,6 +105,7 @@ public static class KunioSession
         Config = null;
         StartState = null;
         StartTeams = null;
+        TeamChoice.Clear();
         VersusState = null;
         StartHumans = null;
         PadHumans = new byte[] { 1, 2, 3, 4 };

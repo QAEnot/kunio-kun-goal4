@@ -57,9 +57,20 @@ public sealed class TeamSelectScreen : UiScreen
     private readonly KitStage[] _stage = new KitStage[2];
     private readonly KitPick[] _kits = new KitPick[2];
 
-    public TeamSelectScreen(Strings text, MatchConfig config, Series series, TeamKits? kits = null) : base(text)
+    /// <summary>E7.o: a row of the list: the classic team <paramref name="Look"/> (0-13) the match plays as and shows until E7.g, and for a
+    /// mod team its stable id and name (null: the classic team itself).</summary>
+    public sealed record TeamRow(int Look, string? StableId = null, string? Name = null);
+
+    private readonly IReadOnlyList<TeamRow> _rows;
+    private readonly TeamRow?[] _picked = new TeamRow?[2];
+
+    /// <param name="rows">E7.o: the offered teams (registry order, hidden ones left out); null: the 14 classic teams in <see cref="Order"/>.</param>
+    /// <param name="picked">E7.o: the stable ids of the sides' current picks (a mod team), to show them again.</param>
+    public TeamSelectScreen(Strings text, MatchConfig config, Series series, TeamKits? kits = null, IReadOnlyList<TeamRow>? rows = null,
+        string?[]? picked = null) : base(text)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        _rows = rows is { Count: > 0 } ? rows : Order.Select(t => new TeamRow(t)).ToList();
         Series = series ?? throw new ArgumentNullException(nameof(series));
         Kits = kits;
         Autoban = series.Games == 0 && config.Mode == MatchMode.Minibattle;
@@ -67,8 +78,13 @@ public sealed class TeamSelectScreen : UiScreen
         Owners = 0x0F;
         for (int side = 0; side < 2; side++)
         {
-            _cursor[side] = Math.Max(0, Visible().IndexOf(series.Pick(side) >= 0 ? series.Pick(side) : side == 0 ? Order[0] : Order[1]));
+            int look = series.Pick(side) >= 0 ? series.Pick(side) : side == 0 ? Order[0] : Order[1];
+            List<TeamRow> visible = VisibleRows();
+            string? id = series.Pick(side) >= 0 ? picked?[side] : null;
+            int at = visible.FindIndex(r => r.Look == look && r.StableId == id);
+            _cursor[side] = Math.Max(0, at >= 0 ? at : visible.FindIndex(r => r.Look == look));
             if (series.Pick(side) < 0) continue;
+            _picked[side] = visible.Count > 0 ? visible[_cursor[side] % visible.Count] : null;
             _stage[side] = KitStage.Done;
             if (kits != null) _kits[side] = kits.Initial(side, series.Pick(side));
         }
@@ -171,9 +187,23 @@ public sealed class TeamSelectScreen : UiScreen
     public event Action<MatchConfig>? Done;
 
     /// <summary>The team under a side's cursor.</summary>
-    public int Under(int side) => Visible()[_cursor[side] % Visible().Count];
+    public int Under(int side) => UnderRow(side).Look;
 
-    public List<int> Visible() => Order.Where(t => !Series.IsBanned(t)).ToList();
+    /// <summary>E7.o: the row under a side's cursor.</summary>
+    public TeamRow UnderRow(int side)
+    {
+        List<TeamRow> visible = VisibleRows();
+        return visible[_cursor[side] % visible.Count];
+    }
+
+    /// <summary>The classic teams (looks) of the visible rows.</summary>
+    public List<int> Visible() => VisibleRows().Select(r => r.Look).ToList();
+
+    /// <summary>E7.o: the rows not banned (a mod team shares its look's bans and used marks).</summary>
+    public List<TeamRow> VisibleRows() => _rows.Where(r => !Series.IsBanned(r.Look)).ToList();
+
+    /// <summary>E7.o: the stable id of a side's picked mod team, or null (a classic team or no pick).</summary>
+    public string? PickedId(int side) => Series.Pick(side) >= 0 ? _picked[side]?.StableId : null;
 
     public MatchConfig ToConfig() => MatchConfigs.With(_config, team0: Series.Pick(0), team1: Series.Pick(1), autobanCount: BanCount);
 
@@ -321,6 +351,7 @@ public sealed class TeamSelectScreen : UiScreen
     private void Pick(int side)
     {
         Series.SetPick(side, Under(side));
+        _picked[side] = UnderRow(side);
         if (Net) NetPicked?.Invoke(side, Under(side));
         if (Kits == null || Net && !Human(side))
         {
@@ -350,6 +381,7 @@ public sealed class TeamSelectScreen : UiScreen
         else
         {
             Series.ClearPick(side);
+            _picked[side] = null;
             _stage[side] = KitStage.Team;
             if (Net) NetUnpicked?.Invoke(side);
         }
@@ -420,7 +452,7 @@ public sealed class TeamSelectScreen : UiScreen
                 canvas.Centred(Y + 2 * RowHeight, t.Format("teams.banned", banned), UiColors.Text);
                 return;
             }
-            List<int> visible = _s.Visible();
+            List<TeamRow> visible = _s.VisibleRows();
             int shown = Math.Min(Shown, visible.Count);
             for (int side = 0; side < 2; side++)
             {
@@ -428,10 +460,10 @@ public sealed class TeamSelectScreen : UiScreen
                 for (int row = 0; row < shown; row++)
                 {
                     int offset = row - shown / 2;
-                    int team = visible[((_s._cursor[side] + offset) % visible.Count + visible.Count) % visible.Count];
+                    TeamRow entry = visible[((_s._cursor[side] + offset) % visible.Count + visible.Count) % visible.Count];
                     int y = Y + (row + (Shown - shown) / 2) * RowHeight;
-                    byte colour = _s.Series.IsUsed(side, team) ? UiColors.Used : UiColors.Text;
-                    canvas.Text(ListX[side], y, t[$"team.{team}"], colour);
+                    byte colour = _s.Series.IsUsed(side, entry.Look) ? UiColors.Used : UiColors.Text;
+                    canvas.Text(ListX[side], y, entry.Name ?? t[$"team.{entry.Look}"], colour);
                     if (offset != 0) continue;
                     if (picked) canvas.Text(ListX[side] - 8, y, "▶", UiColors.Text);
                     else canvas.Marker(ListX[side] - 8, y, side);

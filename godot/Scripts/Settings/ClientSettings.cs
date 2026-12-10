@@ -60,6 +60,9 @@ public sealed class ClientSettings
 
     public const int KitTeams = 14;
 
+    /// <summary>E7.o: teams not offered on team select (stable ids, docs/CONTENT_PACKS.md §3.19); they still load.</summary>
+    public string[] HiddenTeams { get; set; } = Array.Empty<string>();
+
     private static string[] NewKits()
     {
         var kits = new string[KitTeams];
@@ -71,6 +74,7 @@ public sealed class ClientSettings
     {
         var c = (ClientSettings)MemberwiseClone();
         c.Kits = (string[])Kits.Clone();
+        c.HiddenTeams = (string[])HiddenTeams.Clone();
         return c;
     }
 
@@ -89,6 +93,8 @@ public sealed class ClientSettings
         if (Kits is null || Kits.Length != KitTeams) { string[] old = Kits ?? Array.Empty<string>(); Kits = NewKits(); Array.Copy(old, Kits, Math.Min(old.Length, KitTeams)); changed = true; }
         for (int i = 0; i < KitTeams; i++)
             if (Kits[i] is null || Kits[i].Length > 0 && !Kunio.Game.Presentation.Modern.KitPick.TryParse(Kits[i], out _)) { Kits[i] = ""; changed = true; }
+        if (HiddenTeams is null || System.Linq.Enumerable.Any(HiddenTeams, h => string.IsNullOrEmpty(h)))
+        { HiddenTeams = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(HiddenTeams ?? Array.Empty<string>(), h => !string.IsNullOrEmpty(h))); changed = true; }
         int v = Math.Clamp(MasterVolume, 0, 100);
         if (v != MasterVolume) { MasterVolume = v; changed = true; }
         return changed;
@@ -98,7 +104,7 @@ public sealed class ClientSettings
         obj is ClientSettings o && o.WindowMode == WindowMode && o.WindowWidth == WindowWidth && o.WindowHeight == WindowHeight
         && o.IntegerScaling == IntegerScaling && o.Aspect == Aspect && o.Screen == Screen && o.Filter == Filter && o.VSync == VSync && o.FpsCap == FpsCap
         && o.SpriteLimit == SpriteLimit && o.MasterVolume == MasterVolume && o.TapBuffer == TapBuffer && o.Language == Language
-        && System.Linq.Enumerable.SequenceEqual(o.Kits, Kits);
+        && System.Linq.Enumerable.SequenceEqual(o.Kits, Kits) && System.Linq.Enumerable.SequenceEqual(o.HiddenTeams, HiddenTeams);
 
     public override int GetHashCode() => HashCode.Combine(WindowMode, WindowWidth, WindowHeight, Aspect, FpsCap, MasterVolume);
 }
