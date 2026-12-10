@@ -236,8 +236,7 @@ public partial class NetMatchRunner : Node
         if (_palette != null) _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _picture.HasExtraColours ? _colours : null);
         else new Kunio.Client.Debug.DebugFrameSource().Render(_picture.Ram, _rgb);
         if (_backdrop != null)
-            _backdrop.Color = _picture.TakenField || _palette == null ? Colors.Black
-                : _picture.TakenStadium ? Kunio.Client.Video.Backdrop.EdgeColour(_rgb, _width, _height)    // E22.c: the stadium fills its canvas
+            _backdrop.Color = _picture.TakenField || _palette == null || _picture.TakenStadium ? Colors.Black   // E22.p: steady stadium bars
                 : Kunio.Client.Video.Backdrop.FillPillarbox(_rgb, _width, _height);
         _image!.SetData(_width, _height, false, Image.Format.Rgb8, _rgb);
         _texture!.Update(_image);

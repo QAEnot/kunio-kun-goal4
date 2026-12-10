@@ -248,8 +248,7 @@ public partial class MatchRunner : Node
                 // E22.a: a screen other than the field: the bars (and in Fill the frame's place) take its background colour.
                 bool field = _match.TakenField;
                 if (_backdrop != null)
-                    _backdrop.Color = field ? Colors.Black
-                        : _match.TakenStadium ? Kunio.Client.Video.Backdrop.EdgeColour(_rgb, _width, _height)   // E22.c: the stadium fills its canvas
+                    _backdrop.Color = field || _match.TakenStadium ? Colors.Black   // E22.p: the panning crowd made the stadium's edge colour flicker
                         : Kunio.Client.Video.Backdrop.FillPillarbox(_rgb, _width, _height);
                 if (_frame != null) _frame.Visible = field && FrameArt(field);
             }
