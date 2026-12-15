@@ -344,6 +344,19 @@ public sealed class PpuFrameSource : IDisposable
 
     /// <summary>Drops the queued frames (after a fast-forward); their APU writes are appended to
     /// <paramref name="writes"/> so the synth state follows the skipped frames.</summary>
+    /// <summary>Drops the oldest finished frames until at most <paramref name="keep"/> are queued (E25.n: a netplay burst after a hold
+    /// skips only what it must); their APU writes go to <paramref name="writes"/>; the writes of the frame being built stay.</summary>
+    public void DropOldest(int keep, List<int> writes)
+    {
+        WaitIdle();
+        while (_frames.Count > keep)
+        {
+            Frame f = _frames.Dequeue();
+            writes.AddRange(f.Writes);
+            Release(f);
+        }
+    }
+
     public void DropQueued(List<int>? writes = null)
     {
         WaitIdle();
