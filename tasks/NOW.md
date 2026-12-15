@@ -22,12 +22,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E28.b: weather smoke after the bot levels (2026-12-15)
 - E28.a: Medium and Hard bots: T358's bot speed patches (bots' vector +3/+1 px, walk-to-run at Hard) in Core, levels renamed (Обычные/Средние/Крутые) (2026-12-15)
 - E27.j: E27.j: super preview kicker mirrored to face the goal (records are stored facing left; research note corrected) (2026-12-15)
 - E27.i: E27.i: match draws custom supers' own RGB ball art (overlay after the palette, offline and netplay, fill/wide/4:3), net picture gets the session's team records, net smoke with a custom super (2026-12-15)
 - E27.h: E27.h: editor: + New super from a classic one (exact conversion to parts), phase table of parts with live preview and timeline, import/export of ball art, save/delete into my-teams, give to a player (2026-12-15)
 - E27.g: E27.g: custom supers in mods: super/super-art kinds, SuperFile (parts format), art with own colours, character super refs, registry, hashes, ModWriter save/delete (2026-12-15)
-- E27.f: E27.f: Core per-match super table: custom supers as phases of the subtypes' parts (speed, lift, gravity, aim offset, duration, strength, clamp, sounds, frame steps), ids from $31, script source; classic reads unchanged (2026-12-15)
 
 ## In progress
 - none
