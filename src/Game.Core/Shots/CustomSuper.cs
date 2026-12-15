@@ -102,6 +102,9 @@ namespace Kunio.Game.Core.Shots
 
         public FramesEnd After { get; set; } = FramesEnd.Loop;
 
+        /// <summary>The step a <see cref="FramesEnd.Loop"/> starts again from (the original's <c>$FC</c> target; 0 = <c>$FE</c>).</summary>
+        public int LoopFrom { get; set; }
+
         /// <summary>The subtype written to <c>$0510</c>: the original's values whose behaviour matches the strength and clamp.</summary>
         public byte Subtype => Strength >= 2 ? (byte)4 : SpeedLimit ? (byte)1 : (byte)3;
 
@@ -110,7 +113,7 @@ namespace Kunio.Game.Core.Shots
             var p = new SuperPhase
             {
                 Speed = Speed, Lift = Lift, Gravity = Gravity, AimX = AimX, AimY = AimY, End = End, Frames = Frames, WaitTouchdown = WaitTouchdown,
-                Strength = Strength, SpeedLimit = SpeedLimit, Next = Next, Sound = Sound, After = After,
+                Strength = Strength, SpeedLimit = SpeedLimit, Next = Next, Sound = Sound, After = After, LoopFrom = LoopFrom,
             };
             p.Steps.AddRange(Steps);
             return p;
@@ -129,6 +132,7 @@ namespace Kunio.Game.Core.Shots
             if (Next < -1 || Next >= phases) return $"next {Next} is not a phase";
             if (Sound < 0 || Sound > 255) return $"sound {Sound} outside 0-255";
             if (Steps.Count == 0) return "no ball frames";
+            if (LoopFrom < 0 || LoopFrom >= Steps.Count) return $"loop from step {LoopFrom} is not a step";
             foreach (SuperStep s in Steps)
             {
                 if (s.Ticks < 1 || s.Ticks > MaxTicks) return $"ticks {s.Ticks} outside 1-{MaxTicks}";
@@ -143,18 +147,20 @@ namespace Kunio.Game.Core.Shots
         public byte[] Script()
         {
             var b = new List<byte>();
-            int loopStart = 0;
-            if (Sound != 0) { b.Add(0xF1); b.Add((byte)Sound); loopStart = 1; }
+            var pairs = new List<int>();
+            if (Sound != 0) { b.Add(0xF1); b.Add((byte)Sound); }
             foreach (SuperStep s in Steps)
             {
+                pairs.Add(b.Count / 2);
                 if (s.Sound != 0) { b.Add(0xF1); b.Add((byte)s.Sound); }
                 b.Add((byte)s.Ticks); b.Add((byte)s.Look);
             }
             switch (After)
             {
                 case FramesEnd.Loop:
-                    if (loopStart == 0) { b.Add(0xFE); b.Add(0); }
-                    else { b.Add(0xFC); b.Add((byte)loopStart); }
+                    int target = pairs[LoopFrom < pairs.Count ? LoopFrom : 0];
+                    if (target == 0) { b.Add(0xFE); b.Add(0); }
+                    else { b.Add(0xFC); b.Add((byte)target); }
                     break;
                 case FramesEnd.Hold:
                     b.Add(0); b.Add((byte)Steps[Steps.Count - 1].Look);
@@ -170,7 +176,7 @@ namespace Kunio.Game.Core.Shots
         {
             b.AddRange(new[] { (byte)Speed, (byte)Lift, (byte)Gravity, (byte)AimX, (byte)(AimX >> 8), (byte)AimY, (byte)(AimY >> 8),
                 (byte)End, (byte)Frames, (byte)(WaitTouchdown ? 1 : 0), (byte)Strength, (byte)(SpeedLimit ? 1 : 0), (byte)Next,
-                (byte)Sound, (byte)After, (byte)Steps.Count });
+                (byte)Sound, (byte)After, (byte)LoopFrom, (byte)Steps.Count });
             foreach (SuperStep s in Steps) b.AddRange(new[] { (byte)s.Ticks, (byte)s.Look, (byte)s.Sound });
         }
     }

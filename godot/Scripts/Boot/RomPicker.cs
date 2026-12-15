@@ -677,10 +677,14 @@ public partial class RomPicker : Control
             ok &= stored && view.Teams.Count == 16 && made?.StableId == "my-teams/team-1" && made.ClassicIndex == 5
                 && made.Record.Roster(Kunio.Game.Core.Flow.Teams.FirstCharacter(5), 0) == 0x42 && KunioSession.Content!.Teams.Find("my-teams/team-1") != null
                 && art && (KunioSession.SpriteImage == null || made.ArtData != null && KunioSession.ArtTeam(made) >= Kunio.Game.Core.Sprites.T358SpriteImage.Teams);
+            string superSteps = OwnSuperSmoke(view, mods, shot!, out bool superOk);       // E27.h: a custom super made, saved, given, refused deletion
+            ok &= superOk;
             bool deleted = view.Delete();
-            ok &= deleted && view.Teams.Count == 15 && !System.IO.Directory.Exists(System.IO.Path.Combine(mods, "my-teams"));
-            if (!ok) throw new InvalidOperationException($"team editor: teams={view.Teams.Count} skipped={skipped.Count} entry={view.Entry?.StableId} shot={shot?.Super}/{shot?.End} looks={looks} exported={exported} roster={roster} saved={stored} art={art} states={states} deleted={deleted} status='{view.Status}'");
-            GD.Print($"KUNIO SMOKE TEAM EDITOR ok: {view.Teams.Count} teams, skipped '{skipped[0].Split(':')[0]}', Brazil's super ${shot!.Super:X2} {shot.Frames.Count} frames {shot.End} {looks} ball looks (exported), {states} animation states, roster frame ${roster:X2}, new team with own art saved and deleted");
+            ok &= deleted && view.Teams.Count == 15;
+            bool superGone = view.Supers.SelectCustom("my-teams/super-1") && view.Supers.DeleteCustom() && KunioSession.Content!.Teams.Supers.Count == 0;
+            ok &= superGone && !System.IO.Directory.Exists(System.IO.Path.Combine(mods, "my-teams"));
+            if (!ok) throw new InvalidOperationException($"team editor: teams={view.Teams.Count} skipped={skipped.Count} entry={view.Entry?.StableId} shot={shot?.Super}/{shot?.End} looks={looks} exported={exported} roster={roster} saved={stored} art={art} states={states} super=[{superSteps}] deleted={deleted} superGone={superGone} status='{view.Status}'");
+            GD.Print($"KUNIO SMOKE TEAM EDITOR ok: {view.Teams.Count} teams, skipped '{skipped[0].Split(':')[0]}', Brazil's super ${shot!.Super:X2} {shot.Frames.Count} frames {shot.End} {looks} ball looks (exported), {states} animation states, roster frame ${roster:X2}, new team with own art saved and deleted; own super: {superSteps}");
         }
         finally
         {
@@ -690,6 +694,37 @@ public partial class RomPicker : Control
             (KunioSession.Prg, KunioSession.Rom, KunioSession.RomPath, KunioSession.SourceName) = (savedPrg, savedRom, savedRomPath, savedSource);
             try { System.IO.Directory.Delete(mods, true); } catch (System.IO.IOException) { }
         }
+    }
+
+    // E27.h: "+ Новый" from Brazil's $1D (same flight as the original), a phase changed, exported and imported back with own art, saved
+    // into my-teams, given to the shown team's kicker, the team saved with the ref; deleting the super is refused while the team uses it.
+    private static string OwnSuperSmoke(Kunio.Client.TeamEditor.TeamEditorView view, string mods, Kunio.Game.Core.Shots.ShotPath brazil, out bool ok)
+    {
+        var supers = view.Supers;
+        var steps = new System.Collections.Generic.List<string>();
+        supers.SelectSuper(0x1D);
+        ok = supers.NewSuper() && supers.Custom is { } draft && supers.Path is { } same && same.Frames.Count == brazil.Frames.Count
+            && same.Frames.Zip(brazil.Frames).All(f => f.First.X == f.Second.X && f.First.Y == f.Second.Y && f.First.Z == f.Second.Z);
+        steps.Add($"new {(ok ? "same flight" : "differs")}");
+        if (!ok) return string.Join(", ", steps);
+        supers.Custom!.Phases[0].AimY = -0x40;
+        supers.Changed(now: true);
+        ok &= supers.Path is { } bent && bent.Frames.Count > 0 && bent.Frames.Zip(brazil.Frames).Any(f => f.First.Y != f.Second.Y);
+        steps.Add("phase bent");
+        string png = System.IO.Path.Combine(mods, "own-super.png");
+        ok &= supers.Export(png) && supers.ImportArt(png) && supers.Custom is { OwnArt: true } && supers.CustomDirty;
+        steps.Add($"art {(ok ? "imported" : "failed")}");
+        string key = supers.CustomKey ?? "";
+        ok &= key == "my-teams/super-1" && supers.SaveCustom() && KunioSession.Content!.Teams.FindSuper(key) is { ArtPng: not null };
+        steps.Add($"saved {key}");
+        ok &= supers.SelectCustom(key) && supers.Path is { } own && own.Frames.Count > 0 && own.Frames[0].Super == Kunio.Game.Core.Shots.SuperTable.FirstId;
+        ok &= supers.AssignToKicker() && view.Draft?.Characters[0].SuperRef == key && view.Save();
+        var team = KunioSession.Content!.Teams.Find("my-teams/team-1");
+        ok &= team?.Record.CustomSuper(Kunio.Game.Core.Flow.Teams.FirstCharacter(team.ClassicIndex))?.Key == key;
+        steps.Add($"given to {team?.StableId}");
+        ok &= supers.SelectCustom(key) && !supers.DeleteCustom() && KunioSession.Content.Teams.FindSuper(key) != null;
+        steps.Add("delete refused while used");
+        return string.Join(", ", steps);
     }
 
     private void MatchSettingsSmoke()

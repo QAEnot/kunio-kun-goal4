@@ -103,7 +103,7 @@ namespace Kunio.Game.Content.TeamFiles
     /// </summary>
     public sealed class SuperFile
     {
-        public const int Format = 2, MaxName = 24;
+        public const int Format = 2, MaxName = 40;
 
         private static readonly Regex IdPattern = new("^[a-z0-9][a-z0-9-]{0,31}$", RegexOptions.CultureInvariant);
 
@@ -178,7 +178,7 @@ namespace Kunio.Game.Content.TeamFiles
         private static SuperPhase Phase(Reader r, JsonElement o, string at, int count, SuperArtLayout? layout)
         {
             r.Fields(o, at, "speed", "lift", "gravity", "aim", "duration", "waitTouchdown", "strength", "speedLimit", "next", "sound",
-                "frames", "after");
+                "frames", "after", "loopFrom");
             var p = new SuperPhase
             {
                 Speed = r.Int(o, at, "speed", 0, SuperPhase.MaxSpeed, true)!.Value,
@@ -221,6 +221,7 @@ namespace Kunio.Game.Content.TeamFiles
                     _ => throw r.Invalid(at + "/after", "must be \"loop\", \"hold\" or \"next\""),
                 } : throw r.Invalid(at + "/after", "must be \"loop\", \"hold\" or \"next\"");
             }
+            p.LoopFrom = r.Int(o, at, "loopFrom", 0, 255, false) ?? 0;
             if (!o.TryGetProperty("frames", out JsonElement frames) || frames.ValueKind != JsonValueKind.Array || frames.GetArrayLength() == 0)
                 throw r.Invalid(at + "/frames", "must be an array of 1 or more steps");
             int k = 0;
@@ -292,6 +293,7 @@ namespace Kunio.Game.Content.TeamFiles
                     }
                     w.WriteEndArray();
                     w.WriteString("after", p.After switch { FramesEnd.Hold => "hold", FramesEnd.Next => "next", _ => "loop" });
+                    if (p.After == FramesEnd.Loop && p.LoopFrom != 0) w.WriteNumber("loopFrom", p.LoopFrom);
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
