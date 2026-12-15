@@ -3,6 +3,7 @@ using Kunio.Client.Boot;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Simulation;
 using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Net;
@@ -26,10 +27,14 @@ public sealed class NetWishes
     public KitPick? Kit { get; set; }
     public bool? Ready { get; set; }
 
-    /// <summary>Sends the first wish the lobby does not have yet (Tactics phase only); a human who is not a captain is made ready.</summary>
-    public void Tick()
+    /// <summary>Sends the first wish the lobby does not have yet (Tactics phase; E25.q: or a held half break, <paramref name="inBreak"/>);
+    /// a human who is not a captain is made ready in Tactics. In a break the line-up goes out as MenuEdit 5 too, ready as CommandRequest
+    /// EndBreak (the server shows it as the slot's Ready until the break ends; there is no way back), and there is no kit.</summary>
+    public void Tick(bool inBreak = false)
     {
-        if (_client.Lobby is not { Phase: LobbyPhase.Tactics } lobby || _client.Stage != NetClientStage.Lobby) return;
+        if (inBreak ? _client.Lobby is not { Phase: LobbyPhase.Match } || _client.Stage != NetClientStage.Match
+            : _client.Lobby is not { Phase: LobbyPhase.Tactics } || _client.Stage != NetClientStage.Lobby) return;
+        LobbyState lobby = _client.Lobby!;
         int own = _client.HumanNumber;
         if (own == 0) return;
         if (lobby.Revision == _sentOn && NetSession.Now - _sentAt < Retry) return;
@@ -37,7 +42,7 @@ public sealed class NetWishes
         int side = NetSession.SideOf(own);
         if (!slot.Captain)
         {
-            if (!slot.Ready) Send(lobby, () => _client.Request(LobbyAction.Ready));
+            if (!slot.Ready && !inBreak) Send(lobby, () => _client.Request(LobbyAction.Ready));
             return;
         }
         if (Lineup is { } lineup)
@@ -45,6 +50,7 @@ public sealed class NetWishes
             if (Same(lobby.Config.Lineup(side), lineup)) Lineup = null;
             else { Send(lobby, () => _client.Edit(MenuEditKind.Lineup, Payload(side, lineup))); return; }
         }
+        if (inBreak) Kit = null;                                                   // one kit per match
         if (Kit is { } kit)
         {
             if (lobby.Pick(side) == kit) Kit = null;
@@ -52,7 +58,8 @@ public sealed class NetWishes
         }
         if (Ready is { } ready)
         {
-            if (slot.Ready == ready) Ready = null;
+            if (slot.Ready == ready || inBreak && !ready) Ready = null;
+            else if (inBreak) Send(lobby, () => _client.Command(MatchCommands.EndBreak(lobby.Config)));
             else Send(lobby, () => _client.Request(ready ? LobbyAction.Ready : LobbyAction.NotReady));
         }
     }

@@ -481,14 +481,18 @@ public sealed class ServerCoreTests
         Assert.Equal(Formation.F122, room.Core.Lobby.Config.Lineup(1).Formation);
 
         Command ready = MatchCommands.EndBreak(room.Core.Lobby.Config);
+        LobbySlot Captain(int side) => room.Core.Lobby.State.Slots[room.Core.Lobby.Config.Lineup(side).Captain - 1];
         a.Send(new CommandRequest(ready));
         room.Pump(200);
         Assert.Equal(10, room.Core.NextStep);                                                  // b's captain is not ready
+        Assert.True(Captain(0).Ready);                                                         // E25.q: the clients see a's readiness
+        Assert.False(Captain(1).Ready);
         b.Send(new CommandRequest(ready));
         room.Pump(3);
         room.Pump(60);
         Assert.Equal(11, room.Core.NextStep);                                                  // re-based: step 10 due now
         Assert.False(room.Core.Lobby.BreakOpen);
+        Assert.False(Captain(0).Ready || Captain(1).Ready);                                    // cleared with the break
 
         (int step, Command end) = Assert.Single(room.Fake.Commands);
         Assert.Equal((10, CommandId.EndBreak), (step, end.Id));

@@ -7,6 +7,7 @@ using Kunio.Client.Boot;
 using Kunio.Client.Input;
 using Kunio.Client.Loop;
 using Kunio.Client.Settings;
+using Kunio.Client.Ui;
 using Kunio.Client.Video;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core;
@@ -25,7 +26,7 @@ namespace Kunio.Client.Net;
 /// tapped (<see cref="TappedNetMatch"/>), and for every step not drawn yet the picture loads the tapped state before it and runs the step
 /// through its own <see cref="PpuFrameSource"/>, which queues the console frames. One frame is shown per console frame (<see cref="NesClock"/>);
 /// when the queue grows past a few frames the oldest are dropped (their sound writes kept). The status line shows RTT, input delay,
-/// rollbacks and held steps; a held break shows the captains' Ready and the wait vote (E5.q). The own pad is pad 1's keys. The sound
+/// rollbacks and held steps; a held break shows the game's locker room (<see cref="NetLockerView"/>, E25.q) and the wait vote (E5.q). The own pad is pad 1's keys. The sound
 /// follows the first simulation of each step and is put back on the corrected run's registers after a rollback (<see cref="AudioRollback"/>, E5.n).
 /// </summary>
 public partial class NetMatchRunner : Node
@@ -55,8 +56,9 @@ public partial class NetMatchRunner : Node
     private ColorRect? _backdrop;
     private Label _status = null!;
     private Control _breakPanel = null!;
-    private Label _breakText = null!;
-    private Button _ready = null!;
+    private UiScreenView? _breakView;
+    private NetWishes? _breakWishes;
+    private bool _breakTactics;
     private Strings _text = null!;
     private int _drawn;
     private long _elapsedUsec, _shownFrames, _droppedFrames;
@@ -268,30 +270,58 @@ public partial class NetMatchRunner : Node
         GetWindow().Title = "Kunio — " + text;
         bool held = s.InHeldBreak;
         _breakPanel.Visible = held;
-        if (held)
+        ShowBreak(held);
+    }
+
+    // E25.q: the held break on the game's locker room (its Тактика over it) while the session waits for EndBreak; the captain's wishes
+    // (line-up, ready) go out through NetWishes. The break over: the screens go, the menu tune stops, pads held now are ignored.
+    private void ShowBreak(bool held)
+    {
+        if (!held)
         {
-            int number = _client.HumanNumber;
-            bool captain = number != 0 && _client.Lobby is { } lobby && lobby.Slots[number - 1].Captain;
-            _ready.Visible = captain;
-            _breakText.Text = _text["net.break"] + (captain ? "" : "  " + _text["net.break_wait_captain"]);
+            if (_breakView == null) return;
+            _breakView.QueueFree();
+            _breakView = null;
+            _breakWishes = null;
+            _breakTactics = false;
+            Kunio.Client.Audio.MenuMusic.Stop();
+            _reader.IgnoreHeld();
+            NetSession.AddLog("break over: back to the match");
+            return;
         }
+        _breakWishes ??= new NetWishes(_client);
+        _breakWishes.Tick(inBreak: true);
+        if (_breakView != null && (_breakView is NetTacticsView) == _breakTactics) return;
+        _breakView?.QueueFree();
+        if (_breakTactics)
+        {
+            var tactics = new NetTacticsView { Wishes = _breakWishes };
+            tactics.Close += () => _breakTactics = false;
+            _breakView = tactics;
+        }
+        else
+        {
+            int half = Math.Clamp(_tap.Inner.Match.Ram[0x559] + 1, 1, 4);   // the half after the break, as offline (MatchRunner.HoldBreak)
+            var locker = new NetLockerView { Wishes = _breakWishes, InBreak = true, Half = half };
+            locker.Open += item => _breakTactics = item == Kunio.Client.Ui.Screens.LockerRoomScreen.Item.Tactics;
+            _breakView = locker;
+            NetSession.AddLog($"half break: the locker room before half {half}");
+        }
+        if (NetSession.SmokeSeconds > 0) _breakView.ReadPads = false;
+        AddChild(_breakView);
+        MoveChild(_breakPanel, -1);                                             // the vote buttons stay on top (E25.r restyles them)
     }
 
     private void BuildBreakPanel()
     {
         var box = new VBoxContainer { Position = new Vector2(16, 16) };
-        _breakText = new Label();
-        _ready = new Button { Text = _text["net.break_ready"] };
-        _ready.Pressed += () => _client.Command(MatchCommands.EndBreak(_config));
         var goOn = new Button { Text = _text["net.vote_go_on"] };
         goOn.Pressed += () => _client.Command(MatchCommands.BreakVote(wait: false));
         var wait = new Button { Text = _text["net.vote_wait"] };
         wait.Pressed += () => _client.Command(MatchCommands.BreakVote(wait: true));
         var row = new HBoxContainer();
-        row.AddChild(_ready);
         row.AddChild(goOn);
         row.AddChild(wait);
-        box.AddChild(_breakText);
         box.AddChild(row);
         _breakPanel = box;
         _breakPanel.Visible = false;
