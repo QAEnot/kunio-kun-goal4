@@ -1,10 +1,10 @@
 ---
 id: E27.j
 title: Super preview kicker faces the goal (mirrored like the match)
-status: ready
+status: done
 estimate: 20m
 depends: E27.i
-scope: godot/Scripts/TeamEditor/; tasks/E27-editor-review/j-preview-facing/
+scope: godot/Scripts/TeamEditor/; research/notes/T358-SPRITES.md; tasks/E27-editor-review/j-preview-facing/
 owner:
 assignee: claude
 needs: rom

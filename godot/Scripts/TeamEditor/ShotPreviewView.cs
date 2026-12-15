@@ -225,6 +225,8 @@ public partial class ShotPreviewView : Control
     }
 
     // A player cell with its anchor (object position) at the point.
+    // E27.j: the cell is stored facing left (the developer, 2026-12-15: the kick faced away from the goal); the kicker faces the goal
+    // on the right, so it is mirrored in X as the match mirrors a player (piece at -dx-8, tile flipped: offset u -> -u-1).
     private void DrawCell(ArtCell cell, Vector2 at, float scale, Func<int, Color> colour)
     {
         for (int y = 1; y < TeamArtSheet.CellHeight; y++)
@@ -232,7 +234,7 @@ public partial class ShotPreviewView : Control
             {
                 int v = cell.Index[y * TeamArtSheet.CellWidth + x];
                 if (v == 0) continue;
-                DrawRect(new Rect2(at + new Vector2(x - TeamArtSheet.AnchorX, y - TeamArtSheet.AnchorY) * scale, scale, scale), colour(v));
+                DrawRect(new Rect2(at + new Vector2(TeamArtSheet.AnchorX - x - 1, y - TeamArtSheet.AnchorY) * scale, scale, scale), colour(v));
             }
     }
 }
