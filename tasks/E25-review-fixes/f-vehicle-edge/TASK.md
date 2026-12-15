@@ -1,7 +1,7 @@
 ---
 id: E25.f
 title: The presentation's vehicle crosses the whole window
-status: todo
+status: done
 estimate: 30m
 depends: E25.e
 scope: godot/Scripts/Ui/VersusArt.cs; tasks/E25-review-fixes/f-vehicle-edge/

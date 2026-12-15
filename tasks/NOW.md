@@ -22,12 +22,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E25.f: the presentation's vehicle crosses the whole window from its right edge (2026-12-15)
 - E25.e: pause in set pieces (sub-screen 6) in a match with rules (2026-12-15)
 - E25.d: a minibattle series keeps each side's last kit for its next teams (2026-12-15)
 - E25.c: minimap: 3x5 human digits, objects the ROM hides (animation $7F) not marked (2026-12-15)
 - E25.b: fixed menu keys (arrows, Enter, Space, Backspace) on UI screens; stick hysteresis against chatter (2026-12-15)
 - E25.a: bot level and keeper stripes texts, the room key shown, A marks a default value as picked (2026-12-15)
-- E22.q: half time row fits (8-px gap when 16 does not fit); the own value's dots only while editing (2026-12-15)
 
 ## In progress
 - none
