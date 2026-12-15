@@ -22,12 +22,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E25.p: E25.p: fractional client lead measured and rejected (more late inputs and deeper rollbacks at low ping); notes only (2026-12-15)
 - E25.o: E25.o: the newest Input and Confirmed go out once more half a step later (late inputs at RTT 117 with loss 211 -> 18) (2026-12-15)
 - E25.n: E25.n: netplay display drops only its oldest queued frames (down to 3), not the whole queue; stand counts repeats from the first drawn step (2026-12-15)
 - E25.m: E25.m: the server confirms a step as soon as every active human's input is in (at most 3 ahead of the deadline); Ping keeps the deadline's step (2026-12-15)
 - E25.l: E25.l: netplay stress stand (12 wild humans, RTT 36-120, loss 0-10 %) with smoothness numbers; baseline in NOTES (2026-12-15)
 - E25.k: the field shows the humans' numbers (HumanControl) instead of the ROM's slot markers (2026-12-15)
-- E25.j: corner kick: opponents kept out of the corner pocket (penalty area lines) until the ball is in play (rules) (2026-12-15)
 
 ## In progress
 - none
