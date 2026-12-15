@@ -1,10 +1,10 @@
 ---
 id: E25.j
 title: Corner kick: opponents stay out of the corner pocket until the ball is in play
-status: todo
+status: done
 estimate: 60m
 depends: E25.i
-scope: src/Game.Core/Flow/CornerGuard.cs; src/Game.Core/ClassicMatchStep.cs; tests/Game.Core.Tests/Flow/CornerGuardTests.cs; tasks/E25-review-fixes/j-corner-guard/
+scope: src/Game.Core/Flow/CornerGuard.cs; src/Game.Core/ClassicMatchStep.cs; src/Game.Core/ClassicFieldEvents.cs; tests/Game.Core.Tests/Flow/CornerGuardTests.cs; tasks/E25-review-fixes/j-corner-guard/
 owner:
 assignee: claude
 needs: 

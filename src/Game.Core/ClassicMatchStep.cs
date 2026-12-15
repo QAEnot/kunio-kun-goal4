@@ -302,6 +302,7 @@ namespace Kunio.Game.Core
             CallFar(ram, rom, host, 0x00);
             host.Leaf(0xD6E7, 0, true); ClassicMatchClock.Tick(ram, rom);
             Objects(ram, rom, host);
+            if (ClassicStepState.Current is { Rules: { } }) Flow.CornerGuard.Apply(ram);  // E25.j: not in the ROM
             CallFar(ram, rom, host, 0x15);
             SetPieceCamera(ram, rom);
             CallFar(ram, rom, host, 0x1B);
