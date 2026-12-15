@@ -36,9 +36,7 @@ public partial class TeamEditorView : Control
     private Button _newButton = null!, _saveButton = null!, _hideButton = null!, _deleteButton = null!;
     private GridContainer _fields = null!;
     private Tree _characters = null!;
-    private ShotPreviewView _preview = null!;
-    private Label _previewInfo = null!;
-    private CheckBox _hackRule = null!;
+    private SupersView _supers = null!;
     private ArtEditorView _artView = null!;
     private RosterView _roster = null!;
     private TeamArt? _art;
@@ -74,8 +72,11 @@ public partial class TeamEditorView : Control
     /// <summary>The last message of the status line.</summary>
     public string Status => _status.Text;
 
-    /// <summary>E7.q: the super previewed (the selected character's), or null.</summary>
-    public ShotPath? Preview => _preview?.Path;
+    /// <summary>E7.q: the super previewed (E27.c: on the supers tab; the selected character's), or null.</summary>
+    public ShotPath? Preview => _supers?.Path;
+
+    /// <summary>E27.c: the supers tab.</summary>
+    public SupersView Supers => _supers;
 
     private bool Editable => Draft != null && (IsNew || Entry is { IsClassic: false });
 
@@ -114,6 +115,8 @@ public partial class TeamEditorView : Control
         _artView.Changed += Changed;
         _artView.Message += m => _status.Text = m;
         artScroll.AddChild(_artView);
+        _supers = new SupersView(_text, _artView, _settings.ShotRule == ShotRule.Hack) { Name = _text["editor.tab.supers"] };   // E27.c
+        tabs.AddChild(_supers);
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
         scroll.AddChild(right);
 
@@ -151,17 +154,6 @@ public partial class TeamEditorView : Control
         _characters.ItemEdited += CharacterEdited;
         right.AddChild(_characters);
 
-        var previewHead = new HBoxContainer();
-        previewHead.AddChild(new Label { Text = _text["editor.preview"] + "  (" + _text["editor.preview.top"] + " | " + _text["editor.preview.side"] + ")" });
-        _hackRule = new CheckBox { Text = _text["editor.preview.hack"], ButtonPressed = _settings.ShotRule == ShotRule.Hack };
-        _hackRule.Toggled += _ => ShowSuper();
-        previewHead.AddChild(_hackRule);
-        right.AddChild(previewHead);
-        _preview = new ShotPreviewView { CustomMinimumSize = new Vector2(0, 180) };
-        right.AddChild(_preview);
-        _previewInfo = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
-        right.AddChild(_previewInfo);
-
         _confirm = new ConfirmationDialog { Title = _text["editor.title"] };
         _confirm.Confirmed += () => { Action? a = _confirmed; _confirmed = null; a?.Invoke(); };
         AddChild(_confirm);
@@ -171,6 +163,7 @@ public partial class TeamEditorView : Control
         int at = Array.IndexOf(args, "--team");
         FillList(at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
         if (Array.IndexOf(args, "--art") >= 0) Callable.From(() => tabs.CurrentTab = 1).CallDeferred();   // E7.v: open on the graphics tab
+        if (Array.IndexOf(args, "--supers") >= 0) Callable.From(() => tabs.CurrentTab = 2).CallDeferred();   // E27.c: the supers tab
     }
 
     private Button Tool(HBoxContainer box, string key, Action pressed)
@@ -302,9 +295,10 @@ public partial class TeamEditorView : Control
             Range(row, ColSuper, superList, Array.IndexOf(SuperIds, c.SuperId), SuperIds.Length - 1, edit);
             Range(row, ColPower, null, c.SuperPower, 255, edit);
         }
-        root.GetFirstChild()?.Select(0);                                         // previews the first character's super
         _artView.ShowArt(KunioSession.SpriteImage, _art, Entry?.ClassicIndex ?? ClassicOf(d.Template), edit);
         ShowRoster();
+        _supers.ShowTeam(d, Entry?.ClassicIndex ?? ClassicOf(d.Template));
+        root.GetFirstChild()?.Select(0);                                         // previews the first character's super
         _filling = false;
         UpdateButtons();
         ShowSuper();
@@ -413,6 +407,7 @@ public partial class TeamEditorView : Control
         Changed();
         if (col is ColNameRu or ColNameEn) ShowRoster();
         if (col == ColSuper) { row.Select(0); ShowSuper(); }
+        if (col is ColNameRu or ColNameEn) _supers.ShowTeam(Draft, Entry?.ClassicIndex ?? ClassicOf(Draft.Template));
     }
 
     private static string Fit(string s, int max) => s.Length <= max ? s : s.Substring(0, max);
@@ -531,30 +526,13 @@ public partial class TeamEditorView : Control
         KunioSession.UsePack(ModSet.Load(pack, ModsDir, _settings.Mods, out IReadOnlyList<string> skipped));
         Dirty = false;
         FillList(select);
+        _supers.Reload();
         return string.Concat(skipped.Select(s => "\n" + _text.Format("boot.mod_skipped", s)));
     }
 
-    /// <summary>E7.q: runs the selected character's super in Core (<see cref="ShotPreview"/>) and draws it.</summary>
+    /// <summary>E7.q / E27.c: the supers tab shows the selected character's super, the character as the kicker.</summary>
     public void ShowSuper()
     {
-        _preview.Path = null;
-        TreeItem? item = _characters.GetSelected();
-        if (Draft is null || item is null || KunioSession.Prg is not { } rom) { _previewInfo.Text = _text["editor.preview.none"]; return; }
-        CharacterDraft c = Draft.Characters[item.GetIndex()];
-        ShotRule rule = _hackRule.ButtonPressed ? ShotRule.Hack : ShotRule.Original;
-        string head = $"${c.SuperId:X2} {_text[TeamSheet.SuperKey(c.SuperId)]}: ";
-        if (!ShotPreview.IsSuper(rule, c.SuperId)) { _previewInfo.Text = head + _text["editor.preview.original_only"]; return; }
-        ShotPath path = ShotPreview.Run(rom, rule, (byte)c.SuperId);
-        _preview.Path = path;
-        var links = new List<string>();
-        int subtype = -1;
-        foreach (ShotFrame f in path.Frames)
-        {
-            if (f.Subtype == subtype) continue;
-            subtype = f.Subtype;
-            links.Add($"${f.Super:X2}/{subtype}");
-        }
-        _previewInfo.Text = head + _text.Format("editor.preview.chain", string.Join(" → ", links)) + "; "
-            + _text.Format("editor.preview.frames", path.Frames.Count) + "; " + _text["editor.preview.end." + path.End.ToString().ToLowerInvariant()];
+        if (_characters.GetSelected() is { } item) _supers.ShowCharacter(item.GetIndex());
     }
 }
