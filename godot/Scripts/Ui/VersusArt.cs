@@ -16,7 +16,7 @@ namespace Kunio.Client.Ui;
 /// <item>the emblems (<see cref="T358SpriteImage.Emblem"/>) at (32, 48) and (160, 48), a black shadow 8 px right and down;</item>
 /// <item>the VS logo at (104, 72); the names (no variant digit) on row 15, centred over emblem and shadow;</item>
 /// <item>the flags: type 6, frame (team &amp; 3) + 4 × side, at (64, 151) / (192, 151), colour block team + 1;</item>
-/// <item>the vehicle of the left team (<see cref="T358SpriteImage.Vehicle"/>) at y 200, x = 254 − speed × t / 8 (a byte: it wraps), its
+/// <item>the vehicle of the left team (<see cref="T358SpriteImage.Vehicle"/>) at y 200, x = 254 − speed × t / 8 (a byte: it wraps; E25.f: over the window's width), its
 /// three frames 8 frames each.</item>
 /// </list>
 /// </summary>
@@ -105,6 +105,41 @@ public sealed class VersusArt
                 for (int k = 0; k < 3; k++) rgb[at + k] = (byte)(_screen[from + k] * light >> 8);
             }
         }
+        Vehicle(rgb, width, height, oy, frame, light);
+    }
+
+    // E25.f (developer 2026-12-15): the vehicle crosses the whole window, from its right edge (x = width − 2, as the original's 254) to
+    // past its left edge, then again; drawn over the band of rows from BandTop at the art's light.
+    private const int BandTop = VehicleY - 16, BandRows = Height - BandTop, VehicleSpan = 32;
+    private static readonly byte[] Key = { 1, 2, 3 };
+    private byte[] _band = Array.Empty<byte>();
+
+    private void Vehicle(byte[] rgb, int width, int height, int oy, long frame, int light)
+    {
+        int size = width * BandRows * 3;
+        if (_band.Length != size) _band = new byte[size];
+        for (int i = 0; i < size; i += 3) { _band[i] = Key[0]; _band[i + 1] = Key[1]; _band[i + 2] = Key[2]; }
+        long t = Math.Max(1, frame);
+        (int speed, int offset) = Motion.TryGetValue(_vehicle, out var m) ? m : (2, 0);
+        long span = width + VehicleSpan;
+        int vx = (int)(((width - 2 - (t + offset) * speed / 8 + VehicleSpan) % span + span) % span) - VehicleSpan;
+        int vehicleFrame = _vehicle + (int)((t - 1) / 8 % T358SpriteImage.VehicleFrames);
+        _objects.Clear();
+        _objects.Add(new UiObject(T358SpriteImage.PresentationType, vehicleFrame, vx, VehicleY + 1 - BandTop, Block: _vehicleBlock, BlockKit: true));
+        _sprites.WrapX = false;
+        _sprites.Draw(_band, width, BandRows, _objects);
+        for (int r = 0; r < BandRows; r++)
+        {
+            int y = BandTop + r + oy;
+            if (y < 0 || y >= height) continue;
+            for (int x = 0; x < width; x++)
+            {
+                int from = (r * width + x) * 3;
+                if (_band[from] == Key[0] && _band[from + 1] == Key[1] && _band[from + 2] == Key[2]) continue;
+                int at = (y * width + x) * 3;
+                for (int k = 0; k < 3; k++) rgb[at + k] = (byte)(_band[from + k] * light >> 8);
+            }
+        }
     }
 
     private void Render(long frame)
@@ -135,14 +170,9 @@ public sealed class VersusArt
 
         // The objects: the OAM y is the line above the sprite, hence + 1. First in the list is on top.
         _objects.Clear();
-        long t = Math.Max(1, frame);
-        (int speed, int offset) = Motion.TryGetValue(_vehicle, out var m) ? m : (2, 0);
-        int vx = (int)((254 - (t + offset) * speed / 8) & 0xFF);
-        int vehicleFrame = _vehicle + (int)((t - 1) / 8 % T358SpriteImage.VehicleFrames);
         for (int side = 0; side < 2; side++)
             _objects.Add(new UiObject(T358SpriteImage.PresentationType, (_teams[side] & 3) + 4 * side, FlagX[side], FlagY + 1, _teams[side],
                 Block: _teams[side] + 1, BlockKit: true));
-        _objects.Add(new UiObject(T358SpriteImage.PresentationType, vehicleFrame, vx, VehicleY + 1, Block: _vehicleBlock, BlockKit: true));
         _sprites.WrapX = true;
         _sprites.Draw(_screen, Width, Height, _objects);
     }
