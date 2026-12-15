@@ -22,12 +22,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E25.j: corner kick: opponents kept out of the corner pocket (penalty area lines) until the ball is in play (rules) (2026-12-15)
 - E25.i: a goalkeeper taking a penalty kicks: outside his zone for his kick (rules) (2026-12-15)
 - E25.h: keeper bug: with rules a keeper's dive takes the side of up/down held (2026-12-15)
 - E25.g: a human keeper keeps his control in set pieces except his own goal kick (rules) (2026-12-15)
 - E25.f: the presentation's vehicle crosses the whole window from its right edge (2026-12-15)
 - E25.e: pause in set pieces (sub-screen 6) in a match with rules (2026-12-15)
-- E25.d: a minibattle series keeps each side's last kit for its next teams (2026-12-15)
 
 ## In progress
 - none
