@@ -21,6 +21,9 @@ public abstract class UiElement
     /// <summary>B on the focused element; true when the element used it (ends the own half time's editor), so the focus stays.</summary>
     public virtual bool Cancel() => false;
 
+    /// <summary>E25.a: A confirmed the focused element's value (changed or not): it is marked as picked (E22.o).</summary>
+    public virtual void Pick() { }
+
     public abstract void Draw(UiCanvas canvas, bool focused);
 }
 
@@ -105,6 +108,7 @@ public sealed class UiOptionRow : UiElement
 
     /// <summary>E22.o: the player changed the value on this screen (set by <see cref="Step"/>; the screen may set or clear it).</summary>
     public bool Picked { get; set; }
+    public override void Pick() => Picked = true;
 
     /// <summary>Moves the choice by <paramref name="delta"/>; true when it changed.</summary>
     public override bool Step(int delta)
@@ -165,6 +169,7 @@ public sealed class UiOptionGrid : UiElement
 
     /// <summary>E22.o: the player changed the value on this screen.</summary>
     public bool Picked { get; set; }
+    public override void Pick() => Picked = true;
 
     public override bool Step(int delta)
     {
@@ -203,6 +208,7 @@ public sealed class UiToggle : UiElement
 
     /// <summary>E22.o: the player flipped it on this screen.</summary>
     public bool Picked { get; set; }
+    public override void Pick() => Picked = true;
 
     public override bool Step(int delta) => Flip();
 
@@ -255,6 +261,7 @@ public sealed class UiValueRow : UiElement
 
     /// <summary>E22.o: the player changed the value on this screen.</summary>
     public bool Picked { get; set; }
+    public override void Pick() => Picked = true;
 
     public override bool Step(int delta)
     {
@@ -287,6 +294,7 @@ public sealed class UiActionRow : UiElement
 
     /// <summary>E22.o: the player set <see cref="Value"/> on this screen (a key rebound).</summary>
     public bool Picked { get; set; }
+    public override void Pick() => Picked = true;
     public int ValueX { get; set; } = 136;
     public event Action? Chosen;
 

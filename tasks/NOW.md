@@ -22,12 +22,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E25.a: bot level and keeper stripes texts, the room key shown, A marks a default value as picked (2026-12-15)
 - E22.q: half time row fits (8-px gap when 16 does not fit); the own value's dots only while editing (2026-12-15)
 - E10.b: E10.b: release archive: scripts/Build-Release.ps1 (game + team editor, server win/linux, current pack, Russian README) in one zip; docs/BUILD.md; the rule in DECISIONS (2026-12-10)
 - E7.x: E7.x: net team select lists the registry's mod teams by number; net locker/kit/tactics and match draw a mod team's art; netplay smoke plays a mod team (2026-12-10)
 - E7.w: E7.w: mod transfer: ModList/ModRequest/ModChunk (protocol 5), server offers its mods, client downloads into a checked cache, loads the room's mods and sends its new hash (2026-12-10)
 - E7.m: E7.m: netplay mod teams: registry numbers in TeamPick, LobbyState/Start carry the sides' mod teams (protocol 4), server and clients build the records from their registry (2026-12-10)
-- E7.r: E7.r: team editor animations: every match state's T358 script played with the team's art, direction, keeper body, step, edit this frame; smoke counts the states (2026-12-10)
 
 ## In progress
 - none

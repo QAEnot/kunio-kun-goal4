@@ -87,6 +87,7 @@ public sealed class MatchSettingsScreen : UiScreen
 
         /// <summary>E22.o: the player changed the half time on this screen.</summary>
         public bool Picked { get; set; }
+        public override void Pick() => Picked = true;
 
         public override bool Step(int delta)
         {

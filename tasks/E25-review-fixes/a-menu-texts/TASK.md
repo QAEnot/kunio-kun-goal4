@@ -1,7 +1,7 @@
 ---
 id: E25.a
 title: Menu texts, visible room key, a confirmed default marked as picked
-status: todo
+status: done
 estimate: 30m
 depends: E22.q
 scope: data/text/ru.json; data/text/en.json; godot/Scripts/Ui/Screens/JoinMenuScreen.cs; godot/Scripts/Ui/UiElements.cs; godot/Scripts/Ui/UiScreen.cs; godot/Scripts/Ui/Screens/MatchSettingsScreen.cs; godot/Scripts/Boot/RomPicker.cs; tasks/E25-review-fixes/a-menu-texts/

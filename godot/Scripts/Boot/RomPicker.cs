@@ -397,7 +397,7 @@ public partial class RomPicker : Control
             bool start = defaults.Humans(0) == 1 && defaults.Humans(1) == 1 && defaults.Mode == Kunio.Game.Core.Flow.MatchMode.Minibattle
                 && defaults.Overtime && defaults.Penalties && defaults.HostTeam == 0 && !defaults.SelectSwitch;
             Tap(PadBits.A);
-            bool advance = screen.Focused == screen.Team2Row;                    // A moves on to the next row
+            bool advance = screen.Focused == screen.Team2Row && screen.Team1Row.Picked;  // A moves on; E25.a: the default "1" is picked
             Tap(PadBits.Up);
             Taps(PadBits.Right, 9);                                             // team 1: CPU (stops at the end)
             Tap(PadBits.Down); Taps(PadBits.Right, 2);                           // team 2: 3 players
@@ -1075,7 +1075,7 @@ public partial class RomPicker : Control
             bool wrap = s.Item == Kunio.Client.Ui.Screens.KitScreen.BackItem;
             Tap(PadBits.Down); Tap(PadBits.Down); Tap(PadBits.Left);            // Шорты, one back
             bool shortsStep = s.Pick.Field == Step(before.Field, 1, -1);
-            Tap(PadBits.Down); Tap(PadBits.Down); Tap(PadBits.Right);           // Шорты вратаря
+            Tap(PadBits.Down); Tap(PadBits.Down); Tap(PadBits.Right);           // Полоски вратаря
             bool keeperStep = s.Pick.Keeper == Step(before.Keeper, 0, 1);
             bool kit = changed == s.Pick && (KunioSession.SpriteImage == null || MatchKitChoice.Picks[0]?.Pick == s.Pick);
             bool clash = true;

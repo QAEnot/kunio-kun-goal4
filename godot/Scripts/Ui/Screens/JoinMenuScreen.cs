@@ -146,7 +146,7 @@ public sealed class JoinMenuScreen : UiScreen
                 if ((int)row < Fields)
                 {
                     canvas.Text(24, y, _s.Text[Labels[(int)row]], UiColors.Other);
-                    string value = row == Row.Key ? new string('*', _s._values[2].Length) : _s._values[(int)row];
+                    string value = _s._values[(int)row];                                   // E22.r: the key is shown (developer, 2026-12-15)
                     bool editing = _s.Editing == (int)row;
                     if (editing && _s.Frame / 16 % 2 == 0) value += "_";
                     if (value.Length > ValueChars) value = value.Substring(value.Length - ValueChars);

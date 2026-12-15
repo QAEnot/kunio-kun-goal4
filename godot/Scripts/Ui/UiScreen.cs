@@ -121,6 +121,7 @@ public abstract class UiScreen
         if ((pressed & PadBits.Right) != 0) Change(1);
         if ((pressed & PadBits.A) != 0 && Focused?.Activate() != true)
         {
+            Focused?.Pick();                                                     // E25.a: a confirmed default is picked too
             Confirmed?.Invoke(pad);
             OnConfirm(pad);
             int next = Following(Focus);
