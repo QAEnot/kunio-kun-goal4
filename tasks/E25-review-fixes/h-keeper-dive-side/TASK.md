@@ -1,7 +1,7 @@
 ---
 id: E25.h
 title: Keeper bug: a human keeper's dive follows up/down held
-status: todo
+status: done
 estimate: 45m
 depends: E25.g
 scope: src/Game.Core/ClassicPadRouter.cs; tests/Game.Core.Tests/ClassicPadInputTests.cs; tasks/E25-review-fixes/h-keeper-dive-side/
