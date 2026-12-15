@@ -421,7 +421,9 @@ planar, the layout of the image's head banks) and 15 bytes (five RGB, palette sl
 one byte each); its 39 colour bytes (RGB of slots 3-15). Size 52 425 bytes.
 - The new modes draw the team's players (match, kit, tactics, locker room) with these heads and colours and the versus screen with
   this emblem; bodies, flags and the vehicle stay the template's. The classic game is unchanged.
-- The editor writes it (template PNG export/import, E7.v); the loader never reads the PNG.
+- The editor writes it (template PNG export/import, E7.v); the loader never reads the PNG. The editor exports the compact template v2
+  (E27.b: a shared block once, per character only its 26 distinct heads, 936 x 384 with T358's image) and imports v2 and the old v1
+  (864 x 4672), research/notes/SPRITE_TEMPLATE.md.
 - Errors: `InvalidValue` (size, magic, a slot above 15), `FileMissing` (a team names a file the pack does not list as `team-art`),
   `ManifestInvalid` (in a base pack). Display only: in the presentation hash after the stadium image, in load order
   (`team-art 0 <length>`).

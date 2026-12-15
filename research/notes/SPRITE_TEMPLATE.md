@@ -17,7 +17,22 @@ The drawing template of a custom team's graphics and the T358 data it maps to. D
 - Piece extent over all frames: x -30..+40, y -47..+11 from the object position (pieces 8 x 8, at most 21 a frame). Records face
   right; pieces carry flips (attribute bit 6 X, bit 7 Y); later pieces are drawn on top.
 
-## Template sheet (PNG, indexed 8 bit)
+## Template v2 (E27.b, 2026-12-15; what the editor exports)
+Developer's review 2026-12-15: v1 repeats every frame for every character. v2 keeps one copy of the shared parts and per character only
+its own pixels.
+- **Head groups** (`TeamArtSheet.HeadGroups`): frames that draw the same head: the same head tiles (by `HeadOffset`), flips and offsets
+  from the head's corner; a mirrored head (X flips toggled, offsets mirrored) joins its first frame's group. T358's image: 136 frames,
+  36 compositions, **26 groups** (survey of E27). Every head pixel any frame draws is drawn by its group's first frame.
+- Width 936 (13 cells of 72). **Shared block**: per group its first frame in a 72 x 64 cell as in v1, with the bodies (128 + s) and the
+  first character's heads in locked preview indices **112 + s** (PLTE copies of character 1's), frame id at (2, 59). Not read on import.
+- **Head rows**: per character (number in the row header, 6 px) one row of head cells: the group's first frame with **head pieces only**
+  (no body hides a head pixel), cut from the corner of the head pieces' box (`HeadGroup.Box`), cell = largest head (24 x 24) + grid
+  line left and on top + 7 px for the frame id. Indices 16c + s as in v1.
+- **Emblem** block (64 high) at the bottom as in v1. T358's image: 936 x 384 px (v1 864 x 4672), PNG about 25 KB (v1 about 209 KB).
+- Import: a sheet of v1's size is read as v1, else it must have v2's size. v2 is read by the same rules as v1 over the head-only cells,
+  so it may be read over any baseline art; v1 only over the art it was exported from (ownership beside the bodies depends on it).
+
+## Template v1 (E7.g; still imported)
 - Width 864: 12 cells of 72 x 64 per row. Cell anchor (object position) at (32, 48) of the cell; column 0 and row 0 of a cell are
   the grid line; the frame id in a 3 x 5 digit font at (2, 59).
 - Six character blocks of 12 rows (136 frames, ascending id), then the emblem block (one row 64 high, emblem at (4, 4)). Height

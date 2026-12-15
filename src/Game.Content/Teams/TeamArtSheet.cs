@@ -60,7 +60,11 @@ namespace Kunio.Game.Content.TeamFiles
             Width = CellWidth * Columns, BlockHeight = CellHeight * RowsPerCharacter, EmblemTop = BlockHeight * TeamArt.Characters,
             Height = EmblemTop + CellHeight, EmblemX = 4, EmblemY = EmblemTop + 4;
 
-        public const byte EmblemIndex = 96, BodyIndex = 128, Label = 253, Grid = 254;
+        public const byte EmblemIndex = 96, HeadPreview = 112, BodyIndex = 128, Label = 253, Grid = 254;
+
+        /// <summary>E27.b: the v2 template's width in shared cells (<see cref="CellWidth"/> each) and its row header for the character
+        /// number.</summary>
+        public const int SharedColumns = 13, RowHeader = 6;
 
         /// <summary>The player frames that have head pieces, ascending (136 in T358's image).</summary>
         public static IReadOnlyList<int> Frames(T358SpriteImage image)
@@ -74,8 +78,9 @@ namespace Kunio.Game.Content.TeamFiles
         }
 
         /// <summary>Frame <paramref name="m"/> of <paramref name="character"/> with <paramref name="art"/>'s heads and the bodies of
-        /// classic team <paramref name="bodyTeam"/> (E7.r: a goalkeeper's bodies with <paramref name="keeper"/>).</summary>
-        public static ArtCell Layout(T358SpriteImage image, TeamArt art, int bodyTeam, int character, int m, bool keeper = false)
+        /// classic team <paramref name="bodyTeam"/> (E7.r: a goalkeeper's bodies with <paramref name="keeper"/>; E27.b: the head pieces
+        /// alone without <paramref name="bodies"/>, so that no body piece hides a head pixel).</summary>
+        public static ArtCell Layout(T358SpriteImage image, TeamArt art, int bodyTeam, int character, int m, bool keeper = false, bool bodies = true)
         {
             if (image is null) throw new ArgumentNullException(nameof(image));
             if (art is null) throw new ArgumentNullException(nameof(art));
@@ -87,6 +92,7 @@ namespace Kunio.Game.Content.TeamFiles
             {
                 T358Piece p = pieces[i];
                 bool head = p.Tile < 0x80;
+                if (!head && !bodies) continue;
                 int chr = head ? image.HeadOffset(m, p.Tile) : image.PlayerTile(bodyTeam, character, m, p.Tile, keeper);
                 for (int row = 0; row < 8; row++)
                     for (int column = 0; column < 8; column++)
@@ -108,8 +114,52 @@ namespace Kunio.Game.Content.TeamFiles
             return cell;
         }
 
-        /// <summary>The template PNG of <paramref name="art"/> (bodies of classic team <paramref name="bodyTeam"/>).</summary>
+        /// <summary>E27.b: the template PNG of <paramref name="art"/> (bodies of classic team <paramref name="bodyTeam"/>), layout v2
+        /// (<see cref="Geometry"/>): the shared block, one row of head cells per character, the emblem.</summary>
         public static byte[] Export(T358SpriteImage image, TeamArt art, int bodyTeam)
+        {
+            TemplateLayout g = Geometry(image);
+            var pixels = new byte[g.Width * g.Height];
+            for (int i = 0; i < g.Groups.Count; i++)                               // the shared block: bodies, the first character's heads
+            {
+                ArtCell cell = Layout(image, art, bodyTeam, 0, g.Groups[i].Frame);
+                (int left, int top) = g.SharedCell(i);
+                for (int y = 0; y < CellHeight; y++)
+                    for (int x = 0; x < CellWidth; x++)
+                    {
+                        byte v = cell.Index[y * CellWidth + x];
+                        pixels[(top + y) * g.Width + left + x] = x == 0 || y == 0 ? Grid : v > 0 && v < 16 ? (byte)(HeadPreview + v) : v;
+                    }
+                DrawHex(pixels, g.Width, left + 2, top + 59, g.Groups[i].Frame);
+            }
+            for (int c = 0; c < TeamArt.Characters; c++)
+            {
+                int rowTop = g.HeadCell(c, 0).Top;
+                DrawHex(pixels, g.Width, 0, rowTop + 2, c + 1, digits: 1);
+                for (int i = 0; i < g.Groups.Count; i++)
+                {
+                    ArtCell cell = Layout(image, art, bodyTeam, c, g.Groups[i].Frame, bodies: false);
+                    (int left, int top) = g.HeadCell(c, i);
+                    RectI box = g.Groups[i].Box;
+                    for (int y = 0; y < g.HeadCellHeight; y++)
+                        for (int x = 0; x < g.HeadCellWidth; x++)
+                        {
+                            int cx = box.X + x - 1, cy = box.Y + y - 1;
+                            pixels[(top + y) * g.Width + left + x] = x == 0 || y == 0 ? Grid
+                                : x <= box.Width && y <= box.Height ? cell.Index[cy * CellWidth + cx] : (byte)0;
+                        }
+                    DrawHex(pixels, g.Width, left + 2, top + g.HeadHeight + 2, g.Groups[i].Frame);
+                }
+            }
+            for (int x = 0; x < g.Width; x++) pixels[g.EmblemTop * g.Width + x] = Grid;
+            for (int y = 0; y < TeamArt.EmblemSize; y++)
+                for (int x = 0; x < TeamArt.EmblemSize; x++)
+                    pixels[(g.EmblemY + y) * g.Width + EmblemX + x] = (byte)(EmblemIndex + art.Emblem[y * TeamArt.EmblemSize + x]);
+            return IndexedPng.Encode(g.Width, g.Height, pixels, Palette(image, art));
+        }
+
+        /// <summary>The v1 template (E7.u: every frame of every character, <see cref="Width"/> × <see cref="Height"/>); still imported.</summary>
+        public static byte[] ExportV1(T358SpriteImage image, TeamArt art, int bodyTeam)
         {
             var pixels = new byte[Width * Height];
             IReadOnlyList<int> frames = Frames(image);
@@ -121,7 +171,7 @@ namespace Kunio.Game.Content.TeamFiles
                     for (int y = 0; y < CellHeight; y++)
                         for (int x = 0; x < CellWidth; x++)
                             pixels[(top + y) * Width + left + x] = x == 0 || y == 0 ? Grid : cell.Index[y * CellWidth + x];
-                    DrawHex(pixels, left + 2, top + 59, frames[i]);
+                    DrawHex(pixels, Width, left + 2, top + 59, frames[i]);
                 }
             for (int x = 0; x < Width; x++) pixels[EmblemTop * Width + x] = Grid;
             for (int y = 0; y < TeamArt.EmblemSize; y++)
@@ -153,6 +203,7 @@ namespace Kunio.Game.Content.TeamFiles
                 for (int s = 0; s < 5; s++) Set(16 * c + 7 + s, art.Colours[c].AsSpan(3 * s));
             }
             Shared(BodyIndex);
+            Array.Copy(pal, 0, pal, HeadPreview * 3, 16 * 3);                      // E27.b: the shared block's heads (character 1)
             Set(EmblemIndex, new byte[] { 48, 52, 64 });
             Set(EmblemIndex + 1, black); Set(EmblemIndex + 2, white);
             for (int s = 0; s < 13; s++) Set(EmblemIndex + 3 + s, art.EmblemColours.AsSpan(3 * s));
@@ -173,9 +224,12 @@ namespace Kunio.Game.Content.TeamFiles
             IndexedPng sheet;
             try { sheet = IndexedPng.Decode(png, 8192); }
             catch (InvalidDataException e) { problems.Add(new ArtProblem(ArtProblemKind.BadImage, -1, -1, 0, 0, e.Message)); return null; }
-            if (sheet.Width != Width || sheet.Height != Height)
+            bool v1 = sheet.Width == Width && sheet.Height == Height;
+            TemplateLayout g = Geometry(image);
+            if (!v1 && (sheet.Width != g.Width || sheet.Height != g.Height))
             {
-                problems.Add(new ArtProblem(ArtProblemKind.BadImage, -1, -1, sheet.Width, sheet.Height, $"the template is {Width} x {Height} px"));
+                problems.Add(new ArtProblem(ArtProblemKind.BadImage, -1, -1, sheet.Width, sheet.Height,
+                    $"the template is {g.Width} x {g.Height} px (or the old {Width} x {Height})"));
                 return null;
             }
             TeamArt art = baseline.Clone();
@@ -188,36 +242,47 @@ namespace Kunio.Game.Content.TeamFiles
             for (int c = 0; c < TeamArt.Characters; c++)
             {
                 var changed = new Dictionary<int, (int Slot, int Frame)>();
-                for (int i = 0; i < frames.Count; i++)
+                // The cell pixels (x0..x1, y0..y1) of frame m read from the sheet at (ox + x, oy + y).
+                void Read(ArtCell cell, int ox, int oy, int x0, int y0, int x1, int y1)
                 {
-                    ArtCell cell = Layout(image, baseline, bodyTeam, c, frames[i]);
-                    int left = i % Columns * CellWidth, top = c * BlockHeight + i / Columns * CellHeight;
-                    for (int y = 1; y < CellHeight; y++)
-                        for (int x = 1; x < CellWidth; x++)
+                    for (int y = y0; y < y1; y++)
+                        for (int x = x0; x < x1; x++)
                         {
                             int head = cell.Head[y * CellWidth + x];
                             if (head < 0) continue;
-                            byte v = sheet.Pixels[(top + y) * Width + left + x];
+                            byte v = sheet.Pixels[(oy + y) * sheet.Width + ox + x];
                             int slot = v == 0 ? 0 : v >> 4 == c && (v & 15) != 0 ? v & 15 : -1;
                             if (slot < 0)
                             {
-                                problems.Add(new ArtProblem(ArtProblemKind.BadIndex, c, frames[i], x, y, $"index {v} is not a colour of this character"));
+                                problems.Add(new ArtProblem(ArtProblemKind.BadIndex, c, cell.Frame, x, y, $"index {v} is not a colour of this character"));
                                 continue;
                             }
                             int tile = head >> 6, row = head >> 3 & 7, column = head & 7;
                             if (slot == baseline.HeadPixel(c, tile, row, column)) continue;
                             if (changed.TryGetValue(head, out var was) && was.Slot != slot)
-                                problems.Add(new ArtProblem(ArtProblemKind.Conflict, c, frames[i], x, y,
+                                problems.Add(new ArtProblem(ArtProblemKind.Conflict, c, cell.Frame, x, y,
                                     $"tile {tile / 32:X2} pixel ({column}, {row}) is {was.Slot} in frame {was.Frame:X2} and {slot} here"));
-                            else changed[head] = (slot, frames[i]);
+                            else changed[head] = (slot, cell.Frame);
                         }
                 }
+                if (v1)
+                    for (int i = 0; i < frames.Count; i++)
+                        Read(Layout(image, baseline, bodyTeam, c, frames[i]), i % Columns * CellWidth, c * BlockHeight + i / Columns * CellHeight,
+                            1, 1, CellWidth, CellHeight);
+                else
+                    for (int i = 0; i < g.Groups.Count; i++)
+                    {
+                        (int left, int top) = g.HeadCell(c, i);
+                        RectI box = g.Groups[i].Box;
+                        Read(Layout(image, baseline, bodyTeam, c, g.Groups[i].Frame, bodies: false), left + 1 - box.X, top + 1 - box.Y,
+                            box.X, box.Y, box.X + box.Width, box.Y + box.Height);
+                    }
                 foreach (var kv in changed) art.SetHeadPixel(c, kv.Key >> 6, kv.Key >> 3 & 7, kv.Key & 7, kv.Value.Slot);
             }
             for (int y = 0; y < TeamArt.EmblemSize; y++)
                 for (int x = 0; x < TeamArt.EmblemSize; x++)
                 {
-                    byte v = sheet.Pixels[(EmblemY + y) * Width + EmblemX + x];
+                    byte v = sheet.Pixels[((v1 ? EmblemY : g.EmblemY) + y) * sheet.Width + EmblemX + x];
                     int slot = v == 0 ? 0 : v >= EmblemIndex && v < EmblemIndex + 16 ? v - EmblemIndex : -1;
                     if (slot < 0) problems.Add(new ArtProblem(ArtProblemKind.BadIndex, -1, -1, x, y, $"index {v} is not an emblem colour"));
                     else art.Emblem[y * TeamArt.EmblemSize + x] = (byte)slot;
@@ -231,15 +296,147 @@ namespace Kunio.Game.Content.TeamFiles
             0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF, 0x7BED, 0x6BAE, 0x7927, 0x6B6E, 0x79A7, 0x79A4,
         };
 
-        private static void DrawHex(byte[] pixels, int x, int y, int value)
+        private static void DrawHex(byte[] pixels, int width, int x, int y, int value, int digits = 2)
         {
-            for (int d = 0; d < 2; d++)
+            for (int d = 0; d < digits; d++)
             {
-                ushort g = Digits[d == 0 ? value >> 4 & 15 : value & 15];
+                ushort g = Digits[value >> 4 * (digits - 1 - d) & 15];
                 for (int row = 0; row < 5; row++)
                     for (int column = 0; column < 3; column++)
-                        if ((g >> (14 - row * 3 - column) & 1) != 0) pixels[(y + row) * Width + x + d * 4 + column] = Label;
+                        if ((g >> (14 - row * 3 - column) & 1) != 0) pixels[(y + row) * width + x + d * 4 + column] = Label;
             }
         }
+
+        /// <summary>
+        /// E27.b: the player frames grouped by the head they draw: the same head tiles with the same flips at the same offsets from the
+        /// head's corner; a mirrored head (tiles flipped in X, offsets mirrored) joins the group of its first frame. Groups are ordered by
+        /// their first frame (136 frames in 26 groups in T358's image). Every head pixel a frame draws is drawn by its group's first frame.
+        /// </summary>
+        public static IReadOnlyList<HeadGroup> HeadGroups(T358SpriteImage image)
+        {
+            if (image is null) throw new ArgumentNullException(nameof(image));
+            var groups = new List<HeadGroup>();
+            var byKey = new Dictionary<string, HeadGroup>();
+            var pieces = new List<T358Piece>();
+            foreach (int m in Frames(image))
+            {
+                image.PlayerFrame(m, pieces);
+                var heads = pieces.FindAll(p => p.Tile < 0x80);
+                int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue;
+                foreach (T358Piece p in heads) { minX = Math.Min(minX, p.Dx); minY = Math.Min(minY, p.Dy); maxX = Math.Max(maxX, p.Dx); }
+                string Key(bool mirror)
+                {
+                    var items = new List<(int Y, int X, int Tile, int Flips)>();
+                    foreach (T358Piece p in heads)
+                        items.Add((p.Dy - minY, mirror ? maxX - p.Dx : p.Dx - minX, image.HeadOffset(m, p.Tile) / 32, (p.Attributes & 0xC0) ^ (mirror ? 0x40 : 0)));
+                    items.Sort();
+                    return string.Join(";", items);
+                }
+                string a = Key(false), b = Key(true);
+                string key = string.CompareOrdinal(a, b) <= 0 ? a : b;
+                if (!byKey.TryGetValue(key, out HeadGroup? group))
+                {
+                    int maxY = int.MinValue;
+                    foreach (T358Piece p in heads) maxY = Math.Max(maxY, p.Dy);
+                    int x0 = Math.Max(1, AnchorX + minX), y0 = Math.Max(1, AnchorY + minY);
+                    int x1 = Math.Min(CellWidth, AnchorX + maxX + 8), y1 = Math.Min(CellHeight, AnchorY + maxY + 8);
+                    group = new HeadGroup(m, new RectI(x0, y0, x1 - x0, y1 - y0));
+                    byKey[key] = group;
+                    groups.Add(group);
+                }
+                group.Add(m);
+            }
+            return groups;
+        }
+
+        /// <summary>E27.b: the v2 template's layout for <paramref name="image"/>'s frames.</summary>
+        public static TemplateLayout Geometry(T358SpriteImage image)
+        {
+            IReadOnlyList<HeadGroup> groups = HeadGroups(image);
+            int width = 0, height = 0;
+            foreach (HeadGroup g in groups) { width = Math.Max(width, g.Box.Width); height = Math.Max(height, g.Box.Height); }
+            return new TemplateLayout(groups, width, height);
+        }
+    }
+
+    /// <summary>E27.b: frames that draw the same head (<see cref="TeamArtSheet.HeadGroups"/>); <see cref="Frame"/> is the first.</summary>
+    public sealed class HeadGroup
+    {
+        private readonly List<int> _frames = new List<int>();
+
+        internal HeadGroup(int frame, RectI box) { Frame = frame; Box = box; }
+
+        public int Frame { get; }
+
+        /// <summary>The cell pixels of the first frame's head pieces (the head cell shows them from its corner).</summary>
+        public RectI Box { get; }
+        public IReadOnlyList<int> Frames => _frames;
+
+        internal void Add(int m) => _frames.Add(m);
+    }
+
+    /// <summary>A rectangle of cell pixels.</summary>
+    public readonly struct RectI
+    {
+        public RectI(int x, int y, int width, int height) { X = x; Y = y; Width = width; Height = height; }
+        public int X { get; }
+        public int Y { get; }
+        public int Width { get; }
+        public int Height { get; }
+    }
+
+    /// <summary>
+    /// E27.b: the v2 template (research/notes/SPRITE_TEMPLATE.md): <see cref="TeamArtSheet.SharedColumns"/> cells wide; the shared block
+    /// (each head group's first frame with the bodies and the first character's heads, locked), then per character the head cells
+    /// (the group's first frame, head pieces only, from the corner of <see cref="HeadGroup.Box"/>, a grid line left and on top, the frame
+    /// id under it)
+    /// after a row header with the character's number, then the emblem block.
+    /// </summary>
+    public sealed class TemplateLayout
+    {
+        internal TemplateLayout(IReadOnlyList<HeadGroup> groups, int headWidth, int headHeight)
+        {
+            Groups = groups;
+            HeadWidth = headWidth;
+            HeadHeight = headHeight;
+            Width = TeamArtSheet.SharedColumns * TeamArtSheet.CellWidth;
+            SharedRows = (groups.Count + TeamArtSheet.SharedColumns - 1) / TeamArtSheet.SharedColumns;
+            HeadCellWidth = headWidth + 1;
+            HeadCellHeight = headHeight + 1 + 7;
+            HeadColumns = Math.Max(1, (Width - TeamArtSheet.RowHeader) / HeadCellWidth);
+            HeadRows = (groups.Count + HeadColumns - 1) / HeadColumns;
+            HeadTop = SharedRows * TeamArtSheet.CellHeight;
+            EmblemTop = HeadTop + TeamArt.Characters * HeadRows * HeadCellHeight;
+            Height = EmblemTop + TeamArtSheet.CellHeight;
+        }
+
+        public IReadOnlyList<HeadGroup> Groups { get; }
+
+        /// <summary>The largest head of the groups (the head cells' drawing area).</summary>
+        public int HeadWidth { get; }
+        public int HeadHeight { get; }
+
+        public int Width { get; }
+        public int Height { get; }
+        public int SharedRows { get; }
+        public int HeadCellWidth { get; }
+        public int HeadCellHeight { get; }
+        public int HeadColumns { get; }
+
+        /// <summary>Rows of head cells per character.</summary>
+        public int HeadRows { get; }
+
+        public int HeadTop { get; }
+        public int EmblemTop { get; }
+        public int EmblemY => EmblemTop + 4;
+
+        /// <summary>The sheet position of shared cell <paramref name="group"/>.</summary>
+        public (int Left, int Top) SharedCell(int group) =>
+            (group % TeamArtSheet.SharedColumns * TeamArtSheet.CellWidth, group / TeamArtSheet.SharedColumns * TeamArtSheet.CellHeight);
+
+        /// <summary>The sheet position of <paramref name="character"/>'s head cell of <paramref name="group"/>.</summary>
+        public (int Left, int Top) HeadCell(int character, int group) =>
+            (TeamArtSheet.RowHeader + group % HeadColumns * HeadCellWidth,
+             HeadTop + (character * HeadRows + group / HeadColumns) * HeadCellHeight);
     }
 }
