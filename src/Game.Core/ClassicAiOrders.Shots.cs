@@ -15,7 +15,7 @@ namespace Kunio.Game.Core
         /// </summary>
         private static void KeeperDive(Span<byte> ram, int x, ClassicPrgRom rom)
         {
-            int y = ClassicAiTeam.TopBits(ram, x);
+            int y = Flow.BotKeepers.Class(ram, x, ClassicAiTeam.TopBits(ram, x));   // E28.c
             if (B3(rom, 0x8AC4 + y) < ram[0x45]) { KeeperIntercept(ram, x, rom); return; }
             bool low = ram[0x3A5] >= 0x80 || ((ram[0x392] - ram[0x386 + x]) & 0xFF) < 0x20
                        || (ram[0x43A] >= 0x80 && ram[0x43A] < 0xFC);

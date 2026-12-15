@@ -1041,7 +1041,7 @@ namespace Kunio.Game.Core
             int keeper = x + 0x0A;
             int nearest = ram[0x674 + ((keeper ^ 1) & 1)];
             ram[0x1C] = ClassicAiMath.Distance(ram, keeper, nearest);
-            ram[0x666 + x] = B3(rom, 0xA597 + TopBits(ram, x)) >= ram[0x1C] ? (byte)0x28 : (byte)0x0D;
+            ram[0x666 + x] = B3(rom, 0xA597 + Flow.BotKeepers.Class(ram, keeper, TopBits(ram, x))) >= ram[0x1C] ? (byte)0x28 : (byte)0x0D;
             if (ForcesFormation1(ram, x))                                       // E7.i: the original's ids 6, 9, $A, $B, $E
             {
                 ram[0x530 + x] = (byte)((ram[0x530 + x] & 0xFC) | 2);
@@ -1144,7 +1144,7 @@ namespace Kunio.Game.Core
                 int r = ram[0x1C] - ram[0x1E];
                 ram[0x1C] = (byte)(r < 0 ? 0 : r);
             }
-            int y = ram[0x52C + x] < 0x80 ? 1 : ram[0x57] & 3;
+            int y = Flow.BotKeepers.ReactionRow(ram, x + 0x0A, ram[0x52C + x] < 0x80 ? 1 : ram[0x57] & 3);
             int sum = (NesRandom.Next(ram) & B3(rom, 0xA79E + y)) + ram[0x1C];
             byte order;
             if (sum <= 0xFF && sum < 0x10) order = ram[0x686 + x] >= 0x80 ? (byte)0x26 : (byte)0x0E;
@@ -1193,6 +1193,7 @@ namespace Kunio.Game.Core
             }
             if ((ram[0x672] & 0x0F) >= 2) ram[0x672] = 0x22;
             if ((ram[0x673] & 0x0F) >= 2) ram[0x673] = 0x22;
+            Flow.BotKeepers.Decisions(ram);                                     // E28.c: not in the ROM
             if (ram[0x59] == 1)
             {
                 if ((ram[0x5C] & 0x20) != 0) ram[0x65C + (ram[0x52A] & 1)] = 6;
