@@ -50,6 +50,9 @@ the linked file.
 - 2026-12-15: team editor revision: new-team button over the list, roster sprites, a supers tab with an animated preview (kicker
   and ball) and export (PNG + JSON), a compact art template; **a new super is fully own** (phases with own values, own ball
   graphics), which lifts the 2026-12-10 deferral. [E27](../tasks/E27-editor-review/GROUP.md)
+- 2026-12-15: custom super phases are built of the original subtypes' parts (speed, lift, gravity, aim offset, duration, strength,
+  clamp) to compose any path; vanishing balls are a look of the timeline; colours beyond the NES palette; 6 phases; existing sounds
+  allowed. [CONTENT_PACKS §3.6](CONTENT_PACKS.md)
 
 ## Players and netplay
 - 2026-11-19: gameplay mods are allowed in netplay; clients compare gameplay hashes. [docs/NETPLAY.md](NETPLAY.md)

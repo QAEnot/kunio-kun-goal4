@@ -208,33 +208,50 @@ frames); one handler runs every shot. In format 1 a character **picks** an exist
 original's, $2C/$2E/$2F/$30 T358's) and its power; the game's "Original / Hack" rule (E23) decides the chooser and chains as for the
 classic teams. Classic supers are never edited in place.
 
-#### Custom supers (format 2, E27.e design; developer 2026-12-15: "fully own")
+#### Custom supers (format 2, E27.e/E27.f; developer 2026-12-15: "fully own", phases of parts)
 
 `supers/<id>.super.json` (kind `super`, mods only), stable id `<pack>/<id>`; a character names it with `"super": {"ref": "<pack>/<id>",
-"power": n}` (format 1's numeric `id` stays). A super is a list of **phases** (links), at most 6:
+"power": n}` (format 1's numeric `id` stays). A super is a list of at most 6 **phases**. A phase is built of the **parts** the original's
+10 subtypes are made of (SHOT_DATA.md §1, §2, §7), so any path from the kick to the goal is a sequence of straight legs, stops and hops:
 
 ```json
-{ "format": 2, "id": "comet", "name": { "ru": "Комета", "en": "Comet" },
+{ "format": 2, "id": "comet", "name": { "ru": "Комета", "en": "Comet" }, "startSound": 0,
   "art": { "file": "graphics/comet.super.png", "cellWidth": 27, "cellHeight": 27, "anchorX": 16, "anchorY": 17, "looks": 3 },
   "phases": [
-    { "class": 9, "speedScale": 4, "verticalSpeed": 3, "timer": "distance", "next": 1, "waitTouchdown": false,
-      "frames": [ { "ticks": 4, "look": 0 }, { "ticks": 4, "look": 1 } ], "loop": true },
-    { "class": 8, "speedScale": 0, "verticalSpeed": 252, "timer": 1, "next": 0, "waitTouchdown": true,
-      "frames": [ { "ticks": 2, "look": 2 } ], "loop": true } ] }
+    { "speed": 8, "lift": 2, "aim": { "x": 0, "y": -128 }, "duration": 20, "strength": 2, "speedLimit": true, "next": 1,
+      "frames": [ { "ticks": 4, "look": 0 }, { "ticks": 4, "look": 1, "sound": 62 } ], "after": "loop" },
+    { "speed": 0, "lift": 0, "duration": 24, "next": 2, "sound": 41, "frames": [ { "ticks": 2, "look": 2 } ], "after": "hold" },
+    { "speed": 16, "lift": 4, "gravity": 96, "duration": "landing", "speedLimit": false, "next": "end",
+      "frames": [ { "ticks": 2, "look": 0 } ] } ] }
 ```
 
-- `class` 0-9: the subtype written to `$0510`; it keeps the original's behaviour tied to subtypes (SHOT_DATA.md §2: 3 skips the speed
-  clamp, != 0 duel class 1, >= 4 class 2, ...). `speedScale`, `verticalSpeed` (`$042E`), `timer` (1-127 frames or `"distance"`) are the
-  phase's own bytes (the classic supers take them from the subtype's rows). `next`: a phase index (loops allowed) or `"end"`;
-  `waitTouchdown` = bit 7 of the original's next byte.
-- `frames`: the ball's looks with durations (the original's script commands: frame steps, `$FE` loop when `loop`, else `$FF`); no sound
-  or match-script commands in format 2. The start sound is the class of ids from 4 (04:BC5F).
+| Part | Values | Original |
+|---|---|---|
+| `speed` | 0-32: planar speed toward the aim point (0 = the ball stands; 4 half, 8 the shot's speed, 16 double) | 06:9867 factor 04:BD4A |
+| `lift` | -32..32: vertical speed, whole units a frame. **While the phase's duration runs the ball keeps it** (straight line: 0 flat, >0 climbs, <0 dives); gravity acts only in a `"landing"` phase and after the duration | `$042E` 04:BD4B; the shot timer `$04C9` is the ball's gravity hold (`$04BD`+12) |
+| `gravity` | 0-255, default 128: fall per frame in 1/256 (a lighter hop lasts longer) | `$043C` (128 for every subtype) |
+| `aim` | `x`, `y` -512..512 (default 0): the phase aims at the goal plus this offset (x toward the goal, mirrored for a left shot; y down the field). Every phase re-aims from where the ball is: zigzags and bends | 04:BB1E + 07:F691 |
+| `duration` | 1-127 frames, `"distance"` (until a fixed X before the goal line, 04:BC7F) or `"landing"` (until the ball touches the ground) | timer 04:BD5E; subtype 9 |
+| `waitTouchdown` | after the duration the next phase waits for the ground (default false) | bit 7 of the next link |
+| `strength` | 1 or 2 (default 2): a defender's duel class against the ball | subtype 1-3 / 4+ |
+| `speedLimit` | default true: the ball's speed is clamped; false lets `speed` above 8 really fly faster | subtype 3 skips 06:A187 |
+| `next` | a phase index (loops allowed) or `"end"` (default): the ordinary flight goes on | 04:BD68 |
+| `sound` | 0 or an existing sound effect id, requested when the phase starts | script `$F1` |
+| `frames` | 1+ steps `{ticks 1-239, look 0-255, sound}`: the ball's look for `ticks` frames; with `art` a cell of the art, without it the original ball frame (`$80` byte, bit 7 = not mirrored) | script 04:BE08 |
+| `after` | `"loop"` (default), `"hold"` the last look, `"next"`: the phase ends with its frames (many original scripts do) | `$FE`/`$FC`, 0, `$FF` |
+
+`startSound`: 0 = the original's start sound of ids from 4 (04:BC5F), else a sound id. Core writes the original's subtype for the strength
+and clamp (2 → 4; 1 → 1; 1 without the clamp → 3; strength 2 without the clamp is subtype 4 plus the custom row's clamp flag), so every
+rule tied to subtypes keeps working (SHOT_DATA.md §2). The phases of Brazil's $1D written as parts run frame for frame as the original
+(`CustomSuperTests.PhasesOfPartsRetraceBrazilsSuper`). Match scripts (`$F2`: keeper knocked down) are not offered.
+
 - `art`: an indexed PNG laid out as the editor exports it (§3.6 "Export of a super": `min(8, looks)` columns of cells with a grid line,
-  the ball's point at `anchorX/anchorY` of a cell, index 0 transparent, 1-15 colours, 253/254 ignored); colours from PLTE (own RGB per
-  index); presentation hash. Without `art` the super draws the ordinary ball.
-- Per match, the custom supers of both teams get ids from **$31** up (one id per phase; side 0's characters 0-5, then side 1's; a super
-  used twice gets its ids once); `$7F` stays the original's sentinel. Core reads the chain, physics, timer and script of an id from the
-  match's super table (classic rows from the ROM, T358's links under the Hack rule, then the custom rows), so the classic game is byte-equal.
+  the ball's point at `anchorX/anchorY` of a cell); index 0 transparent, **1-252 colours** (own RGB from PLTE, no NES palette limit),
+  253/254/255 ignored (labels, grid); presentation hash. Without `art` the looks are the original ball frames.
+- Per match, the custom supers of both teams get ids from **$31** up (one id per phase; side 0's roster rows, then side 1's; a super
+  used twice gets its ids once; at most 78 ids); `$7F` stays the original's sentinel. Core reads a custom id's subtype, physics, timer,
+  aim offset, next link and script from the match's `SuperTable` (`src/Game.Core/Shots/CustomSuper.cs`), built from the team records;
+  classic ids read the ROM (and T358's links under the Hack rule), so the classic game is byte-equal.
 - Errors: `InvalidValue` (ranges, more than 6 phases, `next` out of range, a look past the art), `UnknownSuper` (a ref not loaded),
   `FileMissing`. Super files are gameplay data (gameplay hash); the art is presentation.
 

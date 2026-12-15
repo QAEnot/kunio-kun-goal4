@@ -1,10 +1,10 @@
 ---
 id: E27.f
 title: Core per-match super table (chain, subtype, physics, timer, script by id; custom ids from $31; classic byte-equal)
-status: todo
+status: done
 estimate: 90m
 depends: E27.e
-scope: src/Game.Core/; tests/Game.Core.Tests/; tasks/E27-editor-review/f-core-super-table/
+scope: src/Game.Core/; tests/Game.Core.Tests/; docs/CONTENT_PACKS.md; docs/DECISIONS.md; research/notes/SHOT_DATA.md; tasks/E27-editor-review/
 owner:
 assignee: claude
 needs: rom

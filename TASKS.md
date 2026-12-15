@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 330 из 334 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 331 из 334 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -237,7 +237,7 @@
 | E27.c | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: "Супер-удары" tab with the supers list and an animated preview (kicker and ball with its frames)](tasks/E27-editor-review/c-supers-tab/TASK.md) | ✅ | 90m | E27.b | → claude |
 | E27.d | &nbsp;&nbsp;&nbsp;&nbsp;[Super export: ball frames sprite sheet (PNG) and JSON (trajectory, power, phases)](tasks/E27-editor-review/d-super-export/TASK.md) | ✅ | 45m | E27.c | → claude |
 | E27.e | &nbsp;&nbsp;&nbsp;&nbsp;[Custom super format and plan (phases with own values, own ball graphics) - design](tasks/E27-editor-review/e-custom-super-design/TASK.md) | ✅ | 60m | E27.d | → claude |
-| E27.f | &nbsp;&nbsp;&nbsp;&nbsp;[Core per-match super table (chain, subtype, physics, timer, script by id; custom ids from $31; classic byte-equal)](tasks/E27-editor-review/f-core-super-table/TASK.md) | ☐ | 90m | E27.e | → claude |
+| E27.f | &nbsp;&nbsp;&nbsp;&nbsp;[Core per-match super table (chain, subtype, physics, timer, script by id; custom ids from $31; classic byte-equal)](tasks/E27-editor-review/f-core-super-table/TASK.md) | ✅ | 90m | E27.e | → claude |
 | E27.g | &nbsp;&nbsp;&nbsp;&nbsp;[Custom supers in mods: super files, art PNG, character refs, registry, hashes, ModWriter](tasks/E27-editor-review/g-super-loader/TASK.md) | ☐ | 60m | E27.f | → claude |
 | E27.h | &nbsp;&nbsp;&nbsp;&nbsp;[Editor: "Новый" super, phase editor with live preview, ball art import, assign to characters, save](tasks/E27-editor-review/h-editor-new-super/TASK.md) | ☐ | 90m | E27.g | → claude |
 | E27.i | &nbsp;&nbsp;&nbsp;&nbsp;[Match draws custom supers' ball art (offline and netplay); net smoke with a custom super](tasks/E27-editor-review/i-match-super-art/TASK.md) | ☐ | 60m | E27.h | → claude |

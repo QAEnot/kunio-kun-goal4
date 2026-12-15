@@ -54,7 +54,17 @@ namespace Kunio.Game.Core
 
         /// <summary>E7.i: the team records of the two sides (index 0 left, 1 right; research/notes/TEAM_DATA.md); null: the original's
         /// team-indexed tables are read. A setting of the match, not changed by the steps, not in snapshots.</summary>
-        public TeamRecord[]? Teams { get; set; }
+        public TeamRecord[]? Teams
+        {
+            get => _teams;
+            set { _teams = value; CustomSupers = Shots.SuperTable.ForTeams(value); }
+        }
+
+        private TeamRecord[]? _teams;
+
+        /// <summary>E27.f: the custom supers of the two records (ids from $31, <see cref="Shots.SuperTable"/>), rebuilt when
+        /// <see cref="Teams"/> is set; null: no custom super, every id reads the ROM. A setting, not in snapshots.</summary>
+        public Shots.SuperTable? CustomSupers { get; set; }
 
         /// <summary>E6.b: the humans of a match outside the four-pad line-up (<see cref="Flow.HumanControl"/>); null: the classic line-up,
         /// whose pads are the RAM's four. Part of the snapshot while set.</summary>
