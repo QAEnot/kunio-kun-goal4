@@ -1,10 +1,10 @@
 ---
 id: E27.d
 title: Super export: ball frames sprite sheet (PNG) and JSON (trajectory, power, phases)
-status: todo
+status: done
 estimate: 45m
 depends: E27.c
-scope: src/Game.Content/Teams/; tests/Game.Content.Tests/Teams/; godot/Scripts/TeamEditor/; data/text/; docs/CONTENT_PACKS.md; tasks/E27-editor-review/d-super-export/
+scope: src/Game.Content/Teams/; tests/Game.Content.Tests/Teams/; src/Game.Core/Shots/; tests/Game.Core.Tests/Shots/; godot/Scripts/TeamEditor/; godot/Scripts/Boot/RomPicker.cs; data/text/; docs/CONTENT_PACKS.md; tasks/E27-editor-review/d-super-export/
 owner:
 assignee: claude
 needs: rom

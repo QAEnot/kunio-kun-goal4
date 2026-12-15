@@ -296,7 +296,7 @@ namespace Kunio.Game.Content.TeamFiles
             0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF, 0x7BED, 0x6BAE, 0x7927, 0x6B6E, 0x79A7, 0x79A4,
         };
 
-        private static void DrawHex(byte[] pixels, int width, int x, int y, int value, int digits = 2)
+        internal static void DrawHex(byte[] pixels, int width, int x, int y, int value, int digits = 2)
         {
             for (int d = 0; d < digits; d++)
             {

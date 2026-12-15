@@ -67,4 +67,22 @@ public sealed class ShotPreviewTests
         Assert.Equal(ShotEnd.Missed, rocket.End);
         Assert.True(rocket.Frames[^1].Z > 100);
     }
+
+    // E27.d: the links the export describes are the chain the preview runs (next of each link, T358's table for the hack).
+    [SkippableTheory]
+    [InlineData(ShotRule.Original)]
+    [InlineData(ShotRule.Hack)]
+    public void LinksFollowTheChain(ShotRule rule)
+    {
+        ClassicPrgRom rom = Rom();
+        Assert.Equal(0x2E, ShotPreview.Link(rom, ShotRule.Hack, 0x08).Next & 0x7F);
+        for (int id = 0; id <= 0x30; id++)
+        {
+            if (!ShotPreview.IsSuper(rule, id)) continue;
+            ShotPath path = ShotPreview.Run(rom, rule, (byte)id);
+            for (int k = 0; k + 1 < path.Chain.Count; k++)
+                Assert.Equal(path.Chain[k + 1], ShotPreview.Link(rom, rule, path.Chain[k]).Next & 0x7F);
+            Assert.All(path.Chain, c => Assert.InRange(ShotPreview.Link(rom, rule, c).Subtype, 0, 9));
+        }
+    }
 }

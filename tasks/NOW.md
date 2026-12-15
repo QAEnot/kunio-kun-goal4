@@ -22,12 +22,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E27.d: E27.d: super export from the supers tab: PNG sheet of the ball's looks + JSON (phases with physics/timer/next, power, path per frame) (2026-12-15)
 - E27.c: E27.c: team editor tab 'Супер-удары': supers list with '+ Новый' (until E27.h), animated preview (kicker of the team, ball with its own frames from above and the side), phases; trajectory off the Team tab (2026-12-15)
 - E27.b: E27.b: compact art template v2 (shared block once, per character its 26 distinct heads, 936x384 instead of 864x4672); v1 still imported (2026-12-15)
 - E27.a: E27.a: team editor: '+ Новая команда' pinned over the team list; the Team tab shows the roster standing (team art, kit, keeper body) (2026-12-15)
 - E25.v: E25.v: a player with another game pack sees on the draft that they only watch and both hashes; captains see why a grey player cannot be picked; no netplay without a pack; an emptied result room returns to the draft; the smoke's Godot log goes to a temp file (2026-12-15)
 - E25.u: E25.u: the net picture runs undrawn and re-simulated steps quietly, so a missed field upload after a goal no longer leaves the stadium tiles on the field (2026-12-15)
-- E25.t: E25.t: goal field tiles survey: the net picture's redraw hypothesis rejected by a probe (opt-in); fix moved to E25.u (blocked on the developer's screenshot) (2026-12-15)
 
 ## In progress
 - none
