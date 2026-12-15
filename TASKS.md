@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 324 из 324 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 324 из 325 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -206,7 +206,7 @@
 | E24.b | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: the lobby's draft rules and the protocol 3 messages"](tasks/E24-lobby-draft/b-draft-server/TASK.md) | ✅ | 60m | E24.a | → claude |
 | E24.c | &nbsp;&nbsp;&nbsp;&nbsp;["Client: the draft screen (common list in the middle, two teams' positions, cursor, Ready, Reset)"](tasks/E24-lobby-draft/c-draft-screen/TASK.md) | ✅ | 60m | E24.b | → claude |
 | E24.d | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay smoke: captaincy handover, alternating picks, swap, return, reset by both, ready"](tasks/E24-lobby-draft/d-draft-smoke/TASK.md) | ✅ | 45m | E24.c | → claude |
-| E25 | **[Fixes from the developer's review (2026-12-15)](tasks/E25-review-fixes/GROUP.md)** | ✅ |  | E22, E24 |  |
+| E25 | **[Fixes from the developer's review (2026-12-15)](tasks/E25-review-fixes/GROUP.md)** | ◐ |  | E22, E24 |  |
 | E25.a | &nbsp;&nbsp;&nbsp;&nbsp;[Menu texts, visible room key, a confirmed default marked as picked](tasks/E25-review-fixes/a-menu-texts/TASK.md) | ✅ | 30m | E22.q | → claude |
 | E25.b | &nbsp;&nbsp;&nbsp;&nbsp;[Fixed menu keys (arrows, Enter, Backspace, Space) and no gamepad chatter](tasks/E25-review-fixes/b-menu-keys/TASK.md) | ✅ | 40m | E25.a | → claude |
 | E25.c | &nbsp;&nbsp;&nbsp;&nbsp;[Minimap: small digits, hidden objects not marked](tasks/E25-review-fixes/c-minimap-marks/TASK.md) | ✅ | 40m | E25.b | → claude |
@@ -228,6 +228,7 @@
 | E25.s | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay match music chosen by the captains (both: one of the two at random; one: his; none: the field's default)](tasks/E25-review-fixes/s-net-captain-music/TASK.md) | ✅ | 90m | E25.q | → claude |
 | E25.t | &nbsp;&nbsp;&nbsp;&nbsp;[Field tiles garbled after a goal sometimes (drawing only)](tasks/E25-review-fixes/t-goal-field-tiles/TASK.md) | ✅ | 60m |  | → claude |
 | E25.u | &nbsp;&nbsp;&nbsp;&nbsp;[Fix the field tiles garbled after a goal (needs the developer's screenshot and conditions)](tasks/E25-review-fixes/u-goal-field-tiles-fix/TASK.md) | ✅ | 90m | E25.t | → claude |
+| E25.v | &nbsp;&nbsp;&nbsp;&nbsp;[Show why a player only watches (other game pack), reset an emptied room at the result, keep the smoke's log apart](tasks/E25-review-fixes/v-net-watch-reason/TASK.md) | ☐ ▶ | 90m | E25.u | → claude |
 | E26 | **[Netplay visual smoothing (deferred until needed)](tasks/E26-net-smoothing/GROUP.md)** | ⏸ |  | E25 |  |
 | E26.a | &nbsp;&nbsp;&nbsp;&nbsp;[Smooth remote-object corrections after a rollback (drawing only)](tasks/E26-net-smoothing/a-remote-correction-smoothing/TASK.md) | ⏸ | 120m | E25.o |  |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ✅ |  |  |  |
