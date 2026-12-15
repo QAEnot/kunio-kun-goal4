@@ -1,7 +1,7 @@
 ---
 id: E27.e
 title: Custom super format and plan (phases with own values, own ball graphics) - design
-status: todo
+status: done
 estimate: 60m
 depends: E27.d
 scope: docs/CONTENT_PACKS.md; research/notes/SHOT_DATA.md; tasks/E27-editor-review/

@@ -86,6 +86,24 @@ $06, $0B, $0C) fly the same; they differ in the ball frames (script 04:BE08), wh
 
 The rest: "Straight (<team>)", "Link of $xx: <shape>", T358's $2C/$2E/$2F/$30 "T358: ...". Full list in the text files.
 
+## 6. Custom supers: Core reads (E27.e survey, 2026-12-15)
+
+Every read of the super tables is in `ClassicShot` (plus the TeamRecord's per-character super):
+| Read | Where | Indexed by | Custom ids |
+|---|---|---|---|
+| Character's super + power | `ChooseSuper` (04:BA1B): `TeamRecord.SuperId/SuperPower`, fallback 04:BD12/BD13 | team, character | the record holds the match id |
+| Generic power | `ChooseSuper`: 04:BD0F | id < 3 | not reached |
+| Subtype | `SuperPhysics` (04:BBEC): 04:BD69 / `T358Supers.Link` | id | the phase's `class` |
+| Scale, vertical speed | `SuperPhysics`: 04:BD4A/BD4B | subtype (`$0510`) | the phase's own bytes |
+| Timer | `SuperPhysics`: 04:BD5E (>= $80 → `DistanceTimer`) | subtype | the phase's own byte |
+| Start sound | `SuperPhysics`: 04:BC5F | id class 0 / 1-3 / 4+ | class 2 |
+| Next link | `NextSuper` (04:BCE3): 04:BD68 / `T358Supers.Link` | id | the phase's next (mapped id) |
+| Ball script | `Animate` (04:BDE3): table 04:BE08 → `ClassicAnimationScript.Run` reads the ROM by pointer | id (`T358Supers.Script` maps) | a script built from `frames` (needs a non-ROM source) |
+| Id tests | `RunHandler` (`$050F` = 3 rebound → $10), `ChooseSuper` (`$1E` → `$0525`), `Aim` (`& $7F != 0`) | literal ids | never custom |
+
+`$050F` is a 7-bit id (bit 7 = started), so custom ids fit $31-$7E. Presentation reads `$80` (ball frame) and `$05BB` (far $16): for a
+custom id the match renderer draws the super's own art by the look number the script wrote.
+
 ## Open
 - The meaning of scale factor values (06:9867, `FarCallEffects` $25) in screen units: measure with the preview.
 - T358's ball frame records (1C:`$8300`) are not decoded; the remake shows the original's script for the T358-only ids.
