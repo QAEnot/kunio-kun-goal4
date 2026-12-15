@@ -799,7 +799,8 @@ public partial class RomPicker : Control
     private void WeatherSmoke()
     {
         using var _ = new Kunio.Client.Ui.Screens.MenuState();
-        Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch = new Kunio.Game.Core.Flow.MatchConfig(1, 1, botSpeed: Kunio.Game.Core.Flow.BotSpeed.Medium);
+        Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch = new Kunio.Game.Core.Flow.MatchConfig(1, 0, lineup1: new Kunio.Game.Core.Flow.TeamLineup(
+            Kunio.Game.Core.Flow.Formation.F221, new byte[] { 0, 1, 2, 3, 4, 5 }, new byte[6], 0));    // a computer team in its own formation: refused
         var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.WeatherView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.WeatherView>();
         view.ReadPads = false;
         AddChild(view);
@@ -817,14 +818,14 @@ public partial class RomPicker : Control
             Tap(PadBits.Down); Tap(PadBits.Right);                              // tornado: rare
             var c = s.ToConfig();
             bool rows = c.Rain == 4 && c.Wind == 2 && c.Surface == Kunio.Game.Core.Flow.FieldSurface.Grass && c.Lightning == 3 && c.Tornado == 1;
-            Tap(PadBits.A);                                                     // A on the last row starts; bot speed Fast: the engine refuses
+            Tap(PadBits.A);                                                     // A on the last row starts; a computer team's formation: the engine refuses
             bool refused = s.Message != null;
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14e-weather.png")); }
 
-            // A supported config: MatchStarter's first step with the rules reaches play in the frame source (HUD, pause flow included).
-            var config = Kunio.Client.Ui.Screens.MatchConfigs.With(c, botSpeed: Kunio.Game.Core.Flow.BotSpeed.Normal);
+            // A supported config (E28.a: with the Hard bots): MatchStarter's first step with the rules reaches play in the frame source (HUD, pause flow included).
+            var config = Kunio.Client.Ui.Screens.MatchConfigs.With(c, humans1: 1, botSpeed: Kunio.Game.Core.Flow.BotSpeed.Hard);
             var first = Kunio.Client.Ui.Screens.WeatherView.TryStart(config, out string? error);
             bool play = false;
             string reached = "";
