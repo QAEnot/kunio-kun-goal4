@@ -431,7 +431,8 @@ public sealed class ServerCoreTests
                 Assert.Equal(history[c.FirstStep + i].Inputs.ToArray(), c.Steps[i].Inputs.ToArray());
         }
 
-        Confirmed at20 = got.Single(c => c.FirstStep + c.Steps.Count - 1 == 20);
+        Assert.Equal(2, got.Count(c => c.FirstStep + c.Steps.Count - 1 == 20));               // E25.o: sent again 25 ms later
+        Confirmed at20 = got.First(c => c.FirstStep + c.Steps.Count - 1 == 20);
         Assert.Equal(Enumerable.Range(14, 7).Select(s => (byte)(s)).ToArray(), at20.Steps.Take(7).Select(x => x.Inputs[0]).ToArray());
     }
 

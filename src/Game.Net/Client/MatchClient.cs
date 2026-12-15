@@ -22,6 +22,11 @@ namespace Kunio.Game.Net.Client
         private long _lastPing = -ClientTiming.PingIntervalMs;
         private int _heldStep = -1;
         private bool _resyncPending;
+        private long _inputAt;
+        private bool _resendInput;
+
+        /// <summary>The newest Input goes out once more this long after it, when no newer one went out (E25.o).</summary>
+        public const int ResendMs = 25;
 
         /// <param name="match">The match built from <paramref name="start"/> (its hash must be the start state's).</param>
         /// <param name="human">The own human number (1-12), 0 for a spectator.</param>
@@ -81,11 +86,22 @@ namespace Kunio.Game.Net.Client
                 {
                     if (_heldStep != Session.Present && !Session.InHeldBreak) HeldSteps++;  // a held break is not a rollback hold
                     _heldStep = Session.Present;
-                    return;
+                    break;
                 }
 
                 Clock.Advance(Session.Match.Frames, Timing.StepPeriodScale);
-                if (Session.OwnInput() is Input input) _send(input);
+                if (Session.OwnInput() is Input input)
+                {
+                    _send(input);
+                    _inputAt = nowMs;
+                    _resendInput = true;
+                }
+            }
+
+            if (_resendInput && nowMs - _inputAt >= ResendMs)
+            {
+                _resendInput = false;
+                if (Session.OwnInput() is Input again) _send(again);                    // what is still unconfirmed now
             }
         }
 

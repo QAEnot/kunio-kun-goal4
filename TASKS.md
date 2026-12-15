@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 317 из 317 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 318 из 318 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -221,6 +221,7 @@
 | E25.l | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay smoothness: a stress stand with bad links and wild pads, baseline numbers](tasks/E25-review-fixes/l-net-stress/TASK.md) | ✅ | 90m | E25.k | → claude |
 | E25.m | &nbsp;&nbsp;&nbsp;&nbsp;[The server confirms a step as soon as every active human's input is in](tasks/E25-review-fixes/m-early-confirm/TASK.md) | ✅ | 60m | E25.l | → claude |
 | E25.n | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay display pacing: no whole-queue drops, measured from the first drawn step](tasks/E25-review-fixes/n-display-pacing/TASK.md) | ✅ | 90m | E25.m | → claude |
+| E25.o | &nbsp;&nbsp;&nbsp;&nbsp;[Input and Confirmed are sent again half a step later (one lost packet costs half a step)](tasks/E25-review-fixes/o-half-step-resend/TASK.md) | ✅ | 60m | E25.n | → claude |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ✅ |  |  |  |
 | E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ✅ |  |  |  |
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |
