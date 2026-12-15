@@ -1,10 +1,10 @@
 ---
 id: E25.p
 title: The client's lead is RTT/2 + jitter + a small margin, not rounded up to whole steps
-status: ready
+status: done
 estimate: 60m
 depends: E25.o
-scope: src/Game.Net/Client/Timing/ClientTiming.cs; src/Game.Net/Client/MatchClient.cs; tests/Game.Net.Tests/Client/Timing/ClientTimingTests.cs; tests/Game.Net.Tests/Simulation/NetplayStressTests.cs; docs/NETPLAY.md; tasks/E25-review-fixes/p-fractional-lead/
+scope: tasks/E25-review-fixes/p-fractional-lead/
 owner:
 assignee: claude
 needs: 
