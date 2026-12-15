@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 326 из 334 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 327 из 334 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -233,7 +233,7 @@
 | E26.a | &nbsp;&nbsp;&nbsp;&nbsp;[Smooth remote-object corrections after a rollback (drawing only)](tasks/E26-net-smoothing/a-remote-correction-smoothing/TASK.md) | ⏸ | 120m | E25.o |  |
 | E27 | **[Team editor revision from the developer's review (2026-12-15)](tasks/E27-editor-review/GROUP.md)** | ◐ |  | E7 |  |
 | E27.a | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: pinned new-team button over the team list, roster sprites on the Team tab, super preview off the Team tab](tasks/E27-editor-review/a-list-roster/TASK.md) | ✅ | 45m |  | → claude |
-| E27.b | &nbsp;&nbsp;&nbsp;&nbsp;[Compact art template (v2): one shared block, per character only its distinct heads](tasks/E27-editor-review/b-compact-template/TASK.md) | ☐ | 90m | E27.a | → claude |
+| E27.b | &nbsp;&nbsp;&nbsp;&nbsp;[Compact art template (v2): one shared block, per character only its distinct heads](tasks/E27-editor-review/b-compact-template/TASK.md) | ✅ | 90m | E27.a | → claude |
 | E27.c | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: "Супер-удары" tab with the supers list and an animated preview (kicker and ball with its frames)](tasks/E27-editor-review/c-supers-tab/TASK.md) | ☐ | 90m | E27.b | → claude |
 | E27.d | &nbsp;&nbsp;&nbsp;&nbsp;[Super export: ball frames sprite sheet (PNG) and JSON (trajectory, power, phases)](tasks/E27-editor-review/d-super-export/TASK.md) | ☐ | 45m | E27.c | → claude |
 | E27.e | &nbsp;&nbsp;&nbsp;&nbsp;[Custom super format and plan (phases with own values, own ball graphics) - design](tasks/E27-editor-review/e-custom-super-design/TASK.md) | ☐ | 60m | E27.d | → claude |

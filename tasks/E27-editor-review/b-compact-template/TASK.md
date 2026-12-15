@@ -1,7 +1,7 @@
 ---
 id: E27.b
 title: Compact art template (v2): one shared block, per character only its distinct heads
-status: todo
+status: done
 estimate: 90m
 depends: E27.a
 scope: src/Game.Content/Teams/TeamArtSheet.cs; tests/Game.Content.Tests/Teams/; godot/Scripts/TeamEditor/ArtEditorView.cs; research/notes/SPRITE_TEMPLATE.md; docs/CONTENT_PACKS.md; tasks/E27-editor-review/b-compact-template/
