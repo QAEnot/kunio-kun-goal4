@@ -135,7 +135,6 @@ public sealed class MatchStarterTests(ITestOutputHelper output)
         ClassicPrgRom rom = Rom();
         foreach (MatchConfig c in new[]
         {
-            new MatchConfig(botSpeed: BotSpeed.Fast),
             new MatchConfig(1, 0, lineup1: new TeamLineup(Formation.F221, new byte[] { 0, 1, 2, 3, 4, 5 }, new byte[6], 0)),
         })
             Assert.Throws<NotSupportedException>(() => MatchStarter.Start(c, rom, 1));

@@ -44,6 +44,12 @@ namespace Kunio.Game.Core
         {
             int offset = (ram[0x496 + x] & 0xE0) >> 3;
             for (int i = 0; i < 4; i++) ram[0x2C + i] = Read(rom, 0x9A57 + offset + i);
+            int boost = Flow.T358Bots.VectorBoost(ram, x, Flow.T358Bots.Current);    // E28.a: T358's 16:9C20 for bots, not in the ROM
+            if (boost != 0)
+            {
+                Flow.T358Bots.Boost(ram, 0x2C, boost);
+                Flow.T358Bots.Boost(ram, 0x2E, boost);
+            }
             SetWord(ram, 0x3E8 + x, 0x3F6 + x, 0);
             SetWord(ram, 0x404 + x, 0x412 + x, 0);
             do

@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 335 из 335 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 336 из 336 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -242,6 +242,8 @@
 | E27.h | &nbsp;&nbsp;&nbsp;&nbsp;[Editor: "Новый" super, phase editor with live preview, ball art import, assign to characters, save](tasks/E27-editor-review/h-editor-new-super/TASK.md) | ✅ | 90m | E27.g | → claude |
 | E27.i | &nbsp;&nbsp;&nbsp;&nbsp;[Match draws custom supers' ball art (offline and netplay); net smoke with a custom super](tasks/E27-editor-review/i-match-super-art/TASK.md) | ✅ | 60m | E27.h | → claude |
 | E27.j | &nbsp;&nbsp;&nbsp;&nbsp;[Super preview kicker faces the goal (mirrored like the match)](tasks/E27-editor-review/j-preview-facing/TASK.md) | ✅ | 20m | E27.i | → claude |
+| E28 | **[Bot levels Medium and Hard (T358's bot speed $070B)](tasks/E28-bot-levels/GROUP.md)** | ✅ |  | E14 |  |
+| E28.a | &nbsp;&nbsp;&nbsp;&nbsp;[Medium and Hard bots: T358's bot speed patches in Core, names](tasks/E28-bot-levels/a-medium-hard/TASK.md) | ✅ | 60m | E14.d | → claude |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ✅ |  |  |  |
 | E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ✅ |  |  |  |
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |

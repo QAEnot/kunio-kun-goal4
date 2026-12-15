@@ -224,7 +224,6 @@ namespace Kunio.Game.Core.Flow
 
         private static void Supported(MatchConfig c)
         {
-            if (c.BotSpeed != BotSpeed.Normal) throw new NotSupportedException("Bot speed is a T358 addition ($070B), not in the original.");
             for (int t = 0; t < 2; t++)
             {
                 TeamLineup lineup = c.Lineup(t);

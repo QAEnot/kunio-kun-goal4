@@ -781,7 +781,7 @@ public partial class RomPicker : Control
             Tap(PadBits.Down); Taps(PadBits.Right, 2);
             Tap(PadBits.Start);
             var c = Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch;
-            bool config = c != null && c.HalfSeconds == 540 && c.BotSpeed == Kunio.Game.Core.Flow.BotSpeed.Fast && c.Humidity == 40 && c.Humans(1) == 1;
+            bool config = c != null && c.HalfSeconds == 540 && c.BotSpeed == Kunio.Game.Core.Flow.BotSpeed.Medium && c.Humidity == 40 && c.Humans(1) == 1;
             bool back = false;
             s.GoBack += () => back = true;
             Tap(PadBits.B);                                                     // humidity -> bot speed -> half time, then team select
@@ -799,7 +799,7 @@ public partial class RomPicker : Control
     private void WeatherSmoke()
     {
         using var _ = new Kunio.Client.Ui.Screens.MenuState();
-        Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch = new Kunio.Game.Core.Flow.MatchConfig(1, 1, botSpeed: Kunio.Game.Core.Flow.BotSpeed.Fast);
+        Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch = new Kunio.Game.Core.Flow.MatchConfig(1, 1, botSpeed: Kunio.Game.Core.Flow.BotSpeed.Medium);
         var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.WeatherView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.WeatherView>();
         view.ReadPads = false;
         AddChild(view);

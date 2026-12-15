@@ -4,8 +4,9 @@ namespace Kunio.Game.Core.Flow
 {
     public enum MatchMode : byte { Minibattle = 0, PenaltyTournament = 1, PenaltyTraining = 2 }
 
-    /// <summary>Bot difficulty: Normal is the original AI (developer, 2026-12-01).</summary>
-    public enum BotSpeed : byte { Normal = 0, Fast = 1, Turbo = 2 }
+    /// <summary>Bot level, T358's bot speed <c>$070B</c>: Normal is the original AI (developer, 2026-12-01); Medium and Hard play as T358's
+    /// speeds 1 and 2 (<see cref="T358Bots"/>, E28.a).</summary>
+    public enum BotSpeed : byte { Normal = 0, Medium = 1, Hard = 2 }
 
     /// <summary>The MatchConfig's own numbering; the mapping to the engine's ground byte belongs to E13.b.</summary>
     public enum FieldSurface : byte { Grass = 0, Ground = 1, Sand = 2 }

@@ -427,7 +427,7 @@ namespace Kunio.Game.Core
             else if ((angle & 0x7F) == 0 || ram[0x29] >= 0x80) action = sprint ? (byte)0x0F : (byte)0x20;
             else if (sprint) action = ram[0x2A] >= 0x10 ? (byte)0x21 : (byte)0x0F;
             else action = ram[0x2A] >= 0x20 ? (byte)0x21 : (byte)0x20;
-            ram[0x479 + x] = action;
+            ram[0x479 + x] = Flow.T358Bots.Action(ram, x, action, Flow.T358Bots.Current);   // E28.a: T358's 07:A985 at 98CC, not in the ROM
         }
 
         /// <summary>
