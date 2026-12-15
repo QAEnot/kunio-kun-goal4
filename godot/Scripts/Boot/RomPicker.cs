@@ -701,7 +701,11 @@ public partial class RomPicker : Control
             Tap(PadBits.Left);                                                  // E22.k: 1 min, left of the default 2
             bool one = s.Minutes == 1;
             Taps(PadBits.Right, 4);                                             // the own value (5 min)
-            Tap(PadBits.A); Taps(PadBits.Right, 7); Tap(PadBits.Left);          // edit: 5 -> 10 (stops) -> 9
+            bool Fits() { var (l, r) = s.HalfRow.Bounds(); return l >= 0 && r <= Kunio.Client.Ui.UiCanvas.DefaultWidth; }
+            Tap(PadBits.A);                                                     // edit: 5 -> 10 (stops) -> 9
+            bool fits = Fits();
+            for (int i = 0; i < 7; i++) { Tap(PadBits.Right); fits &= Fits(); }  // E22.q: the row and its cursor stay on the screen
+            Tap(PadBits.Left);
             bool editing = s.HalfRow.Editing;
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
@@ -719,8 +723,8 @@ public partial class RomPicker : Control
             bool rowBack = !back && s.Focused == s.BotRow;
             Tap(PadBits.B); Tap(PadBits.B);
             back &= rowBack;
-            if (!start || !one || !editing || !own || !config || !back)
-                throw new InvalidOperationException($"match settings: start={start} one={one} editing={editing} own={own} config={config} back={back}");
+            if (!start || !one || !fits || !editing || !own || !config || !back)
+                throw new InvalidOperationException($"match settings: start={start} one={one} fits={fits} editing={editing} own={own} config={config} back={back}");
             GD.Print("KUNIO SMOKE MATCH SETTINGS ok");
         }
         finally { RemoveChild(view); view.QueueFree(); }
