@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Kunio.Game.Core;
 using Kunio.Game.Presentation.Ppu;
 
@@ -50,9 +51,7 @@ namespace Kunio.Game.Presentation.Modern
             ClassicViewRule rule = presentation.StepState.ViewRule;
             int width = Width(rule), height = Height(rule);
             if (canvas.Length < width * height) throw new ArgumentException("The canvas is too small.", nameof(canvas));
-            bool field = presentation.FieldViewRendered && presentation.Sprites != null
-                && presentation.ViewPixels.Length == presentation.FieldViewWidth * ClassicPresentation.FieldLines
-                && presentation.FieldViewWidth == width;
+            bool field = ComposedField(presentation);
             const byte backdrop = 0x0F;                                         // black around the HUD and the 4:3 frames
             if (rule != ClassicViewRule.Wide)
             {
@@ -239,6 +238,70 @@ namespace Kunio.Game.Presentation.Modern
             FillLayout l = Layout(canvasWidth, canvasHeight, rule);
             return (l.X, l.Y, l.Width, l.Height);
         }
+
+        /// <summary>E27.i: <see cref="ClassicPresentation.ViewArt"/> placed on the canvas of
+        /// <see cref="Compose(ClassicPresentation, PpuFrame, Span{byte}, Hud?)"/> (<see cref="Width"/> × <see cref="Height"/>) for the frame
+        /// just rendered, into <paramref name="into"/> (cleared first); nothing when the frame shows no field view.</summary>
+        public static void Art(ClassicPresentation presentation, List<RgbPixel> into)
+        {
+            if (presentation is null) throw new ArgumentNullException(nameof(presentation));
+            if (into is null) throw new ArgumentNullException(nameof(into));
+            into.Clear();
+            if (presentation.ViewArt.Count == 0 || !ComposedField(presentation)) return;
+            into.AddRange(presentation.ViewArt);                                  // the field view lies at the canvas' (0, 0)
+        }
+
+        /// <summary>E27.i: as above, on the fill canvas of
+        /// <see cref="Compose(ClassicPresentation, PpuFrame, Span{byte}, int, int, Hud?)"/>, cut to the drawn field.</summary>
+        public static void Art(ClassicPresentation presentation, int canvasWidth, int canvasHeight, List<RgbPixel> into)
+        {
+            if (presentation is null) throw new ArgumentNullException(nameof(presentation));
+            if (into is null) throw new ArgumentNullException(nameof(into));
+            into.Clear();
+            if (presentation.ViewArt.Count == 0) return;
+            ClassicViewRule rule = presentation.StepState.ViewRule;
+            FillLayout l = Layout(canvasWidth, canvasHeight, rule);
+            if (rule != ClassicViewRule.Fill)
+            {
+                if (!ComposedField(presentation)) return;
+                int skip = (Height(rule) - l.Height) / 2;
+                foreach (RgbPixel p in presentation.ViewArt)
+                    if (p.Y >= skip && p.Y < skip + l.Height && p.X < l.Width) into.Add(p.At(l.X + p.X, l.Y + p.Y - skip));
+                return;
+            }
+            if (!FillField(presentation)) return;
+            int cameraX = presentation.FrameRam[0xEC] | presentation.FrameRam[0xED] << 8;
+            int cameraY = presentation.FrameRam[0xEE] | presentation.FrameRam[0xEF] << 8;
+            (int left, int top) = DrawnOrigin(cameraX, cameraY, l.Width, l.FieldHeight);
+            int sx = left - presentation.FieldViewX, sy = top - presentation.FieldViewY;
+            foreach (RgbPixel p in presentation.ViewArt)
+            {
+                int x = p.X - sx, y = p.Y - sy;
+                if (x >= 0 && x < l.Width && y >= 0 && y < l.FieldHeight) into.Add(p.At(l.X + x, l.Y + y));
+            }
+        }
+
+        /// <summary>E27.i: paints <paramref name="art"/> (canvas places) into <paramref name="rgb"/>, a <paramref name="width"/> ×
+        /// <paramref name="height"/> RGB picture whose pixel (0, 0) is canvas (<paramref name="originX"/>, <paramref name="originY"/>).</summary>
+        public static void PaintArt(IReadOnlyList<RgbPixel> art, Span<byte> rgb, int width, int height, int originX, int originY)
+        {
+            if (art is null) throw new ArgumentNullException(nameof(art));
+            for (int i = 0; i < art.Count; i++)
+            {
+                RgbPixel p = art[i];
+                int x = p.X - originX, y = p.Y - originY;
+                if (x < 0 || x >= width || y < 0 || y >= height) continue;
+                int o = (y * width + x) * 3;
+                if (o + 2 >= rgb.Length) continue;
+                rgb[o] = p.R; rgb[o + 1] = p.G; rgb[o + 2] = p.B;
+            }
+        }
+
+        // The condition of the 4:3 and 16:9 compose under which the field view lies at the canvas' (0, 0).
+        private static bool ComposedField(ClassicPresentation presentation) =>
+            presentation.FieldViewRendered && presentation.Sprites != null
+            && presentation.ViewPixels.Length == presentation.FieldViewWidth * ClassicPresentation.FieldLines
+            && presentation.FieldViewWidth == Width(presentation.StepState.ViewRule);
 
         private static bool FillField(ClassicPresentation presentation) =>
             presentation.StepState.ViewRule == ClassicViewRule.Fill && presentation.FieldViewRendered && presentation.Sprites != null

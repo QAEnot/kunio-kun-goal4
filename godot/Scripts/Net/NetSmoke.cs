@@ -54,7 +54,7 @@ public static class NetSmoke
         if (!content.Teams.ModTeams.Any() && RomPicker.PackPath is { Length: > 0 } pack)
         {
             _modDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kunio-smoke-net-mods-" + System.Guid.NewGuid().ToString("N"));
-            RomPicker.WriteSmokeMod(System.IO.Path.Combine(_modDir, "smoke"));
+            RomPicker.WriteSmokeMod(System.IO.Path.Combine(_modDir, "smoke"), ownSuper: true);   // E27.i: with a custom super
             KunioSession.UsePack(Kunio.Game.Content.Packs.ModSet.Load(pack, _modDir, null, out _));
             content = KunioSession.Content!;
         }
@@ -424,6 +424,12 @@ public static class NetSmoke
         stats += " " + kitText + " " + draftText + " " + fillText + " " + settingsText;
         kitsOk &= draftOk && fillOk && _settingsOk;
         string modText = ModCheck(own, out bool modOk);                               // E7.x
+        if (_modDir != null)                                                            // E27.i: the picture runs the mod's own super
+        {
+            bool superOk = NetMatchRunner.OwnSuper.StartsWith("own-super=ok", System.StringComparison.Ordinal);
+            modText += " " + NetMatchRunner.OwnSuper;
+            modOk &= superOk;
+        }
         stats += " " + modText;
         kitsOk &= modOk;
         if (!modOk) kitText = modText;

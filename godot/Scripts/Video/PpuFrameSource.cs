@@ -162,6 +162,25 @@ public sealed class PpuFrameSource : IDisposable
     /// <summary>E7.u: RAM side <paramref name="side"/>'s players drawn with image team <paramref name="team"/> (-1: the engine team).</summary>
     public void SetArtTeam(int side, int team) => _presentation.Sprites?.Players?.SetArtTeam(side, team);
 
+    /// <summary>E27.i: the ball art of the custom supers (null: the original's looks). Set before the first step.</summary>
+    public void UseBallArt(OwnBallArt? art)
+    {
+        if (_presentation.Sprites is { } sprites) sprites.OwnBallArt = art;
+    }
+
+    private readonly List<RgbPixel> _takenArt = new();
+
+    /// <summary>E27.i: the own-colour pixels of the frame last taken, at canvas places (<see cref="TakenWidth"/> × <see cref="TakenHeight"/>);
+    /// paint them after the colour indices (<see cref="PaintTakenArt"/>).</summary>
+    public IReadOnlyList<RgbPixel> TakenArt => _takenArt;
+
+    /// <summary>E27.i: paints <see cref="TakenArt"/> into <paramref name="rgb"/>, a <paramref name="width"/> × <paramref name="height"/>
+    /// picture whose pixel (0, 0) is canvas (<paramref name="originX"/>, <paramref name="originY"/>).</summary>
+    public void PaintTakenArt(byte[] rgb, int width, int height, int originX = 0, int originY = 0)
+    {
+        if (_takenArt.Count > 0) ModernView.PaintArt(_takenArt, rgb, width, height, originX, originY);
+    }
+
     public void UseT358Players(Kunio.Game.Core.Sprites.T358SpriteImage? image, byte[] systemPalette)
     {
         if (_presentation.Sprites is not { } sprites) return;
@@ -418,6 +437,8 @@ public sealed class PpuFrameSource : IDisposable
         TakenField = f.Field;
         TakenStadium = f.Stadium;
         if (colours != null) Buffer.BlockCopy(f.Colours, 0, colours, 0, ExtraColours);
+        _takenArt.Clear();
+        _takenArt.AddRange(f.Art);
         writes?.AddRange(f.Writes);
         Release(f);
         return true;
@@ -577,6 +598,9 @@ public sealed class PpuFrameSource : IDisposable
             f.Content = (0, 0, f.Width, f.Height);
         }
         if (_presentation.Sprites?.Palettes is { } palettes) palettes.Colours.CopyTo(f.Colours);
+        if (!_modern) f.Art.Clear();
+        else if (_fill) ModernView.Art(_presentation, f.Width, f.Height, f.Art);
+        else ModernView.Art(_presentation, f.Art);
         f.Field = _presentation.FieldViewRendered;
         f.Stadium = _presentation.StadiumRendered && _modern;
         f.Writes.AddRange(_carry);
@@ -594,6 +618,7 @@ public sealed class PpuFrameSource : IDisposable
         public (int X, int Y, int Width, int Height) Content;
         public bool Field, Stadium;
         public readonly byte[] Colours = new byte[ExtraColours];       // E16.c: RGB of the indices 64-255 (T358 players)
+        public readonly List<RgbPixel> Art = new();                     // E27.i: own-colour pixels over the frame (canvas places)
         public readonly List<int> Writes = new();
     }
 }
