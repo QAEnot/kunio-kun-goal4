@@ -51,6 +51,8 @@ public sealed class HumanSetPieceTests(ITestOutputHelper output)
                     setPieces++;
                     takers[taker] = takers.TryGetValue(taker, out int n) ? n + 1 : 1;
                     if (taker < 0x0A) Assert.True(match.Ram[0x650 + taker] >= 0x80, $"seed {seed:X} step {s}: taker {taker} not the AI's");
+                    for (int k = 0x0A; k <= 0x0B; k++)                          // E25.g: human keepers are the humans' unless one takes it
+                        Assert.True((match.Ram[0x650 + k] >= 0x80) == (k == taker), $"seed {seed:X} step {s}: keeper {k:X} (taker {taker:X}) {match.Ram[0x650 + k]:X2}");
                 }
 
                 if (now) Assert.True(s - entered < 600, $"seed {seed:X}: the set piece from step {entered} (taker {taker}) still runs");

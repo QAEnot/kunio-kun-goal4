@@ -1,7 +1,7 @@
 ---
 id: E25.g
 title: A human keeper keeps his control in set pieces (except his own goal kick)
-status: todo
+status: done
 estimate: 45m
 depends: E25.f
 scope: src/Game.Core/Flow/HumanSetPiece.cs; src/Game.Core/ClassicFieldEvents.cs; tests/Game.Core.Tests/Flow/HumanSetPieceTests.cs; tasks/E25-review-fixes/g-keeper-set-pieces/
