@@ -39,6 +39,15 @@ public partial class NetDraftView : UiScreenView
         if (_screen == null || _client.Lobby is not { } lobby) return;
         _screen.Draft = lobby.Draft;
         _screen.PlayerId = _client.PlayerId;
+        _screen.WatchReason = WatchReason(_client, _screen.Text);
+    }
+
+    /// <summary>E25.v: the own and the room's gameplay hash (8 hex digits each) when they differ, else empty.</summary>
+    public static string WatchReason(NetClient client, Kunio.Game.Content.Text.Strings text)
+    {
+        if (client.Lobby is not { } lobby || client.SameGameplay) return "";
+        string own = NetSession.GameplayHashText, room = System.Convert.ToHexString(lobby.GameplayHash);
+        return text.Format("draft.pack_hashes", own.Length >= 8 ? own[..8] : "-", room[..8]);
     }
 
     public override void _Process(double delta)

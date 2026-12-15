@@ -51,9 +51,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Client build failed.' }
 # The first headless run imports the project (creates godot/.godot); it is harmless to repeat. A fresh worktree's
 # first import has been seen to hang once, hence the timeout.
 $importLog = Join-Path ([System.IO.Path]::GetTempPath()) 'kunio-godot-import.log'
-$import = Start-Process -FilePath $KunioGodot -ArgumentList @('--headless', '--path', $KunioGodotProject, '--import') -NoNewWindow -PassThru -RedirectStandardOutput $importLog -RedirectStandardError "$importLog.err"
+# E25.v: the smoke runs in the developer's user folder; its log goes to a temp file so that Godot's last 5 logs stay the games'.
+$smokeLog = Join-Path ([System.IO.Path]::GetTempPath()) 'kunio-godot-smoke.log'
+$import = Start-Process -FilePath $KunioGodot -ArgumentList @('--headless', '--log-file', $smokeLog, '--path', $KunioGodotProject, '--import') -NoNewWindow -PassThru -RedirectStandardOutput $importLog -RedirectStandardError "$importLog.err"
 if (-not $import.WaitForExit(180000)) { $import.Kill(); Write-Warning 'Godot import timed out after 3 minutes.' }
-$output = & $KunioGodot --headless --path $KunioGodotProject @engine -- @source 2>&1
+$output = & $KunioGodot --headless --log-file $smokeLog --path $KunioGodotProject @engine -- @source 2>&1
 $output | Where-Object { $_ -match 'KUNIO SMOKE|KUNIO PERF|KUNIO FLOW|^Match kits' } | Write-Output
 if ($LASTEXITCODE -ne 0) { throw "Godot smoke test failed (exit $LASTEXITCODE)." }
 $ppu = $output | Where-Object { $_ -match 'KUNIO SMOKE PPU nonblack=(\d+) colours=(\d+)' } | Select-Object -Last 1

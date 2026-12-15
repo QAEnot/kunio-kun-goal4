@@ -43,6 +43,12 @@ public sealed class DraftScreen : UiScreen
     /// <summary>False for a player whose game data differs (shown dim, cannot be placed).</summary>
     public Func<int, bool> Playable { get; set; } = _ => true;
 
+    /// <summary>E25.v: why this player only watches (the own and the room's pack hash), shown under the status; empty when it plays.</summary>
+    public string WatchReason { get; set; } = "";
+
+    /// <summary>E25.v: this client's player is in the room but may not be placed (other game data).</summary>
+    public bool OwnWatching => PlayerId != 0 && !Playable(PlayerId);
+
     /// <summary>A request for the server: action, argument a, argument b (NETPLAY.md §3).</summary>
     public event Action<LobbyAction, int, int>? Request;
 
@@ -164,7 +170,7 @@ public sealed class DraftScreen : UiScreen
         if (Offer != 0) return Text.Format("draft.offer", Short(NameOf(Offer), 12));
         if (Answering) return Text["draft.reset_ask"];
         if (Draft.ResetAskedBy >= 0) return Text["draft.reset_wait"];
-        if (own < 0) return Text["draft.watch"];
+        if (own < 0) return OwnWatching ? Text["draft.own_other_pack"] : Text["draft.watch"];
         int turn = Draft.Turn, captain = Draft.Captain(turn);
         return captain == 0 ? Text["draft.watch"] : Text.Format("draft.turn", Short(NameOf(captain), 12));
     }
@@ -215,8 +221,12 @@ public sealed class DraftScreen : UiScreen
             byte itemColour = cursorSide >= 0 ? UiColors.Text : UiColors.Other;
             canvas.Text(48, ItemsY, left, itemColour);
             canvas.Text(160, ItemsY, right, itemColour);
-            canvas.Centred(StatusY, _s.Status(), question ? UiColors.Used : UiColors.Text);
-            if (cursorSide >= 0) canvas.Centred(HintY, t["draft.hint"], UiColors.Other);
+            canvas.Centred(StatusY, _s.Status(), question || (cursorSide < 0 && _s.OwnWatching) ? UiColors.Used : UiColors.Text);
+            int under = cursorSide >= 0 && !question ? _s.Under : 0;
+            if (under != 0 && !_s.Playable(under))                                     // E25.v: why a grey player cannot be picked
+                canvas.Centred(HintY, t.Format("draft.other_pack", Short(_s.NameOf(under), 7)), UiColors.Used);
+            else if (cursorSide >= 0) canvas.Centred(HintY, t["draft.hint"], UiColors.Other);
+            else if (_s.OwnWatching && _s.WatchReason.Length > 0) canvas.Centred(HintY, _s.WatchReason, UiColors.Other);
 
             if (cursorSide < 0) return;
             int row = _s.CursorRow;

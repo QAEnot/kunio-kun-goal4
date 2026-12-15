@@ -540,6 +540,29 @@ public sealed class LobbyTests
     }
 
     [Fact]
+    public void AnEmptiedResultGoesBackToTheDraftWithANewSeries()
+    {
+        // E25.v (developer's report 2026-12-15): everybody left after the match; the next day the room still showed the result.
+        Lobby lobby = InTactics();
+        ReadyAll(lobby);
+        Assert.True(Do(lobby, 1, LobbyAction.StartMatch));
+        lobby.FinishMatch(0);
+        lobby.Leave(1);
+        lobby.Leave(2);
+        Assert.Equal(LobbyPhase.Result, lobby.Phase);                                              // one is still there
+        lobby.Leave(3);
+        Assert.Equal((LobbyPhase.Room, 0, 0, 0), (lobby.Phase, lobby.Series.Games, lobby.Config.Humans(0), lobby.Config.Humans(1)));
+        Assert.Equal((0, 0), (lobby.State.Draft.Captain(0), lobby.State.Draft.Captain(1)));
+
+        lobby.Join(7, "p7");                                                                       // the next day: captains again
+        lobby.SetPeerInfo(7, Hash);
+        lobby.Join(8, "p8");
+        lobby.SetPeerInfo(8, Hash);
+        Assert.Equal((7, 8), (lobby.State.Draft.Captain(0), lobby.State.Draft.Captain(1)));
+        Assert.Equal(7, lobby.Host);
+    }
+
+    [Fact]
     public void AutobanIsDrawnOnceBeforeTheFirstGame()
     {
         Lobby lobby = NewLobby(2, new MatchConfig(autoban: true, autobanCount: 3));

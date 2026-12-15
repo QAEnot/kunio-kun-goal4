@@ -1,7 +1,7 @@
 ---
 id: E25.v
 title: Show why a player only watches (other game pack), reset an emptied room at the result, keep the smoke's log apart
-status: todo
+status: done
 estimate: 90m
 depends: E25.u
 scope: godot/Scripts/Net/; godot/Scripts/Ui/Screens/DraftScreen.cs; data/text/; src/Game.Net/Lobby/; src/Game.Net/Server/ServerCore.cs; tests/Game.Net.Tests/; scripts/Test-GodotClient.ps1; docs/NETPLAY.md; tasks/E25-review-fixes/v-net-watch-reason/
