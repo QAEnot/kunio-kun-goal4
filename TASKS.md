@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 321 из 323 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 322 из 323 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -225,7 +225,7 @@
 | E25.p | &nbsp;&nbsp;&nbsp;&nbsp;[The client's lead is RTT/2 + jitter + a small margin, not rounded up to whole steps](tasks/E25-review-fixes/p-fractional-lead/TASK.md) | ✅ | 60m | E25.o | → claude |
 | E25.q | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay half-time break on the game's locker room (captains' Тактика and В игру; the others watch)](tasks/E25-review-fixes/q-net-break-locker/TASK.md) | ✅ | 90m | E25.o | → claude |
 | E25.r | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay break waiting screen in the game's style (ready / don't wait / leave)](tasks/E25-review-fixes/r-net-break-wait/TASK.md) | ✅ | 90m | E25.q | → claude |
-| E25.s | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay match music chosen by the captains (both: one of the two at random; one: his; none: the field's default)](tasks/E25-review-fixes/s-net-captain-music/TASK.md) | ☐ ▶ | 90m | E25.q | → claude |
+| E25.s | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay match music chosen by the captains (both: one of the two at random; one: his; none: the field's default)](tasks/E25-review-fixes/s-net-captain-music/TASK.md) | ✅ | 90m | E25.q | → claude |
 | E25.t | &nbsp;&nbsp;&nbsp;&nbsp;[Field tiles garbled after a goal sometimes (drawing only)](tasks/E25-review-fixes/t-goal-field-tiles/TASK.md) | ☐ ▶ | 60m |  | → claude |
 | E26 | **[Netplay visual smoothing (deferred until needed)](tasks/E26-net-smoothing/GROUP.md)** | ⏸ |  | E25 |  |
 | E26.a | &nbsp;&nbsp;&nbsp;&nbsp;[Smooth remote-object corrections after a rollback (drawing only)](tasks/E26-net-smoothing/a-remote-correction-smoothing/TASK.md) | ⏸ | 120m | E25.o |  |

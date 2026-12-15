@@ -87,6 +87,8 @@ namespace Kunio.Game.Net.Messages
         Autoban = 4,
         Lineup = 5,
         NextGame = 6,
+        /// <summary>E25.s: a captain's tune for the match (B config team, B tune 1-127), in Tactics or a held break.</summary>
+        Music = 7,
     }
 
     /// <summary>Match commands (NETPLAY.md §8).</summary>
@@ -100,5 +102,8 @@ namespace Kunio.Game.Net.Messages
         /// <summary>E5.q: a human's vote in a held break while its team has absent humans (B 1 wait, 0 go on). A request only: the
         /// server keeps the votes; never in Confirmed.</summary>
         BreakVote = 5,
+
+        /// <summary>E25.s: the server sets the match's tune <c>$055A</c> (B tune 1-127), the captains' choice (NETPLAY.md §8).</summary>
+        Music = 6,
     }
 }

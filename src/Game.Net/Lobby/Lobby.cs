@@ -46,6 +46,8 @@ namespace Kunio.Game.Net.Lobbies
         private readonly Func<uint> _seeds;
         private bool _breakOpen;
         private readonly KitPick[] _picks = { KitPick.Default(0), KitPick.Default(1) };   // E20.k: by config team
+        private readonly byte[] _music = new byte[2];                                     // E25.s: the captains' tunes by config team
+        private bool _musicFresh;                                                         // a tune chosen since the last TakeMusic
         private readonly bool[] _aiPicked = new bool[2];
 
         // E24: the draft. Every player is in the list or at one position (by side, position; 0 = empty).
@@ -159,6 +161,17 @@ namespace Kunio.Game.Net.Lobbies
             if (!_breakOpen || humanNumber < 1 || humanNumber > Humans || _ready[humanNumber - 1]) return;
             _ready[humanNumber - 1] = true;
             Changed();
+        }
+
+        /// <summary>E25.s (developer 2026-12-15): the tune the captains' choices give, once per choice: both chose: one of the two
+        /// (<paramref name="pick"/>(2) = 0 the first config team's); one chose: that one; none, or nothing new since the last call: 0
+        /// (the field's default at the start, the tune playing at a break).</summary>
+        public byte TakeMusic(Func<int, int> pick)
+        {
+            if (!_musicFresh) return 0;
+            _musicFresh = false;
+            if (_music[0] != 0 && _music[1] != 0) return _music[pick(2) == 0 ? 0 : 1];
+            return _music[0] != 0 ? _music[0] : _music[1];
         }
 
         public bool HasPlayer(int playerId) => _players.ContainsKey(playerId);
@@ -484,6 +497,19 @@ namespace Kunio.Game.Net.Lobbies
                     return "";
                 }
 
+                case MenuEditKind.Music:
+                {
+                    // E25.s: B config team, B tune (1-127): that side's captain, in Tactics or a held break.
+                    if (Phase != LobbyPhase.Tactics && !(Phase == LobbyPhase.Match && _breakOpen)) return "not in tactics or a break";
+                    if (data.Length != 2) return "payload: side, tune";
+                    if (data[0] > 1) return "no such side";
+                    if (data[1] < 1 || data[1] > Simulation.MatchCommands.MaxTune) return "a tune 1-127";
+                    if (!MayDecide(data[0], own, host)) return "only that side's captain";
+                    if (_music[data[0]] != data[1]) _musicFresh = true;
+                    _music[data[0]] = data[1];
+                    return "";
+                }
+
                 case MenuEditKind.NextGame:
                     if (Phase != LobbyPhase.Result) return "not at the result";
                     if (!host) return "only the host";
@@ -551,6 +577,8 @@ namespace Kunio.Game.Net.Lobbies
                 Config = ConfigEdit.Teams(Config, Series.Pick(0), Series.Pick(1));
                 Phase = LobbyPhase.Tactics;
                 ClearReady();
+                Array.Clear(_music, 0, 2);                                                  // E25.s: a new match, no tune chosen
+                _musicFresh = false;
                 UpdateKits();                                                               // the team select's picks stay
             }
         }
@@ -940,6 +968,7 @@ namespace Kunio.Game.Net.Lobbies
             {
                 ModTeams = new[] { ModTeam(0), ModTeam(1) },                                // E7.m
                 TeamCount = _looks.Count,
+                Music = (byte[])_music.Clone(),                                             // E25.s
             };
         }
 

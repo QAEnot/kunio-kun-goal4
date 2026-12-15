@@ -34,6 +34,11 @@ public partial class NetLockerView : UiScreenView
 
     public LockerRoomScreen Locker => _screen;
 
+    /// <summary>E25.s: the own side's chosen tune plays here once there is one (as offline), else the menu tune.</summary>
+    protected override byte Tune =>
+        NetSession.Client is { Lobby: { } lobby, HumanNumber: > 0 } c && lobby.Music[NetSession.SideOf(c.HumanNumber)] is > 0 and var tune
+            ? tune : Kunio.Client.Audio.MenuMusic.Menu;
+
     /// <summary>E25.q: the half the locker room stands before (1-4).</summary>
     public int Half { get; set; } = 1;
 
@@ -55,6 +60,7 @@ public partial class NetLockerView : UiScreenView
         if (_captain)
         {
             _screen.Enabled.Add(LockerRoomScreen.Item.Tactics);
+            _screen.Enabled.Add(LockerRoomScreen.Item.Music);                    // E25.s
             if (KunioSession.SpriteImage != null && !InBreak) _screen.Enabled.Add(LockerRoomScreen.Item.Kit);
             if (!InBreak) _screen.PlayBlocked = () => _client.Lobby is { KitClash: true };
         }
@@ -67,7 +73,7 @@ public partial class NetLockerView : UiScreenView
         _screen.Chosen += item =>
         {
             if (item == LockerRoomScreen.Item.Play) { Wishes.Ready = true; return; }
-            if (item is not (LockerRoomScreen.Item.Tactics or LockerRoomScreen.Item.Kit)) return;
+            if (item is not (LockerRoomScreen.Item.Tactics or LockerRoomScreen.Item.Kit or LockerRoomScreen.Item.Music)) return;
             Wishes.Ready = false;
             Open?.Invoke(item);
         };

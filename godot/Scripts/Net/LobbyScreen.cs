@@ -37,7 +37,7 @@ public partial class LobbyScreen : Control
     private bool _dirty = true, _leaving, _shot, _lockerShot, _refusedShot, _draftShot, _infoShot;
 
     // E20.l/E20.m: the game's screen over the lobby, by phase.
-    private enum Overlay { None, Draft, Teams, Locker, Kit, Tactics, Settings }
+    private enum Overlay { None, Draft, Teams, Locker, Kit, Tactics, Settings, Music }
     private Overlay _shown = (Overlay)(-1), _tacticsScreen = Overlay.Locker, _roomScreen = Overlay.Draft;
     private UiScreenView? _overlay;
     private RoomInfoView? _info;
@@ -139,8 +139,18 @@ public partial class LobbyScreen : Control
                     break;
                 case Overlay.Locker:
                     var locker = new NetLockerView { Wishes = _wishes! };
-                    locker.Open += item => _tacticsScreen = item == LockerRoomScreen.Item.Kit ? Overlay.Kit : Overlay.Tactics;
+                    locker.Open += item => _tacticsScreen = item switch
+                    {
+                        LockerRoomScreen.Item.Kit => Overlay.Kit,
+                        LockerRoomScreen.Item.Music => Overlay.Music,                   // E25.s
+                        _ => Overlay.Tactics,
+                    };
                     _overlay = locker;
+                    break;
+                case Overlay.Music:
+                    var music = new NetMusicView { Wishes = _wishes! };
+                    music.Close += () => _tacticsScreen = Overlay.Locker;
+                    _overlay = music;
                     break;
                 case Overlay.Kit:
                     var kit = new NetKitView { Wishes = _wishes! };

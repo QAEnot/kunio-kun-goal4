@@ -56,10 +56,10 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..32), H32 server proof, 16 B reconnect token | 50 |
 | 0x05 | Reject | S→C | 0 | B reason (§10), S text | ≤ 35 |
-| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name, Draft (E24, protocol 3), 2 × B mod team (E7.m, protocol 4: config team 0/1, registry number 14-254, 255 none), B team count (14-255) | ≤ 384 |
+| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name, Draft (E24, protocol 3), 2 × B mod team (E7.m, protocol 4: config team 0/1, registry number 14-254, 255 none), B team count (14-255), 2 × B tune (E25.s, 0 none) | ≤ 386 |
 | 0x11 | LobbyRequest | C→S | 0 | B action, B argument 1, B argument 2 (protocol 3, E24; actions and arguments below) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
-| 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..6), U16 base revision, B length, bytes | ≤ 260 |
+| 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..7), U16 base revision, B length, bytes | ≤ 260 |
 | 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms), 2 × B mod team (E7.m) | 218-250 |
 | 0x15 | Players | S→C | 0 | B count (0..32), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 1122 |
 | 0x16 | ModList | S→C | 0 | B count (0..16), count × (S id, S version, B file count (1..255), files × (B path length, path: lower-case a-z 0-9 . _ - segments joined by /, no . or .., ≤ 96; U32 size ≤ 4 MiB; H32 SHA-256)); manifest.json among each mod's files (E7.w, protocol 5) | ≤ 8192 |
@@ -165,6 +165,12 @@ phase):
   Tactics when every taken number is ready and both sides picked and the kits do not clash (E20.k) (the picks become the `MatchConfig` teams); Tactics → Match by
   LobbyRequest 7 from the host when every taken number is ready; Match → Result when the server ends the match; Result → Team
   select (MenuEdit 6, 0) or Room (MenuEdit 6, 1: new series). Ready flags are cleared at each change.
+- **Captains' music** (E25.s, developer 2026-12-15; protocol 6). The locker room's Музыка sends MenuEdit 7 (B config team, B tune
+  1-127) in Tactics or a held break, by that side's captain; LobbyState ends with the two tunes (B, B; 0 none). The server decides
+  the match's tune (`Lobby.TakeMusic`) when the match starts and when a break ends, only if a captain chose since the last time:
+  both chose → one of the two (the server's random), one chose → that one, none → nothing (the field's default at the start, the
+  tune playing after a break). The result goes into the confirmed history as command 6 Music before step 0 or before EndBreak
+  (§8). Entering Tactics clears the choices.
 - **Captains' draft** (E24, developer 2026-12-09; the Room phase, replaces the human numbers taken by the players):
   - *Places.* The common list in the middle (players in join order) and per side six positions: 0-4 field players and 5 the
     keeper (developer: the keeper is drafted too, up to 6 v 6). An empty position is played by the AI. Every player is in the list
@@ -355,6 +361,7 @@ rollback re-applies it). Commands are part of the confirmed history and of repla
 | 3 | SetController | server (health, §10), the human itself (SELECT held 10 s in pause: to the AI), the captain (a present human of its team to a position the AI plays, §10) | any time; the captain: pause or held break | E6.g |
 | 4 | SwapPositions / Formation | captain | pause or held break | E6.g |
 | 5 | BreakVote (request only, never confirmed) | a present human of a team with absent humans | held break | — (server, §10) |
+| 6 | Music (E25.s) | server only (the captains' choice, §5) | before step 0, or the step that ends a break | `$055A` (written through the snapshot: `ClassicNetMatch`) |
 
 Arguments (E5.f, `Kunio.Game.Net.Simulation.MatchCommands`; sides are engine sides, 0 = left = `HostTeam`): 1 none;
 2 for side 0 then 1: B formation, 6 B characters (14 bytes; `MatchRules.WriteLineup`, controllers and captain stay); 3 B side,

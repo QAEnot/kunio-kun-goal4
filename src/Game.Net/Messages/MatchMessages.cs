@@ -58,7 +58,7 @@ namespace Kunio.Game.Net.Messages
 
         public Command(CommandId id, ReadOnlySpan<byte> args)
         {
-            Wire.Range((int)id, (int)CommandId.ReleasePause, (int)CommandId.BreakVote, nameof(id));
+            Wire.Range((int)id, (int)CommandId.ReleasePause, (int)CommandId.Music, nameof(id));
             Wire.Range(args.Length, 0, MaxArgs, nameof(args));
             Id = id;
             _args = args.ToArray();

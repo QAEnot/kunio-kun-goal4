@@ -192,7 +192,7 @@ public sealed class ServerCoreTests
         }
 
         /// <summary>Two clients, numbers 1 (team 0, host) and 2 (team 1), teams 3 and 5, started; step 0 is due 100 ms later.</summary>
-        public (Client A, Client B) Started()
+        public (Client A, Client B) Started(Action<Client, Client>? tactics = null)
         {
             Client a = Join("a"), b = Join("b");
             Request(a, LobbyAction.Ready);                                                    // E24: the first two are the captains
@@ -203,6 +203,7 @@ public sealed class ServerCoreTests
             Edit(b, MenuEditKind.TeamPick, 1, 5);
             Request(b, LobbyAction.Ready);
             Assert.Equal(LobbyPhase.Tactics, Core.Lobby.Phase);
+            tactics?.Invoke(a, b);
             Request(a, LobbyAction.Ready);
             Request(b, LobbyAction.Ready);
             Request(a, LobbyAction.StartMatch);
@@ -500,6 +501,32 @@ public sealed class ServerCoreTests
         Assert.Equal((byte)Formation.F122, end.Args[7]);                                       // side 1 = team 1 (host team 0)
         Confirmed c = b.Got<Confirmed>().Last(x => x.FirstStep + x.Steps.Count - 1 == 10);
         Assert.Equal(CommandId.EndBreak, Assert.Single(c.Steps[^1].Commands).Id);
+    }
+
+    [Fact]
+    public void TheCaptainsTunesGoInBeforeStepZeroAndBeforeTheBreaksEnd()
+    {
+        // E25.s: b's captain chose in Tactics (one chose: his), a's in the break (both chose: one of the two, the server's pick).
+        var room = new Room();
+        (Client a, Client b) = room.Started((_, b) => room.Edit(b, MenuEditKind.Music, 1, 0x52));
+        room.Fake.BreakAfter = 10;
+        room.Pump(100 + 50 * 12);
+        Assert.Equal(10, room.Core.NextStep);
+        (int step, Command first) = room.Fake.Commands[0];
+        Assert.Equal((0, CommandId.Music, (byte)0x52), (step, first.Id, first.Args[0]));
+
+        room.Edit(a, MenuEditKind.Music, 0, 0x04);
+        Assert.Equal(new byte[] { 0x04, 0x52 }, room.Core.Lobby.State.Music);
+        Command ready = MatchCommands.EndBreak(room.Core.Lobby.Config);
+        a.Send(new CommandRequest(ready));
+        b.Send(new CommandRequest(ready));
+        room.Pump(70);
+        var atBreak = room.Fake.Commands.Where(c => c.Step == 10).Select(c => c.Command).ToList();
+        Assert.Equal(new[] { CommandId.Music, CommandId.EndBreak }, atBreak.Select(c => c.Id));
+        Assert.Contains(atBreak[0].Args[0], new byte[] { 0x04, 0x52 });
+        a.Send(new CommandRequest(MatchCommands.Music(0x06)));                                 // the server's only
+        room.Pump(100);
+        Assert.DoesNotContain(room.Fake.Commands, c => c.Command.Id == CommandId.Music && c.Command.Args[0] == 0x06);
     }
 
     [Fact]
