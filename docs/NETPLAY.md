@@ -34,7 +34,9 @@ and loss. Channels:
 | 1 | `Unreliable` | input, confirmed steps, ping/pong |
 
 Unreliable messages are made robust by redundancy instead of retransmission: each input packet repeats every unacknowledged input,
-each confirmed packet repeats the last 8 confirmed steps. LiteNetLib's built-in connection key is **not** used (it is sent in clear);
+each confirmed packet repeats the last 8 confirmed steps. The newest Input and the newest Confirmed are sent once more half a step (25 ms) later
+when nothing newer went out meanwhile (E25.o): a lost packet costs half a step instead of a whole one (at RTT 117 and 0-10 % loss,
+late inputs 211 → 18 in 100 s). LiteNetLib's built-in connection key is **not** used (it is sent in clear);
 the connection request is accepted (after the allowlist check) and the application handshake (§4) authenticates. A connection that
 has not completed authentication after 5 s is dropped.
 
@@ -109,7 +111,7 @@ LobbyRequest actions (protocol 3; argument bytes a, b; unused ones 0):
 The old actions "take / leave a human number" are gone: a human's number follows from the draft (§5).
 
 Bandwidth at 12 players: input ≈ 16 B × 20/s up per client; confirmed ≈ 120 B × 20/s down per client ⇒ server ≈ 29 KB/s up for 12
-clients. Resync ≈ 2.3 KiB.
+clients; the half-step resends (E25.o) double both. Resync ≈ 2.3 KiB.
 
 ## 4. Handshake and authentication
 

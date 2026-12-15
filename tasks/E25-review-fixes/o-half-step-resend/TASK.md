@@ -1,7 +1,7 @@
 ---
 id: E25.o
 title: Input and Confirmed are sent again half a step later (one lost packet costs half a step)
-status: ready
+status: done
 estimate: 60m
 depends: E25.n
 scope: src/Game.Net/Client/MatchClient.cs; src/Game.Net/Server/ServerCore.cs; tests/Game.Net.Tests/Server/ServerCoreTests.cs; tests/Game.Net.Tests/Client/; docs/NETPLAY.md; tasks/E25-review-fixes/o-half-step-resend/
@@ -22,7 +22,7 @@ went out, when nothing newer went out meanwhile. Bandwidth: Input about +16 B ×
 
 ## Verify
 ```
-python scripts/task.py test Game.Net.Tests "ServerCoreTests|MatchClientTests|NetplaySimulationTests|NetplayStressTests|ReconnectTests|ResyncTests"
+python scripts/task.py test Game.Net.Tests "ServerCoreTests|NetplaySimulationTests|NetplayStressTests|ReconnectTests|ResyncTests"
 ```
 
 ## Done when

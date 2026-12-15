@@ -41,6 +41,10 @@ namespace Kunio.Game.Net.Server
         /// <summary>How far confirmations may run ahead of the deadline when every input is in (E25.m).</summary>
         public const int EarlySteps = 3;
 
+        /// <summary>The newest Confirmed goes out once more this long after it, when no newer one went out (E25.o): a lost one costs half
+        /// a step, not a whole one.</summary>
+        public const int ResendMs = 25;
+
         public const int HashInterval = 20;
 
         /// <summary>Inputs are kept for steps up to this far ahead of the next confirmed step; later ones are dropped.</summary>
@@ -72,6 +76,8 @@ namespace Kunio.Game.Net.Server
         private readonly sbyte[] _votes = new sbyte[Humans];                       // held break: −1 none, 0 go on, 1 wait (E5.q)
         private long _goneSince = -1;                                              // no human of the match connected since (E5.q)
         private StepClock? _clock;
+        private byte[]? _resend;                                                   // the newest Confirmed, until sent again (E25.o)
+        private long _resendAt;
         private readonly long[] _deadline = new long[InputWindow];                 // due + D of the confirmed steps, by step (E25.m)
         private readonly int[] _deadlineStep = new int[InputWindow];
         private StepHash? _lastHash;
@@ -410,6 +416,7 @@ namespace Kunio.Game.Net.Server
             Match = match;
             long t0 = _options.Clock() + _options.StartDelayMs;
             _clock = new StepClock(t0);
+            _resend = null;
             _history.Clear();
             _pending.Clear();
             _lastHash = null;
@@ -549,6 +556,12 @@ namespace Kunio.Game.Net.Server
             INetMatch match = Match!;
             StepClock clock = _clock!;
             if (EverybodyGone(now)) return;
+            if (_resend != null && now - _resendAt >= ResendMs)
+            {
+                foreach (int peer in _playerOfPeer.Keys) _transport.Send(peer, Channels.Unreliable, _resend);
+                _resend = null;
+            }
+
             UpdateHealth(match, now);
             for (int n = 0; n < MaxStepsPerTick; n++)
             {
@@ -765,7 +778,10 @@ namespace Kunio.Game.Net.Server
 
             int first = k + 1 < Confirmed.MaxSteps ? 0 : k + 1 - Confirmed.MaxSteps;
             StepHash? carried = _lastHash.HasValue && _lastHash.Value.Step >= first ? _lastHash : null;
-            Broadcast(new Confirmed(first, _history.GetRange(first, k + 1 - first), carried));
+            var confirmed = new Confirmed(first, _history.GetRange(first, k + 1 - first), carried);
+            Broadcast(confirmed);
+            _resend = MessageCodec.ToBytes(confirmed);
+            _resendAt = _options.Clock();
             _deadline[Mod(k)] = clock.DueUnits + GraceFrames * StepClock.UnitsPerFrame;
             _deadlineStep[Mod(k)] = k;
             clock.Advance(match.Frames);
