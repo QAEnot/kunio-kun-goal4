@@ -94,6 +94,12 @@ public partial class NetMatchRunner : Node
         _picture.Rules = new MatchRules(_config, _config.Humans(0) + _config.Humans(1) > 0);    // as ClassicNetMatch.Create
         _picture.LoadSnapshot(start);
         _picture.UseStadium(KunioSession.Stadium);                              // E22.c: T358's stadium screens and GOAL! band
+        // E27.i: the session's team records (as NetSession's ClassicNetMatch.Create), so the picture's steps run the mod teams' custom
+        // supers as the session does, and their own ball art.
+        _picture.Teams = KunioSession.Content?.Teams.MatchRecords(_config, KunioSession.Prg, client.LastStart.ModTeams[0], client.LastStart.ModTeams[1]);
+        Kunio.Game.Presentation.Modern.OwnBallArt? ballArt = SuperBallArt.Build(KunioSession.Content?.Teams);
+        _picture.UseBallArt(ballArt);
+        OwnSuper = DescribeOwnSuper(_picture.Teams, ballArt);
         _picture.SetApuRegisters(tap.Inner.Match.Apu.Registers);                 // E5.n: both shadows start from the session's
         tap.Audio = _rollbackAudio;
         if (KunioSession.Palette is { } system && view != null)
@@ -244,6 +250,22 @@ public partial class NetMatchRunner : Node
         }
     }
 
+    /// <summary>E27.i: the custom supers of the last network match's picture and their art (<c>own-super=ok key $id art N px</c>,
+    /// <c>own-super=none</c>), for the smoke.</summary>
+    internal static string OwnSuper { get; private set; } = "own-super=none";
+
+    private static string DescribeOwnSuper(Kunio.Game.Core.TeamRecord[]? teams, Kunio.Game.Presentation.Modern.OwnBallArt? art)
+    {
+        if (Kunio.Game.Core.Shots.SuperTable.ForTeams(teams) is not { } table || table.Supers.Count == 0) return "own-super=none";
+        foreach (Kunio.Game.Core.Shots.CustomSuper super in table.Supers)
+        {
+            int id = table.IdOf(super.Key);
+            if (art != null && art.TryLook(table, id, 0, out var pixels) && pixels.Length > 0)
+                return $"own-super=ok {super.Key} ${id:X2} art {pixels.Length} px";
+        }
+        return $"own-super=WRONG {table.Supers.Count} supers, no art";
+    }
+
     private ReadOnlySpan<byte> PadsOf(byte[] inputs)
     {
         if (_picture.Humans != null) return inputs;                             // an extended line-up steps 12 bytes by human number
@@ -255,7 +277,11 @@ public partial class NetMatchRunner : Node
     private void Show()
     {
         Resize(_picture.TakenWidth, _picture.TakenHeight, force: false);
-        if (_palette != null) _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _picture.HasExtraColours ? _colours : null);
+        if (_palette != null)
+        {
+            _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _picture.HasExtraColours ? _colours : null);
+            _picture.PaintTakenArt(_rgb, _width, _height);                      // E27.i: a custom super's own ball art
+        }
         else new Kunio.Client.Debug.DebugFrameSource().Render(_picture.Ram, _rgb);
         if (_backdrop != null)
             _backdrop.Color = _picture.TakenField || _palette == null || _picture.TakenStadium ? Colors.Black   // E22.p: steady stadium bars

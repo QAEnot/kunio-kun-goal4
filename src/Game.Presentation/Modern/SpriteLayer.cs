@@ -97,6 +97,17 @@ namespace Kunio.Game.Presentation.Modern
         /// <see cref="FieldNumbers"/>.</summary>
         public bool HideSlotMarkers { get; set; }
 
+        /// <summary>E27.i: the ball art of custom supers; while the ball flies one that has art, its metasprite is left out and
+        /// <see cref="BallArt"/> says where the art goes. Null: the original's looks.</summary>
+        public OwnBallArt? OwnBallArt { get; set; }
+
+        /// <summary>E27.i: the match's custom supers (<see cref="Kunio.Game.Core.ClassicStepState.CustomSupers"/>), set before
+        /// <see cref="Build"/>.</summary>
+        public Kunio.Game.Core.Shots.SuperTable? Supers { get; set; }
+
+        /// <summary>E27.i: the ball art of the last <see cref="Build"/> (null: none drawn).</summary>
+        public BallArtDraw? BallArt { get; private set; }
+
         /// <summary>Also emit the classic parts (from the list as far $01 sees it, after the flicker) into
         /// <see cref="ClassicParts"/>, for tests against OAM.</summary>
         public bool BuildClassic { get; set; }
@@ -122,17 +133,24 @@ namespace Kunio.Game.Presentation.Modern
             _classicParts.Clear();
             if (BuildClassic) Emit(ram, rom, ram.Slice(0xA1, ram[0xF4]), true, _classicParts);
             ReadOnlySpan<byte> list = _listCount >= 0 ? _list.AsSpan(0, _listCount) : ram.Slice(0xA1, ram[0xF4]);
-            Emit(ram, rom, list, false, _parts, Players, FullHeight, HideSlotMarkers);
+            BallArtDraw? art = null;
+            Emit(ram, rom, list, false, _parts, Players, FullHeight, HideSlotMarkers, OwnBallArt, Supers, ref art);
+            BallArt = art;
             _parts.Reverse();
             _listCount = -1;
         }
 
         /// <summary>04:8031's parts for <paramref name="list"/>, in emission order (the last OAM slot first).</summary>
-        public static void Emit(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list, bool classic, List<SpritePart> parts) =>
-            Emit(ram, rom, list, classic, parts, null, false, false);
+        public static void Emit(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list, bool classic, List<SpritePart> parts)
+        {
+            BallArtDraw? none = null;
+            Emit(ram, rom, list, classic, parts, null, false, false, null, null, ref none);
+        }
+
+        private const int Ball = 12;
 
         private static void Emit(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list, bool classic, List<SpritePart> parts, T358Players? players,
-            bool full, bool hideMarkers)
+            bool full, bool hideMarkers, OwnBallArt? ballArt, Kunio.Game.Core.Shots.SuperTable? supers, ref BallArtDraw? art)
         {
             full &= !classic;
             int cameraY = ram[0xF2] | ram[0xF3] << 8;
@@ -176,6 +194,12 @@ namespace Kunio.Game.Presentation.Modern
                     entry &= 0x1F;
                 }
                 o = entry;
+                // E27.i: a custom super's own ball art replaces the metasprite (the look its script wrote, $74+12).
+                if (ballArt != null && !classic && o == Ball && ballArt.TryLook(supers, ram[0x50F] & 0x7F, ram[0x74 + Ball], out RgbPixel[] pixels))
+                {
+                    art = new BallArtDraw(x, lifted, pixels);
+                    continue;
+                }
                 int d = screenY - lifted;
                 int limit = d < 0 && !full ? (((d & 0xFF) - 6) & 0xFF) : 0xFF;         // 8089-8098
                 int animation = ram[0x74 + o];

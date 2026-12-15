@@ -615,10 +615,15 @@ public partial class RomPicker : Control
     }
 
     /// <summary>E7.o: a mod pack "smoke" in <paramref name="dir"/> with one team, "wolves" (template Brazil, HP $77).</summary>
-    internal static void WriteSmokeMod(string dir)
+    internal static void WriteSmokeMod(string dir) => WriteSmokeMod(dir, false);
+
+    /// <summary>E27.i: with <paramref name="ownSuper"/> the mod also holds custom super "smoke/comet" (<see cref="SmokeSuper"/>, with
+    /// art: two looks of a 3 x 3 block in own colours) and the wolves' first player shoots it.</summary>
+    internal static void WriteSmokeMod(string dir, bool ownSuper)
     {
         System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dir, "teams"));
         string hp = string.Join(",", Enumerable.Repeat("{\"hp\":119}", 6));
+        if (ownSuper) hp = "{\"hp\":119,\"super\":{\"ref\":\"" + SmokeSuper + "\"}}" + hp.Substring(hp.IndexOf(','));
         byte[] team = System.Text.Encoding.UTF8.GetBytes(
             "{\"id\":\"wolves\",\"template\":\"classic/brazil\",\"names\":{\"ru\":\"Волки\",\"en\":\"Wolves\"},\"characters\":[" + hp + "]}");
         System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "teams", "wolves.team.json"), team);
@@ -626,7 +631,24 @@ public partial class RomPicker : Control
         System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "manifest.json"),
             "{\"format\":1,\"id\":\"smoke\",\"name\":\"smoke\",\"version\":\"1.0.0\",\"kind\":\"mod\",\"requires\":[{\"id\":\"classic\",\"version\":\">=1.0.0 <2.0.0\"}]," +
             $"\"files\":[{{\"path\":\"teams/wolves.team.json\",\"kind\":\"team\",\"sha256\":\"{sha}\",\"size\":{team.Length}}}]}}");
+        if (!ownSuper) return;
+        var phase = new Kunio.Game.Core.Shots.SuperPhase { Speed = 10, Lift = 2 };
+        phase.Steps.Add(new Kunio.Game.Core.Shots.SuperStep(2, 0));
+        phase.Steps.Add(new Kunio.Game.Core.Shots.SuperStep(2, 1));
+        var super = new Kunio.Game.Core.Shots.CustomSuper(SmokeSuper) { OwnArt = true };
+        super.Phases.Add(phase);
+        var layout = new Kunio.Game.Content.TeamFiles.SuperArtLayout(8, 8, 4, 7, 2);
+        var pixels = new byte[layout.Width * layout.Height];
+        for (int look = 0; look < 2; look++)
+            for (int y = 3; y <= 5; y++)
+                for (int x = 3; x <= 5; x++) pixels[y * layout.Width + look * layout.CellWidth + x] = (byte)(1 + look);
+        byte[] palette = { 0, 0, 0, 0xF0, 0x40, 0x10, 0x30, 0xC0, 0xF8 };   // two colours outside the NES palette's
+        byte[] png = Kunio.Game.Content.Packs.IndexedPng.Encode(layout.Width, layout.Height, pixels, palette);
+        ModWriter.SaveSuper(System.IO.Path.GetDirectoryName(dir)!, "smoke", "smoke", "classic", "1.0.0", "comet", "Комета", "Comet", super, png, layout);
     }
+
+    /// <summary>E27.i: the smoke mod's custom super.</summary>
+    internal const string SmokeSuper = "smoke/comet";
 
     /// <summary>E7.k: the team editor over the base pack and a mods folder holding the smoke mod: every team listed, the mod team's sheet.</summary>
     private void TeamEditorSmoke(string packPath)

@@ -238,11 +238,16 @@ public partial class MatchRunner : Node
         {
             if (_palette != null && _shown)
             {
-                if (_fill) FillToRgb(_match.TakenContent, _match.TakenWidth, _match.TakenHeight, _match.HasExtraColours);
+                if (_fill)
+                {
+                    FillToRgb(_match.TakenContent, _match.TakenWidth, _match.TakenHeight, _match.HasExtraColours);
+                    _match.PaintTakenArt(_rgb, _width, _height, _match.TakenContent.X, _match.TakenContent.Y);   // E27.i
+                }
                 else
                 {
                     Resize(_match.TakenWidth, _match.TakenHeight);
                     _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _match.HasExtraColours ? _colours : null);
+                    _match.PaintTakenArt(_rgb, _width, _height);                // E27.i: a custom super's own ball art
                 }
                 if (_versus) _versusArt?.Draw(_rgb, _width, _height, _versusFrames - 1);
                 // E22.a: a screen other than the field: the bars (and in Fill the frame's place) take its background colour.
@@ -517,6 +522,7 @@ public partial class MatchRunner : Node
             }
             _match.Sound = KunioSession.SoundImage;                             // E14.h.5: T358's tunes ($055A $51-$56) can be chosen
             _match.UseStadium(KunioSession.Stadium);                           // E22.c: T358's stadium screens and GOAL! band
+            _match.UseBallArt(SuperBallArt.Build(KunioSession.Content?.Teams));   // E27.i: the custom supers' own ball art
             if (KunioSession.Palette is { } system && _view != null)
             {
                 if (KunioSession.Content?.Kits is { Count: > 0 } kits) _match.UseKits(kits, system);   // E16.a: the pack's kits

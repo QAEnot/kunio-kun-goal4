@@ -1,7 +1,7 @@
 ---
 id: E27.i
 title: Match draws custom supers' ball art (offline and netplay); net smoke with a custom super
-status: todo
+status: done
 estimate: 60m
 depends: E27.h
 scope: src/Game.Presentation/; godot/Scripts/; tests/Game.Presentation.Tests/; tasks/E27-editor-review/i-match-super-art/

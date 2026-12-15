@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 333 из 334 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 334 из 334 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -231,7 +231,7 @@
 | E25.v | &nbsp;&nbsp;&nbsp;&nbsp;[Show why a player only watches (other game pack), reset an emptied room at the result, keep the smoke's log apart](tasks/E25-review-fixes/v-net-watch-reason/TASK.md) | ✅ | 90m | E25.u | → claude |
 | E26 | **[Netplay visual smoothing (deferred until needed)](tasks/E26-net-smoothing/GROUP.md)** | ⏸ |  | E25 |  |
 | E26.a | &nbsp;&nbsp;&nbsp;&nbsp;[Smooth remote-object corrections after a rollback (drawing only)](tasks/E26-net-smoothing/a-remote-correction-smoothing/TASK.md) | ⏸ | 120m | E25.o |  |
-| E27 | **[Team editor revision from the developer's review (2026-12-15)](tasks/E27-editor-review/GROUP.md)** | ◐ |  | E7 |  |
+| E27 | **[Team editor revision from the developer's review (2026-12-15)](tasks/E27-editor-review/GROUP.md)** | ✅ |  | E7 |  |
 | E27.a | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: pinned new-team button over the team list, roster sprites on the Team tab, super preview off the Team tab](tasks/E27-editor-review/a-list-roster/TASK.md) | ✅ | 45m |  | → claude |
 | E27.b | &nbsp;&nbsp;&nbsp;&nbsp;[Compact art template (v2): one shared block, per character only its distinct heads](tasks/E27-editor-review/b-compact-template/TASK.md) | ✅ | 90m | E27.a | → claude |
 | E27.c | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: "Супер-удары" tab with the supers list and an animated preview (kicker and ball with its frames)](tasks/E27-editor-review/c-supers-tab/TASK.md) | ✅ | 90m | E27.b | → claude |
@@ -240,7 +240,7 @@
 | E27.f | &nbsp;&nbsp;&nbsp;&nbsp;[Core per-match super table (chain, subtype, physics, timer, script by id; custom ids from $31; classic byte-equal)](tasks/E27-editor-review/f-core-super-table/TASK.md) | ✅ | 90m | E27.e | → claude |
 | E27.g | &nbsp;&nbsp;&nbsp;&nbsp;[Custom supers in mods: super files, art PNG, character refs, registry, hashes, ModWriter](tasks/E27-editor-review/g-super-loader/TASK.md) | ✅ | 60m | E27.f | → claude |
 | E27.h | &nbsp;&nbsp;&nbsp;&nbsp;[Editor: "Новый" super, phase editor with live preview, ball art import, assign to characters, save](tasks/E27-editor-review/h-editor-new-super/TASK.md) | ✅ | 90m | E27.g | → claude |
-| E27.i | &nbsp;&nbsp;&nbsp;&nbsp;[Match draws custom supers' ball art (offline and netplay); net smoke with a custom super](tasks/E27-editor-review/i-match-super-art/TASK.md) | ☐ | 60m | E27.h | → claude |
+| E27.i | &nbsp;&nbsp;&nbsp;&nbsp;[Match draws custom supers' ball art (offline and netplay); net smoke with a custom super](tasks/E27-editor-review/i-match-super-art/TASK.md) | ✅ | 60m | E27.h | → claude |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ✅ |  |  |  |
 | E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ✅ |  |  |  |
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |

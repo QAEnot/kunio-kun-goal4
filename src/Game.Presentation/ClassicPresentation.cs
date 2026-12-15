@@ -98,6 +98,13 @@ namespace Kunio.Game.Presentation
 
         private readonly List<SpritePart> _viewParts = new List<SpritePart>();
 
+        private readonly List<RgbPixel> _viewArt = new List<RgbPixel>();
+
+        /// <summary>E27.i: pixels in their own RGB colours over <see cref="ViewPixels"/> (X, Y in the view), drawn over everything there:
+        /// a custom super's ball art (<see cref="SpriteLayer.OwnBallArt"/>). The client paints them after the colour indices
+        /// (<see cref="ModernView.Art(ClassicPresentation, List{RgbPixel})"/>).</summary>
+        public IReadOnlyList<RgbPixel> ViewArt => _viewArt;
+
         /// <summary>The weather sprites of the modern view (E11.h).</summary>
         public WideWeather Weather { get; } = new WideWeather();
 
@@ -145,6 +152,7 @@ namespace Kunio.Game.Presentation
         private void RenderField(Span<byte> ram)
         {
             FieldViewRendered = false;
+            _viewArt.Clear();
             // The match screen in play: the score sub-screens ($59 = 5 or >= 8) draw their own pictures.
             if (_field == null || !_field.Loaded || ram[0x58] != 0 || ram[0x59] == 5 || ram[0x59] >= 8) return;
             ClassicViewRule rule = StepState.ViewRule;
@@ -177,6 +185,16 @@ namespace Kunio.Game.Presentation
                 Sprites.Palettes, Sprites.Sheets);
             if (StepState.Humans is { } humans && State.SpritesEnabled && State.ShowSprites)
                 Modern.FieldNumbers.Draw(ram, humans, ViewPixels, width, height, offset, cameraY - top);   // E25.k
+            if (Sprites.BallArt is { } art && State.SpritesEnabled && State.ShowSprites)
+            {
+                // E27.i: the art's offsets are from the ball's point as SpriteLayer.Render places a part's row 0 (Y + 1).
+                int hide = rule == ClassicViewRule.Classic && (State.Mask & 0x04) == 0 ? 8 : 0;
+                foreach (RgbPixel p in art.Pixels)
+                {
+                    int x = art.X + offset + p.X, y = art.Y + 1 + (cameraY - top) + p.Y;
+                    if (x >= hide && x < width && y >= 0 && y < height) _viewArt.Add(p.At(x, y));
+                }
+            }
         }
 
         /// <summary>E25.u: steps run without drawing (no pixels, no frames, no render probes): the network picture runs the session's
@@ -327,6 +345,7 @@ namespace Kunio.Game.Presentation
                 Sprites?.Players?.Update(ram, rom, State);                      // E16.c: T358's frames and colours of this frame
                 if (Sprites != null) Sprites.FullHeight = StepState.ViewRule == ClassicViewRule.Fill;
                 if (Sprites != null) Sprites.HideSlotMarkers = StepState.Humans != null;   // E25.k: the humans' numbers instead
+                if (Sprites != null) Sprites.Supers = StepState.CustomSupers;               // E27.i: whose ball art
                 Sprites?.Build(ram, rom);                                       // before 8031 consumes $F4
                 ClassicSpriteOam.Run(ram, rom);
                 ClassicCpuSpace.FarCallEffects(ram, rom, 0x01);
