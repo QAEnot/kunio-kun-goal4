@@ -93,6 +93,10 @@ namespace Kunio.Game.Presentation.Modern
         /// Off: the OAM Y byte and the original's cuts.</summary>
         public bool FullHeight { get; set; }
 
+        /// <summary>E25.k: the modern parts leave out the ROM's slot markers (objects $0E-$12 with movement 2-5, 07:CBD6), for
+        /// <see cref="FieldNumbers"/>.</summary>
+        public bool HideSlotMarkers { get; set; }
+
         /// <summary>Also emit the classic parts (from the list as far $01 sees it, after the flicker) into
         /// <see cref="ClassicParts"/>, for tests against OAM.</summary>
         public bool BuildClassic { get; set; }
@@ -118,17 +122,17 @@ namespace Kunio.Game.Presentation.Modern
             _classicParts.Clear();
             if (BuildClassic) Emit(ram, rom, ram.Slice(0xA1, ram[0xF4]), true, _classicParts);
             ReadOnlySpan<byte> list = _listCount >= 0 ? _list.AsSpan(0, _listCount) : ram.Slice(0xA1, ram[0xF4]);
-            Emit(ram, rom, list, false, _parts, Players, FullHeight);
+            Emit(ram, rom, list, false, _parts, Players, FullHeight, HideSlotMarkers);
             _parts.Reverse();
             _listCount = -1;
         }
 
         /// <summary>04:8031's parts for <paramref name="list"/>, in emission order (the last OAM slot first).</summary>
         public static void Emit(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list, bool classic, List<SpritePart> parts) =>
-            Emit(ram, rom, list, classic, parts, null, false);
+            Emit(ram, rom, list, classic, parts, null, false, false);
 
         private static void Emit(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list, bool classic, List<SpritePart> parts, T358Players? players,
-            bool full)
+            bool full, bool hideMarkers)
         {
             full &= !classic;
             int cameraY = ram[0xF2] | ram[0xF3] << 8;
@@ -139,6 +143,7 @@ namespace Kunio.Game.Presentation.Modern
             {
                 if (classic && parts.Count >= 64) return;
                 int entry = list[i], o = entry & 0x1F;
+                if (hideMarkers && o >= 0x0E && o <= 0x12 && (ram[0x459 + o] & 0x7F) >= 2 && (ram[0x459 + o] & 0x7F) <= 5) continue;
                 int x = classic ? ram[0x3AF + o] : ((ram[0x314 + o] | ram[0x327 + o] << 8) - camera);
                 int lifted = ram[0x3C2 + o], screenY = ram[0x3D5 + o];
                 if (full)

@@ -175,6 +175,8 @@ namespace Kunio.Game.Presentation
             SpriteLayer.Render(State, _viewParts, offset, cameraY - top, width, height, ViewPixels, FieldOpaque,
                 rule == ClassicViewRule.Classic && (State.Mask & 0x04) == 0, Sprites.Players,
                 Sprites.Palettes, Sprites.Sheets);
+            if (StepState.Humans is { } humans && State.SpritesEnabled && State.ShowSprites)
+                Modern.FieldNumbers.Draw(ram, humans, ViewPixels, width, height, offset, cameraY - top);   // E25.k
         }
 
         /// <summary>
@@ -319,6 +321,7 @@ namespace Kunio.Game.Presentation
             {
                 Sprites?.Players?.Update(ram, rom, State);                      // E16.c: T358's frames and colours of this frame
                 if (Sprites != null) Sprites.FullHeight = StepState.ViewRule == ClassicViewRule.Fill;
+                if (Sprites != null) Sprites.HideSlotMarkers = StepState.Humans != null;   // E25.k: the humans' numbers instead
                 Sprites?.Build(ram, rom);                                       // before 8031 consumes $F4
                 ClassicSpriteOam.Run(ram, rom);
                 ClassicCpuSpace.FarCallEffects(ram, rom, 0x01);
