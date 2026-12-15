@@ -47,6 +47,9 @@ the linked file.
   mod teams deleted or hidden, classic teams only hidden; Godot/C# editor exe, no "team code". [E7](../tasks/E7-content-mods/GROUP.md)
 - 2026-12-10: the new modes keep today's stadium and music (stadium row 0, weather from the room); a team's `stadium`/`music` are
   carried in its record but not used there. [E7.n](../tasks/E7-content-mods/n-core-display-reads/NOTES.md)
+- 2026-12-15: team editor revision: new-team button over the list, roster sprites, a supers tab with an animated preview (kicker
+  and ball) and export (PNG + JSON), a compact art template; **a new super is fully own** (phases with own values, own ball
+  graphics), which lifts the 2026-12-10 deferral. [E27](../tasks/E27-editor-review/GROUP.md)
 
 ## Players and netplay
 - 2026-11-19: gameplay mods are allowed in netplay; clients compare gameplay hashes. [docs/NETPLAY.md](NETPLAY.md)
