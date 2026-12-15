@@ -36,6 +36,8 @@ public partial class SupersView : HSplitContainer
     private OptionButton _kicker = null!;
     private Button _play = null!;
     private ShotPreviewView _view = null!;
+    private FileDialog _export = null!;
+    private Button _exportButton = null!;
     private Tree _phases = null!;
     private readonly List<int> _ids = new();
     private readonly List<int> _kickFrames = new();
@@ -90,7 +92,12 @@ public partial class SupersView : HSplitContainer
         _play = Tool(tools, "editor.anim.pause", () => { _playing = !_playing; _play.Text = _text[_playing ? "editor.anim.pause" : "editor.anim.play"]; });
         Tool(tools, "editor.anim.step", () => { _playing = false; _play.Text = _text["editor.anim.play"]; Advance(); });
         Tool(tools, "editor.supers.restart", Restart);
+        _exportButton = Tool(tools, "editor.supers.export", () => _export.PopupCentered(new Vector2I(800, 500)));   // E27.d
+        _exportButton.TooltipText = _text["editor.supers.export_hint"];
         right.AddChild(tools);
+        _export = new FileDialog { FileMode = FileDialog.FileModeEnum.SaveFile, Access = FileDialog.AccessEnum.Filesystem, Filters = new[] { "*.png" } };
+        _export.FileSelected += path => Export(path);
+        AddChild(_export);
         right.AddChild(new Label { Text = _text["editor.preview.top"] + " | " + _text["editor.preview.side"], Modulate = new Color(0.75f, 0.75f, 0.75f) });
         _view = new ShotPreviewView { CustomMinimumSize = new Vector2(0, 300), Tick = 0 };
         if (KunioSession.Prg is { } rom && KunioSession.Chr is { } chr && KunioSession.Palette is { } palette)
@@ -221,6 +228,61 @@ public partial class SupersView : HSplitContainer
             + "; " + _text["editor.preview.end." + path.End.ToString().ToLowerInvariant()] + "\n" + _text["editor.supers.owners"] + " " + Owners(id);
         Restart();
     }
+
+    /// <summary>E27.d: writes the shown super as <paramref name="pngPath"/> (the ball's looks) and the JSON beside it (same name,
+    /// <c>.json</c>); false with the reason in <see cref="Message"/>.</summary>
+    public bool Export(string pngPath)
+    {
+        if (Path is not { } path || _view.Ball is not { } ball || KunioSession.Prg is not { } rom || KunioSession.Palette is not { } nes)
+        {
+            Message?.Invoke(_text["editor.supers.export_none"]);
+            return false;
+        }
+        int id = Super;
+        ReadOnlySpan<byte> sprite = ball.Colours.Slice(0x10, 16);
+        var rows = new byte[48];
+        for (int k = 0; k < 16; k++) nes.AsSpan((sprite[k] & 0x3F) * 3, 3).CopyTo(rows.AsSpan(k * 3));
+        byte[] spriteColours = sprite.ToArray();
+        var pixels = new List<ObjectPixel>();
+        void Look(byte animation, byte set, byte bank, List<(int X, int Y, int Index)> into)
+        {
+            into.Clear();
+            ball.Pixels(animation, set, bank, pixels);
+            foreach (ObjectPixel p in pixels)
+            {
+                int index = 1;
+                for (int k = 1; k < 16; k++)
+                    if (k % 4 != 0 && spriteColours[k] == p.Colour) { index = k; break; }
+                into.Add((p.X, p.Y, index));
+            }
+        }
+        int character = Math.Max(0, _kicker.Selected);
+        CharacterDraft? kicker = _draft != null && character < _draft.Characters.Count ? _draft.Characters[character] : null;
+        var info = new SuperInfo
+        {
+            Id = id, NameRu = _text.WithLanguage("ru")[TeamSheet.SuperKey(id)], NameEn = _text.WithLanguage("en")[TeamSheet.SuperKey(id)],
+            Rule = _hackRule.ButtonPressed ? ShotRule.Hack : ShotRule.Original,
+            Power = kicker != null && kicker.SuperId == id ? kicker.SuperPower : null,
+            Kicker = kicker == null ? "" : _text.Language == "ru" ? kicker.NameRu : kicker.NameEn,
+        };
+        try
+        {
+            byte[] png = SuperSheet.Png(path, Look, rows, out int w, out int h, out int ax, out int ay);
+            string json = SuperSheet.Json(rom, path, info, System.IO.Path.GetFileName(pngPath), w, h, ax, ay);
+            System.IO.File.WriteAllBytes(pngPath, png);
+            System.IO.File.WriteAllText(System.IO.Path.ChangeExtension(pngPath, ".json"), json);
+            Message?.Invoke(_text.Format("editor.supers.exported", pngPath));
+            return true;
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+        {
+            Message?.Invoke(_text.Format("editor.save_failed", e.Message));
+            return false;
+        }
+    }
+
+    /// <summary>A status line for the editor.</summary>
+    public event Action<string>? Message;
 
     private void Restart()
     {

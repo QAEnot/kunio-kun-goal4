@@ -45,6 +45,28 @@ namespace Kunio.Game.Core.Shots
         Limit,
     }
 
+    /// <summary>
+    /// E27.d: one link of a super chain as the shot handler reads it (research/notes/SHOT_DATA.md §1): the next link (0 = end, bit 7 = wait
+    /// for the ball to touch down or the timer) and the subtype (04:BD68/BD69, T358's 08:$8400 where it differs), and the subtype's planar
+    /// speed scale (0 = keep), vertical speed $042E (04:BD4A/BD4B) and timer (04:BD5E; $80 and above = from the distance to the goal line).
+    /// </summary>
+    public readonly struct SuperLink
+    {
+        public SuperLink(byte id, byte next, byte subtype, byte scale, byte verticalSpeed, byte timer)
+        {
+            Id = id; Next = next; Subtype = subtype; Scale = scale; VerticalSpeed = verticalSpeed; Timer = timer;
+        }
+
+        public byte Id { get; }
+        public byte Next { get; }
+        public byte Subtype { get; }
+        public byte Scale { get; }
+        public byte VerticalSpeed { get; }
+        public byte Timer { get; }
+        public bool WaitsTouchdown => Next >= 0x80;
+        public bool DistanceTimer => Timer >= 0x80;
+    }
+
     /// <summary>A previewed shot: the ball's frames, the chain of super ids it passed and how it ended.</summary>
     public sealed class ShotPath
     {
@@ -78,6 +100,21 @@ namespace Kunio.Game.Core.Shots
         /// <summary>The super ids of a rule: the original's chain table ends at $2B (04:BDC0); T358 adds $2C, $2E-$30.</summary>
         public static bool IsSuper(ShotRule rule, int id) =>
             id >= 0 && (rule == ShotRule.Hack ? id <= 0x30 && id != 0x2D : id <= 0x2B);
+
+        /// <summary>E27.d: link <paramref name="id"/> of <paramref name="rule"/>'s chain table with its subtype's physics and timer.</summary>
+        public static SuperLink Link(ClassicPrgRom rom, ShotRule rule, int id)
+        {
+            if (rom is null) throw new ArgumentNullException(nameof(rom));
+            if (id < 0 || id > 0x7F) throw new ArgumentOutOfRangeException(nameof(id));
+            byte B4(int address) => rom.ReadByte(ClassicRomAddress.Source(4, (ushort)address));
+            if (!(rule == ShotRule.Hack && T358Supers.Link(id, out byte next, out byte subtype)))
+            {
+                next = B4(0xBD68 + ((id << 1) & 0xFF));
+                subtype = B4(0xBD69 + ((id << 1) & 0xFF));
+            }
+            int y = (subtype << 1) & 0xFF;
+            return new SuperLink((byte)id, next, subtype, B4(0xBD4A + y), B4(0xBD4B + y), B4(0xBD5E + subtype));
+        }
 
         public static ShotPath Run(ClassicPrgRom rom, ShotRule rule, byte superId, int kickX = KickX, int kickY = KickY,
             int kickZ = KickZ, bool facingLeft = false, int frameLimit = 400)

@@ -117,6 +117,7 @@ public partial class TeamEditorView : Control
         artScroll.AddChild(_artView);
         _supers = new SupersView(_text, _artView, _settings.ShotRule == ShotRule.Hack) { Name = _text["editor.tab.supers"] };   // E27.c
         tabs.AddChild(_supers);
+        _supers.Message += m => _status.Text = m;
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
         scroll.AddChild(right);
 

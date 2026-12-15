@@ -209,6 +209,18 @@ original's, $2C/$2E/$2F/$30 T358's) and its power; the game's "Original / Hack" 
 classic teams. Composing new supers from phases (a per-match super table, ids after $30) is deferred by the developer
 (2026-12-10); kind `shot` stays reserved (`KindNotSupported`). Classic supers are never edited in place.
 
+#### Export of a super (E27.d)
+
+The team editor's supers tab writes a super as two files (not pack content, a starting point for modders and for custom supers, E27.e):
+- `<name>.png`: indexed PNG of the ball's looks in order of first use, cells of one size with a grid line left and on top; index 0
+  background, **4 × row + colour** (1-3, 5-7, 9-11, 13-15) the ball's sprite palette as the match builds it (07:D0D5, dry ball), 253 labels
+  (frame id and CHR bank), 254 grid. The ball's point is at `anchorX`, `anchorY` of a cell.
+- `<name>.json`: `format` 1, `super` ("$1D"), `name` {ru, en}, `rule` (original / hack), `power` (the kicker's, when the kicker owns the
+  super), `kicker`, `end`, `kick` {x, y, z}, `sheet` {file, cellWidth, cellHeight, anchorX, anchorY, columns}, `looks` [{frame, mirrored,
+  spriteSet, bank}], `phases` [{link, subtype, speedScale, verticalSpeed, timer (frames or "distance"), next, waitTouchdown, from, to,
+  looks}] (runs of frames with the same link and subtype; physics by the subtype the frames ran with; link `$00` = the ordinary flight
+  after the chain), `path` [[x, y, z, phase, look] per frame].
+
 ### 3.7 Graphics — **pending E7.f**
 
 `graphics/<name>.png` (kind `graphics`) with fields `"chrBank": <first 1 KiB bank>` and `"banks": <count>`: an
