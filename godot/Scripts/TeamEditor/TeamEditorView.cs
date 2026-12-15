@@ -40,6 +40,7 @@ public partial class TeamEditorView : Control
     private Label _previewInfo = null!;
     private CheckBox _hackRule = null!;
     private ArtEditorView _artView = null!;
+    private RosterView _roster = null!;
     private TeamArt? _art;
     private ConfirmationDialog _confirm = null!;
     private Action? _confirmed;
@@ -92,8 +93,12 @@ public partial class TeamEditorView : Control
         split.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(split);
 
-        var left = new VBoxContainer();
-        left.AddChild(new Label { Text = _text["editor.teams"] });
+        var left = new VBoxContainer { CustomMinimumSize = new Vector2(230, 0) };   // E27.a: the new-team button is pinned over the list
+        var head = new HBoxContainer();
+        head.AddChild(new Label { Text = _text["editor.teams"], SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        _newButton = Tool(head, "editor.new", () => NewTeam());
+        _newButton.TooltipText = _text["editor.new.hint"];
+        left.AddChild(head);
         _list = new ItemList { SizeFlagsVertical = SizeFlags.ExpandFill };
         _list.ItemSelected += i => Ask((int)i);
         left.AddChild(_list);
@@ -113,7 +118,6 @@ public partial class TeamEditorView : Control
         scroll.AddChild(right);
 
         var tools = new HBoxContainer();
-        _newButton = Tool(tools, "editor.new", () => NewTeam());
         _saveButton = Tool(tools, "editor.save", () => Save());
         _hideButton = Tool(tools, "editor.hide", ToggleHidden);
         _deleteButton = Tool(tools, "editor.delete", () => AskDelete());
@@ -125,6 +129,10 @@ public partial class TeamEditorView : Control
         right.AddChild(_status);
         _fields = new GridContainer { Columns = 4 };
         right.AddChild(_fields);
+        right.AddChild(new HSeparator());
+        right.AddChild(new Label { Text = _text["editor.roster"] });
+        _roster = new RosterView(_artView);                                      // E27.a: the six characters standing
+        right.AddChild(_roster);
         right.AddChild(new HSeparator());
         right.AddChild(new Label { Text = _text["editor.characters"] });
         _characters = new Tree
@@ -296,6 +304,7 @@ public partial class TeamEditorView : Control
         }
         root.GetFirstChild()?.Select(0);                                         // previews the first character's super
         _artView.ShowArt(KunioSession.SpriteImage, _art, Entry?.ClassicIndex ?? ClassicOf(d.Template), edit);
+        ShowRoster();
         _filling = false;
         UpdateButtons();
         ShowSuper();
@@ -402,14 +411,28 @@ public partial class TeamEditorView : Control
             case ColPower: c.SuperPower = v; break;
         }
         Changed();
+        if (col is ColNameRu or ColNameEn) ShowRoster();
         if (col == ColSuper) { row.Select(0); ShowSuper(); }
     }
 
     private static string Fit(string s, int max) => s.Length <= max ? s : s.Substring(0, max);
 
+    // E27.a: the roster's labels (number and the name in the editor's language) and its frames.
+    private void ShowRoster()
+    {
+        if (Draft is not { } d) return;
+        int classic = Entry?.ClassicIndex ?? ClassicOf(d.Template);
+        _roster.Show(d.Characters.Select((c, i) =>
+            Kunio.Game.Core.Flow.Teams.Number(classic, i).ToString(CultureInfo.InvariantCulture) + " " + (_text.Language == "ru" ? c.NameRu : c.NameEn)).ToList());
+    }
+
+    /// <summary>E27.a: the roster on the Team tab.</summary>
+    public RosterView Roster => _roster;
+
     private void Changed()
     {
         if (_filling) return;
+        _roster.Redraw();
         Dirty = true;
         UpdateTitle();
         UpdateButtons();
