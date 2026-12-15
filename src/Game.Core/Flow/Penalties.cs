@@ -24,6 +24,15 @@ namespace Kunio.Game.Core.Flow
     /// </summary>
     public static class Penalties
     {
+        /// <summary>E25.i (developer 2026-12-15): after 03:B0AE, a goalkeeper who kicks (`$05CC` &amp; $0F = $0A/$0B) in a shootout is a keeper
+        /// outside his zone (`$067C+X` = $80): field contexts and field contact, so he shoots instead of catching the ball.</summary>
+        internal static void KickingKeeper(Span<byte> ram)
+        {
+            if ((ram[0x57] & 0x20) == 0) return;
+            int kicker = ram[0x5CC] & 0x0F;
+            if (kicker == 0x0A || kicker == 0x0B) ram[0x67C + kicker] = 0x80;
+        }
+
         /// <summary>Kicks before the first comparison of the scores (T358: compared at <c>$05CC</c> = $0C).</summary>
         public const int Kicks = 12;
 
