@@ -362,6 +362,10 @@ B position, B human (0 = AI); 4 B side, B position a, B position b. Commands 3 a
 ask only for 2 (a captain in a held break: "ready") and 4 (a captain, for their side, in a pause or a break); the rest is the
 server's.
 
+E25.q: a captain's EndBreak request sets its slot's Ready flag in LobbyState while the break is open (opening and closing the break
+clear the flags), so every client sees who is ready; there is no way back. The client shows the held break on the game's locker room
+(`NetLockerView` before the half `$0559` + 1: Тактика sends MenuEdit 5, В игру sends EndBreak; the others watch).
+
 Pause and resume themselves are pad input (Start; `PauseFlow`): no command is needed, the owner is the human whose input paused.
 
 ## 9. Desync and resync

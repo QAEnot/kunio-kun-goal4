@@ -148,8 +148,17 @@ namespace Kunio.Game.Net.Lobbies
                 if (value && Phase != LobbyPhase.Match) throw new InvalidOperationException("A break needs a running match.");
                 if (_breakOpen == value) return;
                 _breakOpen = value;
+                ClearReady();                                                               // E25.q: the slots show break readiness
                 Changed();
             }
+        }
+
+        /// <summary>E25.q: a captain asked to end the open break (CommandRequest EndBreak): its slot shows Ready until the break ends.</summary>
+        public void MarkBreakReady(int humanNumber)
+        {
+            if (!_breakOpen || humanNumber < 1 || humanNumber > Humans || _ready[humanNumber - 1]) return;
+            _ready[humanNumber - 1] = true;
+            Changed();
         }
 
         public bool HasPlayer(int playerId) => _players.ContainsKey(playerId);

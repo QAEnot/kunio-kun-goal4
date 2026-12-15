@@ -15,6 +15,9 @@ namespace Kunio.Client.Net;
 /// is no longer), В игру wishes ready (<see cref="NetWishes"/>) and is refused with the red line and the cursor on Форма while the
 /// LobbyState reports a kit clash (E20.g). A ready captain reads "ready, waiting"; a player who is not a captain watches the own side's
 /// locker room ("waiting for the captains", made ready by <see cref="NetWishes"/>). Created and removed by <see cref="LobbyScreen"/>.
+/// <para>E25.q: the held half break of a running match shows it too (<see cref="InBreak"/>, created by <see cref="NetMatchRunner"/>): the
+/// half before which it stands, only Тактика and В игру (one kit per match), В игру is CommandRequest EndBreak and has no way back
+/// (Тактика closes then).</para>
 /// </summary>
 public partial class NetLockerView : UiScreenView
 {
@@ -31,6 +34,12 @@ public partial class NetLockerView : UiScreenView
 
     public LockerRoomScreen Locker => _screen;
 
+    /// <summary>E25.q: the half the locker room stands before (1-4).</summary>
+    public int Half { get; set; } = 1;
+
+    /// <summary>E25.q: a held half break of the running match, not the lobby's Tactics phase.</summary>
+    public bool InBreak { get; set; }
+
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         _client = NetSession.Client!;
@@ -42,12 +51,12 @@ public partial class NetLockerView : UiScreenView
         TeamLineup lineup = config.Lineup(side);
         TeamChoice.SetNet(config, lobby.ModTeams);                                // E7.x: a mod team's own art
         var figures = new LockerFigures(TeamChoice.ImageTeam(config, side), side == config.HostTeam ? 0 : 1, lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
-        _screen = new LockerRoomScreen(ClientText.For(settings), 1, 0, figures);
+        _screen = new LockerRoomScreen(ClientText.For(settings), Math.Clamp(Half, 1, 4), 0, figures);
         if (_captain)
         {
             _screen.Enabled.Add(LockerRoomScreen.Item.Tactics);
-            if (KunioSession.SpriteImage != null) _screen.Enabled.Add(LockerRoomScreen.Item.Kit);
-            _screen.PlayBlocked = () => _client.Lobby is { KitClash: true };
+            if (KunioSession.SpriteImage != null && !InBreak) _screen.Enabled.Add(LockerRoomScreen.Item.Kit);
+            if (!InBreak) _screen.PlayBlocked = () => _client.Lobby is { KitClash: true };
         }
         else
         {
@@ -73,6 +82,7 @@ public partial class NetLockerView : UiScreenView
         int own = _client.HumanNumber;
         bool ready = own != 0 && lobby.Slots[own - 1].Ready;
         _screen.Status = !_captain ? _screen.Text["net.locker_watch"] : ready ? _screen.Text["net.locker_ready"] : null;
+        if (InBreak && ready) _screen.Enabled.Remove(LockerRoomScreen.Item.Tactics);   // E25.q: ready ends the editing
     }
 
     public override void _Process(double delta)

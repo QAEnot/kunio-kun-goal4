@@ -485,6 +485,7 @@ namespace Kunio.Game.Net.Server
                     if (!captain) return "only a captain";
                     if (!Match.HeldBreak || _breakSince < 0) return "no held break";
                     _breakReady[team] = true;                                           // the server sends EndBreak itself
+                    Lobby.MarkBreakReady(number);                                       // E25.q: every client sees it
                     return "";
                 case CommandId.SwapPositions:
                     if (!captain) return "only a captain";

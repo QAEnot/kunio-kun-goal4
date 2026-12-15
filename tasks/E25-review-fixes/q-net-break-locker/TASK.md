@@ -1,7 +1,7 @@
 ---
 id: E25.q
 title: Netplay half-time break on the game's locker room (captains' Тактика and В игру; the others watch)
-status: todo
+status: done
 estimate: 90m
 depends: E25.o
 scope: godot/Scripts/Net/NetMatchRunner.cs; godot/Scripts/Net/NetLockerView.cs; godot/Scripts/Net/NetTacticsView.cs; godot/Scripts/Net/NetWishes.cs; src/Game.Net/Lobby/Lobby.cs; src/Game.Net/Server/ServerCore.cs; tests/Game.Net.Tests/Server/; tests/Game.Net.Tests/Lobby/; data/text/; docs/NETPLAY.md; tasks/E25-review-fixes/q-net-break-locker/
