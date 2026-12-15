@@ -1164,6 +1164,7 @@ namespace Kunio.Game.Core
         {
             ClassicRam.Validate(ram);
             KeeperZones(ram);
+            if (ClassicStepState.Current is { Rules: { } }) Flow.Penalties.KickingKeeper(ram);   // E25.i: not in the ROM
             PassTargets(ram, rom);
             for (int x = 0x0B; x >= 0; x--) { ram[0x668 + x] |= 0xF0; ram[0x65C + x] = 0; }
             byte bx = 0, bxh = 0, by = 0, byh = 0;

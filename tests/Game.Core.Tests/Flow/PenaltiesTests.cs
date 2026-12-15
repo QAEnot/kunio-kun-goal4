@@ -124,6 +124,27 @@ public sealed class PenaltiesTests(ITestOutputHelper output)
         Assert.Equal(0, match.SaveState()[ClassicMatch.StateSize + 2]);
     }
 
+    /// <summary>E25.i: goalkeepers who kick are keepers outside their zone and never end their kick by
+    /// catching the ball; the defending keeper stays a keeper.</summary>
+    [SkippableFact]
+    public void AGoalkeeperWhoKicksDoesNotCatchTheBall()
+    {
+        ClassicMatch match = Start(Rom(), new MatchConfig(0, 0, mode: MatchMode.PenaltyTournament));
+        int keeperSteps = 0;
+        List<Kick> kicks = Shootout(match, 12, during: k =>
+        {
+            int kicker = match.Ram[0x5CC] & 0x0F;
+            if (kicker != 0x0A && kicker != 0x0B) return;
+            keeperSteps++;
+            Assert.Equal(0x80, match.Ram[0x67C + kicker]);
+            Assert.Equal(0, match.Ram[0x67C + (kicker ^ 1)]);
+            Assert.False(match.Ram[0x5C] == 0x40 && match.Ram[0x4D6] == kicker, $"kick {k}: the kicking keeper caught the ball");
+        });
+        Assert.Contains(kicks, k => k.Kicker == 0x0A);
+        Assert.Contains(kicks, k => k.Kicker == 0x0B);
+        Assert.True(keeperSteps > 0);
+    }
+
     [SkippableFact]
     public void ALevelScoreAfterTwelveGoesOnByPairs()
     {

@@ -1,7 +1,7 @@
 ---
 id: E25.i
 title: A goalkeeper taking a penalty kicks instead of catching
-status: todo
+status: done
 estimate: 45m
 depends: E25.h
 scope: src/Game.Core/Flow/Penalties.cs; src/Game.Core/ClassicAiTeam.cs; tests/Game.Core.Tests/Flow/PenaltiesTests.cs; tasks/E25-review-fixes/i-keeper-kicks-penalty/
