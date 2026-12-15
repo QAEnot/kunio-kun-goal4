@@ -1,7 +1,7 @@
 ---
 id: E27.a
 title: Team editor: pinned new-team button over the team list, roster sprites on the Team tab, super preview off the Team tab
-status: todo
+status: done
 estimate: 45m
 depends: 
 scope: godot/Scripts/TeamEditor/; godot/Scripts/Boot/RomPicker.cs; data/text/; tasks/E27-editor-review/a-list-roster/
