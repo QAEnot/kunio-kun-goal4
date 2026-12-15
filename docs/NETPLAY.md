@@ -332,7 +332,10 @@ records every step it runs (first or again) with the state before it and its 12 
 most 4 per host frame, the newest) the client's `PpuFrameSource` loads that state (`ClassicMatch.LoadSnapshot` into its RAM and
 step state) and runs the step through the presentation, which queues its console frames; one is shown per console frame, and a
 queue over 6 frames drops its oldest down to 3 (sound writes kept; E25.n, it was dropped whole). The presentation's own state (VRAM, banks) is not rolled back: a mispredicted
-step shows as drawn, and the next drawn step starts from the corrected state.
+step shows as drawn, and the next drawn step starts from the corrected state. E25.u: every other step the session ran since the
+last frame (a rollback's re-simulations, new steps past the 4) runs through the picture first, in the session's order, without
+pixels, frames or sound (`ClassicPresentation.Quiet`, `PpuFrameSource.StepQuietly`), so VRAM and the field layer follow the session's
+run. Before, a skipped step with the field's full upload after a goal (07:E3D9) left the stadium screen's tiles on the field.
 
 **Audio.** Generated from the predicted steps as first simulated. Re-simulated steps produce no APU writes to the synthesizer;
 after a rollback the synthesizer's registers are set from the APU register shadow of the re-simulated present.

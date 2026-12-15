@@ -179,6 +179,11 @@ namespace Kunio.Game.Presentation
                 Modern.FieldNumbers.Draw(ram, humans, ViewPixels, width, height, offset, cameraY - top);   // E25.k
         }
 
+        /// <summary>E25.u: steps run without drawing (no pixels, no frames, no render probes): the network picture runs the session's
+        /// re-simulated and skipped steps this way, so what the steps leave in the presentation (VRAM, the field layer, banks) follows the
+        /// session's run.</summary>
+        public bool Quiet { get; set; }
+
         /// <summary>
         /// The CPU's interrupt-disable flag. CLI at 07:D01D (end of the field setup CF93, called only from the kickoff
         /// setup C541), SEI at 07:C73F (right after 07:D04F, called only from the screen-change tail C735). Starting
@@ -439,6 +444,23 @@ namespace Kunio.Game.Presentation
             int screen = ram[0x58] << 8 | ram[0x59];
             _stadiumFrame = StadiumRendered && screen == _stadiumScreen ? _stadiumFrame + 1 : 1;
             _stadiumScreen = StadiumRendered ? screen : -1;
+            if (Quiet)
+            {
+                // E25.u: no pixels and no frame; the field layer's view still moves (EnterView resets the columns entering it).
+                FieldViewRendered = false;
+                if (_field != null && _field.Loaded && ram[0x58] == 0 && ram[0x59] != 5 && ram[0x59] < 8)
+                {
+                    int camera = ram[0xEC] | ram[0xED] << 8, width = FieldViewWidth;
+                    ClassicViewRule rule = StepState.ViewRule;
+                    int left = rule == ClassicViewRule.Wide ? WideView.Left(camera) : rule == ClassicViewRule.Fill ? FillView.Left(camera) : camera;
+                    if (rule != ClassicViewRule.Classic) _field.EnterView(left, width);
+                    else _field.EnterView(left + 8, width - 8);
+                }
+                _splitNext = 0;
+                _split = null;
+                Frames++;
+                return;
+            }
             RenderProbe?.Invoke(0);
             RenderField(ram);
             RenderProbe?.Invoke(1);

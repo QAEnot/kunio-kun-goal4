@@ -310,6 +310,21 @@ public sealed class PpuFrameSource : IDisposable
         Steps++;
     }
 
+    /// <summary>E25.u: one logic step that draws nothing and makes no sound (<see cref="ClassicPresentation.Quiet"/>): the network picture
+    /// runs the session's re-simulated and skipped steps so its VRAM and field layer follow the session's run (a missed full upload of
+    /// the field after a goal left the stadium screen's tiles on the field). The queue, the carried writes and the APU shadow stay.</summary>
+    public void StepQuietly(ReadOnlySpan<byte> pads)
+    {
+        WaitIdle();
+        _presentation.Quiet = true;
+        try { _presentation.Step(_ram, _rom, pads, null, null); }
+        finally
+        {
+            _presentation.Quiet = false;
+            lock (_gate) _ram.CopyTo(_doneRam, 0);
+        }
+    }
+
     /// <summary>Starts one logic step on the worker thread (<see cref="WaitFrame"/> returns its frames).</summary>
     public void Begin(ReadOnlySpan<byte> pads)
     {

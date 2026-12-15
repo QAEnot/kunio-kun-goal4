@@ -1,13 +1,13 @@
 ---
 id: E25.u
 title: Fix the field tiles garbled after a goal (needs the developer's screenshot and conditions)
-status: blocked
+status: done
 estimate: 90m
 depends: E25.t
 scope: godot/Scripts/Video/; godot/Scripts/Net/NetMatchRunner.cs; src/Game.Presentation/; tests/Game.Presentation.Tests/; tasks/E25-review-fixes/u-goal-field-tiles-fix/
 owner:
 assignee: claude
-needs: developer: a screenshot of the garbled field, offline or network, view (16:9 / fill / classic), weather, T358 stadium art on/off
+needs:
 ---
 
 # E25.u Fix the field tiles garbled after a goal

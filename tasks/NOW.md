@@ -22,12 +22,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E25.u: E25.u: the net picture runs undrawn and re-simulated steps quietly, so a missed field upload after a goal no longer leaves the stadium tiles on the field (2026-12-15)
 - E25.t: E25.t: goal field tiles survey: the net picture's redraw hypothesis rejected by a probe (opt-in); fix moved to E25.u (blocked on the developer's screenshot) (2026-12-15)
 - E25.s: E25.s: netplay match music chosen by the captains (both: one at random; one: his; none: default); protocol 6 (2026-12-15)
 - E25.r: E25.r: netplay break waiting screen in the UI kit (captains ready / in the locker room, absent players, vote, leave) (2026-12-15)
 - E25.q: E25.q: netplay half break on the game's locker room (captains' Тактика and В игру, break readiness in LobbyState) (2026-12-15)
 - E25.p: E25.p: fractional client lead measured and rejected (more late inputs and deeper rollbacks at low ping); notes only (2026-12-15)
-- E25.o: E25.o: the newest Input and Confirmed go out once more half a step later (late inputs at RTT 117 with loss 211 -> 18) (2026-12-15)
 
 ## In progress
 - none

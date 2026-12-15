@@ -15,9 +15,10 @@ namespace Kunio.Game.Presentation.Tests;
 /// PpuFrameSource in NetMatchRunner) keeps its own VRAM and field layer and only loads the session's RAM before each drawn step, so a
 /// step it draws on a mispredicted input, or a step it skips (at most 4 new steps a frame), leaves the presentation as that run left
 /// it. This probe runs a match to its goals and redraws around each goal the way the network picture does.
-/// Result (2026-12-15, seed 7, teams 3/5, wide view, no stadium art): the goal at step 1149, 13 redraw points from 10 steps before it
-/// to 250 after, 3 steps mispredicted or skipped: VRAM and the field layer equal the true run's 400 steps after the goal, and the true
-/// run has no field tile off the map: the hypothesis is rejected for this case.
+/// E25.u (seed 7, teams 3/5, wide view): the goal at step 1149; the field is built again (07:E3D9) at step 1195 only. Three steps drawn
+/// on wrong pads around it change nothing (the upload does not depend on the pads), but skipping them leaves 124-160 field tiles and
+/// 1767 VRAM bytes of the stadium screen 400 steps later (the developer's screenshot); running them quietly
+/// (<see cref="ClassicPresentation.Quiet"/>) leaves the picture as the true run's.
 /// </summary>
 public sealed class GoalFieldTilesTests(ITestOutputHelper output)
 {
@@ -67,14 +68,16 @@ public sealed class GoalFieldTilesTests(ITestOutputHelper output)
         output.WriteLine($"{pads.Count} steps, goals at {string.Join(", ", goals)}");
         Skip.If(goals.Count == 0, "no goal in the run");
 
-        Run Draw(int end, Func<int, bool> skip, Func<int, byte[]?> wrong)
+        Run Draw(int end, Func<int, bool> skip, Func<int, byte[]?> wrong, bool quiet = false)
         {
             var r = new Run(rom, chr, config, before[0]);
             for (int s = 0; s < end; s++)
             {
-                if (skip(s)) continue;
+                if (skip(s) && !quiet) continue;
                 ClassicMatch.LoadSnapshot(before[s], r.Ram, r.P.StepState);         // as PpuFrameSource.LoadSnapshot
+                r.P.Quiet = skip(s);                                                // E25.u: NetMatchRunner's undrawn steps
                 r.P.Step(r.Ram, rom, wrong(s) ?? pads[s], null);
+                r.P.Quiet = false;
             }
             return r;
         }
@@ -92,25 +95,41 @@ public sealed class GoalFieldTilesTests(ITestOutputHelper output)
 
         int g = goals[0];
         int end = Math.Min(pads.Count, g + After);
-        Run reference = Draw(end, _ => false, _ => null);
+        // The reference, and the steps after the goal at which the field layer is built again (the full upload 07:E3D9).
+        var reference = new Run(rom, chr, config, before[0]);
+        var loads = new List<int>();
+        for (int s = 0; s < end; s++)
+        {
+            int version = reference.P.Field!.Version;
+            ClassicMatch.LoadSnapshot(before[s], reference.Ram, reference.P.StepState);
+            reference.P.Step(reference.Ram, rom, pads[s], null);
+            if (s >= g && reference.P.Field.Version != version) loads.Add(s);
+        }
         int offMap = 0;
         for (int row = 0; row < FieldLayer.Rows; row++)
             for (int col = 0; col < FieldLayer.Columns; col++)
                 if (reference.P.Field!.Tile(col, row) != reference.P.Field!.MapTile(col, row)) offMap++;
-        output.WriteLine($"reference {After} steps after the goal at {g}: {offMap} field tiles off the map");
+        output.WriteLine($"reference {After} steps after the goal at {g}: field built again at {string.Join(", ", loads)}; {offMap} tiles off the map");
 
-        int badWrong = 0, badSkip = 0, tried = 0;
-        for (int k = g - 10; k < g + 250 && k + Depth < end; k += 20)
-        {
-            tried++;
-            int kk = k;
-            Run wrong = Draw(end, _ => false, s => s >= kk && s < kk + Depth ? new byte[] { (byte)(pads[s][0] ^ 0xC9), (byte)(pads[s][1] ^ 0x36), 0, 0 } : null);
-            Run skipped = Draw(end, s => s >= kk && s < kk + Depth, _ => null);
-            int tw = Differences(reference, wrong, out int vw), ts = Differences(reference, skipped, out int vs);
-            if (tw + vw > 0) badWrong++;
-            if (ts + vs > 0) badSkip++;
-            if (tw + vw + ts + vs > 0) output.WriteLine($"k = goal{k - g:+#;-#;0}: mispredicted {tw} tiles / {vw} VRAM bytes, skipped {ts} / {vs}");
-        }
-        output.WriteLine($"{tried} redraw points: {badWrong} differ after a mispredicted redraw, {badSkip} after skipped steps");
+        int badWrong = 0, badSkip = 0, badQuiet = 0, tried = 0;
+        foreach (int load in loads)
+            for (int k = load - Depth + 1; k <= load; k++)
+            {
+                tried++;
+                int kk = k;
+                Run wrong = Draw(end, _ => false, s => s >= kk && s < kk + Depth ? new byte[] { (byte)(pads[s][0] ^ 0xC9), (byte)(pads[s][1] ^ 0x36), 0, 0 } : null);
+                Run skipped = Draw(end, s => s >= kk && s < kk + Depth, _ => null);
+                Run quiet = Draw(end, s => s >= kk && s < kk + Depth, _ => null, quiet: true);
+                int tw = Differences(reference, wrong, out int vw), ts = Differences(reference, skipped, out int vs);
+                int tq = Differences(reference, quiet, out int vq);
+                if (tw + vw > 0) badWrong++;
+                if (ts + vs > 0) badSkip++;
+                if (tq + vq > 0) badQuiet++;
+                output.WriteLine($"steps {k}..{k + Depth - 1} (load at {load}): mispredicted {tw} tiles / {vw} VRAM bytes, skipped {ts} / {vs}, run quietly {tq} / {vq}");
+            }
+        output.WriteLine($"{tried} redraw points: {badWrong} differ after a mispredicted redraw, {badSkip} after skipped steps, {badQuiet} after quiet steps");
+        Assert.NotEmpty(loads);
+        Assert.Equal(0, badQuiet);                                                              // E25.u: the fix
+        Assert.Equal(tried, badSkip);                                                           // the bug it fixes
     }
 }

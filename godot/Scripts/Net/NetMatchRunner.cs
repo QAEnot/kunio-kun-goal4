@@ -63,7 +63,7 @@ public partial class NetMatchRunner : Node
     private BreakScreen _breakOpen = BreakScreen.Locker;                        // the captain's screen: the locker room or one it opened
     private Strings _text = null!;
     private int _drawn;
-    private long _elapsedUsec, _shownFrames, _droppedFrames;
+    private long _elapsedUsec, _shownFrames, _droppedFrames, _quietSteps;
     private bool _leaving;
 
     public override void _Ready()
@@ -211,21 +211,35 @@ public partial class NetMatchRunner : Node
         NetSmoke.Esc = ok && !Kunio.Client.Boot.SettingsOverlay.IsOpen;
     }
 
-    // The steps the session ran since the last frame, newest first chosen (at most a few: the picture follows the present).
+    // The steps the session ran since the last frame: the newest few new ones are drawn (the picture follows the present). E25.u: every
+    // other one (a rollback's re-simulations of steps drawn already, new steps past MaxStepsPerFrame) runs through the picture quietly
+    // first, in the session's order, so the picture's VRAM and field layer follow the corrected run (a full upload of the field after
+    // a goal that only the corrected run made left the stadium screen's tiles on the field).
     private void DrawNewSteps(RollbackSession session)
     {
         _tap.Sync(session.Present);
         _rollbackAudio.Confirm(session.ConfirmedSteps);
-        int due = session.Present - _drawn;
-        if (due <= 0) { _tap.Take(0); return; }
-        List<TappedNetMatch.Entry> entries = _tap.Take(Math.Min(due, MaxStepsPerFrame));
-        _rollbackAudio.SkippedSteps += due - entries.Count;
-        _drawn = session.Present;
-        foreach (TappedNetMatch.Entry e in entries)
+        int due = Math.Max(0, session.Present - _drawn);
+        List<TappedNetMatch.Entry> entries = _tap.Take(int.MaxValue);
+        int draw = Math.Min(Math.Min(due, MaxStepsPerFrame), entries.Count);
+        _rollbackAudio.SkippedSteps += due - draw;
+        if (due > 0) _drawn = session.Present;
+        for (int i = 0; i < entries.Count; i++)
         {
-            _rollbackAudio.Correct(_picture, e.ApuBefore);                      // E5.n: the synth follows the corrected run
+            TappedNetMatch.Entry e = entries[i];
             _picture.LoadSnapshot(e.Before);
-            try { _picture.Step(PadsOf(e.Inputs)); }
+            try
+            {
+                if (i < entries.Count - draw)
+                {
+                    _picture.StepQuietly(PadsOf(e.Inputs));
+                    _quietSteps++;
+                    continue;
+                }
+                _rollbackAudio.Correct(_picture, e.ApuBefore);                  // E5.n: the synth follows the corrected run
+                _picture.LoadSnapshot(e.Before);
+                _picture.Step(PadsOf(e.Inputs));
+            }
             catch (NotSupportedException ex) { GD.PrintErr("NetMatch: picture step: " + ex.Message); }
         }
     }
