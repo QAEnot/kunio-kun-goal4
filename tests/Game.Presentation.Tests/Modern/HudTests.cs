@@ -93,9 +93,9 @@ public sealed class HudTests
         Assert.Equal(Hud.Backdrop, c[(my + 6) * W + mx + 31]);
         Assert.All(new[] { 95, 96, 97 }, x => Assert.Equal(Hud.Ball, c[(my + 31) * W + mx + x]));   // the ball 3 x 3
         Assert.Equal(Hud.Backdrop, c[(my + 32) * W + mx + 94]);                // in a dark rim
-        Assert.Equal("1", Read(c, mx + 60, my + 19, 1));                       // the human: only the number, centred on the player
+        Assert.Equal(1, Tiny(c, mx + 63, my + 21));                            // the human: only the number (3 x 5), centred on the player
         int box = 0;
-        for (int y = my + 17; y < my + 29; y++) for (int x = mx + 58; x < mx + 70; x++) if (c[y * W + x] == Hud.TeamColours[0]) box++;
+        for (int y = my + 19; y < my + 28; y++) for (int x = mx + 61; x < mx + 67; x++) if (c[y * W + x] == Hud.TeamColours[0]) box++;
         Assert.Equal(0, box);                                                    // no box or square in the team's colour
     }
 
@@ -109,7 +109,33 @@ public sealed class HudTests
             r[0x314] = 0x00; r[0x327] = 0x02; r[0x34D] = 0x10; r[0x360] = 0;      // map (64, 2)
         });
         int mx = Hud.MapLeft, my = Top + Hud.MapTop;
-        Assert.Equal("1", Read(c, mx + 60, my + 1, 1));                        // one pixel down for the outline
+        Assert.Equal(1, Tiny(c, mx + 63, my + 1));                             // one pixel down for the outline
+    }
+
+    [Fact]
+    public void HiddenObjectsGetNoMark()
+    {
+        Hud hud = NewHud();
+        (byte[] c, _) = Render(hud, r =>
+        {
+            r[0x568] = 0;
+            void At(int o, int x, int y) { r[0x314 + o] = (byte)x; r[0x327 + o] = (byte)(x >> 8); r[0x34D + o] = (byte)y; r[0x360 + o] = (byte)(y >> 8); }
+            for (int o = 0; o < 13; o++) { At(o, 0x200, 0xB8); r[0x74 + o] = 0xFF; }   // all on map (64, 23), all hidden (animation $7F)
+        });
+        int mx = Hud.MapLeft, my = Top + Hud.MapTop;
+        for (int y = my + 19; y < my + 28; y++)
+            for (int x = mx + 60; x < mx + 68; x++)
+                Assert.DoesNotContain(c[y * W + x], new[] { Hud.Text, Hud.Ball, Hud.TeamColours[0], Hud.TeamColours[1] });
+    }
+
+    // The 3 x 5 digit at (x, y), -1 when none matches.
+    private static int Tiny(byte[] canvas, int x, int y)
+    {
+        var rows = new byte[Hud.TinyHeight];
+        for (int r = 0; r < Hud.TinyHeight; r++)
+            for (int col = 0; col < Hud.TinyWidth; col++)
+                if (canvas[(y + r) * W + x + col] == Hud.Text) rows[r] |= (byte)(1 << (Hud.TinyWidth - 1 - col));
+        return Array.FindIndex(Hud.TinyDigits, d => d.SequenceEqual(rows));
     }
 
     [Theory]

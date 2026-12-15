@@ -1,7 +1,7 @@
 ---
 id: E25.c
 title: Minimap: small digits, hidden objects not marked
-status: todo
+status: done
 estimate: 40m
 depends: E25.b
 scope: src/Game.Presentation/Modern/Hud.cs; tests/Game.Presentation.Tests/Modern/HudTests.cs; tasks/E25-review-fixes/c-minimap-marks/

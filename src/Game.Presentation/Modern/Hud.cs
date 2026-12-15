@@ -278,23 +278,56 @@ namespace Kunio.Game.Presentation.Modern
             HumanMarkers.Fill(ram, humans, PadHumans, human);                   // E6.h: every human, also those outside the RAM's slots
             for (int o = 0; o < 12; o++)
             {
-                if (human[o] != 0) continue;
+                if (human[o] != 0 || Hidden(ram, o)) continue;
                 (int px, int py) = Position(ram, o);
                 Dot(canvas, width, x0, y0, px, py, BotSize + 2, Backdrop);     // a dark rim: seen on any surface (developer 2026-12-02)
                 Dot(canvas, width, x0, y0, px, py, BotSize, TeamColours[o & 1]);
             }
             for (int o = 0; o < 12; o++)
             {
-                if (human[o] == 0) continue;
+                if (human[o] == 0 || Hidden(ram, o)) continue;
                 (int px, int py) = Position(ram, o);
                 string n = human[o].ToString(CultureInfo.InvariantCulture);
-                int w = n.Length * 8;
-                int hx = Clamp(px - w / 2, 1, MapWidth - w - 1), hy = Clamp(py - 4, 1, MapHeight - 9);
-                Outlined(canvas, width, x0 + hx, y0 + hy, n);                    // the digits alone in a black outline (developer 2026-12-02)
+                int w = n.Length * (TinyWidth + 1) - 1;
+                int hx = Clamp(px - w / 2, 1, MapWidth - w - 1), hy = Clamp(py - TinyHeight / 2, 1, MapHeight - TinyHeight - 1);
+                Tiny(canvas, width, x0 + hx, y0 + hy, n);                        // the digits alone in a black outline (developer 2026-12-02)
             }
+            if (Hidden(ram, 12)) return;
             (int bx, int by) = Position(ram, 12);                               // the ball last: always seen
             Dot(canvas, width, x0, y0, bx, by, BallSize + 2, Backdrop);
             Dot(canvas, width, x0, y0, bx, by, BallSize, Ball);
+        }
+
+        // E25.c: the ROM leaves an object with animation $7F out of the sprite list (07:EBA3, EBBF): the penalty modes' benched players.
+        private static bool Hidden(ReadOnlySpan<byte> ram, int o) => (ram[0x74 + o] & 0x7F) == 0x7F;
+
+        /// <summary>E25.c: the minimap's digits, 3 x 5 pixels (rows of 3 bits, bit 2 left; developer 2026-12-15: smaller numbers).</summary>
+        public const int TinyWidth = 3, TinyHeight = 5;
+
+        public static readonly byte[][] TinyDigits =
+        {
+            new byte[] { 7, 5, 5, 5, 7 }, new byte[] { 2, 6, 2, 2, 7 }, new byte[] { 7, 1, 7, 4, 7 }, new byte[] { 7, 1, 7, 1, 7 },
+            new byte[] { 5, 5, 7, 1, 1 }, new byte[] { 7, 4, 7, 1, 7 }, new byte[] { 7, 4, 7, 5, 7 }, new byte[] { 7, 1, 1, 1, 1 },
+            new byte[] { 7, 5, 7, 5, 7 }, new byte[] { 7, 5, 7, 1, 7 },
+        };
+
+        // Digits in Text over a one-pixel Backdrop outline, one pixel apart.
+        private static void Tiny(Span<byte> canvas, int width, int x, int y, string digits)
+        {
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < digits.Length; i++)
+                {
+                    byte[] g = TinyDigits[digits[i] - '0'];
+                    int gx = x + i * (TinyWidth + 1);
+                    for (int r = 0; r < TinyHeight; r++)
+                        for (int c = 0; c < TinyWidth; c++)
+                        {
+                            if ((g[r] >> (TinyWidth - 1 - c) & 1) == 0) continue;
+                            if (pass == 1) { canvas[(y + r) * width + gx + c] = Text; continue; }
+                            for (int dy = -1; dy <= 1; dy++)
+                                for (int dx = -1; dx <= 1; dx++) canvas[(y + r + dy) * width + gx + c + dx] = Backdrop;
+                        }
+                }
         }
 
         /// <summary>Mark sizes on the map, pixels.</summary>
@@ -362,19 +395,6 @@ namespace Kunio.Game.Presentation.Modern
         {
             if (!Arrows.TryGetValue(direction, out byte[]? glyph)) return;
             Glyph(canvas, width, x, y, glyph, Text);
-        }
-
-        // Digits (ASCII) in Text over a one-pixel Backdrop outline.
-        private void Outlined(Span<byte> canvas, int width, int x, int y, string digits)
-        {
-            for (int i = 0; i < digits.Length; i++, x += 8)
-            {
-                byte[] g = AsciiGlyph(digits[i]);
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++)
-                        if (dx != 0 || dy != 0) Glyph(canvas, width, x + dx, y + dy, g, Backdrop);
-                Glyph(canvas, width, x, y, g, Text);
-            }
         }
 
         private readonly byte[]?[] _ascii = new byte[128][];
