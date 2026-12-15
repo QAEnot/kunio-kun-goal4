@@ -43,6 +43,9 @@ the linked file.
   the classic game keeps the original's; in netplay the host's value. [E23](../tasks/E23-super-rules/GROUP.md)
 - 2026-12-15: the bot levels are Normal / Medium / Hard ("Обычные / Средние / Крутые", formerly fast and turbo); Medium and Hard play as
   T358's bot speeds 1 and 2; Normal stays the original AI. [E28](../tasks/E28-bot-levels/GROUP.md)
+- 2026-12-15: keepers differ from field players: Medium keepers decide every step; Hard keepers also read the game's tables as the
+  best keeper class and close the blind spots (near post, far corner, ball behind them) by own rules tuned by measurement; every
+  keeper the AI plays. [E28](../tasks/E28-bot-levels/GROUP.md)
 - 2026-12-10: custom teams (team editor, E7): own behaviour and graphics on every screen, mirror matches later; playable in every
   new mode incl. the series (more than 12 opponents) and netplay, not in the classic 4:3 game (stays the original); stadium/weather/music/AI set are own fields defaulting to a classic
   group; supers, faces and poses per character for every team; new supers composed of phases deferred (pick existing ones first);

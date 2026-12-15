@@ -9,3 +9,15 @@ depends: E14
 The developer: only the normal bots play today; write the AI of the fast and turbo bots and rename them to medium ("средние")
 and hard ("крутые"). The levels come from T358's bot speed (`$070B`, research/notes/T358.md, E12.b); Normal stays the original AI
 (developer, 2026-12-01). Found in the hack (E28.a): its three readers of `$070B`, two of them gameplay patches.
+
+## Keepers (developer, 2026-12-15)
+The developer: keepers must behave unlike field players; at Hard their decisions are faster, they close the blind spots and adapt
+better to close shots. Answers (2026-12-15):
+- blind spots = the near post (a shot from a sharp angle), the far corner (a cross or a shot across), the ball behind the keeper
+  (lobbed over or played past after a run-out);
+- Medium: the keepers' faster decisions only; Hard: everything;
+- every keeper the AI plays (the bots' teams and the humans' teams alike);
+- values: the game's own tables read as the best keeper class where they exist, own rules for the blind spots, tuned by measurement.
+
+## Order
+a (T358 levels) -> b (smoke) -> c (keepers: decisions every step, best-class tables) -> d (keepers: blind spots, measured).
