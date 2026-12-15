@@ -118,7 +118,9 @@ Tools: `research/tools/t358_dis.py <rom> <banks 8000,A000,C000,E000> <start> [n]
   T358 player frame id. Build it from runs: record (`$0459+x` movement, `$74+x` in the original) against `$7B60+x` in T358 for the
   same situations, or from T358's animation script tables (not located yet for players). Done in E16.c: see "Frame choice of the
   players" below (the scripts are 1C:$8200 by `$0459,X`).
-- Sheets show the records as stored (facing right); the game mirrors whole objects by `$7B70` (direction): mirror in the client.
+- Sheets show the records as stored, **facing left** (corrected in E27.j: `$04A3` = `$80` is facing left, `ShotPreview`, and the
+  builder mirrors when bit 7 is clear, `T358Players`; the editor's kick preview showed the kicker turned away from the goal).
+  The game mirrors whole objects by `$7B70` (direction): mirror in the client for a right-facing object.
 - Kits are colours, not graphics: recolour slots 3-6 from `kits.json` (the slot map gives the slot of every pixel). Default kits:
   side 0 `$00`, side 1 `$3A`.
 - Ball effect colours (slots 12-15) change with the ball frame; ordinary ball frames 0-7 roll ($9642: 4 frames by speed).
