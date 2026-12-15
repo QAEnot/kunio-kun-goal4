@@ -53,6 +53,7 @@ namespace Kunio.Game.Core
                 ClassicCpuSpace.FarCallEffects(ram, rom, 0x29);
                 SetPieceSetup(ram, rom);
                 if (ClassicStepState.Current?.Humans is { } humans) Flow.HumanSetPiece.Take(ram, humans);   // E6.e: the AI takes it
+                if (ClassicStepState.Current is { Rules: { } }) Flow.HumanSetPiece.KeepersStay(ram);       // E25.g: the keepers stay the humans'
                 return;
             }
 

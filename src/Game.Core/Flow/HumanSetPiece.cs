@@ -25,6 +25,15 @@ namespace Kunio.Game.Core.Flow
             if (taker < Keeper && humans.HumanOf(taker) != 0) ram[0x650 + taker] |= 0x80;
         }
 
+        /// <summary>E25.g (developer 2026-12-15, not the ROM; a match with rules): after 01:BE88 the keepers take back their control bit
+        /// from `$068C/$068D` (as animation command $F2 does when the set piece ends), except the keeper who takes it (`$04D6`).</summary>
+        public static void KeepersStay(Span<byte> ram)
+        {
+            int taker = ram[0x4D6];
+            if (taker != Keeper) ram[0x650 + Keeper] = (byte)((ram[0x650 + Keeper] & 0x7F) | ram[0x68C]);
+            if (taker != Keeper + 1) ram[0x650 + Keeper + 1] = (byte)((ram[0x650 + Keeper + 1] & 0x7F) | ram[0x68D]);
+        }
+
         public static void GiveBack(Span<byte> ram, HumanControl humans)
         {
             if (humans is null) throw new ArgumentNullException(nameof(humans));
