@@ -56,7 +56,7 @@ public abstract partial class UiScreenView : Control
         UiColors.TitleRgb.CopyTo(_extra, (UiColors.TitleBlue - 64) * 3);      // E18.p
         _sprites = MenuSprites.Create(KunioSession.SpriteImage);              // E18.f: the hack's markers and figures
         _canvas.Sprites = _sprites != null;
-        _reader = new PadReader(PadBindings.Load()) { Overlay = Overlay };
+        _reader = new PadReader(PadBindings.Load()) { Overlay = Overlay, MenuKeys = true };
         _reader.IgnoreHeld();                                                   // the press that opened this screen
         _rgb = new byte[_canvas.Width * _canvas.Height * 3];
         _image = Image.CreateEmpty(_canvas.Width, _canvas.Height, false, Image.Format.Rgb8);
@@ -95,7 +95,7 @@ public abstract partial class UiScreenView : Control
     /// <summary>E22.e: the pads read again from the saved bindings, keys held now ignored until released (after a rebind).</summary>
     protected void ReloadPads()
     {
-        _reader = new PadReader(PadBindings.Load()) { Overlay = Overlay };
+        _reader = new PadReader(PadBindings.Load()) { Overlay = Overlay, MenuKeys = true };
         _reader.IgnoreHeld();
     }
 

@@ -14,6 +14,21 @@ public sealed class PadReader
 {
     public const float StickThreshold = 0.5f;
 
+    /// <summary>E25.b: a stick direction held turns off only below this (no chatter of a value hovering at the threshold).</summary>
+    public const float StickRelease = 0.3f;
+
+    /// <summary>E25.b: the menu's fixed keys on pad 0 (developer 2026-12-15): arrows, Enter = Start, Space = A, Backspace = B.</summary>
+    public static readonly (Key Key, byte Bit)[] MenuKeyMap =
+    {
+        (Key.Up, PadBits.Up), (Key.Down, PadBits.Down), (Key.Left, PadBits.Left), (Key.Right, PadBits.Right),
+        (Key.Enter, PadBits.Start), (Key.Space, PadBits.A), (Key.Backspace, PadBits.B),
+    };
+
+    /// <summary>E25.b: pad 0 also reads <see cref="MenuKeyMap"/>'s keys that no pad has bound (UI screens).</summary>
+    public bool MenuKeys { get; set; }
+
+    private readonly byte[] _stick = new byte[PadBindings.Pads];
+
     private readonly byte[] _latched = new byte[PadBindings.Pads];
     private readonly byte[] _ignored = new byte[PadBindings.Pads];
 
@@ -103,6 +118,9 @@ public sealed class PadReader
             Key key = Bindings.Keys[pad, i];
             if (key != Key.None && Godot.Input.IsPhysicalKeyPressed(key)) bits |= PadBits.All[i].Bit;
         }
+        if (MenuKeys && pad == 0)
+            foreach ((Key key, byte bit) in MenuKeyMap)
+                if (!Bound(key) && Godot.Input.IsPhysicalKeyPressed(key)) bits |= bit;
         int slot = Bindings.Joypad[pad];
         Godot.Collections.Array<int> connected = Godot.Input.GetConnectedJoypads();
         if (slot >= 0 && slot < connected.Count)
@@ -113,11 +131,27 @@ public sealed class PadReader
             if (Godot.Input.IsJoyButtonPressed(device, JoyButton.Back)) bits |= PadBits.Select;
             if (Godot.Input.IsJoyButtonPressed(device, JoyButton.Start)) bits |= PadBits.Start;
             float x = Godot.Input.GetJoyAxis(device, JoyAxis.LeftX), y = Godot.Input.GetJoyAxis(device, JoyAxis.LeftY);
-            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadUp) || y <= -StickThreshold) bits |= PadBits.Up;
-            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadDown) || y >= StickThreshold) bits |= PadBits.Down;
-            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadLeft) || x <= -StickThreshold) bits |= PadBits.Left;
-            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadRight) || x >= StickThreshold) bits |= PadBits.Right;
+            byte stick = (byte)(Axis(pad, PadBits.Up, -y) | Axis(pad, PadBits.Down, y) | Axis(pad, PadBits.Left, -x) | Axis(pad, PadBits.Right, x));
+            _stick[pad] = stick;
+            bits |= stick;
+            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadUp)) bits |= PadBits.Up;
+            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadDown)) bits |= PadBits.Down;
+            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadLeft)) bits |= PadBits.Left;
+            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadRight)) bits |= PadBits.Right;
         }
+        else _stick[pad] = 0;
         return bits;
+    }
+
+    // E25.b: on at StickThreshold, off below StickRelease (developer 2026-12-15: some gamepads acted like turbo on the d-pad).
+    private byte Axis(int pad, byte bit, float value) =>
+        value >= ((_stick[pad] & bit) != 0 ? StickRelease : StickThreshold) ? bit : (byte)0;
+
+    private bool Bound(Key key)
+    {
+        for (int p = 0; p < PadBindings.Pads; p++)
+            for (int i = 0; i < 8; i++)
+                if (Bindings.Keys[p, i] == key) return true;
+        return false;
     }
 }
