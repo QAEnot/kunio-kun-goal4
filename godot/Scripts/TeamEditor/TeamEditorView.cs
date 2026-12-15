@@ -118,6 +118,8 @@ public partial class TeamEditorView : Control
         _supers = new SupersView(_text, _artView, _settings.ShotRule == ShotRule.Hack) { Name = _text["editor.tab.supers"] };   // E27.c
         tabs.AddChild(_supers);
         _supers.Message += m => _status.Text = m;
+        _supers.ContentChanged += ReloadKeepingDraft;                           // E27.h: a super saved or deleted
+        _supers.Assign += AssignSuper;
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
         scroll.AddChild(right);
 
@@ -165,6 +167,7 @@ public partial class TeamEditorView : Control
         FillList(at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
         if (Array.IndexOf(args, "--art") >= 0) Callable.From(() => tabs.CurrentTab = 1).CallDeferred();   // E7.v: open on the graphics tab
         if (Array.IndexOf(args, "--supers") >= 0) Callable.From(() => tabs.CurrentTab = 2).CallDeferred();   // E27.c: the supers tab
+        if (Array.IndexOf(args, "--new-super") >= 0) Callable.From(() => { tabs.CurrentTab = 2; _supers.NewSuper(); }).CallDeferred();   // E27.h
     }
 
     private Button Tool(HBoxContainer box, string key, Action pressed)
@@ -278,7 +281,8 @@ public partial class TeamEditorView : Control
 
         _characters.Clear();
         TreeItem root = _characters.CreateItem();
-        string superList = string.Join(",", SuperIds.Select(s => $"${s:X2} {_text[TeamSheet.SuperKey(s)]}".Replace(",", " /")));
+        string superList = string.Join(",", SuperIds.Select(s => $"${s:X2} {_text[TeamSheet.SuperKey(s)]}".Replace(",", " /"))
+            .Concat(CustomSupers.Select(e => $"★ {e.Name(_text)}".Replace(",", " /"))));   // E27.h: the mods' supers after the classic ones
         for (int i = 0; i < d.Characters.Count; i++)
         {
             CharacterDraft c = d.Characters[i];
@@ -293,7 +297,7 @@ public partial class TeamEditorView : Control
             Range(row, ColSkills, null, c.Skills, 255, edit);
             row.SetTooltipText(ColSkills, Convert.ToString(c.Skills, 2).PadLeft(8, '0'));
             row.SetText(8, $"${c.Extra1:X2} ${c.Extra2:X2}");
-            Range(row, ColSuper, superList, Array.IndexOf(SuperIds, c.SuperId), SuperIds.Length - 1, edit);
+            Range(row, ColSuper, superList, SuperIndex(c), SuperIds.Length + CustomSupers.Count - 1, edit);
             Range(row, ColPower, null, c.SuperPower, 255, edit);
         }
         _artView.ShowArt(KunioSession.SpriteImage, _art, Entry?.ClassicIndex ?? ClassicOf(d.Template), edit);
@@ -402,7 +406,10 @@ public partial class TeamEditorView : Control
             case ColContact: c.Contact = v; break;
             case ColAi: c.AiClass = v; break;
             case ColSkills: c.Skills = v; row.SetTooltipText(col, Convert.ToString(v, 2).PadLeft(8, '0')); break;
-            case ColSuper: c.SuperId = SuperIds[v]; break;
+            case ColSuper:
+                if (v < SuperIds.Length) { c.SuperId = SuperIds[v]; c.SuperRef = null; }
+                else c.SuperRef = CustomSupers[v - SuperIds.Length].StableId;                           // E27.h
+                break;
             case ColPower: c.SuperPower = v; break;
         }
         Changed();
@@ -517,6 +524,59 @@ public partial class TeamEditorView : Control
             _status.Text = _text.Format("editor.save_failed", x.Message);
             return false;
         }
+    }
+
+    // E27.h: the mods' custom supers (the super column's entries after the classic ids).
+    private IReadOnlyList<SuperEntry> CustomSupers => KunioSession.Content?.Teams.Supers ?? Array.Empty<SuperEntry>();
+
+    // The super column's value of a character: a classic id's place, or a custom super's after them (-1: a ref not loaded).
+    private int SuperIndex(CharacterDraft c)
+    {
+        if (c.SuperRef == null) return Array.IndexOf(SuperIds, c.SuperId);
+        int k = CustomSupers.ToList().FindIndex(e => e.StableId == c.SuperRef);
+        return k < 0 ? -1 : SuperIds.Length + k;
+    }
+
+    /// <summary>E27.h: the supers tab gives character <paramref name="character"/> a classic super (<paramref name="id"/>) or a custom
+    /// one (<paramref name="key"/>); refused (false) for a classic team.</summary>
+    public bool AssignSuper(int character, int id, string? key)
+    {
+        if (Draft is not { } d || character < 0 || character >= d.Characters.Count) return false;
+        if (!Editable) { _status.Text = _text["editor.classic_readonly"]; return false; }
+        CharacterDraft c = d.Characters[character];
+        if (key != null) c.SuperRef = key;
+        else if (TeamFile.IsSuper(id)) { c.SuperId = id; c.SuperRef = null; }
+        else return false;
+        if (_characters.GetRoot()?.GetChild(character) is { } row)
+        {
+            _filling = true;
+            row.SetRange(ColSuper, SuperIndex(c));
+            _filling = false;
+        }
+        Changed();
+        return true;
+    }
+
+    /// <summary>E27.h: loads the mods again after a super was saved or deleted, keeping the team draft and its unsaved changes; the
+    /// supers tab then shows <paramref name="key"/>.</summary>
+    public void ReloadKeepingDraft(string? key)
+    {
+        if (RomPicker.PackPath is not { } pack) return;
+        KunioSession.UsePack(ModSet.Load(pack, ModsDir, _settings.Mods, out IReadOnlyList<string> skipped));
+        string? selected = Entry?.StableId;
+        _teams.Clear();
+        _teams.AddRange(KunioSession.Content!.Teams.Entries);
+        _selected = selected == null ? -1 : _teams.FindIndex(t => t.StableId == selected);
+        bool dirty = Dirty;
+        if (Draft != null)
+        {
+            ShowDraft();
+            Dirty = dirty;
+            UpdateTitle();
+            UpdateButtons();
+        }
+        _supers.Reload(key);
+        if (skipped.Count > 0) _status.Text = string.Concat(skipped.Select(s => _text.Format("boot.mod_skipped", s) + "\n"));
     }
 
     // The registry again from the pack and the mods folder; returns the lines naming the mods that were skipped (a broken mod

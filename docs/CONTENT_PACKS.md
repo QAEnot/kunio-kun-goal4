@@ -239,6 +239,7 @@ classic teams. Classic supers are never edited in place.
 | `sound` | 0 or an existing sound effect id, requested when the phase starts | script `$F1` |
 | `frames` | 1+ steps `{ticks 1-239, look 0-255, sound}`: the ball's look for `ticks` frames; with `art` a cell of the art, without it the original ball frame (`$80` byte, bit 7 = not mirrored) | script 04:BE08 |
 | `after` | `"loop"` (default), `"hold"` the last look, `"next"`: the phase ends with its frames (many original scripts do) | `$FE`/`$FC`, 0, `$FF` |
+| `loopFrom` | the step a loop starts again from (default 0) | `$FC` target |
 
 `startSound`: 0 = the original's start sound of ids from 4 (04:BC5F), else a sound id. Core writes the original's subtype for the strength
 and clamp (2 → 4; 1 → 1; 1 without the clamp → 3; strength 2 without the clamp is subtype 4 plus the custom row's clamp flag), so every
@@ -255,6 +256,10 @@ rule tied to subtypes keeps working (SHOT_DATA.md §2). The phases of Brazil's $
 - Errors: `InvalidValue` (ranges, more than 6 phases, `next` out of range, a look past the art, an art PNG of another size or not
   indexed), `UnknownField`, `UnknownSuper` (a ref not loaded), `FileMissing` (the art is not a `super-art` file of the pack). Super files
   are gameplay data (gameplay hash); the art (kind `super-art`, `graphics/<id>.super.png` as the editor writes it) is presentation.
+- Names: `name.ru`, `name.en` 1-40 characters. Editor (E27.h): "+ Новый" on the supers tab writes the selected classic super as
+  phases (`ShotPreview.FromClassic`: every classic super of both rules converts exactly, `ClassicAsCustomTests`); the export of a
+  custom super is a format 2 file with its art (own, or the original frames drawn into a sheet) that "Импорт…" reads back; a classic
+  export's JSON (format 1, `sheet` + `looks`) maps the original frames to the sheet's cells.
 - Loader (E27.g): `SuperFile` (`src/Game.Content/Teams/SuperFile.cs`), `TeamRegistry.Supers`/`FindSuper`, `ModWriter.SaveSuper` /
   `DeleteSuper` (refused while a team file of the mod names the super).
 

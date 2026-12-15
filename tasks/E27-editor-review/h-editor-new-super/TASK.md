@@ -1,10 +1,10 @@
 ---
 id: E27.h
 title: Editor: "Новый" super, phase editor with live preview, ball art import, assign to characters, save
-status: todo
+status: done
 estimate: 90m
 depends: E27.g
-scope: godot/Scripts/TeamEditor/; src/Game.Content/Teams/; data/text/; godot/Scripts/Boot/RomPicker.cs; tasks/E27-editor-review/h-editor-new-super/
+scope: godot/Scripts/TeamEditor/; godot/Scripts/Boot/RomPicker.cs; src/Game.Content/Teams/; src/Game.Core/Shots/; tests/Game.Core.Tests/Shots/; tests/Game.Content.Tests/Teams/; data/text/; docs/CONTENT_PACKS.md; tasks/E27-editor-review/h-editor-new-super/
 owner:
 assignee: claude
 needs: rom

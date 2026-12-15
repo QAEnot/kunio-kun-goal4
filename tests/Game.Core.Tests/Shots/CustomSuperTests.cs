@@ -155,3 +155,31 @@ public sealed class CustomSuperTests
         Assert.Throws<ArgumentException>(() => new SuperTable(new[] { Super("p/bad", Phase(8, 0, next: 3)) }));
     }
 }
+
+/// <summary>E27.h: every classic super written as phases of parts (the editor's "new from this super") flies as the original.</summary>
+public sealed class ClassicAsCustomTests
+{
+    [SkippableTheory]
+    [InlineData(ShotRule.Original)]
+    [InlineData(ShotRule.Hack)]
+    public void ClassicSupersConvertExactly(ShotRule rule)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var differ = new List<string>();
+        for (int id = 1; id <= 0x30; id++)
+        {
+            if (!ShotPreview.IsSuper(rule, id)) continue;
+            ShotPath classic = ShotPreview.Run(rom, rule, (byte)id);
+            CustomSuper own = ShotPreview.FromClassic(rom, rule, id, $"t/{id:x2}");
+            Assert.Null(own.Problem());
+            ShotPath custom = ShotPreview.Run(rom, rule, own);
+            int n = Math.Min(classic.Frames.Count, custom.Frames.Count);
+            int f = Enumerable.Range(0, n).FirstOrDefault(i => classic.Frames[i].X != custom.Frames[i].X || classic.Frames[i].Y != custom.Frames[i].Y
+                || classic.Frames[i].Z != custom.Frames[i].Z || classic.Frames[i].Animation != custom.Frames[i].Animation, -1);
+            if (f >= 0 || classic.Frames.Count != custom.Frames.Count || classic.End != custom.End)
+                differ.Add($"${id:X2}: frame {f}, {classic.Frames.Count}/{custom.Frames.Count} frames, {classic.End}/{custom.End}");
+        }
+        Assert.True(differ.Count == 0, string.Join("\n", differ));
+    }
+}
