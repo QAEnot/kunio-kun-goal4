@@ -4,15 +4,26 @@ using Kunio.Game.Core.Flow;
 
 namespace Kunio.Game.Core.Shots
 {
-    /// <summary>One frame of a previewed shot: ball position (field units), super id and subtype of the running link.</summary>
+    /// <summary>One frame of a previewed shot: ball position (field units), super id and subtype of the running link; E27.c: the ball's
+    /// animation byte <c>$80</c> (frame, bit 7 = not mirrored) as the super's script set it, its sprite set <c>$6D</c> and the sprite CHR
+    /// bank <c>$05BB</c> the match selects for that frame (far $16, <see cref="ClassicSpriteBanks"/>).</summary>
     public readonly struct ShotFrame
     {
-        public ShotFrame(int x, int y, int z, byte super, byte subtype) { X = x; Y = y; Z = z; Super = super; Subtype = subtype; }
+        public ShotFrame(int x, int y, int z, byte super, byte subtype) : this(x, y, z, super, subtype, 0, 0, 0) { }
+
+        public ShotFrame(int x, int y, int z, byte super, byte subtype, byte animation, byte spriteSet, byte bank)
+        {
+            X = x; Y = y; Z = z; Super = super; Subtype = subtype; Animation = animation; SpriteSet = spriteSet; Bank = bank;
+        }
+
         public int X { get; }
         public int Y { get; }
         public int Z { get; }
         public byte Super { get; }
         public byte Subtype { get; }
+        public byte Animation { get; }
+        public byte SpriteSet { get; }
+        public byte Bank { get; }
     }
 
     /// <summary>How a previewed shot ended.</summary>
@@ -90,6 +101,7 @@ namespace Kunio.Game.Core.Shots
             ram[0x34D + Ball] = (byte)kickY; ram[0x360 + Ball] = (byte)(kickY >> 8);
             ram[0x386 + Ball] = (byte)kickZ; ram[0x399 + Ball] = (byte)(kickZ >> 8);
             ram[0x57] = 2;
+            ram[0x61 + Ball] = rom.ReadByte(ClassicRomAddress.Source(0, 0xBDC9 + Ball));   // E27.c: the ball's sprite set (00:BDC9, kickoff)
             ClassicActionTransition.InitializeMovement(ram, Ball, 0x05);
             ram[0x50F] = superId; ram[0x510] = 0; ram[0x512] = 0;
             ram[0x4F0] = 0x28;
@@ -107,8 +119,9 @@ namespace Kunio.Game.Core.Shots
                     if ((ram[0x459 + Ball] & 0x7F) == 0x05) ClassicBallBounds.Run(ram, Ball, rom);
                     byte super = (byte)(ram[0x50F] & 0x7F);
                     if (super != chain[chain.Count - 1] && ram[0x510] != 0) chain.Add(super);
+                    ClassicSpriteBanks.SelectBallBank(ram, rom);                     // E27.c: the ball's CHR bank (presentation byte $05BB)
                     frames.Add(new ShotFrame(ram[0x314 + Ball] | ram[0x327 + Ball] << 8, ram[0x34D + Ball] | ram[0x360 + Ball] << 8,
-                        (short)(ram[0x386 + Ball] | ram[0x399 + Ball] << 8), super, ram[0x510]));
+                        (short)(ram[0x386 + Ball] | ram[0x399 + Ball] << 8), super, ram[0x510], ram[0x74 + Ball], ram[0x61 + Ball], ram[0x5BB]));
                     if ((ram[0x52A] | ram[0x52B]) != 0) { end = ShotEnd.Goal; break; }
                     byte movement = (byte)(ram[0x459 + Ball] & 0x7F);
                     if (movement == 0x06) { end = ShotEnd.Landed; break; }

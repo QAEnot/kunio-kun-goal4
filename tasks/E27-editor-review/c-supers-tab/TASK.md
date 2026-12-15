@@ -1,7 +1,7 @@
 ---
 id: E27.c
 title: Team editor: "Супер-удары" tab with the supers list and an animated preview (kicker and ball with its frames)
-status: todo
+status: done
 estimate: 90m
 depends: E27.b
 scope: godot/Scripts/TeamEditor/; src/Game.Core/Shots/ShotPreview.cs; src/Game.Presentation/; tests/Game.Core.Tests/Shots/; tests/Game.Presentation.Tests/; godot/Scripts/Boot/RomPicker.cs; data/text/; tasks/E27-editor-review/c-supers-tab/
