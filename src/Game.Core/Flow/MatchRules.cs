@@ -18,7 +18,7 @@ namespace Kunio.Game.Core.Flow
     public sealed class MatchRules
     {
         public MatchRules(int halfSeconds, bool overtime, int overtimeSeconds, bool penalties, MatchMode mode = MatchMode.Minibattle, bool holdsBreaks = false,
-            ShotRule shotRule = ShotRule.Hack)
+            ShotRule shotRule = ShotRule.Hack, BotSpeed botSpeed = BotSpeed.Normal)
         {
             if (mode != MatchMode.Minibattle && mode != MatchMode.PenaltyTournament && mode != MatchMode.PenaltyTraining)
                 throw new ArgumentOutOfRangeException(nameof(mode));
@@ -32,11 +32,13 @@ namespace Kunio.Game.Core.Flow
             HoldsBreaks = holdsBreaks;
             if (shotRule != ShotRule.Original && shotRule != ShotRule.Hack) throw new ArgumentOutOfRangeException(nameof(shotRule));
             ShotRule = shotRule;
+            if (botSpeed != BotSpeed.Normal && botSpeed != BotSpeed.Medium && botSpeed != BotSpeed.Hard) throw new ArgumentOutOfRangeException(nameof(botSpeed));
+            BotSpeed = botSpeed;
         }
 
         public MatchRules(MatchConfig config, bool holdsBreaks = false)
             : this((config ?? throw new ArgumentNullException(nameof(config))).HalfSeconds, config.Overtime, config.OvertimeSeconds, config.Penalties, config.Mode, holdsBreaks,
-                config.ShotRule)
+                config.ShotRule, config.BotSpeed)
         {
         }
 
@@ -46,6 +48,9 @@ namespace Kunio.Game.Core.Flow
 
         /// <summary>E23: the super shots (<see cref="Flow.ShotRule"/>; <see cref="T358Supers"/> for Hack).</summary>
         public ShotRule ShotRule { get; }
+
+        /// <summary>E28.a: the bots' level (<see cref="T358Bots"/>); Normal is the original AI.</summary>
+        public BotSpeed BotSpeed { get; }
 
 
         public int HalfSeconds { get; }

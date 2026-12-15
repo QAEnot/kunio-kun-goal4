@@ -29,7 +29,7 @@ public sealed class UiDemoScreen : UiScreen
         HalfTimeRow.Changed += v => HalfTime = v;
         Elements.Add(HalfTimeRow);
         Elements.Add(new UiHeader(t["match.bot_speed"]) { Y = 88 });
-        BotSpeedRow = new UiOptionRow(new[] { t["match.bot.normal"], t["match.bot.fast"], t["match.bot.turbo"] }, BotSpeed) { Y = 112 };
+        BotSpeedRow = new UiOptionRow(new[] { t["match.bot.normal"], t["match.bot.medium"], t["match.bot.hard"] }, BotSpeed) { Y = 112 };
         BotSpeedRow.Changed += v => BotSpeed = v;
         Elements.Add(BotSpeedRow);
         Elements.Add(new UiHeader(t["match.humidity"], rules: true, icon: null) { Y = 152 });

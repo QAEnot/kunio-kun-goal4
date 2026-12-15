@@ -7,7 +7,7 @@ public sealed class MatchConfigTests
 {
     private static MatchConfig Full() => new(
         humans0: 6, humans1: 2, mode: MatchMode.PenaltyTraining, overtime: true, overtimeSeconds: 600, penalties: true, hostTeam: 1,
-        selectSwitch: true, halfSeconds: 600, botSpeed: BotSpeed.Turbo, humidity: 100, rain: 4, wind: 3, surface: FieldSurface.Sand,
+        selectSwitch: true, halfSeconds: 600, botSpeed: BotSpeed.Hard, humidity: 100, rain: 4, wind: 3, surface: FieldSurface.Sand,
         lightning: 3, tornado: 2, team0: 13, team1: 13, allowSameTeam: true, autoban: true, autobanCount: 10, captainMayMoveHumans: true,
         viewRule: ClassicViewRule.Classic,
         lineup0: new TeamLineup(Formation.F221, new byte[] { 5, 4, 3, 2, 1, 0 }, new byte[] { 11, 9, 7, 5, 3, 1 }, 7),
@@ -39,7 +39,7 @@ public sealed class MatchConfigTests
 
         MatchConfig r = MatchConfig.Read(Full().ToBytes());
         Assert.Equal((6, 2, 13, 13), (r.Humans(0), r.Humans(1), r.Team(0), r.Team(1)));
-        Assert.Equal((MatchMode.PenaltyTraining, BotSpeed.Turbo, FieldSurface.Sand, ClassicViewRule.Classic), (r.Mode, r.BotSpeed, r.Surface, r.ViewRule));
+        Assert.Equal((MatchMode.PenaltyTraining, BotSpeed.Hard, FieldSurface.Sand, ClassicViewRule.Classic), (r.Mode, r.BotSpeed, r.Surface, r.ViewRule));
         Assert.Equal((600, 600, 100, 4, 3, 3, 2, 10, 1), (r.OvertimeSeconds, r.HalfSeconds, r.Humidity, r.Rain, r.Wind, r.Lightning, r.Tornado, r.AutobanCount, r.HostTeam));
         Assert.True(r.Overtime && r.Penalties && r.SelectSwitch && r.Autoban && r.CaptainMayMoveHumans && r.AllowSameTeam);
         Assert.Equal(new byte[] { 11, 9, 7, 5, 3, 1 }, r.Lineup(0).Controllers.ToArray());

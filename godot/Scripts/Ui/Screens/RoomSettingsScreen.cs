@@ -84,7 +84,7 @@ public sealed class RoomSettingsScreen : UiScreen
 
         int min = MatchSettingsScreen.MinMinutes, max = MatchSettingsScreen.MaxMinutes;
         HalfRow = Row(96, t["net.settings.half"], Enumerable.Range(min, max - min + 1).Select(m => m.ToString()), Minutes - min, v => Minutes = v + min);
-        Row(112, t["net.settings.bots"], new[] { t["match.bot.normal"], t["match.bot.fast"], t["match.bot.turbo"] }, BotSpeed, v => BotSpeed = v);
+        Row(112, t["net.settings.bots"], new[] { t["match.bot.normal"], t["match.bot.medium"], t["match.bot.hard"] }, BotSpeed, v => BotSpeed = v);
         Row(128, t["net.settings.humidity"], Enumerable.Range(0, 6).Select(i => (i * 20).ToString()), Humidity, v => Humidity = v);
         Row(144, t["net.settings.view"], new[] { t["net.settings.view.wide"], t["net.settings.view.classic"] }, View, v => View = v);
         Row(160, t["net.settings.shots"], new[] { t["net.settings.shots.original"], t["net.settings.shots.hack"] }, Shots, v => Shots = v);
