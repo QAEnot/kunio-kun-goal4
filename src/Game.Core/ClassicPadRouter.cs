@@ -90,6 +90,8 @@ namespace Kunio.Game.Core
             if (action is int chosen)
             {
                 ram[ActionNumber + obj] = (byte)chosen;               // B721
+                if (obj >= 0x0A && IsDive(chosen) && (ram[0x1D] & 0x0C) != 0 && ClassicStepState.Current is { Rules: { } })
+                    ram[NewAngle + obj] = rom.ReadByte(AngleTable.Offset(ram[0x1D] & 0x0C));   // E25.h: the dive follows up/down
                 return;
             }
 
@@ -133,6 +135,9 @@ namespace Kunio.Game.Core
         }
 
         private static bool Negative(int value) => (value & 0x80) != 0;
+
+        /// <summary>E25.h: the keepers' dive and catch actions (research/notes/AI.md, order $0E 03:89DD).</summary>
+        internal static bool IsDive(int action) => action == 0x28 || action == 0x29 || action == 0x3E || action == 0x3F || action == 0x52 || action == 0x54;
 
         private static int Rule(Span<byte> ram, ClassicPrgRom rom, int rules, int index) =>
             ReadMapped(ram, rom, rules + index);

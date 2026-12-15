@@ -126,6 +126,40 @@ public class ClassicPadInputRomTests
         _output.WriteLine($"07:FAEE: {4 * perPad} calls matched all non-stack RAM bytes.");
     }
 
+    /// <summary>E25.h: in a match with rules a keeper's dive takes the angle of up/down held; everything else is the ROM's port.</summary>
+    [SkippableFact]
+    public void KeeperDiveFollowsUpDownWithRules()
+    {
+        var (_, prg) = Setup();
+        var random = new Random(0x8A27);
+        var state = new ClassicStepState { Rules = new Kunio.Game.Core.Flow.MatchRules(new Kunio.Game.Core.Flow.MatchConfig(1, 1)) };
+        byte[] initial = new byte[0x800];
+        int dives = 0;
+        for (int i = 0; i < 40_000; i++)
+        {
+            random.NextBytes(initial);
+            int pad = random.Next(4);
+            byte obj = (byte)random.Next(0x0A, 0x0C);
+            initial[0x568 + pad] = obj;
+            initial[0x650 + obj] &= 0x7F;
+            initial[0x479 + obj] |= 0x80;
+            byte[] classic = (byte[])initial.Clone(), rules = (byte[])initial.Clone();
+            try { ClassicPadRouter.Route(classic, pad, prg); }
+            catch (Exception e) when (e is ClassicRomHangException or NotSupportedException) { continue; }
+            using (ClassicStepState.Enter(state)) ClassicPadRouter.Route(rules, pad, prg);
+            bool dive = ClassicPadRouter.IsDive(classic[0x479 + obj]) && classic[0x479 + obj] != initial[0x479 + obj] && (classic[0x1D] & 0x0C) != 0;
+            if (dive)
+            {
+                dives++;
+                Assert.Equal((classic[0x1D] & 0x08) != 0 ? 0x00 : 0x80, rules[0x4B0 + obj]);
+                rules[0x4B0 + obj] = classic[0x4B0 + obj];
+            }
+            Assert.Equal(classic, rules);
+        }
+        _output.WriteLine($"{dives} dives with up/down held");
+        Assert.True(dives > 50, $"only {dives} dives");
+    }
+
     [SkippableFact]
     public void RouterMatchesRomOnBiasedRandomState()
     {
