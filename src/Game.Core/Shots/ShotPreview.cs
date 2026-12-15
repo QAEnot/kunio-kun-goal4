@@ -116,11 +116,29 @@ namespace Kunio.Game.Core.Shots
             return new SuperLink((byte)id, next, subtype, B4(0xBD4A + y), B4(0xBD4B + y), B4(0xBD5E + subtype));
         }
 
-        public static ShotPath Run(ClassicPrgRom rom, ShotRule rule, byte superId, int kickX = KickX, int kickY = KickY,
+        /// <summary>E27.f: link <paramref name="id"/> as Core reads it with the custom supers of <paramref name="customs"/>.</summary>
+        public static SuperLink Link(ClassicPrgRom rom, ShotRule rule, int id, SuperTable? customs)
+        {
+            if (customs?.Get(id) is { } row)
+                return new SuperLink((byte)id, row.Next, row.Subtype, row.Speed, row.Lift, row.Timer);
+            return Link(rom, rule, id);
+        }
+
+        /// <summary>E27.f: a custom super (a draft of the editor) run as Core runs it in a match: its first phase gets id $31.</summary>
+        public static ShotPath Run(ClassicPrgRom rom, ShotRule rule, CustomSuper super, int kickX = KickX, int kickY = KickY,
             int kickZ = KickZ, bool facingLeft = false, int frameLimit = 400)
         {
+            if (super is null) throw new ArgumentNullException(nameof(super));
+            var table = new SuperTable(new[] { super });
+            return Run(rom, rule, (byte)table.IdOf(super.Key), kickX, kickY, kickZ, facingLeft, frameLimit, table);
+        }
+
+        public static ShotPath Run(ClassicPrgRom rom, ShotRule rule, byte superId, int kickX = KickX, int kickY = KickY,
+            int kickZ = KickZ, bool facingLeft = false, int frameLimit = 400, SuperTable? customs = null)
+        {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
-            if (!IsSuper(rule, superId)) throw new ArgumentOutOfRangeException(nameof(superId), "Not a super of this rule.");
+            if (!IsSuper(rule, superId) && !(customs?.IsCustom(superId) ?? false))
+                throw new ArgumentOutOfRangeException(nameof(superId), "Not a super of this rule.");
             var ram = new byte[ClassicMatch.StateSize];
             for (int o = 0; o < 12; o++)
             {
@@ -147,7 +165,7 @@ namespace Kunio.Game.Core.Shots
             var frames = new List<ShotFrame>();
             var chain = new List<byte> { superId };
             ShotEnd end = ShotEnd.Limit;
-            var state = new ClassicStepState { Rules = new MatchRules(new MatchConfig(team0: 0, team1: 3, shotRule: rule)) };
+            var state = new ClassicStepState { Rules = new MatchRules(new MatchConfig(team0: 0, team1: 3, shotRule: rule)), CustomSupers = customs };
             using (ClassicStepState.Enter(state))
             {
                 for (int f = 0; f < frameLimit; f++)

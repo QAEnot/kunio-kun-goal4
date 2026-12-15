@@ -104,6 +104,16 @@ Every read of the super tables is in `ClassicShot` (plus the TeamRecord's per-ch
 `$050F` is a 7-bit id (bit 7 = started), so custom ids fit $31-$7E. Presentation reads `$80` (ball frame) and `$05BB` (far $16): for a
 custom id the match renderer draws the super's own art by the look number the script wrote.
 
+## 7. Subtypes as parts (E27.f, 2026-12-15)
+
+Every read of `$0510` outside the physics rows (grep of Core): `!= 0` (duel class, steering off, `$0386` floor, end test), `== 3` (no
+speed clamp, 06:A187), `>= 4` (duel class 2). So a subtype is: a physics row (speed factor, vertical speed, timer) + strength 1/2 + clamp
+on/off. The timer `$04C9` is the ball's gravity hold (`$04BD` + 12, 06:9B95 decrements it instead of applying gravity): during a timed link
+the ball keeps its vertical speed (a straight line), gravity (`$043C` = $80 written by 04:BBEC) acts after it, or at once with timer 0
+(subtype 9's hop, which waits for the touch-down through bit 7 of the next link). Every link re-aims at the goal from the ball's position
+(04:BB1E runs again when `$050F` loses bit 7). The 2 integrations of the kick (04:BBEC with `$0512` < $80) take 2 frames of the first
+link's timer. Custom supers (CONTENT_PACKS.md §3.6) expose these parts per phase, plus an aim offset and the gravity value.
+
 ## Open
 - The meaning of scale factor values (06:9867, `FarCallEffects` $25) in screen units: measure with the preview.
 - T358's ball frame records (1C:`$8300`) are not decoded; the remake shows the original's script for the T358-only ids.

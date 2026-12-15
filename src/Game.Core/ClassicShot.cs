@@ -38,7 +38,7 @@ namespace Kunio.Game.Core
             Steer(ram, x, rom);
             ClassicMotionIntegrator.Integrate(ram, x);
             ClassicBallMotion.DecayPower(ram);
-            if (ram[0x510] != 3) ClampSpeed(ram, x, rom);
+            if (ram[0x510] != 3 && !(Shots.SuperTable.Current(ram[0x50F]) is { Unclamped: true })) ClampSpeed(ram, x, rom);   // E27.f
             ClassicBallCollision.FindContact(ram, x, rom);
             if (ram[0x4C9] == 0 && !(ClassicStepState.CurrentPasses?.KeepsShot(ram) ?? false))   // E17.c: T358's 3D:7000
             {
@@ -112,7 +112,7 @@ namespace Kunio.Game.Core
                         if (TeamRecord.Current(shooter & 1) is { } record)        // E7.i: the character's super of the side's team
                         {
                             AddPower(ram, record.SuperPower(ram[0x532 + shooter]));
-                            a = record.SuperId(ram[0x532 + shooter]);
+                            a = record.MatchSuperId(ram[0x532 + shooter]);                  // E27.f: a custom super's first id
                         }
                         else
                         {
@@ -167,6 +167,13 @@ namespace Kunio.Game.Core
                 ram[0x2E] = ram[0x51B] = 0;
                 if (ram[0x2F] != 0) ram[0x2F] = ram[0x51C] = 4;
             }
+            if (Shots.SuperTable.Current(ram[0x50F]) is { } custom && (custom.AimX | custom.AimY) != 0)
+            {
+                // E27.f: a custom phase's aim point is offset from the goal target ($051B-$051E keep the goal's).
+                int ax = ram[0x4A3 + x] >= 0x80 ? -custom.AimX : custom.AimX;
+                int tx = ((ram[0x2E] | ram[0x2F] << 8) + ax) & 0xFFFF, ty = ((ram[0x30] | ram[0x31] << 8) + custom.AimY) & 0xFFFF;
+                ram[0x2E] = (byte)tx; ram[0x2F] = (byte)(tx >> 8); ram[0x30] = (byte)ty; ram[0x31] = (byte)(ty >> 8);
+            }
             ram[0x4B0 + x] = ClassicTargetGeometry.DirectionToPoint(ram, x, (byte)y, rom);
         }
 
@@ -175,10 +182,11 @@ namespace Kunio.Game.Core
         {
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
-            ram[0x510] = ClassicStepState.CurrentSupers != null && Flow.T358Supers.Link(ram[0x50F] & 0x7F, out _, out byte subtype)
-                ? subtype : B4(ram, rom, 0xBD69 + ((ram[0x50F] << 1) & 0xFF));                 // E23.b: T358's 08:$8401
+            Shots.SuperTable.Row? custom = Shots.SuperTable.Current(ram[0x50F]);                // E27.f: a custom phase's own bytes
+            ram[0x510] = custom?.Subtype ?? (ClassicStepState.CurrentSupers != null && Flow.T358Supers.Link(ram[0x50F] & 0x7F, out _, out byte subtype)
+                ? subtype : B4(ram, rom, 0xBD69 + ((ram[0x50F] << 1) & 0xFF)));                 // E23.b: T358's 08:$8401
             int y = (ram[0x510] << 1) & 0xFF;
-            int factor = B4(ram, rom, 0xBD4A + y);
+            int factor = custom?.Speed ?? B4(ram, rom, 0xBD4A + y);
             if (factor != 0)
             {
                 ram[0x2D] = (byte)factor; ram[0x2C] = 0;
@@ -186,18 +194,18 @@ namespace Kunio.Game.Core
                 ClassicBallMotion.ScalePlanarVelocity(ram, x);
             }
             y = (ram[0x510] << 1) & 0xFF;
-            ram[0x42E + x] = B4(ram, rom, 0xBD4B + y);
+            ram[0x42E + x] = custom?.Lift ?? B4(ram, rom, 0xBD4B + y);
             ram[0x420 + x] = 0;
-            int timer = B4(ram, rom, 0xBD5E + ram[0x510]);
+            int timer = custom?.Timer ?? B4(ram, rom, 0xBD5E + ram[0x510]);
             if (timer >= 0x80) { DistanceTimer(ram, x, rom); timer = ram[0x2C]; }
             ram[0x4C9] = (byte)timer;
-            ram[0x44A + x] = 0; ram[0x43C + x] = 0x80;
+            ram[0x44A + x] = 0; ram[0x43C + x] = custom?.Gravity ?? (byte)0x80;
             if (ram[0x512] < 0x80)
             {
                 ram[0x512]--;
                 int m = ram[0x50F] & 0x7F;
                 int sound = m == 0 ? 0 : m < 4 ? 1 : 2;
-                ClassicSoundEffects.Request(ram, B4(ram, rom, 0xBC5F + sound), rom);
+                ClassicSoundEffects.Request(ram, custom != null && custom.StartSound != 0 ? custom.StartSound : B4(ram, rom, 0xBC5F + sound), rom);
                 ClassicCpuSpace.FarCallEffects(ram, rom, 6); ClassicMotionIntegrator.Integrate(ram, x);
                 ClassicCpuSpace.FarCallEffects(ram, rom, 6); ClassicMotionIntegrator.Integrate(ram, x);
             }
@@ -212,8 +220,9 @@ namespace Kunio.Game.Core
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
             byte link = 0;
-            bool hack = ClassicStepState.CurrentSupers != null && Flow.T358Supers.Link(ram[0x50F] & 0x7F, out link, out _);
-            int a = hack ? link : B4(ram, rom, 0xBD68 + ((ram[0x50F] << 1) & 0xFF));    // E23.b: T358's 08:$8400
+            Shots.SuperTable.Row? custom = Shots.SuperTable.Current(ram[0x50F]);
+            bool hack = custom == null && ClassicStepState.CurrentSupers != null && Flow.T358Supers.Link(ram[0x50F] & 0x7F, out link, out _);
+            int a = custom?.Next ?? (hack ? link : B4(ram, rom, 0xBD68 + ((ram[0x50F] << 1) & 0xFF)));    // E23.b: T358's 08:$8400; E27.f
             if (a == 0) { ram[0x510] = 0; ram[0x4F0] = 0; return; }
             if (a >= 0x80)
             {
@@ -236,6 +245,11 @@ namespace Kunio.Game.Core
             if (end != 0xBCE3) throw new NotSupportedException("Shot script end handler differs from 04:BCE3.");
             ram[0x30] = (byte)scripts; ram[0x31] = (byte)(scripts >> 8);
             ram[0x32] = (byte)end; ram[0x33] = (byte)(end >> 8);
+            if ((ram[0x5C] & 0x40) == 0 && Shots.SuperTable.Current(ram[0x50F]) is { } custom)
+            {
+                ClassicAnimationScript.Run(ram, x, custom.Script, rom, AnimationEnd);           // E27.f: the phase's frame steps
+                return;
+            }
             byte index = (ram[0x5C] & 0x40) != 0 ? (byte)0 : ClassicStepState.CurrentSupers != null ? Flow.T358Supers.Script(ram[0x50F]) : ram[0x50F];
             ClassicAnimationScript.Run(ram, x, index, rom, 4, AnimationEnd);
         }

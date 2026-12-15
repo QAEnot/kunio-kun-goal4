@@ -23,6 +23,7 @@ namespace Kunio.Game.Core
 
         private byte[] _roster = new byte[Rows * RowSize];
         private byte[] _supers = new byte[Rows * 2];
+        private Shots.CustomSuper?[] _custom = new Shots.CustomSuper?[Rows];
 
         /// <summary>The original's team id written to the low nibble of <c>$052C/$052D</c>.</summary>
         public byte EngineId { get; private set; }
@@ -104,7 +105,24 @@ namespace Kunio.Game.Core
         {
             _supers[Check(row) * 2] = id;
             _supers[row * 2 + 1] = power;
+            _custom[row] = null;
         }
+
+        /// <summary>E27.f: the custom super of roster row <paramref name="row"/> (null: <see cref="SuperId"/> names a classic super).
+        /// The match gives it an id from $31 (<see cref="Shots.SuperTable"/>); <see cref="SuperPower"/> is its power.</summary>
+        public Shots.CustomSuper? CustomSuper(int row) => _custom[Check(row)];
+
+        /// <summary>E27.f: sets a custom super (or clears it with null) and its power for roster row <paramref name="row"/>.</summary>
+        public void SetCustomSuper(int row, Shots.CustomSuper? super, byte power)
+        {
+            _custom[Check(row)] = super;
+            _supers[row * 2 + 1] = power;
+        }
+
+        /// <summary>The super id the chooser (04:BA1B) takes for roster row <paramref name="row"/>: the custom super's first id in the
+        /// match's table, else <see cref="SuperId"/>.</summary>
+        internal byte MatchSuperId(int row) =>
+            _custom[Check(row)] is { } s && ClassicStepState.Current?.CustomSupers?.IdOf(s.Key) is int id && id >= 0 ? (byte)id : SuperId(row);
 
         /// <summary>The record of the original's team <paramref name="engineId"/> (0-15), every value read from the ROM rows.</summary>
         public static TeamRecord FromClassic(ClassicPrgRom rom, int engineId)
@@ -153,6 +171,7 @@ namespace Kunio.Game.Core
             var r = (TeamRecord)MemberwiseClone();
             r._roster = (byte[])_roster.Clone();
             r._supers = (byte[])_supers.Clone();
+            r._custom = (Shots.CustomSuper?[])_custom.Clone();
             return r;
         }
 
@@ -164,6 +183,8 @@ namespace Kunio.Game.Core
             b.AddRange(_supers);
             b.AddRange(new[] { KickoffFlag, CarrierAi0, CarrierAi1, AiGroup, (byte)(ForceFormation1 ? 1 : 0), SecondHalfTactics,
                 SecondHalfFormation, Palette0, Palette1, (byte)(ScriptPose ? 1 : 0), FieldGroup, Stadium, WeatherRow, Music });
+            for (int row = 0; row < Rows; row++)
+                if (_custom[row] is { } s) { b.Add((byte)row); b.AddRange(s.Canonical()); }    // E27.f: nothing for a classic record
             return b.ToArray();
         }
 
