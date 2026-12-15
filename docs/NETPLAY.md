@@ -443,7 +443,9 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
   the captains are ready (or the limit passed) and no team waits. Everybody gone: no steps are confirmed (the match is held, not
   played by the AI); a human's return re-bases the step clock; after 5 minutes `Lobby.AbandonMatch` (phase Room, series
   unchanged), Leave(ServerShutdown) to everyone still connected, `Closed` and `RoomClosed` for the host; later joiners get the same
-  Leave. The votes are not sent to clients yet (E5.m shows who waits).
+  Leave. The votes are not sent to clients. E25.r: the client's waiting screen (`BreakWait`, on the room's info screen in the UI kit) shows
+  the captains' break readiness, the absent humans (Players health), the rule and the own vote, and offers the vote and Выйти из
+  комнаты; a ready captain sees it after В игру, every other human for the whole break.
 - **Spectators** are authenticated clients without a human number: they receive Confirmed only and render the confirmed state.
 - Reject reasons: 1 VersionMismatch, 2 BadKey, 3 NotAllowed (IP), 4 Full, 5 StartMismatch, 6 Desync, 7 Kicked, 8 ServerShutdown,
   9 PackMismatch.

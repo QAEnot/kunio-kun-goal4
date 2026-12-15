@@ -26,7 +26,8 @@ namespace Kunio.Client.Net;
 /// tapped (<see cref="TappedNetMatch"/>), and for every step not drawn yet the picture loads the tapped state before it and runs the step
 /// through its own <see cref="PpuFrameSource"/>, which queues the console frames. One frame is shown per console frame (<see cref="NesClock"/>);
 /// when the queue grows past a few frames the oldest are dropped (their sound writes kept). The status line shows RTT, input delay,
-/// rollbacks and held steps; a held break shows the game's locker room (<see cref="NetLockerView"/>, E25.q) and the wait vote (E5.q). The own pad is pad 1's keys. The sound
+/// rollbacks and held steps; a held break shows the game's locker room (<see cref="NetLockerView"/>, E25.q), then the waiting screen
+/// with the wait vote (<see cref="BreakWait"/>, E5.q, E25.r). The own pad is pad 1's keys. The sound
 /// follows the first simulation of each step and is put back on the corrected run's registers after a rollback (<see cref="AudioRollback"/>, E5.n).
 /// </summary>
 public partial class NetMatchRunner : Node
@@ -55,8 +56,9 @@ public partial class NetMatchRunner : Node
     private TextureRect _screen = null!;
     private ColorRect? _backdrop;
     private Label _status = null!;
-    private Control _breakPanel = null!;
     private UiScreenView? _breakView;
+    private BreakScreen _breakShown;
+    private bool? _vote;
     private NetWishes? _breakWishes;
     private bool _breakTactics;
     private Strings _text = null!;
@@ -126,7 +128,6 @@ public partial class NetMatchRunner : Node
         _audio = new ApuPlayer { Name = "Audio" };
         _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless");
         AddChild(_audio);
-        BuildBreakPanel();
         client.MatchEnded += OnMatchEnded;
         GD.Print($"NetMatch: human {client.HumanNumber}, start step {_drawn}, view {view?.ToString() ?? "debug"}");
     }
@@ -268,13 +269,14 @@ public partial class NetMatchRunner : Node
         string text = _text.Format("net.status", _client.Timing.Rtt, s.Delay, s.Present, s.ConfirmedSteps, s.Rollbacks, match.HeldSteps, _droppedFrames);
         _status.Text = text;
         GetWindow().Title = "Kunio — " + text;
-        bool held = s.InHeldBreak;
-        _breakPanel.Visible = held;
-        ShowBreak(held);
+        ShowBreak(s.InHeldBreak);
     }
 
+    private enum BreakScreen { None, Locker, Tactics, Wait }
+
     // E25.q: the held break on the game's locker room (its Тактика over it) while the session waits for EndBreak; the captain's wishes
-    // (line-up, ready) go out through NetWishes. The break over: the screens go, the menu tune stops, pads held now are ignored.
+    // (line-up, ready) go out through NetWishes. E25.r: a ready captain and every other human wait on the room's info screen in the UI
+    // kit (BreakWait). The break over: the screens go, the menu tune stops, pads held now are ignored.
     private void ShowBreak(bool held)
     {
         if (!held)
@@ -282,8 +284,10 @@ public partial class NetMatchRunner : Node
             if (_breakView == null) return;
             _breakView.QueueFree();
             _breakView = null;
+            _breakShown = BreakScreen.None;
             _breakWishes = null;
             _breakTactics = false;
+            _vote = null;
             Kunio.Client.Audio.MenuMusic.Stop();
             _reader.IgnoreHeld();
             NetSession.AddLog("break over: back to the match");
@@ -291,41 +295,57 @@ public partial class NetMatchRunner : Node
         }
         _breakWishes ??= new NetWishes(_client);
         _breakWishes.Tick(inBreak: true);
-        if (_breakView != null && (_breakView is NetTacticsView) == _breakTactics) return;
-        _breakView?.QueueFree();
-        if (_breakTactics)
+        int own = _client.HumanNumber;
+        bool captain = own != 0 && _client.Lobby is { } lobby && lobby.Slots[own - 1].Captain;
+        bool ready = captain && _client.Lobby!.Slots[own - 1].Ready;
+        BreakScreen want = !captain || ready ? BreakScreen.Wait : _breakTactics ? BreakScreen.Tactics : BreakScreen.Locker;
+        if (want != _breakShown)
         {
-            var tactics = new NetTacticsView { Wishes = _breakWishes };
-            tactics.Close += () => _breakTactics = false;
-            _breakView = tactics;
+            _breakView?.QueueFree();
+            _breakShown = want;
+            switch (want)
+            {
+                case BreakScreen.Tactics:
+                    var tactics = new NetTacticsView { Wishes = _breakWishes };
+                    tactics.Close += () => _breakTactics = false;
+                    _breakView = tactics;
+                    break;
+                case BreakScreen.Locker:
+                    int half = Math.Clamp(_tap.Inner.Match.Ram[0x559] + 1, 1, 4);   // the half after the break, as offline (MatchRunner.HoldBreak)
+                    var locker = new NetLockerView { Wishes = _breakWishes, InBreak = true, Half = half };
+                    locker.Open += item => _breakTactics = item == Kunio.Client.Ui.Screens.LockerRoomScreen.Item.Tactics;
+                    _breakView = locker;
+                    NetSession.AddLog($"half break: the locker room before half {half}");
+                    break;
+                default:
+                    var wait = new RoomInfoView();
+                    wait.Chosen += ChooseInBreak;
+                    _breakView = wait;
+                    NetSession.AddLog("half break: waiting");
+                    break;
+            }
+            if (NetSession.SmokeSeconds > 0) _breakView!.ReadPads = false;
+            AddChild(_breakView);
         }
-        else
-        {
-            int half = Math.Clamp(_tap.Inner.Match.Ram[0x559] + 1, 1, 4);   // the half after the break, as offline (MatchRunner.HoldBreak)
-            var locker = new NetLockerView { Wishes = _breakWishes, InBreak = true, Half = half };
-            locker.Open += item => _breakTactics = item == Kunio.Client.Ui.Screens.LockerRoomScreen.Item.Tactics;
-            _breakView = locker;
-            NetSession.AddLog($"half break: the locker room before half {half}");
-        }
-        if (NetSession.SmokeSeconds > 0) _breakView.ReadPads = false;
-        AddChild(_breakView);
-        MoveChild(_breakPanel, -1);                                             // the vote buttons stay on top (E25.r restyles them)
+        if (_breakView is RoomInfoView { Screen: not null } info) BreakWait.Fill(info.Info, _client, _text, _vote);
     }
 
-    private void BuildBreakPanel()
+    private void ChooseInBreak(string id)
     {
-        var box = new VBoxContainer { Position = new Vector2(16, 16) };
-        var goOn = new Button { Text = _text["net.vote_go_on"] };
-        goOn.Pressed += () => _client.Command(MatchCommands.BreakVote(wait: false));
-        var wait = new Button { Text = _text["net.vote_wait"] };
-        wait.Pressed += () => _client.Command(MatchCommands.BreakVote(wait: true));
-        var row = new HBoxContainer();
-        row.AddChild(goOn);
-        row.AddChild(wait);
-        box.AddChild(row);
-        _breakPanel = box;
-        _breakPanel.Visible = false;
-        AddChild(_breakPanel);
+        switch (id)
+        {
+            case BreakWait.Vote:
+                _vote = _vote != false ? false : true;                              // the first vote is "go on": waiting is the default
+                _client.Command(MatchCommands.BreakVote(wait: _vote.Value));
+                NetSession.AddLog($"break vote: {(_vote.Value ? "wait" : "go on")}");
+                break;
+            case BreakWait.Leave:
+                _leaving = true;
+                Kunio.Client.Audio.MenuMusic.Stop();
+                NetSession.Leave();
+                GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, JoinScreen.ScenePath);
+                break;
+        }
     }
 
     private void OnMatchEnded()
