@@ -206,8 +206,37 @@ The classic pack has no team files: the loader builds the 14 classic teams (`cla
 Design: research/notes/SHOT_DATA.md (E7.d). A super is the original's table data (choice, chain, subtype physics, timer, ball
 frames); one handler runs every shot. In format 1 a character **picks** an existing super (`characters[].super.id`, 0-$2B the
 original's, $2C/$2E/$2F/$30 T358's) and its power; the game's "Original / Hack" rule (E23) decides the chooser and chains as for the
-classic teams. Composing new supers from phases (a per-match super table, ids after $30) is deferred by the developer
-(2026-12-10); kind `shot` stays reserved (`KindNotSupported`). Classic supers are never edited in place.
+classic teams. Classic supers are never edited in place.
+
+#### Custom supers (format 2, E27.e design; developer 2026-12-15: "fully own")
+
+`supers/<id>.super.json` (kind `super`, mods only), stable id `<pack>/<id>`; a character names it with `"super": {"ref": "<pack>/<id>",
+"power": n}` (format 1's numeric `id` stays). A super is a list of **phases** (links), at most 6:
+
+```json
+{ "format": 2, "id": "comet", "name": { "ru": "Комета", "en": "Comet" },
+  "art": { "file": "graphics/comet.super.png", "cellWidth": 27, "cellHeight": 27, "anchorX": 16, "anchorY": 17, "looks": 3 },
+  "phases": [
+    { "class": 9, "speedScale": 4, "verticalSpeed": 3, "timer": "distance", "next": 1, "waitTouchdown": false,
+      "frames": [ { "ticks": 4, "look": 0 }, { "ticks": 4, "look": 1 } ], "loop": true },
+    { "class": 8, "speedScale": 0, "verticalSpeed": 252, "timer": 1, "next": 0, "waitTouchdown": true,
+      "frames": [ { "ticks": 2, "look": 2 } ], "loop": true } ] }
+```
+
+- `class` 0-9: the subtype written to `$0510`; it keeps the original's behaviour tied to subtypes (SHOT_DATA.md §2: 3 skips the speed
+  clamp, != 0 duel class 1, >= 4 class 2, ...). `speedScale`, `verticalSpeed` (`$042E`), `timer` (1-127 frames or `"distance"`) are the
+  phase's own bytes (the classic supers take them from the subtype's rows). `next`: a phase index (loops allowed) or `"end"`;
+  `waitTouchdown` = bit 7 of the original's next byte.
+- `frames`: the ball's looks with durations (the original's script commands: frame steps, `$FE` loop when `loop`, else `$FF`); no sound
+  or match-script commands in format 2. The start sound is the class of ids from 4 (04:BC5F).
+- `art`: an indexed PNG laid out as the editor exports it (§3.6 "Export of a super": `min(8, looks)` columns of cells with a grid line,
+  the ball's point at `anchorX/anchorY` of a cell, index 0 transparent, 1-15 colours, 253/254 ignored); colours from PLTE (own RGB per
+  index); presentation hash. Without `art` the super draws the ordinary ball.
+- Per match, the custom supers of both teams get ids from **$31** up (one id per phase; side 0's characters 0-5, then side 1's; a super
+  used twice gets its ids once); `$7F` stays the original's sentinel. Core reads the chain, physics, timer and script of an id from the
+  match's super table (classic rows from the ROM, T358's links under the Hack rule, then the custom rows), so the classic game is byte-equal.
+- Errors: `InvalidValue` (ranges, more than 6 phases, `next` out of range, a look past the art), `UnknownSuper` (a ref not loaded),
+  `FileMissing`. Super files are gameplay data (gameplay hash); the art is presentation.
 
 #### Export of a super (E27.d)
 
