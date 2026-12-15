@@ -72,10 +72,15 @@ public partial class TeamSelectView : UiScreenView
         if (KunioSession.SpriteImage is not { } image) return null;
         uint seed = unchecked((uint)System.Environment.TickCount);
         return new TeamSelectScreen.TeamKits(
-            (side, team) => (uint)team < (uint)settings.Kits.Length && KitPick.TryParse(settings.Kits[team], out KitPick saved) ? saved : KitPick.Default(side),
-            (side, team, other) => KitPick.RandomAgainst(image, other.Field, seed += 0x9E3779B9u),
+            (side, team) => Kept(side) ?? ((uint)team < (uint)settings.Kits.Length && KitPick.TryParse(settings.Kits[team], out KitPick saved) ? saved : KitPick.Default(side)),
+            (side, team, other) => Kept(side) is { } kept && !KitPick.Clashes(image, kept.Field, other.Field) ? kept
+                : KitPick.RandomAgainst(image, other.Field, seed += 0x9E3779B9u),
             (a, b) => KitPick.Clashes(image, a, b));
     }
+
+    /// <summary>E25.d (developer 2026-12-15): after a match of the series a side keeps the kit it wore (the match's picks by config
+    /// team = side), whatever team it picks next; null before the first match.</summary>
+    private static KitPick? Kept(int side) => Series is { Games: > 0 } && MatchKitChoice.Picks[side] is { } kept ? kept.Pick : null;
 }
 
 /// <summary>Saves and restores the menu flow's static state (the smoke tests must not leave a series or config behind).</summary>

@@ -22,12 +22,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E25.d: a minibattle series keeps each side's last kit for its next teams (2026-12-15)
 - E25.c: minimap: 3x5 human digits, objects the ROM hides (animation $7F) not marked (2026-12-15)
 - E25.b: fixed menu keys (arrows, Enter, Space, Backspace) on UI screens; stick hysteresis against chatter (2026-12-15)
 - E25.a: bot level and keeper stripes texts, the room key shown, A marks a default value as picked (2026-12-15)
 - E22.q: half time row fits (8-px gap when 16 does not fit); the own value's dots only while editing (2026-12-15)
 - E10.b: E10.b: release archive: scripts/Build-Release.ps1 (game + team editor, server win/linux, current pack, Russian README) in one zip; docs/BUILD.md; the rule in DECISIONS (2026-12-10)
-- E7.x: E7.x: net team select lists the registry's mod teams by number; net locker/kit/tactics and match draw a mod team's art; netplay smoke plays a mod team (2026-12-10)
 
 ## In progress
 - none

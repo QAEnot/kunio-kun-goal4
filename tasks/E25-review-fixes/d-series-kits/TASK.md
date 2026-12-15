@@ -1,7 +1,7 @@
 ---
 id: E25.d
 title: Minibattle series keeps each side's kit over its matches
-status: todo
+status: done
 estimate: 30m
 depends: E25.c
 scope: godot/Scripts/Ui/Screens/TeamSelectView.cs; tasks/E25-review-fixes/d-series-kits/
