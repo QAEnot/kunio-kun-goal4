@@ -1,7 +1,7 @@
 ---
 id: E25.e
 title: Pause during set pieces (throw-ins, corners, goal kicks)
-status: todo
+status: done
 estimate: 45m
 depends: E25.d
 scope: src/Game.Core/Flow/PauseFlow.cs; src/Game.Core/ClassicMatchStep.cs; tests/Game.Core.Tests/Flow/PauseFlowTests.cs; tasks/E25-review-fixes/e-pause-set-pieces/
