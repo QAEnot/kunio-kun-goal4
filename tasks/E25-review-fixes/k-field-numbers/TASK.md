@@ -1,7 +1,7 @@
 ---
 id: E25.k
 title: The field shows the humans' numbers, as the minimap
-status: todo
+status: done
 estimate: 60m
 depends: E25.j
 scope: src/Game.Presentation/Modern/FieldNumbers.cs; src/Game.Presentation/Modern/SpriteLayer.cs; src/Game.Presentation/ClassicPresentation.cs; tests/Game.Presentation.Tests/Modern/FieldNumbersTests.cs; tasks/E25-review-fixes/k-field-numbers/

@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 313 из 313 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 314 из 314 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -217,6 +217,7 @@
 | E25.h | &nbsp;&nbsp;&nbsp;&nbsp;[Keeper bug: a human keeper's dive follows up/down held](tasks/E25-review-fixes/h-keeper-dive-side/TASK.md) | ✅ | 45m | E25.g | → claude |
 | E25.i | &nbsp;&nbsp;&nbsp;&nbsp;[A goalkeeper taking a penalty kicks instead of catching](tasks/E25-review-fixes/i-keeper-kicks-penalty/TASK.md) | ✅ | 45m | E25.h | → claude |
 | E25.j | &nbsp;&nbsp;&nbsp;&nbsp;[Corner kick: opponents stay out of the corner pocket until the ball is in play](tasks/E25-review-fixes/j-corner-guard/TASK.md) | ✅ | 60m | E25.i | → claude |
+| E25.k | &nbsp;&nbsp;&nbsp;&nbsp;[The field shows the humans' numbers, as the minimap](tasks/E25-review-fixes/k-field-numbers/TASK.md) | ✅ | 60m | E25.j | → claude |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ✅ |  |  |  |
 | E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ✅ |  |  |  |
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |
