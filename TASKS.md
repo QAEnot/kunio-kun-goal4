@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 306 из 306 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 307 из 307 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -210,6 +210,7 @@
 | E25.a | &nbsp;&nbsp;&nbsp;&nbsp;[Menu texts, visible room key, a confirmed default marked as picked](tasks/E25-review-fixes/a-menu-texts/TASK.md) | ✅ | 30m | E22.q | → claude |
 | E25.b | &nbsp;&nbsp;&nbsp;&nbsp;[Fixed menu keys (arrows, Enter, Backspace, Space) and no gamepad chatter](tasks/E25-review-fixes/b-menu-keys/TASK.md) | ✅ | 40m | E25.a | → claude |
 | E25.c | &nbsp;&nbsp;&nbsp;&nbsp;[Minimap: small digits, hidden objects not marked](tasks/E25-review-fixes/c-minimap-marks/TASK.md) | ✅ | 40m | E25.b | → claude |
+| E25.d | &nbsp;&nbsp;&nbsp;&nbsp;[Minibattle series keeps each side's kit over its matches](tasks/E25-review-fixes/d-series-kits/TASK.md) | ✅ | 30m | E25.c | → claude |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ✅ |  |  |  |
 | E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ✅ |  |  |  |
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |
