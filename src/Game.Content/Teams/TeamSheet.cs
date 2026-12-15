@@ -19,6 +19,9 @@ namespace Kunio.Game.Content.TeamFiles
 
         /// <summary>HP added in contacts (06:B03C: 20, 15, 12, 8).</summary>
         public int ContactStrength => TeamSheet.ContactStrengths[Contact];
+
+        /// <summary>E27.g: the character's custom super (stable id), or null when <see cref="SuperId"/> names a classic super.</summary>
+        public string? SuperRef { get; init; }
     }
 
     /// <summary>
@@ -76,7 +79,7 @@ namespace Kunio.Game.Content.TeamFiles
                     ? (own.TryGetValue(text.Language, out string? n) ? n : own[Strings.Fallback])
                     : PlayerName(text, e.ClassicIndex, i);
                 characters.Add(new SheetCharacter(FlowTeams.Number(e.ClassicIndex, i), name, r.Roster(row, 0), b1 & 3, b2 & 3, b2 >> 6,
-                    r.Roster(row, 3), b1 & 0xFC, b2 & 0x3C, r.SuperId(row), r.SuperPower(row)));
+                    r.Roster(row, 3), b1 & 0xFC, b2 & 0x3C, r.SuperId(row), r.SuperPower(row)) { SuperRef = r.CustomSuper(row)?.Key });
             }
             return new TeamSheet(e, e.Name(text), fields, characters);
         }

@@ -62,6 +62,12 @@ namespace Kunio.Game.Content.Packs
         /// <summary>E7.u: team art files (kind <c>team-art</c>, §3.5) in manifest order: path and bytes (presentation hash).</summary>
         public IReadOnlyList<(string Path, byte[] Bytes)> TeamArtFiles { get; private set; } = Array.Empty<(string, byte[])>();
 
+        /// <summary>E27.g: custom super files (kind <c>super</c>, §3.6) in manifest order (gameplay hash).</summary>
+        public IReadOnlyList<(SuperFile File, byte[] Bytes)> SuperFiles { get; private set; } = Array.Empty<(SuperFile, byte[])>();
+
+        /// <summary>E27.g: custom super art PNGs (kind <c>super-art</c>, §3.6) in manifest order: path and bytes (presentation hash).</summary>
+        public IReadOnlyList<(string Path, byte[] Bytes)> SuperArtFiles { get; private set; } = Array.Empty<(string, byte[])>();
+
         public IReadOnlyList<(SpriteSheet Sheet, byte[] Bytes)> SpriteSheetFiles { get; private set; } = Array.Empty<(SpriteSheet, byte[])>();
 
         public IReadOnlyList<(IReadOnlyDictionary<string, byte[]> Glyphs, byte[] Bytes)> FontFiles { get; private set; } = Array.Empty<(IReadOnlyDictionary<string, byte[]>, byte[])>();
@@ -115,6 +121,8 @@ namespace Kunio.Game.Content.Packs
             var sheets = new List<(SpriteSheet, byte[])>();
             var teamArt = new List<(string, byte[])>();
             var teams = new List<TeamFile>();
+            var supers = new List<(SuperFile, byte[])>();
+            var superArt = new List<(string, byte[])>();
             foreach (PackFileEntry e in m.Files)
             {
                 byte[] bytes = data[e.Path];
@@ -197,6 +205,16 @@ namespace Kunio.Game.Content.Packs
                         catch (FormatException x) { throw new PackValidationException(PackError.InvalidValue, m.Id, e.Path, x.Message); }
                         teamArt.Add((e.Path, bytes));
                         break;
+                    case "super":
+                        if (m.IsBase) throw new PackValidationException(PackError.ManifestInvalid, m.Id, e.Path, "custom supers are mod content (§3.6)");
+                        SuperFile super = SuperFile.Parse(bytes, m.Id, e.Path);
+                        if (supers.Any(t => t.Item1.Id == super.Id)) throw new PackValidationException(PackError.InvalidValue, m.Id, e.Path, $"super '{super.Id}' is defined twice in the pack");
+                        supers.Add((super, bytes));
+                        break;
+                    case "super-art":
+                        if (m.IsBase) throw new PackValidationException(PackError.ManifestInvalid, m.Id, e.Path, "custom supers are mod content (§3.6)");
+                        superArt.Add((e.Path, bytes));
+                        break;
                     case "sprite-sheet":
                         sheets.Add((SpriteSheet.Parse(bytes, e.ChrTile!.Value, m.Id, e.Path), bytes));
                         break;
@@ -208,7 +226,21 @@ namespace Kunio.Game.Content.Packs
             if (m.IsBase && chr == null) throw new PackValidationException(PackError.FileMissing, m.Id, null, "a base pack needs a chr file");
             if (text.GroupBy(t => t.Item1.Language).Any(g => g.Count() > 1))
                 throw new PackValidationException(PackError.ManifestInvalid, m.Id, null, "a pack has one text file per language");
-            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text) { FontFiles = fonts, SoundImageFile = sound, SpriteImageFile = sprites, TitleImageFile = title, IntroImageFile = intro, StadiumImageFile = stadium, KitFiles = kits, SpriteSheetFiles = sheets, TeamFiles = teams, TeamArtFiles = teamArt };
+            return new ContentPack(m, files.Location, prg, chr, palette, patches, dmc, text) { FontFiles = fonts, SoundImageFile = sound, SpriteImageFile = sprites, TitleImageFile = title, IntroImageFile = intro, StadiumImageFile = stadium, KitFiles = kits, SpriteSheetFiles = sheets, TeamFiles = teams, TeamArtFiles = teamArt, SuperFiles = CheckArt(m.Id, supers, superArt), SuperArtFiles = superArt };
+        }
+
+        // E27.g: every super's art is a super-art file of the pack laid out as the super says (§3.6).
+        private static List<(SuperFile, byte[])> CheckArt(string packId, List<(SuperFile File, byte[] Bytes)> supers, List<(string Path, byte[] Bytes)> art)
+        {
+            foreach ((SuperFile f, _) in supers)
+            {
+                if (f.ArtFile == null) continue;
+                byte[]? png = art.FirstOrDefault(a => a.Path == f.ArtFile).Bytes;
+                if (png == null) throw new PackValidationException(PackError.FileMissing, packId, f.Path, $"art file '{f.ArtFile}' is not a super-art file of the pack");
+                try { SuperArt.Decode(png, f.ArtLayout!); }
+                catch (FormatException x) { throw new PackValidationException(PackError.InvalidValue, packId, f.ArtFile, x.Message); }
+            }
+            return supers;
         }
 
         /// <summary>
@@ -278,10 +310,14 @@ namespace Kunio.Game.Content.Packs
 
             // The classic teams read the ROM's rows: built when first used unless a mod has teams (their records are in the hash).
             var modTeams = order.Skip(1).Select(p => (p.Manifest.Id, p.TeamFiles)).ToList();
+            var modSupers = order.Skip(1).Select(p => (p.Manifest.Id, (IReadOnlyList<SuperFile>)p.SuperFiles.Select(f => f.File).ToList())).ToList();
             byte[]? Art(string pack, string path) => order.FirstOrDefault(p => p.Manifest.Id == pack)?.TeamArtFiles.FirstOrDefault(a => a.Path == path).Bytes;
-            var registry = new Lazy<TeamRegistry>(() => TeamRegistry.Build(rom, basePack.Manifest.Id, modTeams, Art));
-            string gameplay = modTeams.Any(t => t.TeamFiles.Count > 0)
-                ? GameplayHash(prg, present, chr, registry.Value.ModTeams.Select(t => (t.StableId, t.Record.Canonical())))
+            byte[]? SuperArtOf(string pack, string path) => order.FirstOrDefault(p => p.Manifest.Id == pack)?.SuperArtFiles.FirstOrDefault(a => a.Path == path).Bytes;
+            var registry = new Lazy<TeamRegistry>(() => TeamRegistry.Build(rom, basePack.Manifest.Id, modTeams, Art, modSupers, SuperArtOf));
+            // E27.g: the supers' canonical values follow the teams (a team's record already holds the supers its characters use).
+            string gameplay = modTeams.Any(t => t.TeamFiles.Count > 0) || modSupers.Any(s => s.Item2.Count > 0)
+                ? GameplayHash(prg, present, chr, registry.Value.ModTeams.Select(t => (t.StableId, t.Record.Canonical()))
+                    .Concat(registry.Value.Supers.Select(x => ("super " + x.StableId, x.Super.Canonical()))))
                 : GameplayHash(prg, present, chr);
             var text = order.SelectMany(p => p.TextFiles).ToList();
             var fonts = order.SelectMany(p => p.FontFiles).ToList();
@@ -294,7 +330,7 @@ namespace Kunio.Game.Content.Packs
             var sheets = order.SelectMany(p => p.SpriteSheetFiles).ToList();
             string presentation = PresentationHash(palette, chr, basePack.DmcSamples, text, fonts.Select(f => f.Bytes).ToList(), sound, sprites,
                 kits.Select(k => k.Bytes).ToList(), sheets.Select(s => (s.Sheet.FirstTile, s.Bytes)).ToList(), title, intro, stadium,
-                order.SelectMany(p => p.TeamArtFiles).Select(a => a.Bytes).ToList());
+                order.SelectMany(p => p.TeamArtFiles).Concat(order.SelectMany(p => p.SuperArtFiles)).Select(a => a.Bytes).ToList());   // E27.g: + super art
             string list = string.Join(", ", order.Select(p => $"{p.Manifest.Id}@{p.Manifest.Version}"));
             return new ResolvedContent(rom, chr, palette, gameplay, presentation, list, warnings, basePack.DmcSamples, text.Select(t => t.Table).ToList())
             {

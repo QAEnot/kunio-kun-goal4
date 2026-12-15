@@ -53,6 +53,29 @@ namespace Kunio.Game.Content.TeamFiles
         public TeamRecord MatchRecord() => Record.Clone();
     }
 
+    /// <summary>E27.g: a custom super of the registry (§3.6): its stable id, pack, names, Core's super and its art (null: the original
+    /// ball frames).</summary>
+    public sealed class SuperEntry
+    {
+        internal SuperEntry(string stableId, string packId, SuperFile file, byte[]? artPng)
+        {
+            StableId = stableId; PackId = packId; File = file; ArtPng = artPng;
+        }
+
+        public string StableId { get; }
+        public string PackId { get; }
+        public SuperFile File { get; }
+        public Kunio.Game.Core.Shots.CustomSuper Super => File.Super;
+        public byte[]? ArtPng { get; }
+
+        /// <summary>The decoded art (null without art).</summary>
+        public SuperArt? Art => _art ??= ArtPng != null && File.ArtLayout != null ? SuperArt.Decode(ArtPng, File.ArtLayout) : null;
+
+        private SuperArt? _art;
+
+        public string Name(Strings text) => text?.Language == "ru" ? File.NameRu : File.NameEn;
+    }
+
     /// <summary>
     /// E7.j: the playable teams (docs/CONTENT_PACKS.md §3.19): the 14 classic teams in T358's order with stable ids
     /// <c>&lt;base&gt;/japan-1</c> …, then every mod's teams in load order and manifest order. Teams never override (§5).
@@ -68,14 +91,21 @@ namespace Kunio.Game.Content.TeamFiles
 
         private readonly List<TeamEntry> _entries;
         private readonly Dictionary<string, TeamEntry> _byId;
+        private readonly List<SuperEntry> _supers;
 
-        private TeamRegistry(List<TeamEntry> entries)
+        private TeamRegistry(List<TeamEntry> entries, List<SuperEntry> supers)
         {
             _entries = entries;
             _byId = entries.ToDictionary(e => e.StableId, StringComparer.Ordinal);
+            _supers = supers;
         }
 
         public IReadOnlyList<TeamEntry> Entries => _entries;
+
+        /// <summary>E27.g: the mods' custom supers in load order and manifest order (in the gameplay hash).</summary>
+        public IReadOnlyList<SuperEntry> Supers => _supers;
+
+        public SuperEntry? FindSuper(string stableId) => _supers.FirstOrDefault(s => s.StableId == stableId);
 
         /// <summary>The mod teams (in the gameplay hash).</summary>
         public IEnumerable<TeamEntry> ModTeams => _entries.Where(e => !e.IsClassic);
@@ -124,9 +154,24 @@ namespace Kunio.Game.Content.TeamFiles
         /// <summary>E7.u: <see cref="Build(ClassicPrgRom, string, IEnumerable{ValueTuple{string, IReadOnlyList{TeamFile}}})"/> with the
         /// team art files: <paramref name="art"/> gives the bytes of a pack's file (pack id, path) or null.</summary>
         public static TeamRegistry Build(ClassicPrgRom rom, string basePackId, IEnumerable<(string PackId, IReadOnlyList<TeamFile> Files)> mods,
-            Func<string, string, byte[]?>? art)
+            Func<string, string, byte[]?>? art) => Build(rom, basePackId, mods, art, null, null);
+
+        /// <summary>E27.g: with the mods' custom supers (<paramref name="supers"/>: pack id and its super files; <paramref name="superArt"/>
+        /// gives a pack's super-art bytes). A character's super ref must name a super of the set (<see cref="PackError.UnknownSuper"/>).</summary>
+        public static TeamRegistry Build(ClassicPrgRom rom, string basePackId, IEnumerable<(string PackId, IReadOnlyList<TeamFile> Files)> mods,
+            Func<string, string, byte[]?>? art, IEnumerable<(string PackId, IReadOnlyList<SuperFile> Files)>? supers, Func<string, string, byte[]?>? superArt)
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
+            var superEntries = new List<SuperEntry>();
+            foreach ((string packId, IReadOnlyList<SuperFile> files) in supers ?? Array.Empty<(string, IReadOnlyList<SuperFile>)>())
+                foreach (SuperFile f in files)
+                {
+                    string id = $"{packId}/{f.Id}";
+                    if (superEntries.Any(s => s.StableId == id)) throw new PackValidationException(PackError.InvalidValue, packId, f.Path, $"super '{id}' is defined twice");
+                    byte[]? png = f.ArtFile == null ? null : superArt?.Invoke(packId, f.ArtFile)
+                        ?? throw new PackValidationException(PackError.FileMissing, packId, f.Path, $"art file '{f.ArtFile}' is not a super-art file of the pack");
+                    superEntries.Add(new SuperEntry(id, packId, f, png));
+                }
             var entries = new List<TeamEntry>();
             var byId = new Dictionary<string, TeamEntry>(StringComparer.Ordinal);
             for (int t = 0; t < MatchConfig.TeamCount; t++)
@@ -143,7 +188,7 @@ namespace Kunio.Game.Content.TeamFiles
                     TeamEntry? template = null;
                     if (f.Template != null && !byId.TryGetValue(f.Template, out template))
                         throw new PackValidationException(PackError.UnknownTeam, packId, f.Path, $"template '{f.Template}' is not a team loaded earlier");
-                    TeamEntry e = Make(rom, id, packId, f, template);
+                    TeamEntry e = Make(rom, id, packId, f, template, superEntries);
                     if (f.ArtFile != null)
                         e.ArtData = art?.Invoke(packId, f.ArtFile) ?? throw new PackValidationException(PackError.FileMissing, packId, f.Path,
                             $"art file '{f.ArtFile}' is not a team-art file of the pack");
@@ -151,12 +196,12 @@ namespace Kunio.Game.Content.TeamFiles
                     entries.Add(e);
                     byId.Add(id, e);
                 }
-            return new TeamRegistry(entries);
+            return new TeamRegistry(entries, superEntries);
         }
 
         // §3.5: every field the file leaves out is copied from the template; without one the skeleton is Japan 1's record (every
         // exposed field is then given by the file).
-        private static TeamEntry Make(ClassicPrgRom rom, string id, string packId, TeamFile f, TeamEntry? template)
+        private static TeamEntry Make(ClassicPrgRom rom, string id, string packId, TeamFile f, TeamEntry? template, List<SuperEntry> supers)
         {
             int classic = template?.ClassicIndex ?? Teams.Japan1;
             TeamRecord r = template?.Record.Clone() ?? TeamRecord.FromClassic(rom, Teams.EngineTeam(classic));
@@ -187,7 +232,15 @@ namespace Kunio.Game.Content.TeamFiles
                     if (c.Extra is { } ex) { b1 = (byte)(b1 & 0x03 | ex[0]); b2 = (byte)(b2 & 0xC3 | ex[1]); }
                     if (c.Skills is { } sk) b3 = (byte)sk;
                     r.SetRoster(row, 0, b0); r.SetRoster(row, 1, b1); r.SetRoster(row, 2, b2); r.SetRoster(row, 3, b3);
-                    r.SetSuper(row, (byte)(c.SuperId ?? r.SuperId(row)), (byte)(c.SuperPower ?? r.SuperPower(row)));
+                    if (c.SuperRef != null)
+                    {
+                        SuperEntry s = supers.FirstOrDefault(x => x.StableId == c.SuperRef)
+                            ?? throw new PackValidationException(PackError.UnknownSuper, packId, f.Path, $"super '{c.SuperRef}' is not loaded");
+                        r.SetCustomSuper(row, s.Super, (byte)(c.SuperPower ?? r.SuperPower(row)));
+                    }
+                    else if (c.SuperId != null || r.CustomSuper(row) == null)
+                        r.SetSuper(row, (byte)(c.SuperId ?? r.SuperId(row)), (byte)(c.SuperPower ?? r.SuperPower(row)));
+                    else r.SetCustomSuper(row, r.CustomSuper(row), (byte)(c.SuperPower ?? r.SuperPower(row)));   // the template's custom super
                     if (c.Names != null) players[i] = c.Names;
                 }
             }

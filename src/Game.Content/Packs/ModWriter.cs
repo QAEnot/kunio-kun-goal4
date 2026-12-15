@@ -103,6 +103,92 @@ namespace Kunio.Game.Content.Packs
             return false;
         }
 
+        /// <summary>E27.g: writes custom super <paramref name="id"/> (format 2, §3.6) into mod <paramref name="packId"/> (created when
+        /// missing): <c>supers/&lt;id&gt;.super.json</c> (kind <c>super</c>) and, with <paramref name="artPng"/>, its art
+        /// <c>graphics/&lt;id&gt;.super.png</c> (kind <c>super-art</c>; without it a former art file is removed). Returns the mod folder.</summary>
+        public static string SaveSuper(string modsDir, string packId, string packName, string basePackId, string baseVersion, string id, string nameRu,
+            string nameEn, Kunio.Game.Core.Shots.CustomSuper super, byte[]? artPng = null, SuperArtLayout? layout = null)
+        {
+            if (super is null) throw new ArgumentNullException(nameof(super));
+            if (!SuperFile.IsId(id)) throw new PackValidationException(PackError.InvalidValue, packId, SuperFile.PathOf(id), "the super's id must match ^[a-z0-9][a-z0-9-]{0,31}$");
+            string? artPath = artPng != null ? SuperFile.ArtPathOf(id) : null;
+            if (artPng != null)
+            {
+                if (layout == null) throw new ArgumentNullException(nameof(layout), "Art needs its layout.");
+                try { SuperArt.Decode(artPng, layout); }
+                catch (FormatException x) { throw new PackValidationException(PackError.InvalidValue, packId, artPath, x.Message); }
+            }
+            byte[] json = SuperFile.ToJson(id, nameRu, nameEn, super, artPath, artPng != null ? layout : null, packId);
+            string dir = Folder(modsDir, packId);
+            bool existed = Read(dir) != null;
+            JsonObject manifest = Read(dir) ?? New(packId, packName, basePackId, baseVersion);
+            JsonArray files = manifest["files"]!.AsArray();
+            Put(files, SuperFile.PathOf(id), "super", json);
+            Directory.CreateDirectory(Path.Combine(dir, "supers"));
+            File.WriteAllBytes(Path.Combine(dir, SuperFile.PathOf(id)), json);
+            if (artPng != null)
+            {
+                Put(files, artPath!, "super-art", artPng);
+                Directory.CreateDirectory(Path.Combine(dir, "graphics"));
+                File.WriteAllBytes(Path.Combine(dir, artPath!), artPng);
+            }
+            else Remove(dir, files, SuperFile.ArtPathOf(id));
+            if (existed) manifest["version"] = Bump((string?)manifest["version"]);
+            Write(dir, manifest);
+            return dir;
+        }
+
+        /// <summary>E27.g: removes custom super <paramref name="id"/> (file and art) from mod <paramref name="packId"/>; refused
+        /// (<see cref="PackError.InvalidValue"/>) while a team file of the mod names it. Returns true when the mod was left empty and its
+        /// folder removed.</summary>
+        public static bool DeleteSuper(string modsDir, string packId, string id)
+        {
+            string dir = Folder(modsDir, packId);
+            JsonObject manifest = Read(dir) ?? throw new DirectoryNotFoundException($"mod '{packId}' is not in {modsDir}");
+            JsonArray files = manifest["files"]!.AsArray();
+            string key = $"{packId}/{id}";
+            foreach (JsonObject f in files.OfType<JsonObject>().Where(f => (string?)f["kind"] == "team").ToList())
+            {
+                string file = Path.Combine(dir, (string)f["path"]!);
+                if (!File.Exists(file)) continue;
+                TeamFile team = TeamFile.Parse(File.ReadAllBytes(file), packId, (string)f["path"]!);
+                if (team.Roster?.Any(c => c.SuperRef == key) == true)
+                    throw new PackValidationException(PackError.InvalidValue, packId, SuperFile.PathOf(id), $"team '{packId}/{team.Id}' uses the super");
+            }
+            Remove(dir, files, SuperFile.PathOf(id));
+            Remove(dir, files, SuperFile.ArtPathOf(id));
+            if (files.Count == 0 && Directory.EnumerateFileSystemEntries(dir).All(p => Path.GetFileName(p) == "manifest.json"))
+            {
+                Directory.Delete(dir, true);
+                return true;
+            }
+            manifest["version"] = Bump((string?)manifest["version"]);
+            Write(dir, manifest);
+            return false;
+        }
+
+        private static void Put(JsonArray files, string path, string kind, byte[] bytes)
+        {
+            JsonObject? entry = files.OfType<JsonObject>().FirstOrDefault(f => (string?)f["path"] == path);
+            if (entry == null)
+            {
+                entry = new JsonObject { ["path"] = path, ["kind"] = kind };
+                files.Add(entry);
+            }
+            entry["sha256"] = Sha(bytes);
+            entry["size"] = bytes.Length;
+        }
+
+        private static void Remove(string dir, JsonArray files, string path)
+        {
+            JsonNode? entry = files.FirstOrDefault(f => (string?)f?["path"] == path);
+            if (entry != null) files.Remove(entry);
+            string file = Path.Combine(dir, path);
+            if (File.Exists(file)) File.Delete(file);
+            string folder = Path.GetDirectoryName(file)!;
+            if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+        }
+
         /// <summary>E7.u: the path of team <paramref name="teamId"/>'s art file in its mod.</summary>
         public static string ArtPath(string teamId) => $"graphics/{teamId}.art.bin";
 

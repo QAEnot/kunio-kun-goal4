@@ -191,7 +191,7 @@ same team may play on both sides.
 | `environment` | `stadium` 0-3 (05:BA8E group), `field` 0-3 (field background group of `$05AD`), `weather` 0-15 (05:BA92 row), `music` 0-255 (song id, 05:A6D1 values); default: a classic group's values (via `template`). |
 | `series.points` | points for beating the team in the series (05:B46C). |
 | `palettes` | 2 bytes: the original view's sprite palette sets of the team (05:BDD6/BDD7 row, `$05AF-$05B1`); copy from a template. The modern view uses kits (§3.14), and a team's kits are given by its stable id. |
-| `characters` | exactly 6 (the team's line-up 1-6; Japan 1 and Japan 2 are two classic teams of 6). Each: `names` (as above, 1..8 characters), `hp` 0-255, `speedClass` 0-3, `contact` 0-3 (contact strength 20/15/12/8), `aiClass` 0-3, `skills` 0-255 (byte 3 of the original's record; bits as in T358-LINEUP.md), `extra` optional `[b1, b2]`: the record's other bits (default 0; kept so classic teams round-trip), `super` `{ "id": 0-0x30 (an existing super, §3.6), "power": 0-255 }`. |
+| `characters` | exactly 6 (the team's line-up 1-6; Japan 1 and Japan 2 are two classic teams of 6). Each: `names` (as above, 1..8 characters), `hp` 0-255, `speedClass` 0-3, `contact` 0-3 (contact strength 20/15/12/8), `aiClass` 0-3, `skills` 0-255 (byte 3 of the original's record; bits as in T358-LINEUP.md), `extra` optional `[b1, b2]`: the record's other bits (default 0; kept so classic teams round-trip), `super` `{ "id": 0-0x30 (an existing super, §3.6), "power": 0-255 }` or (E27.g) `{ "ref": "<pack>/<super id>", "power": 0-255 }` (a custom super of any loaded mod, §3.6; `UnknownSuper` when it is not loaded). |
 | `art` | `file`: the team's graphics, a `team-art` file of the same pack (§3.20, E7.u). A team without `art` takes its template's art. |
 
 Values that the original takes from screen tables by team id (VS figures, goal-screen poses, half-time figures, victory scene,
@@ -252,8 +252,11 @@ rule tied to subtypes keeps working (SHOT_DATA.md §2). The phases of Brazil's $
   used twice gets its ids once; at most 78 ids); `$7F` stays the original's sentinel. Core reads a custom id's subtype, physics, timer,
   aim offset, next link and script from the match's `SuperTable` (`src/Game.Core/Shots/CustomSuper.cs`), built from the team records;
   classic ids read the ROM (and T358's links under the Hack rule), so the classic game is byte-equal.
-- Errors: `InvalidValue` (ranges, more than 6 phases, `next` out of range, a look past the art), `UnknownSuper` (a ref not loaded),
-  `FileMissing`. Super files are gameplay data (gameplay hash); the art is presentation.
+- Errors: `InvalidValue` (ranges, more than 6 phases, `next` out of range, a look past the art, an art PNG of another size or not
+  indexed), `UnknownField`, `UnknownSuper` (a ref not loaded), `FileMissing` (the art is not a `super-art` file of the pack). Super files
+  are gameplay data (gameplay hash); the art (kind `super-art`, `graphics/<id>.super.png` as the editor writes it) is presentation.
+- Loader (E27.g): `SuperFile` (`src/Game.Content/Teams/SuperFile.cs`), `TeamRegistry.Supers`/`FindSuper`, `ModWriter.SaveSuper` /
+  `DeleteSuper` (refused while a team file of the mod names the super).
 
 #### Export of a super (E27.d)
 
@@ -519,7 +522,9 @@ folder and zip forms, file names and manifest wording do not matter.
 "KNPK-GAMEPLAY-1\n"
 for each maximal run of present PRG bytes, ascending:  "prg " + start (5 hex digits, uppercase) + " " + length (decimal) + "\n" + bytes
 "chr 131072\n" + the 131 072 final CHR bytes (gameplay CHR: base + patches, without graphics replacements)
-for each mod team in registry order (§3.19): "team " + stable id + " " + length + "\n" + its canonical record bytes (E7.j)
+for each mod team in registry order (§3.19): "team " + stable id + " " + length + "\n" + its canonical record bytes (E7.j; with the
+    custom supers its characters use, E27.f)
+for each custom super in load and manifest order (E27.g): "team super " + stable id + " " + length + "\n" + its canonical bytes
 ```
 
 Maximal runs (not the index entries) make the hash independent of how a pack splits its ranges. Every peer must
@@ -528,7 +533,7 @@ present the same gameplay hash; the server refuses a client whose hash differs
 used).
 
 **Presentation hash** (display only): SHA-256 of `"KNPK-PRESENT-1\n"`, then for every presentation asset in a
-fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`; font files in load order, `font 0 <length>`; the sound image, `sound-image 0 <length>`; the sprite image, `sprite-image 0 <length>`; kit files in load order, `kits 0 <length>`; sprite sheets in load order, `sprite-sheet <chrTile> <length>`; the title image, `title-image 0 <length>`; the intro image, `intro-image 0 <length>`; the stadium image; team art files in load order, `team-art 0 <length>`) a line
+fixed order (system palette; final presentation CHR; DMC sample ranges ascending, `dmc-samples <start, 5 hex digits> <length>`; music by song id ascending; sfx by id ascending; text files in load order, `text <language> <length>`; font files in load order, `font 0 <length>`; the sound image, `sound-image 0 <length>`; the sprite image, `sprite-image 0 <length>`; kit files in load order, `kits 0 <length>`; sprite sheets in load order, `sprite-sheet <chrTile> <length>`; the title image, `title-image 0 <length>`; the intro image, `intro-image 0 <length>`; the stadium image; team art files in load order, `team-art 0 <length>`, then super art files in load order, E27.g) a line
 `<kind> <id> <length>\n` followed by its bytes. Peers may differ; the lobby shows a notice, not an error.
 
 **Pack list** (display, diagnostics): `id@version` of every loaded pack in load order, e.g.

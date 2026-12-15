@@ -1,7 +1,7 @@
 ---
 id: E27.g
 title: Custom supers in mods: super files, art PNG, character refs, registry, hashes, ModWriter
-status: todo
+status: done
 estimate: 60m
 depends: E27.f
 scope: src/Game.Content/; tests/Game.Content.Tests/; docs/CONTENT_PACKS.md; godot/Scripts/Boot/KunioSession.cs; tasks/E27-editor-review/g-super-loader/

@@ -20,6 +20,9 @@ namespace Kunio.Game.Content.TeamFiles
         public int[]? Extra { get; internal set; }
         public int? SuperId { get; internal set; }
         public int? SuperPower { get; internal set; }
+
+        /// <summary>E27.g: a custom super's stable id (<c>&lt;pack&gt;/&lt;id&gt;</c>, §3.6) instead of <see cref="SuperId"/>.</summary>
+        public string? SuperRef { get; internal set; }
     }
 
     /// <summary>
@@ -134,8 +137,17 @@ namespace Kunio.Game.Content.TeamFiles
                 throw r.Invalid(at + "/extra", "holds only the record's other bits: byte 1 & $FC, byte 2 & $3C");
             if (r.Object(c, at, "super", all) is { } sup)
             {
-                r.Fields(sup, at + "/super", "id", "power");
-                if (sup.TryGetProperty("id", out JsonElement id))
+                r.Fields(sup, at + "/super", "id", "ref", "power");
+                if (sup.TryGetProperty("ref", out JsonElement reference))
+                {
+                    if (sup.TryGetProperty("id", out _)) throw r.Invalid(at + "/super", "names an id or a ref, not both");
+                    string? key = reference.ValueKind == JsonValueKind.String ? reference.GetString() : null;
+                    int slash = key?.IndexOf('/') ?? -1;
+                    if (key == null || slash <= 0 || !SuperFile.IsId(key.Substring(slash + 1)))
+                        throw r.Invalid(at + "/super/ref", "must be '<pack>/<super id>'");
+                    ch.SuperRef = key;
+                }
+                else if (sup.TryGetProperty("id", out JsonElement id))
                 {
                     if (!TryNumber(id, out int value) || !IsSuper(value))
                         throw Error(PackError.UnknownSuper, r.PackId, r.Path, $"'{at}/super/id' is not a super of format 1 (0-$2C, $2E-$30)");

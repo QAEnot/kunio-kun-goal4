@@ -23,6 +23,9 @@ namespace Kunio.Game.Content.TeamFiles
         public int Extra2 { get; set; }
         public int SuperId { get; set; }
         public int SuperPower { get; set; }
+
+        /// <summary>E27.g: a custom super's stable id (§3.6); null: <see cref="SuperId"/>.</summary>
+        public string? SuperRef { get; set; }
     }
 
     /// <summary>
@@ -95,7 +98,7 @@ namespace Kunio.Game.Content.TeamFiles
                 c.NameRu = Fit(sheetRu.Characters[i].Name, TeamFile.MaxPlayerName);
                 c.NameEn = Fit(s.Name, TeamFile.MaxPlayerName);
                 c.Hp = s.Hp; c.SpeedClass = s.SpeedClass; c.Contact = s.Contact; c.AiClass = s.AiClass; c.Skills = s.Skills;
-                c.Extra1 = s.Extra1; c.Extra2 = s.Extra2; c.SuperId = s.SuperId; c.SuperPower = s.SuperPower;
+                c.Extra1 = s.Extra1; c.Extra2 = s.Extra2; c.SuperId = s.SuperId; c.SuperPower = s.SuperPower; c.SuperRef = s.SuperRef;
             }
             return d;
         }
@@ -146,7 +149,8 @@ namespace Kunio.Game.Content.TeamFiles
                     w.WriteNumber("skills", c.Skills);
                     if ((c.Extra1 | c.Extra2) != 0) Bytes(w, "extra", c.Extra1, c.Extra2);
                     w.WriteStartObject("super");
-                    w.WriteString("id", "0x" + c.SuperId.ToString("X2", CultureInfo.InvariantCulture));
+                    if (c.SuperRef != null) w.WriteString("ref", c.SuperRef);
+                    else w.WriteString("id", "0x" + c.SuperId.ToString("X2", CultureInfo.InvariantCulture));
                     w.WriteNumber("power", c.SuperPower);
                     w.WriteEndObject();
                     w.WriteEndObject();
