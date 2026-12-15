@@ -1,7 +1,7 @@
 ---
 id: E22.q
 title: Half time row fits the 256-px screen (five values)
-status: todo
+status: done
 estimate: 20m
 depends: E22.k
 scope: godot/Scripts/Ui/Screens/MatchSettingsScreen.cs; godot/Scripts/Boot/RomPicker.cs; tasks/E22-screen-polish/q-half-row-fit/

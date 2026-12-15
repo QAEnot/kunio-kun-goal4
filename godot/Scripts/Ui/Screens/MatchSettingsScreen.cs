@@ -8,7 +8,7 @@ namespace Kunio.Client.Ui.Screens;
 /// <summary>
 /// E14.d: match settings after T358 (mUqfcNAjMt): half time 1 / 2 / 3 / 4 min (E22.k) or a value of one's own (1-10 min), bot speed
 /// Normal / Fast / Turbo, the field's start humidity 0-100 % in steps of 20. Player 1 steers; Start gives <see cref="ToConfig"/>, B goes back.
-/// The own value: A on it starts editing (a dotted line under the digits), left/right change the minutes; A ends and moves on, B ends.
+/// The own value: A on it starts editing (a dotted line under the digits while editing, E22.q), left/right change the minutes; A ends and moves on, B ends.
 /// B goes to the previous row; on the first one (and not editing) back to team select.
 /// </summary>
 public sealed class MatchSettingsScreen : UiScreen
@@ -121,25 +121,43 @@ public sealed class MatchSettingsScreen : UiScreen
             return true;
         }
 
+        private static int RowWidth(string[] values, int gap) => values.Sum(UiCanvas.Measure) + gap * (values.Length - 1);
+
+        /// <summary>E22.q: T358's 16-px gap when the row and the cursor's tile fit the screen, otherwise one tile.</summary>
+        public static int RowGap(string[] values)
+        {
+            int x = TileCentre(RowWidth(values, MinutesGap));
+            return x >= 8 && x + RowWidth(values, MinutesGap) <= UiCanvas.DefaultWidth ? MinutesGap : 8;
+        }
+
+        /// <summary>E22.q: the row's left edge (the cursor's tile included) and right edge, for the smoke.</summary>
+        public (int Left, int Right) Bounds()
+        {
+            string[] values = Values();
+            int gap = RowGap(values), width = RowWidth(values, gap), x = TileCentre(width);
+            return (x - 8, x + width);
+        }
+
+        private string[] Values() => Fixed.Select(m => _s.Text.Format("match.minutes", m)).Append(_s.Text.Format("match.minutes", _s.Custom)).ToArray();
+
         public override void Draw(UiCanvas canvas, bool focused)
         {
-            Strings t = _s.Text;
-            string[] values = Fixed.Select(m => t.Format("match.minutes", m)).Append(t.Format("match.minutes", _s.Custom)).ToArray();
-            int width = values.Sum(UiCanvas.Measure) + MinutesGap * (values.Length - 1), x = TileCentre(width);
+            string[] values = Values();
+            int gap = RowGap(values), x = TileCentre(RowWidth(values, gap));
             for (int i = 0; i < values.Length; i++)
             {
                 int w = UiCanvas.Measure(values[i]);
                 bool own = i == values.Length - 1;
                 canvas.Text(x, Y, values[i], UiColors.Choice(i == _s.HalfChoice, Picked, bright: false));
-                if (i == _s.HalfChoice && Picked && !own) canvas.PickedMark(x, Y, values[i]);   // E22.o (the own value keeps T358's dots)
+                if (i == _s.HalfChoice && Picked) canvas.PickedMark(x, Y, values[i]);          // E22.o
                 if (i == _s.HalfChoice && focused)
                 {
                     canvas.Marker(x - 8, Y);                                                  // E18.f: T358's cursor
                 }
-                // E18.i: T358 underlines the own value's digits with white dots 11 lines down (02/86, always shown).
-                if (own)
+                // E18.i: T358 underlines the own value's digits with white dots 11 lines down (02/86); E22.q: only while editing.
+                if (own && Editing)
                     canvas.Dots(x + 1, x + UiCanvas.Measure(_s.Custom.ToString()), Y + 11, UiColors.Text);
-                x += w + MinutesGap;
+                x += w + gap;
             }
         }
     }
