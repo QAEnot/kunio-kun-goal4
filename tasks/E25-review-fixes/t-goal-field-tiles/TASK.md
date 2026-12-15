@@ -1,7 +1,7 @@
 ---
 id: E25.t
 title: Field tiles garbled after a goal sometimes (drawing only)
-status: todo
+status: done
 estimate: 60m
 depends:
 scope: godot/Scripts/Video/; src/Game.Presentation/; tests/Game.Presentation.Tests/; tasks/E25-review-fixes/t-goal-field-tiles/
