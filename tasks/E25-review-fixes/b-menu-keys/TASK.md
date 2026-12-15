@@ -1,7 +1,7 @@
 ---
 id: E25.b
 title: Fixed menu keys (arrows, Enter, Backspace, Space) and no gamepad chatter
-status: todo
+status: done
 estimate: 40m
 depends: E25.a
 scope: godot/Scripts/Input/PadReader.cs; godot/Scripts/Ui/UiScreenView.cs; godot/Scripts/Boot/RomPicker.cs; tasks/E25-review-fixes/b-menu-keys/
