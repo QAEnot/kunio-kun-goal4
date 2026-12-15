@@ -342,6 +342,35 @@ public sealed class ServerCoreTests
         Assert.Equal(21, room.Core.NextStep);                                                  // 1050 ms / 49.92 ms
     }
 
+    /// <summary>E25.m: a step whose inputs are all in is confirmed at once (at most EarlySteps ahead of the deadline); Ping keeps
+    /// the deadline's step.</summary>
+    [Fact]
+    public void AStepIsConfirmedAsSoonAsEveryInputIsIn()
+    {
+        var room = new Room(latencyMs: 10);
+        (Client a, Client b) = room.Started();
+        long t0 = Assert.Single(a.Got<Start>()).StepZeroTimeMs;
+        room.Pump((int)(t0 - room.Network.Now) + 10);                                          // due(0) + 10 ms: the deadline is 40 ms off
+        Assert.Equal(0, room.Core.NextStep);
+        SendInput(a, 1, 0, 0x01, 0x02, 0x03, 0x04, 0x05);
+        room.Pump(12);
+        Assert.Equal(0, room.Core.NextStep);                                                   // b's are missing
+        SendInput(b, 2, 0, 0x11, 0x12);
+        room.Pump(12);
+        Assert.Equal(2, room.Core.NextStep);                                                   // 0 and 1 at once, before their deadlines
+        Assert.Equal(0, room.Core.DeadlineStep(room.Network.Now));
+        Assert.Equal(0x02, room.Core.History[1].Inputs[0]);
+        Assert.Equal(0x12, room.Core.History[1].Inputs[1]);
+        SendInput(b, 2, 2, 0x13, 0x14, 0x15);
+        room.Pump(12);
+        Assert.Equal(3, room.Core.NextStep);                                                   // at most EarlySteps ahead of the deadline
+        Assert.Equal(0, room.Core.DeadlineStep(room.Network.Now));
+        room.Pump(20);                                                                          // due(0) + D passed
+        Assert.Equal(4, room.Core.NextStep);
+        Assert.Equal(1, room.Core.DeadlineStep(room.Network.Now));
+        Assert.Equal(0, room.Core.LateInputs);
+    }
+
     [Fact]
     public void LateInputIsReplacedByPrediction()
     {

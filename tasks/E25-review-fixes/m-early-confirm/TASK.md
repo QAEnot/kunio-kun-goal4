@@ -1,7 +1,7 @@
 ---
 id: E25.m
 title: The server confirms a step as soon as every active human's input is in
-status: ready
+status: done
 estimate: 60m
 depends: E25.l
 scope: src/Game.Net/Server/ServerCore.cs; tests/Game.Net.Tests/Server/ServerCoreTests.cs; docs/NETPLAY.md; tasks/E25-review-fixes/m-early-confirm/

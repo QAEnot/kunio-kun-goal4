@@ -239,6 +239,11 @@ state after step j (exact integer clock as `NesClock`, 10¹⁰ / 600 988 µs per
 
 **Deadline.** The server confirms step k at `due(k) + D`, D = 1 step (50 ms) grace. Inputs for k that arrive later are dropped; the
 human gets its prediction (its last confirmed byte) for k. The server then sends Confirmed(k) (with the 7 previous) and simulates k.
+**Early confirmation** (E25.m). Step k is confirmed before its deadline as soon as every active human holding a number has sent its
+input for k, at most 3 steps (`ServerCore.EarlySteps`) ahead of the deadline: each step of waiting was one more mispredicted step on
+every client (rollback depth at RTT 40: 2.5 → 1.4 steps, `tasks/E25-review-fixes/m-early-confirm/NOTES.md`). Ping reports the
+deadline's step (`ServerCore.DeadlineStep`: the next step to confirm less the steps confirmed early whose deadline has not come), so
+the clients' lead below follows the deadline and does not chase the early confirmations.
 
 **Client clock sync.** Ping every 250 ms carries times both ways; RTT = median of the last 9 samples; server time = local time +
 offset (offset from the sample with the smallest RTT).

@@ -17,7 +17,9 @@ namespace Kunio.Game.Net.Server
     /// the handshake (§4), the lobby (§5), and during a match the input arbiter (§6):
     /// <list type="bullet">
     /// <item>Step k is due at the <see cref="StepClock"/> time; at due(k) + <see cref="GraceFrames"/> frames it is confirmed whatever has
-    /// arrived: a human whose input for k is missing gets their last confirmed byte (the server never waits).</item>
+    /// arrived: a human whose input for k is missing gets their last confirmed byte (the server never waits). It is confirmed earlier,
+    /// as soon as every active human holding a number has sent its input for k (E25.m), at most <see cref="EarlySteps"/> steps ahead of
+    /// the deadline; Ping still reports the deadline's step (<see cref="DeadlineStep"/>), the clients' lead follows the deadline.</item>
     /// <item>Pending commands (§8) are applied before the step and travel with it; the match steps; every peer gets Confirmed with the
     /// last <see cref="Confirmed.MaxSteps"/> steps; after every <see cref="HashInterval"/>-th step (k = 19, 39, ...) the hash of the state
     /// after step k joins every Confirmed that still carries k.</item>
@@ -35,6 +37,9 @@ namespace Kunio.Game.Net.Server
     {
         /// <summary>The deadline grace D of §6: one match step (3 frames, 49.92 ms).</summary>
         public const int GraceFrames = 3;
+
+        /// <summary>How far confirmations may run ahead of the deadline when every input is in (E25.m).</summary>
+        public const int EarlySteps = 3;
 
         public const int HashInterval = 20;
 
@@ -67,6 +72,8 @@ namespace Kunio.Game.Net.Server
         private readonly sbyte[] _votes = new sbyte[Humans];                       // held break: −1 none, 0 go on, 1 wait (E5.q)
         private long _goneSince = -1;                                              // no human of the match connected since (E5.q)
         private StepClock? _clock;
+        private readonly long[] _deadline = new long[InputWindow];                 // due + D of the confirmed steps, by step (E25.m)
+        private readonly int[] _deadlineStep = new int[InputWindow];
         private StepHash? _lastHash;
         private long _breakSince = -1;
         private readonly PlayerHealth?[] _health = new PlayerHealth?[Humans];
@@ -327,7 +334,7 @@ namespace Kunio.Game.Net.Server
                     break;
                 case Ping ping:
                     health?.OnClientStep(now, ping.SenderStep);
-                    Send(peer, new Ping((uint)_options.Clock(), ping.SenderTimeMs, Match != null ? NextStep : -1));
+                    Send(peer, new Ping((uint)_options.Clock(), ping.SenderTimeMs, Match != null ? DeadlineStep(now) : -1));
                     break;
                 case ModRequest request:                                                // E7.w: one chunk per request
                     if (_options.Mods?.Chunk(request) is { } chunk) Send(peer, chunk);
@@ -552,7 +559,7 @@ namespace Kunio.Game.Net.Server
                 }
 
                 if (match.HeldBreak && !EndBreakPending() && !HoldBreak(now)) return;
-                if (!clock.Reached(now, GraceFrames)) return;
+                if (!clock.Reached(now, GraceFrames) && !AllInputsIn(clock.Step, now)) return;
                 Confirm(match, clock);
             }
         }
@@ -759,7 +766,35 @@ namespace Kunio.Game.Net.Server
             int first = k + 1 < Confirmed.MaxSteps ? 0 : k + 1 - Confirmed.MaxSteps;
             StepHash? carried = _lastHash.HasValue && _lastHash.Value.Step >= first ? _lastHash : null;
             Broadcast(new Confirmed(first, _history.GetRange(first, k + 1 - first), carried));
+            _deadline[Mod(k)] = clock.DueUnits + GraceFrames * StepClock.UnitsPerFrame;
+            _deadlineStep[Mod(k)] = k;
             clock.Advance(match.Frames);
+        }
+
+        /// <summary>The step the deadline clock is at (NETPLAY.md §6): the next step to confirm, less the steps confirmed early whose
+        /// deadline has not come yet. What Ping reports, so the clients' lead does not chase the early confirmations (E25.m).</summary>
+        public int DeadlineStep(long nowMs)
+        {
+            int k = NextStep;
+            long now = nowMs * StepClock.UnitsPerMs;
+            while (k > 0 && NextStep - k < EarlySteps && _deadlineStep[Mod(k - 1)] == k - 1 && _deadline[Mod(k - 1)] > now) k--;
+            return k;
+        }
+
+        // E25.m: every active human holding a number has sent its input for step k, and k is at most EarlySteps ahead of the
+        // deadline. False without any such human (the AI alone follows the clock).
+        private bool AllInputsIn(int k, long now)
+        {
+            if (k - DeadlineStep(now) >= EarlySteps) return false;
+            bool any = false;
+            for (int h = 0; h < Humans; h++)
+            {
+                if (!(_health[h] is PlayerHealth health) || health.State != HealthState.Active || Lobby.HolderOf(h + 1) == 0) continue;
+                if (_inputStep[h, Mod(k)] != k) return false;
+                any = true;
+            }
+
+            return any;
         }
 
         // §9: the state before the next step to confirm (every earlier step confirmed); the fourth request in 60 s disconnects.
