@@ -283,6 +283,17 @@ namespace Kunio.Game.Core
         /// <summary>07:C7D0: set piece; returns to play (sub-screen 2) when $5C is cleared.</summary>
         private static void SetPiece(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
         {
+            // E25.e (developer 2026-12-15, not in the ROM): a match with rules pauses in the set piece too; $5C is left alone.
+            if (ClassicStepState.Current is { Rules: { } } state)
+            {
+                PauseSounds(ram, rom, host, Flow.PauseFlow.Step(ram, state, false));
+                if (state.Pause != 0)
+                {
+                    External(ram, host, 0xDE47);
+                    host.Leaf(0xCAEE, 0, true); ClassicCamera.Apply(ram);
+                    return;
+                }
+            }
             External(ram, host, 0xDE0B);
             External(ram, host, 0xDE47);
             host.Leaf(0xCAEE, 0, true); ClassicCamera.Apply(ram);
@@ -415,19 +426,24 @@ namespace Kunio.Game.Core
             ram[0x5E2] = 0;                                                     // C898
         }
 
+        // C62D..C637 (pause: $06FD := 0, sounds 0 and $2D) and C624..C627 (resume: the music $055A) for PauseFlow's change 1 / 2.
+        private static void PauseSounds(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, int change)
+        {
+            if (change == 1)
+            {
+                ram[0x6FD] = 0;
+                Sound(ram, rom, host, 0);
+                Sound(ram, rom, host, 0x2D);
+            }
+            else if (change == 2) Sound(ram, rom, host, ram[0x55A]);
+        }
+
         /// <summary>07:C615: Start toggles pause; otherwise the full play step.</summary>
         private static void Play(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
         {
             if (ClassicStepState.Current is { Rules: { } } state)
             {
-                int change = Flow.PauseFlow.Step(ram, state);
-                if (change == 1)
-                {
-                    ram[0x6FD] = 0;
-                    Sound(ram, rom, host, 0);
-                    Sound(ram, rom, host, 0x2D);
-                }
-                else if (change == 2) Sound(ram, rom, host, ram[0x55A]);
+                PauseSounds(ram, rom, host, Flow.PauseFlow.Step(ram, state));
             }
             else if ((ram[0x08] & 0x10) != 0)
             {

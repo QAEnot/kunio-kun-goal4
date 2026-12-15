@@ -24,7 +24,11 @@ namespace Kunio.Game.Core.Flow
 
         /// <summary>The Start part of 07:C615 for a match with rules, on the presses $08-$0B. Returns the sound change: 1 the pause began,
         /// 2 play resumes, 0 none.</summary>
-        internal static int Step(Span<byte> ram, ClassicStepState state)
+        internal static int Step(Span<byte> ram, ClassicStepState state) => Step(ram, state, true);
+
+        /// <summary>E25.e: <paramref name="flag"/> false (the set piece, sub-screen 6, not in the ROM): <c>$5C</c> is left alone, the caller
+        /// skips the step while <see cref="ClassicStepState.Pause"/> is not 0.</summary>
+        internal static int Step(Span<byte> ram, ClassicStepState state, bool flag)
         {
             byte p = state.Pause;
             if (p == 0)
@@ -33,7 +37,7 @@ namespace Kunio.Game.Core.Flow
                 {
                     if ((ram[0x08 + pad] & Start) == 0) continue;
                     state.Pause = (byte)(pad + 1);
-                    ram[0x5C] |= 0x80;
+                    if (flag) ram[0x5C] |= 0x80;
                     return 1;
                 }
 
@@ -45,7 +49,7 @@ namespace Kunio.Game.Core.Flow
                 p--;
                 state.Pause = p == Released ? (byte)0 : p;
                 if (state.Pause != 0) return 0;
-                ram[0x5C] &= 0x7F;
+                if (flag) ram[0x5C] &= 0x7F;
                 return 2;
             }
 

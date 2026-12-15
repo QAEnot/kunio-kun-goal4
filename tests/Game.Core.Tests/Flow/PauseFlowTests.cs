@@ -75,6 +75,36 @@ public sealed class PauseFlowTests
     }
 
     [SkippableFact]
+    public void ASetPiecePausesAndResumes()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var config = new MatchConfig(0, 0);                                     // E25.e: the computer plays until the ball leaves the field
+        var match = new ClassicMatch(rom, MatchStarter.Start(config, rom, 5).Ram) { Rules = new MatchRules(config) };
+        int steps = 0;
+        while (match.Ram[0x59] != 6)
+        {
+            Assert.True(++steps < 30000, "no set piece within 30000 steps");
+            Press(match, 0, 0);
+        }
+
+        Press(match, 1, Start);
+        Assert.Equal(1, PauseFlow.Owner(match.Pause));
+        byte[] held = match.Ram.Slice(0x301, 0xFF).ToArray();
+        byte screen = match.Ram[0x5C];
+        for (int s = 0; s < 50; s++) Press(match, s % 4, s % 8 < 4 ? (byte)0 : (byte)0xCF);
+        Assert.Equal(1, PauseFlow.Owner(match.Pause));
+        Assert.Equal(held, match.Ram.Slice(0x301, 0xFF).ToArray());        // the objects hold ($0300 counts the steps)
+        Assert.Equal(screen, match.Ram[0x5C]);
+        Assert.Equal(6, match.Ram[0x59]);
+        Press(match, 1, Start);
+        for (int s = 0; s < PauseFlow.CountdownSteps; s++) Press(match, 1, 0);
+        Assert.Equal(0, match.Pause);
+        for (int s = 0; s < 5; s++) Press(match, 1, 0);
+        Assert.NotEqual(held, match.Ram.Slice(0x301, 0xFF).ToArray());     // the set piece goes on
+    }
+
+    [SkippableFact]
     public void AReleasedPauseResumesByAnyPad()
     {
         ClassicMatch match = InPlay();
