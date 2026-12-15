@@ -1,7 +1,7 @@
 ---
 id: E25.l
 title: Netplay smoothness: a stress stand with bad links and wild pads, baseline numbers
-status: ready
+status: done
 estimate: 90m
 depends: E25.k
 scope: tests/Game.Net.Tests/Simulation/NetplayStressTests.cs; tests/Game.Net.Tests/Simulation/NetplaySimulationTests.cs; tasks/E25-review-fixes/l-net-stress/

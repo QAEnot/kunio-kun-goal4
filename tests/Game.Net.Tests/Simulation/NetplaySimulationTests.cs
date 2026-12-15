@@ -65,6 +65,7 @@ public sealed class NetplaySimulationTests
         public CloseReason? Rejected;
         public bool Gone;                                                                    // the connection was dropped (E5.k)
         public byte? Hold;                                                                   // a pad held instead of Pads (E5.k)
+        public Func<int, byte>? PadSource;                                                   // pads by step instead of Pads (E25.l)
         private State? _early;                                                               // a State before the match client exists
         private readonly MemoryNetwork _network;
         private long _lastPing = -ClientTiming.PingIntervalMs;
@@ -126,7 +127,8 @@ public sealed class NetplaySimulationTests
             if (Left != null || Gone) return;                                                // disconnected
             if (Match != null)
             {
-                byte pad = Pads.At(Match.Session.Present + Match.Session.Delay);
+                int step = Match.Session.Present + Match.Session.Delay;
+                byte pad = PadSource?.Invoke(step) ?? Pads.At(step);
                 Match.Tick(now, Hold ?? pad);
                 return;
             }
@@ -185,7 +187,7 @@ public sealed class NetplaySimulationTests
             }
         }
 
-        private void Begin(Peer p)
+        internal void Begin(Peer p)
         {
             Start start = p.Start!;
             INetMatch match = ClassicNetMatch.Create(_rom, start.Config, start.Seed);
