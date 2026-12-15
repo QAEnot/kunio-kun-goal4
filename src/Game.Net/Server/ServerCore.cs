@@ -433,6 +433,8 @@ namespace Kunio.Game.Net.Server
             for (int h = 0; h < Humans; h++)
                 for (int i = 0; i < InputWindow; i++) _inputStep[h, i] = _predicted[h, i] = -1;
 
+            byte tune = Lobby.TakeMusic(n => (int)(Seed() % (uint)n));
+            if (tune != 0) _pending.Enqueue(MatchCommands.Music(tune));                 // E25.s: before step 0, as offline's start state
             ulong hash = match.Hash();
             Flush();                                                                    // LobbyState (phase Match) before Start
             _start = new Start(Lobby.Config, Lobby.Series, seed, hash, (uint)t0, Lobby.Kits, new[] { Lobby.Pick(0), Lobby.Pick(1) })
@@ -599,6 +601,8 @@ namespace Kunio.Game.Net.Server
 
             if (Waits(0) || Waits(1)) return false;                                     // a waiting team outlasts the limit too
             if (!ready && (_options.BreakLimitMs <= 0 || now - _breakSince < _options.BreakLimitMs)) return false;
+            byte tune = Lobby.TakeMusic(n => (int)(Seed() % (uint)n));
+            if (tune != 0) _pending.Enqueue(MatchCommands.Music(tune));                 // E25.s: a tune chosen in the break
             _pending.Enqueue(MatchCommands.EndBreak(Lobby.Config));
             Lobby.BreakOpen = false;
             _breakSince = -1;

@@ -6,7 +6,7 @@ namespace Kunio.Game.Net.Messages
     public sealed class Hello : Message
     {
         /// <summary>Protocol 1 of NETPLAY.md.</summary>
-        public const ushort CurrentProtocol = 5;                         // E7.w: mod transfer (E7.m: 4, mod teams; E24: 3, the captains' draft; E20.k: 2, kit picks)
+        public const ushort CurrentProtocol = 6;                         // E25.s: captains' music (E7.w: 5,: mod transfer (E7.m: 4, mod teams; E24: 3, the captains' draft; E20.k: 2, kit picks)
 
         /// <summary>E5.l: the game version a Hello carries; the dedicated server and the client (E5.m) use this one, so both builds
         /// of one commit match. Change it when the code changes a match's result without changing the gameplay hash.</summary>

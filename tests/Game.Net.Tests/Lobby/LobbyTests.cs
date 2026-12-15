@@ -230,6 +230,24 @@ public sealed class LobbyTests
     }
 
     [Fact]
+    public void TheCaptainsTunesGiveTheMatchsMusic()
+    {
+        // E25.s (developer 2026-12-15): both chose: one of the two at random; one chose: that one; none: the field's default (0).
+        Lobby lobby = InTactics();
+        Assert.Equal(0, lobby.TakeMusic(_ => 0));                                              // none
+        Assert.Equal("only that side's captain", Edit(lobby, 3, MenuEditKind.Music, 0, 0x51));
+        Assert.Equal("a tune 1-127", Edit(lobby, 1, MenuEditKind.Music, 0, 0x80));
+        Assert.Equal("", Edit(lobby, 2, MenuEditKind.Music, 1, 0x52));
+        Assert.Equal(new byte[] { 0, 0x52 }, lobby.State.Music);
+        Assert.Equal(0x52, lobby.TakeMusic(_ => 0));                                           // one: his
+        Assert.Equal(0, lobby.TakeMusic(_ => 0));                                              // nothing new: the tune stays
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.Music, 0, 0x04));
+        Assert.Equal(0x52, lobby.TakeMusic(_ => 1));                                           // both: the pick's
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.Music, 0, 0x06));
+        Assert.Equal(0x06, lobby.TakeMusic(n => { Assert.Equal(2, n); return 0; }));
+    }
+
+    [Fact]
     public void AResetNeedsBothCaptains()
     {
         Lobby lobby = NewLobby(4);

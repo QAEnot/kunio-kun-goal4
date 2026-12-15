@@ -23,4 +23,19 @@ public sealed class ClassicNetMatchTests
         Assert.Equal(rule, net.Match.ViewRule);
         Assert.Equal(ClassicViewRule.Wide, new MatchConfig(humans0: 1, humans1: 1).ViewRule);   // the default room
     }
+
+    [SkippableFact]
+    public void TheMusicCommandSetsTheTune()
+    {
+        // E25.s: Music writes $055A (the kickoff's tune request), nothing else of the snapshot.
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        ClassicNetMatch net = ClassicNetMatch.Create(rom, new MatchConfig(humans0: 1, humans1: 1), 0x1234);
+        byte[] before = net.Match.SaveState();
+        net.Apply(Kunio.Game.Net.Simulation.MatchCommands.Music(0x52));
+        byte[] after = net.Match.SaveState();
+        Assert.Equal(0x52, after[0x55A]);
+        after[0x55A] = before[0x55A];
+        Assert.Equal(before, after);
+    }
 }

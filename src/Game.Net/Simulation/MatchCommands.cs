@@ -14,6 +14,7 @@ namespace Kunio.Game.Net.Simulation
     /// <item>3 SetController: B side, B position (0-5), B human number (0 = the AI, 1-12).</item>
     /// <item>4 SwapPositions: B side, B position a, B position b.</item>
     /// <item>5 BreakVote (request only, E5.q): B 1 wait / 0 go on.</item>
+    /// <item>6 Music (server only, E25.s): B tune 1-127, written to <c>$055A</c> (the next kickoff plays it).</item>
     /// </list>
     /// </summary>
     public static class MatchCommands
@@ -44,6 +45,11 @@ namespace Kunio.Game.Net.Simulation
             if ((uint)human > 12) throw new ArgumentOutOfRangeException(nameof(human));
             return new Command(CommandId.SetController, new[] { (byte)side, (byte)position, (byte)human });
         }
+
+        /// <summary>E25.s: the highest tune id a captain may choose (T358's list ends at $56).</summary>
+        public const byte MaxTune = 0x7F;
+
+        public static Command Music(byte tune) => new Command(CommandId.Music, new[] { tune });
 
         public static Command BreakVote(bool wait) => new Command(CommandId.BreakVote, new[] { wait ? (byte)1 : (byte)0 });
 
@@ -84,6 +90,8 @@ namespace Kunio.Game.Net.Simulation
                     return a.Length == 3 && a[0] <= 1 && a[1] < TeamLineup.Positions && a[2] < TeamLineup.Positions ? "" : "side, a, b";
                 case CommandId.BreakVote:
                     return a.Length == 1 && a[0] <= 1 ? "" : "1 wait / 0 go on";
+                case CommandId.Music:
+                    return a.Length == 1 && a[0] >= 1 && a[0] <= MaxTune ? "" : "a tune 1-127";
                 default:
                     return "unknown command";
             }

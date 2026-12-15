@@ -27,6 +27,9 @@ public sealed class NetWishes
     public KitPick? Kit { get; set; }
     public bool? Ready { get; set; }
 
+    /// <summary>E25.s: the captain's tune for the match (MenuEdit 7), in Tactics and in a break.</summary>
+    public byte? Music { get; set; }
+
     /// <summary>Sends the first wish the lobby does not have yet (Tactics phase; E25.q: or a held half break, <paramref name="inBreak"/>);
     /// a human who is not a captain is made ready in Tactics. In a break the line-up goes out as MenuEdit 5 too, ready as CommandRequest
     /// EndBreak (the server shows it as the slot's Ready until the break ends; there is no way back), and there is no kit.</summary>
@@ -55,6 +58,11 @@ public sealed class NetWishes
         {
             if (lobby.Pick(side) == kit) Kit = null;
             else { Send(lobby, () => _client.Edit(MenuEditKind.Kit, MatchKitChoice.NetPayload(side, kit))); return; }
+        }
+        if (Music is { } tune)
+        {
+            if (lobby.Music[side] == tune) Music = null;
+            else { Send(lobby, () => _client.Edit(MenuEditKind.Music, (byte)side, tune)); return; }
         }
         if (Ready is { } ready)
         {

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using Kunio.Game.Core.Flow;
+using Kunio.Game.Net.Simulation;
 using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Game.Net.Messages
@@ -36,6 +37,9 @@ namespace Kunio.Game.Net.Messages
 
         /// <summary>E7.m (protocol 4): config team 0's and 1's mod team (registry number from 14), -1 for a classic team.</summary>
         public int[] ModTeams { get; set; } = { -1, -1 };
+
+        /// <summary>E25.s (protocol 6): config team 0's and 1's captain's tune for the match, 0 = none chosen.</summary>
+        public byte[] Music { get; set; } = { 0, 0 };
 
         /// <summary>E7.m: the teams the room offers (registry numbers 0..count-1; CONTENT_PACKS.md §3.19).</summary>
         public int TeamCount { get; set; } = MatchConfig.TeamCount;
@@ -151,6 +155,8 @@ namespace Kunio.Game.Net.Messages
             Draft.Write(ref w);
             WriteModTeams(ref w, ModTeams);
             w.U8((byte)TeamCount);
+            w.U8(Music[0]);
+            w.U8(Music[1]);
         }
 
         internal static LobbyState ReadBody(ref SpanReader r)
@@ -172,7 +178,9 @@ namespace Kunio.Game.Net.Messages
             int[] mods = ReadModTeams(ref r);
             int count = r.U8();
             if (count < MatchConfig.TeamCount || mods.Any(m => m >= count)) throw new FormatException("Bad team count.");
-            return new LobbyState(revision, slots, host, hash, config, series, phase, room, kits, picks, flags == 1, draft) { ModTeams = mods, TeamCount = count };
+            byte[] music = { r.U8(), r.U8() };
+            if (music[0] > MatchCommands.MaxTune || music[1] > MatchCommands.MaxTune) throw new FormatException("A tune is 0-127.");
+            return new LobbyState(revision, slots, host, hash, config, series, phase, room, kits, picks, flags == 1, draft) { ModTeams = mods, TeamCount = count, Music = music };
         }
 
         internal static void WriteKits(ref SpanWriter w, MatchKits kits)
@@ -350,7 +358,7 @@ namespace Kunio.Game.Net.Messages
 
         public MenuEdit(MenuEditKind kind, ushort baseRevision, ReadOnlySpan<byte> payload)
         {
-            Wire.Range((int)kind, (int)MenuEditKind.Settings, (int)MenuEditKind.NextGame, nameof(kind));
+            Wire.Range((int)kind, (int)MenuEditKind.Settings, (int)MenuEditKind.Music, nameof(kind));
             Wire.Range(payload.Length, 0, MaxPayload, nameof(payload));
             Kind = kind;
             BaseRevision = baseRevision;

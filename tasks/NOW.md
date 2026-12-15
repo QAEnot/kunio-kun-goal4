@@ -22,18 +22,17 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E25.s: E25.s: netplay match music chosen by the captains (both: one at random; one: his; none: default); protocol 6 (2026-12-15)
 - E25.r: E25.r: netplay break waiting screen in the UI kit (captains ready / in the locker room, absent players, vote, leave) (2026-12-15)
 - E25.q: E25.q: netplay half break on the game's locker room (captains' Тактика and В игру, break readiness in LobbyState) (2026-12-15)
 - E25.p: E25.p: fractional client lead measured and rejected (more late inputs and deeper rollbacks at low ping); notes only (2026-12-15)
 - E25.o: E25.o: the newest Input and Confirmed go out once more half a step later (late inputs at RTT 117 with loss 211 -> 18) (2026-12-15)
 - E25.n: E25.n: netplay display drops only its oldest queued frames (down to 3), not the whole queue; stand counts repeats from the first drawn step (2026-12-15)
-- E25.m: E25.m: the server confirms a step as soon as every active human's input is in (at most 3 ahead of the deadline); Ping keeps the deadline's step (2026-12-15)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E25.s 90m: [Netplay match music chosen by the captains (both: one of the two at random; one: his; none: the field's default)](E25-review-fixes/s-net-captain-music/TASK.md)
 - E25.t 60m: [Field tiles garbled after a goal sometimes (drawing only)](E25-review-fixes/t-goal-field-tiles/TASK.md)
 
 ## Waiting on the developer (needs: user)

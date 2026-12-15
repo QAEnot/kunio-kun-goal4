@@ -98,6 +98,8 @@ namespace Kunio.Game.Net.Simulation
                 case CommandId.SwapPositions:
                     if (Match.Humans == null) return "a classic line-up";
                     return Changeable ? "" : "positions change in a pause or a break";
+                case CommandId.Music:
+                    return "";
                 default:
                     return "unknown command";
             }
@@ -132,6 +134,13 @@ namespace Kunio.Game.Net.Simulation
                     break;
                 case CommandId.SwapPositions:
                     Match.SwapControllers(a[0], a[1], a[2]);
+                    break;
+                case CommandId.Music:
+                    // E25.s: $055A as offline's locker room writes it (LockerRoomView: the start state, or EndBreak's edit); the snapshot
+                    // starts with the 2 KiB RAM, so the tune goes in through it (Game.Core has no single-byte edit).
+                    byte[] state = Match.SaveState();
+                    state[0x55A] = a[0];
+                    Match.LoadState(state);
                     break;
             }
         }

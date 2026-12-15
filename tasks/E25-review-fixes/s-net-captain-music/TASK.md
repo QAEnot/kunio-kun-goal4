@@ -1,7 +1,7 @@
 ---
 id: E25.s
 title: Netplay match music chosen by the captains (both: one of the two at random; one: his; none: the field's default)
-status: todo
+status: done
 estimate: 90m
 depends: E25.q
 scope: godot/Scripts/Net/; godot/Scripts/Ui/Screens/MusicView.cs; src/Game.Net/; tests/Game.Net.Tests/; docs/NETPLAY.md; tasks/E25-review-fixes/s-net-captain-music/
