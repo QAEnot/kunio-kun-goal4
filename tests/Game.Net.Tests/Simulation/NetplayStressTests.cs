@@ -111,10 +111,11 @@ public sealed class NetplayStressTests
     }
 
     /// <summary>One client's host frames (60 Hz: 16, 17, 17 ms) and NetMatchRunner's display queue: the new steps (at most 4, the
-    /// newest) queue their console frames, one console frame is shown per NES frame due, a queue over 6 is dropped.</summary>
+    /// newest) queue their console frames, one console frame is shown per NES frame due, a queue over 6 drops its oldest down to 3
+    /// (E25.n; it was dropped whole).</summary>
     private sealed class Host
     {
-        private const int MaxQueued = 6, MaxStepsPerFrame = 4;
+        private const int MaxQueued = 6, KeepQueued = 3, MaxStepsPerFrame = 4;
         private static readonly int[] FrameMs = { 16, 17, 17 };
         public readonly Peer Peer;
         public readonly Recorder Recorder;
@@ -168,13 +169,13 @@ public sealed class NetplayStressTests
             {
                 if (_queued > MaxQueued)
                 {
-                    Dropped += _queued;
-                    _queued = 0;
+                    Dropped += _queued - KeepQueued;                                            // E25.n: the oldest only
+                    _queued = KeepQueued;
                 }
 
                 if (_queued == 0)
                 {
-                    Repeats += frames - i;
+                    if (ShownSteps > 0) Repeats += frames - i;                                  // not before the first drawn step
                     break;
                 }
 

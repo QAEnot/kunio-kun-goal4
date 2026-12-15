@@ -323,7 +323,7 @@ Implementation (E5.m, `godot/Scripts/Net/NetMatchRunner.cs`, `TappedNetMatch`): 
 records every step it runs (first or again) with the state before it and its 12 input bytes. For each step not drawn yet (at
 most 4 per host frame, the newest) the client's `PpuFrameSource` loads that state (`ClassicMatch.LoadSnapshot` into its RAM and
 step state) and runs the step through the presentation, which queues its console frames; one is shown per console frame, and a
-queue over 6 frames is dropped (sound writes kept). The presentation's own state (VRAM, banks) is not rolled back: a mispredicted
+queue over 6 frames drops its oldest down to 3 (sound writes kept; E25.n, it was dropped whole). The presentation's own state (VRAM, banks) is not rolled back: a mispredicted
 step shows as drawn, and the next drawn step starts from the corrected state.
 
 **Audio.** Generated from the predicted steps as first simulated. Re-simulated steps produce no APU writes to the synthesizer;

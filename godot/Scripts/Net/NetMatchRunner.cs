@@ -31,7 +31,7 @@ namespace Kunio.Client.Net;
 public partial class NetMatchRunner : Node
 {
     public const string ScenePath = "res://Scenes/NetMatch.tscn";
-    private const int MaxQueued = 6, MaxStepsPerFrame = 4;
+    private const int MaxQueued = 6, KeepQueued = 3, MaxStepsPerFrame = 4;
 
     private readonly NesClock _clock = new();
     private readonly byte[] _pads = new byte[4];
@@ -155,8 +155,8 @@ public partial class NetMatchRunner : Node
             if (_picture.Queued > MaxQueued)
             {
                 int before = _picture.Queued;
-                _picture.DropQueued(_writes);
-                _droppedFrames += before;
+                _picture.DropOldest(KeepQueued, _writes);                       // E25.n: the oldest only, not the whole queue
+                _droppedFrames += before - _picture.Queued;
                 _audio!.Apply(_writes);
                 _writes.Clear();
             }
