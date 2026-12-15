@@ -231,8 +231,21 @@ namespace Kunio.Game.Net.Lobbies
             _list.Remove(playerId);
             _players.Remove(playerId);
             ForgetSelections();
+            if (Phase == LobbyPhase.Result && _players.Count == 0) EmptiedAtResult();
             if (Phase == LobbyPhase.Room) Draft();
             Changed();
+        }
+
+        // E25.v: nobody is left to go on from the result (developer's report 2026-12-15: the room waited there until the next day):
+        // as the host's "end the series", the room goes back to the draft with a new series; the captains go with their players.
+        private void EmptiedAtResult()
+        {
+            Series = new Series(_seeds(), Config.AllowSameTeam);
+            Phase = LobbyPhase.Room;
+            Array.Clear(_captain, 0, 2);
+            ResetDraft();
+            ResetKits();
+            ClearReady();
         }
 
         /// <summary>E5.k: a reconnected player takes back the human number kept for it (Match or Result: the number is reserved,

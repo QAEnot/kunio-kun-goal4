@@ -324,7 +324,11 @@ public partial class LobbyScreen : Control
         string phase = _text[$"net.phase.{(int)lobby.Phase}"];
         lines.Add(new(_text.Format("net.room", lobby.RoomName, phase, c.PlayerId), UiColors.Other));
         if (NetSession.Host != null) lines.Add(new(_text.Format("net.hosting", NetSession.Host.Port), UiColors.Other));
-        if (!c.SameGameplay) lines.Add(new(_text["net.hash_mismatch"], UiColors.Used));
+        if (!c.SameGameplay)                                                    // E25.v: both hashes, to compare with the others'
+        {
+            string own = NetSession.GameplayHashText, roomHash = System.Convert.ToHexString(lobby.GameplayHash);
+            lines.Add(new(_text.Format("net.hash_mismatch", own.Length >= 16 ? own[..16] : "-", roomHash[..16]), UiColors.Used));
+        }
         string shots = _text[lobby.Config.ShotRule == Kunio.Game.Core.Flow.ShotRule.Hack ? "options.super_shots.hack" : "options.super_shots.original"];
         lines.Add(new(_text.Format("net.super_shots", shots), UiColors.Other));   // E23: the host's rule
         Kunio.Game.Core.Flow.MatchConfig room = lobby.Config;                   // E5.s: the room's match settings

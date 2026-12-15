@@ -348,6 +348,9 @@ namespace Kunio.Game.Net.Server
                     break;
                 case PeerInfo info:
                     Lobby.SetPeerInfo(player, info.GameplayHash);
+                    if (!Lobby.Matches(player))                                         // E25.v: why a player only watches
+                        Log?.Invoke($"player {player} ({Lobby.NameOf(player)}): other gameplay hash {Hex(info.GameplayHash)} (room "
+                            + $"{Hex(_options.GameplayHash)}), packs '{info.PackList}': may only watch");
                     _playersChanged = true;
                     break;
                 case LobbyRequest request:
@@ -677,6 +680,13 @@ namespace Kunio.Game.Net.Server
             Lobby.AbandonMatch();
             Close();
             return true;
+        }
+
+        private static string Hex(ReadOnlySpan<byte> hash)
+        {
+            var text = new System.Text.StringBuilder();
+            for (int i = 0; i < hash.Length && i < 8; i++) text.Append(hash[i].ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
+            return text.ToString();
         }
 
         private void Close()

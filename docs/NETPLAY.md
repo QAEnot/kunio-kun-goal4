@@ -202,7 +202,10 @@ phase):
     list place; a selection of that player clears. A captain who leaves is replaced by the next player of the own team in join
     order, else by the first player of the list (who takes the captain's position), else the side has no captain.
   - *Gameplay hash.* A player whose PeerInfo hash differs from the server's stays in the list and cannot be placed (a later
-    different hash sends the player back to the list).
+    different hash sends the player back to the list). E25.v: such a player sees it on the draft ("you watch: other game pack"
+    with the own and the room's hash, 8 hex digits each), a captain's cursor on that grey player says why it cannot be picked,
+    the room info screen shows both hashes (16 digits) and the server logs the PeerInfo with both hashes and the pack list. A
+    client booted from the ROM (no pack, no gameplay hash) cannot join or host.
   - *After the draft.* Team select (E20.l) and Tactics (E20.m) follow unchanged; in Tactics a captain may still rearrange the own
     humans (MenuEdit 5). Result → Room (MenuEdit 6, 1) keeps the teams for the next draft, ready flags clear; the host's settings
     stay in the Room as before (the host drafts only as a captain).
@@ -211,7 +214,8 @@ phase):
 - A player who leaves in Team select or Tactics sends the lobby back to the Room; in Match and Result the number of one who drops
   stays reserved, empty, for a reconnect within 5 minutes, and the number of one who quits is freed (§10, E5.k); "next game" with an empty number goes to the Room. A captain who leaves or drops in Match or
   Result is replaced by the lowest-numbered human of the team still present (developer 2026-12-09; in the Room the team's default
-  line-up does the same).
+  line-up does the same). E25.v: when the last player leaves at the Result the room goes back to the Room with a new series (as
+  the host's "end the series"), with no captains until players come.
 - The server sends Players (0x15) whenever a player joins, leaves or sends PeerInfo, so clients show the names.
 - MenuEdit payloads: 1 Settings = a whole `MatchConfig` (only its settings are taken: humans, teams and line-ups stay the lobby's);
   2 Team pick = B side, B team (E7.m: a registry number 0..team count-1, CONTENT_PACKS.md §3.19: 0-13 the classic teams, then the

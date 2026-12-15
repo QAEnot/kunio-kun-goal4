@@ -41,7 +41,7 @@ public partial class JoinScreen : UiScreenView
             (string)config.GetValue("net", "key", ""),
             (string)config.GetValue("net", "name", System.Environment.UserName),
             reconnect);
-        if (KunioSession.Prg is null) _menu.Message = _text["match.no_data"];
+        if (Missing() is { } missing) _menu.Message = missing;
         if (Notice != null) { _menu.Message = Notice; Notice = null; }
         _menu.EditChanged += editing => ReadPads = !editing;
         _menu.Chosen += Choose;
@@ -84,6 +84,9 @@ public partial class JoinScreen : UiScreenView
         {
             case JoinMenuScreen.Row.Host: Go(hosting: true); break;
             case JoinMenuScreen.Row.Join: Go(hosting: false); break;
+            case JoinMenuScreen.Row.Reconnect when Missing() is { } missing:
+                _menu.Message = missing;
+                break;
             case JoinMenuScreen.Row.Reconnect when NetSession.LastRoom is { } last:
                 // E5.k: the connection dropped; within 5 minutes the server gives the slot back to the same token.
                 NetSession.Join(last.Address, last.Port, last.Key, last.Name, last.Token);
@@ -96,9 +99,13 @@ public partial class JoinScreen : UiScreenView
         }
     }
 
+    // E25.v: a network game needs a content pack: a game booted from the ROM has no gameplay hash to show the room.
+    private string? Missing() =>
+        KunioSession.Prg is null ? _text["match.no_data"] : KunioSession.Content is null ? _text["net.needs_pack"] : null;
+
     private void Go(bool hosting)
     {
-        if (KunioSession.Prg is null) { _menu.Message = _text["match.no_data"]; return; }
+        if (Missing() is { } missing) { _menu.Message = missing; return; }
         string key = _menu.Value(JoinMenuScreen.Row.Key).Trim(), name = _menu.Value(JoinMenuScreen.Row.Name).Trim();
         string address = _menu.Value(JoinMenuScreen.Row.Address).Trim();
         if (!int.TryParse(_menu.Value(JoinMenuScreen.Row.Port).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int port)
