@@ -1200,6 +1200,7 @@ namespace Kunio.Game.Core
             else
             {
                 TeamOrders(ram, rom);
+                Flow.BotTactics.Apply(ram);                                      // E28.e: not in the ROM
                 ExecuteRequests(ram, rom);
                 CueText(ram, rom);
             }

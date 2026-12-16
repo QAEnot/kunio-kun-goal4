@@ -25,6 +25,10 @@ from a header or an overhead kick are knocked away by B in the right frame, the 
 the ball in the hands costs the keeper HP, so only in the extreme case, and the catch rate can be the difficulty regulator. Bots should
 also read the game and change tactics by level (E28.e).
 
+## Tactics (developer, 2026-12-16)
+Neighbouring bots join the attack on a dangerous carrier; the nearer the match's end, the more active the bots; ahead: more defence;
+behind: attack regardless of positions (E28.e, `Flow/BotTactics.cs`).
+
 ## Order
 a (T358 levels) -> b (smoke) -> c (keepers read shots: B in the right frame, the catch regulator) -> d (keepers: the blind spots left,
-measured) -> e (tactics by level: needs the developer's definition).
+measured) -> e (tactics by level: the developer's definition of 2026-12-16).

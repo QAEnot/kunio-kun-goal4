@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 338 из 340 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 339 из 340 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -247,7 +247,7 @@
 | E28.b | &nbsp;&nbsp;&nbsp;&nbsp;[Client weather smoke: refused start by a computer formation, play with Hard bots](tasks/E28-bot-levels/b-smoke-refusal/TASK.md) | ✅ | 10m | E28.a | → claude |
 | E28.c | &nbsp;&nbsp;&nbsp;&nbsp;[Keepers at Medium/Hard read a shot (B in the right frame) with the catch rate as the level's regulator](tasks/E28-bot-levels/c-keeper-decisions/TASK.md) | ✅ | 90m | E28.a | → claude |
 | E28.d | &nbsp;&nbsp;&nbsp;&nbsp;[Hard keepers close the blind spots (near post, far corner, ball behind), measured](tasks/E28-bot-levels/d-keeper-blind-spots/TASK.md) | ☐ ▶ | 90m | E28.c | → claude |
-| E28.e | &nbsp;&nbsp;&nbsp;&nbsp;[Bots read the game and change tactics by level](tasks/E28-bot-levels/e-tactics/TASK.md) | ⛔ | 120m | E28.c | → claude |
+| E28.e | &nbsp;&nbsp;&nbsp;&nbsp;[Bots read the game and change tactics by level](tasks/E28-bot-levels/e-tactics/TASK.md) | ✅ | 120m | E28.c | → claude |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ✅ |  |  |  |
 | E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ✅ |  |  |  |
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |

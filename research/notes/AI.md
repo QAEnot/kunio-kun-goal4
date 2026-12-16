@@ -91,3 +91,11 @@ Confirmed from the ROM: a keeper's contact category (06:B097, keeper column) dec
 power duel, no HP, needs the keeper facing against the ball's X velocity; movements $19 $22 $28 $2B $3B $3E $41 $54 $5C) and a catch
 (category 6, 06:AEAA through the duel 06:AF63 and its HP loss). A human keeper's B is $22/$28/$41 on the ground and $54 in the air
 (04:B737 context 5). Own rules on this (not in the ROM): `Flow.BotKeepers`, measured in tasks/E28-bot-levels/c-keeper-decisions/NOTES.md.
+
+## Tactics by level (E28.e, 2026-12-16)
+
+Own rules (developer's definition), not in the ROM: `Flow/BotTactics.cs` runs in `TeamStep` between 03:81A9 and 03:A017 at Medium
+and Hard and only re-picks the original's orders for AI field players: $09 for the nearest free teammates of a dangerous carrier
+(an opponent in the team's half, Medium: its third), $20 (goal side of the ball) when ahead, $0C (support) when behind with the
+ball, and a shorter `$0668` reload late in the second half. Evidence used: side 0 defends low X (03:A106 depth), clock digits
+`$05BF..$05C1` (07:D6E7), BCD scores `$052E/$052F`. Measurements: tasks/E28-bot-levels/e-tactics/NOTES.md.
