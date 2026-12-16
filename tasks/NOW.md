@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E25.z: intro: A skips as Start does (logo to the story page, story page fades out to the main menu) (2026-12-16)
 - E25.y: game starts on the boot menu in every build (cursor on Играть); Играть: intro, then main menu; T358 title screen removed; Ctrl+R opens the boot menu (2026-12-16)
 - E27.q: E27.q: super list picks the right super with the mouse (Tree list options without ':' — Godot reads text:id) (2026-12-16)
 - E25.x: menu keys win over pad 0's bindings (Space = A, Enter = Start), Start confirms rows on screens without a Start action (2026-12-16)
 - E10.c: GitHub release: scripts/Publish-Release.ps1 (tag, notes from CHANGELOG.md, zip attached), CHANGELOG.md v0.1.0, BUILD.md publishing (2026-12-16)
 - E29.l: E29.l: admin smoke (real host + pack from the ROM, two UDP bots, CLI: status/players/say/kick/abort/settings/shutdown 5) (2026-12-16)
-- E29.k: E29.k: deploy for the admin panel (aspnet Docker base, loopback-only publish, systemd user owning its folder, SSH tunnel guide EN/RU, CLI) (2026-12-16)
 
 ## In progress
 - none
