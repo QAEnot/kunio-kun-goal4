@@ -1,7 +1,7 @@
 ---
 id: E27.n
 title: Build the client from the Godot editor with the system .NET SDK
-status: todo
+status: done
 estimate: 30m
 depends:
 scope: global.json; docs/DEVELOPMENT.md; tasks/E27-editor-review/n-godot-editor-build/
