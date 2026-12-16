@@ -24,7 +24,8 @@ public sealed class PadReader
         (Key.Enter, PadBits.Start), (Key.Space, PadBits.A), (Key.Backspace, PadBits.B),
     };
 
-    /// <summary>E25.b: pad 0 also reads <see cref="MenuKeyMap"/>'s keys that no pad has bound (UI screens).</summary>
+    /// <summary>E25.b: pad 0 also reads <see cref="MenuKeyMap"/>'s keys (UI screens). E25.x: they win over pad 0's own bindings
+    /// (Space bound to Start is A here); a key bound on pads 1-3 stays with that pad.</summary>
     public bool MenuKeys { get; set; }
 
     private readonly byte[] _stick = new byte[PadBindings.Pads];
@@ -113,14 +114,16 @@ public sealed class PadReader
     private byte Held(int pad)
     {
         byte bits = 0;
+        bool menu = MenuKeys && pad == 0;
         for (int i = 0; i < 8; i++)
         {
             Key key = Bindings.Keys[pad, i];
-            if (key != Key.None && Godot.Input.IsPhysicalKeyPressed(key)) bits |= PadBits.All[i].Bit;
+            if (key == Key.None || (menu && IsMenuKey(key))) continue;      // E25.x: on pad 0 a menu key means only its menu bit
+            if (Godot.Input.IsPhysicalKeyPressed(key)) bits |= PadBits.All[i].Bit;
         }
-        if (MenuKeys && pad == 0)
+        if (menu)
             foreach ((Key key, byte bit) in MenuKeyMap)
-                if (!Bound(key) && Godot.Input.IsPhysicalKeyPressed(key)) bits |= bit;
+                if (!BoundElsewhere(key) && Godot.Input.IsPhysicalKeyPressed(key)) bits |= bit;
         int slot = Bindings.Joypad[pad];
         Godot.Collections.Array<int> connected = Godot.Input.GetConnectedJoypads();
         if (slot >= 0 && slot < connected.Count)
@@ -147,9 +150,17 @@ public sealed class PadReader
     private byte Axis(int pad, byte bit, float value) =>
         value >= ((_stick[pad] & bit) != 0 ? StickRelease : StickThreshold) ? bit : (byte)0;
 
-    private bool Bound(Key key)
+    private static bool IsMenuKey(Key key)
     {
-        for (int p = 0; p < PadBindings.Pads; p++)
+        foreach ((Key menuKey, byte _) in MenuKeyMap)
+            if (menuKey == key) return true;
+        return false;
+    }
+
+    // E25.x: a menu key bound on pads 1-3 stays theirs (two players in the team select); pad 0's own bindings give way to it.
+    private bool BoundElsewhere(Key key)
+    {
+        for (int p = 1; p < PadBindings.Pads; p++)
             for (int i = 0; i < 8; i++)
                 if (Bindings.Keys[p, i] == key) return true;
         return false;

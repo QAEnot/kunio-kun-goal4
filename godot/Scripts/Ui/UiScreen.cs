@@ -115,6 +115,7 @@ public abstract class UiScreen
         else if ((pressed & PadBits.B) != 0) Sound?.Invoke(CancelSound);
         else if ((pressed & Directions) != 0) Sound?.Invoke(MoveSound);
         if (Handle(pad, pressed)) return;
+        if ((pressed & PadBits.Start) != 0 && Started == null) pressed |= PadBits.A;   // E25.x: Start (Enter) confirms a row where it has no use of its own
         if ((pressed & PadBits.Up) != 0) Move(-1);
         if ((pressed & PadBits.Down) != 0) Move(1);
         if ((pressed & PadBits.Left) != 0) Change(-1);
