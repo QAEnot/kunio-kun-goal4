@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E10.c: GitHub release: scripts/Publish-Release.ps1 (tag, notes from CHANGELOG.md, zip attached), CHANGELOG.md v0.1.0, BUILD.md publishing (2026-12-16)
 - E29.l: E29.l: admin smoke (real host + pack from the ROM, two UDP bots, CLI: status/players/say/kick/abort/settings/shutdown 5) (2026-12-16)
 - E29.k: E29.k: deploy for the admin panel (aspnet Docker base, loopback-only publish, systemd user owning its folder, SSH tunnel guide EN/RU, CLI) (2026-12-16)
 - E29.j: E29.j: admin CLI (every §7 command, names to ids, --json, log -f, exit codes 0/1/2/3, token never printed) (2026-12-16)
 - E29.h: E29.h: panel actions (player row, room/match buttons with reasons, settings and room forms, notice, countdown, key, bans, allowlist), confirmations and error toasts, RU/EN (2026-12-16)
 - E29.i: E29.i: protocol 7 ServerNotice + Banned/Locked reasons, notice/shutdown/restart countdown endpoints, client banner (2026-12-16)
-- E29.g: E29.g: embedded admin panel (status, match, players, live log with filter, RU/EN) served without a token under a self-only CSP (2026-12-16)
 
 ## In progress
 - none

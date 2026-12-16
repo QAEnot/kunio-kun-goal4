@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 359 из 360 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 360 из 361 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -61,6 +61,7 @@
 | E10 | **[Weak PCs, release builds and installer](tasks/E10-release/GROUP.md)** | ✅ |  |  |  |
 | E10.a | &nbsp;&nbsp;&nbsp;&nbsp;[Performance budget, reference machine and release plan](tasks/E10-release/a-budget/TASK.md) | ⏸ | 45m |  |  |
 | E10.b | &nbsp;&nbsp;&nbsp;&nbsp;[Release archive: game, team editor, server, packs and instructions in one zip; build guide](tasks/E10-release/b-release-archive/TASK.md) | ✅ | 45m |  | → claude |
+| E10.c | &nbsp;&nbsp;&nbsp;&nbsp;[GitHub release: tag, changelog and the release zip attached (scripts/Publish-Release.ps1, CHANGELOG.md)](tasks/E10-release/c-github-release/TASK.md) | ✅ | 45m | E10.b | → claude |
 | E11 | **[Modern view: 16:9 widescreen, no sprite flicker or limits](tasks/E11-modern-view/GROUP.md)** | ✅ |  |  |  |
 | E11.a | &nbsp;&nbsp;&nbsp;&nbsp;[Research: field background streaming, OAM builder, camera limits](tasks/E11-modern-view/a-research/TASK.md) | ✅ | 60m | E4.12 | → claude |
 | E11.b | &nbsp;&nbsp;&nbsp;&nbsp;[Whole-field background layer for any view width](tasks/E11-modern-view/b-wide-background/TASK.md) | ✅ | 60m | E11.g | → claude |
