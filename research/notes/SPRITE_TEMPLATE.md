@@ -23,6 +23,9 @@ its own pixels.
 - **Head groups** (`TeamArtSheet.HeadGroups`): frames that draw the same head: the same head tiles (by `HeadOffset`), flips and offsets
   from the head's corner; a mirrored head (X flips toggled, offsets mirrored) joins its first frame's group. T358's image: 136 frames,
   36 compositions, **26 groups** (survey of E27). Every head pixel any frame draws is drawn by its group's first frame.
+- **Drawn frame** (E27.o): the template draws each group's first frame, or, when that frame has no body (blank body tiles in
+  every classic team, T358's `$26`), the first frame of the group with a body and the same head unmirrored (same pieces at the same
+  offsets, so the same box): group {`$26`, `$27`} is drawn and labelled `$27`. Geometry and import are unchanged.
 - Width 936 (13 cells of 72). **Shared block**: per group its first frame in a 72 x 64 cell as in v1, with the bodies (128 + s) and the
   first character's heads in locked preview indices **112 + s** (PLTE copies of character 1's), frame id at (2, 59). Not read on import.
 - **Head rows**: per character (number in the row header, 6 px) one row of head cells: the group's first frame with **head pieces only**

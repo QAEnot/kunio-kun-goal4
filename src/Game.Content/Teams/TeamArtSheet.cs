@@ -338,6 +338,9 @@ namespace Kunio.Game.Content.TeamFiles
         /// E27.b: the player frames grouped by the head they draw: the same head tiles with the same flips at the same offsets from the
         /// head's corner; a mirrored head (tiles flipped in X, offsets mirrored) joins the group of its first frame. Groups are ordered by
         /// their first frame (136 frames in 26 groups in T358's image). Every head pixel a frame draws is drawn by its group's first frame.
+        /// E27.o: <see cref="HeadGroup.Frame"/>, the frame the template draws, is the first frame with a body among those with the first
+        /// frame's head unmirrored (the same pieces at the same offsets, so the same <see cref="HeadGroup.Box"/>): group {$26, $27} shows
+        /// $27, as $26 has no body (<see cref="EditorFrames"/>).
         /// </summary>
         public static IReadOnlyList<HeadGroup> HeadGroups(T358SpriteImage image)
         {
@@ -345,6 +348,7 @@ namespace Kunio.Game.Content.TeamFiles
             var groups = new List<HeadGroup>();
             var byKey = new Dictionary<string, HeadGroup>();
             var pieces = new List<T358Piece>();
+            var scratch = new List<T358Piece>();
             foreach (int m in Frames(image))
             {
                 image.PlayerFrame(m, pieces);
@@ -361,13 +365,17 @@ namespace Kunio.Game.Content.TeamFiles
                 }
                 string a = Key(false), b = Key(true);
                 string key = string.CompareOrdinal(a, b) <= 0 ? a : b;
-                if (!byKey.TryGetValue(key, out HeadGroup? group))
+                if (byKey.TryGetValue(key, out HeadGroup? group))
+                {
+                    if (!group.HasBody && a == group.HeadKey && HasBody(image, m, scratch)) group.Show(m);
+                }
+                else
                 {
                     int maxY = int.MinValue;
                     foreach (T358Piece p in heads) maxY = Math.Max(maxY, p.Dy);
                     int x0 = Math.Max(1, AnchorX + minX), y0 = Math.Max(1, AnchorY + minY);
                     int x1 = Math.Min(CellWidth, AnchorX + maxX + 8), y1 = Math.Min(CellHeight, AnchorY + maxY + 8);
-                    group = new HeadGroup(m, new RectI(x0, y0, x1 - x0, y1 - y0));
+                    group = new HeadGroup(m, new RectI(x0, y0, x1 - x0, y1 - y0), a, HasBody(image, m, scratch));
                     byKey[key] = group;
                     groups.Add(group);
                 }
@@ -386,14 +394,20 @@ namespace Kunio.Game.Content.TeamFiles
         }
     }
 
-    /// <summary>E27.b: frames that draw the same head (<see cref="TeamArtSheet.HeadGroups"/>); <see cref="Frame"/> is the first.</summary>
+    /// <summary>E27.b: frames that draw the same head (<see cref="TeamArtSheet.HeadGroups"/>); <see cref="Frame"/> is the one the template
+    /// draws: the first, or the first with a body and the same head (E27.o).</summary>
     public sealed class HeadGroup
     {
         private readonly List<int> _frames = new List<int>();
 
-        internal HeadGroup(int frame, RectI box) { Frame = frame; Box = box; }
+        internal HeadGroup(int frame, RectI box, string headKey, bool hasBody) { Frame = frame; Box = box; HeadKey = headKey; HasBody = hasBody; }
 
-        public int Frame { get; }
+        public int Frame { get; private set; }
+
+        internal string HeadKey { get; }
+        internal bool HasBody { get; private set; }
+
+        internal void Show(int m) { Frame = m; HasBody = true; }
 
         /// <summary>The cell pixels of the first frame's head pieces (the head cell shows them from its corner).</summary>
         public RectI Box { get; }
