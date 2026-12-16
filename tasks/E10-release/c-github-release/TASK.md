@@ -1,7 +1,7 @@
 ---
 id: E10.c
 title: GitHub release: tag, changelog and the release zip attached (scripts/Publish-Release.ps1, CHANGELOG.md)
-status: todo
+status: done
 estimate: 45m
 depends: E10.b
 scope: scripts/Publish-Release.ps1; CHANGELOG.md; docs/BUILD.md; godot/Scripts/Net/NoticeBanner.cs.uid; tasks/E10-release/c-github-release/
