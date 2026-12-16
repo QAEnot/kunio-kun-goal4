@@ -30,6 +30,9 @@ namespace Kunio.Game.Net.Transport
 
         /// <summary>The peer's IP address without the port (E5.d: rate limits per address); null for an unknown peer.</summary>
         string? Address(int peer);
+
+        /// <summary>The round trip time to <paramref name="peer"/> in milliseconds, −1 when unknown (E29.b: the admin panel).</summary>
+        int RoundTripMs(int peer) => -1;
     }
 
     /// <summary>The channel numbers of <see cref="ITransport"/>.</summary>

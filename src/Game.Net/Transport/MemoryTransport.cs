@@ -61,6 +61,10 @@ namespace Kunio.Game.Net.Transport
 
         public string? Address(int peer) => _peers.TryGetValue(peer, out Peer? p) ? p.Remote.LocalAddress : null;
 
+        /// <summary>The links' latency both ways (jitter not counted).</summary>
+        public int RoundTripMs(int peer) =>
+            _peers.TryGetValue(peer, out Peer? p) ? Network.Latency(Endpoint, p.Remote.Endpoint) + Network.Latency(p.Remote.Endpoint, Endpoint) : -1;
+
         /// <summary>Packets and events not yet delivered.</summary>
         public int PendingCount => _queue.Count;
 
