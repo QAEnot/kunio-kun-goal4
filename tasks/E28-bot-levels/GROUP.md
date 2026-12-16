@@ -19,5 +19,12 @@ better to close shots. Answers (2026-12-15):
 - every keeper the AI plays (the bots' teams and the humans' teams alike);
 - values: the game's own tables read as the best keeper class where they exist, own rules for the blind spots, tuned by measurement.
 
+## Keepers, second direction (developer, 2026-12-16)
+After E28.c's first measurement (faster decisions and the best class's tables concede more): teach the keepers that supers launched
+from a header or an overhead kick are knocked away by B in the right frame, the keeper standing at the point one can compute; taking
+the ball in the hands costs the keeper HP, so only in the extreme case, and the catch rate can be the difficulty regulator. Bots should
+also read the game and change tactics by level (E28.e).
+
 ## Order
-a (T358 levels) -> b (smoke) -> c (keepers: decisions every step, best-class tables) -> d (keepers: blind spots, measured).
+a (T358 levels) -> b (smoke) -> c (keepers read shots: B in the right frame, the catch regulator) -> d (keepers: the blind spots left,
+measured) -> e (tactics by level: needs the developer's definition).

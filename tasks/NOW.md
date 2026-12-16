@@ -22,18 +22,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E28.c: Medium/Hard keepers read shots and save by B (jump $54 / dive $3E), catch rate as the level's regulator: goals per 10k Normal 8.59, Medium 7.17, Hard 5.44 (2026-12-16)
 - E28.b: weather smoke after the bot levels (2026-12-15)
 - E28.a: Medium and Hard bots: T358's bot speed patches (bots' vector +3/+1 px, walk-to-run at Hard) in Core, levels renamed (Обычные/Средние/Крутые) (2026-12-15)
 - E27.j: E27.j: super preview kicker mirrored to face the goal (records are stored facing left; research note corrected) (2026-12-15)
 - E27.i: E27.i: match draws custom supers' own RGB ball art (overlay after the palette, offline and netplay, fill/wide/4:3), net picture gets the session's team records, net smoke with a custom super (2026-12-15)
 - E27.h: E27.h: editor: + New super from a classic one (exact conversion to parts), phase table of parts with live preview and timeline, import/export of ball art, save/delete into my-teams, give to a player (2026-12-15)
-- E27.g: E27.g: custom supers in mods: super/super-art kinds, SuperFile (parts format), art with own colours, character super refs, registry, hashes, ModWriter save/delete (2026-12-15)
 
 ## In progress
 - none
 
 ## Ready for claude
-- none
+- E28.d 90m: [Hard keepers close the blind spots (near post, far corner, ball behind), measured](E28-bot-levels/d-keeper-blind-spots/TASK.md)
 
 ## Waiting on the developer (needs: user)
-- none
+- E28.e 120m: [Bots read the game and change tactics by level](E28-bot-levels/e-tactics/TASK.md)

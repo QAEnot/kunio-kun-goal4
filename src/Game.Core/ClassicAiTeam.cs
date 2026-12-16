@@ -1210,6 +1210,7 @@ namespace Kunio.Game.Core
                 ClassicAiOrders.Run(ram, x, rom);
                 ram[0x668 + x] = (byte)((ram[0x668 + x] >> 4) | ram[0x668 + x]);
             }
+            Flow.BotKeepers.ReadShots(ram, rom);                                 // E28.c: not in the ROM
         }
 
         /// <summary>8082..80F0: nearest object of a team (owner when it holds the ball), its distance into <paramref name="distance"/>.</summary>

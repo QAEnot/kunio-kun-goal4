@@ -84,3 +84,10 @@ action of player `X & 1` and writes `$0674+X`; `9601..962C` is unreachable.
 - Orders seen in captures: $00, $02, $06, $08, $09, $0A, $0B, $0C, $0D, $0F, $22.
   The other handlers are verified only on generated states.
 - Goal, half-time and set-piece sub-screens (orders $15..$1F, $27, $29) need captures.
+
+## Keeper saves and the bot levels (E28.c, 2026-12-16)
+
+Confirmed from the ROM: a keeper's contact category (06:B097, keeper column) decides between a knock-away (category 7, 06:AF36: no
+power duel, no HP, needs the keeper facing against the ball's X velocity; movements $19 $22 $28 $2B $3B $3E $41 $54 $5C) and a catch
+(category 6, 06:AEAA through the duel 06:AF63 and its HP loss). A human keeper's B is $22/$28/$41 on the ground and $54 in the air
+(04:B737 context 5). Own rules on this (not in the ROM): `Flow.BotKeepers`, measured in tasks/E28-bot-levels/c-keeper-decisions/NOTES.md.
