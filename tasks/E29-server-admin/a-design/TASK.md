@@ -20,8 +20,8 @@ and JSON, auth, threading, audit, the CLI commands, the panel's pages. NETPLAY.m
 
 ## Context
 The developer chose a web panel + CLI with access through an SSH tunnel (E29 GROUP.md "Architecture"). The working assumptions of
-GROUP.md (one room, notices without chat, persistent bans, live config) go into the doc as rules; if the developer corrects one,
-apply it to the doc and to the affected cards of this epic.
+GROUP.md (one room, notices without chat, persistent bans, live config) were confirmed by the developer on 2026-12-16 and go
+into the doc as rules.
 
 ## Read first
 - `tasks/E29-server-admin/GROUP.md`, `CONTEXT.md`.

@@ -20,6 +20,24 @@ Developer, 2026-12-16: «подумай над возможностью обно
   draft list watch). There is no way to *choose* to watch, no spectator count limit, and no dedicated waiting screens: a non-captain
   sees the captains' screens read-only ("Ждём капитанов").
 
+## Developer's answers (2026-12-16)
+1. Older versions too: yes. A newer client joining an older server is offered the server's version; versions live side by side
+   (`versions/<v>/`), the client starts the one the room needs.
+2. Package source: the game server itself.
+3. Signing: asked again with an explanation (E30.a); open.
+4. «Предлагать обновить всё, но игрок должен иметь возможность обновить то что посчитает нужным»: the offer lists the components
+   (game client, team editor, dedicated server), each a separate package; the player ticks what to take. Playing needs the
+   client of the room's version; without it the player watches.
+5. Info spectator for another simulation version: enough for now, «но заложиться под возможные изменения»: RoomInfo is an
+   extensible, versioned record (fields with ids and lengths, unknown ones skipped) so a richer view can be added later.
+6. 16 spectators by default; a spectator may move into the draft list when the versions (and the gameplay hash) match.
+7. Waiting screen: «Анимации как в раздевалке справа и слева. Справа отзеркалено. По середине на месте крутится мячик (будет
+   нашим лоадером) выше мячика текст "Команды в раздевалках делают что то важное". Текст выровнен по центру и подогнать так что
+   бы не накладывался на спрайты других элементов.» The locker room figures (`LockerRoomScreen.Figures`: coach D0/D1, captain
+   D2/D3, E18.j) on the left and mirrored on the right; the ball spinning in place in the middle (the ball's sprite frames,
+   `BallSprite`); the text centred above the ball, laid out so it never overlaps the sprites. The same ball is the loader of
+   downloads (mods, updates) with a progress line.
+
 ## Proposal (E30.a turns it into docs/UPDATES.md after the developer's answers; E30.b writes the NETPLAY.md part)
 1. **Three layers of "version"**: client code (game version), protocol, content (gameplay hash). Content is already handled (E7.w).
    This epic adds code updates and a stable entry point.

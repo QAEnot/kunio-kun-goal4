@@ -94,10 +94,13 @@ the linked file.
 - 2026-12-09: the lobby sends the list of players with their names (message 0x15 Players); a captain whose connection fails is
   replaced by the lowest-numbered human of the team still present. [E5.f NOTES](../tasks/E5-netplay/f-server-core/NOTES.md)
 - 2026-12-16: server administration: a web panel built into the dedicated server plus a CLI over the same admin API; access only
-  through an SSH tunnel (the admin port listens on loopback). [E29](../tasks/E29-server-admin/GROUP.md)
-- 2026-12-16: the server offers a client its own version and exchanges the data the game needs; a player who declines stays as a
-  spectator; a spectator role with watching the match; animated waiting screens (e.g. the locker room). Design and open points:
-  [E30](../tasks/E30-updates-spectators/GROUP.md)
+  through an SSH tunnel (the admin port listens on loopback); one room per server for now; server notices to players (no chat);
+  bans by IP and name kept across restarts; live config without rewriting server.conf. [E29](../tasks/E29-server-admin/GROUP.md)
+- 2026-12-16: the server offers a client its own version (also an older one: versions side by side) and sends the package itself;
+  everything is offered (game, team editor, server), the player picks what to update; a player who declines stays as a spectator
+  (an info spectator for now, the format open for more); a spectator role, 16 by default, spectators may join the draft list when
+  the versions match; waiting screen: the locker room figures left and mirrored right, a spinning ball in the middle as the loader,
+  the text «Команды в раздевалках делают что то важное» centred above it. [E30](../tasks/E30-updates-spectators/GROUP.md)
 - 2026-12-09: player health: stalled 1 s / away 60 s without buttons / disconnected 5 s without packets → the AI plays, the player
   takes over again on return; a dropped player's slot is kept 5 minutes unless the captain (or its successor) puts another human
   there; quitting frees the slot at once; in a held break the team votes to wait for its absent players (majority, undecided =

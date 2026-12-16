@@ -27,7 +27,7 @@ which orders the room but does not secure it). There is no channel for an operat
 - **CLI**: `Kunio.Game.Server admin <command>` calls the same HTTP API (for SSH sessions and scripts).
 - The listen server (in-client host) keeps its in-game host controls; it gets no admin port in this epic.
 
-## Working assumptions (E29.a writes them into docs/ADMIN.md; the developer may correct them)
+## Rules (developer 2026-12-16 confirmed all four; E29.a writes them into docs/ADMIN.md)
 - One room per server process, as now (several rooms = a later epic: it changes the handshake).
 - Announcements: server → players text only (restart warnings, notices); no player chat in this epic. Protocol bump (E29.i).
 - Bans: by IP/CIDR and by name, optional expiry, kept in a file across restarts (`deny.txt`), checked before the handshake.

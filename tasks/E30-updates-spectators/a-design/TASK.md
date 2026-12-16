@@ -28,16 +28,13 @@ if E29.i is not merged yet: decide with the board).
   `ClientHandshake.cs`, `Mods/ModTransfer.cs`; `scripts/Build-Release.ps1`, `scripts/Export-Client.ps1`, `docs/BUILD.md`.
 
 ## Steps
-1. Ask the developer (in Russian, one message):
-   - Should the server also offer an *older* version (a newer client joins an old server), i.e. keep several versions side by side?
-   - Package source: from the game server itself over the game connection (proposed), or a download link (e.g. GitHub releases)?
-   - Is a signed package acceptable (the developer keeps a private key; only official builds can be installed)?
-   - Does the update include the team editor and the server, or the game client only?
-   - A declined player with another simulation: is an info spectator (score, clock, names, no picture) enough?
-   - Spectators: a limit by default (e.g. 16)? Can spectators move into the draft list in the Room?
-   - Waiting screens: which animation (players running with the ball, juggling, the T358 attract-mode style), on which screens?
-2. Record the answers in docs/DECISIONS.md (one line, linking this epic) and the full text in this card's NOTES.md.
-3. Write docs/UPDATES.md (the NETPLAY.md changes are written by E30.b); measure the client package size (`scripts/Export-Client.ps1`) and estimate
+1. The developer answered six of the seven points on 2026-12-16 (GROUP.md "Developer's answers"). Still open: **signing** of the
+   update packages (point 3, asked again in plain words: the developer's private key signs the release, the game installs only
+   packages with that signature, so a server operator cannot push own code; alternatives: no signature, or the player trusts a
+   server's own key on first use). Get the answer before writing the transfer and updater parts.
+2. Record the signing answer in docs/DECISIONS.md (the E30 line) and the full text in this card's NOTES.md.
+3. Write docs/UPDATES.md (components as separate packages, versions side by side, the extensible RoomInfo, the waiting screen;
+   the NETPLAY.md changes are written by E30.b); measure the client package size (`scripts/Export-Client.ps1`) and estimate
    the transfer time at 1-5 MB/s over LiteNet.
 4. Create or rewrite the cards E30.b-k accordingly (≤ 60 m each).
 

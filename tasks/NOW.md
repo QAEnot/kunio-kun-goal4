@@ -15,8 +15,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - Versions, updates through the server, spectator role, waiting screens: **E30**, starts with the design E30.a (needs user).
 
 ## Open questions for the developer
-- E30.a: older versions side by side, package source (server or link), signed packages, what the update includes, info spectator
-  enough, spectator limit, waiting-screen animation.
+- E30.a: signing of update packages (the other six points answered 2026-12-16, E30 GROUP.md).
 
 ## Working agreements
 - Reports to the developer: short (about 15 lines), Russian, details in the task's NOTES.md.
