@@ -1,7 +1,7 @@
 ---
 id: E29.k
 title: "Deploy: SSH tunnel guide, Docker, systemd, release archive"
-status: todo
+status: done
 estimate: 45m
 depends: E29.h, E29.j
 scope: deploy/; docs/BUILD.md; scripts/Build-Release.ps1; tasks/E29-server-admin/k-deploy/
