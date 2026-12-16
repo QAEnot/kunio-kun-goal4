@@ -26,6 +26,22 @@ public sealed class HostOptions
     public Kunio.Game.Core.Flow.ShotRule Shots { get; private set; } = Kunio.Game.Core.Flow.ShotRule.Hack;
     public bool Help { get; private set; }
 
+    /// <summary>E29.e (docs/ADMIN.md §1): the admin API's TCP port; null: no admin API.</summary>
+    public int? AdminPort { get; private set; }
+
+    /// <summary>The admin bearer token's file (created when missing); by default next to the config file (or in the current folder).</summary>
+    public string AdminTokenFile => _adminTokenFile ?? PathFrom(ConfigFolder, DefaultAdminTokenFile);
+
+    private string? _adminTokenFile;
+
+    /// <summary>The folder of the <c>--config</c> file; null without one (the admin files then live in the current folder).</summary>
+    public string? ConfigFolder { get; private set; }
+
+    /// <summary>The admin API's listening address; 127.0.0.1 also listens on ::1.</summary>
+    public string AdminBind { get; private set; } = DefaultAdminBind;
+
+    public const string DefaultAdminTokenFile = "admin-token.txt", DefaultAdminBind = "127.0.0.1";
+
     /// <summary>A protocol string (a player or room name) is at most 32 UTF-8 bytes (NETPLAY.md §3).</summary>
     public const int MaxNameBytes = 32;
 
@@ -45,6 +61,9 @@ Runs a dedicated netplay server. Clients need the server's address, port and roo
   --name <text>       the room name shown in the lobby (default Kunio)
   --shots <rule>      super shots: hack (T358's, default) or original
   --log <file>        also append the log to this file
+  --admin-port <n>    TCP port of the admin API and panel (e.g. 7780); off by default. Reach it through an SSH tunnel
+  --admin-token-file <file>  the admin bearer token, first line (default admin-token.txt; created when missing)
+  --admin-bind <addr> the admin API's address (default 127.0.0.1, also ::1); keep it on loopback
   --config <file>     read options from a file of 'name value' lines (e.g. 'port 7777'); the command line wins
   --help              this text
 
@@ -76,6 +95,7 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
             try { text = File.ReadAllText(config); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { error = $"cannot read {config}: {e.Message}"; return false; }
             string folder = Path.GetDirectoryName(Path.GetFullPath(config)) ?? ".";
+            options.ConfigFolder = folder;
             string[] lines = text.Split('\n');
             for (int i = 0; i < lines.Length; i++)
             {
@@ -100,7 +120,8 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
     }
 
     private static bool Known(string name) =>
-        name is "port" or "key-file" or "allow" or "max-players" or "pack" or "mods" or "admin" or "log" or "name" or "config" or "shots";
+        name is "port" or "key-file" or "allow" or "max-players" or "pack" or "mods" or "admin" or "log" or "name" or "config" or "shots"
+            or "admin-port" or "admin-token-file" or "admin-bind";
 
     private bool Set(string name, string value, string? folder, out string error)
     {
@@ -116,6 +137,16 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
                 if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int max) || max < 1 || max > 32)
                 { error = $"--max-players: '{value}' is not 1..32"; return false; }
                 MaxPlayers = max;
+                return true;
+            case "admin-port":
+                if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int adminPort) || adminPort < 1 || adminPort > 65535)
+                { error = $"--admin-port: '{value}' is not a port 1..65535"; return false; }
+                AdminPort = adminPort;
+                return true;
+            case "admin-token-file": _adminTokenFile = PathFrom(folder, value); return true;
+            case "admin-bind":
+                if (!System.Net.IPAddress.TryParse(value, out _)) { error = $"--admin-bind: '{value}' is not an IP address"; return false; }
+                AdminBind = value;
                 return true;
             case "key-file": KeyFile = PathFrom(folder, value); return true;
             case "allow": AllowFile = PathFrom(folder, value); return true;
