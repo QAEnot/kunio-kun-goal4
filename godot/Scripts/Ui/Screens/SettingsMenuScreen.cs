@@ -16,16 +16,18 @@ namespace Kunio.Client.Ui.Screens;
 /// <list type="bullet">
 /// <item>Main: language, window, window size, scaling, screen, pixel shape, filter, VSync, FPS cap, sprite limit, volume, tap buffer, super
 /// shots; Управление opens the controls page; Назад (or B on the first row, or Escape) is <see cref="Done"/>.</item>
-/// <item>Controls: the pad (1-4), its eight buttons' keys, its gamepad, the defaults, Назад. A on a button or the gamepad waits for a key or
-/// a gamepad button (<see cref="Rebinding"/>; the view feeds the input event to <see cref="Assign"/>, Escape cancels).</item>
+/// <item>Controls: the pad (1-4), its eight buttons' keys, its gamepad, the reset, Назад. E25.aa (developer 2026-12-16): a key pressed on a
+/// button's row is its new key at once (<see cref="Press"/>; Up/Down arrows move, Esc goes back, F1 opens the settings); a gamepad button
+/// pressed on the gamepad row picks that gamepad (<see cref="PressJoypad"/>), A there clears it.</item>
 /// </list>
+/// E25.aa: the mouse: a row under it takes the focus, a click chooses it (a value row steps to the next value).
 /// T358's cheerleader (the music screen's, E18.n) dances in the bottom right corner.
 /// </summary>
 public sealed class SettingsMenuScreen : UiScreen
 {
     public enum Page { Main, Controls }
 
-    public const int RowStep = 12, FirstRow = 24, CheerX = 224, CheerY = 168;
+    public const int RowStep = 12, FirstRow = 24, CheerX = 224, CheerY = 168, HintY = 172;
 
     public static readonly (int Width, int Height)[] Sizes =
         { (1024, 720), (1280, 720), (1280, 960), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160) };
@@ -56,8 +58,24 @@ public sealed class SettingsMenuScreen : UiScreen
     /// <summary>The pad shown on the controls page (0-3).</summary>
     public int Pad { get; private set; }
 
-    /// <summary>The button (0-7) or the gamepad (-1) of <see cref="Pad"/> waiting for an input; null: none.</summary>
-    public int? Rebinding { get; private set; }
+    /// <summary>E25.aa: the focused button row (0-7) or the gamepad row (-1) of <see cref="Pad"/> on the controls page; null: another row.</summary>
+    public int? FocusedButton
+    {
+        get
+        {
+            if (Shown != Page.Controls || Focused is not UiElement row) return null;
+            if (Rows.TryGetValue("gamepad", out UiElement? pad) && pad == row) return -1;
+            for (int b = 0; b < 8; b++)
+                if (Rows.TryGetValue($"key{b}", out UiElement? key) && key == row) return b;
+            return null;
+        }
+    }
+
+    /// <summary>E25.aa: the keys a button row does not take: they steer the page (Up/Down move, Esc back) or open the settings (F1).</summary>
+    public static readonly Key[] Reserved = { Key.Up, Key.Down, Key.Escape, Key.F1 };
+
+    /// <summary>E25.aa: a key or the gamepad changed (or the reset): the view saves and reads the pads again.</summary>
+    public event Action? BindingsChanged;
 
     /// <summary>Frames since the screen opened (the cheerleader).</summary>
     public long Frame { get; set; } = 1;
@@ -80,10 +98,6 @@ public sealed class SettingsMenuScreen : UiScreen
     /// <summary>The rows by name (the smoke steers them).</summary>
     public Dictionary<string, UiElement> Rows { get; } = new();
 
-    protected override bool Muted => Rebinding != null;
-
-    protected override bool Handle(int pad, byte pressed) => Rebinding != null;   // the pads wait while a key is rebound
-
     private int _y;
 
     private int NextY() { int y = _y; _y += RowStep; return y; }
@@ -96,7 +110,7 @@ public sealed class SettingsMenuScreen : UiScreen
         Elements.Add(new UiHeader(t[Shown == Page.Main ? "options.title" : "options.tab.controls"]) { Y = 8, X = 16 });
         if (Shown == Page.Main) BuildMain(t); else BuildControls(t);
         Elements.Add(new Cheerleader(this));
-        Elements.Add(new Prompt(this));
+        Elements.Add(new Hint(this));
     }
 
     private void BuildMain(Strings t)
@@ -143,14 +157,14 @@ public sealed class SettingsMenuScreen : UiScreen
         for (int b = 0; b < 8; b++)
         {
             int button = b;
-            AddAction($"key{b}", t[ButtonNames[b]], () => Rebinding = button);
+            AddAction($"key{b}", t[ButtonNames[b]], () => { });                // E25.aa: the key pressed on the row (Press)
             ((UiActionRow)Rows[$"key{b}"]).Value = KeyName(Bindings.Keys[Pad, b]);
             ((UiActionRow)Rows[$"key{b}"]).Picked = _picked.Contains($"key{Pad}.{b}");
         }
-        AddAction("gamepad", t["options.controls.gamepad"], () => Rebinding = -1);
+        AddAction("gamepad", t["options.controls.gamepad"], ClearJoypad);
         ((UiActionRow)Rows["gamepad"]).Value = Bindings.Joypad[Pad] < 0 ? t["common.none"] : (Bindings.Joypad[Pad] + 1).ToString();
         ((UiActionRow)Rows["gamepad"]).Picked = _picked.Contains($"key{Pad}.gamepad");
-        AddAction("defaults", t["settings.defaults"], () => { Bindings = PadBindings.Defaults(); _picked.RemoveWhere(k => k.StartsWith("key")); Relabel(Text); });
+        AddAction("defaults", t["settings.defaults"], ResetControls);
         AddAction("back", t["common.back"], () => Open(Page.Main));
     }
 
@@ -164,7 +178,6 @@ public sealed class SettingsMenuScreen : UiScreen
     private void Open(Page page)
     {
         Shown = page;
-        Rebinding = null;
         Relabel(Text);
         if (page == Page.Controls) Focus = Elements.IndexOf(Rows["pad"]);
         else Focus = Elements.IndexOf(Rows["controls"]);
@@ -176,21 +189,48 @@ public sealed class SettingsMenuScreen : UiScreen
         if (Shown == Page.Controls) Open(Page.Main); else Done?.Invoke();
     }
 
-    /// <summary>Escape (the view): ends a rebind without a change, else as B on the first row.</summary>
-    public void Escape()
+    /// <summary>Escape (the view): as B on the first row (the main page from the controls; Done from the main page).</summary>
+    public void Escape() => OnBack(0);
+
+    /// <summary>E25.aa: a key pressed on the controls page (physical code): on a button's row it is that button's new key (it leaves any
+    /// other button it drove); true when it was taken. <see cref="Reserved"/> keys and other rows: false.</summary>
+    public bool Press(Key key) => key != Key.None && Array.IndexOf(Reserved, key) < 0 && FocusedButton is >= 0 && Assign(key, null);
+
+    /// <summary>E25.aa: a gamepad button pressed on the gamepad row: that gamepad (slot among the connected ones) is the pad's.</summary>
+    public bool PressJoypad(int slot) => slot >= 0 && FocusedButton == -1 && Assign(null, slot);
+
+    /// <summary>E25.aa: the controls of every pad back to the defaults (the reset row, also by the mouse).</summary>
+    public void ResetControls()
     {
-        if (Rebinding != null) { Rebinding = null; return; }
-        OnBack(0);
+        Bindings = PadBindings.Defaults();
+        _picked.RemoveWhere(k => k.StartsWith("key"));
+        Rebuilt();
     }
 
-    /// <summary>The input for <see cref="Rebinding"/>: a key (physical code; it leaves any other button it drove) or a gamepad slot (it
-    /// leaves any other pad). A key for the gamepad row is ignored (the row keeps waiting).</summary>
-    public void Assign(Key? key, int? slot)
+    // A on the gamepad row: the pad has no gamepad.
+    private void ClearJoypad()
     {
-        if (Rebinding is not int button) return;
+        if (Bindings.Joypad[Pad] < 0) return;
+        Bindings.Joypad[Pad] = -1;
+        _picked.Add($"key{Pad}.gamepad");
+        Rebuilt();
+    }
+
+    private void Rebuilt()
+    {
+        int focus = Focus;
+        Relabel(Text);
+        Focus = focus;
+        BindingsChanged?.Invoke();
+    }
+
+    // A key for the focused button (it leaves any other button it drove) or a gamepad slot for the pad (it leaves any other pad).
+    private bool Assign(Key? key, int? slot)
+    {
+        if (FocusedButton is not int button) return false;
         if (key is Key k)
         {
-            if (button < 0) return;
+            if (button < 0) return false;
             for (int p = 0; p < PadBindings.Pads; p++)
                 for (int b = 0; b < 8; b++)
                     if (Bindings.Keys[p, b] == k) Bindings.Keys[p, b] = Key.None;
@@ -203,11 +243,28 @@ public sealed class SettingsMenuScreen : UiScreen
             Bindings.Joypad[Pad] = s;
             _picked.Add($"key{Pad}.gamepad");
         }
-        else return;
-        Rebinding = null;
-        int focus = Focus;
-        Relabel(Text);
-        Focus = focus;
+        else return false;
+        Rebuilt();
+        return true;
+    }
+
+    /// <summary>E25.aa: the mouse: the row under it takes the focus; a click chooses it (a value row steps to its next value, the last
+    /// one wraps to the first).</summary>
+    public override bool Pointer(int x, int y, bool click)
+    {
+        int index = -1;
+        foreach (UiElement row in Rows.Values)
+            if (y >= row.Y - 2 && y < row.Y + RowStep - 2) { index = Elements.IndexOf(row); break; }
+        if (index < 0) return false;
+        if (index != Focus) { Focus = index; PlaySound(MoveSound); }
+        if (!click) return true;
+        PlaySound(ChooseSound);
+        if (Elements[index] is UiValueRow value)
+        {
+            if (!value.Step(1)) value.Step(-value.Values.Count);
+        }
+        else Elements[index].Activate();
+        return true;
     }
 
     private static string[] OnOff(Strings t) => new[] { t["settings.on"], t["settings.off"] };
@@ -259,25 +316,18 @@ public sealed class SettingsMenuScreen : UiScreen
                 Kit: T358SpriteImage.MenuKits[0], Block: T358SpriteImage.CheerleaderBlock));
     }
 
-    /// <summary>The rebind prompt: a framed box over the bottom rows while a key is awaited.</summary>
-    private sealed class Prompt : UiElement
+    /// <summary>E25.aa: under the rows while a button or the gamepad row has the focus: what to press.</summary>
+    private sealed class Hint : UiElement
     {
         private readonly SettingsMenuScreen _s;
-        public Prompt(SettingsMenuScreen s) => _s = s;
+        public Hint(SettingsMenuScreen s) => _s = s;
 
         public override void Draw(UiCanvas canvas, bool focused)
         {
-            if (_s.Rebinding is not int button) return;
+            if (_s.FocusedButton is not int button) return;
             Strings t = _s.Text;
-            string what = button < 0 ? t["options.controls.gamepad"] : t[ButtonNames[button]];
-            string first = t.Format("settings.rebind", _s.Pad + 1, what), second = t[button < 0 ? "settings.rebind_pad" : "settings.rebind_key"];
-            const int top = 164, height = 52;
-            canvas.Fill(8, top, 240, height, 0x0F);
-            canvas.Fill(9, top + 1, 238, height - 2, UiColors.Text);
-            canvas.Fill(11, top + 3, 234, height - 6, UiColors.Background);
-            canvas.Centred(top + 8, first, UiColors.Text);
-            canvas.Centred(top + 20, second, UiColors.Other);
-            canvas.Centred(top + 32, t["settings.rebind_cancel"], UiColors.Dim);
+            canvas.Text(16, HintY, t[button < 0 ? "settings.rebind_pad" : "settings.rebind_key"], UiColors.Other);
+            canvas.Text(16, HintY + 10, t[button < 0 ? "settings.rebind_pad_clear" : "settings.rebind_keys"], UiColors.Dim);
         }
     }
 }

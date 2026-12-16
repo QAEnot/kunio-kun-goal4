@@ -6,7 +6,8 @@ using Kunio.Client.Settings;
 namespace Kunio.Client.Boot;
 
 /// <summary>
-/// E22.f: Esc anywhere opens the settings (E22.e's screen) over the current screen; leaving them (Назад, B on the first row, Esc) returns
+/// E22.f: Esc anywhere opens the settings (E22.e's screen) over the current screen; E25.aa (developer 2026-12-16): F1 anywhere, Esc only where
+/// no menu screen is shown (the match: in the menus Esc is B, <see cref="UiScreenView.MenuShown"/>). Leaving them (Назад, B on the first row, Esc) returns
 /// where the player was (decision 2026-12-09). An offline game pauses the tree meanwhile; a network game keeps running and the own
 /// pads send nothing (<see cref="PadReader.Block"/>), and the main page has "Покинуть комнату". Not over the boot's own settings scene
 /// nor while Ctrl+R's question is open. Lives on the root (added once by the boot scene), so it survives scene changes.
@@ -41,7 +42,9 @@ public partial class SettingsOverlay : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is not InputEventKey { Pressed: true, Echo: false } key || key.Keycode != Key.Escape && key.PhysicalKeycode != Key.Escape) return;
+        if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
+        bool f1 = key.Keycode == Key.F1 || key.PhysicalKeycode == Key.F1, esc = key.Keycode == Key.Escape || key.PhysicalKeycode == Key.Escape;
+        if (!f1 && !(esc && !Kunio.Client.Ui.UiScreenView.MenuShown)) return;
         if (_view != null) return;                                              // the open view handles its own Esc
         if (GetTree().CurrentScene is OptionsScreen || ResetKey.Instance?.Asking == true) return;
         GetViewport().SetInputAsHandled();

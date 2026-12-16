@@ -167,10 +167,15 @@ public partial class FlowPilot : Node
         Press(view, bits);
     }
 
-    private static void Escape() =>
-        Godot.Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = true });
+    // A press and its release (the release keeps the key from staying held for the pads that poll it).
+    private static void Escape(Key key = Key.Escape)
+    {
+        Godot.Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+        Godot.Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+    }
 
     // E22.f: Esc (a real key event, SettingsOverlay) on the main menu and in the first match; true while the pilot leaves the game alone.
+    // E25.aa: on the main menu F1 opens the settings (Esc is B in the menus); Esc closes them.
     private bool EscapeNow(Node scene)
     {
         var overlay = Kunio.Client.Boot.SettingsOverlay.Instance;
@@ -187,7 +192,7 @@ public partial class FlowPilot : Node
                 if (_esc == 0 ? scene is not MainMenuView || _press < 1 : scene.Name != "MatchRunner" || ++_escFrames < 120) return false;
                 GD.Print($"KUNIO FLOW Esc on {scene.Name}");
                 _esc++; _escFrames = 0;
-                Escape();
+                Escape(_esc == 1 ? Key.F1 : Key.Escape);
                 return true;
             case 1 or 4:
                 if (!open) { if (++_escFrames > 10) Fail("the settings did not open"); return true; }

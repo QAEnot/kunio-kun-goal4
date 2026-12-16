@@ -45,6 +45,10 @@ the linked file.
   T358's bot speeds 1 and 2; Normal stays the original AI. [E28](../tasks/E28-bot-levels/GROUP.md)
 - 2026-12-16: the game starts on the menu Играть / Сетевая игра / Настройки in every build; Играть: the intro (logo, the monk's
   story page), then the main menu; the T358 title screen is removed. [E25.y](../tasks/E25-review-fixes/y-boot-first/TASK.md)
+- 2026-12-16: the menus always answer to fixed keys besides the bindings: arrows, Enter = Start, Space = A, Esc = B; F1 opens the
+  settings anywhere, Esc only in the match (replaces "settings on Esc anywhere" of 2026-12-09 for the menus); a button is rebound by
+  pressing the key on its row (Up/Down arrows move, so they come back by the reset); the controls' reset can be clicked by mouse.
+  [E25.aa](../tasks/E25-review-fixes/aa-menu-keys-esc/TASK.md)
 - 2026-12-15: keepers differ from field players: Medium keepers decide every step; Hard keepers also read the game's tables as the
   best keeper class and close the blind spots (near post, far corner, ball behind them) by own rules tuned by measurement; every
   keeper the AI plays. [E28](../tasks/E28-bot-levels/GROUP.md)

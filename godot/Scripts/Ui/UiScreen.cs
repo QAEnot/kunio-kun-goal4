@@ -140,6 +140,13 @@ public abstract class UiScreen
 
     protected virtual void OnConfirm(int pad) { }
 
+    /// <summary>E25.aa: the mouse at the canvas pixel (<paramref name="x"/>, <paramref name="y"/>); <paramref name="click"/>: the left
+    /// button went down. True when the screen used it. Default: the screen has no mouse.</summary>
+    public virtual bool Pointer(int x, int y, bool click) => false;
+
+    /// <summary>E25.aa: a menu sound outside <see cref="Update"/> (a mouse click).</summary>
+    protected void PlaySound(byte sound) => Sound?.Invoke(sound);
+
     protected virtual void OnBack(int pad) { }
 
     // The previous focusable element before <from>, without wrapping; -1 at the first one.

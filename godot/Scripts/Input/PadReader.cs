@@ -17,16 +17,21 @@ public sealed class PadReader
     /// <summary>E25.b: a stick direction held turns off only below this (no chatter of a value hovering at the threshold).</summary>
     public const float StickRelease = 0.3f;
 
-    /// <summary>E25.b: the menu's fixed keys on pad 0 (developer 2026-12-15): arrows, Enter = Start, Space = A, Backspace = B.</summary>
+    /// <summary>E25.b: the menu's fixed keys on pad 0 (developer 2026-12-15): arrows, Enter = Start, Space = A; E25.aa: Esc = B
+    /// (developer 2026-12-16; it was Backspace).</summary>
     public static readonly (Key Key, byte Bit)[] MenuKeyMap =
     {
         (Key.Up, PadBits.Up), (Key.Down, PadBits.Down), (Key.Left, PadBits.Left), (Key.Right, PadBits.Right),
-        (Key.Enter, PadBits.Start), (Key.Space, PadBits.A), (Key.Backspace, PadBits.B),
+        (Key.Enter, PadBits.Start), (Key.Space, PadBits.A), (Key.Escape, PadBits.B),
     };
 
     /// <summary>E25.b: pad 0 also reads <see cref="MenuKeyMap"/>'s keys (UI screens). E25.x: they win over pad 0's own bindings
-    /// (Space bound to Start is A here); a key bound on pads 1-3 stays with that pad.</summary>
+    /// (Space bound to Start is A here); a key bound on pads 1-3 stays with that pad while it steers the screen (<see cref="Steering"/>).</summary>
     public bool MenuKeys { get; set; }
+
+    /// <summary>E25.aa: bit n: pad n steers the screen (its <c>UiScreen.Owners</c>). A menu key bound on pad 1-3 stays that pad's only
+    /// while the pad steers; otherwise the menu key works for pad 0 (developer 2026-12-16: the menu keys always work).</summary>
+    public int Steering { get; set; } = 1;
 
     private readonly byte[] _stick = new byte[PadBindings.Pads];
 
@@ -158,10 +163,11 @@ public sealed class PadReader
     }
 
     // E25.x: a menu key bound on pads 1-3 stays theirs (two players in the team select); pad 0's own bindings give way to it.
+    // E25.aa: only on a screen that pad steers.
     private bool BoundElsewhere(Key key)
     {
         for (int p = 1; p < PadBindings.Pads; p++)
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < 8 && (Steering >> p & 1) != 0; i++)
                 if (Bindings.Keys[p, i] == key) return true;
         return false;
     }

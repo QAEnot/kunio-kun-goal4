@@ -242,8 +242,8 @@ public partial class RomPicker : Control
     }
 
     /// <summary>E4.7.c, E22.e: the settings screen (the game's style) builds; the pads change every setting, the language relabels it at
-    /// once, and on the controls page a rebind assigns a key, moves a key that was bound elsewhere, cancels on Escape and waits through a
-    /// release. In memory only (<c>Live</c> off): nothing is saved, the window is left alone.</summary>
+    /// once, and on the controls page (E25.aa) a key pressed on a button's row is taken at once and leaves the button it drove; arrows,
+    /// Ctrl+R and releases are not taken; A clears the gamepad; a mouse click on the reset row restores the defaults; Esc goes back. In memory only (<c>Live</c> off): nothing is saved, the window is left alone.</summary>
     private void OptionsSmoke()
     {
         var options = GD.Load<PackedScene>(OptionsScreen.ScenePath).Instantiate<OptionsScreen>();
@@ -300,33 +300,45 @@ public partial class RomPicker : Control
             Focus("controls");
             Tap(PadBits.A);
             bool page = menu.Shown == Kunio.Client.Ui.Screens.SettingsMenuScreen.Page.Controls;
+            // E25.aa: a key pressed on a button's row is its new key at once (it leaves the button it drove).
+            static InputEventKey KeyDown(Key key, bool pressed = true, bool ctrl = false) =>
+                new() { PhysicalKeycode = key, Keycode = key, Pressed = pressed, CtrlPressed = ctrl };
             menu.Bindings.Keys[0, 0] = Key.X;                                    // pad 1 A = X, then X moved to pad 2 B
             Set("pad", 1);
             Focus("key1");
-            Tap(PadBits.A);
             if (shots != null) { options.Redraw(); options.SavePng(Path.Combine(shots, "e22e-settings-rebind.png")); }
-            bool consumed = options.Feed(new InputEventKey { PhysicalKeycode = Key.X, Keycode = Key.X, Pressed = true });
-            bool moved = consumed && menu.Rebinding == null && menu.Bindings.Keys[1, 1] == Key.X && menu.Bindings.Keys[0, 0] == Key.None;
+            bool consumed = options.Feed(KeyDown(Key.X));
+            bool moved = consumed && menu.Bindings.Keys[1, 1] == Key.X && menu.Bindings.Keys[0, 0] == Key.None;
+            // Up/Down arrows move, Ctrl+R is the reset, a release is nothing: none of them is taken.
             Set("pad", 2);
             Focus("key4");
-            Tap(PadBits.A);
             Key before = menu.Bindings.Keys[2, 4];
-            options.Feed(new InputEventKey { PhysicalKeycode = Key.Escape, Keycode = Key.Escape, Pressed = true });
-            bool cancelled = menu.Rebinding == null && menu.Bindings.Keys[2, 4] == before && menu.Shown == Kunio.Client.Ui.Screens.SettingsMenuScreen.Page.Controls;
+            bool reserved = !options.Feed(KeyDown(Key.Up)) && !options.Feed(KeyDown(Key.R, ctrl: true)) && !options.Feed(KeyDown(Key.K, pressed: false))
+                && menu.Bindings.Keys[2, 4] == before && menu.Focused == menu.Rows["key4"];
             Set("pad", 3);
             Focus("key7");
-            Tap(PadBits.A);
-            options.Feed(new InputEventKey { PhysicalKeycode = Key.K, Keycode = Key.K, Pressed = false });   // a release: keep waiting
-            bool waiting = menu.Rebinding == 7;
-            options.Feed(new InputEventKey { PhysicalKeycode = Key.K, Keycode = Key.K, Pressed = true });
+            options.Feed(KeyDown(Key.K));
             bool assigned = menu.Bindings.Keys[3, 7] == Key.K;
             if (shots != null) { options.Redraw(); options.SavePng(Path.Combine(shots, "e22e-settings-controls.png")); }
-            Focus("back");
-            Tap(PadBits.A);                                                     // Назад: the main page
+            // A on the gamepad row: no gamepad.
+            menu.Bindings.Joypad[3] = 0;
+            Focus("gamepad");
+            Tap(PadBits.A);
+            bool cleared = menu.Bindings.Joypad[3] == -1;
+            // The reset row by a mouse click: every pad's defaults.
+            var reset = menu.Rows["defaults"];
+            menu.Pointer(40, reset.Y + 2, click: false);
+            bool hover = menu.Focused == reset;
+            menu.Pointer(40, reset.Y + 2, click: true);
+            PadBindings defaults = PadBindings.Defaults();
+            bool resetByMouse = hover && menu.Bindings.Keys[3, 7] == defaults.Keys[3, 7] && menu.Bindings.Keys[0, 0] == defaults.Keys[0, 0]
+                && menu.Bindings.Keys[1, 1] == defaults.Keys[1, 1];
+            Focus("key0");
+            options.Feed(KeyDown(Key.Escape));                                   // Esc: the main page
             bool main = menu.Shown == Kunio.Client.Ui.Screens.SettingsMenuScreen.Page.Main && menu.Focused == menu.Rows["controls"];
             menu.Escape();                                                      // Escape on the main page: leave (saved when live)
-            if (!video || !page || !moved || !cancelled || !waiting || !assigned || !main || !options.Left)
-                throw new InvalidOperationException($"options: video={video} page={page} moved={moved} cancelled={cancelled} waiting={waiting} assigned={assigned} main={main} left={options.Left}");
+            if (!video || !page || !moved || !reserved || !assigned || !cleared || !resetByMouse || !main || !options.Left)
+                throw new InvalidOperationException($"options: video={video} page={page} moved={moved} reserved={reserved} assigned={assigned} cleared={cleared} reset={resetByMouse} main={main} left={options.Left}");
             GD.Print("KUNIO SMOKE OPTIONS ok");
         }
         finally { RemoveChild(options); options.QueueFree(); }
