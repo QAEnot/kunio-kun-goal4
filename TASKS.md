@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 364 из 365 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 365 из 366 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -209,6 +209,7 @@
 | E24.d | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay smoke: captaincy handover, alternating picks, swap, return, reset by both, ready"](tasks/E24-lobby-draft/d-draft-smoke/TASK.md) | ✅ | 45m | E24.c | → claude |
 | E25 | **[Fixes from the developer's review (2026-12-15)](tasks/E25-review-fixes/GROUP.md)** | ✅ |  | E22, E24 |  |
 | E25.a | &nbsp;&nbsp;&nbsp;&nbsp;[Menu texts, visible room key, a confirmed default marked as picked](tasks/E25-review-fixes/a-menu-texts/TASK.md) | ✅ | 30m | E22.q | → claude |
+| E25.aa | &nbsp;&nbsp;&nbsp;&nbsp;["Menu keys always work (Esc = B, F1 = settings), rebind by pressing the key on its row, reset controls by mouse"](tasks/E25-review-fixes/aa-menu-keys-esc/TASK.md) | ✅ | 90m | E25.x | → claude |
 | E25.b | &nbsp;&nbsp;&nbsp;&nbsp;[Fixed menu keys (arrows, Enter, Backspace, Space) and no gamepad chatter](tasks/E25-review-fixes/b-menu-keys/TASK.md) | ✅ | 40m | E25.a | → claude |
 | E25.c | &nbsp;&nbsp;&nbsp;&nbsp;[Minimap: small digits, hidden objects not marked](tasks/E25-review-fixes/c-minimap-marks/TASK.md) | ✅ | 40m | E25.b | → claude |
 | E25.d | &nbsp;&nbsp;&nbsp;&nbsp;[Minibattle series keeps each side's kit over its matches](tasks/E25-review-fixes/d-series-kits/TASK.md) | ✅ | 30m | E25.c | → claude |

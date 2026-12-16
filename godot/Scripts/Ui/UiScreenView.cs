@@ -33,6 +33,26 @@ public abstract partial class UiScreenView : Control
     /// <summary>False in the smoke test: the pads are not read (the test feeds <see cref="UiScreen.Update"/>).</summary>
     public bool ReadPads { get; set; } = true;
 
+    private bool _reading;
+
+    // E25.aa: the menu screens shown (not the settings overlay): Esc is their B there, not the settings (SettingsOverlay).
+    private static readonly System.Collections.Generic.List<UiScreenView> s_views = new();
+
+    /// <summary>E25.aa: a menu screen (not the settings overlay) reads its pads and is visible: Esc is B there.</summary>
+    public static bool MenuShown
+    {
+        get
+        {
+            foreach (UiScreenView view in s_views)
+                if (view.ReadPads && !view.Overlay && view.IsInsideTree() && view.IsVisibleInTree()) return true;
+            return false;
+        }
+    }
+
+    public override void _EnterTree() => s_views.Add(this);
+
+    public override void _ExitTree() => s_views.Remove(this);
+
     /// <summary>E22.f: the settings overlay: its pads are read while every other reader is blocked (<see cref="PadReader.Block"/>).</summary>
     public bool Overlay { get; set; }
 
@@ -45,7 +65,7 @@ public abstract partial class UiScreenView : Control
     {
         Settings = new SettingsStore().Load();
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);                     // E22.n: also when added from code (the lobby's screens)
-        _backdrop = new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 };
+        _backdrop = new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1, MouseFilter = MouseFilterEnum.Ignore };
         AddChild(_backdrop);
         _canvas = new UiCanvas(ClientText.Font());
         _palette = new NesPalette(KunioSession.Palette ?? FallbackPalette());
@@ -61,7 +81,8 @@ public abstract partial class UiScreenView : Control
         _rgb = new byte[_canvas.Width * _canvas.Height * 3];
         _image = Image.CreateEmpty(_canvas.Width, _canvas.Height, false, Image.Format.Rgb8);
         _texture = ImageTexture.CreateFromImage(_image);
-        _rect = new TextureRect { Texture = _texture, StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.Nearest };
+        _rect = new TextureRect { Texture = _texture, StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore };
         AddChild(_rect);
         Screen = CreateScreen(Settings);
         Screen.Sound += sound => Kunio.Client.Audio.MenuMusic.Effect(this, sound);   // E22.h
@@ -75,11 +96,31 @@ public abstract partial class UiScreenView : Control
     {
         if (ReadPads)
         {
+            if (!_reading) _reader.IgnoreHeld();                                // E25.aa: e.g. Esc or Enter that ended a text edit
+            _reader.Steering = Screen.Owners;                                   // E25.aa: menu keys bound on pads that do not steer are the menu's
             for (int pad = 0; pad < PadBindings.Pads; pad++) _pads[pad] = _reader.Current(pad);
             Screen.Update(_pads);
         }
+        _reading = ReadPads;
         Redraw();
     }
+
+    /// <summary>E25.aa: the mouse on the picture: the screen gets the canvas pixel under it (<see cref="UiScreen.Pointer"/>); a left
+    /// click chooses.</summary>
+    public override void _GuiInput(InputEvent e)
+    {
+        if (!ReadPads || !Overlay && PadReader.Blocked) return;
+        bool click = e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left };
+        if (!click && e is not InputEventMouseMotion) return;
+        Vector2 at = ((InputEventMouse)e).Position - _rect.Position;
+        if (_rect.Size.X <= 0 || _rect.Size.Y <= 0) return;
+        int x = (int)(at.X * _canvas.Width / _rect.Size.X), y = (int)(at.Y * _canvas.Height / _rect.Size.Y);
+        if (x < 0 || y < 0 || x >= _canvas.Width || y >= _canvas.Height) return;
+        if (Screen.Pointer(x, y, click)) AcceptEvent();
+    }
+
+    /// <summary>E25.aa: what is held now reads as released until let go (a key that a rebind took, Esc that left a page).</summary>
+    protected void IgnoreHeldPads() => _reader.IgnoreHeld();
 
     /// <summary>E22.o: the pack's font, palette and menu objects taken again (the boot screen is made before the pack loads; the
     /// built-in font has no Cyrillic, so the texts were boxes).</summary>

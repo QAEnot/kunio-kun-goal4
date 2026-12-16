@@ -12,8 +12,8 @@ namespace Kunio.Client.Settings;
 /// The settings scene: E22.e's <see cref="SettingsMenuScreen"/> in the game's style (it replaced E4.7.c's Godot controls). Window
 /// settings take effect at once (<see cref="VideoApplier.ApplyWindow"/>); the language relabels the screen at once; everything is saved
 /// when the screen is left (Назад, B on the first row, Escape) and the boot screen comes back. The match-only options (layout, filter,
-/// sprite limit, tap buffer, volume) apply when the next match starts. While a key is rebound the next key or gamepad button press goes
-/// to it (<see cref="Feed"/>, <see cref="RebindDialog.Interpret"/>; Escape cancels).
+/// sprite limit, tap buffer, volume) apply when the next match starts. E25.aa: on the controls page a key pressed on a button's row is its
+/// new key, a gamepad button on the gamepad row picks that gamepad (<see cref="Feed"/>); each change is saved at once.
 /// </summary>
 public partial class OptionsScreen : UiScreenView
 {
@@ -51,6 +51,7 @@ public partial class OptionsScreen : UiScreenView
         _menu.WindowChanged += () => { if (Live) VideoApplier.ApplyWindow(settings); };
         _menu.LanguageChanged += () => CallDeferred(MethodName.Relabel);
         _menu.Done += Leave;
+        _menu.BindingsChanged += AfterRebind;
         _menu.InRoom = InRoom;
         if (InRoom) _menu.Relabel(t);
         _menu.LeaveRoom += () => { Save(); LeaveRoom?.Invoke(); };
@@ -68,46 +69,39 @@ public partial class OptionsScreen : UiScreenView
 
     public override void _Input(InputEvent e)
     {
-        if (_menu?.Rebinding == null) return;
-        if (Feed(e)) GetViewport().SetInputAsHandled();
+        if (_menu != null && Feed(e)) GetViewport().SetInputAsHandled();
     }
 
-    public override void _UnhandledInput(InputEvent e)
-    {
-        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && _menu.Rebinding == null)
-        {
-            GetViewport().SetInputAsHandled();
-            _menu.Escape();
-        }
-    }
-
-    /// <summary>One input event while a key is rebound; true when it was used (also by the smoke test).</summary>
+    /// <summary>One input event (also from the smoke test); true when it was used. Esc leaves the page (the main page from the controls,
+    /// the settings from the main page) as before E25.aa; on the controls page a key on a button's row or a gamepad button on the gamepad
+    /// row is taken (<see cref="SettingsMenuScreen.Press"/>, <see cref="SettingsMenuScreen.PressJoypad"/>). Echoes and chords with Ctrl, Alt
+    /// or Meta (Ctrl+R) are not taken.</summary>
     public bool Feed(InputEvent e)
     {
-        if (_menu.Rebinding == null) return false;
-        switch (RebindDialog.Interpret(e))
+        if (e is InputEventKey { Pressed: true } k)
         {
-            case (RebindDialog.Outcome.Cancel, _, _):
+            Key code = k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;
+            if (k.Echo) return _menu.FocusedButton is >= 0 && Array.IndexOf(SettingsMenuScreen.Reserved, code) < 0;
+            if (code == Key.Escape)
+            {
                 _menu.Escape();
+                IgnoreHeldPads();                                               // Esc is B too: not once more on the page shown now
                 return true;
-            case (RebindDialog.Outcome.Key, Key key, _):
-                _menu.Assign(key, null);
-                if (_menu.Rebinding == null) AfterRebind();
-                return true;
-            case (RebindDialog.Outcome.Joypad, _, int slot):
-                _menu.Assign(null, slot);
-                AfterRebind();
-                return true;
-            default:
-                return e is InputEventKey or InputEventJoypadButton;            // releases, echoes: keep waiting
+            }
+            bool chord = k.CtrlPressed && code != Key.Ctrl || k.AltPressed && code != Key.Alt || k.MetaPressed && code != Key.Meta;
+            return !chord && _menu.Press(code);
         }
+        if (e is InputEventJoypadButton { Pressed: true } j)
+            return _menu.PressJoypad(Godot.Input.GetConnectedJoypads().IndexOf(j.Device));
+        return false;
     }
 
-    // The new key must not act as a pad press on this screen at once.
+    // Saved at once; the new key must not act as a pad press on this screen at once.
     private void AfterRebind()
     {
         if (Live) _menu.Bindings.Save();
         if (Live) ReloadPads();
+        else IgnoreHeldPads();
     }
 
     private void Leave()

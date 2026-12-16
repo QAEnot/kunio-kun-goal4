@@ -1,7 +1,7 @@
 ---
 id: E25.aa
 title: "Menu keys always work (Esc = B, F1 = settings), rebind by pressing the key on its row, reset controls by mouse"
-status: todo
+status: done
 estimate: 90m
 depends: E25.x
 scope: godot/Scripts/Input/; godot/Scripts/Ui/; godot/Scripts/Settings/OptionsScreen.cs; godot/Scripts/Boot/SettingsOverlay.cs; godot/Scripts/Boot/RomPicker.cs; godot/Scripts/Debug/FlowPilot.cs; data/text/; docs/DECISIONS.md; tasks/E25-review-fixes/aa-menu-keys-esc/
