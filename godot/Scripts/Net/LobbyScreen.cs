@@ -57,6 +57,7 @@ public partial class LobbyScreen : Control
         _client = NetSession.Client;
         if (_client == null) { GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, JoinScreen.ScenePath); _leaving = true; return; }
         _client.LobbyChanged += MarkDirty;
+        AddChild(NoticeBanner.For(_client, _text));                                     // E29.i
         if (NetSession.SmokeSeconds > 0 && NetSession.Pilots.Count == 0) NetSmoke.AddPilots();
     }
 
@@ -74,7 +75,12 @@ public partial class LobbyScreen : Control
         if (_client.Stage == NetClientStage.Closed)
         {
             _leaving = true;
-            JoinScreen.Notice = _text.Format("net.closed", _client.CloseText ?? "");
+            JoinScreen.Notice = _text.Format("net.closed", _client.CloseReason switch                    // E29.i: Banned, Locked
+            {
+                CloseReason.Banned => _text.Get("net.reason.banned"),
+                CloseReason.Locked => _text.Get("net.reason.locked"),
+                _ => _client.CloseText ?? "",
+            });
             NetSession.Leave();
             GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, JoinScreen.ScenePath);
             return;

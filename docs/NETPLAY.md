@@ -73,6 +73,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x31 | State | S→C | 0 | I32 step, U16 length, snapshot (deflate, RFC 1951) (§7.3); inflated: `SnapshotSize` or `ExtendedSnapshotSize` bytes | ≈ 900 (E5.c: 815-882 over 90 s of play) |
 | 0x40 | Leave | either | 0 | B reason (§10; 0 = quit) | 2 |
 | 0x41 | Reconnect | C→S | 0 | 16 B token, I32 last confirmed step (-1: none) | 21 |
+| 0x42 | ServerNotice | S→C | 0 | B kind (0 info, 1 shutdown, 2 restart, 3 cancelled), U16 seconds, B length + UTF-8 text (≤ 128; empty for 1-3) (E29.i, protocol 7) | ≤ 133 |
 
 Kits (E20.e, `MatchKits` wire form, design `tasks/E20-kit-colours/a-design/NOTES.md` §2): 4 kits (screen side 0 field players,
 side 0 keeper, side 1 field players, side 1 keeper) × 8 roles × 4 bytes (kind 0 default / 1 NES / 2 RGB, then NES index, 0, 0 /
@@ -465,7 +466,8 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
   комнаты; a ready captain sees it after В игру, every other human for the whole break.
 - **Spectators** are authenticated clients without a human number: they receive Confirmed only and render the confirmed state.
 - Reject reasons: 1 VersionMismatch, 2 BadKey, 3 NotAllowed (IP), 4 Full, 5 StartMismatch, 6 Desync, 7 Kicked, 8 ServerShutdown,
-  9 PackMismatch.
+  9 PackMismatch, 10 Banned, 11 Locked (E29.i, protocol 7; docs/ADMIN.md §6). ServerNotice goes to every authenticated peer
+  (players, list, spectators); the client shows it as a banner (info 8 s, a countdown until it ends, cancelled 3 s).
 
 ## 11. Server modes
 

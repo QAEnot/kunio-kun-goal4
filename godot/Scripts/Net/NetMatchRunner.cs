@@ -83,6 +83,7 @@ public partial class NetMatchRunner : Node
 
         _client = client;
         _tap = tap;
+        AddChild(NoticeBanner.For(client, _text));                                      // E29.i
         _config = client.LastStart.Config;
         _reader = new PadReader(PadBindings.Load()) { TapBuffer = settings.TapBuffer };
         _reader.IgnoreHeld();

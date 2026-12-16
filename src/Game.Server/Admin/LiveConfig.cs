@@ -68,13 +68,13 @@ public sealed class LiveConfig
         return Bans.Blocks(address, DateTime.UtcNow) ? "banned" : null;
     }
 
-    /// <summary>The admission hook (docs/ADMIN.md §6): name and IP bans refuse with NotAllowed until protocol 7.</summary>
+    /// <summary>The admission hook (docs/ADMIN.md §6): name and IP bans refuse with Banned (E29.i).</summary>
     public CloseReason? Admit(string name, string address)
     {
         DateTime now = DateTime.UtcNow;
         Banlist bans = Bans;
-        if (bans.Blocks(name, now)) return CloseReason.NotAllowed;
-        return IPAddress.TryParse(address, out IPAddress? ip) && bans.Blocks(ip, now) ? CloseReason.NotAllowed : null;
+        if (bans.Blocks(name, now)) return CloseReason.Banned;
+        return IPAddress.TryParse(address, out IPAddress? ip) && bans.Blocks(ip, now) ? CloseReason.Banned : null;
     }
 
     /// <summary>A fresh room takes the live values.</summary>

@@ -23,6 +23,9 @@ public sealed class AdminServerInfo
 
     /// <summary>The bans now (E29.f); null when the server keeps none.</summary>
     public Func<int?> Bans { get; init; } = () => null;
+
+    /// <summary>E29.i: the running countdown ("shutdown" or "restart", its UTC end), null without one.</summary>
+    public Func<(string Kind, DateTime At)?> Countdown { get; set; } = () => null;
 }
 
 /// <summary>
@@ -138,7 +141,12 @@ public static class AdminJson
         w.WriteString("gameplayHash", server.GameplayHash);
         Number(w, "allowlist", server.Allowlist());
         Number(w, "bans", server.Bans());
-        w.WriteNull("shutdownAt");                                                      // E29.i
+        if (server.Countdown() is (string kind, DateTime at))                           // E29.i
+        {
+            w.WriteString("shutdownAt", Time(at));
+            w.WriteString("shutdownKind", kind);
+        }
+        else w.WriteNull("shutdownAt");
         w.WriteEndObject();
 
         int connected = room.Players.Count(p => p.KeptUntilMs < 0);

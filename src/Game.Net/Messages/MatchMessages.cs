@@ -336,7 +336,7 @@ namespace Kunio.Game.Net.Messages
     {
         public Leave(CloseReason reason)
         {
-            Wire.Range((int)reason, (int)CloseReason.Quit, (int)CloseReason.PackMismatch, nameof(reason));
+            Wire.Range((int)reason, (int)CloseReason.Quit, (int)CloseReason.Locked, nameof(reason));
             Reason = reason;
         }
 
@@ -346,6 +346,65 @@ namespace Kunio.Game.Net.Messages
         internal override void WriteBody(ref SpanWriter w) => w.U8((byte)Reason);
 
         internal static Leave ReadBody(ref SpanReader r) => new Leave((CloseReason)r.U8());
+    }
+
+    /// <summary>What a <see cref="ServerNotice"/> says (docs/ADMIN.md §9).</summary>
+    public enum NoticeKind : byte
+    {
+        /// <summary>The operator's text.</summary>
+        Info = 0,
+
+        /// <summary>The server stops in <see cref="ServerNotice.Seconds"/>.</summary>
+        Shutdown = 1,
+
+        /// <summary>The room restarts in <see cref="ServerNotice.Seconds"/>.</summary>
+        Restart = 2,
+
+        /// <summary>The countdown was cancelled.</summary>
+        Cancelled = 3,
+    }
+
+    /// <summary>0x42 S→C (E29.i, protocol 7, reliable): B kind, U16 seconds, B length + UTF-8 text (≤ <see cref="MaxTextBytes"/>;
+    /// empty for the countdown kinds, whose text the client builds in its language). Sent to every authenticated peer.</summary>
+    public sealed class ServerNotice : Message
+    {
+        public const int MaxTextBytes = 128;
+
+        public ServerNotice(NoticeKind kind, int seconds, string text)
+        {
+            Wire.Range((int)kind, (int)NoticeKind.Info, (int)NoticeKind.Cancelled, nameof(kind));
+            Wire.Range(seconds, 0, ushort.MaxValue, nameof(seconds));
+            if (text is null) throw new ArgumentNullException(nameof(text));
+            if (Wire.Utf8.GetByteCount(text) > MaxTextBytes) throw new ArgumentException($"At most {MaxTextBytes} UTF-8 bytes.", nameof(text));
+            Kind = kind;
+            Seconds = seconds;
+            Text = text;
+        }
+
+        public override MessageType Type => MessageType.ServerNotice;
+        public NoticeKind Kind { get; }
+        public int Seconds { get; }
+        public string Text { get; }
+
+        internal override void WriteBody(ref SpanWriter w)
+        {
+            byte[] text = Wire.Utf8.GetBytes(Text);
+            w.U8((byte)Kind);
+            w.U16((ushort)Seconds);
+            w.U8((byte)text.Length);
+            w.Bytes(text);
+        }
+
+        internal static ServerNotice ReadBody(ref SpanReader r)
+        {
+            var kind = (NoticeKind)r.U8();
+            int seconds = r.U16();
+            int length = r.U8();
+            if (length > MaxTextBytes) throw new FormatException($"A notice is at most {MaxTextBytes} bytes.");
+            ReadOnlySpan<byte> bytes = r.Bytes(length);
+            try { return new ServerNotice(kind, seconds, Wire.Utf8.GetString(bytes)); }            // strict UTF-8: bad bytes throw
+            catch (ArgumentException e) { throw new FormatException(e.Message); }
+        }
     }
 
     /// <summary>0x41 C→S: 16-byte reconnect token, I32 last confirmed step (-1: none).</summary>

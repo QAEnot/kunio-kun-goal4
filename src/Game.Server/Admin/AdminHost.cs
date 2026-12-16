@@ -46,6 +46,8 @@ public sealed partial class AdminHost : IAsyncDisposable
         _token = Encoding.UTF8.GetBytes(token);
         _server = server;
         _bind = bind;
+        Countdown = new AdminCountdown(() => _clock.ElapsedMilliseconds);
+        server.Countdown = () => Countdown.Running is AdminCountdown.Ends e ? (e.Kind, e.At) : null;
         Log = log;
         IPAddress address = IPAddress.Parse(bind);
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory, Args = Array.Empty<string>() });
@@ -66,6 +68,9 @@ public sealed partial class AdminHost : IAsyncDisposable
     }
 
     public AdminQueue Queue { get; } = new();
+
+    /// <summary>E29.i: the shutdown or restart countdown; the loop ticks it after the queue.</summary>
+    public AdminCountdown Countdown { get; }
     public AdminLog Log { get; }
 
     /// <summary>The bound TCP port (the given one, or the one chosen for port 0), once started.</summary>

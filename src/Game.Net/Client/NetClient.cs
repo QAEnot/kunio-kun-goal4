@@ -114,6 +114,18 @@ namespace Kunio.Game.Net.Client
         /// <summary>A message the client does not take itself (e.g. Reject during a match): for the caller's display.</summary>
         public event Action<Message>? Other;
 
+        /// <summary>E29.i: the server's last notice (null before one) and the client clock when it came; the banner counts the
+        /// countdown kinds down from there.</summary>
+        public ServerNotice? Notice { get; private set; }
+
+        public long NoticeAtMs { get; private set; }
+
+        /// <summary>The client clock (ms), the base of <see cref="NoticeAtMs"/>.</summary>
+        public long NowMs => _clock();
+
+        /// <summary>Raised on every <see cref="ServerNotice"/>.</summary>
+        public event Action<ServerNotice>? NoticeReceived;
+
         /// <summary>Polls the transport, runs the handshake's timeout, pings in the lobby and runs the match (own <paramref name="pad"/>).</summary>
         public void Tick(byte pad)
         {
@@ -244,6 +256,12 @@ namespace Kunio.Game.Net.Client
                     break;
                 case State state when Match == null:
                     _early = state;
+                    break;
+                case ServerNotice notice:
+                    Notice = notice;
+                    NoticeAtMs = now;
+                    Log?.Invoke($"server notice: {notice.Kind} {notice.Seconds} s {notice.Text}");
+                    NoticeReceived?.Invoke(notice);
                     break;
                 case Leave leave:
                     CloseReason = leave.Reason;

@@ -112,7 +112,8 @@ public sealed class MessageCodecTests
         [MessageType.CommandRequest] = r => new CommandRequest(NewCommand(r)),
         [MessageType.ResyncRequest] = r => new ResyncRequest(r.Next(), (ResyncReason)r.Next(2)),
         [MessageType.State] = r => new State(r.Next(), Bytes(r, r.Next(2) == 0 ? ClassicMatch.SnapshotSize : ClassicMatch.ExtendedSnapshotSize)),
-        [MessageType.Leave] = r => new Leave((CloseReason)r.Next(10)),
+        [MessageType.Leave] = r => new Leave((CloseReason)r.Next(12)),
+        [MessageType.ServerNotice] = r => new ServerNotice((NoticeKind)r.Next(4), r.Next(ushort.MaxValue + 1), r.Next(3) == 0 ? "" : Text(r) + Text(r)),   // E29.i
         [MessageType.Reconnect] = r => new Reconnect(Bytes(r, 16), r.Next(-1, 1 << 20)),
         [MessageType.ModList] = r => new ModList(Enumerable.Range(0, r.Next(4)).Select(i => new ModOffer($"mod-{i}", Version(r),
             Enumerable.Range(0, r.Next(1, 5)).Select(k => new ModFile(k == 0 ? "manifest.json" : $"teams/t{k}.team.json", r.Next(ModFile.MaxSize + 1),
@@ -242,6 +243,8 @@ public sealed class MessageCodecTests
         Assert.Equal(6, Size(new ResyncRequest(0)));
         Assert.Equal(2, Size(new Leave(CloseReason.Quit)));
         Assert.Equal(21, Size(new Reconnect(new byte[16], -1)));
+        Assert.Equal(5, Size(new ServerNotice(NoticeKind.Shutdown, 60, "")));
+        Assert.Equal(133, Size(new ServerNotice(NoticeKind.Info, 0, new string('n', ServerNotice.MaxTextBytes))));
         Assert.Equal(1 + MatchConfig.Size + Series.Size + 130 + 4 + 2 + 8 + 4 + 2, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0)));
         Assert.Equal(218, 1 + MatchConfig.Size + Series.Size + 130 + 4 + 2 + 8 + 4 + 2);        // E20.e: + 130..162 bytes of kits, E20.k: + 4 of picks, E7.m: + 2 mod teams
         for (int n = 1; n <= Input.MaxPads; n++) Assert.Equal(11 + n, Size(new Input(1, 0, new byte[n], -1)));
@@ -298,6 +301,13 @@ public sealed class MessageCodecTests
             .SelectMany(i => new byte[] { (byte)i, 0, 0 })).ToArray()));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 2, 5, 0, 0, 5, 0, 0 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 1, 0, 0, 0 }));
+
+        // E29.i: notice kind 4, text over 128 bytes, bad UTF-8; reason 12.
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x42, 4, 0, 0, 0 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x42, 0, 0, 0, 129 }.Concat(new byte[129]).ToArray()));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x42, 0, 0, 0, 1, 0xFF }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x40, 12 }));
+        Assert.Throws<ArgumentException>(() => new ServerNotice(NoticeKind.Info, 0, new string('я', 65)));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 1, 3, 16, 0 }));
         var players = (Players)MessageCodec.Read(new byte[] { 0x15, 2, 3, 1, 1, 0x41, 9, 0, 0 });
         Assert.Equal(new[] { (3, "A", true), (9, "", false) }, players.Entries.Select(e => ((int)e.PlayerId, e.Name, e.Matches)).ToArray());
@@ -319,8 +329,8 @@ public sealed class MessageCodecTests
 
         // Reasons, actions, kinds, commands, phases out of range.
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x05, 0, 0 }));
-        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x05, 10, 0 }));
-        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x40, 10 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x05, 12, 0 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x40, 12 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x11, 11, 1, 1 }));         // E24: actions 1-10
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x11, 1, 33, 1 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x13, 8, 0, 0, 0 }));                                       // menu edit 8 (7 = Music, E25.s)

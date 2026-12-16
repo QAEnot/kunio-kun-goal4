@@ -25,6 +25,7 @@ namespace Kunio.Game.Net.Messages
         State = 0x31,
         Leave = 0x40,
         Reconnect = 0x41,
+        ServerNotice = 0x42,
     }
 
     /// <summary>Why a connection ends (NETPLAY.md §10): <see cref="Reject"/> carries 1-9, <see cref="Leave"/> also 0.</summary>
@@ -41,6 +42,12 @@ namespace Kunio.Game.Net.Messages
         Kicked = 7,
         ServerShutdown = 8,
         PackMismatch = 9,
+
+        /// <summary>E29.i (protocol 7): the name or the address is banned on this server.</summary>
+        Banned = 10,
+
+        /// <summary>E29.i: the room is locked; only a player with a kept slot may come back.</summary>
+        Locked = 11,
     }
 
     /// <summary>LobbyRequest actions (NETPLAY.md §3, §5).</summary>

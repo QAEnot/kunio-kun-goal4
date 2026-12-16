@@ -6,7 +6,7 @@ namespace Kunio.Game.Net.Messages
     public sealed class Hello : Message
     {
         /// <summary>Protocol 1 of NETPLAY.md.</summary>
-        public const ushort CurrentProtocol = 6;                         // E25.s: captains' music (E7.w: 5,: mod transfer (E7.m: 4, mod teams; E24: 3, the captains' draft; E20.k: 2, kit picks)
+        public const ushort CurrentProtocol = 7;                         // E29.i: ServerNotice, Banned/Locked (E25.s: 6, captains' music (E7.w: 5,: mod transfer (E7.m: 4, mod teams; E24: 3, the captains' draft; E20.k: 2, kit picks)
 
         /// <summary>E5.l: the game version a Hello carries; the dedicated server and the client (E5.m) use this one, so both builds
         /// of one commit match. Change it when the code changes a match's result without changing the gameplay hash.</summary>
@@ -118,7 +118,7 @@ namespace Kunio.Game.Net.Messages
     {
         public Reject(CloseReason reason, string text)
         {
-            Wire.Range((int)reason, (int)CloseReason.VersionMismatch, (int)CloseReason.PackMismatch, nameof(reason));
+            Wire.Range((int)reason, (int)CloseReason.VersionMismatch, (int)CloseReason.Locked, nameof(reason));
             Reason = reason;
             Text = Wire.CheckString(text, nameof(text));
         }
