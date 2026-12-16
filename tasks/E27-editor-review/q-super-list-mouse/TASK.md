@@ -1,7 +1,7 @@
 ---
 id: E27.q
 title: Team tab: the super column's list picks the wrong super with the mouse
-status: ready
+status: done
 estimate: 30m
 depends: E27.h
 scope: godot/Scripts/TeamEditor/TeamEditorView.cs; godot/Scripts/TeamEditor/SupersView.cs; tasks/E27-editor-review/q-super-list-mouse/

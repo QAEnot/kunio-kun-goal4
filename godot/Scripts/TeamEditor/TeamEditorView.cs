@@ -286,8 +286,8 @@ public partial class TeamEditorView : Control
 
         _characters.Clear();
         TreeItem root = _characters.CreateItem();
-        string superList = string.Join(",", SuperIds.Select(s => $"${s:X2} {_text[TeamSheet.SuperKey(s)]}".Replace(",", " /"))
-            .Concat(CustomSupers.Select(e => $"★ {e.Name(_text)}".Replace(",", " /"))));   // E27.h: the mods' supers after the classic ones
+        string superList = Options(SuperIds.Select(s => $"${s:X2} {_text[TeamSheet.SuperKey(s)]}")
+            .Concat(CustomSupers.Select(e => $"★ {e.Name(_text)}")));            // E27.h: the mods' supers after the classic ones
         for (int i = 0; i < d.Characters.Count; i++)
         {
             CharacterDraft c = d.Characters[i];
@@ -297,8 +297,8 @@ public partial class TeamEditorView : Control
             Cell(row, ColNameEn, c.NameEn, edit);
             Range(row, ColHp, null, c.Hp, 255, edit);
             Range(row, ColSpeed, "A,B,C,D", c.SpeedClass, 3, edit);
-            Range(row, ColContact, string.Join(",", TeamSheet.ContactStrengths), c.Contact, 3, edit);
-            Range(row, ColAi, string.Join(",", AiIcons), c.AiClass, 3, edit);
+            Range(row, ColContact, Options(TeamSheet.ContactStrengths.Select(v => v.ToString(CultureInfo.InvariantCulture))), c.Contact, 3, edit);
+            Range(row, ColAi, Options(AiIcons), c.AiClass, 3, edit);
             Range(row, ColSkills, null, c.Skills, 255, edit);
             for (int col = 0; col < Columns.Length; col++) row.SetTooltipText(col, Tip($"editor.col.{Columns[col]}"));   // E27.l
             row.SetTooltipText(ColSkills, SkillsTip(c.Skills));
@@ -419,6 +419,12 @@ public partial class TeamEditorView : Control
         row.SetText(col, text);
         row.SetEditable(col, edit);
     }
+
+    /// <summary>E27.q: the options of a Tree list cell. Godot splits them at ',' and reads each as "text:id" (the popup then sets
+    /// the cell to that id), so a name with a colon ("Звено $09: …") would give id 0 and a mouse pick the wrong option: an
+    /// option keeps neither.</summary>
+    internal static string Options(IEnumerable<string> names) =>
+        string.Join(",", names.Select(n => n.Replace(",", " /").Replace(": ", " — ").Replace(":", "—")));
 
     // A number cell (options == null) or a list cell (comma-separated options, the value is the option's index).
     // Godot draws no text in a list cell that is not editable, so a read-only cell shows the option as plain text.
