@@ -1,7 +1,7 @@
 ---
 id: E29.e
 title: "Game.Server: HTTP admin host on loopback"
-status: todo
+status: done
 estimate: 60m
 depends: E29.b
 scope: src/Game.Server/Admin/; src/Game.Server/HostCommand.cs; src/Game.Server/HostOptions.cs; src/Game.Server/Game.Server.csproj; tests/Game.Server.Tests/; Kunio.sln; tasks/E29-server-admin/e-http-host/

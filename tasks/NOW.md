@@ -25,18 +25,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E29.e: E29.e: admin HTTP host (Kestrel slim, loopback, Host check, bearer token, limiter): status, players, log, SSE events; token file, log ring, action queue drained by the loop; tests/Game.Server.Tests (2026-12-16)
 - E29.d: E29.d: operator room actions (settings, reset draft, force start, abort, next game, release pause, end break, rename, lock, max players) and the handshake admission hook (2026-12-16)
 - E29.c: E29.c: ServerCore.Admin(AdminAction): operator kick (reason in the log), host, captain (list player with a side), to the list, free a kept slot; admin: audit lines; Lobby operator methods on the same rule paths (2026-12-16)
 - E29.b: E29.b: ServerCore.AdminSnapshot() returns an immutable RoomSnapshot (room, teams, series, players with IP/RTT/role/health, kept slots, match step/clock/score from documented RAM); ITransport.RoundTripMs (2026-12-16)
 - E29.a: E29.a: docs/ADMIN.md: admin API (options, token, loopback + SSH tunnel, threads, JSON, endpoints by phase, bans, CLI, panel, protocol 7 notices), Kestrel chosen (+11.8 MB measured); E29 cards aligned (2026-12-16)
 - E25.w: E25.w: a server's mod version is one plain ASCII segment and every cache path is checked, so a ModList can never write outside net-mods/ (2026-12-16)
-- E27.p: E27.p: super JSON with // comments in the editor's language (how to make a new super, where the ball's sprite comes from, every block, field and phase part); readers skip comments and trailing commas (2026-12-16)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E29.e 60m: ["Game.Server: HTTP admin host on loopback"](E29-server-admin/e-http-host/TASK.md)
+- E29.f 60m: ["Game.Server: action endpoints, bans and live config"](E29-server-admin/f-bans-live-config/TASK.md)
 - E30.a 60m: ["Design: updates through the server, spectator role, waiting screens"](E30-updates-spectators/a-design/TASK.md)
 
 ## Waiting on the developer (needs: user)

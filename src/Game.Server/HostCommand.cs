@@ -7,6 +7,7 @@ using Kunio.Game.Net.Messages;
 using Kunio.Game.Net.Server;
 using Kunio.Game.Net.Simulation;
 using Kunio.Game.Net.Transport;
+using Kunio.Game.Server.Admin;
 
 namespace Kunio.Game.Server;
 
@@ -63,6 +64,11 @@ public static class HostCommand
         log.Write(kitTable == null ? "kits: no T358 sprite image in the packs: picks go out as the captains chose, no clash test"
             : "kits: T358 kit table on (a computer side never clashes, two captains' clash refuses the start)");
 
+        string adminToken = "";
+        if (options.AdminPort != null && !AdminToken.TryLoad(options.AdminTokenFile, log.Write, out adminToken, out why))
+        { log.Write($"cannot start: {why}"); return 1; }
+
+        DateTime startedAt = DateTime.UtcNow;
         Stopwatch watch = Stopwatch.StartNew();
         long Clock() => watch.ElapsedMilliseconds;
         byte[] gameplayHash = Convert.FromHexString(content.GameplayHash);
@@ -103,11 +109,45 @@ public static class HostCommand
             uint roomId = 1;
             ServerCore core = OpenRoom(roomId);
             long closedAt = -1;
+            AdminHost? admin = null;
+            if (options.AdminPort is int adminPort)
+            {
+                if (AdminHost.Exposed(options.AdminBind))
+                    log.Write($"warning: the admin API listens on {options.AdminBind}; publish it to loopback only");
+                var info = new AdminServerInfo
+                {
+                    Version = Hello.CurrentGameVersion, Protocol = Hello.CurrentProtocol, StartedAt = startedAt, Port = transport.LocalPort,
+                    Content = content.PackList, GameplayHash = content.GameplayHash, Allowlist = () => Volatile.Read(ref allow)?.Count,
+                };
+                try
+                {
+                    admin = new AdminHost(options.AdminBind, adminPort, adminToken, info, log.Ring);
+                    admin.StartAsync().GetAwaiter().GetResult();
+                }
+                catch (Exception e) when (e is IOException or InvalidOperationException or System.Net.Sockets.SocketException)
+                {
+                    log.Write($"cannot start: the admin API on {options.AdminBind}:{adminPort}: {e.Message}");
+                    core.Dispose();
+                    return 1;
+                }
+
+                admin.Publish(core.AdminSnapshot());
+                log.Write($"admin API on http://{(options.AdminBind == HostOptions.DefaultAdminBind ? "127.0.0.1" : options.AdminBind)}:{admin.Port}/ " +
+                          $"(token in {Path.GetFullPath(options.AdminTokenFile)})");
+            }
+
+            long publishedAt = Clock();
             using (WindowsTimer.Fine())
             {
                 while (!signals.Stop)
                 {
                     core.Tick();
+                    if (admin != null && (admin.Queue.Drain(core) > 0 || Clock() - publishedAt >= AdminHost.SnapshotMs))
+                    {
+                        admin.Publish(core.AdminSnapshot());                            // E29.e: built here, read by the HTTP threads
+                        publishedAt = Clock();
+                    }
+
                     if (signals.TakeReload()) Reload();
                     if (core.Closed)
                     {
@@ -118,6 +158,7 @@ public static class HostCommand
                             foreach (int peer in connected.ToArray()) transport.Disconnect(peer);    // peers still in the handshake
                             core = OpenRoom(++roomId);
                             closedAt = -1;
+                            admin?.Publish(core.AdminSnapshot());                       // the admin host stays, the room id changes
                         }
                     }
                     Thread.Sleep(TickMs);
@@ -129,6 +170,8 @@ public static class HostCommand
                 while (Clock() < until && connected.Count > 0) { core.Tick(); Thread.Sleep(TickMs); }
                 core.Dispose();
             }
+
+            if (admin != null) admin.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
 
         log.Write("stopped");
@@ -285,6 +328,9 @@ public sealed class ServerLog : IDisposable
     private readonly StreamWriter? _file;
     private readonly object _gate = new();
 
+    /// <summary>E29.e: the last lines for the admin API.</summary>
+    public AdminLog Ring { get; } = new();
+
     public ServerLog(TextWriter console, string? file, TextWriter error)
     {
         _console = console;
@@ -295,7 +341,9 @@ public sealed class ServerLog : IDisposable
 
     public void Write(string line)
     {
-        string text = $"{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss.fff}Z {line}";
+        DateTime now = DateTime.UtcNow;
+        string text = $"{now:yyyy-MM-dd HH:mm:ss.fff}Z {line}";
+        Ring.Add(now, line);
         lock (_gate)
         {
             _console.WriteLine(text);
