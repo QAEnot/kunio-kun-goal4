@@ -1,7 +1,7 @@
 ---
 id: E25.y
 title: "Start-up: the boot menu first, no title screen"
-status: todo
+status: done
 estimate: 45m
 depends:
 scope: godot/Scripts/Boot/RomPicker.cs; godot/Scripts/Boot/BootMenuScreen.cs; godot/Scripts/Boot/ResetKey.cs; godot/Scripts/Ui/Screens/IntroView.cs; godot/Scripts/Ui/Screens/TitleView.cs; godot/Scripts/Ui/Screens/TitleScreen.cs; godot/Scenes/Ui/Title.tscn; godot/Scripts/Debug/FlowPilot.cs; docs/DECISIONS.md; tasks/E25-review-fixes/y-boot-first/
@@ -39,4 +39,4 @@ title (E18.p, `TitleView`), Start there opens the main menu. Ctrl+R (E22.g) open
 Client build and smoke with `--smoke-flow --smoke-reset` (`scripts/Test-GodotClient.ps1 -Flow`).
 
 ## Done when
-- [ ] Steps in, client builds, flow smoke with resets passes; `NOTES.md`; committed with `E25.y: …`.
+- [x] Steps in, client builds, flow smoke with resets passes; `NOTES.md`; committed with `E25.y: …`.

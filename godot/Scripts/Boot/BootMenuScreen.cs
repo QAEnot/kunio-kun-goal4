@@ -61,6 +61,13 @@ public sealed class BootMenuScreen : UiScreen
         if (!IsEnabled(Current)) Cursor = Math.Max(0, _items.FindIndex(IsEnabled));
     }
 
+    /// <summary>E25.y: puts the cursor on <paramref name="item"/> when it is shown and enabled (Играть once the game data loads).</summary>
+    public void Select(Item item)
+    {
+        int at = _items.IndexOf(item);
+        if (at >= 0 && IsEnabled(item)) Cursor = at;
+    }
+
     protected override void Build() => Elements.Add(new Body(this));
 
     protected override bool Handle(int pad, byte pressed)

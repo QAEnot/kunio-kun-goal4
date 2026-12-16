@@ -36,13 +36,15 @@ the linked file.
   [E13.i](../tasks/E13-game-flow/i-penalties-humans-only/TASK.md)
 - 2026-12-09: full-screen pictures (menus, intro, presentation, goal, victory) scale to the window height with square
   pixels; the side bars take the screen's background colour; no re-layout. [E22](../tasks/E22-screen-polish/GROUP.md)
-- 2026-12-09: Ctrl+R returns to the title screen like the console's Reset; in netplay it leaves the room after a
+- 2026-12-09: Ctrl+R returns to the first screen (the boot menu since E25.y) like the console's Reset; in netplay it leaves the room after a
   confirmation. Settings on Esc anywhere: an offline match pauses, a network match keeps running. Goal and victory
   screens as T358 draws them. [E22](../tasks/E22-screen-polish/GROUP.md)
 - 2026-12-09: super shot rules are a general game setting "Original / Hack" (default Hack, T358's supers); passes unchanged;
   the classic game keeps the original's; in netplay the host's value. [E23](../tasks/E23-super-rules/GROUP.md)
 - 2026-12-15: the bot levels are Normal / Medium / Hard ("Обычные / Средние / Крутые", formerly fast and turbo); Medium and Hard play as
   T358's bot speeds 1 and 2; Normal stays the original AI. [E28](../tasks/E28-bot-levels/GROUP.md)
+- 2026-12-16: the game starts on the menu Играть / Сетевая игра / Настройки in every build; Играть: the intro (logo, the monk's
+  story page), then the main menu; the T358 title screen is removed. [E25.y](../tasks/E25-review-fixes/y-boot-first/TASK.md)
 - 2026-12-15: keepers differ from field players: Medium keepers decide every step; Hard keepers also read the game's tables as the
   best keeper class and close the blind spots (near post, far corner, ball behind them) by own rules tuned by measurement; every
   keeper the AI plays. [E28](../tasks/E28-bot-levels/GROUP.md)

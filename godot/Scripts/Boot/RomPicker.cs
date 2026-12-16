@@ -30,7 +30,10 @@ public partial class RomPicker : Control
     private FileDialog _dialog = null!;
     private BootMenuScreen _menu = null!;                                       // E22.m: the boot screen in the UI kit
     private BootView? _boot;
-    private static bool s_started;                                              // E14.g: release builds open the menu once, at start
+
+    /// <summary>E25.y: the boot menu's view (the flow smoke presses Играть on it), null in the smoke run.</summary>
+    internal BootView? BootMenu => _boot;
+    private static bool s_smoked;                                               // E25.y: the smoke ran (a reset back here keeps its data)
 
     public override void _Ready()
     {
@@ -39,8 +42,9 @@ public partial class RomPicker : Control
         SettingsOverlay.Install(GetTree());                                     // E22.f: Esc opens the settings from anywhere
         string[] args = OS.GetCmdlineUserArgs();
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
-        if (Array.IndexOf(args, "--smoke-rom") >= 0 || Array.IndexOf(args, "--smoke-pack") >= 0)
+        if (!s_smoked && (Array.IndexOf(args, "--smoke-rom") >= 0 || Array.IndexOf(args, "--smoke-pack") >= 0))
         {
+            s_smoked = true;
             RunSmokeTest(Arg("--smoke-pack"), Arg("--smoke-rom"), Arg("--smoke-capture"));
             return;
         }
@@ -62,7 +66,7 @@ public partial class RomPicker : Control
         {
             switch (item)
             {
-                case BootMenuScreen.Item.Play: GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.IntroView.ScenePath); break;   // E14.g, E18.p/q
+                case BootMenuScreen.Item.Play: GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.IntroView.ScenePath); break;   // E14.g, E18.q, E25.y
                 case BootMenuScreen.Item.Network: GetTree().ChangeSceneToFile(Kunio.Client.Net.JoinScreen.ScenePath); break;     // E5.m
                 case BootMenuScreen.Item.Options: GetTree().ChangeSceneToFile(OptionsScreen.ScenePath); break;                  // E4.7.c
                 case BootMenuScreen.Item.Classic: Play(); break;                                                                 // E4.8
@@ -77,7 +81,13 @@ public partial class RomPicker : Control
         string romPath = (string)config.GetValue("rom", "path", "");
         if (romPath.Length != 0) _dialog.CurrentPath = romPath;
         string? pack = FindPack((string)config.GetValue("pack", "path", ""));
-        if (pack != null) LoadPack(pack);
+        if (s_smoked && KunioSession.Prg != null)                               // E25.y: the flow smoke's reset: the smoke's data stays
+        {
+            Show(_text.Format("boot.pack_loaded", KunioSession.Content?.PackList ?? "rom", (KunioSession.Content?.GameplayHash ?? "0000000000000000")[..16]), ok: true);
+            SetLoaded(true, network: true);
+            _menu.Select(BootMenuScreen.Item.Play);
+        }
+        else if (pack != null) LoadPack(pack);
         else if (OS.IsDebugBuild() && romPath.Length != 0 && File.Exists(romPath)) Load(romPath);
         else Show(_text["boot.pack_missing"], ok: false);
     }
@@ -136,11 +146,10 @@ public partial class RomPicker : Control
             foreach (string s in skipped) loaded += "\n" + _text.Format("boot.mod_skipped", s);
             Show(loaded, ok: true);
             SetLoaded(true, network: true);
-            // E14.g: a player's build goes straight to the main menu; the boot screen stays for errors and the developer's options.
+            // E25.y (developer 2026-12-16): the boot menu is the game's first screen in every build, the cursor on Играть.
+            _menu.Select(BootMenuScreen.Item.Play);
             if (Kunio.Client.TeamEditor.TeamEditorView.Requested())                   // E7.k: the team editor's executable
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.TeamEditor.TeamEditorView.ScenePath);
-            else if (!OS.IsDebugBuild() && !s_started) GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.IntroView.ScenePath);
-            s_started = true;
         }
         catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException)
         {
@@ -1359,7 +1368,7 @@ public partial class RomPicker : Control
                 Kunio.Client.Ui.Screens.MainMenuView.Chosen = new Kunio.Game.Core.Flow.MatchConfig(1, 0, overtime: false, penalties: false);
                 Kunio.Client.Ui.Screens.TeamSelectView.Series = null;
                 GetTree().Root.CallDeferred(Node.MethodName.AddChild, new Kunio.Client.Debug.FlowPilot { Name = "FlowPilot", ProcessMode = ProcessModeEnum.Always });   // E22.f: also while paused
-                GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.IntroView.ScenePath);   // E18.p, E18.q
+                GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.IntroView.ScenePath);   // E18.q
                 return;
             }
             if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-netplay") >= 0)

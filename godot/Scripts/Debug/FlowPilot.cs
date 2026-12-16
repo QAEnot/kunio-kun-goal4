@@ -15,7 +15,8 @@ namespace Kunio.Client.Debug;
 /// E18.b (<c>--smoke-shots</c> with <c>KUNIO_SCREENSHOTS</c>): saves every screen it visits (<c>flow-NN-Scene[-pK].png</c>, the first
 /// visit of a scene before each of its first presses, every locker room once) and opens the locker room's sub-screens on the first visit.
 /// E22.g (<c>--smoke-reset</c>): Ctrl+R (a real key event) on the first team select and 3 s into the first match; each must open the
-/// title screen with the menus' state cleared, and the game goes on from there; the result line gets <c>resets=menu,match</c>.
+/// boot menu (E25.y: the first screen; the pilot presses Играть there) with the menus' state cleared, and the game goes on from there;
+/// the result line gets <c>resets=menu,match</c>.
 /// </summary>
 public partial class FlowPilot : Node
 {
@@ -43,7 +44,7 @@ public partial class FlowPilot : Node
     private long _escTicks;
     private readonly List<string> _escs = new();
 
-    // E22.g: 0 menu reset to do, 1 waiting for the title, 2 match reset to do, 3 waiting for the title, 4 done.
+    // E22.g: 0 menu reset to do, 1 waiting for the boot menu, 2 match reset to do, 3 waiting for the boot menu, 4 done.
     private int _reset;
     private long _matchFrames;
     private readonly List<string> _resets = new();
@@ -74,9 +75,9 @@ public partial class FlowPilot : Node
             _seen.Add(name); _press = 0; _windowShotAt = _godotFrames + 20; GD.Print($"KUNIO FLOW screen {name}");
             if (Resets && _reset is 1 or 3)
             {
-                // E22.g: the reset's next screen is the title, and the menus start afresh.
+                // E22.g: the reset's next screen is the boot menu (E25.y), and the menus start afresh.
                 bool clean = Kunio.Client.Boot.KunioSession.Config == null && MainMenuView.Chosen == null && TeamSelectView.Series == null;
-                if (name != "Title" || !clean)
+                if (scene is not RomPicker || !clean)
                 {
                     GD.PrintErr($"KUNIO SMOKE FLOW FAILED: reset {_reset / 2} opened {name}, state cleared {clean}; screens {string.Join(" > ", _seen)}");
                     GetTree().Quit(1);
@@ -125,8 +126,8 @@ public partial class FlowPilot : Node
             GetTree().Quit(ok ? 0 : 1);
             return;
         }
-        if (scene is not UiScreenView view || ++_frame % Every != 0) return;
-        if (view.Screen is TitleScreen { Frame: < 150 }) return;                 // E18.p: the player has walked in and pushed the ball
+        UiScreenView? shown = scene as UiScreenView ?? (scene as RomPicker)?.BootMenu;   // E25.y: the boot menu, A on Играть
+        if (shown is not { } view || ++_frame % Every != 0) return;
         if (view.Screen is IntroScreen intro)                                   // E18.q: the logo on white, then the story page with the monk
         {
             if (intro.Frame is >= 100 and < 140 && _shot.Add("IntroLogo") && Shots && ShotDir is { } logoDir)
