@@ -1,6 +1,11 @@
 # E5.l: systemd unit of the dedicated server (deploy/README.md).
 # Install: copy the single-file build to /opt/kunio/Kunio.Game.Server, the key, the pack and server.conf to /opt/kunio,
-# then:  sudo cp kunio-server.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now kunio-server
+# then (E29.k: a system user owns the folder, which the admin API writes: admin-token.txt, deny.txt, admin-state.json, the key):
+#   sudo useradd --system --home-dir /opt/kunio --shell /usr/sbin/nologin kunio
+#   sudo chown -R kunio:kunio /opt/kunio && sudo chmod 700 /opt/kunio
+#   sudo cp kunio-server.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now kunio-server
+# Admin panel: "admin-port 7780" in server.conf (loopback only); from home  ssh -L 7780:127.0.0.1:7780 user@server
+# CLI on the server:  sudo -u kunio /opt/kunio/Kunio.Game.Server admin --config /opt/kunio/server.conf status
 # Reload the allowlist:  sudo systemctl reload kunio-server      Logs:  journalctl -u kunio-server -f
 
 [Unit]
@@ -10,7 +15,10 @@ After=network-online.target
 
 [Service]
 Type=simple
-DynamicUser=yes
+User=kunio
+Group=kunio
+# New files (the admin token) are owner-only.
+UMask=0077
 WorkingDirectory=/opt/kunio
 ExecStart=/opt/kunio/Kunio.Game.Server host --config /opt/kunio/server.conf
 ExecReload=/bin/kill -HUP $MAINPID
@@ -19,8 +27,10 @@ RestartSec=5
 # The single-file build unpacks nothing at run time except native libraries; give it a private temp folder.
 PrivateTmp=yes
 Environment=DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp/kunio
-# Hardening: the server only reads its folder and sends UDP.
+# Hardening: the server reads its folder, writes only there (admin state, bans, key rotation), sends UDP, listens on loopback TCP.
 ProtectSystem=strict
+ReadWritePaths=/opt/kunio
+PrivateDevices=yes
 ProtectHome=yes
 NoNewPrivileges=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

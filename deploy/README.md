@@ -23,7 +23,7 @@ dotnet publish src/Game.Server -c Release -r linux-x64 -o out/linux-x64     # Li
 dotnet publish src/Game.Server -c Release -r win-x64   -o out/win-x64       # Windows: out/win-x64/Kunio.Game.Server.exe
 ```
 
-Each is one self-contained file (~35 MB, no .NET install needed; the `.pdb` files next to it are optional). Docker builds its own
+Each is one self-contained file (~48 MB with the admin API's ASP.NET Core, no .NET install needed; the `.pdb` files next to it are optional). Docker builds its own
 (section 4).
 
 ## 2. Prepare the folder
@@ -52,7 +52,8 @@ sudo systemctl reload kunio-server       # re-read allow.txt (SIGHUP); editing t
 sudo systemctl stop kunio-server         # players get "server shutdown"
 ```
 
-The unit runs the server as a throwaway user with a read-only system; it restarts it after a crash.
+The unit runs the server as the system user `kunio` (create it and give it `/opt/kunio`, see the unit's comments) with a
+read-only system except that folder; it restarts it after a crash.
 
 ## 4. Docker
 
@@ -64,6 +65,18 @@ docker run ... kunio-server --config server.conf                            # op
 docker kill -s HUP kunio                                                    # re-read the allowlist
 docker logs -f kunio
 ```
+
+With the admin panel (section 7) the mounted folder must be writable by the image's user (uid 1654) and the admin port is
+published on the host's loopback only; inside the container it binds 0.0.0.0, otherwise Docker cannot forward to it:
+
+```
+sudo chown -R 1654 /srv/kunio && sudo chmod 700 /srv/kunio
+docker run -d --name kunio --restart unless-stopped -p 7777:7777/udp -p 127.0.0.1:7780:7780 \
+    -v /srv/kunio:/data kunio-server --admin-port 7780 --admin-bind 0.0.0.0
+docker exec kunio dotnet /app/Kunio.Game.Server.dll admin status            # the CLI inside the container
+```
+
+The image is based on `mcr.microsoft.com/dotnet/aspnet:8.0` (the admin API needs ASP.NET Core).
 
 ## 5. Windows
 
@@ -79,10 +92,41 @@ Kunio.Game.Server probe --host <server address> --port 7777 --key-file key.txt -
 prints `welcomed by ...: room 1 '<name>' ...` and `the pack's gameplay hash is the server's`. `no answer` means the server is down,
 the port is closed or your address is not in the allowlist; `BadKey` means another key; `another gameplay hash` means another pack.
 
+## 7. Admin panel and CLI (E29, docs/ADMIN.md)
+
+Turn it on with `admin-port 7780` in `server.conf` (or `--admin-port 7780`). The server then listens on **127.0.0.1:7780 only**
+(TCP) and creates `admin-token.txt` next to `server.conf` with a random token (owner-only; never logged, change it by editing
+the file and restarting). Bans (`deny.txt`) and live changes (`admin-state.json`) are kept in the same folder, so it must be
+writable by the server's user (section 3 / the unit's comments; Docker: section 4).
+
+**Never open the admin port in the firewall** and never publish it beyond loopback (`-p 127.0.0.1:7780:7780` in Docker). Reach
+it through SSH:
+
+```
+ssh -N -L 7780:127.0.0.1:7780 user@your-vds        # Linux, macOS, Windows 10+ (built-in OpenSSH client)
+```
+
+then open `http://127.0.0.1:7780/` at home and paste the token (the first line of `admin-token.txt`; `cat` it over SSH).
+PuTTY: Connection → SSH → Tunnels, source port `7780`, destination `127.0.0.1:7780`, Add, then open the session. The panel
+checks the Host header: use `127.0.0.1` or `localhost`, not the server's name.
+
+CLI on the server (same API, reads the port and the token file from `server.conf`):
+
+```
+./Kunio.Game.Server admin --config server.conf status
+./Kunio.Game.Server admin --config server.conf players
+./Kunio.Game.Server admin --config server.conf kick Вася "flood"
+./Kunio.Game.Server admin --config server.conf say "Restart at 20:00"
+./Kunio.Game.Server admin --config server.conf shutdown 300         # countdown to the players, then stops (systemd restarts it only on failure)
+./Kunio.Game.Server admin --config server.conf log -f
+```
+
+`admin --help` lists every command; exit codes 0 ok, 1 refused, 2 bad arguments, 3 not reachable or wrong token.
+
 ## Options
 
 `host --help` lists them: `--port`, `--key-file`, `--allow`, `--max-players`, `--pack`, `--mods`, `--admin`, `--name`, `--log`,
-`--config`. Exit codes: 0 stopped, 1 cannot start (key, pack, port or allowlist), 2 bad arguments.
+`--config`, `--admin-port`, `--admin-token-file`, `--admin-bind`. Exit codes: 0 stopped, 1 cannot start (key, pack, port or allowlist), 2 bad arguments.
 
 - **Allowlist**: one IPv4 or IPv6 address or CIDR network per line (`203.0.113.7`, `198.51.100.0/24`, `2001:db8::/32`), `#`
   comments. Without it everybody may try the key (3 wrong keys a minute per address, then refused for a while). A list that does
