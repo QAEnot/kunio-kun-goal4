@@ -139,7 +139,7 @@ public partial class ArtEditorView : VBoxContainer
         ArtDirty = false;
         _undo.Clear();
         _redo.Clear();
-        _frames = image == null ? Array.Empty<int>() : TeamArtSheet.Frames(image);
+        _frames = image == null ? Array.Empty<int>() : TeamArtSheet.EditorFrames(image);   // E27.k: no body-less frame
         if (_frame != null) Redraw();
     }
 

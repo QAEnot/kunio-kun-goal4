@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Core.Sprites;
 
@@ -75,6 +76,32 @@ namespace Kunio.Game.Content.TeamFiles
             for (int m = 0; m < 256; m++)
                 if (image.PlayerFrame(m, pieces) && pieces.Exists(p => p.Tile < 0x80)) frames.Add(m);
             return frames;
+        }
+
+        /// <summary>E27.k: the frames the art editor lists: <see cref="Frames"/> without those whose body pieces are blank for every
+        /// classic team, outfield and goalkeeper (T358's $26: its body tiles $99-$BA in body row 9 are empty in all 14 teams and no
+        /// player script, $8200 or $9200, shows it; its head is the head of $27, same group).</summary>
+        public static IReadOnlyList<int> EditorFrames(T358SpriteImage image)
+        {
+            if (image is null) throw new ArgumentNullException(nameof(image));
+            var pieces = new List<T358Piece>();
+            return Frames(image).Where(m => HasBody(image, m, pieces)).ToList();
+        }
+
+        private static bool HasBody(T358SpriteImage image, int m, List<T358Piece> pieces)
+        {
+            if (!image.PlayerFrame(m, pieces)) return false;
+            for (int team = 0; team < T358SpriteImage.Teams; team++)
+                foreach (bool keeper in new[] { false, true })
+                    foreach (T358Piece p in pieces)
+                    {
+                        if (p.Tile < 0x80) continue;
+                        int chr = image.PlayerTile(team, 0, m, p.Tile, keeper);
+                        for (int row = 0; row < 8; row++)
+                            for (int column = 0; column < 8; column++)
+                                if (image.Pixel(chr, row, column) != 0) return true;
+                    }
+            return false;
         }
 
         /// <summary>Frame <paramref name="m"/> of <paramref name="character"/> with <paramref name="art"/>'s heads and the bodies of
