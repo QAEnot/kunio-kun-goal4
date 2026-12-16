@@ -5,8 +5,8 @@ using Kunio.Game.Content.Packs;
 
 namespace Kunio.Client.Ui.Screens;
 
-/// <summary>Shows <see cref="IntroScreen"/> (E18.q) when the pack has the intro image, then the title fading in (<see cref="TitleView.FadeIn"/>);
-/// without the image (a pack built without the T358 ROM, or before E18.q) it opens the title at once.</summary>
+/// <summary>Shows <see cref="IntroScreen"/> (E18.q) when the pack has the intro image, then the main menu (E25.y: the T358 title screen
+/// is gone, developer 2026-12-16); without the image (a pack built without the T358 ROM) it opens the main menu at once.</summary>
 public partial class IntroView : UiScreenView
 {
     public const string ScenePath = "res://Scenes/Ui/Intro.tscn";
@@ -29,8 +29,7 @@ public partial class IntroView : UiScreenView
             if (_intro.Done && !_left && ReadPads)
             {
                 _left = true;
-                TitleView.FadeIn = true;
-                GetTree().ChangeSceneToFile(TitleView.ScenePath);
+                GetTree().ChangeSceneToFile(MainMenuView.ScenePath);
             }
         }
         base._Process(delta);
@@ -41,7 +40,7 @@ public partial class IntroView : UiScreenView
         T358Intro.Image? image = Image;
         if (image == null)
         {
-            if (ReadPads) GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, TitleView.ScenePath);
+            if (ReadPads) GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, MainMenuView.ScenePath);
             image = T358Intro.Read(Blank());
         }
         var screen = new IntroScreen(ClientText.For(settings), image);
@@ -66,7 +65,7 @@ public partial class IntroView : UiScreenView
         for (int i = 0; i < rgb.Length; i++) rgb[i] = T358Intro.Dim(rgb[i], level);
     }
 
-    // A black intro for the moment before the title opens.
+    // A black intro for the moment before the main menu opens.
     private static byte[] Blank()
     {
         var file = new byte[T358Intro.Bytes];

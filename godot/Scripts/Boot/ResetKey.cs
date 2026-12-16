@@ -8,7 +8,7 @@ namespace Kunio.Client.Boot;
 
 /// <summary>
 /// E22.g: Ctrl+R anywhere is the console's Reset (decision 2026-12-09): the match or menu is dropped and the game starts again at the
-/// title screen with the menus' defaults (<see cref="KunioSession.ResetGame"/>); the loaded pack stays. In a network game (a client or
+/// first screen (the boot menu, E25.y) with the menus' defaults (<see cref="KunioSession.ResetGame"/>); the loaded pack stays. In a network game (a client or
 /// a host of this process) it asks first and leaves the room. Nothing happens before the game data is loaded (the boot screen).
 /// Lives on the scene tree's root (added once by the boot scene), so it survives the scene changes and works while the tree is paused.
 /// </summary>
@@ -69,7 +69,7 @@ public partial class ResetKey : Node
     /// <summary>Closes the question without a reset (Остаться; the netplay smoke).</summary>
     public void Cancel() => _confirm?.Hide();
 
-    /// <summary>Drops the match, the menus' state and the room (if any), and opens the title screen.</summary>
+    /// <summary>Drops the match, the menus' state and the room (if any), and opens the boot menu (E25.y).</summary>
     public void Reset()
     {
         _confirm?.Hide();
@@ -79,6 +79,6 @@ public partial class ResetKey : Node
         KunioSession.ResetGame();
         GetTree().Paused = false;
         GD.Print($"KUNIO RESET from {GetTree().CurrentScene?.Name ?? "-"}{(net ? " (left the room)" : "")}");
-        GetTree().ChangeSceneToFile(TitleView.ScenePath);
+        GetTree().ChangeSceneToFile(OptionsScreen.BootScene);
     }
 }
