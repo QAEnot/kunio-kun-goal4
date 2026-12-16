@@ -127,6 +127,9 @@ public partial class TeamEditorView : Control
         _saveButton = Tool(tools, "editor.save", () => Save());
         _hideButton = Tool(tools, "editor.hide", ToggleHidden);
         _deleteButton = Tool(tools, "editor.delete", () => AskDelete());
+        _saveButton.TooltipText = Tip("editor.save");                         // E27.l
+        _hideButton.TooltipText = Tip("editor.hide");
+        _deleteButton.TooltipText = Tip("editor.delete");
         right.AddChild(tools);
         _title = new Label();
         _title.AddThemeFontSizeOverride("font_size", 22);
@@ -149,6 +152,7 @@ public partial class TeamEditorView : Control
         for (int c = 0; c < Columns.Length; c++)
         {
             _characters.SetColumnTitle(c, _text[$"editor.col.{Columns[c]}"]);
+            _characters.SetColumnTitleTooltipText(c, Tip($"editor.col.{Columns[c]}"));   // E27.l
             _characters.SetColumnExpand(c, c == ColSuper);
         }
         foreach ((int col, int width) in new[] { (0, 40), (1, 110), (2, 110), (3, 60), (4, 80), (5, 80), (6, 50), (7, 70), (8, 90), (ColSuper, 300), (10, 60) })
@@ -295,7 +299,8 @@ public partial class TeamEditorView : Control
             Range(row, ColContact, string.Join(",", TeamSheet.ContactStrengths), c.Contact, 3, edit);
             Range(row, ColAi, string.Join(",", AiIcons), c.AiClass, 3, edit);
             Range(row, ColSkills, null, c.Skills, 255, edit);
-            row.SetTooltipText(ColSkills, Convert.ToString(c.Skills, 2).PadLeft(8, '0'));
+            for (int col = 0; col < Columns.Length; col++) row.SetTooltipText(col, Tip($"editor.col.{Columns[col]}"));   // E27.l
+            row.SetTooltipText(ColSkills, SkillsTip(c.Skills));
             row.SetText(8, $"${c.Extra1:X2} ${c.Extra2:X2}");
             Range(row, ColSuper, superList, SuperIndex(c), SuperIds.Length + CustomSupers.Count - 1, edit);
             Range(row, ColPower, null, c.SuperPower, 255, edit);
@@ -336,8 +341,43 @@ public partial class TeamEditorView : Control
 
     private void Field(string key, Control value)
     {
-        _fields.AddChild(new Label { Text = _text[key] + ":", Modulate = new Color(0.75f, 0.75f, 0.75f) });
+        string tip = Tip(key);
+        // E27.l: the label takes the mouse so that its tooltip shows; the value and its parts carry the same tooltip.
+        _fields.AddChild(new Label { Text = _text[key] + ":", Modulate = new Color(0.75f, 0.75f, 0.75f), TooltipText = tip, MouseFilter = MouseFilterEnum.Stop });
+        SetTip(value, tip);
         _fields.AddChild(value);
+    }
+
+    // E27.l: the tooltip of a field, column or button: its key + ".tip" (data/text), empty when there is none.
+    private string Tip(string key) => _text.Has(key + ".tip") ? Wrap(_text[key + ".tip"]) : "";
+
+    /// <summary>E27.l: a tooltip broken into lines of about <paramref name="width"/> characters (Godot does not wrap tooltips); the
+    /// text's own line breaks stay.</summary>
+    internal static string Wrap(string text, int width = 72)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (string paragraph in text.Split('\n'))
+        {
+            if (sb.Length > 0) sb.Append('\n');
+            int line = 0;
+            foreach (string word in paragraph.Split(' '))
+            {
+                if (line > 0 && line + 1 + word.Length > width) { sb.Append('\n'); line = 0; }
+                else if (line > 0) { sb.Append(' '); line++; }
+                sb.Append(word);
+                line += word.Length;
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static void SetTip(Control c, string tip)
+    {
+        if (tip.Length == 0) return;
+        c.TooltipText = tip;
+        foreach (Node child in c.GetChildren())
+            if (child is Control part) SetTip(part, tip);
+        if (c is SpinBox spin) spin.GetLineEdit().TooltipText = tip;
     }
 
     private LineEdit Text(string value, int max, bool edit, Action<string> set)
@@ -368,6 +408,10 @@ public partial class TeamEditorView : Control
         box.AddChild(b);
         return box;
     }
+
+    // E27.l: the skills tooltip with the bits that are on, e.g. "Now: 00000100 ($04)".
+    private string SkillsTip(int skills) =>
+        _text.Format("editor.col.skills.now", Convert.ToString(skills, 2).PadLeft(8, '0') + $" (${skills:X2})") + "\n" + Tip("editor.col.skills");
 
     private static void Cell(TreeItem row, int col, string text, bool edit)
     {
@@ -405,7 +449,7 @@ public partial class TeamEditorView : Control
             case ColSpeed: c.SpeedClass = v; break;
             case ColContact: c.Contact = v; break;
             case ColAi: c.AiClass = v; break;
-            case ColSkills: c.Skills = v; row.SetTooltipText(col, Convert.ToString(v, 2).PadLeft(8, '0')); break;
+            case ColSkills: c.Skills = v; row.SetTooltipText(col, SkillsTip(v)); break;
             case ColSuper:
                 if (v < SuperIds.Length) { c.SuperId = SuperIds[v]; c.SuperRef = null; }
                 else c.SuperRef = CustomSupers[v - SuperIds.Length].StableId;                           // E27.h
@@ -455,7 +499,12 @@ public partial class TeamEditorView : Control
         _saveButton.Disabled = !loaded || !Editable || !Dirty;
         _hideButton.Disabled = Entry is null;
         _deleteButton.Disabled = Entry is null || Entry.IsClassic;
-        if (Entry is { } e) _hideButton.Text = _text[_settings.HiddenTeams.Contains(e.StableId) ? "editor.show" : "editor.hide"];
+        if (Entry is { } e)
+        {
+            string key = _settings.HiddenTeams.Contains(e.StableId) ? "editor.show" : "editor.hide";
+            _hideButton.Text = _text[key];
+            _hideButton.TooltipText = Tip(key);
+        }
     }
 
     /// <summary>Saves the draft into its mod (a new team into <see cref="ModWriter.EditorPackId"/>) and loads the content again;

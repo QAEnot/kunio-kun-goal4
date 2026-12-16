@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 341 из 343 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 342 из 343 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -243,7 +243,7 @@
 | E27.i | &nbsp;&nbsp;&nbsp;&nbsp;[Match draws custom supers' ball art (offline and netplay); net smoke with a custom super](tasks/E27-editor-review/i-match-super-art/TASK.md) | ✅ | 60m | E27.h | → claude |
 | E27.j | &nbsp;&nbsp;&nbsp;&nbsp;[Super preview kicker faces the goal (mirrored like the match)](tasks/E27-editor-review/j-preview-facing/TASK.md) | ✅ | 20m | E27.i | → claude |
 | E27.k | &nbsp;&nbsp;&nbsp;&nbsp;[Art editor frame 26 shows the head only: draw its body](tasks/E27-editor-review/k-frame-body/TASK.md) | ✅ | 30m | E27.j | → claude |
-| E27.l | &nbsp;&nbsp;&nbsp;&nbsp;[Editor tooltips with examples on the team and supers pages](tasks/E27-editor-review/l-tooltips/TASK.md) | ☐ | 45m | E27.k | → claude |
+| E27.l | &nbsp;&nbsp;&nbsp;&nbsp;[Editor tooltips with examples on the team and supers pages](tasks/E27-editor-review/l-tooltips/TASK.md) | ✅ | 45m | E27.k | → claude |
 | E27.m | &nbsp;&nbsp;&nbsp;&nbsp;[Editor colour theme: visible checkboxes and distinct controls](tasks/E27-editor-review/m-editor-theme/TASK.md) | ☐ | 45m | E27.l | → claude |
 | E28 | **[Bot levels Medium and Hard (T358's bot speed $070B)](tasks/E28-bot-levels/GROUP.md)** | ✅ |  | E14 |  |
 | E28.a | &nbsp;&nbsp;&nbsp;&nbsp;[Medium and Hard bots: T358's bot speed patches in Core, names](tasks/E28-bot-levels/a-medium-hard/TASK.md) | ✅ | 60m | E14.d | → claude |

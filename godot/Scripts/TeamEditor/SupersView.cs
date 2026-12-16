@@ -122,7 +122,7 @@ public partial class SupersView : HSplitContainer
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(260, 0) };
         var head = new HBoxContainer();
         head.AddChild(new Label { Text = _text["editor.supers.list"], SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        _new = new Button { Text = _text["editor.supers.new"], TooltipText = _text["editor.supers.new_hint"] };
+        _new = new Button { Text = _text["editor.supers.new"], TooltipText = TeamEditorView.Wrap(_text["editor.supers.new_hint"]) };
         _new.Pressed += () => NewSuper();
         head.AddChild(_new);
         left.AddChild(head);
@@ -136,22 +136,23 @@ public partial class SupersView : HSplitContainer
         _title.AddThemeFontSizeOverride("font_size", 22);
         right.AddChild(_title);
         var tools = new HBoxContainer();
-        _hackRule = new CheckBox { Text = _text["editor.preview.hack"], ButtonPressed = _hackDefault };
+        _hackRule = new CheckBox { Text = _text["editor.preview.hack"], ButtonPressed = _hackDefault, TooltipText = Tip("editor.preview.hack") };
         _hackRule.Toggled += _ => Run();
         tools.AddChild(_hackRule);
-        tools.AddChild(new Label { Text = _text["editor.supers.kicker"] });
-        _kicker = new OptionButton { CustomMinimumSize = new Vector2(180, 0) };
+        tools.AddChild(new Label { Text = _text["editor.supers.kicker"], TooltipText = Tip("editor.supers.kicker"), MouseFilter = MouseFilterEnum.Stop });
+        _kicker = new OptionButton { CustomMinimumSize = new Vector2(180, 0), TooltipText = Tip("editor.supers.kicker") };
         _kicker.ItemSelected += _ => { if (!_filling) Restart(); };
         tools.AddChild(_kicker);
         _play = Tool(tools, "editor.anim.pause", () => { _playing = !_playing; _play.Text = _text[_playing ? "editor.anim.pause" : "editor.anim.play"]; });
+        _play.TooltipText = Tip("editor.anim.pause");
         Tool(tools, "editor.anim.step", () => { _playing = false; _play.Text = _text["editor.anim.play"]; Advance(); });
         Tool(tools, "editor.supers.restart", Restart);
         _exportButton = Tool(tools, "editor.supers.export", () => _export.PopupCentered(new Vector2I(800, 500)));   // E27.d
-        _exportButton.TooltipText = _text["editor.supers.export_hint"];
+        _exportButton.TooltipText = TeamEditorView.Wrap(_text["editor.supers.export_hint"]);
         Button import = Tool(tools, "editor.supers.import", () => _import.PopupCentered(new Vector2I(800, 500)));   // E27.h
-        import.TooltipText = _text["editor.supers.import_hint"];
+        import.TooltipText = TeamEditorView.Wrap(_text["editor.supers.import_hint"]);
         Button assign = Tool(tools, "editor.supers.assign", () => AssignToKicker());
-        assign.TooltipText = _text["editor.supers.assign_hint"];
+        assign.TooltipText = TeamEditorView.Wrap(_text["editor.supers.assign_hint"]);
         right.AddChild(tools);
         _export = new FileDialog { FileMode = FileDialog.FileModeEnum.SaveFile, Access = FileDialog.AccessEnum.Filesystem, Filters = new[] { "*.png" } };
         _export.FileSelected += path => Export(path);
@@ -165,17 +166,20 @@ public partial class SupersView : HSplitContainer
 
         // E27.h: a custom super's id, names and buttons.
         _editRow = new HBoxContainer { Visible = false };
-        _editRow.AddChild(new Label { Text = _text["editor.supers.field.id"] });
+        _editRow.AddChild(new Label { Text = _text["editor.supers.field.id"], TooltipText = Tip("editor.supers.field.id"), MouseFilter = MouseFilterEnum.Stop });
         _idEdit = new LineEdit { MaxLength = 32, CustomMinimumSize = new Vector2(130, 0) };
         _idEdit.TextChanged += t => { _customId = t; Dirty(); };
+        _idEdit.TooltipText = Tip("editor.supers.field.id");
         _editRow.AddChild(_idEdit);
-        _editRow.AddChild(new Label { Text = _text["editor.supers.field.name_ru"] });
+        _editRow.AddChild(new Label { Text = _text["editor.supers.field.name_ru"], TooltipText = Tip("editor.supers.field.name_ru"), MouseFilter = MouseFilterEnum.Stop });
         _ruEdit = new LineEdit { MaxLength = SuperFile.MaxName, CustomMinimumSize = new Vector2(150, 0) };
         _ruEdit.TextChanged += t => { _nameRu = t; Dirty(); };
+        _ruEdit.TooltipText = Tip("editor.supers.field.name_ru");
         _editRow.AddChild(_ruEdit);
-        _editRow.AddChild(new Label { Text = _text["editor.supers.field.name_en"] });
+        _editRow.AddChild(new Label { Text = _text["editor.supers.field.name_en"], TooltipText = Tip("editor.supers.field.name_en"), MouseFilter = MouseFilterEnum.Stop });
         _enEdit = new LineEdit { MaxLength = SuperFile.MaxName, CustomMinimumSize = new Vector2(150, 0) };
         _enEdit.TextChanged += t => { _nameEn = t; Dirty(); };
+        _enEdit.TooltipText = Tip("editor.supers.field.name_en");
         _editRow.AddChild(_enEdit);
         right.AddChild(_editRow);
         _editTools = new HBoxContainer { Visible = false };
@@ -203,7 +207,7 @@ public partial class SupersView : HSplitContainer
         for (int c = 0; c < ColumnCount; c++)
         {
             _phases.SetColumnTitle(c, _text[$"editor.supers.col.{ColumnKeys[c]}"]);
-            _phases.SetColumnTitleTooltipText(c, _text[$"editor.supers.tip.{ColumnKeys[c]}"]);
+            _phases.SetColumnTitleTooltipText(c, TeamEditorView.Wrap(_text[$"editor.supers.tip.{ColumnKeys[c]}"]));
             _phases.SetColumnExpand(c, c == ColSteps);
             _phases.SetColumnCustomMinimumWidth(c, c == ColSteps ? 200 : c == ColPhase ? 90 : c is ColDuration or ColAfter ? 100 : 64);
         }
@@ -213,9 +217,12 @@ public partial class SupersView : HSplitContainer
         FillList();
     }
 
+    // E27.l: the tooltip of a control: its key + ".tip" (data/text), empty when there is none.
+    private string Tip(string key) => _text.Has(key + ".tip") ? TeamEditorView.Wrap(_text[key + ".tip"]) : "";
+
     private Button Tool(HBoxContainer box, string key, Action pressed)
     {
-        var b = new Button { Text = _text[key] };
+        var b = new Button { Text = _text[key], TooltipText = Tip(key) };          // E27.l
         b.Pressed += pressed;
         box.AddChild(b);
         return b;
@@ -496,9 +503,9 @@ public partial class SupersView : HSplitContainer
             Range(row, ColSound, null, p.Sound, 0, 255, 1, edit);
             row.SetText(ColSteps, StepsText(p));
             row.SetEditable(ColSteps, edit);
-            row.SetTooltipText(ColSteps, _text["editor.supers.tip.steps"]);
             Range(row, ColAfter, afters, (int)p.After, 0, 2, 1, edit);
             Range(row, ColLoop, null, p.LoopFrom + 1, 1, Math.Max(1, p.Steps.Count), 1, edit && p.After == FramesEnd.Loop);
+            for (int c = 0; c < ColumnCount; c++) row.SetTooltipText(c, TeamEditorView.Wrap(_text[$"editor.supers.tip.{ColumnKeys[c]}"]));   // E27.l: every cell
         }
         _filling = false;
     }

@@ -1,7 +1,7 @@
 ---
 id: E27.l
 title: Editor tooltips with examples on the team and supers pages
-status: todo
+status: done
 estimate: 45m
 depends: E27.k
 scope: godot/Scripts/TeamEditor/; godot/Localization/; godot/Scripts/Ui/; tasks/E27-editor-review/l-tooltips/
