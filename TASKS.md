@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 342 из 343 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 343 из 343 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -231,7 +231,7 @@
 | E25.v | &nbsp;&nbsp;&nbsp;&nbsp;[Show why a player only watches (other game pack), reset an emptied room at the result, keep the smoke's log apart](tasks/E25-review-fixes/v-net-watch-reason/TASK.md) | ✅ | 90m | E25.u | → claude |
 | E26 | **[Netplay visual smoothing (deferred until needed)](tasks/E26-net-smoothing/GROUP.md)** | ⏸ |  | E25 |  |
 | E26.a | &nbsp;&nbsp;&nbsp;&nbsp;[Smooth remote-object corrections after a rollback (drawing only)](tasks/E26-net-smoothing/a-remote-correction-smoothing/TASK.md) | ⏸ | 120m | E25.o |  |
-| E27 | **[Team editor revision from the developer's review (2026-12-15)](tasks/E27-editor-review/GROUP.md)** | ◐ |  | E7 |  |
+| E27 | **[Team editor revision from the developer's review (2026-12-15)](tasks/E27-editor-review/GROUP.md)** | ✅ |  | E7 |  |
 | E27.a | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: pinned new-team button over the team list, roster sprites on the Team tab, super preview off the Team tab](tasks/E27-editor-review/a-list-roster/TASK.md) | ✅ | 45m |  | → claude |
 | E27.b | &nbsp;&nbsp;&nbsp;&nbsp;[Compact art template (v2): one shared block, per character only its distinct heads](tasks/E27-editor-review/b-compact-template/TASK.md) | ✅ | 90m | E27.a | → claude |
 | E27.c | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: "Супер-удары" tab with the supers list and an animated preview (kicker and ball with its frames)](tasks/E27-editor-review/c-supers-tab/TASK.md) | ✅ | 90m | E27.b | → claude |
@@ -244,7 +244,7 @@
 | E27.j | &nbsp;&nbsp;&nbsp;&nbsp;[Super preview kicker faces the goal (mirrored like the match)](tasks/E27-editor-review/j-preview-facing/TASK.md) | ✅ | 20m | E27.i | → claude |
 | E27.k | &nbsp;&nbsp;&nbsp;&nbsp;[Art editor frame 26 shows the head only: draw its body](tasks/E27-editor-review/k-frame-body/TASK.md) | ✅ | 30m | E27.j | → claude |
 | E27.l | &nbsp;&nbsp;&nbsp;&nbsp;[Editor tooltips with examples on the team and supers pages](tasks/E27-editor-review/l-tooltips/TASK.md) | ✅ | 45m | E27.k | → claude |
-| E27.m | &nbsp;&nbsp;&nbsp;&nbsp;[Editor colour theme: visible checkboxes and distinct controls](tasks/E27-editor-review/m-editor-theme/TASK.md) | ☐ | 45m | E27.l | → claude |
+| E27.m | &nbsp;&nbsp;&nbsp;&nbsp;[Editor colour theme: visible checkboxes and distinct controls](tasks/E27-editor-review/m-editor-theme/TASK.md) | ✅ | 45m | E27.l | → claude |
 | E28 | **[Bot levels Medium and Hard (T358's bot speed $070B)](tasks/E28-bot-levels/GROUP.md)** | ✅ |  | E14 |  |
 | E28.a | &nbsp;&nbsp;&nbsp;&nbsp;[Medium and Hard bots: T358's bot speed patches in Core, names](tasks/E28-bot-levels/a-medium-hard/TASK.md) | ✅ | 60m | E14.d | → claude |
 | E28.b | &nbsp;&nbsp;&nbsp;&nbsp;[Client weather smoke: refused start by a computer formation, play with Hard bots](tasks/E28-bot-levels/b-smoke-refusal/TASK.md) | ✅ | 10m | E28.a | → claude |

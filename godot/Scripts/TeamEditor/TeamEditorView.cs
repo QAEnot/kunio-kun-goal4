@@ -87,6 +87,7 @@ public partial class TeamEditorView : Control
         if (ModsDir.Length == 0) ModsDir = RomPicker.ModsFolder();
         _text = ClientText.For(_settings);                                      // with the pack's text (players' names)
         GetWindow().Title = _text["editor.title"];
+        Theme = EditorTheme.Build();                                             // E27.m: visible, distinct controls
         var background = new Panel();
         background.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(background);
