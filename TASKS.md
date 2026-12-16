@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 356 из 360 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 357 из 360 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -265,9 +265,9 @@
 | E29.g | &nbsp;&nbsp;&nbsp;&nbsp;["Web panel: status, players and log (read-only)"](tasks/E29-server-admin/g-panel-status/TASK.md) | ✅ | 60m | E29.f | → claude |
 | E29.h | &nbsp;&nbsp;&nbsp;&nbsp;["Web panel: actions with confirmations"](tasks/E29-server-admin/h-panel-actions/TASK.md) | ✅ | 60m | E29.g, E29.i | → claude |
 | E29.i | &nbsp;&nbsp;&nbsp;&nbsp;["Announcements: protocol 7 ServerNotice, shutdown countdown, client banner"](tasks/E29-server-admin/i-server-notices/TASK.md) | ✅ | 60m | E29.d, E29.g, E25.w | → claude |
-| E29.j | &nbsp;&nbsp;&nbsp;&nbsp;["CLI: Kunio.Game.Server admin <command>"](tasks/E29-server-admin/j-admin-cli/TASK.md) | ☐ ▶ | 60m | E29.i | → claude |
-| E29.k | &nbsp;&nbsp;&nbsp;&nbsp;["Deploy: SSH tunnel guide, Docker, systemd, release archive"](tasks/E29-server-admin/k-deploy/TASK.md) | ☐ | 45m | E29.h, E29.j | → claude |
-| E29.l | &nbsp;&nbsp;&nbsp;&nbsp;["Smoke: a server with bot clients driven through the admin CLI"](tasks/E29-server-admin/l-admin-smoke/TASK.md) | ☐ | 45m | E29.h, E29.j | → claude |
+| E29.j | &nbsp;&nbsp;&nbsp;&nbsp;["CLI: Kunio.Game.Server admin <command>"](tasks/E29-server-admin/j-admin-cli/TASK.md) | ✅ | 60m | E29.i | → claude |
+| E29.k | &nbsp;&nbsp;&nbsp;&nbsp;["Deploy: SSH tunnel guide, Docker, systemd, release archive"](tasks/E29-server-admin/k-deploy/TASK.md) | ☐ ▶ | 45m | E29.h, E29.j | → claude |
+| E29.l | &nbsp;&nbsp;&nbsp;&nbsp;["Smoke: a server with bot clients driven through the admin CLI"](tasks/E29-server-admin/l-admin-smoke/TASK.md) | ☐ ▶ | 45m | E29.h, E29.j | → claude |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ✅ |  |  |  |
 | E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ✅ |  |  |  |
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |
