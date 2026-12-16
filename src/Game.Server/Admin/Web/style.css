@@ -31,3 +31,20 @@ tr.kept td { color: var(--dim); font-style: italic; }
 #log-filter { width: 320px; margin-bottom: 6px; }
 #log { background: #0f1217; border: 1px solid var(--line); border-radius: 6px; padding: 8px; height: 320px; overflow: auto; margin: 0;
        font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+td .actions { margin: 0; flex-wrap: nowrap; }
+td .actions button { padding: 2px 6px; font-size: 12px; }
+button.danger { border-color: #6b3a33; }
+button.danger:hover { border-color: var(--bad); }
+button:disabled { opacity: .4; cursor: not-allowed; border-color: var(--line); }
+.form { display: flex; flex-direction: column; gap: 8px; }
+.form label { display: grid; grid-template-columns: 220px 1fr; align-items: center; gap: 8px; }
+.form.inline { flex-direction: row; flex-wrap: wrap; margin-bottom: 8px; }
+select, textarea { background: #0f1217; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font: inherit; }
+textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; }
+.dim { color: var(--dim); margin: 0 0 8px; }
+#toast { position: fixed; right: 16px; bottom: 16px; max-width: 480px; padding: 10px 14px; border-radius: 6px; background: var(--panel);
+         border: 1px solid var(--line); z-index: 10; white-space: pre-wrap; }
+#toast.ok { border-color: var(--ok); }
+#toast.bad { border-color: var(--bad); color: #ffd6cf; }
+.form > button, .form label input[type=checkbox] { justify-self: start; align-self: flex-start; }

@@ -13,6 +13,8 @@
   <h1 data-i18n="title">Kunio: сервер</h1>
   <nav id="tabs" hidden>
     <button type="button" data-tab="overview" class="active" data-i18n="tab.overview">Обзор</button>
+    <button type="button" data-tab="settings" data-i18n="tab.settings">Настройки</button>
+    <button type="button" data-tab="admin" data-i18n="tab.admin">Сервер</button>
   </nav>
   <span class="spacer"></span>
   <span id="conn" class="badge"></span>
@@ -20,6 +22,7 @@
   <button type="button" id="logout" hidden data-i18n="logout">Выйти</button>
 </header>
 
+<div id="toast" hidden></div>
 <main>
   <section id="login">
     <form id="login-form">
@@ -43,6 +46,7 @@
       <div class="card">
         <h2 data-i18n="match">Матч</h2>
         <dl id="match-info"></dl>
+        <div class="actions" id="room-actions"></div>
       </div>
     </div>
 
@@ -51,7 +55,7 @@
       <thead><tr>
         <th>#</th><th data-i18n="col.name">Имя</th><th data-i18n="col.address">IP</th><th data-i18n="col.number">Номер</th>
         <th data-i18n="col.place">Место</th><th data-i18n="col.role">Роль</th><th data-i18n="col.health">Состояние</th>
-        <th data-i18n="col.rtt">RTT</th><th data-i18n="col.pack">Данные</th>
+        <th data-i18n="col.rtt">RTT</th><th data-i18n="col.pack">Данные</th><th data-i18n="col.actions">Действия</th>
       </tr></thead>
       <tbody></tbody>
     </table>
@@ -59,6 +63,78 @@
     <h2 data-i18n="log">Журнал</h2>
     <input id="log-filter" type="search" data-i18n-placeholder="log.filter" placeholder="Фильтр">
     <pre id="log"></pre>
+  </section>
+
+  <section id="settings" hidden>
+    <div class="cards">
+      <div class="card">
+        <h2 data-i18n="room">Комната</h2>
+        <form id="room-form" class="form">
+          <label><span data-i18n="k.name">Название</span><input id="room-name" maxlength="32"></label>
+          <label><span data-i18n="k.locked">Закрыта</span><input id="room-locked" type="checkbox"></label>
+          <label><span data-i18n="k.max">Мест</span><input id="room-max" type="number" min="1" max="32"></label>
+          <button type="submit" data-i18n="save">Сохранить</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2 data-i18n="settings.title">Настройки матча</h2>
+        <p class="dim" data-i18n="settings.roomOnly">Меняются только на этапе «Комната».</p>
+        <form id="settings-form" class="form"></form>
+      </div>
+    </div>
+  </section>
+
+  <section id="admin" hidden>
+    <div class="cards">
+      <div class="card">
+        <h2 data-i18n="notice.title">Объявление</h2>
+        <form id="notice-form" class="form">
+          <input id="notice-text" maxlength="128" data-i18n-placeholder="notice.placeholder" placeholder="Текст для всех игроков">
+          <button type="submit" data-i18n="notice.send">Отправить</button>
+        </form>
+        <h2 data-i18n="countdown.title">Остановка и перезапуск</h2>
+        <p id="countdown-info" class="dim"></p>
+        <form id="countdown-form" class="form">
+          <label><span data-i18n="countdown.seconds">Через, с</span><input id="countdown-seconds" type="number" min="0" max="600" value="60"></label>
+          <div class="actions">
+            <button type="button" id="do-shutdown" class="danger" data-i18n="countdown.shutdown">Остановить сервер</button>
+            <button type="button" id="do-restart" class="danger" data-i18n="countdown.restart">Перезапустить комнату</button>
+            <button type="button" id="do-cancel" data-i18n="countdown.cancel">Отменить отсчёт</button>
+          </div>
+        </form>
+      </div>
+      <div class="card">
+        <h2 data-i18n="key.title">Ключ комнаты</h2>
+        <p class="dim" data-i18n="key.hint">Подключённые игроки остаются; отключившемуся нужен новый ключ.</p>
+        <form id="key-form" class="form">
+          <input id="key-text" type="password" maxlength="64" autocomplete="off" data-i18n-placeholder="key.placeholder" placeholder="Новый ключ">
+          <button type="submit" class="danger" data-i18n="key.change">Сменить ключ</button>
+        </form>
+        <h2 data-i18n="state.title">Состояние панели</h2>
+        <p class="dim" data-i18n="state.hint">admin-state.json хранит название, закрытие, число мест и ключ; без него действует server.conf.</p>
+        <button type="button" id="do-reset-state" class="danger" data-i18n="state.reset">Сбросить admin-state.json</button>
+      </div>
+    </div>
+
+    <h2 data-i18n="bans.title">Баны</h2>
+    <form id="ban-form" class="form inline">
+      <select id="ban-kind"><option value="ip">IP / CIDR</option><option value="name" data-i18n="ban.name">имя</option></select>
+      <input id="ban-value" required data-i18n-placeholder="ban.value" placeholder="адрес или имя">
+      <input id="ban-minutes" type="number" min="1" data-i18n-placeholder="ban.minutes" placeholder="минут (пусто — навсегда)">
+      <input id="ban-reason" data-i18n-placeholder="ban.reason" placeholder="причина">
+      <button type="submit" class="danger" data-i18n="ban.add">Забанить</button>
+    </form>
+    <table id="bans">
+      <thead><tr><th>#</th><th data-i18n="ban.kind">Вид</th><th data-i18n="ban.valueCol">Значение</th><th data-i18n="ban.expires">До</th>
+        <th data-i18n="ban.reasonCol">Причина</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+
+    <h2 data-i18n="allow.title">Белый список</h2>
+    <p id="allow-info" class="dim"></p>
+    <textarea id="allow-text" rows="8" spellcheck="false"></textarea>
+    <div class="actions"><button type="button" id="allow-save" data-i18n="save">Сохранить</button>
+      <button type="button" id="allow-reload" data-i18n="reload">Перечитать</button></div>
   </section>
 </main>
 </body>
