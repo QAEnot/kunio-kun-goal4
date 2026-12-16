@@ -1,7 +1,7 @@
 ---
 id: E27.m
 title: Editor colour theme: visible checkboxes and distinct controls
-status: todo
+status: done
 estimate: 45m
 depends: E27.l
 scope: godot/Scripts/TeamEditor/; godot/Themes/; godot/Scenes/TeamEditor.tscn; tasks/E27-editor-review/m-editor-theme/
