@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 347 из 360 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 348 из 360 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -255,9 +255,9 @@
 | E28.c | &nbsp;&nbsp;&nbsp;&nbsp;[Keepers at Medium/Hard read a shot (B in the right frame) with the catch rate as the level's regulator](tasks/E28-bot-levels/c-keeper-decisions/TASK.md) | ✅ | 90m | E28.a | → claude |
 | E28.d | &nbsp;&nbsp;&nbsp;&nbsp;[Hard keepers close the blind spots (near post, far corner, ball behind), measured](tasks/E28-bot-levels/d-keeper-blind-spots/TASK.md) | ✅ | 90m | E28.c | → claude |
 | E28.e | &nbsp;&nbsp;&nbsp;&nbsp;[Bots read the game and change tactics by level](tasks/E28-bot-levels/e-tactics/TASK.md) | ✅ | 120m | E28.c | → claude |
-| E29 | **["Server administration: web panel and CLI over a local admin API"](tasks/E29-server-admin/GROUP.md)** | ☐ |  | E5, E24 |  |
-| E29.a | &nbsp;&nbsp;&nbsp;&nbsp;[Admin API design: docs/ADMIN.md](tasks/E29-server-admin/a-design/TASK.md) | ☐ ▶ | 45m | E25.w | → claude |
-| E29.b | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: admin snapshot of a room"](tasks/E29-server-admin/b-admin-snapshot/TASK.md) | ☐ | 60m | E29.a | → claude |
+| E29 | **["Server administration: web panel and CLI over a local admin API"](tasks/E29-server-admin/GROUP.md)** | ◐ |  | E5, E24 |  |
+| E29.a | &nbsp;&nbsp;&nbsp;&nbsp;[Admin API design: docs/ADMIN.md](tasks/E29-server-admin/a-design/TASK.md) | ✅ | 45m | E25.w | → claude |
+| E29.b | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: admin snapshot of a room"](tasks/E29-server-admin/b-admin-snapshot/TASK.md) | ☐ ▶ | 60m | E29.a | → claude |
 | E29.c | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: admin player actions"](tasks/E29-server-admin/c-player-actions/TASK.md) | ☐ | 60m | E29.b | → claude |
 | E29.d | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: admin room and match actions"](tasks/E29-server-admin/d-room-actions/TASK.md) | ☐ | 60m | E29.c | → claude |
 | E29.e | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Server: HTTP admin host on loopback"](tasks/E29-server-admin/e-http-host/TASK.md) | ☐ | 60m | E29.b | → claude |

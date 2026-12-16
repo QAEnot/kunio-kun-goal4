@@ -28,8 +28,9 @@ The room name of a running room changes at the next room (or in LobbyState if do
 
 ## Steps
 1. Action endpoints → `AdminAction`s, HTTP codes from the results.
-2. `Banlist` (parse, match, expiry, save atomically); the accept callback checks it next to the allowlist; a name ban kicks a
-   connected player at once.
+2. `Banlist` (`deny.txt` format of docs/ADMIN.md §1: parse, match, expiry, reload on change, save atomically); the accept
+   callback checks IP bans next to the allowlist; the admission hook of E29.d checks name bans, lock and max players; a new ban
+   kicks matching connected players at once.
 3. Allowlist GET/PUT (validated with `Allowlist.TryLoad` before saving); key rotation writes the key file atomically.
 4. `admin-state.json` load/save; precedence: command line > admin-state.json > server.conf (document in docs/ADMIN.md if it differs).
 5. Tests: bans (IP, CIDR, name, expiry), allowlist PUT with a bad line refused, key rotation (old key refused, new accepted),

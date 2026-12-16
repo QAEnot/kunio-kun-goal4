@@ -485,7 +485,8 @@ Implementation (E5.l, `src/Game.Server`: `HostCommand`, `HostOptions`, `Allowlis
 SIGTERM/SIGINT call `ServerCore.Shutdown` (the match ends without a result, Leave(ServerShutdown) to every player) and exit 0
 after the linger; `RoomClosed` (everybody gone, E5.q) opens a fresh room (next room id) on the same port. An allowlist that does
 not parse on reload keeps the previous one. `probe` is a client-side deploy check (handshake, first LobbyState, optional pack hash
-compare). Exit codes 0 / 1 cannot start / 2 bad arguments. Deploy guide: `deploy/README.md`.
+compare). Exit codes 0 / 1 cannot start / 2 bad arguments. Deploy guide: `deploy/README.md`. Administration (E29: web panel, CLI,
+admin API on loopback through an SSH tunnel): [ADMIN.md](ADMIN.md).
 
 **In-client host:** the Godot client starts `ServerCore` on a local port in-process and joins it as a normal client over loopback
 (same code path). Its RTT is ~0, so `d = 0`.

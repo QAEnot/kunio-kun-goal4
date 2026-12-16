@@ -25,18 +25,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E29.a: E29.a: docs/ADMIN.md: admin API (options, token, loopback + SSH tunnel, threads, JSON, endpoints by phase, bans, CLI, panel, protocol 7 notices), Kestrel chosen (+11.8 MB measured); E29 cards aligned (2026-12-16)
 - E25.w: E25.w: a server's mod version is one plain ASCII segment and every cache path is checked, so a ModList can never write outside net-mods/ (2026-12-16)
 - E27.p: E27.p: super JSON with // comments in the editor's language (how to make a new super, where the ball's sprite comes from, every block, field and phase part); readers skip comments and trailing commas (2026-12-16)
 - E27.o: E27.o: template shared block draws each head group's first frame with a body (group 26/27 shows 27 with its body); geometry and import unchanged (2026-12-16)
 - E27.n: E27.n: global.json rollForward latestMajor so the Godot editor builds the client with the system SDK (11.0.100); .tools stays on 8.0.428 (2026-12-16)
 - E27.m: E27.m: editor theme: dark slate with a blue accent, visible check boxes in every state, bordered buttons/fields, readable read-only values, opaque tooltips (2026-12-16)
-- E27.l: E27.l: tooltips with in-game effect and examples on every team field, player column/cell, super tool and phase cell (RU/EN), wrapped (2026-12-16)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E29.a 45m: [Admin API design: docs/ADMIN.md](E29-server-admin/a-design/TASK.md)
+- E29.b 60m: ["Game.Net: admin snapshot of a room"](E29-server-admin/b-admin-snapshot/TASK.md)
 - E30.a 60m: ["Design: updates through the server, spectator role, waiting screens"](E30-updates-spectators/a-design/TASK.md)
 
 ## Waiting on the developer (needs: user)

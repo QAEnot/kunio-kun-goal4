@@ -17,7 +17,8 @@ Before you start: read `tasks/README.md` and `AGENTS.md`.
 ## Goal
 More `AdminAction`s: match settings (the Room's MenuEdit Settings fields), reset the draft, force start (in Tactics without every
 ready), abort the match (no result, phase Room, series kept, as `Lobby.AbandonMatch`), release a pause, end a held break, lock or
-unlock the room (new handshakes get Reject(Full) or a new reason decided in docs/ADMIN.md), max players.
+unlock the room, max players, rename the room (LobbyState at once), next game / new series in the Result phase, and the
+handshake admission hook `ServerHandshake.Admission(name, address)` (docs/ADMIN.md §6) that the lock and E29.f's bans use.
 
 ## Context
 docs/ADMIN.md §5 says which action is allowed in which phase. Match changes go through `ServerCore.Schedule(Command)`
@@ -30,11 +31,12 @@ docs/ADMIN.md §5 says which action is allowed in which phase. Match changes go 
 ## Steps
 1. The actions with phase checks and audit log lines.
 2. Force start: the same start path as LobbyRequest StartMatch, skipping only the ready check (kit clash still refuses).
-3. Lock: `ServerHandshake` refuses new players while locked; reconnects with a kept token still pass.
+3. Admission hook asked on Hello; lock refuses new players with Reject(Full) until protocol 7 (E29.i adds `Locked`); reconnects
+   with a kept token still pass. `Lobby.RoomName` settable (validated ≤ 32 UTF-8 bytes), broadcast in LobbyState.
 4. Tests per action, including refusals in the wrong phase and a reconnect into a locked room.
 
 ## Do not
-- Do not change the protocol unless docs/ADMIN.md asks for a new CloseReason (then bump nothing here: write it under Handoff for E29.i).
+- Do not change the protocol (E29.i adds the close reasons and ServerNotice).
 
 ## Verify
 `python scripts/task.py test Game.Net.Tests "AdminRoom|ServerCore|Lobby"`.

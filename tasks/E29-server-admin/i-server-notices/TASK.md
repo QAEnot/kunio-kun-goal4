@@ -15,8 +15,9 @@ needs:
 Before you start: read `tasks/README.md` and `AGENTS.md`.
 
 ## Goal
-The operator's text reaches every player: a new reliable message **ServerNotice** (kind: info / shutdown in N s / room restart in N s,
-UTF-8 text ≤ 128 bytes), protocol 7. `POST /api/notice`, `POST /api/shutdown {seconds}` and `POST /api/room/restart {seconds}` send it
+The operator's text reaches every player: a new reliable message **ServerNotice** 0x42 (docs/ADMIN.md §9: kind info / shutdown /
+restart / cancelled, U16 seconds, text ≤ 128 UTF-8 bytes), and CloseReason 10 `Banned`, 11 `Locked` (shown on the join screen),
+protocol 7. `DELETE /api/shutdown` cancels a countdown. `POST /api/notice`, `POST /api/shutdown {seconds}` and `POST /api/room/restart {seconds}` send it
 (the countdown repeats at 60/30/10/5 s), then stop or restart the room as SIGTERM does today. The client shows a banner over the
 lobby and the match for a few seconds (the countdown stays until it ends).
 
