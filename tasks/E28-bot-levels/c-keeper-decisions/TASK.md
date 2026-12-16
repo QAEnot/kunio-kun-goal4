@@ -1,11 +1,11 @@
 ---
 id: E28.c
 title: Keepers at Medium/Hard read a shot (B in the right frame) with the catch rate as the level's regulator
-status: in-progress
+status: done
 estimate: 90m
 depends: E28.a
 scope: src/Game.Core/; tests/Game.Core.Tests/; research/notes/AI.md; tasks/E28-bot-levels/c-keeper-decisions/
-owner: claude
+owner:
 assignee: claude
 needs: rom
 ---
