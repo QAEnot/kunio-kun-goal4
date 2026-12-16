@@ -482,8 +482,8 @@ public partial class SupersView : HSplitContainer
         if (classicPath != null)
             foreach (var r in ShotPreviewView.Phases(classicPath)) if (r.Super != 0 && !links.Contains(r.Super)) links.Add(r.Super);
         string durations = string.Join(",", new[] { "frames", "distance", "landing" }.Select(k => _text[$"editor.supers.duration.{k}"]));
-        string afters = string.Join(",", new[] { "loop", "hold", "next" }.Select(k => _text[$"editor.supers.after.{k}"]));
-        string nexts = string.Join(",", new[] { _text["editor.supers.next_end"] }.Concat(Enumerable.Range(1, super.Phases.Count).Select(i => i.ToString(CultureInfo.InvariantCulture))));
+        string afters = TeamEditorView.Options(new[] { "loop", "hold", "next" }.Select(k => _text[$"editor.supers.after.{k}"]));
+        string nexts = TeamEditorView.Options(new[] { _text["editor.supers.next_end"] }.Concat(Enumerable.Range(1, super.Phases.Count).Select(i => i.ToString(CultureInfo.InvariantCulture))));
         for (int i = 0; i < super.Phases.Count; i++)
         {
             SuperPhase p = super.Phases[i];
