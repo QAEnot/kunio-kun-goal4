@@ -1,7 +1,7 @@
 ---
 id: E29.c
 title: "Game.Net: admin player actions"
-status: todo
+status: done
 estimate: 60m
 depends: E29.b
 scope: src/Game.Net/Server/Admin/; src/Game.Net/Server/ServerCore.cs; src/Game.Net/Lobby/Lobby.cs; src/Game.Net/Server/Sessions/; tests/Game.Net.Tests/Server/Admin/; tasks/E29-server-admin/c-player-actions/

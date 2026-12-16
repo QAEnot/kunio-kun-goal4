@@ -288,6 +288,65 @@ namespace Kunio.Game.Net.Server
                 series.Games, series.Wins(0), series.Wins(1), players.ToArray(), match);
         }
 
+        /// <summary>Applies an operator's action (docs/ADMIN.md §5, E29.c) with host authority; empty when applied, else why not
+        /// (nothing changes). Every applied action is logged as an <c>admin:</c> line.</summary>
+        public string Admin(AdminAction action)
+        {
+            if (action is null) throw new ArgumentNullException(nameof(action));
+            int id = action.Target;
+            string why;
+            switch (action.Kind)
+            {
+                case AdminActionKind.Kick:
+                {
+                    PlayerHealth? health = HealthFor(id);
+                    if (!Lobby.Kick(id, out why)) break;                               // OnKicked: Leave(Kicked), the session forgotten
+                    health?.Drop();                                                     // in a match the AI plays the position
+                    break;
+                }
+
+                case AdminActionKind.SetHost:
+                    why = Lobby.HasPlayer(id) ? "" : "no such player";
+                    if (why.Length == 0) Lobby.SetHost(id);
+                    break;
+
+                case AdminActionKind.SetCaptain:
+                    Lobby.MakeCaptain(id, action.Side, out why);
+                    break;
+
+                case AdminActionKind.ToList:
+                {
+                    PlayerHealth? health = HealthFor(id);
+                    if (!Lobby.ToList(id, out why)) break;
+                    health?.Drop();                                                     // as a quit: the AI plays, the player watches
+                    _playersChanged = true;
+                    break;
+                }
+
+                case AdminActionKind.FreeSlot:
+                {
+                    bool kept = Lobby.Phase == LobbyPhase.Match || Lobby.Phase == LobbyPhase.Result;
+                    why = kept ? "no kept slot" : "no match or result";
+                    PlayerSession? slot = null;
+                    foreach (PlayerSession s in _sessions.All)
+                        if (kept && s.Dropped && s.KeptNumber == id) slot = s;
+                    if (slot == null) break;
+                    _sessions.Forget(slot.PlayerId);                                    // its reconnect token is unknown now
+                    _playersChanged = true;
+                    why = "";
+
+                    break;
+                }
+
+                default:
+                    why = "unknown action";
+                    break;
+            }
+
+            if (why.Length == 0) Log?.Invoke($"admin: {action}");
+            return why;
+        }
+
         private static bool Contains(IReadOnlyList<byte> list, int id)
         {
             for (int i = 0; i < list.Count; i++)

@@ -331,6 +331,51 @@ namespace Kunio.Game.Net.Lobbies
             return true;
         }
 
+        // E29.c: the operator (docs/ADMIN.md §5) acts with host authority from outside the room, through the same rule code.
+
+        /// <summary>The operator removes a player (as the host's Kick): <see cref="Leave"/>, then <see cref="Kicked"/>.</summary>
+        public bool Kick(int playerId, out string reason)
+        {
+            reason = _players.ContainsKey(playerId) ? "" : "no such player";
+            if (reason.Length > 0) return false;
+            Leave(playerId);
+            Kicked?.Invoke(playerId);
+            return true;
+        }
+
+        /// <summary>The operator makes <paramref name="playerId"/> captain (Room, Team select, Tactics, Result): a placed player becomes
+        /// the captain of its side; in the Room a list player swaps with the captain of <paramref name="side"/>.</summary>
+        public bool MakeCaptain(int playerId, int side, out string reason)
+        {
+            int own = SideOf(playerId);
+            reason = !_players.ContainsKey(playerId) ? "no such player"
+                : Phase == LobbyPhase.Match ? "not in a match"
+                : own >= 0 ? (_captain[own] == playerId ? "already the captain" : "")
+                : Phase != LobbyPhase.Room || !_list.Contains(playerId) ? "not in a team"
+                : !Matches(playerId) ? "different game data"
+                : side != 0 && side != 1 ? "a list player needs a side"
+                : _captain[side] == 0 ? "the side has no captain" : "";
+            if (reason.Length > 0) return false;
+            GiveCaptaincy(own >= 0 ? own : side, playerId);
+            if (Phase == LobbyPhase.Room) Draft();
+            Changed();
+            return true;
+        }
+
+        /// <summary>The operator sends a placed player back to the list: in the Room its position frees (as the captain's Return, without
+        /// the owed pick); in Team select and Tactics the room goes back to the Room; in Match and Result it gives up its number as a
+        /// quit and watches (the number stays empty, a captain is succeeded inside the team).</summary>
+        public bool ToList(int playerId, out string reason)
+        {
+            reason = !_players.ContainsKey(playerId) ? "no such player" : !Placed(playerId) ? "not placed" : "";
+            if (reason.Length > 0) return false;
+            Unplace(playerId);
+            ForgetSelections();
+            if (Phase == LobbyPhase.Room) Draft();
+            Changed();
+            return true;
+        }
+
         private string Check(int playerId, LobbyRequest r)
         {
             if (!_players.ContainsKey(playerId)) return "unknown player";
