@@ -1,7 +1,7 @@
 ---
 id: E27.k
 title: Art editor frame 26 shows the head only: draw its body
-status: ready
+status: done
 estimate: 30m
 depends: E27.j
 scope: src/Game.Content/Teams/; src/Game.Core/Sprites/; godot/Scripts/TeamEditor/; tests/Game.Content.Tests/; tests/Game.Core.Tests/; tasks/E27-editor-review/k-frame-body/

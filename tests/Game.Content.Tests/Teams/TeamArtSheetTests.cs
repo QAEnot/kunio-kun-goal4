@@ -32,6 +32,19 @@ public sealed class TeamArtSheetTests
         Assert.All(groups, g => Assert.Equal(g.Frame, g.Frames[0]));
     }
 
+    // E27.k: the developer saw frame $26 as a head alone. Its body tiles are blank in every classic team (outfield and goalkeeper), so
+    // the editor does not list it; its head is edited through $27 (same head group). Every listed frame draws a body.
+    [SkippableFact]
+    public void EditorFramesLeaveOutTheBodylessFrame()
+    {
+        T358SpriteImage image = Image();
+        IReadOnlyList<int> frames = TeamArtSheet.EditorFrames(image);
+        Assert.Equal(TeamArtSheet.Frames(image).Where(m => m != 0x26), frames);
+        Assert.Contains(TeamArtSheet.HeadGroups(image), g => g.Frames.Contains(0x26) && g.Frames.Contains(0x27));
+        TeamArt art = TeamArt.FromImage(image, 0);
+        Assert.All(frames, m => Assert.Contains(TeamArtSheet.Layout(image, art, 0, 0, m).Index, v => v >= TeamArtSheet.BodyIndex));
+    }
+
     [SkippableFact]
     public void CompactTemplateIsMuchSmaller()
     {
