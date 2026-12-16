@@ -57,6 +57,7 @@ namespace Kunio.Game.Net.Mods
         private readonly ModList _list;
         private readonly Action<ModRequest> _send;
         private readonly List<(int Mod, int File)> _todo = new List<(int, int)>();
+        private readonly string _root;
         private MemoryStream? _buffer;
 
         public ModDownload(ModList list, string cacheDir, Action<ModRequest> send)
@@ -64,6 +65,7 @@ namespace Kunio.Game.Net.Mods
             _list = list ?? throw new ArgumentNullException(nameof(list));
             if (string.IsNullOrEmpty(cacheDir)) throw new ArgumentException("A cache folder.", nameof(cacheDir));
             _send = send ?? throw new ArgumentNullException(nameof(send));
+            _root = Path.GetFullPath(cacheDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             Folders = list.Mods.Select(m => Path.Combine(cacheDir,
                 $"{m.Id}-{m.Version}-{Hex(m.Files.First(f => f.Path == "manifest.json").Sha256).Substring(0, 12)}")).ToList();
             Total = list.Mods.Sum(m => m.Size);
@@ -86,6 +88,10 @@ namespace Kunio.Game.Net.Mods
         public void Start()
         {
             if (Total > MaxTotal) { Fail($"the server's mods are {Total} bytes, more than {MaxTotal}"); return; }
+            // E25.w: defence in depth (ids, versions and paths are already validated by the messages): nothing outside the cache.
+            for (int m = 0; m < _list.Mods.Count; m++)
+                for (int f = 0; f < _list.Mods[m].Files.Count; f++)
+                    if (!Inside(FilePath(m, f))) { Fail($"{_list.Mods[m].Id}: {_list.Mods[m].Files[f].Path} would be outside the mod cache"); return; }
             for (int m = 0; m < _list.Mods.Count; m++)
                 for (int f = 0; f < _list.Mods[m].Files.Count; f++)
                 {
@@ -142,6 +148,9 @@ namespace Kunio.Game.Net.Mods
 
         private string FilePath(int m, int f) =>
             Path.Combine(Folders[m], _list.Mods[m].Files[f].Path.Replace('/', Path.DirectorySeparatorChar));
+
+        private bool Inside(string path) =>
+            Path.GetFullPath(path).StartsWith(_root, Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
         private static bool Same(byte[] bytes, ReadOnlySpan<byte> sha256)
         {
