@@ -1,7 +1,7 @@
 ---
 id: E25.z
 title: "Intro: A skips as Start does"
-status: todo
+status: done
 estimate: 15m
 depends: E25.y
 scope: godot/Scripts/Ui/Screens/IntroScreen.cs; tasks/E25-review-fixes/z-intro-skip-a/
@@ -26,4 +26,4 @@ fades it out and opens the main menu, as Start does (E18.q).
 Client build and smoke (`task.py finish`).
 
 ## Done when
-- [ ] Step in, client builds, smoke passes; `NOTES.md`; committed with `E25.z: …`.
+- [x] Step in, client builds, smoke passes; `NOTES.md`; committed with `E25.z: …`.

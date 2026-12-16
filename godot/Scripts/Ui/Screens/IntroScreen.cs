@@ -12,6 +12,7 @@ namespace Kunio.Client.Ui.Screens;
 /// pack's intro image; the timeline is <see cref="T358Intro"/> (checked frame by frame against the hack). NES lines 8-231 on the canvas.
 /// Start on the story page fades it out (<see cref="T358Intro.OutLevel"/>) and then <see cref="Done"/>; so does the end of the page
 /// (<see cref="T358Intro.StoryEnd"/>: the hack shows its demo there). Start on the logo skips to the story page (the hack ignores it).
+/// E25.z: A does what Start does (developer 2026-12-16).
 /// </summary>
 public sealed class IntroScreen : UiScreen
 {
@@ -54,7 +55,7 @@ public sealed class IntroScreen : UiScreen
 
     protected override bool Handle(int pad, byte pressed)
     {
-        if ((pressed & PadBits.Start) == 0 || PressedAt >= 0) return true;
+        if ((pressed & (PadBits.Start | PadBits.A)) == 0 || PressedAt >= 0) return true;   // E25.z: A skips as Start does
         if (Frame < T358Intro.StoryOpen) SkipLogo?.Invoke();
         else if (Frame >= T358Intro.StoryShown && Frame < T358Intro.StoryTimeout) PressedAt = Frame;
         return true;
