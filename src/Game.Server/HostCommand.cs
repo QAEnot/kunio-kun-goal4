@@ -144,6 +144,7 @@ public static class HostCommand
             }
 
             long publishedAt = Clock();
+            string? stopReason = null;
             using (WindowsTimer.Fine())
             {
                 while (!signals.Stop)
@@ -153,6 +154,13 @@ public static class HostCommand
                     {
                         admin.Publish(core.AdminSnapshot());                            // E29.e: built here, read by the HTTP threads
                         publishedAt = Clock();
+                    }
+
+                    if (admin != null)
+                    {
+                        CountdownEnd end = admin.Countdown.Tick(core);                 // E29.i
+                        if (end == CountdownEnd.Stop) { stopReason = "admin shutdown"; break; }
+                        if (end == CountdownEnd.Restart) { log.Write("admin restart: closing the room"); core.Shutdown(); }
                     }
 
                     if (signals.TakeReload()) Reload();
@@ -172,7 +180,7 @@ public static class HostCommand
                     Thread.Sleep(TickMs);
                 }
 
-                log.Write($"stopping ({signals.Reason})");
+                log.Write($"stopping ({stopReason ?? signals.Reason})");
                 core.Shutdown();
                 long until = Clock() + ServerHandshake.LingerMs + 200;
                 while (Clock() < until && connected.Count > 0) { core.Tick(); Thread.Sleep(TickMs); }

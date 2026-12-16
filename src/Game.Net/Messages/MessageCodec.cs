@@ -59,6 +59,7 @@ namespace Kunio.Game.Net.Messages
                     MessageType.State => State.ReadBody(ref r),
                     MessageType.Leave => Leave.ReadBody(ref r),
                     MessageType.Reconnect => Reconnect.ReadBody(ref r),
+                    MessageType.ServerNotice => ServerNotice.ReadBody(ref r),
                     var type => throw new FormatException($"Unknown message type 0x{(byte)type:X2}."),
                 };
             }

@@ -1,10 +1,10 @@
 ---
 id: E29.i
 title: "Announcements: protocol 7 ServerNotice, shutdown countdown, client banner"
-status: todo
+status: done
 estimate: 60m
 depends: E29.d, E29.g, E25.w
-scope: src/Game.Net/Messages/; src/Game.Net/Server/ServerCore.cs; src/Game.Net/Client/NetClient.cs; src/Game.Server/Admin/; src/Game.Server/HostCommand.cs; godot/Scripts/Net/; data/text/; docs/NETPLAY.md; tests/Game.Net.Tests/Messages/; tests/Game.Net.Tests/Server/Admin/; tests/Game.Server.Tests/; tasks/E29-server-admin/i-server-notices/
+scope: src/Game.Net/Messages/; src/Game.Net/Server/ServerCore.cs; src/Game.Net/Client/NetClient.cs; src/Game.Server/Admin/; src/Game.Server/HostCommand.cs; godot/Scripts/Net/; data/text/; docs/NETPLAY.md; docs/ADMIN.md; tests/Game.Net.Tests/Messages/; tests/Game.Net.Tests/Server/Admin/; tests/Game.Server.Tests/; tasks/E29-server-admin/i-server-notices/
 owner:
 assignee: claude
 needs:

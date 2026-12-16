@@ -149,7 +149,7 @@ public sealed class AdminRoomActionTests
 
         Assert.Equal("", core.Admin(AdminAction.Lock(true)));
         Assert.True(core.AdminSnapshot().Locked);
-        Assert.Equal(CloseReason.Full, TryJoin(room, "c").Handshake.RejectReason);
+        Assert.Equal(CloseReason.Locked, TryJoin(room, "c").Handshake.RejectReason);
         Assert.Equal("", core.Admin(AdminAction.Lock(false)));
         Assert.Null(TryJoin(room, "c").Handshake.RejectReason);
 
@@ -175,7 +175,7 @@ public sealed class AdminRoomActionTests
         Assert.Contains(room.Core.Sessions.All, s => s.Dropped && s.PlayerId == oldId);
         Assert.Equal("", room.Core.Admin(AdminAction.Lock(true)));
 
-        Assert.Equal(CloseReason.Full, TryJoin(room, "stranger").Handshake.RejectReason);
+        Assert.Equal(CloseReason.Locked, TryJoin(room, "stranger").Handshake.RejectReason);
         TestClient back = TryJoin(room, "b", token);
         Assert.Null(back.Handshake.RejectReason);
         Assert.Equal(2, room.Core.Lobby.HumanNumberOf(back.PlayerId));

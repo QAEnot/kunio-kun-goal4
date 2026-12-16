@@ -118,7 +118,7 @@ public sealed class AdminActionTests
         Assert.Equal(1, body.GetProperty("kicked")[0].GetInt32());
         Assert.Contains("name вася # spam", File.ReadAllText(Path.Combine(dir, LiveConfig.DenyFile)));
         Assert.False(s.OnLoop(r => r.Core.Lobby.HasPlayer(1)));
-        Assert.Equal(CloseReason.NotAllowed, s.OnLoop(r => r.Join("Вася").RejectReason));
+        Assert.Equal(CloseReason.Banned, s.OnLoop(r => r.Join("Вася").RejectReason));
         Assert.Null(s.OnLoop(r => r.Join("Петя").RejectReason));
 
         JsonElement list = (await Send(s.Http, HttpMethod.Get, "api/bans")).Body;

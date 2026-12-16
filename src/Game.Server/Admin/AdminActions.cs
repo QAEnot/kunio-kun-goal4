@@ -47,6 +47,30 @@ public sealed partial class AdminHost
         app.MapPost("/api/room/release-pause", (HttpContext ctx) => Do(ctx, _ => new Call(core => core.Admin(AdminAction.ReleasePause()))));
         app.MapPost("/api/room/end-break", (HttpContext ctx) => Do(ctx, _ => new Call(core => core.Admin(AdminAction.EndBreak()))));
 
+        app.MapPost("/api/notice", (HttpContext ctx) => Do(ctx, b =>                  // E29.i
+        {
+            string text = Text(b, "text") ?? "";
+            if (text.Trim().Length == 0) throw new ArgumentException("'text' is needed");
+            if (System.Text.Encoding.UTF8.GetByteCount(text) > Kunio.Game.Net.Messages.ServerNotice.MaxTextBytes)
+                throw new ArgumentException($"'text' is at most {Kunio.Game.Net.Messages.ServerNotice.MaxTextBytes} UTF-8 bytes");
+            return new Call(core =>
+            {
+                core.Notice(Kunio.Game.Net.Messages.NoticeKind.Info, 0, text);
+                return "";
+            });
+        }));
+        app.MapPost("/api/shutdown", (HttpContext ctx) => Do(ctx, b =>
+        {
+            int seconds = Int(b, "seconds") ?? 60;
+            return new Call(core => Countdown.Start(core, Kunio.Game.Net.Messages.NoticeKind.Shutdown, seconds));
+        }));
+        app.MapDelete("/api/shutdown", (HttpContext ctx) => Do(ctx, _ => new Call(core => Countdown.Cancel(core))));
+        app.MapPost("/api/room/restart", (HttpContext ctx) => Do(ctx, b =>
+        {
+            int seconds = Int(b, "seconds") ?? 60;
+            return new Call(core => Countdown.Start(core, Kunio.Game.Net.Messages.NoticeKind.Restart, seconds));
+        }));
+
         if (_live is not LiveConfig live) return;
         app.MapPut("/api/room", (HttpContext ctx) => Do(ctx, b =>
         {
@@ -130,7 +154,7 @@ public sealed partial class AdminHost
 
         _audit?.Invoke($"admin: {ctx.Request.Method} {ctx.Request.Path} refused: {why}");
         (int status, string code) = why.StartsWith("invalid", StringComparison.Ordinal) ? (400, "invalid")
-            : why is "no such player" or "no such ban" or "no kept slot" ? (404, "notFound")
+            : why is "no such player" or "no such ban" or "no kept slot" or "no countdown" ? (404, "notFound")
             : why == "kits clash" ? (409, "kitClash")
             : why == "no pause waits for its owner" ? (409, "notPaused")
             : why.StartsWith("no allowlist", StringComparison.Ordinal) ? (409, "noAllowlist")

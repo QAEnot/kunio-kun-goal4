@@ -17,6 +17,9 @@ internal sealed class MemoryRoom
     public readonly ServerCore Core;
     private readonly List<MemoryTransport> _clients = new();
 
+    /// <summary>E29.i: the messages the welcomed clients received, by name.</summary>
+    public readonly List<(string Name, Message Message)> Got = new();
+
     public MemoryRoom()
     {
         Server = Network.CreateEndpoint();
@@ -34,7 +37,15 @@ internal sealed class MemoryRoom
         int peer = Network.Connect(client, Server);
         var handshake = new ClientHandshake(client, peer, RoomKey.FromText(key), Version, name, () => Network.Now);
         client.Connected += _ => handshake.Begin();
-        client.Received += (p, _, data) => handshake.OnReceived(p, data.Span);
+        client.Received += (p, _, data) =>
+        {
+            if (handshake.State == HandshakeState.Welcomed)
+            {
+                try { Got.Add((name, MessageCodec.Read(data.Span))); }
+                catch (FormatException) { }
+            }
+            else handshake.OnReceived(p, data.Span);
+        };
         for (int i = 0; i < 300 && handshake.State != HandshakeState.Welcomed && handshake.RejectReason == null; i++) Pump(1);
         return handshake;
     }
@@ -74,6 +85,9 @@ internal sealed class AdminServer : IAsyncDisposable
                 {
                     room.Pump(1);
                     host.Queue.Drain(room.Core);
+                    CountdownEnd end = host.Countdown.Tick(room.Core);                  // E29.i, as HostCommand does
+                    if (end == CountdownEnd.Restart) room.Core.Shutdown();
+                    if (end != CountdownEnd.None) Ends.Add(end);
                     host.Publish(room.Core.AdminSnapshot());
                 }
 
@@ -88,6 +102,7 @@ internal sealed class AdminServer : IAsyncDisposable
     public LiveConfig? Live { get; }
     public HttpClient Http { get; }
     public List<string> Log { get; }
+    public List<CountdownEnd> Ends { get; } = new();
 
     public static async Task<AdminServer> Start(LiveConfig? live = null, List<string>? log = null, int port = 0)
     {

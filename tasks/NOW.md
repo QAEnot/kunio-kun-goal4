@@ -25,18 +25,19 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E29.i: E29.i: protocol 7 ServerNotice + Banned/Locked reasons, notice/shutdown/restart countdown endpoints, client banner (2026-12-16)
 - E29.g: E29.g: embedded admin panel (status, match, players, live log with filter, RU/EN) served without a token under a self-only CSP (2026-12-16)
 - E29.f: E29.f: action endpoints through the queue, bans (deny.txt: ip/CIDR/name, expiry, kick on ban, admission), key rotation, allowlist edit, admin-state.json (command line > state > server.conf) (2026-12-16)
 - E29.e: E29.e: admin HTTP host (Kestrel slim, loopback, Host check, bearer token, limiter): status, players, log, SSE events; token file, log ring, action queue drained by the loop; tests/Game.Server.Tests (2026-12-16)
 - E29.d: E29.d: operator room actions (settings, reset draft, force start, abort, next game, release pause, end break, rename, lock, max players) and the handshake admission hook (2026-12-16)
 - E29.c: E29.c: ServerCore.Admin(AdminAction): operator kick (reason in the log), host, captain (list player with a side), to the list, free a kept slot; admin: audit lines; Lobby operator methods on the same rule paths (2026-12-16)
-- E29.b: E29.b: ServerCore.AdminSnapshot() returns an immutable RoomSnapshot (room, teams, series, players with IP/RTT/role/health, kept slots, match step/clock/score from documented RAM); ITransport.RoundTripMs (2026-12-16)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E29.i 60m: ["Announcements: protocol 7 ServerNotice, shutdown countdown, client banner"](E29-server-admin/i-server-notices/TASK.md)
+- E29.h 60m: ["Web panel: actions with confirmations"](E29-server-admin/h-panel-actions/TASK.md)
+- E29.j 60m: ["CLI: Kunio.Game.Server admin <command>"](E29-server-admin/j-admin-cli/TASK.md)
 - E30.a 60m: ["Design: updates through the server, spectator role, waiting screens"](E30-updates-spectators/a-design/TASK.md)
 
 ## Waiting on the developer (needs: user)

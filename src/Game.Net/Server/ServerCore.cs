@@ -141,7 +141,7 @@ namespace Kunio.Game.Net.Server
         /// <summary>The players' sessions: tokens and the slots kept for dropped players (E5.k).</summary>
         public PlayerSessions Sessions => _sessions;
 
-        /// <summary>E29.d: new players are refused (Reject(Full) until protocol 7); a player whose name has a kept slot may still come
+        /// <summary>E29.d: new players are refused (Reject(Locked), E29.i); a player whose name has a kept slot may still come
         /// back (Hello has no token: its Reconnect follows the Welcome).</summary>
         public bool Locked { get; private set; }
 
@@ -161,7 +161,7 @@ namespace Kunio.Game.Net.Server
             if (!Locked) return null;
             foreach (PlayerSession s in _sessions.All)
                 if (s.Dropped && s.KeptNumber != 0 && s.Name == name) return null;
-            return CloseReason.Full;
+            return CloseReason.Locked;
         }
 
         /// <summary>The room was closed: everybody left a match for 5 minutes (§10, E5.q). The owner may stop the server.</summary>
@@ -215,6 +215,15 @@ namespace Kunio.Game.Net.Server
             Log?.Invoke("server shutting down");
             if (Match != null) { Match = null; _breakSince = -1; _goneSince = -1; Lobby.AbandonMatch(); }
             Close();
+        }
+
+        /// <summary>E29.i: a ServerNotice to every authenticated peer (players, list, spectators); logged without the text's length
+        /// limit check (the message checks it).</summary>
+        public void Notice(NoticeKind kind, int seconds, string text)
+        {
+            var notice = new ServerNotice(kind, seconds, text);
+            Log?.Invoke(kind == NoticeKind.Info ? $"notice: {text}" : $"notice: {kind.ToString().ToLowerInvariant()} {seconds} s");
+            Broadcast(notice);
         }
 
         public void Dispose()

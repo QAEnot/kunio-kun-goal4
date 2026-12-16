@@ -144,8 +144,8 @@ Not in this epic: changing packs or mods (they are loaded at process start; rest
 
 - A **handshake admission hook** in Game.Net (E29.d): `ServerHandshake.Admission(name, address) → null | CloseReason`, asked when
   Hello arrives. The dedicated server answers it from the lock flag, `maxPlayers`, the IP bans and the name bans. Hello carries
-  no token (Reconnect follows the Welcome), so a locked room admits a name that has a dropped session with a kept number. Until protocol 7
-  a refused player gets `Reject(NotAllowed)` (bans) or `Reject(Full)` (lock); protocol 7 adds `Banned` (10) and `Locked` (11) (§9).
+  no token (Reconnect follows the Welcome), so a locked room admits a name that has a dropped session with a kept number. A refused
+  player gets `Reject(Banned)` (10, bans) or `Reject(Locked)` (11, lock) since protocol 7 (E29.i, §9).
 - IP bans are also checked in the transport's accept callback next to the allowlist (no handshake at all; logged once a minute).
 - Expired entries are dropped on load and once a minute; `deny.txt` keeps the rest.
 
