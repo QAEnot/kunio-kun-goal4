@@ -5,6 +5,11 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
+  <!-- E29.g: the admin panel's static files, served from the exe (no Node, no CDN). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Admin\Web\*.*" LogicalName="web/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Kunio.Game.Server.Tests" />
   </ItemGroup>

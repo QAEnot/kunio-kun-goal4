@@ -1,7 +1,7 @@
 ---
 id: E29.g
 title: "Web panel: status, players and log (read-only)"
-status: todo
+status: done
 estimate: 60m
 depends: E29.f
 scope: src/Game.Server/Admin/Web/; src/Game.Server/Admin/AdminHost.cs; src/Game.Server/Game.Server.csproj; tests/Game.Server.Tests/; tasks/E29-server-admin/g-panel-status/

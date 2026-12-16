@@ -1,0 +1,50 @@
+// E29.g: the panel's texts, RU and EN. Keys are used by data-i18n attributes and by app.js (t(key)).
+"use strict";
+window.I18N = {
+  ru: {
+    "title": "Kunio: сервер", "tab.overview": "Обзор", "logout": "Выйти",
+    "login.label": "Токен администратора (первая строка admin-token.txt)", "login.button": "Войти",
+    "login.wrong": "Токен не подошёл.", "login.attempts": "Слишком много попыток, подождите минуту.",
+    "login.host": "Откройте панель по адресу 127.0.0.1 или localhost.",
+    "room": "Комната", "server": "Сервер", "match": "Матч", "players": "Игроки", "log": "Журнал", "log.filter": "Фильтр",
+    "conn.live": "на связи", "conn.lost": "нет связи",
+    "k.name": "Название", "k.id": "Номер комнаты", "k.phase": "Этап", "k.locked": "Закрыта", "k.players": "Игроки",
+    "k.host": "Хост", "k.series": "Серия", "k.teams": "Команды", "k.version": "Версия", "k.protocol": "Протокол",
+    "k.content": "Данные", "k.hash": "Хэш правил", "k.uptime": "Работает", "k.port": "UDP-порт", "k.allowlist": "Белый список",
+    "k.bans": "Баны", "k.step": "Шаг", "k.half": "Тайм", "k.clock": "Время", "k.score": "Счёт", "k.state": "Состояние",
+    "k.late": "Опоздавший ввод", "k.resyncs": "Пересинхронизации",
+    "col.name": "Имя", "col.address": "IP", "col.number": "Номер", "col.place": "Место", "col.role": "Роль",
+    "col.health": "Состояние", "col.rtt": "RTT", "col.pack": "Данные",
+    "phase.room": "Комната", "phase.teamSelect": "Выбор команд", "phase.tactics": "Раздевалка", "phase.match": "Матч", "phase.result": "Итог",
+    "health.active": "в игре", "health.stalled": "подвисает", "health.away": "отошёл", "health.disconnected": "отключился",
+    "role.player": "игрок", "role.list": "в списке", "role.spectator": "зритель",
+    "yes": "да", "no": "нет", "none": "нет", "off": "выключен", "kept": "ждёт возвращения ещё", "waiting": "ждёт паузы",
+    "captain": "капитан", "hostMark": "хост", "keeper": "вратарь", "side": "сторона", "pos": "поз.",
+    "noMatch": "Матча нет.", "paused": "пауза", "break": "перерыв", "teamWaits": "команда ждёт игрока", "playing": "идёт игра",
+    "players.count": "{players} (людей с номером {humans}, зрителей {spectators}, ждут {kept})",
+    "pack.ok": "совпадают", "pack.bad": "другие", "min": "мин", "s": "с", "h": "ч", "d": "д"
+  },
+  en: {
+    "title": "Kunio: server", "tab.overview": "Overview", "logout": "Log out",
+    "login.label": "Admin token (the first line of admin-token.txt)", "login.button": "Log in",
+    "login.wrong": "Wrong token.", "login.attempts": "Too many attempts; wait a minute.",
+    "login.host": "Open the panel at 127.0.0.1 or localhost.",
+    "room": "Room", "server": "Server", "match": "Match", "players": "Players", "log": "Log", "log.filter": "Filter",
+    "conn.live": "live", "conn.lost": "disconnected",
+    "k.name": "Name", "k.id": "Room id", "k.phase": "Phase", "k.locked": "Locked", "k.players": "Players",
+    "k.host": "Host", "k.series": "Series", "k.teams": "Teams", "k.version": "Version", "k.protocol": "Protocol",
+    "k.content": "Content", "k.hash": "Gameplay hash", "k.uptime": "Uptime", "k.port": "UDP port", "k.allowlist": "Allowlist",
+    "k.bans": "Bans", "k.step": "Step", "k.half": "Half", "k.clock": "Clock", "k.score": "Score", "k.state": "State",
+    "k.late": "Late inputs", "k.resyncs": "Resyncs",
+    "col.name": "Name", "col.address": "IP", "col.number": "Number", "col.place": "Place", "col.role": "Role",
+    "col.health": "Health", "col.rtt": "RTT", "col.pack": "Data",
+    "phase.room": "Room", "phase.teamSelect": "Team select", "phase.tactics": "Locker room", "phase.match": "Match", "phase.result": "Result",
+    "health.active": "active", "health.stalled": "stalled", "health.away": "away", "health.disconnected": "disconnected",
+    "role.player": "player", "role.list": "in the list", "role.spectator": "spectator",
+    "yes": "yes", "no": "no", "none": "none", "off": "off", "kept": "slot kept for", "waiting": "joins at the pause",
+    "captain": "captain", "hostMark": "host", "keeper": "keeper", "side": "side", "pos": "pos.",
+    "noMatch": "No match.", "paused": "paused", "break": "half break", "teamWaits": "a team waits for a player", "playing": "playing",
+    "players.count": "{players} ({humans} with a number, {spectators} watching, {kept} kept)",
+    "pack.ok": "match", "pack.bad": "differ", "min": "min", "s": "s", "h": "h", "d": "d"
+  }
+};
