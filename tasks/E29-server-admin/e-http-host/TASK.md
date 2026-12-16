@@ -28,8 +28,9 @@ enqueue requests.
 ## Steps
 1. Options `admin-port`, `admin-token-file`, `admin-bind` in `HostOptions` (also as config lines) and in `Usage`.
 2. Token file: read, or create with a random token (owner-only permissions on Linux) and log only its path.
-3. `AdminHost`: bind check (loopback unless `--admin-bind` says otherwise, with a warning), auth with a constant-time compare,
-   `AttemptLimiter` per address, 401/429.
+3. `AdminHost` on ASP.NET Core minimal API (Kestrel, `CreateSlimBuilder`; docs/ADMIN.md §10, limits there): bind check
+   (loopback unless `--admin-bind`, with a warning), `Host` header check (421), bearer auth with `FixedTimeEquals`,
+   `AttemptLimiter(10, 60 000)` per address, 401/429, `Cache-Control: no-store`.
 4. `AdminQueue` drained in the loop after `core.Tick()`; snapshot published every 250 ms and after any action; the log ring buffer
    fed from `ServerLog`. A room re-open (new ServerCore) keeps the admin host.
 5. `tests/Game.Server.Tests` (xUnit, added to `Kunio.sln`): options parsing, token creation, 401 without token, status/players JSON
