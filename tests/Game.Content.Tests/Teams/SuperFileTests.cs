@@ -1,6 +1,7 @@
 using System.Text;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.TeamFiles;
+using Kunio.Game.Content.Text;
 using Kunio.Game.Core;
 using Kunio.Game.Core.Shots;
 using Kunio.Nes.Oracle;
@@ -58,6 +59,36 @@ public sealed class SuperFileTests : IDisposable
     }
 
     private static PackError Fails(Func<object> action) => Assert.Throws<PackValidationException>(action).Code;
+
+    // E27.p: the editor writes // comments (its language) into super files; the loader skips them, and comments or trailing commas a
+    // modder adds by hand. The commented file is the same super (canonical bytes, hence the gameplay hash).
+    [Theory]
+    [InlineData("ru", true)]
+    [InlineData("en", true)]
+    [InlineData("ru", false)]
+    public void CommentedFileIsTheSameSuper(string language, bool art)
+    {
+        CustomSuper comet = Comet();
+        comet.OwnArt = art;
+        Strings notes = Strings.Create(language);
+        byte[] json = art ? SuperFile.ToJson("comet", "Комета", "Comet", comet, "graphics/comet.super.png", Layout, "my-teams", notes)
+            : SuperFile.ToJson("comet", "Комета", "Comet", comet, packId: "my-teams", notes: notes);
+        string text = Encoding.UTF8.GetString(json);
+        Assert.DoesNotContain("\"//\"", text);                                               // every marker became a comment
+        Assert.Contains("// " + notes["superjson.f2.format"], text);
+        Assert.Contains("// " + notes.Format("superjson.f2.phase", 2), text);
+        Assert.Contains("// " + notes[art ? "superjson.f2.looks_art" : "superjson.f2.looks_rom"].Split('\n')[0], text);
+        if (art) Assert.Contains("// " + notes.Format("superjson.f2.art.looks", 1).Split('\n')[0], text);
+        SuperFile f = SuperFile.Parse(json, "my-teams", "supers/comet.super.json");
+        Assert.Equal(comet.Canonical(), f.Super.Canonical());
+        Assert.True(SuperFile.ToJson("comet", "Комета", "Comet", comet, art ? "graphics/comet.super.png" : null, art ? Layout : null, "my-teams")
+            .Length < json.Length);
+        string edited = System.Text.RegularExpressions.Regex.Replace(text.Replace("\"speed\": 16,", "\"speed\": 16, // faster\n /* block */"),
+            "\"look\": 0(\r?\n)", "\"look\": 0,$1");                                          // a hand comment and trailing commas
+        Assert.Contains("\"look\": 0,", edited);
+        Assert.Contains("// faster", edited);
+        Assert.Equal(comet.Canonical(), SuperFile.Parse(Encoding.UTF8.GetBytes(edited), "my-teams", "s").Super.Canonical());
+    }
 
     [Fact]
     public void FileRoundTripsAndChecksEveryValue()

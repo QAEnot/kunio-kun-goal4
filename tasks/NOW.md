@@ -22,12 +22,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E27.p: E27.p: super JSON with // comments in the editor's language (how to make a new super, where the ball's sprite comes from, every block, field and phase part); readers skip comments and trailing commas (2026-12-16)
 - E27.o: E27.o: template shared block draws each head group's first frame with a body (group 26/27 shows 27 with its body); geometry and import unchanged (2026-12-16)
 - E27.n: E27.n: global.json rollForward latestMajor so the Godot editor builds the client with the system SDK (11.0.100); .tools stays on 8.0.428 (2026-12-16)
 - E27.m: E27.m: editor theme: dark slate with a blue accent, visible check boxes in every state, bordered buttons/fields, readable read-only values, opaque tooltips (2026-12-16)
 - E27.l: E27.l: tooltips with in-game effect and examples on every team field, player column/cell, super tool and phase cell (RU/EN), wrapped (2026-12-16)
 - E27.k: E27.k: art editor lists frames with a body only (T358 frame $26 has blank body tiles in every team and is never shown; its head is $27's) (2026-12-16)
-- E28.d: E28.d: keeper blind spots: knock-away aimed 7 px off centre (rebound goals 326 -> 44), act within 24 px of a slow ball, Hard knocks away a ball rolling in; goals per 10k in CPU matches Hard 6.35 -> 2.27, Medium 8.59 -> 6.86 (2026-12-16)
 
 ## In progress
 - none

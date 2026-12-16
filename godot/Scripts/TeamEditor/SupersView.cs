@@ -642,7 +642,7 @@ public partial class SupersView : HSplitContainer
             bool art = super.OwnArt && _artPng != null && _layout != null;
             super.OwnArt = art;
             string folder = ModWriter.SaveSuper(TeamEditorView.ModsDir, pack, _text["editor.my_teams"], list[0], list.Length > 1 ? list[1] : "1.0.0",
-                _customId, _nameRu.Trim(), _nameEn.Trim(), super, art ? _artPng : null, art ? _layout : null);
+                _customId, _nameRu.Trim(), _nameEn.Trim(), super, art ? _artPng : null, art ? _layout : null, _text);
             _custom = null; _customDirty = false;
             ContentChanged?.Invoke(key);
             bool loaded = KunioSession.Content?.Teams.FindSuper(key) != null;
@@ -720,7 +720,7 @@ public partial class SupersView : HSplitContainer
             if (File.Exists(json))
             {
                 byte[] bytes = File.ReadAllBytes(json);
-                using JsonDocument doc = JsonDocument.Parse(bytes);
+                using JsonDocument doc = JsonDocument.Parse(bytes, JsonNotes.ReadOptions);         // E27.p: the exports carry // comments
                 JsonElement root = doc.RootElement;
                 if (root.TryGetProperty("format", out JsonElement f) && f.GetInt32() == SuperFile.Format)
                 {
@@ -823,7 +823,7 @@ public partial class SupersView : HSplitContainer
             if (_custom != null && _custom.OwnArt && _artPng != null && _layout != null)
             {
                 File.WriteAllBytes(pngPath, _artPng);
-                File.WriteAllBytes(jsonPath, SuperFile.ToJson(_customId, Fit(_nameRu), Fit(_nameEn), _custom, System.IO.Path.GetFileName(pngPath), _layout));
+                File.WriteAllBytes(jsonPath, SuperFile.ToJson(_customId, Fit(_nameRu), Fit(_nameEn), _custom, System.IO.Path.GetFileName(pngPath), _layout, notes: _text));
                 Message?.Invoke(_text.Format("editor.supers.exported", pngPath));
                 return true;
             }
@@ -860,7 +860,7 @@ public partial class SupersView : HSplitContainer
                 own.OwnArt = true;
                 File.WriteAllBytes(pngPath, png);
                 File.WriteAllBytes(jsonPath, SuperFile.ToJson(_customId, Fit(_nameRu), Fit(_nameEn), own, System.IO.Path.GetFileName(pngPath),
-                    new SuperArtLayout(w, h, ax, ay, Math.Max(1, looks.Count))));
+                    new SuperArtLayout(w, h, ax, ay, Math.Max(1, looks.Count)), notes: _text));
                 Message?.Invoke(_text.Format("editor.supers.exported", pngPath));
                 return true;
             }
@@ -873,7 +873,7 @@ public partial class SupersView : HSplitContainer
                 Power = kicker != null && kicker.SuperRef == null && kicker.SuperId == id ? kicker.SuperPower : null,
                 Kicker = kicker == null ? "" : _text.Language == "ru" ? kicker.NameRu : kicker.NameEn,
             };
-            string json = SuperSheet.Json(rom, path, info, System.IO.Path.GetFileName(pngPath), w, h, ax, ay);
+            string json = SuperSheet.Json(rom, path, info, System.IO.Path.GetFileName(pngPath), w, h, ax, ay, _text);
             File.WriteAllBytes(pngPath, png);
             File.WriteAllText(jsonPath, json);
             Message?.Invoke(_text.Format("editor.supers.exported", pngPath));

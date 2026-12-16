@@ -256,6 +256,10 @@ rule tied to subtypes keeps working (SHOT_DATA.md §2). The phases of Brazil's $
 - Errors: `InvalidValue` (ranges, more than 6 phases, `next` out of range, a look past the art, an art PNG of another size or not
   indexed), `UnknownField`, `UnknownSuper` (a ref not loaded), `FileMissing` (the art is not a `super-art` file of the pack). Super files
   are gameplay data (gameplay hash); the art (kind `super-art`, `graphics/<id>.super.png` as the editor writes it) is presentation.
+- Comments (E27.p): super files may hold `//` and `/* */` comments and trailing commas (read with `JsonNotes.ReadOptions`). The editor
+  writes its exports and the mod's saved file with comments in its language (data/text `superjson.*`): a header (how to make a new
+  super, where the ball's look comes from), a note before every block and field, the phase fields' reference before `phases`. The
+  gameplay hash is of the parsed super, so comments never change it. Plain JSON tools that refuse comments need them stripped.
 - Names: `name.ru`, `name.en` 1-40 characters. Editor (E27.h): "+ Новый" on the supers tab writes the selected classic super as
   phases (`ShotPreview.FromClassic`: every classic super of both rules converts exactly, `ClassicAsCustomTests`); the export of a
   custom super is a format 2 file with its art (own, or the original frames drawn into a sheet) that "Импорт…" reads back; a classic
@@ -274,6 +278,9 @@ The team editor's supers tab writes a super as two files (not pack content, a st
   spriteSet, bank}], `phases` [{link, subtype, speedScale, verticalSpeed, timer (frames or "distance"), next, waitTouchdown, from, to,
   looks}] (runs of frames with the same link and subtype; physics by the subtype the frames ran with; link `$00` = the ordinary flight
   after the chain), `path` [[x, y, z, phase, look] per frame].
+  With comments (E27.p, the editor's language): what the import reads (`super`, `rule`, `sheet`, `looks`), what `frame`/`mirrored`/
+  `spriteSet`/`bank` are (pointers into the game's graphics, read, never written; the match chooses set and bank), and per cell its
+  look number in an own super: the cell with art, the frame byte (frame + 128 when not mirrored) without.
 
 ### 3.7 Graphics — **pending E7.f**
 
