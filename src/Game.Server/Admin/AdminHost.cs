@@ -101,6 +101,9 @@ public sealed partial class AdminHost : IAsyncDisposable
     private async Task Guard(HttpContext ctx, Func<Task> next)
     {
         ctx.Response.Headers.CacheControl = "no-store";
+        ctx.Response.Headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+        ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
         if (!_hosts.Contains(ctx.Request.Host.Value ?? ""))
         {
             await Error(ctx, 421, "host", "Use 127.0.0.1, localhost or [::1] with the admin port.");
@@ -152,7 +155,27 @@ public sealed partial class AdminHost : IAsyncDisposable
         });
         app.MapGet("/api/events", Events);
         Actions(app);
+        app.MapGet("/", (HttpContext ctx) => Page(ctx, "index.html"));
+        app.MapGet("/{file}", (HttpContext ctx, string file) => Page(ctx, file));
         app.MapFallback((HttpContext ctx) => Error(ctx, 404, "notFound", "No such page."));
+    }
+
+    // E29.g: the panel's embedded files (web/<name>); they hold no data, so they need no token.
+    private static async Task Page(HttpContext ctx, string file)
+    {
+        string? type = Path.GetExtension(file) switch
+        {
+            ".html" => "text/html; charset=utf-8", ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8", _ => null,
+        };
+        using Stream? stream = type == null ? null : typeof(AdminHost).Assembly.GetManifestResourceStream("web/" + file);
+        if (stream == null)
+        {
+            await Error(ctx, 404, "notFound", "No such page.");
+            return;
+        }
+
+        ctx.Response.ContentType = type;
+        await stream.CopyToAsync(ctx.Response.Body);
     }
 
     private Task Room(HttpContext ctx, Func<RoomSnapshot, string> json)

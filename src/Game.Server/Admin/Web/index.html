@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kunio server</title>
+<link rel="stylesheet" href="style.css">
+<script src="i18n.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1 data-i18n="title">Kunio: сервер</h1>
+  <nav id="tabs" hidden>
+    <button type="button" data-tab="overview" class="active" data-i18n="tab.overview">Обзор</button>
+  </nav>
+  <span class="spacer"></span>
+  <span id="conn" class="badge"></span>
+  <button type="button" id="lang">EN</button>
+  <button type="button" id="logout" hidden data-i18n="logout">Выйти</button>
+</header>
+
+<main>
+  <section id="login">
+    <form id="login-form">
+      <label for="token" data-i18n="login.label">Токен администратора (первая строка admin-token.txt)</label>
+      <input id="token" type="password" autocomplete="off" required>
+      <button type="submit" data-i18n="login.button">Войти</button>
+      <p id="login-error" class="error"></p>
+    </form>
+  </section>
+
+  <section id="overview" hidden>
+    <div class="cards">
+      <div class="card">
+        <h2 data-i18n="room">Комната</h2>
+        <dl id="room-info"></dl>
+      </div>
+      <div class="card">
+        <h2 data-i18n="server">Сервер</h2>
+        <dl id="server-info"></dl>
+      </div>
+      <div class="card">
+        <h2 data-i18n="match">Матч</h2>
+        <dl id="match-info"></dl>
+      </div>
+    </div>
+
+    <h2 data-i18n="players">Игроки</h2>
+    <table id="players">
+      <thead><tr>
+        <th>#</th><th data-i18n="col.name">Имя</th><th data-i18n="col.address">IP</th><th data-i18n="col.number">Номер</th>
+        <th data-i18n="col.place">Место</th><th data-i18n="col.role">Роль</th><th data-i18n="col.health">Состояние</th>
+        <th data-i18n="col.rtt">RTT</th><th data-i18n="col.pack">Данные</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+
+    <h2 data-i18n="log">Журнал</h2>
+    <input id="log-filter" type="search" data-i18n-placeholder="log.filter" placeholder="Фильтр">
+    <pre id="log"></pre>
+  </section>
+</main>
+</body>
+</html>

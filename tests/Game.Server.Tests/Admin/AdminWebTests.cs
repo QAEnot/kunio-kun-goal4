@@ -1,0 +1,45 @@
+using System.Net;
+
+namespace Kunio.Game.Server.Tests.Admin;
+
+/// <summary>E29.g: the panel's files come without a token, with a self-only CSP; the API still needs the token.</summary>
+public sealed class AdminWebTests
+{
+    [Fact]
+    public async Task AdminWebServesThePanelWithoutAToken()
+    {
+        await using AdminServer s = await AdminServer.Start();
+        var anonymous = new HttpClient { BaseAddress = s.Http.BaseAddress };
+        HttpResponseMessage page = await anonymous.GetAsync("");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+        string html = await page.Content.ReadAsStringAsync();
+        Assert.Contains("<script src=\"app.js\"", html);
+        Assert.DoesNotContain("<script>", html);                                       // no inline script (CSP self)
+        Assert.DoesNotContain("style=", html);
+        Assert.StartsWith("default-src 'self'", page.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal("no-store", page.Headers.CacheControl?.ToString());
+
+        foreach ((string file, string type) in new[] { ("app.js", "text/javascript"), ("i18n.js", "text/javascript"), ("style.css", "text/css") })
+        {
+            HttpResponseMessage r = await anonymous.GetAsync(file);
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            Assert.Equal(type, r.Content.Headers.ContentType?.MediaType);
+            Assert.DoesNotContain("http://", await r.Content.ReadAsStringAsync());          // nothing external
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync("secret.txt")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync("nothing.js")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("api/players")).StatusCode);
+    }
+
+    /// <summary>A demo host on 127.0.0.1:7790 for a screenshot of the panel, only with KUNIO_PANEL_DEMO=seconds.</summary>
+    [Fact]
+    public async Task AdminWebDemo()
+    {
+        if (!int.TryParse(Environment.GetEnvironmentVariable("KUNIO_PANEL_DEMO"), out int seconds)) return;
+        await using AdminServer s = await AdminServer.Start(port: 7790);
+        s.OnLoop(r => { r.Join("Петя"); r.Join("Коля"); return 0; });
+        await Task.Delay(TimeSpan.FromSeconds(seconds));
+    }
+}

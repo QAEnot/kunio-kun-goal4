@@ -89,13 +89,15 @@ internal sealed class AdminServer : IAsyncDisposable
     public HttpClient Http { get; }
     public List<string> Log { get; }
 
-    public static async Task<AdminServer> Start(LiveConfig? live = null, List<string>? log = null)
+    public static async Task<AdminServer> Start(LiveConfig? live = null, List<string>? log = null, int port = 0)
     {
         var room = new MemoryRoom();
         live?.Prepare(room.Core);
         var info = new AdminServerInfo { Version = MemoryRoom.Version, Protocol = 6, StartedAt = DateTime.UtcNow, Port = 7777 };
         log ??= new List<string>();
-        var host = new AdminHost("127.0.0.1", 0, MemoryRoom.Token, info, new AdminLog(), live, l => { lock (log) log.Add(l); });
+        var ring = new AdminLog();
+        room.Core.Log += line => ring.Add(DateTime.UtcNow, "room 1: " + line);
+        var host = new AdminHost("127.0.0.1", port, MemoryRoom.Token, info, ring, live, l => { lock (log) log.Add(l); ring.Add(DateTime.UtcNow, l); });
         await host.StartAsync();
         host.Publish(room.Core.AdminSnapshot());
         return new AdminServer(room, host, live, log);
