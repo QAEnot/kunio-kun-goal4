@@ -89,6 +89,7 @@ namespace Kunio.Game.Net.Server
         private Start? _start;                                                     // the running match's, for a reconnect
         private readonly Dictionary<int, ResyncLimiter> _resyncs = new Dictionary<int, ResyncLimiter>();   // by player id
         private readonly Dictionary<int, long> _joinedAt = new Dictionary<int, long>();                     // by player id (E29.b)
+        private bool _endBreakNow;                                                 // the operator ends a held break (E29.d)
 
         public ServerCore(ITransport transport, ServerOptions options)
         {
@@ -99,6 +100,7 @@ namespace Kunio.Game.Net.Server
             _handshake.Authenticated += OnAuthenticated;
             _handshake.Reserved = _sessions.Reserved;
             _handshake.MaxPlayers = options.MaxPlayers;
+            _handshake.Admission = Admit;
             _handshake.Failed += (peer, why) => Log?.Invoke($"peer {peer}: handshake failed: {why}");
             Lobby = new Lobby(options.GameplayHash, options.RoomName, options.Config, Seed) { KitTable = options.KitTable };
             if (options.TeamLooks != null) Lobby.TeamLooks = options.TeamLooks;          // E7.m
@@ -138,6 +140,26 @@ namespace Kunio.Game.Net.Server
         /// <summary>The health of human number <paramref name="number"/> (1-12) in the running match; Active without a match or holder.</summary>
         /// <summary>The players' sessions: tokens and the slots kept for dropped players (E5.k).</summary>
         public PlayerSessions Sessions => _sessions;
+
+        /// <summary>E29.d: new players are refused (Reject(Full) until protocol 7); a player whose name has a kept slot may still come
+        /// back (Hello has no token: its Reconnect follows the Welcome).</summary>
+        public bool Locked { get; private set; }
+
+        /// <summary>E29.d (docs/ADMIN.md §6): the owner's admission check (bans, E29.f), asked on Hello before the lock: the name and the
+        /// IP address; a close reason refuses the player.</summary>
+        public Func<string, string, CloseReason?>? Admission { get; set; }
+
+        /// <summary>The players the handshake admits: ids 1..MaxPlayers.</summary>
+        public int MaxPlayers => _handshake.MaxPlayers;
+
+        private CloseReason? Admit(string name, string address)
+        {
+            if (Admission?.Invoke(name, address) is CloseReason refused) return refused;
+            if (!Locked) return null;
+            foreach (PlayerSession s in _sessions.All)
+                if (s.Dropped && s.KeptNumber != 0 && s.Name == name) return null;
+            return CloseReason.Full;
+        }
 
         /// <summary>The room was closed: everybody left a match for 5 minutes (§10, E5.q). The owner may stop the server.</summary>
         public bool Closed { get; private set; }
@@ -282,7 +304,7 @@ namespace Kunio.Game.Net.Server
                 : null;
             Core.Flow.MatchConfig config = Lobby.Config;
             Core.Flow.Series series = Lobby.Series;
-            return new RoomSnapshot(now, _options.RoomId, Lobby.RoomName, Lobby.Phase, Lobby.Revision, Lobby.Host, _options.MaxPlayers, config,
+            return new RoomSnapshot(now, _options.RoomId, Lobby.RoomName, Lobby.Phase, Lobby.Revision, Lobby.Host, MaxPlayers, Locked, config,
                 new TeamSnapshot(config.Team(0), draft.Captain(0), draft.Ready(0), Lobby.Pick(0)),
                 new TeamSnapshot(config.Team(1), draft.Captain(1), draft.Ready(1), Lobby.Pick(1)),
                 series.Games, series.Wins(0), series.Wins(1), players.ToArray(), match);
@@ -337,6 +359,56 @@ namespace Kunio.Game.Net.Server
 
                     break;
                 }
+
+                case AdminActionKind.Settings:
+                    Lobby.ChangeSettings(action.Settings!, out why);
+                    break;
+
+                case AdminActionKind.ResetDraft:
+                    Lobby.RestartDraft(out why);
+                    break;
+
+                case AdminActionKind.ForceStart:
+                    if (Lobby.CanForceStart(out why)) why = StartWith(() => Lobby.ForceStart(out string w) ? "" : w);
+                    break;
+
+                case AdminActionKind.AbortMatch:
+                    why = Match == null ? "no match" : "";
+                    if (why.Length > 0) break;
+                    Match = null;                                                       // as "everybody gone" (E5.q), the room stays open
+                    _breakSince = -1;
+                    _goneSince = -1;
+                    _endBreakNow = false;
+                    _pending.Clear();
+                    Lobby.AbandonMatch();
+                    break;
+
+                case AdminActionKind.NextGame:
+                    Lobby.NextGame(id == 1, out why);
+                    break;
+
+                case AdminActionKind.ReleasePause:
+                    Schedule(MatchCommands.ReleasePause(), out why);
+                    break;
+
+                case AdminActionKind.EndBreak:
+                    why = Match == null ? "no match" : !Match.HeldBreak || _breakSince < 0 ? "no held break" : "";
+                    if (why.Length == 0) _endBreakNow = true;
+                    break;
+
+                case AdminActionKind.Rename:
+                    Lobby.Rename(action.Reason, out why);
+                    break;
+
+                case AdminActionKind.Lock:
+                    Locked = id == 1;
+                    why = "";
+                    break;
+
+                case AdminActionKind.MaxPlayers:
+                    why = id < 1 || id > Welcome.MaxPlayerId ? $"1-{Welcome.MaxPlayerId}" : "";
+                    if (why.Length == 0) _handshake.MaxPlayers = id;
+                    break;
 
                 default:
                     why = "unknown action";
@@ -507,6 +579,12 @@ namespace Kunio.Game.Net.Server
                 return;
             }
 
+            reason = StartWith(() => Lobby.Apply(player, request, out string why) ? "" : why);
+        }
+
+        // Builds the match first (a config the engine cannot start leaves the lobby in Tactics), then lets the lobby enter Match.
+        private string StartWith(Func<string> enter)
+        {
             ushort seed = Seed16();
             INetMatch match;
             try
@@ -517,12 +595,12 @@ namespace Kunio.Game.Net.Server
             }
             catch (NotSupportedException e)
             {
-                reason = "the match cannot start: " + e.Message;
-                return;
+                return "the match cannot start: " + e.Message;
             }
 
-            if (!Lobby.Apply(player, request, out reason)) return;
-            Begin(match, seed);
+            string reason = enter();
+            if (reason.Length == 0) Begin(match, seed);
+            return reason;
         }
 
         private void Begin(INetMatch match, ushort seed)
@@ -713,15 +791,17 @@ namespace Kunio.Game.Net.Server
                 if (captain != 0 && Lobby.HolderOf(captain) != 0 && !_breakReady[team]) ready = false;
             }
 
-            if (Waits(0) || Waits(1)) return false;                                     // a waiting team outlasts the limit too
-            if (!ready && (_options.BreakLimitMs <= 0 || now - _breakSince < _options.BreakLimitMs)) return false;
+            bool forced = _endBreakNow;                                                 // E29.d: the operator ends it now
+            _endBreakNow = false;
+            if (!forced && (Waits(0) || Waits(1))) return false;                        // a waiting team outlasts the limit too
+            if (!forced && !ready && (_options.BreakLimitMs <= 0 || now - _breakSince < _options.BreakLimitMs)) return false;
             byte tune = Lobby.TakeMusic(n => (int)(Seed() % (uint)n));
             if (tune != 0) _pending.Enqueue(MatchCommands.Music(tune));                 // E25.s: a tune chosen in the break
             _pending.Enqueue(MatchCommands.EndBreak(Lobby.Config));
             Lobby.BreakOpen = false;
             _breakSince = -1;
             _clock!.Rebase(now);
-            Log?.Invoke($"half break over at step {NextStep}" + (ready ? "" : " (time limit)"));
+            Log?.Invoke($"half break over at step {NextStep}" + (forced ? " (operator)" : ready ? "" : " (time limit)"));
             return true;
         }
 

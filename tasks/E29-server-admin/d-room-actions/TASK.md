@@ -1,7 +1,7 @@
 ---
 id: E29.d
 title: "Game.Net: admin room and match actions"
-status: todo
+status: done
 estimate: 60m
 depends: E29.c
 scope: src/Game.Net/Server/Admin/; src/Game.Net/Server/ServerCore.cs; src/Game.Net/Lobby/Lobby.cs; src/Game.Net/Auth/ServerHandshake.cs; tests/Game.Net.Tests/Server/Admin/; tasks/E29-server-admin/d-room-actions/

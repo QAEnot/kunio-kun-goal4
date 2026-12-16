@@ -89,6 +89,10 @@ namespace Kunio.Game.Net.Authentication
         /// <summary>Player ids not to hand out although no peer holds them (E5.k: a dropped player's id while its slot is kept).</summary>
         public Func<int, bool>? Reserved { get; set; }
 
+        /// <summary>E29.d (docs/ADMIN.md §6): asked when a Hello arrives with the player's name and IP address; a close reason refuses
+        /// the player with Reject(reason), null admits it.</summary>
+        public Func<string, string, CloseReason?>? Admission { get; set; }
+
         /// <summary>Raised when a peer is rejected or dropped during the handshake: the peer and a reason for logs.</summary>
         public event Action<int, string>? Failed;
 
@@ -120,6 +124,12 @@ namespace Kunio.Game.Net.Authentication
                     if (hello.Protocol != Hello.CurrentProtocol || hello.GameVersion != _gameVersion)
                     {
                         Reject(peer, p, CloseReason.VersionMismatch, $"protocol {hello.Protocol}, version {hello.GameVersion}");
+                        break;
+                    }
+
+                    if (Admission?.Invoke(hello.PlayerName, _transport.Address(peer) ?? "?") is CloseReason refused)
+                    {
+                        Reject(peer, p, refused, "not admitted");
                         break;
                     }
 
