@@ -1,7 +1,7 @@
 ---
 id: E25.x
 title: "Menu keys: Enter and Space confirm in menus even when the game bindings use them"
-status: ready
+status: done
 estimate: 30m
 depends:
 scope: godot/Scripts/Input/PadReader.cs; godot/Scripts/Ui/UiScreen.cs; tasks/E25-review-fixes/x-menu-keys-bound/

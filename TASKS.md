@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 360 из 361 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 361 из 362 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -231,6 +231,7 @@
 | E25.u | &nbsp;&nbsp;&nbsp;&nbsp;[Fix the field tiles garbled after a goal (needs the developer's screenshot and conditions)](tasks/E25-review-fixes/u-goal-field-tiles-fix/TASK.md) | ✅ | 90m | E25.t | → claude |
 | E25.v | &nbsp;&nbsp;&nbsp;&nbsp;[Show why a player only watches (other game pack), reset an emptied room at the result, keep the smoke's log apart](tasks/E25-review-fixes/v-net-watch-reason/TASK.md) | ✅ | 90m | E25.u | → claude |
 | E25.w | &nbsp;&nbsp;&nbsp;&nbsp;["Security: a server's mod version must not escape the net-mods cache folder"](tasks/E25-review-fixes/w-mod-cache-path/TASK.md) | ✅ | 30m |  | → claude |
+| E25.x | &nbsp;&nbsp;&nbsp;&nbsp;["Menu keys: Enter and Space confirm in menus even when the game bindings use them"](tasks/E25-review-fixes/x-menu-keys-bound/TASK.md) | ✅ | 30m |  | → claude |
 | E26 | **[Netplay visual smoothing (deferred until needed)](tasks/E26-net-smoothing/GROUP.md)** | ⏸ |  | E25 |  |
 | E26.a | &nbsp;&nbsp;&nbsp;&nbsp;[Smooth remote-object corrections after a rollback (drawing only)](tasks/E26-net-smoothing/a-remote-correction-smoothing/TASK.md) | ⏸ | 120m | E25.o |  |
 | E27 | **[Team editor revision from the developer's review (2026-12-15)](tasks/E27-editor-review/GROUP.md)** | ✅ |  | E7 |  |
