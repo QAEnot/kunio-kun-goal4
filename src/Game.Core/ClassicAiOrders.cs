@@ -295,7 +295,7 @@ namespace Kunio.Game.Core
             ram[0x1C] = (byte)(a >> 4);
             int t = (x & 1) << 1;
             ram[0x2C] = B3(rom, 0x8901 + t); ram[0x2D] = B3(rom, 0x8902 + t);
-            int y = (Flow.BotKeepers.Class(ram, x, ClassicAiTeam.TopBits(ram, x)) << 1) & 0xFF;   // E28.c
+            int y = (ClassicAiTeam.TopBits(ram, x) << 1) & 0xFF;
             ram[0x2E] = Read(ram, rom, 0x2C, y);
             ram[0x2F] = Read(ram, rom, 0x2C, (y + 1) & 0xFF);
             y = (ram[0x1C] << 2) & 0xFF;

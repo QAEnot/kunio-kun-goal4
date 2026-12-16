@@ -46,6 +46,10 @@ the linked file.
 - 2026-12-15: keepers differ from field players: Medium keepers decide every step; Hard keepers also read the game's tables as the
   best keeper class and close the blind spots (near post, far corner, ball behind them) by own rules tuned by measurement; every
   keeper the AI plays. [E28](../tasks/E28-bot-levels/GROUP.md)
+- 2026-12-16: (replaces the faster decisions and best-class tables, which measured worse) Medium/Hard keepers read a shot: stand at
+  its crossing point and knock it away in the right frame (B: jump $54 / dive $3E, no power duel); a catch costs HP, so it is the
+  extreme case and the catch rate sets the level (Medium catches while the duel is lost by at most 24, Hard never catches a powered
+  ball); bots should read the game and change tactics by level (what to read: E28.e, open). [E28](../tasks/E28-bot-levels/GROUP.md)
 - 2026-12-10: custom teams (team editor, E7): own behaviour and graphics on every screen, mirror matches later; playable in every
   new mode incl. the series (more than 12 opponents) and netplay, not in the classic 4:3 game (stays the original); stadium/weather/music/AI set are own fields defaulting to a classic
   group; supers, faces and poses per character for every team; new supers composed of phases deferred (pick existing ones first);
