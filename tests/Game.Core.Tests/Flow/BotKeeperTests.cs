@@ -93,6 +93,55 @@ public sealed class BotKeeperTests(ITestOutputHelper output)
         finally { BotKeepers.t_sides = null; }
     }
 
+    [Fact]
+    public void AFreeBallRollingIntoTheGoalIsRead()
+    {
+        byte[] ram = Ram(0x0A, true);
+        ram[0x459 + 0x0C] = 6;                                                          // a free ball without power
+        ram[0x314 + 0x0A] = 0x90; ram[0x34D + 0x0A] = 0xC4;                            // keeper at X $90
+        ram[0x314 + 0x0C] = 0x90; ram[0x327 + 0x0C] = 1; ram[0x34D + 0x0C] = 0xA0;     // ball at X $190, Y $A0
+        ram[0x3F6 + 0x0C] = 0xF8; ram[0x404 + 0x0C] = 0x80;                             // vx = -8 px, vy = +0.5 px
+        Assert.Equal((32, 0xB0, true), BotKeepers.Rolling(ram, 0x0A));                  // the line X $70 at Y $B4: in the mouth
+        ram[0x412 + 0x0C] = 0x02;                                                       // vy = +2.5 px: Y $154 at the line, wide
+        Assert.Null(BotKeepers.Rolling(ram, 0x0A));
+        ram[0x412 + 0x0C] = 0;
+        ram[0x492] = 0x40;                                                              // owned
+        Assert.Null(BotKeepers.Rolling(ram, 0x0A));
+        ram[0x492] = 0; ram[0x3F6 + 0x0C] = 0x08;                                       // going to the other goal
+        Assert.Null(BotKeepers.Rolling(ram, 0x0A));
+        ram[0x3F6 + 0x0C] = 0xF8; ram[0x4F0] = 0x40; ram[0x459 + 0x0C] = 5;             // a powered shot is Incoming's
+        Assert.Null(BotKeepers.Rolling(ram, 0x0A));
+    }
+
+    [SkippableFact]
+    public void TheKeeperMeetsTheBallOffCentreAndInReach()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        try
+        {
+            BotKeepers.t_sides = new[] { BotSpeed.Hard, BotSpeed.Hard };
+            byte[] ram = ShotAtKeeper(0x40);
+            ram[0x314 + 0x0C] = 0x90; ram[0x327 + 0x0C] = 1; ram[0x34D + 0x0C] = 0xB0;     // 256 px away, above the middle
+            BotKeepers.ReadShots(ram, rom);
+            Assert.Equal((0xB0 + BotKeepers.Aim, 0), (ram[0x638 + 0x0A], ram[0x644 + 0x0A])); // walks to meet it below its centre
+            ram = ShotAtKeeper(0x40);
+            ram[0x314 + 0x0C] = 0xA4; ram[0x3F6 + 0x0C] = 0xFC;                             // 20 px at -4 px: 5 steps, in reach
+            BotKeepers.ReadShots(ram, rom);
+            Assert.Equal(0x54, ram[0x479 + 0x0A]);
+            ram = ShotAtKeeper(0);
+            ram[0x459 + 0x0C] = 6;                                                          // rolling in at Hard: knocked away too
+            BotKeepers.ReadShots(ram, rom);
+            Assert.Equal(0x54, ram[0x479 + 0x0A]);
+            BotKeepers.t_sides = new[] { BotSpeed.Medium, BotSpeed.Medium };
+            ram = ShotAtKeeper(0);
+            ram[0x459 + 0x0C] = 6;                                                          // Medium leaves it to the original
+            BotKeepers.ReadShots(ram, rom);
+            Assert.Equal(0xFF, ram[0x479 + 0x0A]);
+        }
+        finally { BotKeepers.t_sides = null; }
+    }
+
     /// <summary>How a shot ended: G goal, K the keeper holds it, D the defenders own it or play stops, A the attackers own it, T 200 steps.
     /// Touch: C caught/duel, P knocked away (ball movement $10), - none. Hp: the keeper's HP lost.</summary>
     internal readonly record struct Outcome(char End, char Touch, int Hp);
@@ -314,4 +363,99 @@ public sealed class BotKeeperTests(ITestOutputHelper output)
     }
 
     private static int Bcd(byte v) => (v >> 4) * 10 + (v & 0x0F);
+
+    /// <summary>
+    /// Measurement, not a check (E28.d; KUNIO_KEEPER_GOALS = matches, KUNIO_KEEPER_LEVEL = Normal/Medium/Hard, default Hard): CPU against
+    /// CPU, both keepers at the level, the field Normal; every goal with the 64 steps before it (ball and conceding keeper movements,
+    /// the keeper's depth, power, the keeper's touches) and a class: S powered shot, D keeper down, O keeper out, R rebound, L other ball.
+    /// </summary>
+    [SkippableFact]
+    public void KeeperGoals()
+    {
+        string? count = Environment.GetEnvironmentVariable("KUNIO_KEEPER_GOALS");
+        Skip.If(count is null, "KUNIO_KEEPER_GOALS not set (a measurement, not a check)");
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var level = Enum.Parse<BotSpeed>(Environment.GetEnvironmentVariable("KUNIO_KEEPER_LEVEL") ?? "Hard");
+        int matches = int.Parse(count!);
+        var lines = new List<string>[matches];
+        var steps = new int[matches];
+        int aim = int.Parse(Environment.GetEnvironmentVariable("KUNIO_KEEPER_AIM") ?? "0");
+        int reach = int.Parse(Environment.GetEnvironmentVariable("KUNIO_KEEPER_REACH") ?? "0");
+        int roll = int.Parse(Environment.GetEnvironmentVariable("KUNIO_KEEPER_ROLL") ?? "0");
+        Parallel.For(0, matches, m =>
+        {
+            BotKeepers.t_sides = new[] { level, level };
+            BotKeepers.t_aim = aim; BotKeepers.t_reach = reach; BotKeepers.t_roll = roll;
+            try { (lines[m], steps[m]) = Goals(rom, (ushort)(0x3000 + 0x137 * m), m % 14, (m * 5 + 3) % 14); }
+            finally { BotKeepers.t_sides = null; BotKeepers.t_aim = BotKeepers.t_reach = BotKeepers.t_roll = 0; }
+        });
+        var all = lines.SelectMany(l => l).ToList();
+        int total = steps.Sum();
+        foreach (var g in all.GroupBy(l => l[0]).OrderBy(g => g.Key))
+            output.WriteLine($"class {g.Key}: {g.Count()} ({g.Count() * 10000.0 / total:0.00} per 10k)");
+        output.WriteLine($"keepers {level} aim {aim} reach {reach} roll {roll}: {matches} matches, play steps {total}, goals {all.Count(l => l[0] != '!')} ({all.Count(l => l[0] != '!') * 10000.0 / total:0.00} per 10k)");
+        if (Environment.GetEnvironmentVariable("KUNIO_KEEPER_DUMP") is { } dump)
+            System.IO.File.WriteAllLines(System.IO.Path.Combine(dump, $"goals-{level}-{aim}-{reach}-{roll}.txt"), all);
+    }
+
+    private static (List<string> Lines, int Steps) Goals(ClassicPrgRom rom, ushort seed, int team0, int team1)
+    {
+        if (team1 == team0) team1 = (team1 + 1) % 14;
+        var config = new MatchConfig(0, 0, team0: team0, team1: team1, penalties: false);
+        ClassicMatch match = MatchStarter.Start(config, rom, seed).Match(rom, new MatchRules(config));
+        var pads = new byte[HumanControl.Humans];
+        var lines = new List<string>();
+        var ring = new (int Bm, int K0, int K1, int Owner, int Power, int Bx, int By, int Bz, int K0x, int K1x, int K0y, int K1y)[64];
+        int n = 0, play = 0;
+        int score = 0;
+        for (int s = 0; s < 40000 && !match.Over; s++)
+        {
+            try { match.Step(pads); }
+            catch (NotSupportedException ex) { lines.Add($"! seed {seed:X4} step {s}: {ex.Message}"); break; }
+            var r = match.Ram;
+            if (r[0x58] == 0 && r[0x59] == 2) play++;
+            if (Environment.GetEnvironmentVariable("KUNIO_KEEPER_TRACE") is { } tr && tr.Split(':') is var t && Convert.ToInt32(t[0], 16) == seed
+                && s >= int.Parse(t[1]) - 70 && s <= int.Parse(t[1]))
+            {
+                int k = int.Parse(t[2], System.Globalization.NumberStyles.HexNumber);
+                var inc = BotKeepers.Incoming(r, k);
+                lines.Add($"T s{s} k mv{r[0x459 + k] & 0x7F:X2} act{r[0x479 + k]:X2} x{r[0x314 + k] | r[0x327 + k] << 8:X3} y{r[0x34D + k] | r[0x360 + k] << 8:X3} " +
+                    $"f{r[0x4A3 + k]:X2} | b mv{r[0x465] & 0x7F:X2} x{r[0x320] | r[0x333] << 8:X3} y{r[0x359] | r[0x36C] << 8:X3} z{r[0x392]:X2} " +
+                    $"vx{r[0x3F6 + 0x0C]:X2}{r[0x3E8 + 0x0C]:X2} vy{r[0x412 + 0x0C]:X2}{r[0x404 + 0x0C]:X2} pw{r[0x4F0]:X2}/{r[0x4C9]:X2} own{r[0x4D6]:X2} 67C{r[0x67C + k]:X2} inc {inc}");
+            }
+            ring[n++ & 63] = (r[0x465] & 0x7F, r[0x459 + 0x0A] & 0x7F, r[0x459 + 0x0B] & 0x7F, (r[0x492] & 0x40) != 0 ? r[0x4D6] : 0xFF,
+                r[0x4F0] | r[0x4C9], r[0x320] | r[0x333] << 8, r[0x359] | r[0x36C] << 8, r[0x392],
+                r[0x314 + 0x0A] | r[0x327 + 0x0A] << 8, r[0x314 + 0x0B] | r[0x327 + 0x0B] << 8,
+                r[0x34D + 0x0A] | r[0x360 + 0x0A] << 8, r[0x34D + 0x0B] | r[0x360 + 0x0B] << 8);
+            int now = Bcd(r[0x52E]) + Bcd(r[0x52F]);
+            if (now <= score) { score = now; continue; }
+            score = now;
+            var last = ring[(n - 1) & 63];
+            int keeper = last.Bx < 0x200 ? 0x0A : 0x0B;
+            int goalX = keeper == 0x0A ? 0x70 : 0x390;
+            var seq = new List<string>();
+            var kseq = new List<string>();
+            bool powered = false, touched = false;
+            int maxDepth = 0;
+            for (int i = 64; i >= 1; i--)
+            {
+                var f = ring[(n - i) & 63];
+                int km = keeper == 0x0A ? f.K0 : f.K1, kx = keeper == 0x0A ? f.K0x : f.K1x;
+                string b = $"{f.Bm:X2}{(f.Power != 0 ? "p" : "")}";
+                if (seq.Count == 0 || seq[^1].Split('x')[0] != b) seq.Add(b + "x1"); else { var p = seq[^1].Split('x'); seq[^1] = $"{p[0]}x{int.Parse(p[1]) + 1}"; }
+                string k = $"{km:X2}";
+                if (kseq.Count == 0 || kseq[^1].Split('x')[0] != k) kseq.Add(k + "x1"); else { var p = kseq[^1].Split('x'); kseq[^1] = $"{p[0]}x{int.Parse(p[1]) + 1}"; }
+                if (i <= 40 && f.Power != 0 && f.Bm == 5) powered = true;
+                if (i <= 40 && f.Owner == keeper) touched = true;
+                if (i <= 40 && f.Bm == 0x10) touched = true;
+                maxDepth = Math.Max(maxDepth, Math.Abs(kx - goalX));
+            }
+            int lkx = keeper == 0x0A ? last.K0x : last.K1x, lky = keeper == 0x0A ? last.K0y : last.K1y;
+            int depth = Math.Abs(lkx - goalX);
+            char cls = touched ? 'R' : powered ? 'S' : depth > 0x30 ? 'O' : 'L';
+            lines.Add($"{cls} seed {seed:X4} s{s} k{keeper:X2} depth {depth:X2} max {maxDepth:X2} dy {last.By - lky} bz {last.Bz:X2} | ball {string.Join(" ", seq)} | keeper {string.Join(" ", kseq)}");
+        }
+        return (lines, play);
+    }
 }

@@ -92,6 +92,14 @@ power duel, no HP, needs the keeper facing against the ball's X velocity; moveme
 (category 6, 06:AEAA through the duel 06:AF63 and its HP loss). A human keeper's B is $22/$28/$41 on the ground and $54 in the air
 (04:B737 context 5). Own rules on this (not in the ROM): `Flow.BotKeepers`, measured in tasks/E28-bot-levels/c-keeper-decisions/NOTES.md.
 
+## Keeper blind spots (E28.d, 2026-12-16)
+
+Confirmed in Core: the keeper's knock-away 06:92D4 (ball movement $10) sets the ball along the keeper's facing (angle facing|$40,
+factor 2), then adds (ball Y − keeper Y)·64 to the Y velocity and cuts X by twice that; a centred contact returns the ball to the
+shooter. Own rules in `Flow/BotKeepers.cs`: meet the ball 7 px off centre toward the goal middle (rebound goals 326 → 44), act within
+24 px whatever the speed (slow balls met the contact box before the 3-step lead), and at Hard knock away a free ball rolling into
+the goal. Measurements: tasks/E28-bot-levels/d-keeper-blind-spots/NOTES.md.
+
 ## Tactics by level (E28.e, 2026-12-16)
 
 Own rules (developer's definition), not in the ROM: `Flow/BotTactics.cs` runs in `TeamStep` between 03:81A9 and 03:A017 at Medium
