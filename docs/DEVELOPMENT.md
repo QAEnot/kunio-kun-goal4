@@ -6,6 +6,11 @@ The system `dotnet` may contain only runtimes. In that case, `dotnet --info`
 reports no SDK even though `.tools/dotnet` contains a working SDK. Do not
 change `global.json` to a runtime version: it selects an SDK.
 
+`global.json` pins SDK 8.0.400 with `rollForward: latestMajor`: `.tools/dotnet` (8.0.428 only) is what scripts,
+tests and the server use, while a newer system SDK (this machine: 11.0.100) may build the Godot client when the
+Godot editor is started from its project manager without `scripts/Use-LocalDotnet.ps1`. With `latestFeature` that
+system SDK was rejected before MSBuild started (`An EditorPlugin build callback failed`, no build log; E27.n).
+
 Open `kunio-kun.code-workspace` to enable the local SDK in new integrated
 Windows terminals. For IDE extensions to inherit the same environment, close
 all VS Code windows first, then run from PowerShell:

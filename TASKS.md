@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 343 из 343 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 344 из 344 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -245,6 +245,7 @@
 | E27.k | &nbsp;&nbsp;&nbsp;&nbsp;[Art editor frame 26 shows the head only: draw its body](tasks/E27-editor-review/k-frame-body/TASK.md) | ✅ | 30m | E27.j | → claude |
 | E27.l | &nbsp;&nbsp;&nbsp;&nbsp;[Editor tooltips with examples on the team and supers pages](tasks/E27-editor-review/l-tooltips/TASK.md) | ✅ | 45m | E27.k | → claude |
 | E27.m | &nbsp;&nbsp;&nbsp;&nbsp;[Editor colour theme: visible checkboxes and distinct controls](tasks/E27-editor-review/m-editor-theme/TASK.md) | ✅ | 45m | E27.l | → claude |
+| E27.n | &nbsp;&nbsp;&nbsp;&nbsp;[Build the client from the Godot editor with the system .NET SDK](tasks/E27-editor-review/n-godot-editor-build/TASK.md) | ✅ | 30m |  | → claude |
 | E28 | **[Bot levels Medium and Hard (T358's bot speed $070B)](tasks/E28-bot-levels/GROUP.md)** | ✅ |  | E14 |  |
 | E28.a | &nbsp;&nbsp;&nbsp;&nbsp;[Medium and Hard bots: T358's bot speed patches in Core, names](tasks/E28-bot-levels/a-medium-hard/TASK.md) | ✅ | 60m | E14.d | → claude |
 | E28.b | &nbsp;&nbsp;&nbsp;&nbsp;[Client weather smoke: refused start by a computer formation, play with Hard bots](tasks/E28-bot-levels/b-smoke-refusal/TASK.md) | ✅ | 10m | E28.a | → claude |
