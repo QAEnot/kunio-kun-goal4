@@ -34,6 +34,11 @@ public sealed class HostOptions
 
     private string? _adminTokenFile;
 
+    /// <summary>E29.f: the option names given on the command line (they win over admin-state.json, which wins over the config file).</summary>
+    public IReadOnlySet<string> CommandLine => _commandLine;
+
+    private readonly HashSet<string> _commandLine = new();
+
     /// <summary>The folder of the <c>--config</c> file; null without one (the admin files then live in the current folder).</summary>
     public string? ConfigFolder { get; private set; }
 
@@ -114,7 +119,10 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
         }
 
         foreach ((string name, string? value) in cli)
+        {
             if (!options.Set(name, value!, null, out error)) return false;
+            options._commandLine.Add(name);
+        }
         error = "";
         return true;
     }
@@ -171,6 +179,9 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
     }
 
     private static bool LooksLikePath(string mod) => mod.Contains('/') || mod.Contains('\\') || mod.StartsWith('.');
+
+    /// <summary>A file of the admin API (deny.txt, admin-state.json): next to the config file, else in the current folder.</summary>
+    public string AdminFile(string name) => PathFrom(ConfigFolder, name);
 
     private static string PathFrom(string? folder, string path) => folder == null || Path.IsPathRooted(path) ? path : Path.Combine(folder, path);
 

@@ -58,16 +58,18 @@ public sealed class Allowlist
         return true;
     }
 
-    public bool Allows(IPAddress address)
+    public bool Allows(IPAddress address) => Covers(_networks, address);
+
+    internal static bool Covers(IEnumerable<IPNetwork> networks, IPAddress address)
     {
         if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
-        foreach (IPNetwork n in _networks)
+        foreach (IPNetwork n in networks)
             if (n.BaseAddress.AddressFamily == address.AddressFamily && n.Contains(address)) return true;
         return false;
     }
 
     // An address is a /32 or /128 network; a network's address must have no bits set past the prefix (IPNetwork.TryParse refuses it).
-    private static bool TryEntry(string entry, out IPNetwork network)
+    internal static bool TryEntry(string entry, out IPNetwork network)
     {
         if (entry.Contains('/')) return IPNetwork.TryParse(entry, out network);
         if (IPAddress.TryParse(entry, out IPAddress? address))

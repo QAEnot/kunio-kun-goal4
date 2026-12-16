@@ -103,9 +103,11 @@ Game.Core (E29.b); a value without a documented address is `null` and noted in E
 `event: log` with one line; a `: ping` comment every 15 s. The panel reads it with `fetch` streaming (EventSource cannot send the
 `Authorization` header).
 
-Errors: HTTP 400 (bad JSON or field), 401 (token), 404 (no such player or ban), 409 (not allowed now: `phase`, `kitClash`,
-`notPaused`, …), 421 (Host header), 429 (attempts), 503 (`timeout`, the loop did not answer in 2 s). Body:
-`{ "error": "<code>", "message": "<English text>" }`; the panel shows its own RU/EN text by code and falls back to the message.
+Errors: HTTP 400 `invalid` (bad JSON, field or value), 401 `token`, 404 `notFound` (no such player, kept slot or ban), 409 (not
+allowed now: `kitClash`, `notPaused`, `noAllowlist`, else `refused` with the room's reason as the message), 421 `host`, 429
+`attempts`, 503 `timeout` (the loop did not answer in 2 s). Body: `{ "error": "<code>", "message": "<English text>" }`; the panel
+shows its own RU/EN text by code and falls back to the message. A refused action is logged as `admin: <METHOD> <path> refused:
+<why>` (E29.f).
 
 ## 5. Endpoints
 
@@ -129,8 +131,8 @@ fields listed) or an error.
 | `POST /api/room/end-break` | | Match, held break | command EndBreak (ends the break even if a team waits) | E29.d |
 | `PUT /api/room` | `name?`, `locked?`, `maxPlayers?` (1-32) | any | name: LobbyState at once; locked: new players refused, reconnects with a kept token pass; maxPlayers: new handshakes (players above it stay); saved in admin-state.json | E29.d, E29.f |
 | `POST /api/room/key` | `key` (text, 1-64 characters) | any | rewrites the key file; new handshakes need it; connected players stay. A player who drops needs the new key to reconnect (the panel says so) | E29.f |
-| `GET /api/bans`, `POST /api/bans`, `DELETE /api/bans/{id}` | `kind` (`ip`/`name`), `value`, `minutes?`, `reason?` | any | §6; a new ban kicks matching connected players | E29.f |
-| `GET /api/allowlist`, `PUT /api/allowlist` | `{ "lines": [...] }` | any | validated by `Allowlist.TryLoad` before it is saved; applies to new connections; the answer lists connected players the new list does not cover | E29.f |
+| `GET /api/bans`, `POST /api/bans`, `DELETE /api/bans/{id}` | `kind` (`ip`/`name`), `value`, `minutes?`, `reason?` | any | §6; a new ban kicks matching connected players; answers `id` and `kicked` (player ids). A ban's id is its position in deny.txt (ids after a deleted one move down) | E29.f |
+| `GET /api/allowlist`, `PUT /api/allowlist` | `{ "lines": [...] }` | any | GET: `{ enabled, lines }`. PUT: validated by `Allowlist.TryParse` before it is saved; applies to new connections; answers `notCovered` (connected player ids the new list does not cover; they stay). Without `--allow` 409 `noAllowlist` | E29.f |
 | `DELETE /api/state` | | any | removes admin-state.json (§1) | E29.f |
 | `POST /api/notice` | `text` (≤ 128 UTF-8 bytes) | any | ServerNotice to every peer (§9) | E29.i |
 | `POST /api/shutdown` | `seconds` (0-600, default 60) | any | countdown notices at 60/30/10/5 s, then as SIGTERM (exit 0); `DELETE /api/shutdown` cancels | E29.i |
