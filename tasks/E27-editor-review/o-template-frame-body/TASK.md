@@ -1,7 +1,7 @@
 ---
 id: E27.o
 title: Template shared block: show each head group with a body
-status: todo
+status: done
 estimate: 45m
 depends: E27.k
 scope: src/Game.Content/Teams/TeamArtSheet.cs; tests/Game.Content.Tests/Teams/TeamArtSheetTests.cs; research/notes/SPRITE_TEMPLATE.md; tasks/E27-editor-review/o-template-frame-body/

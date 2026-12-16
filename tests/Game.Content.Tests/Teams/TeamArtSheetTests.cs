@@ -29,7 +29,25 @@ public sealed class TeamArtSheetTests
         Assert.Equal(136, frames.Count);
         Assert.Equal(26, groups.Count);                                          // 36 compositions, mirrors folded (E27 survey)
         Assert.Equal(frames, groups.SelectMany(g => g.Frames).OrderBy(m => m));
-        Assert.All(groups, g => Assert.Equal(g.Frame, g.Frames[0]));
+        Assert.All(groups.Where(g => !g.Frames.Contains(0x26)), g => Assert.Equal(g.Frame, g.Frames[0]));
+    }
+
+    // E27.o: the developer saw the template's shared cell "26" as a head alone. Group {$26, $27} draws $27 (the same head pieces at the
+    // same offsets, with a body), so its shared cell shows body pixels and its head cells are labelled $27.
+    [SkippableFact]
+    public void TemplateDrawsTheGroupOfTheBodylessFrameWithABody()
+    {
+        T358SpriteImage image = Image();
+        HeadGroup group = Assert.Single(TeamArtSheet.HeadGroups(image), g => g.Frames.Contains(0x26));
+        Assert.Equal(new[] { 0x26, 0x27 }, group.Frames);
+        Assert.Equal(0x27, group.Frame);
+        var pieces26 = new List<T358Piece>();
+        var pieces27 = new List<T358Piece>();
+        image.PlayerFrame(0x26, pieces26);
+        image.PlayerFrame(0x27, pieces27);
+        Assert.Equal(pieces26.Where(p => p.Tile < 0x80), pieces27.Where(p => p.Tile < 0x80));
+        TeamArt art = TeamArt.FromImage(image, 0);
+        Assert.Contains(TeamArtSheet.Layout(image, art, 0, 0, group.Frame).Index, v => v >= TeamArtSheet.BodyIndex);
     }
 
     // E27.k: the developer saw frame $26 as a head alone. Its body tiles are blank in every classic team (outfield and goalkeeper), so
