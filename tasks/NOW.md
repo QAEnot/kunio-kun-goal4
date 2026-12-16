@@ -15,7 +15,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - Versions, updates through the server, spectator role, waiting screens: **E30**, starts with the design E30.a (needs user).
 
 ## Open questions for the developer
-- E30.a: the update trust model without a single vendor (community publishers, threshold keys, forks): the developer's choices.
+- (none: E30 answered 2026-12-16; package signing deferred.)
 
 ## Working agreements
 - Reports to the developer: short (about 15 lines), Russian, details in the task's NOTES.md.
@@ -40,4 +40,4 @@ The top part is written by hand by the coordinator; the part below the marker is
 - E30.a 60m: ["Design: updates through the server, spectator role, waiting screens"](E30-updates-spectators/a-design/TASK.md)
 
 ## Waiting on the developer (needs: user)
-- E30.a 60m: ["Design: updates through the server, spectator role, waiting screens"](E30-updates-spectators/a-design/TASK.md)
+- none

@@ -7,7 +7,7 @@ depends:
 scope: docs/UPDATES.md; docs/DECISIONS.md; tasks/E30-updates-spectators/
 owner:
 assignee: claude
-needs: user
+needs:
 ---
 
 # E30.a Design: updates, spectators, waiting screens
@@ -28,14 +28,10 @@ if E29.i is not merged yet: decide with the board).
   `ClientHandshake.cs`, `Mods/ModTransfer.cs`; `scripts/Build-Release.ps1`, `scripts/Export-Client.ps1`, `docs/BUILD.md`.
 
 ## Steps
-1. The developer answered six of the seven points on 2026-12-16 (GROUP.md "Developer's answers"). Point 3 (signing) got a direction,
-   not a scheme: no single vendor, the game belongs to the community, safe but simple UX. Proposed (agree with the developer):
-   publishers = keys; the community publisher is a set of maintainers' keys with a threshold (k of n, TUF-style root that rotates
-   by the same threshold); game servers are mirrors only (hash + signature checked, they can never alter code); forks are other
-   publishers installed side by side after a one-time explicit trust; builds from the public repo by CI, reproducible where
-   possible; mods stay data only (a whitelist of file kinds, never Godot resources, assemblies or scripts). Get the developer's
-   choices (maintainers, threshold, fork trust, CI) before writing the transfer and updater parts.
-2. Record the signing answer in docs/DECISIONS.md (the E30 line) and the full text in this card's NOTES.md.
+1. Every point is answered (GROUP.md "Developer's answers"): no signing at this stage. Write the manifest with an optional,
+   unused `signatures` field and a section "Deferred: trust model" in docs/UPDATES.md (community publishers, threshold keys,
+   servers as mirrors, forks trusted once), so it can be added without a format change.
+2. The decisions are already in docs/DECISIONS.md (E30 line); copy the full answers into this card's NOTES.md.
 3. Write docs/UPDATES.md (components as separate packages, versions side by side, the extensible RoomInfo, the waiting screen;
    the NETPLAY.md changes are written by E30.b); measure the client package size (`scripts/Export-Client.ps1`) and estimate
    the transfer time at 1-5 MB/s over LiteNet.

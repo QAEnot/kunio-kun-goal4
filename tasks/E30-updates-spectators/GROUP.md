@@ -25,9 +25,11 @@ Developer, 2026-12-16: «подумай над возможностью обно
    (`versions/<v>/`), the client starts the one the room needs.
 2. Package source: the game server itself.
 3. Signing (2026-12-16): «Я не хочу завязываться только на себе как на поставщике. Это прежде всего достояние сообщества. Нужно
-   подумать как можно реализовать систему обновления достаточно безопасно, но при этом не усложняя ux.» No single vendor; the
-   trust model is proposed in E30.a (community publishers with threshold keys, servers as mirrors only, forks as separate
-   publishers trusted once); the details are open.
+   подумать как можно реализовать систему обновления достаточно безопасно, но при этом не усложняя ux.» Then: «Давай пока не
+   будем усложнять с ключами, вынесем на будущее. Пока что я раздаю архивы и там наверняка уже будут мои же ключи. Так что на
+   этом этапе защищаться не будем.» **No signing now.** The package manifest (file list + SHA-256, checked on arrival) keeps an
+   optional signatures field so the deferred trust model (community publishers with threshold keys, servers as mirrors, forks
+   trusted once) can be added later without a format change. Mods stay data only (a whitelist of file kinds) regardless.
 4. «Предлагать обновить всё, но игрок должен иметь возможность обновить то что посчитает нужным»: the offer lists the components
    (game client, team editor, dedicated server), each a separate package; the player ticks what to take. Playing needs the
    client of the room's version; without it the player watches.
