@@ -1,7 +1,7 @@
 ---
 id: E29.b
 title: "Game.Net: admin snapshot of a room"
-status: todo
+status: done
 estimate: 60m
 depends: E29.a
 scope: src/Game.Net/Server/Admin/; src/Game.Net/Server/ServerCore.cs; src/Game.Net/Transport/; src/Game.Net/Simulation/INetMatch.cs; src/Game.Net/Simulation/ClassicNetMatch.cs; tests/Game.Net.Tests/Server/Admin/; tasks/E29-server-admin/b-admin-snapshot/

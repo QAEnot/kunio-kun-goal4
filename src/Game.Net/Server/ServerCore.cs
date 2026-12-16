@@ -5,6 +5,7 @@ using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Lobbies;
 using Kunio.Game.Net.Messages;
 using Kunio.Game.Net.Resync;
+using Kunio.Game.Net.Server.Admin;
 using Kunio.Game.Net.Server.Health;
 using Kunio.Game.Net.Server.Sessions;
 using Kunio.Game.Net.Simulation;
@@ -87,6 +88,7 @@ namespace Kunio.Game.Net.Server
         private readonly PlayerSessions _sessions = new PlayerSessions();
         private Start? _start;                                                     // the running match's, for a reconnect
         private readonly Dictionary<int, ResyncLimiter> _resyncs = new Dictionary<int, ResyncLimiter>();   // by player id
+        private readonly Dictionary<int, long> _joinedAt = new Dictionary<int, long>();                     // by player id (E29.b)
 
         public ServerCore(ITransport transport, ServerOptions options)
         {
@@ -210,6 +212,7 @@ namespace Kunio.Game.Net.Server
             _peerOfPlayer[p.PlayerId] = p.Peer;
             _sessions.Add(p);
             Lobby.Join(p.PlayerId, p.Name);
+            _joinedAt[p.PlayerId] = _options.Clock();
             if (_options.AdminName is string admin && admin.Length > 0 && p.Name == admin && Lobby.Host != p.PlayerId)
             {
                 Lobby.SetHost(p.PlayerId);                                              // §5: the dedicated server's --admin
@@ -239,8 +242,57 @@ namespace Kunio.Game.Net.Server
             _sessions.Drop(player, keep ? number : 0, _options.Clock());
             _playerOfPeer.Remove(peer);
             _peerOfPlayer.Remove(player);
+            _joinedAt.Remove(player);
             Lobby.Leave(player);
             _playersChanged = true;
+        }
+
+        /// <summary>The room as the admin API shows it (docs/ADMIN.md §4, E29.b): immutable, built here on the loop thread.</summary>
+        public RoomSnapshot AdminSnapshot()
+        {
+            long now = _options.Clock();
+            LobbyState state = Lobby.State;
+            LobbyDraft draft = state.Draft;
+            var players = new List<PlayerSnapshot>();
+            foreach (int id in Lobby.PlayerIds)
+            {
+                int number = Lobby.HumanNumberOf(id);
+                (int side, int position) = draft.Place(id);
+                PlayerRole role = number != 0 ? PlayerRole.Player
+                    : Lobby.Phase == LobbyPhase.Room && Contains(draft.List, id) ? PlayerRole.List : PlayerRole.Spectator;
+                PlayerHealth? health = HealthFor(id);
+                HealthState h = health?.State ?? HealthState.Active;
+                bool waiting = health != null && h == HealthState.Active && _taken[number - 1] >= 0;
+                int peer = _peerOfPlayer.TryGetValue(id, out int pr) ? pr : -1;
+                players.Add(new PlayerSnapshot(id, Lobby.NameOf(id), peer >= 0 ? _transport.Address(peer) : null,
+                    _joinedAt.TryGetValue(id, out long joined) ? joined : -1, number, side, position,
+                    id == draft.Captain(0) || id == draft.Captain(1), id == Lobby.Host, role, h, waiting,
+                    peer >= 0 ? _transport.RoundTripMs(peer) : -1, Lobby.Matches(id), -1));
+            }
+
+            foreach (PlayerSession kept in _sessions.All)
+                if (kept.Dropped)
+                    players.Add(new PlayerSnapshot(kept.PlayerId, kept.Name, null, -1, kept.KeptNumber, -1, -1, false, false,
+                        kept.KeptNumber != 0 ? PlayerRole.Player : PlayerRole.Spectator, HealthState.Disconnected, false, -1, false,
+                        kept.DroppedAt + PlayerSessions.KeptMs));
+            players.Sort((a, b) => a.Id.CompareTo(b.Id));
+
+            MatchSnapshot? match = Match is INetMatch m
+                ? new MatchSnapshot(NextStep, m.Changeable && !m.HeldBreak, m.HeldBreak, TeamWaits(0), TeamWaits(1), m.Clock, LateInputs, Resyncs)
+                : null;
+            Core.Flow.MatchConfig config = Lobby.Config;
+            Core.Flow.Series series = Lobby.Series;
+            return new RoomSnapshot(now, _options.RoomId, Lobby.RoomName, Lobby.Phase, Lobby.Revision, Lobby.Host, _options.MaxPlayers, config,
+                new TeamSnapshot(config.Team(0), draft.Captain(0), draft.Ready(0), Lobby.Pick(0)),
+                new TeamSnapshot(config.Team(1), draft.Captain(1), draft.Ready(1), Lobby.Pick(1)),
+                series.Games, series.Wins(0), series.Wins(1), players.ToArray(), match);
+        }
+
+        private static bool Contains(IReadOnlyList<byte> list, int id)
+        {
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] == id) return true;
+            return false;
         }
 
         // §10: the dropped slots end after 5 minutes, and all of them when the room leaves Match and Result.

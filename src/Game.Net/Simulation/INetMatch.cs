@@ -49,5 +49,26 @@ namespace Kunio.Game.Net.Simulation
 
         /// <summary>The human (1-12) driving engine object <paramref name="obj"/>, 0 for the AI; −1 without controller commands.</summary>
         int HumanAt(int obj) => -1;
+
+        /// <summary>The half, clock and score for the admin panel (E29.b); null when the match has none.</summary>
+        MatchClock? Clock => null;
+    }
+
+    /// <summary>What the match shows: the half (1-4: 3 and 4 are overtime), the half's clock in seconds (time left) and the score by
+    /// config team (0/1, as the room's teams).</summary>
+    public readonly struct MatchClock
+    {
+        public MatchClock(int half, int seconds, int score0, int score1)
+        {
+            Half = half;
+            Seconds = seconds;
+            Score0 = score0;
+            Score1 = score1;
+        }
+
+        public int Half { get; }
+        public int Seconds { get; }
+        public int Score0 { get; }
+        public int Score1 { get; }
     }
 }

@@ -89,6 +89,8 @@ namespace Kunio.Game.Net.Transport
 
         internal long Next() => _sequence++;
 
+        internal int Latency(int from, int to) => (_links.TryGetValue((from, to), out LinkConditions l) ? l : Default).LatencyMs;
+
         // The arrival time of a packet from → to, or -1 when it is lost.
         internal long Arrival(int from, int to, int channel)
         {

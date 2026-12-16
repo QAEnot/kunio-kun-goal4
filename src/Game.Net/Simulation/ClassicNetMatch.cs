@@ -66,6 +66,21 @@ namespace Kunio.Game.Net.Simulation
             }
         }
 
+        /// <summary>The half <c>$0559</c> + 1, the clock digits <c>$05C1</c> (minutes), <c>$05C0</c>, <c>$05BF</c> (seconds) and the BCD
+        /// score <c>$052E</c>/<c>$052F</c> (left = the host team), as the HUD shows them (Game.Presentation Modern/Hud.cs).</summary>
+        public MatchClock? Clock
+        {
+            get
+            {
+                ReadOnlySpan<byte> ram = Match.Ram;
+                int left = Bcd(ram[0x52E]), right = Bcd(ram[0x52F]);
+                int seconds = ram[0x5C1] * 60 + ram[0x5C0] * 10 + ram[0x5BF];
+                return _config.HostTeam == 0 ? new MatchClock(ram[0x559] + 1, seconds, left, right) : new MatchClock(ram[0x559] + 1, seconds, right, left);
+            }
+        }
+
+        private static int Bcd(byte b) => (b >> 4) * 10 + (b & 15);
+
         public bool HeldBreak => Match.HalfBreak && Match.Rules is { HoldsBreaks: true };
 
         public bool Changeable => Match.Pause != 0 || Match.HalfBreak;
