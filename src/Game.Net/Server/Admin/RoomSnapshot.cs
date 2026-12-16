@@ -137,7 +137,7 @@ namespace Kunio.Game.Net.Server.Admin
         private readonly TeamSnapshot[] _teams;
         private readonly int[] _wins;
 
-        public RoomSnapshot(long takenAtMs, uint roomId, string roomName, LobbyPhase phase, int revision, int hostPlayerId, int maxPlayers,
+        public RoomSnapshot(long takenAtMs, uint roomId, string roomName, LobbyPhase phase, int revision, int hostPlayerId, int maxPlayers, bool locked,
             MatchConfig config, TeamSnapshot team0, TeamSnapshot team1, int games, int wins0, int wins1,
             IReadOnlyList<PlayerSnapshot> players, MatchSnapshot? match)
         {
@@ -148,6 +148,7 @@ namespace Kunio.Game.Net.Server.Admin
             Revision = revision;
             HostPlayerId = hostPlayerId;
             MaxPlayers = maxPlayers;
+            Locked = locked;
             Config = config ?? throw new ArgumentNullException(nameof(config));
             _teams = new[] { team0, team1 };
             Games = games;
@@ -164,6 +165,9 @@ namespace Kunio.Game.Net.Server.Admin
         public int Revision { get; }
         public int HostPlayerId { get; }
         public int MaxPlayers { get; }
+
+        /// <summary>New players are refused (E29.d).</summary>
+        public bool Locked { get; }
 
         /// <summary>The settings (an immutable <see cref="MatchConfig"/>).</summary>
         public MatchConfig Config { get; }

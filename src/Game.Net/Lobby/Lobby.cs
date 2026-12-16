@@ -72,7 +72,7 @@ namespace Kunio.Game.Net.Lobbies
             State = BuildState();
         }
 
-        public string RoomName { get; }
+        public string RoomName { get; private set; }
         public ushort Revision { get; private set; }
         public LobbyPhase Phase { get; private set; }
         public MatchConfig Config { get; private set; }
@@ -572,21 +572,106 @@ namespace Kunio.Game.Net.Lobbies
                     if (Phase != LobbyPhase.Result) return "not at the result";
                     if (!host) return "only the host";
                     if (data.Length != 1 || data[0] > 1) return "payload: 0 next game, 1 end the series";
-                    ResetKits();
-                    if (data[0] == 1 || HasEmptyNumber())
-                    {
-                        if (data[0] == 1) Series = new Series(_seeds(), Config.AllowSameTeam);
-                        Phase = LobbyPhase.Room;
-                        Draft();                                                            // the teams stay for the next draft
-                    }
-                    else Phase = LobbyPhase.TeamSelect;
-
-                    ClearReady();
+                    GoOn(data[0] == 1);
                     return "";
 
                 default:
                     return "unknown kind";
             }
+        }
+
+        // From the result: the next game (Team select, or the Room when a number is empty) or a new series (the Room).
+        private void GoOn(bool newSeries)
+        {
+            ResetKits();
+            if (newSeries || HasEmptyNumber())
+            {
+                if (newSeries) Series = new Series(_seeds(), Config.AllowSameTeam);
+                Phase = LobbyPhase.Room;
+                Draft();                                                                    // the teams stay for the next draft
+            }
+            else Phase = LobbyPhase.TeamSelect;
+
+            ClearReady();
+        }
+
+        // E29.d: more operator actions (docs/ADMIN.md §5), on the host's rule paths.
+
+        /// <summary>The operator's settings edit (as the host's MenuEdit Settings, in the Room): the settings of <paramref name="from"/>.</summary>
+        public bool ChangeSettings(MatchConfig from, out string reason)
+        {
+            if (from is null) throw new ArgumentNullException(nameof(from));
+            reason = Phase != LobbyPhase.Room ? "settings are edited in the room" : "";
+            if (reason.Length > 0) return false;
+            Config = ConfigEdit.Settings(Config, from);
+            Changed();
+            return true;
+        }
+
+        /// <summary>The operator resets the draft (as an agreed reset, in the Room): every non-captain back to the list.</summary>
+        public bool RestartDraft(out string reason)
+        {
+            reason = Phase != LobbyPhase.Room ? "the draft is in the room" : "";
+            if (reason.Length > 0) return false;
+            ResetDraft();
+            Draft();
+            Changed();
+            return true;
+        }
+
+        /// <summary>As <see cref="CanStart"/> without the ready flags: Tactics, a human number taken, no kit clash.</summary>
+        public bool CanForceStart(out string reason)
+        {
+            reason = Phase != LobbyPhase.Tactics ? "not in tactics" : !HasHuman() ? "no human number taken" : KitClash ? "kits clash" : "";
+            return reason.Length == 0;
+        }
+
+        /// <summary>The operator starts the match without the ready flags (the host's StartMatch otherwise).</summary>
+        public bool ForceStart(out string reason)
+        {
+            if (!CanForceStart(out reason)) return false;
+            Phase = LobbyPhase.Match;
+            ClearReady();
+            Changed();
+            return true;
+        }
+
+        /// <summary>The operator goes on from the result (as the host's MenuEdit NextGame).</summary>
+        public bool NextGame(bool newSeries, out string reason)
+        {
+            reason = Phase != LobbyPhase.Result ? "not at the result" : "";
+            if (reason.Length > 0) return false;
+            GoOn(newSeries);
+            Changed();
+            return true;
+        }
+
+        /// <summary>A new room name (1..<see cref="Wire.MaxStringBytes"/> UTF-8 bytes), in the next LobbyState.</summary>
+        public bool Rename(string name, out string reason)
+        {
+            int bytes;
+            try
+            {
+                bytes = name == null ? 0 : Wire.Utf8.GetByteCount(name);
+            }
+            catch (System.Text.EncoderFallbackException)
+            {
+                bytes = -1;                                                                 // a lone surrogate
+            }
+
+            reason = bytes < 0 ? "not valid text" : bytes == 0 || name!.Trim().Length == 0 ? "a name is needed"
+                : bytes > Wire.MaxStringBytes ? $"at most {Wire.MaxStringBytes} UTF-8 bytes" : "";
+            if (reason.Length > 0) return false;
+            RoomName = name!;
+            Changed();
+            return true;
+        }
+
+        private bool HasHuman()
+        {
+            for (int i = 0; i < Humans; i++)
+                if (_slots[i] != 0) return true;
+            return false;
         }
 
         /// <summary>True in Tactics when at least one human number is taken and all taken numbers are ready.</summary>
