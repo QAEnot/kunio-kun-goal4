@@ -1,7 +1,7 @@
 ---
 id: E29.j
 title: "CLI: Kunio.Game.Server admin <command>"
-status: todo
+status: done
 estimate: 60m
 depends: E29.i
 scope: src/Game.Server/AdminCli.cs; src/Game.Server/Program.cs; tests/Game.Server.Tests/AdminCli*; tasks/E29-server-admin/j-admin-cli/
