@@ -50,6 +50,9 @@ the linked file.
   its crossing point and knock it away in the right frame (B: jump $54 / dive $3E, no power duel); a catch costs HP, so it is the
   extreme case and the catch rate sets the level (Medium catches while the duel is lost by at most 24, Hard never catches a powered
   ball); bots should read the game and change tactics by level (what to read: E28.e, open). [E28](../tasks/E28-bot-levels/GROUP.md)
+- 2026-12-16: bots' tactics by level: neighbouring bots join the attack on a dangerous carrier; the nearer the match's end, the more
+  active the bots; a team ahead drops back into defence, a team behind attacks regardless of positions (Medium partly, Hard fully,
+  every player the AI plays). [E28.e](../tasks/E28-bot-levels/e-tactics/TASK.md)
 - 2026-12-10: custom teams (team editor, E7): own behaviour and graphics on every screen, mirror matches later; playable in every
   new mode incl. the series (more than 12 opponents) and netplay, not in the classic 4:3 game (stays the original); stadium/weather/music/AI set are own fields defaulting to a classic
   group; supers, faces and poses per character for every team; new supers composed of phases deferred (pick existing ones first);
