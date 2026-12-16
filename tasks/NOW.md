@@ -25,18 +25,17 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E29.l: E29.l: admin smoke (real host + pack from the ROM, two UDP bots, CLI: status/players/say/kick/abort/settings/shutdown 5) (2026-12-16)
 - E29.k: E29.k: deploy for the admin panel (aspnet Docker base, loopback-only publish, systemd user owning its folder, SSH tunnel guide EN/RU, CLI) (2026-12-16)
 - E29.j: E29.j: admin CLI (every §7 command, names to ids, --json, log -f, exit codes 0/1/2/3, token never printed) (2026-12-16)
 - E29.h: E29.h: panel actions (player row, room/match buttons with reasons, settings and room forms, notice, countdown, key, bans, allowlist), confirmations and error toasts, RU/EN (2026-12-16)
 - E29.i: E29.i: protocol 7 ServerNotice + Banned/Locked reasons, notice/shutdown/restart countdown endpoints, client banner (2026-12-16)
 - E29.g: E29.g: embedded admin panel (status, match, players, live log with filter, RU/EN) served without a token under a self-only CSP (2026-12-16)
-- E29.f: E29.f: action endpoints through the queue, bans (deny.txt: ip/CIDR/name, expiry, kick on ban, admission), key rotation, allowlist edit, admin-state.json (command line > state > server.conf) (2026-12-16)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E29.l 45m: ["Smoke: a server with bot clients driven through the admin CLI"](E29-server-admin/l-admin-smoke/TASK.md)
 - E30.a 60m: ["Design: updates through the server, spectator role, waiting screens"](E30-updates-spectators/a-design/TASK.md)
 
 ## Waiting on the developer (needs: user)
