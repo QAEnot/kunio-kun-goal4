@@ -12,40 +12,7 @@ namespace Kunio.Game.Server.Tests.Admin;
 /// <summary>E29.e, docs/ADMIN.md §1-5: the admin host's options, token, log, guard and read endpoints, over loopback HTTP.</summary>
 public sealed class AdminHostTests
 {
-    private const string Token = "test-token-0123456789abcdef", RoomKeyText = "secret-room-key-42";
-
-    /// <summary>A room on a memory network with one welcomed player, ticked by the test.</summary>
-    private sealed class MemoryRoom
-    {
-        public readonly MemoryNetwork Network = new(3);
-        public readonly ServerCore Core;
-        private readonly MemoryTransport _client;
-
-        public MemoryRoom()
-        {
-            MemoryTransport server = Network.CreateEndpoint();
-            var options = new ServerOptions(RoomKey.FromText(RoomKeyText), "0.9.0", new byte[32], () => Network.Now,
-                (_, _) => throw new NotSupportedException()) { RoomName = "Admin test" };
-            Core = new ServerCore(server, options);
-            _client = Network.CreateEndpoint();
-            int peer = Network.Connect(_client, server);
-            var handshake = new ClientHandshake(_client, peer, RoomKey.FromText(RoomKeyText), "0.9.0", "Вася", () => Network.Now);
-            _client.Connected += _ => handshake.Begin();
-            _client.Received += (p, _, data) => handshake.OnReceived(p, data.Span);
-            for (int i = 0; i < 200 && handshake.State != HandshakeState.Welcomed; i++) Pump(1);
-            Assert.Equal(HandshakeState.Welcomed, handshake.State);
-        }
-
-        public void Pump(int ms)
-        {
-            for (int i = 0; i < ms; i++)
-            {
-                Network.Advance(1);
-                Core.Tick();
-                _client.Poll();
-            }
-        }
-    }
+    private const string Token = MemoryRoom.Token, RoomKeyText = MemoryRoom.RoomKeyText;
 
     private static async Task<(AdminHost Host, HttpClient Http, MemoryRoom Room)> Start(AdminLog? log = null)
     {

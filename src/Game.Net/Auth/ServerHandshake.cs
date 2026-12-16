@@ -45,7 +45,7 @@ namespace Kunio.Game.Net.Authentication
         }
 
         private readonly ITransport _transport;
-        private readonly RoomKey _key;
+        private RoomKey _key;
         private readonly string _gameVersion;
         private readonly Func<long> _clock;
         private readonly Action<byte[]> _random;
@@ -88,6 +88,13 @@ namespace Kunio.Game.Net.Authentication
 
         /// <summary>Player ids not to hand out although no peer holds them (E5.k: a dropped player's id while its slot is kept).</summary>
         public Func<int, bool>? Reserved { get; set; }
+
+        /// <summary>E29.f: the room key; a new one applies to the next proofs (players already welcomed stay).</summary>
+        public RoomKey Key
+        {
+            get => _key;
+            set => _key = value ?? throw new ArgumentNullException(nameof(value));
+        }
 
         /// <summary>E29.d (docs/ADMIN.md §6): asked when a Hello arrives with the player's name and IP address; a close reason refuses
         /// the player with Reject(reason), null admits it.</summary>

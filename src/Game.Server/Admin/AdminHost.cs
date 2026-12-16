@@ -20,7 +20,7 @@ namespace Kunio.Game.Server.Admin;
 /// thread published: <see cref="Publish"/> stores an immutable <see cref="RoomSnapshot"/>, <see cref="Queue"/> carries actions to the
 /// loop. HTTP threads never touch the room.
 /// </summary>
-public sealed class AdminHost : IAsyncDisposable
+public sealed partial class AdminHost : IAsyncDisposable
 {
     public const int SnapshotMs = 250, PingMs = 15_000, MaxConnections = 16, MaxBodyBytes = 64 * 1024;
 
@@ -31,11 +31,18 @@ public sealed class AdminHost : IAsyncDisposable
     private readonly object _limiterGate = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly string _bind;
+    private readonly LiveConfig? _live;
+    private readonly Action<string>? _audit;
     private RoomSnapshot? _room;
     private HashSet<string> _hosts = new();
 
-    public AdminHost(string bind, int port, string token, AdminServerInfo server, AdminLog log)
+    /// <param name="live">The live config for the room, key, ban, allowlist and state endpoints (E29.f); null leaves them out.</param>
+    /// <param name="audit">Writes the server log's refused-action lines.</param>
+    public AdminHost(string bind, int port, string token, AdminServerInfo server, AdminLog log, LiveConfig? live = null,
+        Action<string>? audit = null)
     {
+        _live = live;
+        _audit = audit;
         _token = Encoding.UTF8.GetBytes(token);
         _server = server;
         _bind = bind;
@@ -144,6 +151,7 @@ public sealed class AdminHost : IAsyncDisposable
             return Json(ctx, 200, AdminJson.Log(lines, next));
         });
         app.MapGet("/api/events", Events);
+        Actions(app);
         app.MapFallback((HttpContext ctx) => Error(ctx, 404, "notFound", "No such page."));
     }
 

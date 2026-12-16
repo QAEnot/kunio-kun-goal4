@@ -48,6 +48,12 @@ public static class HostCommand
         }
         else log.Write("no allowlist: every address may try the room key");
 
+        string denyPath = options.AdminFile(LiveConfig.DenyFile);                       // E29.f: bans
+        if (!Banlist.TryLoad(denyPath, out Banlist? bans, out why)) { log.Write($"cannot start: bans {why}"); return 1; }
+        bans = bans!.Active(DateTime.UtcNow);
+        if (bans.Bans.Count > 0) log.Write($"bans {denyPath}: {bans.Bans.Count} entries");
+        var live = new LiveConfig(options, key!, allow, bans, log.Write);
+
         ResolvedContent content;
         try
         {
@@ -79,14 +85,14 @@ public static class HostCommand
         {
             transport = LiteNetTransport.Listen(options.Port, endpoint =>
             {
-                Allowlist? current = Volatile.Read(ref allow);
-                if (current == null || current.Allows(endpoint.Address)) return true;
+                string? refused = live.Refuses(endpoint.Address);                       // the allowlist, then the IP bans
+                if (refused == null) return true;
                 long now = Clock();
                 if (!refusedAt.TryGetValue(endpoint.Address, out long at) || now - at >= 60_000)
                 {
                     if (refusedAt.Count > 4096) refusedAt.Clear();
                     refusedAt[endpoint.Address] = now;
-                    log.Write($"refused {endpoint.Address}: not in the allowlist");
+                    log.Write($"refused {endpoint.Address}: {refused}");
                 }
                 return false;
             });
@@ -98,7 +104,7 @@ public static class HostCommand
         }
 
         using (transport)
-        using (var signals = new HostSignals(options.AllowFile))
+        using (var signals = new HostSignals(options.AllowFile, denyPath))
         {
             var connected = new HashSet<int>();
             transport.Connected += peer => connected.Add(peer);
@@ -117,11 +123,12 @@ public static class HostCommand
                 var info = new AdminServerInfo
                 {
                     Version = Hello.CurrentGameVersion, Protocol = Hello.CurrentProtocol, StartedAt = startedAt, Port = transport.LocalPort,
-                    Content = content.PackList, GameplayHash = content.GameplayHash, Allowlist = () => Volatile.Read(ref allow)?.Count,
+                    Content = content.PackList, GameplayHash = content.GameplayHash, Allowlist = () => live.Allow?.Count,
+                    Bans = () => live.Bans.Bans.Count,
                 };
                 try
                 {
-                    admin = new AdminHost(options.AdminBind, adminPort, adminToken, info, log.Ring);
+                    admin = new AdminHost(options.AdminBind, adminPort, adminToken, info, log.Ring, live, log.Write);
                     admin.StartAsync().GetAwaiter().GetResult();
                 }
                 catch (Exception e) when (e is IOException or InvalidOperationException or System.Net.Sockets.SocketException)
@@ -149,6 +156,7 @@ public static class HostCommand
                     }
 
                     if (signals.TakeReload()) Reload();
+                    live.Sweep(DateTime.UtcNow);
                     if (core.Closed)
                     {
                         if (closedAt < 0) closedAt = Clock();
@@ -187,35 +195,37 @@ public static class HostCommand
 
         ServerCore OpenRoom(uint id)
         {
-            var serverOptions = new ServerOptions(key!, Hello.CurrentGameVersion, gameplayHash, Clock,
+            var serverOptions = new ServerOptions(live.Key, Hello.CurrentGameVersion, gameplayHash, Clock,
                 (config, seed) => ClassicNetMatch.Create(content.Rom, config, seed))
             {
                 RoomId = id,
-                RoomName = options.RoomName,
+                RoomName = live.RoomName,                                           // E29.f: admin-state.json over server.conf
                 AdminName = options.Admin,
-                MaxPlayers = options.MaxPlayers,
+                MaxPlayers = live.MaxPlayers,
                 KitTable = kitTable,
                 // E7.m: the registry's teams (classic, then the mods' teams); a mod team's record comes from the registry.
                 TeamLooks = content.Teams.Looks(),
                 Mods = ServerMods(),                                                // E7.w: offered to the clients
                 TeamMatchFactory = (config, seed, mod0, mod1) =>
                     ClassicNetMatch.Create(content.Rom, config, seed, content.Teams.MatchRecords(config, content.Rom, mod0, mod1)),
-                Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: options.Shots),   // E23: the room's super shots
+                Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: live.Shots),   // E23: the room's super shots
             };
             var core = new ServerCore(transport, serverOptions);
+            live.Prepare(core);                                                     // name bans, the lock
             core.Log += line => log.Write($"room {id}: {line}");
             core.MatchStarted += (seed, hash) => log.Write($"room {id}: match started, seed {seed}, start hash {hash:X16}");
             core.RoomClosed += () => log.Write($"room {id}: closed; a new room opens");
-            log.Write($"room {id} '{options.RoomName}' open");
+            log.Write($"room {id} '{live.RoomName}' open" + (live.Locked ? " (locked)" : ""));
             return core;
         }
 
         void Reload()
         {
+            live.ReloadBans();
             if (options.AllowFile == null) return;
             if (Allowlist.TryLoad(options.AllowFile, out Allowlist? fresh, out string error))
             {
-                Volatile.Write(ref allow, fresh);
+                live.Allow = fresh;
                 log.Write($"allowlist reloaded: {fresh!.Count} entries");
             }
             else log.Write($"allowlist not reloaded, the previous one stays: {error}");
@@ -246,28 +256,30 @@ public static class HostCommand
     private sealed class HostSignals : IDisposable
     {
         private readonly List<PosixSignalRegistration> _registrations = new();
-        private readonly FileSystemWatcher? _watcher;
+        private readonly List<FileSystemWatcher> _watchers = new();
         private volatile bool _stop;
         private long _reloadAt = -1;
 
-        public HostSignals(string? allowFile)
+        public HostSignals(params string?[] files)
         {
             _registrations.Add(PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stopping));
             _registrations.Add(PosixSignalRegistration.Create(PosixSignal.SIGINT, Stopping));
             _registrations.Add(PosixSignalRegistration.Create(PosixSignal.SIGQUIT, Stopping));
             if (!OperatingSystem.IsWindows())
                 _registrations.Add(PosixSignalRegistration.Create(PosixSignal.SIGHUP, c => { c.Cancel = true; Request(); }));
-            if (allowFile != null)
+            foreach (string? file in files)                                            // the allowlist and deny.txt (E29.f)
             {
-                string full = Path.GetFullPath(allowFile);
-                _watcher = new FileSystemWatcher(Path.GetDirectoryName(full)!, Path.GetFileName(full))
+                if (file == null) continue;
+                string full = Path.GetFullPath(file);
+                var watcher = new FileSystemWatcher(Path.GetDirectoryName(full)!, Path.GetFileName(full))
                 {
                     NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName | NotifyFilters.CreationTime,
                 };
-                _watcher.Changed += (_, _) => Request();
-                _watcher.Created += (_, _) => Request();
-                _watcher.Renamed += (_, _) => Request();
-                _watcher.EnableRaisingEvents = true;
+                watcher.Changed += (_, _) => Request();
+                watcher.Created += (_, _) => Request();
+                watcher.Renamed += (_, _) => Request();
+                watcher.EnableRaisingEvents = true;
+                _watchers.Add(watcher);
             }
         }
 
@@ -293,7 +305,7 @@ public static class HostCommand
 
         public void Dispose()
         {
-            _watcher?.Dispose();
+            foreach (FileSystemWatcher w in _watchers) w.Dispose();
             foreach (PosixSignalRegistration r in _registrations) r.Dispose();
         }
     }

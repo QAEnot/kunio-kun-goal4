@@ -20,6 +20,9 @@ public sealed class AdminServerInfo
 
     /// <summary>The allowlist's entries now; null without an allowlist.</summary>
     public Func<int?> Allowlist { get; init; } = () => null;
+
+    /// <summary>The bans now (E29.f); null when the server keeps none.</summary>
+    public Func<int?> Bans { get; init; } = () => null;
 }
 
 /// <summary>
@@ -63,7 +66,48 @@ public static class AdminJson
         w.WriteEndObject();
     });
 
-    public static string Ok() => "{\"ok\":true}";
+    public static string Ok(Action<Utf8JsonWriter>? extra = null) => Write(w =>
+    {
+        w.WriteStartObject();
+        w.WriteBoolean("ok", true);
+        extra?.Invoke(w);
+        w.WriteEndObject();
+    });
+
+    public static string Bans(Banlist bans) => Write(w =>
+    {
+        w.WriteStartArray();
+        for (int i = 0; i < bans.Bans.Count; i++)
+        {
+            Ban b = bans.Bans[i];
+            w.WriteStartObject();
+            w.WriteNumber("id", i + 1);
+            w.WriteString("kind", b.Kind);
+            w.WriteString("value", b.Value);
+            if (b.Expires is DateTime e) w.WriteString("expires", Time(e)); else w.WriteNull("expires");
+            w.WriteString("reason", b.Reason);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    });
+
+    public static string Allowlist(bool enabled, IReadOnlyList<string> lines) => Write(w =>
+    {
+        w.WriteStartObject();
+        w.WriteBoolean("enabled", enabled);
+        w.WriteStartArray("lines");
+        foreach (string l in lines) w.WriteStringValue(l);
+        w.WriteEndArray();
+        w.WriteEndObject();
+    });
+
+    public static void Ids(Utf8JsonWriter w, string name, IEnumerable<int> ids)
+    {
+        w.WriteStartArray(name);
+        foreach (int id in ids) w.WriteNumberValue(id);
+        w.WriteEndArray();
+    }
 
     /// <summary>An enumeration value as JSON shows it: the name with a lower-case first letter (TeamSelect → teamSelect).</summary>
     public static string Name<T>(T value) where T : struct, Enum
@@ -93,7 +137,7 @@ public static class AdminJson
         w.WriteString("content", server.Content);
         w.WriteString("gameplayHash", server.GameplayHash);
         Number(w, "allowlist", server.Allowlist());
-        w.WriteNull("bans");                                                            // E29.f
+        Number(w, "bans", server.Bans());
         w.WriteNull("shutdownAt");                                                      // E29.i
         w.WriteEndObject();
 

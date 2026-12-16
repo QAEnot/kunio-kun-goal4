@@ -1,10 +1,10 @@
 ---
 id: E29.f
 title: "Game.Server: action endpoints, bans and live config"
-status: todo
+status: done
 estimate: 60m
 depends: E29.d, E29.e
-scope: src/Game.Server/Admin/; src/Game.Server/HostCommand.cs; src/Game.Server/Banlist.cs; src/Game.Server/Allowlist.cs; tests/Game.Server.Tests/; deploy/server.conf; tasks/E29-server-admin/f-bans-live-config/
+scope: src/Game.Server/Admin/; src/Game.Server/HostCommand.cs; src/Game.Server/HostOptions.cs; src/Game.Net/Auth/ServerHandshake.cs; src/Game.Net/Server/ServerCore.cs; docs/ADMIN.md; src/Game.Server/Banlist.cs; src/Game.Server/Allowlist.cs; tests/Game.Server.Tests/; deploy/server.conf; tasks/E29-server-admin/f-bans-live-config/
 owner:
 assignee: claude
 needs:

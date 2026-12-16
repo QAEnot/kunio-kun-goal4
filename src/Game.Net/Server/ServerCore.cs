@@ -149,6 +149,9 @@ namespace Kunio.Game.Net.Server
         /// IP address; a close reason refuses the player.</summary>
         public Func<string, string, CloseReason?>? Admission { get; set; }
 
+        /// <summary>E29.f: a new room key for the next handshakes; connected players stay (one who drops needs the new key).</summary>
+        public void ChangeKey(RoomKey key) => _handshake.Key = key;
+
         /// <summary>The players the handshake admits: ids 1..MaxPlayers.</summary>
         public int MaxPlayers => _handshake.MaxPlayers;
 
