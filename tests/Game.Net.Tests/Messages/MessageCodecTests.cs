@@ -23,6 +23,13 @@ public sealed class MessageCodecTests
     }
 
     /// <summary>Up to 32 UTF-8 bytes, Latin and Cyrillic (2-byte) letters mixed.</summary>
+    // E25.w: a mod version is one plain ASCII name segment (ModOffer.ValidVersion), 1..32 characters starting with a digit.
+    private static string Version(Random random)
+    {
+        const string chars = "0123456789.abcXYZ_+-";
+        return random.Next(10).ToString() + new string(Enumerable.Range(0, random.Next(32)).Select(_ => chars[random.Next(chars.Length)]).ToArray());
+    }
+
     private static string Text(Random random, bool full = false)
     {
         var text = new StringBuilder();
@@ -107,7 +114,7 @@ public sealed class MessageCodecTests
         [MessageType.State] = r => new State(r.Next(), Bytes(r, r.Next(2) == 0 ? ClassicMatch.SnapshotSize : ClassicMatch.ExtendedSnapshotSize)),
         [MessageType.Leave] = r => new Leave((CloseReason)r.Next(10)),
         [MessageType.Reconnect] = r => new Reconnect(Bytes(r, 16), r.Next(-1, 1 << 20)),
-        [MessageType.ModList] = r => new ModList(Enumerable.Range(0, r.Next(4)).Select(i => new ModOffer($"mod-{i}", Text(r),
+        [MessageType.ModList] = r => new ModList(Enumerable.Range(0, r.Next(4)).Select(i => new ModOffer($"mod-{i}", Version(r),
             Enumerable.Range(0, r.Next(1, 5)).Select(k => new ModFile(k == 0 ? "manifest.json" : $"teams/t{k}.team.json", r.Next(ModFile.MaxSize + 1),
                 Bytes(r, 32))).ToList())).ToList()),                                       // E7.w
         [MessageType.ModRequest] = r => new ModRequest(r.Next(16), r.Next(255), r.Next(ModFile.MaxSize + 1)),

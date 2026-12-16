@@ -65,6 +65,7 @@ namespace Kunio.Game.Net.Messages
             Id = Wire.CheckString(id, nameof(id));
             Version = Wire.CheckString(version, nameof(version));
             if (Id.Length == 0 || !ModFile.ValidPath(Id) || Id.Contains('/')) throw new ArgumentException("Bad mod id.", nameof(id));
+            if (!ValidVersion(Version)) throw new ArgumentException($"Bad mod version '{Version}'.", nameof(version));
             if (files is null || files.Count == 0 || files.Count > MaxFiles) throw new ArgumentException("1 to 255 files.", nameof(files));
             if (files.Select(f => f.Path).Distinct().Count() != files.Count) throw new ArgumentException("A file is listed twice.", nameof(files));
             if (!files.Any(f => f.Path == "manifest.json")) throw new ArgumentException("A mod has a manifest.json.", nameof(files));
@@ -78,6 +79,14 @@ namespace Kunio.Game.Net.Messages
 
         /// <summary>The bytes of all files.</summary>
         public long Size => Files.Sum(f => (long)f.Size);
+
+        /// <summary>E25.w: a version is one plain name segment (ASCII letters, digits, '.', '_', '+', '-'; 1..32 characters; not "." or
+        /// ".."), since the client's cache folder of the mod is named after it: a server's version can never lead outside that cache.</summary>
+        public static bool ValidVersion(string? version)
+        {
+            if (string.IsNullOrEmpty(version) || version!.Length > Wire.MaxStringBytes || version == "." || version == "..") return false;
+            return version.All(c => c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '+' || c == '-');
+        }
     }
 
     /// <summary>

@@ -71,6 +71,26 @@ public sealed class ModTransferTests : IDisposable
     }
 
     [Fact]
+    public void AServersModVersionCannotLeadOutOfTheCache()
+    {
+        // E25.w: the cache folder is <cache>/<id>-<version>-<hash>; a version is one plain name segment.
+        var files = new[] { new ModFile("manifest.json", 1, new byte[32]) };
+        foreach (string bad in new[] { "x/../../../Desktop/a", "1\\..\\..\\x", "..", ".", "C:x", "/abs", "1 0", "", "версия" })
+            Assert.Throws<ArgumentException>(() => new ModOffer("demo", bad, files));
+        foreach (string good in new[] { "1.0.0", "1.0.2", "2.10.0-beta.1", "1.0.0+build_7", "1..2" })
+            Assert.Equal(good, new ModOffer("demo", good, files).Version);
+
+        byte[] wire = MessageCodec.ToBytes(Offer().List);                              // "1.0.2" → "../.." on the wire
+        int at = Array.IndexOf(wire, (byte)'1');
+        Assert.Equal("1.0.2", System.Text.Encoding.ASCII.GetString(wire, at, 5));
+        System.Text.Encoding.ASCII.GetBytes("../..").CopyTo(wire, at);
+        Assert.ThrowsAny<FormatException>(() => MessageCodec.Read(wire));
+
+        var download = new ModDownload(Offer().List, _cache, _ => { });
+        Assert.All(download.Folders, f => Assert.StartsWith(Path.GetFullPath(_cache) + Path.DirectorySeparatorChar, Path.GetFullPath(f)));
+    }
+
+    [Fact]
     public void DownloadFillsTheCacheAndReusesIt()
     {
         ModOfferSet offer = Offer();

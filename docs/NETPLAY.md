@@ -243,6 +243,9 @@ order) differ asks for every file it lacks with **ModRequest** and gets one **Mo
 with that hash is not fetched again). Then the client loads its base pack with exactly those mods, in the server's order, and sends
 PeerInfo with its new gameplay hash; equal to the room's, it takes a human number (§3: the same hash means the same team registry).
 Leaving the room restores the client's own content. Limits: 16 mods, 255 files a mod, 4 MiB a file, 64 MiB in all.
+Names (E25.w): a mod id and file paths are lower-case ASCII segments (`a-z 0-9 . _ -`, no `.`/`..`); a version is one plain ASCII
+segment (`A-Z a-z 0-9 . _ + -`, 1-32 characters, not `.`/`..`); a ModList that breaks either rule does not decode. The client also
+checks that every resolved path stays inside `net-mods/`, so no server can write outside the cache.
 
 ## 6. Timing
 

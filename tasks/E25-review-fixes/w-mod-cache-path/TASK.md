@@ -1,7 +1,7 @@
 ---
 id: E25.w
 title: "Security: a server's mod version must not escape the net-mods cache folder"
-status: todo
+status: done
 estimate: 30m
 depends:
 scope: src/Game.Net/Messages/ModMessages.cs; src/Game.Net/Mods/ModTransfer.cs; tests/Game.Net.Tests/Mods/; tests/Game.Net.Tests/Messages/; docs/NETPLAY.md; tasks/E25-review-fixes/w-mod-cache-path/

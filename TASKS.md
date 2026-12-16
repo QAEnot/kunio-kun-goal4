@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 346 из 360 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 347 из 360 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -206,7 +206,7 @@
 | E24.b | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: the lobby's draft rules and the protocol 3 messages"](tasks/E24-lobby-draft/b-draft-server/TASK.md) | ✅ | 60m | E24.a | → claude |
 | E24.c | &nbsp;&nbsp;&nbsp;&nbsp;["Client: the draft screen (common list in the middle, two teams' positions, cursor, Ready, Reset)"](tasks/E24-lobby-draft/c-draft-screen/TASK.md) | ✅ | 60m | E24.b | → claude |
 | E24.d | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay smoke: captaincy handover, alternating picks, swap, return, reset by both, ready"](tasks/E24-lobby-draft/d-draft-smoke/TASK.md) | ✅ | 45m | E24.c | → claude |
-| E25 | **[Fixes from the developer's review (2026-12-15)](tasks/E25-review-fixes/GROUP.md)** | ◐ |  | E22, E24 |  |
+| E25 | **[Fixes from the developer's review (2026-12-15)](tasks/E25-review-fixes/GROUP.md)** | ✅ |  | E22, E24 |  |
 | E25.a | &nbsp;&nbsp;&nbsp;&nbsp;[Menu texts, visible room key, a confirmed default marked as picked](tasks/E25-review-fixes/a-menu-texts/TASK.md) | ✅ | 30m | E22.q | → claude |
 | E25.b | &nbsp;&nbsp;&nbsp;&nbsp;[Fixed menu keys (arrows, Enter, Backspace, Space) and no gamepad chatter](tasks/E25-review-fixes/b-menu-keys/TASK.md) | ✅ | 40m | E25.a | → claude |
 | E25.c | &nbsp;&nbsp;&nbsp;&nbsp;[Minimap: small digits, hidden objects not marked](tasks/E25-review-fixes/c-minimap-marks/TASK.md) | ✅ | 40m | E25.b | → claude |
@@ -229,7 +229,7 @@
 | E25.t | &nbsp;&nbsp;&nbsp;&nbsp;[Field tiles garbled after a goal sometimes (drawing only)](tasks/E25-review-fixes/t-goal-field-tiles/TASK.md) | ✅ | 60m |  | → claude |
 | E25.u | &nbsp;&nbsp;&nbsp;&nbsp;[Fix the field tiles garbled after a goal (needs the developer's screenshot and conditions)](tasks/E25-review-fixes/u-goal-field-tiles-fix/TASK.md) | ✅ | 90m | E25.t | → claude |
 | E25.v | &nbsp;&nbsp;&nbsp;&nbsp;[Show why a player only watches (other game pack), reset an emptied room at the result, keep the smoke's log apart](tasks/E25-review-fixes/v-net-watch-reason/TASK.md) | ✅ | 90m | E25.u | → claude |
-| E25.w | &nbsp;&nbsp;&nbsp;&nbsp;["Security: a server's mod version must not escape the net-mods cache folder"](tasks/E25-review-fixes/w-mod-cache-path/TASK.md) | ☐ ▶ | 30m |  | → claude |
+| E25.w | &nbsp;&nbsp;&nbsp;&nbsp;["Security: a server's mod version must not escape the net-mods cache folder"](tasks/E25-review-fixes/w-mod-cache-path/TASK.md) | ✅ | 30m |  | → claude |
 | E26 | **[Netplay visual smoothing (deferred until needed)](tasks/E26-net-smoothing/GROUP.md)** | ⏸ |  | E25 |  |
 | E26.a | &nbsp;&nbsp;&nbsp;&nbsp;[Smooth remote-object corrections after a rollback (drawing only)](tasks/E26-net-smoothing/a-remote-correction-smoothing/TASK.md) | ⏸ | 120m | E25.o |  |
 | E27 | **[Team editor revision from the developer's review (2026-12-15)](tasks/E27-editor-review/GROUP.md)** | ✅ |  | E7 |  |
@@ -256,7 +256,7 @@
 | E28.d | &nbsp;&nbsp;&nbsp;&nbsp;[Hard keepers close the blind spots (near post, far corner, ball behind), measured](tasks/E28-bot-levels/d-keeper-blind-spots/TASK.md) | ✅ | 90m | E28.c | → claude |
 | E28.e | &nbsp;&nbsp;&nbsp;&nbsp;[Bots read the game and change tactics by level](tasks/E28-bot-levels/e-tactics/TASK.md) | ✅ | 120m | E28.c | → claude |
 | E29 | **["Server administration: web panel and CLI over a local admin API"](tasks/E29-server-admin/GROUP.md)** | ☐ |  | E5, E24 |  |
-| E29.a | &nbsp;&nbsp;&nbsp;&nbsp;[Admin API design: docs/ADMIN.md](tasks/E29-server-admin/a-design/TASK.md) | ☐ | 45m | E25.w | → claude |
+| E29.a | &nbsp;&nbsp;&nbsp;&nbsp;[Admin API design: docs/ADMIN.md](tasks/E29-server-admin/a-design/TASK.md) | ☐ ▶ | 45m | E25.w | → claude |
 | E29.b | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: admin snapshot of a room"](tasks/E29-server-admin/b-admin-snapshot/TASK.md) | ☐ | 60m | E29.a | → claude |
 | E29.c | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: admin player actions"](tasks/E29-server-admin/c-player-actions/TASK.md) | ☐ | 60m | E29.b | → claude |
 | E29.d | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: admin room and match actions"](tasks/E29-server-admin/d-room-actions/TASK.md) | ☐ | 60m | E29.c | → claude |
