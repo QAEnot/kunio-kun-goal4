@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using Kunio.Game.Content.Packs;
+using Kunio.Game.Content.Text;
 using Kunio.Game.Core;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Core.Shots;
@@ -92,8 +93,11 @@ namespace Kunio.Game.Content.TeamFiles
             return IndexedPng.Encode(width, height, sheet, palette);
         }
 
-        /// <summary>The JSON description of <paramref name="path"/> (sheet <paramref name="sheetFile"/>, its cell size and anchor).</summary>
-        public static string Json(ClassicPrgRom rom, ShotPath path, SuperInfo info, string sheetFile, int cellWidth, int cellHeight, int anchorX, int anchorY)
+        /// <summary>The JSON description of <paramref name="path"/> (sheet <paramref name="sheetFile"/>, its cell size and anchor); E27.p: with
+        /// <paramref name="notes"/> (the editor's language) <c>//</c> comments say what each block means, what the import reads and how to make
+        /// a new super from it.</summary>
+        public static string Json(ClassicPrgRom rom, ShotPath path, SuperInfo info, string sheetFile, int cellWidth, int cellHeight, int anchorX, int anchorY,
+            Strings? notes = null)
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (path is null) throw new ArgumentNullException(nameof(path));
@@ -104,30 +108,55 @@ namespace Kunio.Game.Content.TeamFiles
             using (var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
             {
                 w.WriteStartObject();
+                JsonNotes.Note(w, notes, "superjson.f1.header");
+                JsonNotes.Note(w, notes, "superjson.f1.format");
                 w.WriteNumber("format", Format);
+                JsonNotes.Note(w, notes, "superjson.f1.super");
                 w.WriteString("super", Hex(info.Id));
+                JsonNotes.Note(w, notes, "superjson.name");
                 w.WriteStartObject("name");
                 w.WriteString("ru", info.NameRu);
                 w.WriteString("en", info.NameEn);
                 w.WriteEndObject();
+                JsonNotes.Note(w, notes, "superjson.f1.rule");
                 w.WriteString("rule", info.Rule == ShotRule.Hack ? "hack" : "original");
-                if (info.Power is int power) w.WriteNumber("power", power);
-                if (info.Kicker.Length > 0) w.WriteString("kicker", info.Kicker);
+                if (info.Power is int power)
+                {
+                    JsonNotes.Note(w, notes, "superjson.f1.power");
+                    w.WriteNumber("power", power);
+                }
+                if (info.Kicker.Length > 0)
+                {
+                    JsonNotes.Note(w, notes, "superjson.f1.kicker");
+                    w.WriteString("kicker", info.Kicker);
+                }
+                JsonNotes.Note(w, notes, "superjson.f1.end");
                 w.WriteString("end", path.End.ToString().ToLowerInvariant());
+                JsonNotes.Note(w, notes, "superjson.f1.kick");
                 w.WriteStartObject("kick");
                 w.WriteNumber("x", ShotPreview.KickX); w.WriteNumber("y", ShotPreview.KickY); w.WriteNumber("z", ShotPreview.KickZ);
                 w.WriteEndObject();
+                JsonNotes.Note(w, notes, "superjson.f1.sheet");
                 w.WriteStartObject("sheet");
+                JsonNotes.Note(w, notes, "superjson.f1.sheet.file");
                 w.WriteString("file", sheetFile);
+                JsonNotes.Note(w, notes, "superjson.f2.art.cell");
                 w.WriteNumber("cellWidth", cellWidth); w.WriteNumber("cellHeight", cellHeight);
+                JsonNotes.Note(w, notes, "superjson.f2.art.anchor");
                 w.WriteNumber("anchorX", anchorX); w.WriteNumber("anchorY", anchorY);
+                JsonNotes.Note(w, notes, "superjson.f1.sheet.columns");
                 w.WriteNumber("columns", Math.Max(1, Math.Min(Columns, looks.Count)));
+                JsonNotes.Note(w, notes, "superjson.f1.sheet.indices");
                 w.WriteString("indices", "0 background, 4 x palette row + colour 1-3 (the ball's sprite palette), 253 labels, 254 grid");
                 w.WriteEndObject();
+                JsonNotes.Note(w, notes, "superjson.f1.looks");
                 w.WriteStartArray("looks");
+                int cell = 0;
                 foreach (var (animation, set, bank) in looks)
                 {
                     w.WriteStartObject();
+                    JsonNotes.Note(w, notes, "superjson.f1.look", cell, cell % Columns, cell / Columns, animation, Hex(animation));
+                    cell++;
                     w.WriteString("frame", Hex(animation & 0x7F));
                     w.WriteBoolean("mirrored", animation < 0x80);
                     w.WriteString("spriteSet", Hex(set));
@@ -135,12 +164,15 @@ namespace Kunio.Game.Content.TeamFiles
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
+                JsonNotes.Note(w, notes, "superjson.f1.phases");
                 w.WriteStartArray("phases");
+                int index = 0;
                 foreach ((int link, int from, int to) in phases)
                 {
                     ShotFrame first = path.Frames[from];
                     SuperLink l = ShotPreview.Link(rom, info.Rule, link);
                     w.WriteStartObject();
+                    JsonNotes.Note(w, notes, "superjson.f1.phase", index++, from, to);
                     w.WriteString("link", Hex(link));
                     w.WriteNumber("subtype", first.Subtype);
                     w.WriteNumber("speedScale", Scale(rom, first.Subtype));
@@ -162,6 +194,7 @@ namespace Kunio.Game.Content.TeamFiles
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
+                JsonNotes.Note(w, notes, "superjson.f1.path");
                 w.WriteStartArray("path");
                 int phase = 0;
                 for (int f = 0; f < path.Frames.Count; f++)
@@ -177,7 +210,7 @@ namespace Kunio.Game.Content.TeamFiles
                 w.WriteString("pathColumns", "x, y, z (field units), phase, look");
                 w.WriteEndObject();
             }
-            return Encoding.UTF8.GetString(stream.ToArray());
+            return Encoding.UTF8.GetString(JsonNotes.Apply(stream.ToArray(), notes));
         }
 
         /// <summary>The path's phases: runs of frames with the same link and subtype (link id, first and last frame).</summary>

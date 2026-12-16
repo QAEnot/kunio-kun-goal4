@@ -1,8 +1,8 @@
 ---
 id: E27.p
 title: Super JSON with comments: how phases work and where the sprites come from
-status: todo
-estimate: 1h30m
+status: done
+estimate: 90m
 depends: E27.h
 scope: src/Game.Content/Teams/SuperFile.cs; src/Game.Content/Teams/SuperSheet.cs; src/Game.Content/Packs/ModWriter.cs; godot/Scripts/TeamEditor/SupersView.cs; godot/Scripts/Boot/RomPicker.cs; data/text/; docs/CONTENT_PACKS.md; tests/Game.Content.Tests/Teams/; tasks/E27-editor-review/p-super-json-comments/
 owner:

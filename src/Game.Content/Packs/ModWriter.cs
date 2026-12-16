@@ -107,7 +107,7 @@ namespace Kunio.Game.Content.Packs
         /// missing): <c>supers/&lt;id&gt;.super.json</c> (kind <c>super</c>) and, with <paramref name="artPng"/>, its art
         /// <c>graphics/&lt;id&gt;.super.png</c> (kind <c>super-art</c>; without it a former art file is removed). Returns the mod folder.</summary>
         public static string SaveSuper(string modsDir, string packId, string packName, string basePackId, string baseVersion, string id, string nameRu,
-            string nameEn, Kunio.Game.Core.Shots.CustomSuper super, byte[]? artPng = null, SuperArtLayout? layout = null)
+            string nameEn, Kunio.Game.Core.Shots.CustomSuper super, byte[]? artPng = null, SuperArtLayout? layout = null, Kunio.Game.Content.Text.Strings? notes = null)
         {
             if (super is null) throw new ArgumentNullException(nameof(super));
             if (!SuperFile.IsId(id)) throw new PackValidationException(PackError.InvalidValue, packId, SuperFile.PathOf(id), "the super's id must match ^[a-z0-9][a-z0-9-]{0,31}$");
@@ -118,7 +118,7 @@ namespace Kunio.Game.Content.Packs
                 try { SuperArt.Decode(artPng, layout); }
                 catch (FormatException x) { throw new PackValidationException(PackError.InvalidValue, packId, artPath, x.Message); }
             }
-            byte[] json = SuperFile.ToJson(id, nameRu, nameEn, super, artPath, artPng != null ? layout : null, packId);
+            byte[] json = SuperFile.ToJson(id, nameRu, nameEn, super, artPath, artPng != null ? layout : null, packId, notes);   // E27.p: commented
             string dir = Folder(modsDir, packId);
             bool existed = Read(dir) != null;
             JsonObject manifest = Read(dir) ?? New(packId, packName, basePackId, baseVersion);

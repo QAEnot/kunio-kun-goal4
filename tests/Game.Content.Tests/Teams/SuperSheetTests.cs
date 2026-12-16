@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.TeamFiles;
+using Kunio.Game.Content.Text;
 using Kunio.Game.Core;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Core.Shots;
@@ -60,5 +61,38 @@ public sealed class SuperSheetTests
                 Assert.Equal(path.Frames[f].Z, p[2].GetInt32());
             }
         }
+    }
+    // E27.p: the classic export with // comments (the editor's language) holds the same JSON values, read with the game's options;
+    // every look cell names its own-super look numbers.
+    [SkippableTheory]
+    [InlineData("ru")]
+    [InlineData("en")]
+    public void CommentedExportHoldsTheSameValues(string language)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        ShotPath path = ShotPreview.Run(rom, ShotRule.Original, 0x1D);
+        SuperSheet.Png(path, Square, new byte[48], out int w, out int h, out int ax, out int ay);
+        var info = new SuperInfo { Id = 0x1D, Rule = ShotRule.Original, Power = 7, Kicker = "K" };
+        Strings notes = Strings.Create(language);
+        string plain = SuperSheet.Json(rom, path, info, "x.png", w, h, ax, ay);
+        string commented = SuperSheet.Json(rom, path, info, "x.png", w, h, ax, ay, notes);
+        Assert.DoesNotContain("\"//\"", commented);
+        Assert.Contains("// " + notes["superjson.f1.looks"].Split('\n')[0], commented);
+        var looks = SuperSheet.Looks(path);
+        for (int i = 0; i < looks.Count; i++)
+            Assert.Contains("// " + notes.Format("superjson.f1.look", i, i % SuperSheet.Columns, i / SuperSheet.Columns, looks[i].Animation,
+                "$" + looks[i].Animation.ToString("X2")), commented);
+        Assert.ThrowsAny<JsonException>(() => JsonDocument.Parse(commented));                 // plain JSON readers refuse comments
+        using JsonDocument a = JsonDocument.Parse(plain);
+        using JsonDocument b = JsonDocument.Parse(commented, JsonNotes.ReadOptions);
+        Assert.Equal(Compact(a.RootElement), Compact(b.RootElement));
+    }
+
+    private static string Compact(JsonElement e)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream)) e.WriteTo(w);
+        return System.Text.Encoding.UTF8.GetString(stream.ToArray());
     }
 }

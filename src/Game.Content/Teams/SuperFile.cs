@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Kunio.Game.Content.Packs;
+using Kunio.Game.Content.Text;
 using Kunio.Game.Core.Shots;
 
 namespace Kunio.Game.Content.TeamFiles
@@ -122,6 +123,10 @@ namespace Kunio.Game.Content.TeamFiles
         /// <summary>The file's path in its mod.</summary>
         public string Path => PathOf(Id);
 
+        // E27.p: the phase fields the comment before "phases" explains, in the order a phase is written.
+        private static readonly string[] PhaseNotes =
+            { "speed", "lift", "gravity", "aim", "duration", "wait", "strength", "limit", "next", "sound", "frames", "after" };
+
         public static string PathOf(string id) => $"supers/{id}.super.json";
 
         public static string ArtPathOf(string id) => $"graphics/{id}.super.png";
@@ -133,7 +138,7 @@ namespace Kunio.Game.Content.TeamFiles
             if (json is null) throw new ArgumentNullException(nameof(json));
             if (json.Length > ContentPack.MaxJsonBytes) throw Error(PackError.LimitExceeded, packId, path, "JSON file larger than 4 MiB");
             JsonDocument doc;
-            try { doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 64 }); }
+            try { doc = JsonDocument.Parse(json, JsonNotes.ReadOptions); }               // E27.p: comments skipped
             catch (JsonException e) { throw Error(PackError.ManifestInvalid, packId, path, $"not valid JSON: {e.Message}"); }
             using (doc)
             {
@@ -235,35 +240,56 @@ namespace Kunio.Game.Content.TeamFiles
             return p;
         }
 
-        /// <summary>The super file (format 2) of <paramref name="super"/>, checked by <see cref="Parse"/>.</summary>
+        /// <summary>The super file (format 2) of <paramref name="super"/>, checked by <see cref="Parse"/>; E27.p: with <paramref name="notes"/>
+        /// (the editor's language) <c>//</c> comments say what each block does, how to make a new super and where the ball's look comes from.</summary>
         public static byte[] ToJson(string id, string nameRu, string nameEn, CustomSuper super, string? artFile = null, SuperArtLayout? layout = null,
-            string? packId = null)
+            string? packId = null, Strings? notes = null)
         {
             if (super is null) throw new ArgumentNullException(nameof(super));
             using var stream = new MemoryStream();
             using (var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
             {
+                bool art = artFile != null && layout != null;
                 w.WriteStartObject();
+                JsonNotes.Note(w, notes, "superjson.f2.header");
+                JsonNotes.Note(w, notes, art ? "superjson.f2.looks_art" : "superjson.f2.looks_rom");
+                JsonNotes.Note(w, notes, "superjson.f2.format");
                 w.WriteNumber("format", Format);
+                JsonNotes.Note(w, notes, "superjson.f2.id");
                 w.WriteString("id", id);
+                JsonNotes.Note(w, notes, "superjson.name");
                 w.WriteStartObject("name");
                 w.WriteString("ru", nameRu);
                 w.WriteString("en", nameEn);
                 w.WriteEndObject();
-                if (super.StartSound != 0) w.WriteNumber("startSound", super.StartSound);
-                if (artFile != null && layout != null)
+                if (super.StartSound != 0)
                 {
+                    JsonNotes.Note(w, notes, "superjson.f2.start_sound");
+                    w.WriteNumber("startSound", super.StartSound);
+                }
+                if (art)
+                {
+                    JsonNotes.Note(w, notes, "superjson.f2.art");
                     w.WriteStartObject("art");
-                    w.WriteString("file", artFile);
-                    w.WriteNumber("cellWidth", layout.CellWidth); w.WriteNumber("cellHeight", layout.CellHeight);
+                    JsonNotes.Note(w, notes, "superjson.f2.art.file");
+                    w.WriteString("file", artFile!);
+                    JsonNotes.Note(w, notes, "superjson.f2.art.cell");
+                    w.WriteNumber("cellWidth", layout!.CellWidth); w.WriteNumber("cellHeight", layout.CellHeight);
+                    JsonNotes.Note(w, notes, "superjson.f2.art.anchor");
                     w.WriteNumber("anchorX", layout.AnchorX); w.WriteNumber("anchorY", layout.AnchorY);
+                    JsonNotes.Note(w, notes, "superjson.f2.art.looks", layout.Looks - 1);
                     w.WriteNumber("looks", layout.Looks);
                     w.WriteEndObject();
                 }
+                else JsonNotes.Note(w, notes, "superjson.f2.no_art");
+                JsonNotes.Note(w, notes, "superjson.f2.phases");
+                foreach (string field in PhaseNotes) JsonNotes.Note(w, notes, "superjson.f2.p." + field);
                 w.WriteStartArray("phases");
+                int index = 0;
                 foreach (SuperPhase p in super.Phases)
                 {
                     w.WriteStartObject();
+                    JsonNotes.Note(w, notes, "superjson.f2.phase", index++);
                     w.WriteNumber("speed", p.Speed);
                     w.WriteNumber("lift", p.Lift);
                     if (p.Gravity != 0x80) w.WriteNumber("gravity", p.Gravity);
@@ -299,7 +325,7 @@ namespace Kunio.Game.Content.TeamFiles
                 w.WriteEndArray();
                 w.WriteEndObject();
             }
-            byte[] json = stream.ToArray();
+            byte[] json = JsonNotes.Apply(stream.ToArray(), notes);
             Parse(json, packId, PathOf(id));
             return json;
         }

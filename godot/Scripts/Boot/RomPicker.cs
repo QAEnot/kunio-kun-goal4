@@ -680,7 +680,7 @@ public partial class RomPicker : Control
             ok &= view.Supers.Super == 0x1D && looks > 1;
             string superPng = System.IO.Path.Combine(mods, "brazil-super.png");        // E27.d: the export writes the sheet and the JSON
             bool exported = view.Supers.Export(superPng) && System.IO.File.Exists(System.IO.Path.ChangeExtension(superPng, ".json"))
-                && System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(System.IO.Path.ChangeExtension(superPng, ".json"))).RootElement.GetProperty("path").GetArrayLength() == shot!.Frames.Count;
+                && System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(System.IO.Path.ChangeExtension(superPng, ".json")), Kunio.Game.Content.TeamFiles.JsonNotes.ReadOptions).RootElement.GetProperty("path").GetArrayLength() == shot!.Frames.Count;
             ok &= exported;
             int roster = view.Roster.Frame;                                         // E27.a: the roster stands in movement $01's frame
             ok &= KunioSession.SpriteImage == null || roster >= 0;
