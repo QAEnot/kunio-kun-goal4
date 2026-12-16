@@ -21,7 +21,7 @@ edit, max players, lock) is applied and kept in `admin-state.json`, read at star
 
 ## Context
 `server.conf` is the operator's file and is never rewritten. A new key applies to new handshakes; connected players stay.
-The room name of a running room changes at the next room (or in LobbyState if docs/ADMIN.md says so).
+The room name changes at once (E29.d, LobbyState); this leaf saves it in admin-state.json.
 
 ## Read first
 - `docs/ADMIN.md`; `Allowlist.cs` (format, reload); `HostCommand.cs` (accept callback, ReadKey, OpenRoom).
