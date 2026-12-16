@@ -11,8 +11,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 - Netplay order (2026-12-09): E20.l → m → n (kits on the game's screens), then **E24 lobby draft** (captains pick the
   players into positions; E24.a asks the open points of its GROUP.md first), then E22.l.
 
+- Server administration (developer 2026-12-16): **E29** web panel + CLI, access through an SSH tunnel; chain E29.a → l.
+- Versions, updates through the server, spectator role, waiting screens: **E30**, starts with the design E30.a (needs user).
+
 ## Open questions for the developer
-- (none: E20.g answered 2026-12-09: an AI side takes a random kit that does not clash.)
+- E30.a: older versions side by side, package source (server or link), signed packages, what the update includes, info spectator
+  enough, spectator limit, waiting-screen animation.
 
 ## Working agreements
 - Reports to the developer: short (about 15 lines), Russian, details in the task's NOTES.md.
@@ -33,7 +37,8 @@ The top part is written by hand by the coordinator; the part below the marker is
 - none
 
 ## Ready for claude
-- none
+- E29.a 45m: [Admin API design: docs/ADMIN.md](E29-server-admin/a-design/TASK.md)
+- E30.a 60m: ["Design: updates through the server, spectator role, waiting screens"](E30-updates-spectators/a-design/TASK.md)
 
 ## Waiting on the developer (needs: user)
-- none
+- E30.a 60m: ["Design: updates through the server, spectator role, waiting screens"](E30-updates-spectators/a-design/TASK.md)

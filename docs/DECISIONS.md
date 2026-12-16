@@ -93,6 +93,11 @@ the linked file.
   spectators. [E24](../tasks/E24-lobby-draft/GROUP.md), [NETPLAY §5](NETPLAY.md#5-lobby-menus-and-series)
 - 2026-12-09: the lobby sends the list of players with their names (message 0x15 Players); a captain whose connection fails is
   replaced by the lowest-numbered human of the team still present. [E5.f NOTES](../tasks/E5-netplay/f-server-core/NOTES.md)
+- 2026-12-16: server administration: a web panel built into the dedicated server plus a CLI over the same admin API; access only
+  through an SSH tunnel (the admin port listens on loopback). [E29](../tasks/E29-server-admin/GROUP.md)
+- 2026-12-16: the server offers a client its own version and exchanges the data the game needs; a player who declines stays as a
+  spectator; a spectator role with watching the match; animated waiting screens (e.g. the locker room). Design and open points:
+  [E30](../tasks/E30-updates-spectators/GROUP.md)
 - 2026-12-09: player health: stalled 1 s / away 60 s without buttons / disconnected 5 s without packets → the AI plays, the player
   takes over again on return; a dropped player's slot is kept 5 minutes unless the captain (or its successor) puts another human
   there; quitting frees the slot at once; in a held break the team votes to wait for its absent players (majority, undecided =

@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 346 из 346 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 346 из 359 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -254,6 +254,19 @@
 | E28.c | &nbsp;&nbsp;&nbsp;&nbsp;[Keepers at Medium/Hard read a shot (B in the right frame) with the catch rate as the level's regulator](tasks/E28-bot-levels/c-keeper-decisions/TASK.md) | ✅ | 90m | E28.a | → claude |
 | E28.d | &nbsp;&nbsp;&nbsp;&nbsp;[Hard keepers close the blind spots (near post, far corner, ball behind), measured](tasks/E28-bot-levels/d-keeper-blind-spots/TASK.md) | ✅ | 90m | E28.c | → claude |
 | E28.e | &nbsp;&nbsp;&nbsp;&nbsp;[Bots read the game and change tactics by level](tasks/E28-bot-levels/e-tactics/TASK.md) | ✅ | 120m | E28.c | → claude |
+| E29 | **["Server administration: web panel and CLI over a local admin API"](tasks/E29-server-admin/GROUP.md)** | ☐ |  | E5, E24 |  |
+| E29.a | &nbsp;&nbsp;&nbsp;&nbsp;[Admin API design: docs/ADMIN.md](tasks/E29-server-admin/a-design/TASK.md) | ☐ ▶ | 45m |  | → claude |
+| E29.b | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: admin snapshot of a room"](tasks/E29-server-admin/b-admin-snapshot/TASK.md) | ☐ | 60m | E29.a | → claude |
+| E29.c | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: admin player actions"](tasks/E29-server-admin/c-player-actions/TASK.md) | ☐ | 60m | E29.b | → claude |
+| E29.d | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: admin room and match actions"](tasks/E29-server-admin/d-room-actions/TASK.md) | ☐ | 60m | E29.c | → claude |
+| E29.e | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Server: HTTP admin host on loopback"](tasks/E29-server-admin/e-http-host/TASK.md) | ☐ | 60m | E29.b | → claude |
+| E29.f | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Server: action endpoints, bans and live config"](tasks/E29-server-admin/f-bans-live-config/TASK.md) | ☐ | 60m | E29.d, E29.e | → claude |
+| E29.g | &nbsp;&nbsp;&nbsp;&nbsp;["Web panel: status, players and log (read-only)"](tasks/E29-server-admin/g-panel-status/TASK.md) | ☐ | 60m | E29.f | → claude |
+| E29.h | &nbsp;&nbsp;&nbsp;&nbsp;["Web panel: actions with confirmations"](tasks/E29-server-admin/h-panel-actions/TASK.md) | ☐ | 60m | E29.g, E29.i | → claude |
+| E29.i | &nbsp;&nbsp;&nbsp;&nbsp;["Announcements: protocol 7 ServerNotice, shutdown countdown, client banner"](tasks/E29-server-admin/i-server-notices/TASK.md) | ☐ | 60m | E29.d, E29.g | → claude |
+| E29.j | &nbsp;&nbsp;&nbsp;&nbsp;["CLI: Kunio.Game.Server admin <command>"](tasks/E29-server-admin/j-admin-cli/TASK.md) | ☐ | 60m | E29.i | → claude |
+| E29.k | &nbsp;&nbsp;&nbsp;&nbsp;["Deploy: SSH tunnel guide, Docker, systemd, release archive"](tasks/E29-server-admin/k-deploy/TASK.md) | ☐ | 45m | E29.h, E29.j | → claude |
+| E29.l | &nbsp;&nbsp;&nbsp;&nbsp;["Smoke: a server with bot clients driven through the admin CLI"](tasks/E29-server-admin/l-admin-smoke/TASK.md) | ☐ | 45m | E29.h, E29.j | → claude |
 | E3 | **[Start a match without a Mesen capture](tasks/E3-match-start/GROUP.md)** | ✅ |  |  |  |
 | E3.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Surveys: boot-to-kickoff chain and option bytes](tasks/E3-match-start/E3.1-survey/GROUP.md)** | ✅ |  |  |  |
 | E3.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Survey: from the menus to the first kickoff](tasks/E3-match-start/E3.1-survey/a-init-chain/TASK.md) | ✅ | 60m |  |  |
@@ -288,6 +301,8 @@
 | E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Reference captures from power-on to the first kickoff entry (Mesen)](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ✅ | 60m | E3.1.a | → claude |
 | E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ✅ | 45m | E3.3.f | → claude |
 | E3.6 | &nbsp;&nbsp;&nbsp;&nbsp;[Start, half-time and results screens drawn like the ROM and Mesen](tasks/E3-match-start/E3.6-screens-check/TASK.md) | ✅ | 60m | E3.3.f | → claude |
+| E30 | **["Netplay versions: the server offers its version; spectator role; waiting screens"](tasks/E30-updates-spectators/GROUP.md)** | ☐ |  | E5, E24 |  |
+| E30.a | &nbsp;&nbsp;&nbsp;&nbsp;["Design: updates through the server, spectator role, waiting screens"](tasks/E30-updates-spectators/a-design/TASK.md) | ☐ ▶ | 60m |  | → claude |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ✅ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |
