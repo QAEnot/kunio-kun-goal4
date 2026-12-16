@@ -25,6 +25,7 @@
     document.querySelectorAll("[data-i18n]").forEach(e => { e.textContent = t(e.dataset.i18n); });
     document.querySelectorAll("[data-i18n-placeholder]").forEach(e => { e.placeholder = t(e.dataset.i18nPlaceholder); });
     $("lang").textContent = lang === "ru" ? "EN" : "RU";
+    buildSettings();
     if (last) render(last);
     renderLog();
   }
@@ -59,12 +60,15 @@
     $("login-error").textContent = message || "";
   }
 
+  let tab = "overview";
+  const TABS = ["overview", "settings", "admin"];
+
   function show(inside) {
     $("login").hidden = inside;
-    $("overview").hidden = !inside;
+    for (const id of TABS) $(id).hidden = !inside || id !== tab;
     $("tabs").hidden = !inside;
     $("logout").hidden = !inside;
-    $("conn").textContent = "";
+    if (!inside) $("conn").textContent = "";
   }
 
   // ---- live data ----
@@ -167,9 +171,17 @@
       ]);
     }
     players(v.players, Date.parse(server.startedAt) + server.uptimeMs);
+    roomActions(v.status);
+    countdownInfo(server);
+    if (!settingsTouched) fillSettings(room);
   }
 
+  let playersKey = "";
+
   function players(rows, serverNow) {
+    const key = JSON.stringify([rows, last.status.room.phase, last.status.match && [last.status.match.paused], lang, Math.floor(serverNow / 1000)]);
+    if (key === playersKey) return;                                              // same rows: keep the buttons under the mouse
+    playersKey = key;
     const body = $("players").tBodies[0];
     body.replaceChildren();
     for (const p of rows) {
@@ -183,7 +195,7 @@
       else if (p.waitingToJoin) health += ` (${t("waiting")})`;
       tr.append(el("td", p.id), nameCell, el("td", p.address || "—"), el("td", p.number || "—"), el("td", place),
         el("td", t("role." + p.role)), el("td", health, "health-" + p.health), el("td", p.rttMs < 0 ? "—" : p.rttMs + " ms"),
-        el("td", t(p.packMatches ? "pack.ok" : "pack.bad")));
+        el("td", t(p.packMatches ? "pack.ok" : "pack.bad")), playerActions(p));
       body.append(tr);
     }
   }
@@ -203,6 +215,268 @@
     if (atEnd) box.scrollTop = box.scrollHeight;
   }
 
+
+  // ---- actions (E29.h, docs/ADMIN.md §5) ----
+
+  function toast(text, ok) {
+    const box = $("toast");
+    box.textContent = text;
+    box.className = ok ? "ok" : "bad";
+    box.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => { box.hidden = true; }, ok ? 3000 : 8000);
+  }
+
+  // Sends an action; shows the server's error (or the answer's extra fields through done) and answers the JSON or null.
+  async function act(method, path, body, done) {
+    try {
+      const r = await api(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+      let json = null;
+      try { json = await r.json(); } catch (e) { /* no body */ }
+      if (!r.ok) {
+        toast(`${t("error")} ${r.status}${json && json.error ? " " + json.error : ""}: ${json && json.message ? json.message : ""}`, false);
+        return null;
+      }
+      toast(done ? done(json) : t("done"), true);
+      return json;
+    } catch (e) {
+      if (e.message !== "token") toast(t("error") + ": " + e.message, false);
+      return null;
+    }
+  }
+
+  const ask = (key, values) => window.confirm(fill(t(key), values || {}));
+
+  function button(key, onClick, why, danger) {
+    const b = el("button", t(key), danger ? "danger" : "");
+    b.type = "button";
+    if (why) { b.disabled = true; b.title = t(why); }
+    b.addEventListener("click", onClick);
+    return b;
+  }
+
+  // The reason (an i18n key) an action is not allowed now, "" when it is.
+  function refused(action, status, p) {
+    const phase = status.room.phase, match = status.match;
+    switch (action) {
+      case "captain": return ["room", "teamSelect", "tactics", "result"].includes(phase) ? "" : "why.captain";
+      case "free": return !(p && p.keptUntil) ? "why.notKept" : ["match", "result"].includes(phase) ? "" : "why.matchOnly";
+      case "host": return p && p.host ? "why.already" : p && p.keptUntil ? "why.gone" : "";
+      case "kick": case "toList": return p && p.keptUntil ? "why.gone" : action === "toList" && p && p.role !== "player" ? "why.noNumber" : "";
+      case "resetDraft": case "settings": return phase === "room" ? "" : "why.roomOnly";
+      case "forceStart": return phase === "tactics" ? "" : "why.tacticsOnly";
+      case "abort": return phase === "match" ? "" : "why.matchOnly";
+      case "nextGame": return phase === "result" ? "" : "why.resultOnly";
+      case "releasePause": return match && match.paused ? "" : "why.notPaused";
+      case "endBreak": return match && match.breakHeld ? "" : "why.noBreak";
+    }
+    return "";
+  }
+
+  function playerActions(p) {
+    const s = last.status, cell = el("td"), box = el("div", null, "actions"), who = { name: p.name, id: p.id };
+    const path = `/api/players/${p.id}/`;
+    box.append(
+      button("a.kick", () => {
+        if (!ask("ask.kick", who)) return;
+        const reason = window.prompt(t("ask.reason"), "");
+        if (reason !== null) act("POST", path + "kick", { reason });
+      }, refused("kick", s, p), true),
+      button("a.ban", () => banPlayer(p), "", true),
+      button("a.host", () => act("POST", path + "host"), refused("host", s, p)),
+      button("a.captain", () => {
+        let body = {};
+        if (p.role === "list" || p.side === null) {
+          const side = window.prompt(t("ask.side"), "1");
+          if (side === null) return;
+          body = { side: Number(side) - 1 };
+        }
+        act("POST", path + "captain", body);
+      }, refused("captain", s, p)),
+      button("a.toList", () => { if (s.room.phase === "room" || ask("ask.toList", who)) act("POST", path + "to-list"); }, refused("toList", s, p)),
+      button("a.free", () => { if (ask("ask.free", { number: p.number })) act("POST", `/api/slots/${p.number}/free`); }, refused("free", s, p), true));
+    cell.append(box);
+    return cell;
+  }
+
+  async function banPlayer(p) {
+    const byIp = p.address && window.confirm(fill(t("ask.banIp"), { name: p.name, address: p.address }));
+    if (!byIp && !ask("ask.banName", { name: p.name })) return;
+    const minutes = window.prompt(t("ask.minutes"), "");
+    if (minutes === null) return;
+    const reason = window.prompt(t("ask.reason"), "");
+    if (reason === null) return;
+    const body = { kind: byIp ? "ip" : "name", value: byIp ? p.address : p.name, reason };
+    if (minutes.trim()) body.minutes = Number(minutes);
+    if (await act("POST", "/api/bans", body, j => fill(t("ban.added"), { id: j.id, kicked: j.kicked.length }))) loadBans();
+  }
+
+  function roomActions(status) {
+    const box = $("room-actions");
+    box.replaceChildren(
+      button("a.resetDraft", () => { if (ask("ask.resetDraft")) act("POST", "/api/room/reset-draft"); }, refused("resetDraft", status)),
+      button("a.forceStart", () => { if (ask("ask.forceStart")) act("POST", "/api/room/force-start"); }, refused("forceStart", status)),
+      button("a.abort", () => { if (ask("ask.abort")) act("POST", "/api/room/abort-match"); }, refused("abort", status), true),
+      button("a.releasePause", () => act("POST", "/api/room/release-pause"), refused("releasePause", status)),
+      button("a.endBreak", () => { if (ask("ask.endBreak")) act("POST", "/api/room/end-break"); }, refused("endBreak", status)),
+      button("a.nextGame", () => act("POST", "/api/room/next-game", { newSeries: false }), refused("nextGame", status)),
+      button("a.newSeries", () => { if (ask("ask.newSeries")) act("POST", "/api/room/next-game", { newSeries: true }); }, refused("nextGame", status)));
+  }
+
+  function countdownInfo(server) {
+    $("countdown-info").textContent = server.shutdownAt
+      ? fill(t(server.shutdownKind === "restart" ? "countdown.restartAt" : "countdown.shutdownAt"),
+        { left: duration(Date.parse(server.shutdownAt) - Date.now()) })
+      : t("countdown.none");
+    $("do-cancel").disabled = !server.shutdownAt;
+  }
+
+  // ---- settings (the Room's match settings, MatchConfig's ranges) ----
+
+  const FIELDS = [
+    ["mode", ["minibattle", "penaltyTournament", "penaltyTraining"]], ["halfSeconds", 60, 600, 60], ["overtime", "bool"],
+    ["overtimeSeconds", 30, 600, 30], ["penalties", "bool"], ["botSpeed", ["normal", "medium", "hard"]], ["humidity", 0, 100, 20],
+    ["rain", 0, 4, 1], ["wind", 0, 4, 1], ["surface", ["grass", "ground", "sand"]], ["lightning", 0, 3, 1], ["tornado", 0, 3, 1],
+    ["autoban", "bool"], ["autobanCount", 0, 10, 1], ["captainMayMoveHumans", "bool"], ["allowSameTeam", "bool"],
+    ["view", ["classic", "wide", "fill"]], ["shots", ["original", "hack"]],
+  ];
+  let settingsTouched = false;
+
+  function buildSettings() {
+    const form = $("settings-form");
+    form.replaceChildren();
+    for (const [name, a, max, step] of FIELDS) {
+      const label = el("label");
+      label.append(el("span", t("set." + name)));
+      let input;
+      if (Array.isArray(a)) {
+        input = el("select");
+        for (const v of a) { const o = el("option", t("opt." + v)); o.value = v; input.append(o); }
+      } else if (a === "bool") { input = el("input"); input.type = "checkbox"; }
+      else { input = el("input"); input.type = "number"; input.min = a; input.max = max; input.step = step; }
+      input.id = "set-" + name;
+      input.addEventListener("input", () => { settingsTouched = true; });
+      label.append(input);
+      form.append(label);
+    }
+    const row = el("div", null, "actions"), save = el("button", t("save")), reset = el("button", t("reload"));
+    save.type = "submit"; reset.type = "button";
+    reset.addEventListener("click", () => { settingsTouched = false; if (last) fillSettings(last.status.room); });
+    row.append(save, reset);
+    form.append(row);
+    if (last) fillSettings(last.status.room);
+  }
+
+  function fillSettings(room) {
+    for (const [name, a] of FIELDS) {
+      const input = $("set-" + name), value = room.settings[name];
+      if (!input) continue;
+      if (a === "bool") input.checked = !!value; else input.value = String(value);
+    }
+    const why = refused("settings", last.status);
+    $("settings-form").querySelectorAll("input, select, button[type=submit]").forEach(e => { e.disabled = !!why; e.title = why ? t(why) : ""; });
+    if (document.activeElement && document.activeElement.closest("#room-form")) return;
+    $("room-name").value = room.name;
+    $("room-locked").checked = room.locked;
+    $("room-max").value = room.maxPlayers;
+  }
+
+  async function saveSettings(e) {
+    e.preventDefault();
+    const body = {};
+    for (const [name, a] of FIELDS) {
+      const input = $("set-" + name);
+      body[name] = a === "bool" ? input.checked : Array.isArray(a) ? input.value : Number(input.value);
+    }
+    if (await act("PUT", "/api/room/settings", body)) settingsTouched = false;
+  }
+
+  function saveRoom(e) {
+    e.preventDefault();
+    const room = last.status.room, body = {};
+    const name = $("room-name").value, locked = $("room-locked").checked, max = Number($("room-max").value);
+    if (name !== room.name) body.name = name;
+    if (locked !== room.locked) body.locked = locked;
+    if (max !== room.maxPlayers) body.maxPlayers = max;
+    if (Object.keys(body).length === 0) { toast(t("nothing"), true); return; }
+    act("PUT", "/api/room", body);
+  }
+
+  // ---- server tab: notice, countdown, key, state, bans, allowlist ----
+
+  async function loadBans() {
+    try {
+      const r = await api("/api/bans");
+      const body = $("bans").tBodies[0];
+      body.replaceChildren();
+      if (!r.ok) return;
+      for (const b of await r.json()) {
+        const tr = el("tr");
+        const del = button("a.unban", async () => { if (ask("ask.unban", b) && await act("DELETE", `/api/bans/${b.id}`)) loadBans(); });
+        tr.append(el("td", b.id), el("td", b.kind === "ip" ? "IP" : t("ban.name")), el("td", b.value),
+          el("td", b.expires ? new Date(b.expires).toLocaleString() : t("forever")), el("td", b.reason), el("td"));
+        tr.lastChild.append(del);
+        body.append(tr);
+      }
+    } catch (e) { /* shown by api */ }
+  }
+
+  async function loadAllowlist() {
+    try {
+      const r = await api("/api/allowlist");
+      if (!r.ok) return;
+      const a = await r.json();
+      $("allow-text").value = a.lines.join("\n");
+      $("allow-text").disabled = $("allow-save").disabled = !a.enabled;
+      $("allow-info").textContent = t(a.enabled ? "allow.on" : "allow.off");
+    } catch (e) { /* shown by api */ }
+  }
+
+  function countdown(kind) {
+    const seconds = Number($("countdown-seconds").value);
+    if (!ask(kind === "shutdown" ? "ask.shutdown" : "ask.restart", { seconds })) return;
+    act("POST", kind === "shutdown" ? "/api/shutdown" : "/api/room/restart", { seconds });
+  }
+
+  function wire() {
+    $("tabs").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+      tab = b.dataset.tab;
+      $("tabs").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b));
+      show(true);
+      if (tab === "admin") { loadBans(); loadAllowlist(); }
+    }));
+    $("settings-form").addEventListener("submit", saveSettings);
+    $("room-form").addEventListener("submit", saveRoom);
+    $("notice-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (await act("POST", "/api/notice", { text: $("notice-text").value })) $("notice-text").value = "";
+    });
+    $("do-shutdown").addEventListener("click", () => countdown("shutdown"));
+    $("do-restart").addEventListener("click", () => countdown("restart"));
+    $("do-cancel").addEventListener("click", () => act("DELETE", "/api/shutdown"));
+    $("key-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      if (!ask("ask.key")) return;
+      if (await act("POST", "/api/room/key", { key: $("key-text").value })) $("key-text").value = "";
+    });
+    $("do-reset-state").addEventListener("click", () => { if (ask("ask.resetState")) act("DELETE", "/api/state"); });
+    $("ban-form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const body = { kind: $("ban-kind").value, value: $("ban-value").value.trim(), reason: $("ban-reason").value };
+      if ($("ban-minutes").value.trim()) body.minutes = Number($("ban-minutes").value);
+      if (!ask("ask.banValue", body)) return;
+      if (await act("POST", "/api/bans", body, j => fill(t("ban.added"), { id: j.id, kicked: j.kicked.length }))) {
+        $("ban-value").value = $("ban-minutes").value = $("ban-reason").value = "";
+        loadBans();
+      }
+    });
+    $("allow-save").addEventListener("click", () => {
+      const lines = $("allow-text").value.split("\n").map(l => l.trim()).filter(l => l.length > 0);
+      act("PUT", "/api/allowlist", { lines }, j => j.notCovered.length ? fill(t("allow.notCovered"), { ids: j.notCovered.join(", ") }) : t("done"));
+    });
+    $("allow-reload").addEventListener("click", loadAllowlist);
+  }
+
   // ---- start ----
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -210,6 +484,7 @@
     $("logout").addEventListener("click", () => logout(""));
     $("lang").addEventListener("click", () => { lang = lang === "ru" ? "en" : "ru"; localStorage.setItem(LANG, lang); translate(); });
     $("log-filter").addEventListener("input", renderLog);
+    wire();
     translate();
     if (token) { show(true); start(); } else show(false);
   });

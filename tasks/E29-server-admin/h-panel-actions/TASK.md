@@ -1,10 +1,10 @@
 ---
 id: E29.h
 title: "Web panel: actions with confirmations"
-status: todo
+status: done
 estimate: 60m
 depends: E29.g, E29.i
-scope: src/Game.Server/Admin/Web/; tasks/E29-server-admin/h-panel-actions/
+scope: src/Game.Server/Admin/Web/; tests/Game.Server.Tests/Admin/AdminWebTests.cs; tasks/E29-server-admin/h-panel-actions/
 owner:
 assignee: claude
 needs:

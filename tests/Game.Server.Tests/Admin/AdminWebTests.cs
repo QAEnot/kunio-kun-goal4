@@ -38,7 +38,16 @@ public sealed class AdminWebTests
     public async Task AdminWebDemo()
     {
         if (!int.TryParse(Environment.GetEnvironmentVariable("KUNIO_PANEL_DEMO"), out int seconds)) return;
-        await using AdminServer s = await AdminServer.Start(port: 7790);
+        string dir = Directory.CreateTempSubdirectory("kunio-panel-").FullName;        // E29.h: live config for the server tab
+        string conf = Path.Combine(dir, "server.conf"), key = Path.Combine(dir, "key.txt"), allow = Path.Combine(dir, "allow.txt");
+        File.WriteAllText(conf, "");
+        File.WriteAllText(key, MemoryRoom.RoomKeyText + "\n");
+        File.WriteAllText(allow, "127.0.0.0/8\n10.0.0.0/8\n");
+        Assert.True(HostOptions.TryParse(new[] { "--config", conf, "--key-file", key, "--allow", allow }, out HostOptions o, out string error), error);
+        Assert.True(Allowlist.TryParse(File.ReadAllText(allow), out Allowlist? list, out error), error);
+        var live = new Kunio.Game.Server.Admin.LiveConfig(o, Kunio.Game.Net.Authentication.RoomKey.FromText(MemoryRoom.RoomKeyText), list,
+            Banlist.Empty, _ => { });
+        await using AdminServer s = await AdminServer.Start(live, port: 7790);
         s.OnLoop(r => { r.Join("Петя"); r.Join("Коля"); return 0; });
         await Task.Delay(TimeSpan.FromSeconds(seconds));
     }
