@@ -117,7 +117,7 @@ fields listed) or an error.
 | `GET /api/status`, `/api/players`, `/api/log`, `/api/events` | | any | §4 | E29.e |
 | `POST /api/players/{id}/kick` | `reason?` | any | `Reject(Kicked)`; in a match the AI plays the position (as a quit); the session is forgotten | E29.c |
 | `POST /api/players/{id}/host` | | any | the player becomes the room's host (`Lobby.SetHost`) | E29.c |
-| `POST /api/players/{id}/captain` | | Room, Team select, Tactics, Result | captain of the player's side (E24 handover rules; in the Room a list player swaps with the captain) | E29.c |
+| `POST /api/players/{id}/captain` | `side?` (0/1) | Room, Team select, Tactics, Result | captain of the player's side (E24 handover rules); in the Room a list player swaps with the captain of `side` (required for it) | E29.c |
 | `POST /api/players/{id}/to-list` | | any | Room: back to the common list; other phases: gives up the number as a quit (AI plays) and stays connected as a spectator | E29.c |
 | `POST /api/slots/{number}/free` | | Match, Result | a kept slot of a dropped player is freed (its reconnect token is forgotten) | E29.c |
 | `PUT /api/room/settings` | settings fields of §4, any subset | Room | as the host's MenuEdit Settings: validated by `MatchConfig` (ranges there), LobbyState broadcast | E29.d |
