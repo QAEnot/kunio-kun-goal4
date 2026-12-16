@@ -22,18 +22,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E28.d: E28.d: keeper blind spots: knock-away aimed 7 px off centre (rebound goals 326 -> 44), act within 24 px of a slow ball, Hard knocks away a ball rolling in; goals per 10k in CPU matches Hard 6.35 -> 2.27, Medium 8.59 -> 6.86 (2026-12-16)
 - E28.e: E28.e: bots read the game by level: tacklers on a dangerous carrier, shorter decision timers near the end, ahead drops back (), behind attacks regardless of positions (); Hard concedes 24% less (1133:765 in 400 CPU matches) (2026-12-16)
 - E28.c: Medium/Hard keepers read shots and save by B (jump $54 / dive $3E), catch rate as the level's regulator: goals per 10k Normal 8.59, Medium 7.17, Hard 5.44 (2026-12-16)
 - E28.b: weather smoke after the bot levels (2026-12-15)
 - E28.a: Medium and Hard bots: T358's bot speed patches (bots' vector +3/+1 px, walk-to-run at Hard) in Core, levels renamed (Обычные/Средние/Крутые) (2026-12-15)
 - E27.j: E27.j: super preview kicker mirrored to face the goal (records are stored facing left; research note corrected) (2026-12-15)
-- E27.i: E27.i: match draws custom supers' own RGB ball art (overlay after the palette, offline and netplay, fill/wide/4:3), net picture gets the session's team records, net smoke with a custom super (2026-12-15)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E28.d 90m: [Hard keepers close the blind spots (near post, far corner, ball behind), measured](E28-bot-levels/d-keeper-blind-spots/TASK.md)
+- none
 
 ## Waiting on the developer (needs: user)
 - none
