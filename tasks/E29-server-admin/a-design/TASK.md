@@ -3,7 +3,7 @@ id: E29.a
 title: Admin API design: docs/ADMIN.md
 status: todo
 estimate: 45m
-depends:
+depends: E25.w
 scope: docs/ADMIN.md; docs/NETPLAY.md; tasks/E29-server-admin/
 owner:
 assignee: claude

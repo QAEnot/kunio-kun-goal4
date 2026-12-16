@@ -37,7 +37,6 @@ The top part is written by hand by the coordinator; the part below the marker is
 
 ## Ready for claude
 - E25.w 30m: ["Security: a server's mod version must not escape the net-mods cache folder"](E25-review-fixes/w-mod-cache-path/TASK.md)
-- E29.a 45m: [Admin API design: docs/ADMIN.md](E29-server-admin/a-design/TASK.md)
 - E30.a 60m: ["Design: updates through the server, spectator role, waiting screens"](E30-updates-spectators/a-design/TASK.md)
 
 ## Waiting on the developer (needs: user)
