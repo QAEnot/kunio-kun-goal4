@@ -24,7 +24,10 @@ Developer, 2026-12-16: «подумай над возможностью обно
 1. Older versions too: yes. A newer client joining an older server is offered the server's version; versions live side by side
    (`versions/<v>/`), the client starts the one the room needs.
 2. Package source: the game server itself.
-3. Signing: asked again with an explanation (E30.a); open.
+3. Signing (2026-12-16): «Я не хочу завязываться только на себе как на поставщике. Это прежде всего достояние сообщества. Нужно
+   подумать как можно реализовать систему обновления достаточно безопасно, но при этом не усложняя ux.» No single vendor; the
+   trust model is proposed in E30.a (community publishers with threshold keys, servers as mirrors only, forks as separate
+   publishers trusted once); the details are open.
 4. «Предлагать обновить всё, но игрок должен иметь возможность обновить то что посчитает нужным»: the offer lists the components
    (game client, team editor, dedicated server), each a separate package; the player ticks what to take. Playing needs the
    client of the room's version; without it the player watches.

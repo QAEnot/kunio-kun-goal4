@@ -15,7 +15,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - Versions, updates through the server, spectator role, waiting screens: **E30**, starts with the design E30.a (needs user).
 
 ## Open questions for the developer
-- E30.a: signing of update packages (the other six points answered 2026-12-16, E30 GROUP.md).
+- E30.a: the update trust model without a single vendor (community publishers, threshold keys, forks): the developer's choices.
 
 ## Working agreements
 - Reports to the developer: short (about 15 lines), Russian, details in the task's NOTES.md.
@@ -36,6 +36,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - none
 
 ## Ready for claude
+- E25.w 30m: ["Security: a server's mod version must not escape the net-mods cache folder"](E25-review-fixes/w-mod-cache-path/TASK.md)
 - E29.a 45m: [Admin API design: docs/ADMIN.md](E29-server-admin/a-design/TASK.md)
 - E30.a 60m: ["Design: updates through the server, spectator role, waiting screens"](E30-updates-spectators/a-design/TASK.md)
 
