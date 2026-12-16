@@ -1,10 +1,10 @@
 ---
 id: E29.l
 title: "Smoke: a server with bot clients driven through the admin CLI"
-status: todo
+status: done
 estimate: 45m
 depends: E29.h, E29.j
-scope: scripts/Smoke-Admin.ps1; tests/Game.Server.Tests/AdminSmoke*; tasks/E29-server-admin/l-admin-smoke/
+scope: scripts/Smoke-Admin.ps1; tests/Game.Server.Tests/AdminSmoke*; tests/Game.Server.Tests/Admin/AdminSmoke*; tests/Game.Server.Tests/Game.Server.Tests.csproj; tasks/E29-server-admin/l-admin-smoke/
 owner:
 assignee: claude
 needs: rom
