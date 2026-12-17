@@ -64,3 +64,6 @@ deferred trust model.
 - E30.l client: the waiting screen where players wait (non-captains in team select and the locker room, held break, the start, mod downloads).
 - E30.m client download: request timeout (re-send, stall error, resume) and background inflate.
 - E30.n update dialog: stall text and retry label; timeout rule in UPDATES.md §4.
+- E30.o netplay smoke: held break with a dropped player, a room mod the client lacks, the Watch overlay.
+- E30.p release check: two builds of different versions over real UDP (offer, download, updater, --join, newest start).
+- E30.q listen server: deflate the own install only when hosting, offer it to waiting peers when ready.

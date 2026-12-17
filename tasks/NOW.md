@@ -12,9 +12,8 @@ The top part is written by hand by the coordinator; the part below the marker is
   players into positions; E24.a asks the open points of its GROUP.md first), then E22.l.
 
 - Server administration (developer 2026-12-16): **E29** web panel + CLI, access through an SSH tunnel; chain E29.a → l.
-- Versions, updates through the server, spectator role, waiting screens: **E30** done (a–m, 2026-12-17). Left over: the
-  update dialog's stall text and retry label (`UpdateFlow.FailureText/GetLabel` into `LobbyScreen.UpdateDialog`), the timeout
-  rule in docs/UPDATES.md §4, a NetSmoke break/missing-mod run, a real two-build UDP run, lazy listen-server deflate.
+- Versions, updates through the server, spectator role, waiting screens: **E30** done (a–n, 2026-12-17). Follow-ups:
+  E30.o netplay smoke (break, missing mod, Watch), E30.p two builds over real UDP, E30.q lazy listen-server deflate.
 
 ## Open questions for the developer
 - (none: E30 answered 2026-12-16; package signing deferred.)
