@@ -1,7 +1,7 @@
 ---
 id: E30.e
 title: "Client: animated waiting screen (locker room figures, spinning ball loader)"
-status: todo
+status: done
 estimate: 60m
 depends: E30.a
 scope: src/Game.Presentation/; godot/Scripts/Ui/; tests/Game.Presentation.Tests/; tasks/E30-updates-spectators/e-waiting-screen/
@@ -34,6 +34,6 @@ Developer 2026-12-16 (docs/UPDATES.md §6). The ball is also the loader of E30.h
 `python scripts/task.py test Game.Presentation.Tests "WaitingScreen"`; expected: all pass.
 
 ## Done when
-- [ ] The goal holds; tests pass.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.e: …`.
+- [x] The goal holds; tests pass (hooks outside scope: NOTES.md Handoff).
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.e: …`.

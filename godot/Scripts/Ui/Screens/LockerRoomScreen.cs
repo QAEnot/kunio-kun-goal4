@@ -183,12 +183,10 @@ public sealed class LockerRoomScreen : UiScreen
 
         public override void Draw(UiCanvas canvas, bool focused)
         {
-            long t = Math.Max(0, _s.Frame - 1);
-            int coach = 0xD0 + (int)(t / 9 % 2), round = (int)(t % 62);
-            int captain = round >= 32 && (round - 32) % 12 < 6 ? 0xD3 : 0xD2;
+            int coach = WaitingLayout.CoachFrame(_s.Frame), captain = WaitingLayout.CaptainFrame(_s.Frame);   // E30.e: shared with the waiting screen
             // E25.ab: the side's match pick (team select's or the Kit menu's), the keeper's kit on the captain.
-            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, coach, 100, 114 - 7, _f.Team, _f.Coach, Kit: _f.Kit.Field));
-            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, captain, 60, 116 - 7, _f.Team, _f.Captain, Keeper: true, Kit: _f.Kit.Keeper));
+            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, coach, WaitingLayout.CoachX, WaitingLayout.CoachY, _f.Team, _f.Coach, Kit: _f.Kit.Field));
+            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, captain, WaitingLayout.CaptainX, WaitingLayout.CaptainY, _f.Team, _f.Captain, Keeper: true, Kit: _f.Kit.Keeper));
         }
     }
 
