@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Godot;
 using Kunio.Client.Boot;
@@ -6,6 +7,7 @@ using Kunio.Client.Settings;
 using Kunio.Client.Ui;
 using Kunio.Client.Ui.Screens;
 using Kunio.Game.Content.Text;
+using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Messages;
 
 namespace Kunio.Client.Net;
@@ -18,6 +20,9 @@ namespace Kunio.Client.Net;
 /// are not read).
 /// <para>E30.d: Роль Играть / Смотреть is the Hello role wish (remembered too); the server may grant the other role when the wished one
 /// is full.</para>
+/// <para>E31.a: the file holds several configs (<see cref="NetConfigs"/>): Сохранить stores the screen into the shown one (the new
+/// one is appended), Удалить asks and removes it; Создать/Подключиться update a stored config with the values used, a new one is
+/// stored only by Сохранить.</para>
 /// </summary>
 public partial class JoinScreen : UiScreenView
 {
@@ -40,22 +45,15 @@ public partial class JoinScreen : UiScreenView
     {
         _text = ClientText.For(settings);
         NetSession.PrepareOwnUpdates();                                         // E30.h: a listen server offers its own install
-        var config = new ConfigFile();
-        config.Load(ConfigPath);
         string? reconnect = NetSession.LastRoom is { } last && NetSession.Host == null
             ? _text.Format("net.reconnect", last.Address, last.Port)
             : null;
-        _menu = new JoinMenuScreen(_text,
-            (string)config.GetValue("net", "address", "127.0.0.1"),
-            ((int)config.GetValue("net", "port", NetSession.DefaultPort)).ToString(CultureInfo.InvariantCulture),
-            (string)config.GetValue("net", "key", ""),
-            (string)config.GetValue("net", "name", System.Environment.UserName),
-            reconnect,
-            (bool)config.GetValue("net", "watch", false));
+        _menu = new JoinMenuScreen(_text, LoadConfigs(), reconnect);
         if (Missing() is { } missing) _menu.Message = missing;
         if (Notice != null) { _menu.Message = Notice; Notice = null; }
         _menu.EditChanged += editing => ReadPads = !editing;
         _menu.Chosen += Choose;
+        _menu.Switched += SaveConfigs;                                          // E31.a: the config shown is remembered
         if (Prefill is { } join && Kunio.Game.Update.VersionStart.TrySplitAddress(join, out string host, out int port))
         {
             _menu.Fill(host, port.ToString(CultureInfo.InvariantCulture), key: "");
@@ -119,8 +117,65 @@ public partial class JoinScreen : UiScreenView
                 NetSession.Leave();
                 GetTree().ChangeSceneToFile("res://Scenes/Boot.tscn");
                 break;
+            case JoinMenuScreen.Row.Save:
+                SaveShown();
+                _menu.Message = _text.Format("net.config_saved", _menu.Configs.Current + 1);
+                break;
+            case JoinMenuScreen.Row.Delete when _menu.Configs.IsNew:
+                _menu.Message = _text["net.delete_new"];
+                break;
+            case JoinMenuScreen.Row.Delete:
+                string label = ConfigLabel(_menu.Configs.Values, _menu.Configs.Current);
+                _menu.Ask(_text.Format("net.delete_confirm", label), _text["net.confirm_keys"], () =>
+                {
+                    _menu.Configs.Delete();
+                    _menu.Load();
+                    SaveConfigs();
+                    _menu.Message = _text.Format("net.config_deleted", label);
+                });
+                break;
+            case JoinMenuScreen.Row.Debug:
+                _menu.Message = _text["net.debug_soon"];                        // E31.e: the debug mode's screen
+                break;
         }
     }
+
+    // E31.a: user://netplay.cfg holds the configs as sections of strings (NetConfigs); the old single section "net" is migrated.
+    private static NetConfigs LoadConfigs()
+    {
+        var file = new ConfigFile();
+        file.Load(ConfigPath);
+        var sections = new Dictionary<string, IReadOnlyDictionary<string, string>>();
+        foreach (string section in file.GetSections())
+        {
+            var keys = new Dictionary<string, string>();
+            foreach (string key in file.GetSectionKeys(section)) keys[key] = file.GetValue(section, key).ToString();
+            sections[section] = keys;
+        }
+        return NetConfigs.FromSections(sections);
+    }
+
+    private void SaveConfigs()
+    {
+        var file = new ConfigFile();
+        foreach (var section in _menu.Configs.ToSections())
+            foreach (var key in section.Value) file.SetValue(section.Key, key.Key, key.Value);
+        file.Save(ConfigPath);
+    }
+
+    /// <summary>E31.a: stores the screen's values into the current config (the new one is appended); an empty config name becomes
+    /// the address.</summary>
+    private void SaveShown()
+    {
+        NetConfig shown = _menu.Shown;
+        if (shown.Name.Trim().Length == 0) shown.Name = shown.Address.Trim();
+        _menu.Configs.Save(shown);
+        _menu.Load();
+        SaveConfigs();
+    }
+
+    private string ConfigLabel(NetConfig config, int index) =>
+        config.Name.Trim().Length > 0 ? config.Name.Trim() : _text.Format("net.config_no", index + 1);
 
     // E25.v: a network game needs a content pack: a game booted from the ROM has no gameplay hash to show the room.
     private string? Missing() =>
@@ -136,13 +191,8 @@ public partial class JoinScreen : UiScreenView
         { _menu.Message = _text["net.bad_port"]; return; }
         if (key.Length == 0) { _menu.Message = _text["net.no_key"]; return; }
         if (name.Length == 0 || System.Text.Encoding.UTF8.GetByteCount(name) > 32) { _menu.Message = _text["net.bad_name"]; return; }
-        var config = new ConfigFile();
-        config.SetValue("net", "address", address);
-        config.SetValue("net", "port", port);
-        config.SetValue("net", "key", key);
-        config.SetValue("net", "name", name);
-        config.SetValue("net", "watch", _menu.Watch);
-        config.Save(ConfigPath);
+        if (_menu.Configs.IsNew) SaveConfigs();                                 // E31.a: a new config is stored by Сохранить only
+        else SaveShown();                                                       // as before E31.a: the values used are kept
         HelloRole role = _menu.Watch ? HelloRole.Watch : HelloRole.Play;
         try
         {
