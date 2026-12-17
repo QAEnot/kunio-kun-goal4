@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Release tool (E30.f): writes and checks the components' manifest.json (docs/UPDATES.md §3) with the game, protocol and
+       simulation versions of this build. Called by scripts/Build-Release.ps1. Not in Kunio.sln (as Kunio.PackBuilder). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Kunio.ReleaseManifest</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Game.Update\Game.Update.csproj" />
+    <ProjectReference Include="..\..\src\Game.Net\Game.Net.csproj" />
+    <ProjectReference Include="..\..\src\Game.Core\Game.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -50,7 +50,11 @@ Components are separate packages (developer: «предлагать обнови
 ones the server holds; the player ticks what to take. Playing needs a client of the room's protocol and simulation version
 (§1; another game version is fine); without one the player watches.
 
-**Manifest** (`manifest.json`, written by `scripts/Build-Release.ps1` into every component's folder, E30.f):
+**Manifest** (written by `scripts/Build-Release.ps1` into every component's folder, E30.f): `manifest.json` for the client, and
+`manifest.<component>.json` for the others, since two components share a folder (`game/manifest.editor.json`,
+`server/manifest.server-windows-x64.json`, `server/manifest.server-linux-x64.json`; `PackageManifest.FileName`). Paths are relative
+to that folder; `packs/`, `mods/` and `key.txt` are never in a package. Reader/writer: `Kunio.Game.Update.PackageManifest`
+(strict: no unknown, missing or duplicate properties, integers only, lower-case hex, UTF-8 without a BOM).
 
 ```json
 {
@@ -66,7 +70,9 @@ ones the server holds; the player ticks what to take. Playing needs a client of 
 }
 ```
 
-Paths: relative, `/`-separated, no `.`/`..`, every resolved path inside the target folder (as net-mods, E25.w). The manifest's
+Paths: relative, `/`-separated, no `.`/`..`, every resolved path inside the target folder (as net-mods, E25.w; release files keep
+their case: segments of ASCII letters, digits, `.`, `_`, `-`, `+`, none ending in `.`, no Windows device names, at most 240
+characters, no two paths equal ignoring case, no path another's folder). The manifest's
 identity is the SHA-256 of its bytes (sent in UpdateOffer). Every file is checked against its SHA-256 on arrival; a package is
 complete only when every file matches. `signatures` is kept and ignored now (§8).
 

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- E30.f: release packages and their manifests (docs/UPDATES.md §3): engine-free, used by the release tool, the dedicated server
+       (E30.g) and the client (E30.h). net8.0 for System.Text.Json and SHA-256 without packages (as Game.Content). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Kunio.Game.Update</RootNamespace>
+    <AssemblyName>Kunio.Game.Update</AssemblyName>
+  </PropertyGroup>
+
+</Project>

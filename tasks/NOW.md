@@ -25,19 +25,19 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E30.f: release manifests: Kunio.Game.Update.PackageManifest (strict JSON, path rules, Verify, SHA-256 identity, signatures kept), tools/Kunio.ReleaseManifest (versions/write/verify), Build-Release.ps1 writes manifest.json (client), manifest.editor.json, manifest.server-windows-x64.json, manifest.server-linux-x64.json; -ManifestsOnly (2026-12-17)
 - E30.c: server spectator role: Hello role wish with fallback, --max-spectators (16) apart from --max-players, LobbyRequest 11/12, Players spectator bit, Start+State to a spectator joining a running match; another game version admitted (protocol and simulation must match) (2026-12-17)
 - E30.b: protocol 8: frozen handshake floor with extension tails, Hello simulation version/role/platform, UpdateOffer/UpdateChoice/PackageRequest/PackageChunk/RoomInfo, Players spectator bit and ids 1..64, SimulationVersion with a golden match; play allowed across game versions (decision) (2026-12-17)
 - E30.a: design: docs/UPDATES.md (protocol 8 frozen floor, packages by SHA-256 without signing, spectator role, info spectator, waiting screen, side-by-side updater); cards E30.b-k (2026-12-17)
 - E25.af: the presentation's vehicle is drawn after the bars are filled, so it shows outside the 4:3 picture; vehicle decisions in DECISIONS.md (2026-12-17)
 - E25.ae: the presentation's ship moves × 6/5 (ours), so that its front reaches the window's left edge before the versus screen fades out (2026-12-17)
-- E25.ad: the presentation's vehicle moves at the original's speed on 4:3 and faster in proportion to a wider window (16:9: x 416/256) (2026-12-17)
 
 ## In progress
 - none
 
 ## Ready for claude
 - E30.e 60m: ["Client: animated waiting screen (locker room figures, spinning ball loader)"](E30-updates-spectators/e-waiting-screen/TASK.md)
-- E30.f 60m: ["Release manifests: manifest.json per component in Build-Release.ps1, PackageManifest reader"](E30-updates-spectators/f-release-manifests/TASK.md)
+- E30.g 60m: ["Server: --update <dir>, UpdateOffer and package transfer"](E30-updates-spectators/g-server-offer/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none
