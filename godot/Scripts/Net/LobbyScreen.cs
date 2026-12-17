@@ -30,6 +30,10 @@ namespace Kunio.Client.Net;
 /// <para>E30.d: the spectators (names, n / 16) on the info screen and the draft; В зрители / В список (LobbyRequest 11 / 12) next to
 /// Leave on the game's screens and among the info screen's actions, disabled with the reason when the server would refuse it (В список
 /// with another gameplay hash, В зрители for a player of the running match).</para>
+/// <para>E30.h: the server's UpdateOffer (<see cref="NetSession.Update"/>) covers it as a dialog in the UI kit (each component ticked
+/// with A, Скачать выбранное, Играть / Смотреть без обновления), the download as the waiting screen with its ball loader and progress
+/// (Скрыть puts it away, the info screen's Обновление brings it back), then Перезапустить в версии X (disabled until the updater,
+/// E30.i).</para>
 /// </summary>
 public partial class LobbyScreen : Control
 {
@@ -40,11 +44,12 @@ public partial class LobbyScreen : Control
     private bool _dirty = true, _leaving, _shot, _lockerShot, _refusedShot, _draftShot, _infoShot;
 
     // E20.l/E20.m: the game's screen over the lobby, by phase.
-    private enum Overlay { None, Draft, Teams, Locker, Kit, Tactics, Settings, Music }
+    private enum Overlay { None, Draft, Teams, Locker, Kit, Tactics, Settings, Music, Update, Download }
     private Overlay _shown = (Overlay)(-1), _tacticsScreen = Overlay.Locker, _roomScreen = Overlay.Draft;
     private UiScreenView? _overlay;
-    private RoomInfoView? _info;
-    private Button? _overlayLeave, _settingsButton, _roleButton;
+    private RoomInfoView? _info, _updateInfo;
+    private Button? _overlayLeave, _settingsButton, _roleButton, _hideButton;
+    private (UpdateFlow?, bool, UpdateFlow.Step) _updateSeen;
     private Label? _roleReason;
     private NetWishes? _wishes;
     private int _startOn = -1;
@@ -100,13 +105,22 @@ public partial class LobbyScreen : Control
         else _wishes ??= new NetWishes(_client);
         if (phase != LobbyPhase.Room) _roomScreen = Overlay.Draft;
         if (NetSession.SmokeSeconds > 0 && NetSmoke.WantsSettings(_client)) OpenSettings();   // E5.s
-        ShowOverlay(phase switch
+        UpdateFlow? update = NetSession.Update;                                    // E30.h: the offer over everything
+        if ((update, update?.Hidden ?? false, update?.Now ?? default) != _updateSeen)
+        {
+            _updateSeen = (update, update?.Hidden ?? false, update?.Now ?? default);
+            _dirty = true;                                                          // the info screen's Обновление action
+        }
+        ShowOverlay(update is { Hidden: false } ? (update.Now == UpdateFlow.Step.Downloading ? Overlay.Download : Overlay.Update) : phase switch
         {
             LobbyPhase.Room => _roomScreen,                                        // E24.c: the captains' draft; E5.s: or the settings
             LobbyPhase.TeamSelect => Overlay.Teams,
             LobbyPhase.Tactics => _tacticsScreen,
             _ => Overlay.None,
         });
+        if (_updateInfo != null && update != null) FillUpdate(_updateInfo.Info, update);
+        if (_overlay is WaitingView waiting && update?.Downloader is { } download) waiting.Progress = download.Progress;
+        ShowHideButton(_shown == Overlay.Download);
         if (NetSession.SmokeSeconds > 0 && _overlay != null && _info == null && _client.Lobby is { } now) NetSmoke.Drive(_overlay, now);
         if (NetSession.SmokeSeconds > 0 && _overlay is { } shown && shown.IsNodeReady() && Size.X > 0)
         {
@@ -179,6 +193,7 @@ public partial class LobbyScreen : Control
             _overlay?.QueueFree();
             _overlay = null;
             _info = null;
+            _updateInfo = null;
             _shown = want;
             switch (want)
             {
@@ -189,6 +204,17 @@ public partial class LobbyScreen : Control
                     break;
                 case Overlay.Draft:
                     _overlay = new NetDraftView();
+                    break;
+                case Overlay.Update:                                                // E30.h: the offer
+                    _overlay = _updateInfo = new RoomInfoView();
+                    _updateInfo.Chosen += ChooseUpdate;
+                    break;
+                case Overlay.Download:                                              // E30.h: the ball loader with the progress
+                    _overlay = new WaitingView
+                    {
+                        Message = _text.Format("net.update.downloading", NetSession.Update?.Version ?? ""),
+                        Progress = NetSession.Update?.Downloader?.Progress,
+                    };
                     break;
                 case Overlay.Settings:
                     var room = new NetRoomSettingsView();
@@ -246,6 +272,86 @@ public partial class LobbyScreen : Control
             ShowSettingsButton(want == Overlay.Draft);
         }
         Screenshots();
+    }
+
+    // E30.h: Скрыть right of Leave while the download is shown: the room's own screens come back, the download goes on.
+    private void ShowHideButton(bool show)
+    {
+        if (!show || _overlayLeave == null)
+        {
+            _hideButton?.QueueFree();
+            _hideButton = null;
+            return;
+        }
+        if (_hideButton == null)
+        {
+            _hideButton = new Button { Text = _text["net.update.hide"] };
+            _hideButton.Pressed += () => { if (NetSession.Update is { } u) u.Hidden = true; };
+            AddChild(_hideButton);
+        }
+        _hideButton.Position = new Vector2(_overlayLeave.Position.X + _overlayLeave.GetCombinedMinimumSize().X + 8, 8);
+        MoveChild(_hideButton, -1);
+    }
+
+    /// <summary>E30.h: the offer dialog's lines and actions for <paramref name="u"/> now (static for a test or a screenshot).</summary>
+    public static (string Title, List<RoomInfoScreen.Line> Lines, List<(string, string)> Actions) UpdateDialog(UpdateFlow u, Strings text)
+    {
+        var lines = new List<RoomInfoScreen.Line>();
+        var actions = new List<(string, string)>();
+        string version = u.Version;
+        lines.Add(new(text.Format("net.update.versions", u.Offer.GameVersion, Hello.CurrentGameVersion), UiColors.Other));
+        lines.Add(new(text[u.Optional ? "net.update.optional" : u.Offer.CanWatchFully ? "net.update.needed_watch" : "net.update.needed_info"],
+            u.Optional ? UiColors.Other : UiColors.Used));
+        if (u.Offer.Packages.Count == 0) lines.Add(new(text["net.update.none"], UiColors.Used));
+        for (int i = 0; i < u.Offer.Packages.Count; i++)
+            if (u.IsPresent(i)) lines.Add(new(text.Format("net.update.have", UpdateFlow.Label(text, u.Offer.Packages[i]), u.Offer.Packages[i].Version), UiColors.Dim));
+        bool choosing = u.Now is UpdateFlow.Step.Offered or UpdateFlow.Step.Failed or UpdateFlow.Step.Declined;
+        if (u.Now == UpdateFlow.Step.Staged) lines.Add(new(text.Format("net.update.staged", version), UiColors.Other));
+        if (u.Now == UpdateFlow.Step.Failed) lines.Add(new(text.Format("net.update.failed", u.Downloader?.Error ?? ""), UiColors.Used));
+        if (u.Present is { } present)
+        {
+            if (!present.Staged) lines.Add(new(text.Format("net.update.installed", present.Manifest.Version), UiColors.Other));
+            string start = text.Format(present.Staged ? "net.update.restart" : "net.update.launch", present.Manifest.Version);
+            if (UpdateLauncher.Available) actions.Add(("restart", start));
+            else
+            {
+                lines.Add(new(start, UiColors.Dim));                               // E30.i: the updater starts it
+                lines.Add(new(text["net.update.later"], UiColors.Used));
+            }
+        }
+        string? cannot = u.Offer.Packages.Count > 0 && choosing ? u.CannotDownload(text) : null;
+        if (cannot != null) lines.Add(new(cannot, UiColors.Used));
+        if (choosing)
+        {
+            for (int i = 0; i < u.Offer.Packages.Count; i++)
+            {
+                if (u.IsPresent(i)) continue;
+                PackageOffer p = u.Offer.Packages[i];
+                actions.Add(($"pkg:{i}", $"{(u.Ticked(i) ? "*" : "·")} {UpdateFlow.Label(text, p)} {UpdateFlow.Mib(p.Size)} МБ"));
+            }
+            if (cannot == null && u.AnyTicked) actions.Add(("get", text["net.update.get"]));
+        }
+        if (u.Now != UpdateFlow.Step.Staged) actions.Add(("decline", text[u.Optional ? "net.update.decline_play" : "net.update.decline_watch"]));
+        else actions.Add(("close", text["net.update.close"]));
+        return (text["net.update.title"], lines, actions);
+    }
+
+    private void FillUpdate(RoomInfoScreen info, UpdateFlow u)
+    {
+        var (title, lines, actions) = UpdateDialog(u, _text);
+        info.Title = title;
+        info.Set(lines, actions);
+        info.SetLog(NetSession.Log);
+    }
+
+    private void ChooseUpdate(string id)
+    {
+        if (NetSession.Update is not { } u) return;
+        if (id.StartsWith("pkg:", System.StringComparison.Ordinal) && int.TryParse(id[4..], out int i)) u.Toggle(i);
+        else if (id == "get") u.Accept(_text);
+        else if (id == "decline") u.Decline();
+        else if (id == "close") u.Hidden = true;
+        else if (id == "restart" && u.Present is { } present) UpdateLauncher.Restart(present, NetSession.JoinedAddress ?? "");
     }
 
     /// <summary>E5.s: opens the room's match settings (the button; the smoke).</summary>
@@ -376,7 +482,10 @@ public partial class LobbyScreen : Control
         if (c.Lobby is not { } lobby)
         {
             info.Title = _text["net.menu_title"];
-            lines.Add(new(c.Stage == NetClientStage.Connecting ? _text["net.connecting"] : _text["net.waiting_lobby"], UiColors.Text));
+            if (NetSession.Update is { Optional: false } floor)                 // E30.h: another protocol or simulation: watches
+                lines.Add(new(_text.Format("net.update.watching", floor.Offer.GameVersion), UiColors.Text));
+            else lines.Add(new(c.Stage == NetClientStage.Connecting ? _text["net.connecting"] : _text["net.waiting_lobby"], UiColors.Text));
+            if (NetSession.Update is { Hidden: true } hidden) actions.Add(("update", _text.Format("net.update.open", hidden.Version)));
             actions.Add(("leave", _text["net.leave_room"]));
             info.Set(lines, actions);
             return;
@@ -435,6 +544,7 @@ public partial class LobbyScreen : Control
             actions.Add(("next", _text["net.next_game"]));
             actions.Add(("end", _text["net.end_series"]));
         }
+        if (NetSession.Update is { Hidden: true } update) actions.Add(("update", _text.Format("net.update.open", update.Version)));   // E30.h
         actions.Add(("leave", _text["net.leave_room"]));
         info.Set(lines, actions);
     }
@@ -447,6 +557,7 @@ public partial class LobbyScreen : Control
             case "end": _client?.Edit(MenuEditKind.NextGame, 1); break;
             case "leave": LeaveRoom(); break;
             case "role": SwitchRole(); break;
+            case "update" when NetSession.Update is { } u: u.Hidden = false; break;   // E30.h
         }
     }
 

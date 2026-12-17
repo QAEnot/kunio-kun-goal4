@@ -54,6 +54,28 @@ public sealed class SpectatorTests
     }
 
     [Fact]
+    public void PlayersIsResentWithTheSpectatorFlagAfterToSpectatorsAndToList()
+    {
+        // E30.h (E30.d's finding): LobbyRequest 11 / 12 change the Players spectator bit, so Players goes out again at once.
+        var room = new Room();
+        Peer a = room.Join("a"), c = room.Join("c");
+        room.Pump(10);
+        Assert.False(Entry(a, c.PlayerId).Spectator);
+        int before = a.Got<Players>().Count();
+        room.Request(c, LobbyAction.ToSpectators);
+        room.Pump(10);
+        Assert.True(a.Got<Players>().Count() > before);
+        Assert.True(Entry(a, c.PlayerId).Spectator);
+        Assert.True(Entry(c, c.PlayerId).Spectator);
+        before = a.Got<Players>().Count();
+        room.Request(c, LobbyAction.ToList);
+        room.Pump(10);
+        Assert.True(a.Got<Players>().Count() > before);
+        Assert.False(Entry(a, c.PlayerId).Spectator);
+        Assert.False(Entry(c, c.PlayerId).Spectator);
+    }
+
+    [Fact]
     public void ToListNeedsTheRoomsGameDataAndRoomAmongThePlayers()
     {
         var room = new Room(setup: o => o.MaxPlayers = 2);

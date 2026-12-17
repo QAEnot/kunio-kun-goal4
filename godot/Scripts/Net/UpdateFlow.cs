@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Kunio.Game.Net.Authentication;
+using Kunio.Game.Net.Client;
+using Kunio.Game.Net.Messages;
+using Kunio.Game.Update;
+
+namespace Kunio.Client.Net;
+
+/// <summary>
+/// E30.h (docs/UPDATES.md §3, §4, §7): the server's UpdateOffer to the own client and what the player does with it: each component
+/// ticked or not, Скачать (UpdateChoice with the mask, then the <see cref="PackageDownloader"/> into <c>versions/&lt;v&gt;/.staging/</c>
+/// over PackageRequest / PackageChunk), or decline (UpdateChoice 0: a client of the room's protocol and simulation keeps playing, decision
+/// 2026-12-17; another one watches). A version already installed or staged is offered to start instead of a download; the start itself
+/// is the updater's (E30.i, <see cref="UpdateLauncher"/>). The lobby screen draws it (<see cref="LobbyScreen"/>).
+/// </summary>
+public sealed class UpdateFlow : IDisposable
+{
+    public enum Step
+    {
+        /// <summary>The dialog: the components to tick, Скачать, decline.</summary>
+        Offered,
+        Downloading,
+        /// <summary>Downloaded and verified into the staging folder: Перезапустить в версии X.</summary>
+        Staged,
+        /// <summary>The player declined (the client keeps its role, or watches).</summary>
+        Declined,
+        Failed,
+    }
+
+    private readonly NetClient _client;
+    private readonly bool[] _ticked;
+
+    public UpdateFlow(NetClient client, UpdateOffer offer, InstallLayout? layout)
+    {
+        _client = client;
+        Offer = offer;
+        Layout = layout;
+        _ticked = new bool[offer.Packages.Count];
+        if (offer.Packages.FirstOrDefault(p => p.Name == PackageManifest.Client) is { } c)
+            Present = layout?.Find(PackageManifest.Client, c.Version, c.ManifestSha256, offer.Protocol, offer.SimulationVersion);
+        for (int i = 0; i < _ticked.Length; i++)                                // «предлагать обновить всё»: all ticked but what is there
+            _ticked[i] = !IsPresent(i);
+        if (Present is { Staged: true }) Now = Step.Staged;
+    }
+
+    public UpdateOffer Offer { get; }
+    public InstallLayout? Layout { get; }
+    public Step Now { get; private set; }
+
+    /// <summary>The dialog or the download view is put away (the room's own screens show; the download goes on).</summary>
+    public bool Hidden { get; set; }
+
+    public PackageDownloader? Downloader { get; private set; }
+
+    /// <summary>The room's client version already on disk (installed in <c>versions/</c> or the own folder, or staged).</summary>
+    public InstalledPackage? Present { get; private set; }
+
+    /// <summary>This client can play in the room without the update: the same protocol and simulation (another game version is fine).</summary>
+    public bool Optional => Offer.Protocol == Hello.CurrentProtocol && Offer.SimulationVersion == Kunio.Game.Core.SimulationVersion.Current;
+
+    /// <summary>The version the packages are of (the client package's, else the server's game version).</summary>
+    public string Version => Offer.Packages.FirstOrDefault(p => p.Name == PackageManifest.Client)?.Version
+        ?? (Offer.Packages.Count > 0 ? Offer.Packages[0].Version : Offer.GameVersion);
+
+    public bool Ticked(int i) => _ticked[i];
+
+    public bool AnyTicked => _ticked.Any(t => t);
+
+    /// <summary>Package <paramref name="i"/> needs no download: its version's component is installed or staged.</summary>
+    public bool IsPresent(int i)
+    {
+        PackageOffer p = Offer.Packages[i];
+        if (Layout == null) return false;
+        return Layout.Find(p.Name, p.Version, p.ManifestSha256, Offer.Protocol, Offer.SimulationVersion) is not null;
+    }
+
+    /// <summary>Why nothing can be downloaded here (null: it can).</summary>
+    public string? CannotDownload(Kunio.Game.Content.Text.Strings text)
+    {
+        if (Layout == null) return text["net.update.no_install"];
+        if (!PackagePaths.ValidVersion(Version)) return text.Format("net.update.bad_version", Version);
+        if (Offer.Packages.Where((_, i) => _ticked[i]).Any(p => p.Version != Version)) return text.Format("net.update.bad_version", Version);
+        return null;
+    }
+
+    public void Toggle(int i)
+    {
+        if (Now is Step.Offered or Step.Failed or Step.Declined && i >= 0 && i < _ticked.Length) _ticked[i] = !_ticked[i];
+    }
+
+    /// <summary>Скачать: tells the server the choice and starts the download of the ticked packages.</summary>
+    public void Accept(Kunio.Game.Content.Text.Strings text)
+    {
+        if (Now == Step.Downloading || !AnyTicked || CannotDownload(text) != null) return;
+        int mask = 0;
+        var chosen = new List<OfferedPackage>();
+        for (int i = 0; i < _ticked.Length; i++)
+        {
+            if (!_ticked[i]) continue;
+            mask |= 1 << i;
+            PackageOffer p = Offer.Packages[i];
+            chosen.Add(new OfferedPackage(i, p.Name, p.Version, p.Platform, (long)Math.Min(p.Size, long.MaxValue), p.ManifestSha256));
+        }
+        _client.Send(new UpdateChoice(mask));
+        Downloader?.Dispose();
+        Downloader = new PackageDownloader(Layout!, Version, chosen, (package, file, offset) => _client.Send(new PackageRequest(package, file, offset)));
+        Downloader.Log += line => NetSession.AddLog("update: " + line);
+        NetSession.AddLog($"update: downloading {string.Join(", ", chosen.Select(p => p.Name))} {Version} into {Downloader.StagingDir}");
+        Now = Step.Downloading;
+        Hidden = false;
+        Downloader.Start();
+        Settle();
+    }
+
+    /// <summary>Without the update: UpdateChoice 0; the client keeps playing (same protocol and simulation) or watches.</summary>
+    public void Decline()
+    {
+        if (Now == Step.Downloading) return;
+        _client.Send(new UpdateChoice(0));
+        NetSession.AddLog(Optional ? "update: declined, playing on with " + Hello.CurrentGameVersion : "update: declined, watching");
+        Now = Step.Declined;
+        Hidden = true;
+    }
+
+    public void OnChunk(PackageChunk chunk)
+    {
+        if (Downloader == null || Now != Step.Downloading) return;
+        Downloader.OnChunk(chunk.Package, chunk.File, chunk.Offset, chunk.Data);
+        Settle();
+    }
+
+    // The download's end shows the dialog again (Перезапустить в версии X, or the error).
+    private void Settle()
+    {
+        if (Downloader is not { } d || Now != Step.Downloading) return;
+        if (d.State == DownloadState.Staged)
+        {
+            Now = Step.Staged;
+            Hidden = false;
+            if (Offer.Packages.FirstOrDefault(p => p.Name == PackageManifest.Client) is { } c)
+                Present = Layout!.Find(PackageManifest.Client, c.Version, c.ManifestSha256, Offer.Protocol, Offer.SimulationVersion) ?? Present;
+        }
+        else if (d.State == DownloadState.Failed)
+        {
+            Now = Step.Failed;
+            Hidden = false;
+        }
+    }
+
+    /// <summary>A component's name for the dialog (Игра, Редактор команд, Сервер windows-x64).</summary>
+    public static string Label(Kunio.Game.Content.Text.Strings text, PackageOffer p) => p.Name switch
+    {
+        PackageManifest.Client => text["net.update.client"],
+        PackageManifest.Editor => text["net.update.editor"],
+        _ => text.Format("net.update.server", p.Platform),
+    };
+
+    /// <summary>Bytes in MiB with one decimal (as the waiting screen's progress).</summary>
+    public static string Mib(ulong bytes) => (bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture);
+
+    public void Dispose() => Downloader?.Dispose();
+}
+
+/// <summary>
+/// E30.h: starting another installed or staged version from the game. A stub until E30.i: <c>Kunio.Updater</c> waits for this process
+/// to exit, moves <c>versions/&lt;v&gt;/.staging/game/</c> to <c>versions/&lt;v&gt;/game/</c> (the <c>.complete-&lt;component&gt;</c>
+/// markers say which packages are verified), copies <c>packs/</c> and <c>mods/</c>, and starts the new exe with
+/// <c>--join &lt;address&gt;</c>. Until then the dialog shows the actions disabled with <c>net.update.later</c>.
+/// </summary>
+public static class UpdateLauncher
+{
+    /// <summary>False while there is no updater (E30.i replaces this).</summary>
+    public static bool Available => false;
+
+    /// <summary>Restarts in <paramref name="target"/> joining <paramref name="address"/>; false (nothing done) without the updater.</summary>
+    public static bool Restart(InstalledPackage target, string address)
+    {
+        NetSession.AddLog($"update: restart in {target.Manifest.Version} ({target.EntryPath}, --join {address}) needs the updater (E30.i)");
+        return false;
+    }
+}

@@ -18,5 +18,7 @@
     <ProjectReference Include="..\src\Game.Audio\Game.Audio.csproj" AdditionalProperties="Configuration=Release" />
     <!-- E5.m: netplay (protocol, rollback, the in-client host). -->
     <ProjectReference Include="..\src\Game.Net\Game.Net.csproj" AdditionalProperties="Configuration=Release" />
+    <!-- E30.h: release packages (manifests, the download of the server's version into versions/<v>/.staging/). -->
+    <ProjectReference Include="..\src\Game.Update\Game.Update.csproj" AdditionalProperties="Configuration=Release" />
   </ItemGroup>
 </Project>
