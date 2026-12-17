@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 370 из 371 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 371 из 381 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -313,8 +313,18 @@
 | E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Reference captures from power-on to the first kickoff entry (Mesen)](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ✅ | 60m | E3.1.a | → claude |
 | E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ✅ | 45m | E3.3.f | → claude |
 | E3.6 | &nbsp;&nbsp;&nbsp;&nbsp;[Start, half-time and results screens drawn like the ROM and Mesen](tasks/E3-match-start/E3.6-screens-check/TASK.md) | ✅ | 60m | E3.3.f | → claude |
-| E30 | **["Netplay versions: the server offers its version; spectator role; waiting screens"](tasks/E30-updates-spectators/GROUP.md)** | ☐ |  | E5, E24 |  |
-| E30.a | &nbsp;&nbsp;&nbsp;&nbsp;["Design: updates through the server, spectator role, waiting screens"](tasks/E30-updates-spectators/a-design/TASK.md) | ☐ ▶ | 60m |  | → claude |
+| E30 | **["Netplay versions: the server offers its version; spectator role; waiting screens"](tasks/E30-updates-spectators/GROUP.md)** | ◐ |  | E5, E24 |  |
+| E30.a | &nbsp;&nbsp;&nbsp;&nbsp;["Design: updates through the server, spectator role, waiting screens"](tasks/E30-updates-spectators/a-design/TASK.md) | ✅ | 60m |  | → claude |
+| E30.b | &nbsp;&nbsp;&nbsp;&nbsp;["Protocol 8: frozen handshake floor, extension tails, update and spectator messages"](tasks/E30-updates-spectators/b-protocol-8/TASK.md) | ☐ ▶ | 60m | E30.a |  |
+| E30.c | &nbsp;&nbsp;&nbsp;&nbsp;["Server: spectator role (choice, limit, mid-match join, list ↔ spectators)"](tasks/E30-updates-spectators/c-server-spectators/TASK.md) | ☐ | 60m | E30.b |  |
+| E30.d | &nbsp;&nbsp;&nbsp;&nbsp;["Client: spectator flow (join choice, lobby, badge, match view)"](tasks/E30-updates-spectators/d-client-spectators/TASK.md) | ☐ | 60m | E30.c, E30.e |  |
+| E30.e | &nbsp;&nbsp;&nbsp;&nbsp;["Client: animated waiting screen (locker room figures, spinning ball loader)"](tasks/E30-updates-spectators/e-waiting-screen/TASK.md) | ☐ ▶ | 60m | E30.a |  |
+| E30.f | &nbsp;&nbsp;&nbsp;&nbsp;["Release manifests: manifest.json per component in Build-Release.ps1, PackageManifest reader"](tasks/E30-updates-spectators/f-release-manifests/TASK.md) | ☐ ▶ | 60m | E30.a |  |
+| E30.g | &nbsp;&nbsp;&nbsp;&nbsp;["Server: --update <dir>, UpdateOffer and package transfer"](tasks/E30-updates-spectators/g-server-offer/TASK.md) | ☐ | 60m | E30.c, E30.f |  |
+| E30.h | &nbsp;&nbsp;&nbsp;&nbsp;["Client: offer dialog, download with progress, verification, staging"](tasks/E30-updates-spectators/h-client-download/TASK.md) | ☐ | 60m | E30.g, E30.d |  |
+| E30.i | &nbsp;&nbsp;&nbsp;&nbsp;["Kunio.Updater: install side by side, restart with --join, newest installed start"](tasks/E30-updates-spectators/i-updater/TASK.md) | ☐ | 60m | E30.h |  |
+| E30.j | &nbsp;&nbsp;&nbsp;&nbsp;["Info spectator: RoomInfo from the server, the client info screen"](tasks/E30-updates-spectators/j-info-spectator/TASK.md) | ☐ | 60m | E30.d, E30.g, E30.h |  |
+| E30.k | &nbsp;&nbsp;&nbsp;&nbsp;["Smoke: an old-version bot declines and watches, another accepts and stages the update"](tasks/E30-updates-spectators/k-smoke/TASK.md) | ☐ | 60m | E30.d, E30.h, E30.i, E30.j |  |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ✅ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |
