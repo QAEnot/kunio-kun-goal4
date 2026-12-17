@@ -71,5 +71,8 @@ namespace Kunio.Game.Net.Server
         public Lobbies.KitTable? KitTable { get; set; }
 
         public int MaxPlayers { get; set; } = Messages.Welcome.MaxPlayers;
+
+        /// <summary>E30.c: <c>--max-spectators</c> (0..32, default 16; docs/UPDATES.md §5).</summary>
+        public int MaxSpectators { get; set; } = Lobbies.Lobby.DefaultMaxSpectators;
     }
 }

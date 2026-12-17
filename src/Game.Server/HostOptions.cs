@@ -16,6 +16,7 @@ public sealed class HostOptions
     public string KeyFile { get; private set; } = DefaultKeyFile;
     public string? AllowFile { get; private set; }
     public int MaxPlayers { get; private set; } = Kunio.Game.Net.Messages.Welcome.MaxPlayers;
+    public int MaxSpectators { get; private set; } = Kunio.Game.Net.Lobbies.Lobby.DefaultMaxSpectators;
     public string Pack { get; private set; } = DefaultPack;
     public IReadOnlyList<string> Mods { get; private set; } = Array.Empty<string>();
     public string? Admin { get; private set; }
@@ -59,7 +60,8 @@ Runs a dedicated netplay server. Clients need the server's address, port and roo
   --key-file <file>   file whose first line is the room key (default key.txt); the key is never logged
   --allow <file>      IP allowlist: one IPv4/IPv6 address or CIDR per line, # comments; reloaded on SIGHUP or when the
                       file changes. Without it every address may try the key.
-  --max-players <n>   players in the room, humans and spectators (1..32, default 32)
+  --max-players <n>   players in the draft list and the teams (1..32, default 32)
+  --max-spectators <n> spectators, apart from the players (0..32, default 16)
   --pack <dir>        the base content pack (default packs/classic); never part of the server build
   --mods <a,b>        mods in load order: paths, or names of folders next to the base pack
   --admin <name>      the player who joins with this name is the host (default: the first player)
@@ -128,7 +130,7 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
     }
 
     private static bool Known(string name) =>
-        name is "port" or "key-file" or "allow" or "max-players" or "pack" or "mods" or "admin" or "log" or "name" or "config" or "shots"
+        name is "port" or "key-file" or "allow" or "max-players" or "max-spectators" or "pack" or "mods" or "admin" or "log" or "name" or "config" or "shots"
             or "admin-port" or "admin-token-file" or "admin-bind";
 
     private bool Set(string name, string value, string? folder, out string error)
@@ -145,6 +147,11 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
                 if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int max) || max < 1 || max > 32)
                 { error = $"--max-players: '{value}' is not 1..32"; return false; }
                 MaxPlayers = max;
+                return true;
+            case "max-spectators":                                                      // E30.c
+                if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int spectators) || spectators > 32)
+                { error = $"--max-spectators: '{value}' is not 0..32"; return false; }
+                MaxSpectators = spectators;
                 return true;
             case "admin-port":
                 if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int adminPort) || adminPort < 1 || adminPort > 65535)

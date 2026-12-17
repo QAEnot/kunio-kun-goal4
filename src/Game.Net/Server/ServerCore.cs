@@ -87,6 +87,7 @@ namespace Kunio.Game.Net.Server
         private readonly int[] _taken = new int[Humans];                           // the object handed to the AI, −1 none
         private readonly PlayerSessions _sessions = new PlayerSessions();
         private Start? _start;                                                     // the running match's, for a reconnect
+        private readonly HashSet<int> _watching = new HashSet<int>();              // E30.c: spectators sent this match's Start
         private readonly Dictionary<int, ResyncLimiter> _resyncs = new Dictionary<int, ResyncLimiter>();   // by player id
         private readonly Dictionary<int, long> _joinedAt = new Dictionary<int, long>();                     // by player id (E29.b)
         private bool _endBreakNow;                                                 // the operator ends a held break (E29.d)
@@ -102,7 +103,11 @@ namespace Kunio.Game.Net.Server
             _handshake.MaxPlayers = options.MaxPlayers;
             _handshake.Admission = Admit;
             _handshake.Failed += (peer, why) => Log?.Invoke($"peer {peer}: handshake failed: {why}");
-            Lobby = new Lobby(options.GameplayHash, options.RoomName, options.Config, Seed) { KitTable = options.KitTable };
+            Lobby = new Lobby(options.GameplayHash, options.RoomName, options.Config, Seed)
+            {
+                KitTable = options.KitTable, MaxPlayers = options.MaxPlayers, MaxSpectators = options.MaxSpectators,
+            };
+            _handshake.AssignRole = AssignRole;                                         // E30.c: players and spectators apart
             if (options.TeamLooks != null) Lobby.TeamLooks = options.TeamLooks;          // E7.m
             Lobby.Kicked += OnKicked;
             _transport.Connected += _handshake.OnConnected;
@@ -245,7 +250,7 @@ namespace Kunio.Game.Net.Server
             _playerOfPeer[p.Peer] = p.PlayerId;
             _peerOfPlayer[p.PlayerId] = p.Peer;
             _sessions.Add(p);
-            Lobby.Join(p.PlayerId, p.Name);
+            Lobby.Join(p.PlayerId, p.Name, spectator: p.Role == HelloRole.Watch);
             _joinedAt[p.PlayerId] = _options.Clock();
             if (_options.AdminName is string admin && admin.Length > 0 && p.Name == admin && Lobby.Host != p.PlayerId)
             {
@@ -255,7 +260,31 @@ namespace Kunio.Game.Net.Server
             _playersChanged = true;
             _sentRevision = -1;                                                         // the new player needs the state
             if (_options.Mods is { } mods && mods.List.Mods.Count > 0) Send(p.Peer, mods.List);   // E7.w: what a client may download
-            Log?.Invoke($"player {p.PlayerId} ({p.Name}) joined");
+            string role = p.Role == HelloRole.Watch ? " as a spectator" : "";
+            string version = p.GameVersion != _options.GameVersion ? $", game version {p.GameVersion}" : "";
+            Log?.Invoke($"player {p.PlayerId} ({p.Name}) joined{role}{version}");
+        }
+
+        // E30.c (docs/UPDATES.md §5): the wished role, else the other one, else full (Reject(Full)). Players count the kept slots of
+        // dropped players (they come back as players).
+        private HelloRole? AssignRole(HelloRole wish)
+        {
+            int kept = 0;
+            foreach (PlayerSession s in _sessions.All) if (s.Dropped) kept++;
+            bool players = Lobby.PlayerCount + kept < Lobby.MaxPlayers, spectators = Lobby.SpectatorCount < Lobby.MaxSpectators;
+            if (wish == HelloRole.Watch) return spectators ? HelloRole.Watch : players ? HelloRole.Play : (HelloRole?)null;
+            return players ? HelloRole.Play : spectators ? HelloRole.Watch : (HelloRole?)null;
+        }
+
+        // E30.c: a spectator joining a running match gets the match's Start and the State before the next step, then Confirmed (as a
+        // reconnect, E5.k), once its game data is the room's (after PeerInfo, so mods are loaded first).
+        private void SendMatchToSpectator(int peer, int player)
+        {
+            if (Match == null || _start == null || !Lobby.IsSpectator(player) || !Lobby.Matches(player) || !_watching.Add(player)) return;
+            Flush();
+            Send(peer, _start);
+            Send(peer, new State(NextStep, Match.SaveState()));
+            Log?.Invoke($"player {player} ({Lobby.NameOf(player)}) watches the match from step {NextStep}");
         }
 
         private void OnDisconnected(int peer, string reason)
@@ -271,6 +300,7 @@ namespace Kunio.Game.Net.Server
         private void Remove(int peer, int player, bool quit = false)
         {
             if (HealthFor(player) is PlayerHealth health) health.Drop();
+            _watching.Remove(player);
             int number = Lobby.HumanNumberOf(player);
             bool keep = !quit && number != 0 && (Lobby.Phase == LobbyPhase.Match || Lobby.Phase == LobbyPhase.Result);
             _sessions.Drop(player, keep ? number : 0, _options.Clock());
@@ -418,8 +448,8 @@ namespace Kunio.Game.Net.Server
                     break;
 
                 case AdminActionKind.MaxPlayers:
-                    why = id < 1 || id > Welcome.MaxPlayerId ? $"1-{Welcome.MaxPlayerId}" : "";
-                    if (why.Length == 0) _handshake.MaxPlayers = id;
+                    why = id < 1 || id > Welcome.MaxPlayers ? $"1-{Welcome.MaxPlayers}" : "";
+                    if (why.Length == 0) _handshake.MaxPlayers = Lobby.MaxPlayers = id;
                     break;
 
                 default:
@@ -547,6 +577,7 @@ namespace Kunio.Game.Net.Server
                         Log?.Invoke($"player {player} ({Lobby.NameOf(player)}): other gameplay hash {Hex(info.GameplayHash)} (room "
                             + $"{Hex(_options.GameplayHash)}), packs '{info.PackList}': may only watch");
                     _playersChanged = true;
+                    SendMatchToSpectator(peer, player);
                     break;
                 case LobbyRequest request:
                     OnLobbyRequest(player, request, out refused);
@@ -646,6 +677,8 @@ namespace Kunio.Game.Net.Server
                 ModTeams = _options.TeamMatchFactory != null ? new[] { Lobby.ModTeam(0), Lobby.ModTeam(1) } : new[] { -1, -1 },
             };
             Broadcast(_start);
+            _watching.Clear();                                                          // E30.c: everybody here has this Start
+            foreach (int id in Lobby.PlayerIds) _watching.Add(id);
             MatchStarted?.Invoke(seed, hash);
             Log?.Invoke($"match started: seed {seed:X4}, hash {hash:X16}, step 0 at {t0} ms");
         }
@@ -1076,7 +1109,7 @@ namespace Kunio.Game.Net.Server
                 var entries = new List<PlayerEntry>();
                 foreach (int id in Lobby.PlayerIds)
                 {
-                    int flags = Lobby.Matches(id) ? PlayerEntry.MatchesFlag : 0;
+                    int flags = (Lobby.Matches(id) ? PlayerEntry.MatchesFlag : 0) | (Lobby.IsSpectator(id) ? PlayerEntry.SpectatorFlag : 0);
                     if (HealthFor(id) is PlayerHealth health)
                     {
                         flags |= (int)health.State << PlayerEntry.HealthShift;

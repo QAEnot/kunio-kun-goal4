@@ -155,7 +155,9 @@ public sealed class AdminRoomActionTests
 
         Assert.Equal("", core.Admin(AdminAction.MaxPlayers(3)));
         Assert.Equal(3, core.AdminSnapshot().MaxPlayers);
-        Assert.Equal(CloseReason.Full, TryJoin(room, "d").Handshake.RejectReason);
+        var d = TryJoin(room, "d");                                                          // E30.c: players full, d watches
+        Assert.Null(d.Handshake.RejectReason);
+        Assert.True(core.Lobby.IsSpectator(d.Handshake.PlayerId));
         Assert.Equal("", core.Admin(AdminAction.MaxPlayers(32)));
 
         core.Admission = (name, address) => name == "bad" || address == "10.0.0.99" ? CloseReason.NotAllowed : null;

@@ -34,10 +34,14 @@ namespace Kunio.Game.Net.Authentication
         private readonly Action<byte[]> _random;
         private byte[] _serverNonce = Array.Empty<byte>(), _clientNonce = Array.Empty<byte>();
         private long _deadline;
+        private readonly HelloRole _role;
+        private readonly ushort _simulation;
 
         public ClientHandshake(ITransport transport, int serverPeer, RoomKey key, string gameVersion, string playerName, Func<long> clock,
-            Action<byte[]>? random = null)
+            Action<byte[]>? random = null, HelloRole role = HelloRole.Play, ushort simulationVersion = Kunio.Game.Core.SimulationVersion.Current)
         {
+            _role = role;                                                        // E30.c: the role wish (E30.d: the join screen's choice)
+            _simulation = simulationVersion;
             _transport = transport ?? throw new ArgumentNullException(nameof(transport));
             _server = serverPeer;
             _key = key ?? throw new ArgumentNullException(nameof(key));
@@ -62,7 +66,7 @@ namespace Kunio.Game.Net.Authentication
             if (State != HandshakeState.Idle) throw new InvalidOperationException("The handshake has begun.");
             State = HandshakeState.AwaitChallenge;
             _deadline = _clock() + TimeoutMs;
-            Send(new Hello(Hello.CurrentProtocol, _gameVersion, _name, Kunio.Game.Core.SimulationVersion.Current));   // E30.b
+            Send(new Hello(Hello.CurrentProtocol, _gameVersion, _name, _simulation, _role));   // E30.b, E30.c
         }
 
         /// <summary>Handles a packet from the server while the handshake runs; false otherwise (not the handshake's).</summary>

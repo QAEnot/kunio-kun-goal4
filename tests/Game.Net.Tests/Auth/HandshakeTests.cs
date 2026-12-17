@@ -1,4 +1,5 @@
 using System.Text;
+using Kunio.Game.Core;
 using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Messages;
 using Kunio.Game.Net.Transport;
@@ -55,13 +56,14 @@ public sealed class HandshakeTests
         }
 
         /// <summary>A client that runs the handshake as soon as it is connected.</summary>
-        public ClientHandshake Join(string keyText = KeyText, string name = "Кунио", string version = Version, string? address = null)
+        public ClientHandshake Join(string keyText = KeyText, string name = "Кунио", string version = Version, string? address = null,
+            ushort simulation = SimulationVersion.Current, HelloRole role = HelloRole.Play)
         {
             MemoryTransport end = Network.CreateEndpoint();
             if (address != null) end.LocalAddress = address;
             var transport = new Recording(end);
             int server = Network.Connect(end, ServerEnd);
-            var client = new ClientHandshake(transport, server, RoomKey.FromText(keyText), version, name, () => Network.Now);
+            var client = new ClientHandshake(transport, server, RoomKey.FromText(keyText), version, name, () => Network.Now, null, role, simulation);
             transport.Connected += _ => client.Begin();
             transport.Received += (peer, _, data) => client.OnReceived(peer, data.Span);
             transport.Disconnected += (peer, _) => client.OnDisconnected(peer);
@@ -136,14 +138,27 @@ public sealed class HandshakeTests
     }
 
     [Fact]
-    public void OtherVersionIsRejected()
+    public void OtherSimulationVersionIsRejected()
     {
         var room = new Room();
-        ClientHandshake client = room.Join(version: "0.8.9");
+        ClientHandshake client = room.Join(simulation: SimulationVersion.Current + 1);
         room.Run(500);
 
         Assert.Equal(CloseReason.VersionMismatch, client.RejectReason);
         Assert.Empty(room.Welcomed);
+    }
+
+    [Fact]
+    public void OtherGameVersionIsWelcomedWithItsRoleWish()
+    {
+        // E30.c (developer 2026-12-17): the game version may differ when the protocol and the simulation match.
+        var room = new Room();
+        ClientHandshake client = room.Join(version: "0.8.9", role: HelloRole.Watch);
+        room.Run(500);
+
+        Assert.Equal(HandshakeState.Welcomed, client.State);
+        AuthenticatedPeer peer = Assert.Single(room.Welcomed);
+        Assert.Equal(("0.8.9", HelloRole.Watch), (peer.GameVersion, peer.Role));
     }
 
     [Fact]

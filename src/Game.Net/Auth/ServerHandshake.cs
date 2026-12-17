@@ -1,4 +1,5 @@
 using System;
+using Kunio.Game.Core;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using Kunio.Game.Net.Messages;
@@ -9,13 +10,21 @@ namespace Kunio.Game.Net.Authentication
     /// <summary>A client the server authenticated: its peer, player id (1..32), name and reconnect token.</summary>
     public sealed class AuthenticatedPeer
     {
-        internal AuthenticatedPeer(int peer, byte playerId, string name, byte[] token)
+        internal AuthenticatedPeer(int peer, byte playerId, string name, byte[] token, HelloRole role = HelloRole.Play, string gameVersion = "")
         {
             Peer = peer;
             PlayerId = playerId;
             Name = name;
             ReconnectToken = token;
+            Role = role;
+            GameVersion = gameVersion;
         }
+
+        /// <summary>E30.c: the role the room gave (the Hello wish, or the other one when the wished one is full).</summary>
+        public HelloRole Role { get; }
+
+        /// <summary>E30.c: the client's game version (may differ from the server's, developer 2026-12-17).</summary>
+        public string GameVersion { get; }
 
         public int Peer { get; }
         public byte PlayerId { get; }
@@ -42,6 +51,8 @@ namespace Kunio.Game.Net.Authentication
             public long Deadline;
             public string Name = "";
             public byte[] ServerNonce = Array.Empty<byte>();
+            public HelloRole Wish;
+            public string GameVersion = "";
         }
 
         private readonly ITransport _transport;
@@ -82,6 +93,11 @@ namespace Kunio.Game.Net.Authentication
         }
 
         private int _maxPlayers = Welcome.MaxPlayers;
+
+        /// <summary>E30.c: given the Hello role wish once the proof is good, the role the room grants (the other role when the
+        /// wished one is full) or null for Reject(Full). Set, it replaces the id count limit of <see cref="MaxPlayers"/>: ids go
+        /// up to <see cref="Welcome.MaxPlayerId"/>.</summary>
+        public Func<HelloRole, HelloRole?>? AssignRole { get; set; }
 
         /// <summary>Raised when a peer is welcomed.</summary>
         public event Action<AuthenticatedPeer>? Authenticated;
@@ -128,9 +144,12 @@ namespace Kunio.Game.Net.Authentication
             switch (message)
             {
                 case Hello hello when p.Stage == Stage.AwaitHello:
-                    if (hello.Protocol != Hello.CurrentProtocol || hello.GameVersion != _gameVersion)
+                    // E30.c (developer 2026-12-17): the game version may differ; the protocol and the simulation version must match
+                    // (another simulation is an info spectator once E30.g/E30.j exist; until then it is rejected).
+                    if (hello.Protocol != Hello.CurrentProtocol || hello.SimulationVersion != SimulationVersion.Current)
                     {
-                        Reject(peer, p, CloseReason.VersionMismatch, $"protocol {hello.Protocol}, version {hello.GameVersion}");
+                        Reject(peer, p, CloseReason.VersionMismatch, $"server {_gameVersion} p{Hello.CurrentProtocol} s{SimulationVersion.Current}");
+                        Failed?.Invoke(peer, $"protocol {hello.Protocol}, simulation {hello.SimulationVersion?.ToString() ?? "-"}, version {hello.GameVersion}");
                         break;
                     }
 
@@ -141,6 +160,8 @@ namespace Kunio.Game.Net.Authentication
                     }
 
                     p.Name = hello.PlayerName;
+                    p.Wish = hello.Role ?? HelloRole.Play;
+                    p.GameVersion = hello.GameVersion;
                     p.ServerNonce = new byte[Challenge.NonceSize];
                     _random(p.ServerNonce);
                     p.Stage = Stage.AwaitAuth;
@@ -199,6 +220,18 @@ namespace Kunio.Game.Net.Authentication
                 return;
             }
 
+            HelloRole role = p.Wish;
+            if (AssignRole != null)
+            {
+                if (!(AssignRole(p.Wish) is HelloRole given))
+                {
+                    Reject(peer, p, CloseReason.Full, "room full");
+                    return;
+                }
+
+                role = given;
+            }
+
             int playerId = FreePlayerId();
             if (playerId == 0)
             {
@@ -209,7 +242,7 @@ namespace Kunio.Game.Net.Authentication
             var token = new byte[Welcome.TokenSize];
             _random(token);
             _peers.Remove(peer);
-            var welcomed = new AuthenticatedPeer(peer, (byte)playerId, p.Name, token);
+            var welcomed = new AuthenticatedPeer(peer, (byte)playerId, p.Name, token, role, p.GameVersion);
             _done[peer] = welcomed;
             Send(peer, new Welcome(playerId, _key.ServerProof(auth.ClientNonce, p.ServerNonce), token));
             Authenticated?.Invoke(welcomed);
@@ -219,7 +252,7 @@ namespace Kunio.Game.Net.Authentication
         {
             var used = new bool[Welcome.MaxPlayerId + 1];
             foreach (AuthenticatedPeer a in _done.Values) used[a.PlayerId] = true;
-            for (int id = 1; id <= MaxPlayers; id++)
+            for (int id = 1; id <= (AssignRole != null ? Welcome.MaxPlayerId : MaxPlayers); id++)   // E30.c: roles count, ids go to 64
                 if (!used[id] && Reserved?.Invoke(id) != true) return id;
             return 0;
         }

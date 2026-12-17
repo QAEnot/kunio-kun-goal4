@@ -37,6 +37,7 @@ namespace Kunio.Game.Net.Lobbies
             public string Name { get; }
             public byte[]? Hash;
             public long Joined;
+            public bool Spectator;                                                          // E30.c: not in the list, never drafted
         }
 
         private readonly SortedDictionary<int, Player> _players = new SortedDictionary<int, Player>();
@@ -192,14 +193,48 @@ namespace Kunio.Game.Net.Lobbies
         public bool Matches(int playerId) =>
             _players.TryGetValue(playerId, out Player? p) && p.Hash != null && p.Hash.AsSpan().SequenceEqual(_hash);
 
-        public void Join(int playerId, string name)
+        /// <summary>Adds a player: to the end of the draft list, or (E30.c) as a spectator, who is in neither the list nor a team.
+        /// A spectator becomes the host only when nobody else can.</summary>
+        public void Join(int playerId, string name, bool spectator = false)
         {
             if (playerId < 1 || playerId > Welcome.MaxPlayerId) throw new ArgumentOutOfRangeException(nameof(playerId));
             if (_players.ContainsKey(playerId)) throw new InvalidOperationException($"Player {playerId} is already in the lobby.");
-            _players[playerId] = new Player(name ?? throw new ArgumentNullException(nameof(name))) { Joined = _joins++ };
-            if (Host == 0) Host = playerId;
-            _list.Add(playerId);                                                            // E24: joins go to the end of the list
+            _players[playerId] = new Player(name ?? throw new ArgumentNullException(nameof(name))) { Joined = _joins++, Spectator = spectator };
+            if (Host == 0 || (!spectator && IsSpectator(Host))) Host = playerId;
+            if (!spectator) _list.Add(playerId);                                            // E24: joins go to the end of the list
             Changed();
+        }
+
+        /// <summary>E30.c: the most players in the list and the teams (<see cref="LobbyAction.ToList"/> is refused beyond).</summary>
+        public int MaxPlayers { get; set; } = Welcome.MaxPlayers;
+
+        /// <summary>E30.c (developer 2026-12-16: 16 by default): the most spectators.</summary>
+        public int MaxSpectators { get; set; } = DefaultMaxSpectators;
+
+        public const int DefaultMaxSpectators = 16;
+
+        public bool IsSpectator(int playerId) => _players.TryGetValue(playerId, out Player? p) && p.Spectator;
+
+        public int SpectatorCount
+        {
+            get { int n = 0; foreach (Player p in _players.Values) if (p.Spectator) n++; return n; }
+        }
+
+        /// <summary>Players in the list and the teams.</summary>
+        public int PlayerCount => _players.Count - SpectatorCount;
+
+        // The lowest id that is not a spectator, else the lowest id, else 0.
+        private int NextHost(int except)
+        {
+            int any = 0;
+            foreach (KeyValuePair<int, Player> e in _players)
+            {
+                if (e.Key == except) continue;
+                if (!e.Value.Spectator) return e.Key;
+                if (any == 0) any = e.Key;
+            }
+
+            return any;
         }
 
         public void SetHost(int playerId)
@@ -221,11 +256,7 @@ namespace Kunio.Game.Net.Lobbies
         public void Leave(int playerId)
         {
             if (!_players.ContainsKey(playerId)) return;
-            if (Host == playerId)
-            {
-                Host = 0;
-                foreach (int id in _players.Keys) if (id != playerId) { Host = id; break; }   // the lowest remaining id
-            }
+            if (Host == playerId) Host = NextHost(playerId);                              // the lowest remaining id, players first (E30.c)
 
             if (Placed(playerId)) Unplace(playerId);
             _list.Remove(playerId);
@@ -265,6 +296,7 @@ namespace Kunio.Game.Net.Lobbies
             for (int p = 0; p < Positions; p++)
                 if (controllers[p] == number) _at[team, p] = playerId;
             _list.Remove(playerId);
+            _players[playerId].Spectator = false;                                           // E30.c: back to its team
             if (Config.Lineup(team).Captain == number) _captain[team] = playerId;
             Changed();
             return true;
@@ -323,6 +355,20 @@ namespace Kunio.Game.Net.Lobbies
                 case LobbyAction.StartMatch:
                     Phase = LobbyPhase.Match;
                     ClearReady();
+                    break;
+
+                case LobbyAction.ToSpectators:                                              // E30.c
+                    if (Placed(playerId)) Unplace(playerId);
+                    _list.Remove(playerId);
+                    _players[playerId].Spectator = true;
+                    ForgetSelections();
+                    if (Host == playerId && NextHost(playerId) is int next && next != 0 && !IsSpectator(next)) Host = next;
+                    break;
+
+                case LobbyAction.ToList:
+                    _players[playerId].Spectator = false;
+                    _list.Add(playerId);
+                    if (IsSpectator(Host)) Host = playerId;
                     break;
             }
 
@@ -454,6 +500,18 @@ namespace Kunio.Game.Net.Lobbies
                 case LobbyAction.StartMatch:
                     if (!host) return "only the host";
                     return CanStart(out string why) ? "" : why;
+
+                // E30.c (docs/UPDATES.md §5): a player on a team cannot leave a running match or its result this way (Leave does);
+                // a spectator joins the list only with the room's game data and while the players are fewer than the limit.
+                case LobbyAction.ToSpectators:
+                    if (IsSpectator(playerId)) return "already a spectator";
+                    if (own != 0 && (Phase == LobbyPhase.Match || Phase == LobbyPhase.Result)) return "plays in the match";
+                    return SpectatorCount >= MaxSpectators ? "the spectators are full" : "";
+
+                case LobbyAction.ToList:
+                    if (!IsSpectator(playerId)) return "not a spectator";
+                    if (!Matches(playerId)) return "different game data";
+                    return PlayerCount >= MaxPlayers ? "the players are full" : "";
 
                 default:
                     return "unknown action";
