@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 397 из 397 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 397 из 398 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -313,7 +313,7 @@
 | E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Reference captures from power-on to the first kickoff entry (Mesen)](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ✅ | 60m | E3.1.a | → claude |
 | E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ✅ | 45m | E3.3.f | → claude |
 | E3.6 | &nbsp;&nbsp;&nbsp;&nbsp;[Start, half-time and results screens drawn like the ROM and Mesen](tasks/E3-match-start/E3.6-screens-check/TASK.md) | ✅ | 60m | E3.3.f | → claude |
-| E30 | **["Netplay versions: the server offers its version; spectator role; waiting screens"](tasks/E30-updates-spectators/GROUP.md)** | ✅ |  | E5, E24 |  |
+| E30 | **["Netplay versions: the server offers its version; spectator role; waiting screens"](tasks/E30-updates-spectators/GROUP.md)** | ◐ |  | E5, E24 |  |
 | E30.a | &nbsp;&nbsp;&nbsp;&nbsp;["Design: updates through the server, spectator role, waiting screens"](tasks/E30-updates-spectators/a-design/TASK.md) | ✅ | 60m |  | → claude |
 | E30.b | &nbsp;&nbsp;&nbsp;&nbsp;["Protocol 8: frozen handshake floor, extension tails, update and spectator messages"](tasks/E30-updates-spectators/b-protocol-8/TASK.md) | ✅ | 60m | E30.a |  |
 | E30.c | &nbsp;&nbsp;&nbsp;&nbsp;["Server: spectator role (choice, limit, mid-match join, list ↔ spectators)"](tasks/E30-updates-spectators/c-server-spectators/TASK.md) | ✅ | 60m | E30.b |  |
@@ -335,6 +335,7 @@
 | E30.s | &nbsp;&nbsp;&nbsp;&nbsp;["Update download speed: measure what limits it and reach the server's limit"](tasks/E30-updates-spectators/s-download-speed/TASK.md) | ✅ | 60m | E30.p, E30.r |  |
 | E30.t | &nbsp;&nbsp;&nbsp;&nbsp;["Build-Release.ps1 waits up to 15 minutes after a finished export"](tasks/E30-updates-spectators/t-build-hang/TASK.md) | ✅ | 30m | E30.p |  |
 | E30.u | &nbsp;&nbsp;&nbsp;&nbsp;["Watch overlay and downloads: cut footer, mod team names, figures, KB progress; remove PrepareOwnUpdates"](tasks/E30-updates-spectators/u-watch-polish/TASK.md) | ✅ | 60m | E30.o, E30.q, E30.r |  |
+| E30.v | &nbsp;&nbsp;&nbsp;&nbsp;["A server with an edited server.conf still offers its own packages: ship server.default.conf in the manifest, create server.conf on the first run"](tasks/E30-updates-spectators/v-server-conf-package/TASK.md) | ☐ ▶ | 45m | E30.f, E30.g, E30.u |  |
 | E31 | **["Network menu: saved connection configs, clipboard paste, local netplay debug mode with bots"](tasks/E31-net-menu/GROUP.md)** | ✅ |  | E5, E22.l, E24, E30.d |  |
 | E31.a | &nbsp;&nbsp;&nbsp;&nbsp;["Network menu: several saved connection configs (Конфигурация №N, Left/Right, save/delete)"](tasks/E31-net-menu/a-configs/TASK.md) | ✅ | 90m |  | → claude |
 | E31.b | &nbsp;&nbsp;&nbsp;&nbsp;["Network menu: paste from the clipboard (Ctrl+V and the paste offer when typing starts)"](tasks/E31-net-menu/b-clipboard/TASK.md) | ✅ | 60m | E31.a | → claude |

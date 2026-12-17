@@ -71,3 +71,4 @@ deferred trust model.
 - E30.s download speed: measure and reach the server's limit.
 - E30.t Build-Release.ps1: no wait after a finished export.
 - E30.u Watch overlay and download details, remove the empty PrepareOwnUpdates.
+- E30.v release: a server with an edited `server.conf` still offers its own packages (`server.default.conf` in the manifests).

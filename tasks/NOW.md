@@ -12,7 +12,7 @@ The top part is written by hand by the coordinator; the part below the marker is
   players into positions; E24.a asks the open points of its GROUP.md first), then E22.l.
 
 - Server administration (developer 2026-12-16): **E29** web panel + CLI, access through an SSH tunnel; chain E29.a → l.
-- Versions, updates through the server, spectator role, waiting screens: **E30** done, a–u (2026-12-17).
+- Versions, updates through the server, spectator role, waiting screens: **E30** a–u done (2026-12-17), released as v0.3.0; left: E30.v (a server with an edited `server.conf` offers no server packages).
 
 ## Open questions for the developer
 - (none: E30 answered 2026-12-16; package signing deferred.)
@@ -36,7 +36,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - none
 
 ## Ready for claude
-- none
+- E30.v 45m: ["A server with an edited server.conf still offers its own packages: ship server.default.conf in the manifest, create server.conf on the first run"](E30-updates-spectators/v-server-conf-package/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none
