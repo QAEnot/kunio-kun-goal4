@@ -1,7 +1,7 @@
 ---
 id: E30.q
 title: "Listen server: deflate the own install only when hosting, offer it when ready"
-status: todo
+status: done
 estimate: 45m
 depends: E30.h
 scope: godot/Scripts/Net/NetSession.cs; godot/Scripts/Net/OwnInstall.cs; docs/UPDATES.md; src/Game.Net/Server/; tests/Game.Net.Tests/Server/; tasks/E30-updates-spectators/q-lazy-host-deflate/
