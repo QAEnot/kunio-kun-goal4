@@ -249,13 +249,14 @@ public partial class MatchRunner : Node
                     _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _match.HasExtraColours ? _colours : null);
                     _match.PaintTakenArt(_rgb, _width, _height);                // E27.i: a custom super's own ball art
                 }
-                if (_versus) _versusArt?.Draw(_rgb, _width, _height, _versusFrames - 1);
+                if (_versus) _versusArt?.Draw(_rgb, _width, _height, _versusFrames - 1, vehicle: false);
                 // E22.a: a screen other than the field: the bars (and in Fill the frame's place) take its background colour.
                 bool field = _match.TakenField;
                 if (_backdrop != null)
                     _backdrop.Color = field || _match.TakenStadium ? Colors.Black   // E22.p: the panning crowd made the stadium's edge colour flicker
                         : Kunio.Client.Video.Backdrop.FillPillarbox(_rgb, _width, _height);
                 if (_frame != null) _frame.Visible = field && FrameArt(field);
+                if (_versus) _versusArt?.DrawVehicle(_rgb, _width, _height);      // E25.af: over the bars, which FillPillarbox has just painted
             }
             else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
             _image!.SetData(_width, _height, false, Image.Format.Rgb8, _rgb);
