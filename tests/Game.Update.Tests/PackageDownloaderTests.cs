@@ -152,7 +152,7 @@ public sealed class PackageDownloaderTests : IDisposable
     }
 
     [Fact]
-    public void PackageDownloader_StagesTheChosenPackagesVerifiedWithAtMost64InFlight()
+    public void PackageDownloader_StagesTheChosenPackagesVerifiedWithinTheWindow()
     {
         string release = Path.Combine(_dir, "release");
         var server = new Server();
@@ -167,7 +167,7 @@ public sealed class PackageDownloaderTests : IDisposable
 
         Assert.Null(d.Error);
         Assert.Equal(DownloadState.Staged, d.State);
-        Assert.Equal(PackageDownloader.Window, most);                                       // the window was full, never more
+        Assert.InRange(most, DownloadWindow.First + 1, PackageDownloader.Window);           // the window grew, never past the most
         string staging = layout.StagingDir("0.2.0");
         Assert.True(cm.Verify(Path.Combine(staging, "game")).Complete);
         Assert.True(em.Verify(Path.Combine(staging, "game")).Complete);
@@ -214,6 +214,52 @@ public sealed class PackageDownloaderTests : IDisposable
         Assert.True(cm.Verify(Path.Combine(layout.StagingDir("0.2.0"), "game")).Complete);
         Assert.Equal(server.Blobs[(0, dll)].Length, d.Progress.Total);                    // only what travelled, deflated (E30.r)
         Assert.Equal(d.Progress.Total, d.Progress.Done);
+    }
+
+    [Fact]
+    public void PackageDownloader_AsksForWhatNoDiskHasWhileItCopiesTheRest()
+    {
+        string root = Path.Combine(_dir, "install");
+        Dictionary<string, byte[]> old = ClientFiles(1);
+        Release(null, root, 0, PackageManifest.Client, "0.1.1", old);
+        byte[] damaged = (byte[])old["Kunio.pck"].Clone();
+        damaged[100] ^= 1;                                                                // the manifest's length, other bytes
+        File.WriteAllBytes(Path.Combine(root, "game", "Kunio.pck"), damaged);
+
+        var server = new Server();
+        Dictionary<string, byte[]> next = ClientFiles(1);
+        next["data_Kunio.Client_windows_x86_64/Kunio.Game.Core.dll"] = Text(50_000, 77);
+        var editor = new Dictionary<string, byte[]> { ["KunioTeamEditor.exe"] = next["Kunio.exe"], ["KunioTeamEditor.pck"] = Text(3000, 9) };
+        var (c, cm) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0", next);
+        var (e, em) = Release(server, Path.Combine(_dir, "release"), 1, PackageManifest.Editor, "0.2.0", editor, "KunioTeamEditor.exe");
+        var layout = InstallLayout.FromGameFolder(Path.Combine(root, "game"))!;
+        using PackageDownloader d = Downloader(layout, "0.2.0", server, c, e);
+        using var gate = new ManualResetEventSlim();
+        d.WorkerStep = (name, token) => { if (name == "copy") gate.Wait(60_000, token); };
+        int IndexOf(PackageManifest m, string name) => m.Files.ToList().FindIndex(f => f.Path.EndsWith(name, StringComparison.Ordinal)) + 1;
+        var missing = new[] { (0, IndexOf(cm, "Core.dll")), (1, IndexOf(em, "Editor.pck")) };
+
+        d.Start();
+        server.Settle(d);
+        server.Queue.Reverse();                                                           // the editor's manifest comes first
+        var limit = Stopwatch.StartNew();
+        while (!missing.All(x => server.All.Any(r => (r.Package, r.File) == x)))
+        {
+            Assert.True(limit.ElapsedMilliseconds < 20_000, "the missing files wait for the copies");
+            server.Deliver(d);
+            d.Tick();
+            Thread.Sleep(1);
+        }
+        Assert.Equal(0, d.Reused);                                                        // no copy has ended yet
+        gate.Set();
+        server.Run(d);
+
+        Assert.Null(d.Error);
+        Assert.Equal(DownloadState.Staged, d.State);
+        Assert.Equal(missing.Append((0, IndexOf(cm, "Kunio.pck"))).OrderBy(x => x),          // the damaged one was downloaded after all
+            server.All.Where(r => r.File != 0).Select(r => (r.Package, r.File)).Distinct().OrderBy(x => x));
+        string staging = Path.Combine(layout.StagingDir("0.2.0"), "game");
+        Assert.True(cm.Verify(staging).Complete && em.Verify(staging).Complete);
     }
 
     [Fact]

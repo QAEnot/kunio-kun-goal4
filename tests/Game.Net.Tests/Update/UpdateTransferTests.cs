@@ -244,7 +244,7 @@ public sealed class UpdateTransferTests
     [Fact]
     public void TheRateLimitHoldsAndQueuedRequestsAreServedNotDropped()
     {
-        var big = Noise(600_000, 7);                                                        // incompressible: ≈ 600 KB deflated
+        var big = Noise(1_200_000, 7);                                                      // incompressible: ≈ 1.2 MB deflated
         using var store = new UpdateStore(new[] { Source("client", "windows-x64", ("Kunio.exe", big)) });
         var room = new Room(setup: o => { o.Updates = store; o.UpdateRate = 100_000; });
         Peer p = Join(room, new Peer(room, "new", simulation: 2));
@@ -254,7 +254,7 @@ public sealed class UpdateTransferTests
         long second = room.Core.UpdateBytesSent - before;
         // 1 s at 100 KB/s plus the 50 ms burst (5 KB, at least one chunk) of the start.
         Assert.InRange(second, 90_000, 100_000 + 4106 + PackageChunk.MaxData);
-        Pump(room, 6000, p);
+        Pump(room, 11_000, p);
         Assert.Equal(UpdateTransfer.MaxQueued, p.Got<PackageChunk>().Count());             // every request answered, none dropped
         Assert.Equal(UpdateTransfer.MaxQueued * PackageChunk.MaxData, p.Got<PackageChunk>().Sum(c => c.Data.Length));
         for (int i = 0; i <= UpdateTransfer.MaxQueued; i++) p.Send(new PackageRequest(0, 1, 0));   // one over the queue

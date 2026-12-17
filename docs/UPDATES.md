@@ -106,8 +106,8 @@ Reject / info text names the server's version.
 - **PackageChunk** (S→C): B component, U16 file, U32 offset, U16 length (0..4096, as ModChunk, inside the codec's 8 KiB), bytes.
   Length 0 at an offset = end of file.
 
-The client keeps up to 64 requests in flight (256 KiB, ≈ 5 MB/s at 50 ms RTT) on its own channel (not the match's: channel 2,
-LiteNetLib's ReliableUnordered, NETPLAY.md §2). The server limits the sum of all transfers: `--update-rate` (default 4 MB/s;
+The client keeps up to 128 requests in flight (512 KiB; how many follows the link, E30.s below) on its own channel (not the match's:
+channel 2, LiteNetLib's ReliableUnordered, NETPLAY.md §2). The server limits the sum of all transfers: `--update-rate` (default 4 MB/s;
 1 MB/s in a listen server) and a quarter of it while a match is played, so a host's upload never starves the match (≈ 30 KB/s
 at 12 players).
 
@@ -122,7 +122,7 @@ Server side as built (E30.g, `Kunio.Game.Net.Update`):
 - A request at or past the end of a file's deflated stream is answered with the end chunk (length 0) at that offset, so a client
   may pipeline requests without knowing each file's deflated length.
 - `UpdateTransfer`: one token bucket for all peers (the rate, bursts up to 50 ms of it, at least one chunk; a chunk costs its data
-  + 10 bytes), peers served in turn a chunk each; a request over the budget waits in its peer's queue (at most 128 waiting a peer,
+  + 10 bytes), peers served in turn a chunk each; a request over the budget waits in its peer's queue (at most 256 waiting a peer,
   more are refused and logged once), nothing is dropped. A peer that leaves loses its queue.
 - The offer per client: `client` and `editor` always (windows-x64 today), a `server-*` package only for the Hello's platform.
   Offered: every floor-only client (empty without packages: it still names the server's version); a client of the same protocol
@@ -144,9 +144,19 @@ Client side as built (E30.h, `Kunio.Game.Update.PackageDownloader`, `InstallLayo
   is shown as «Запустить версию X» / «Перезапустить в версии X», disabled until the updater (E30.i).
 - File 0 first (inflated, checked against the offer's SHA-256, component and version), then every file from the staging folder, a
   local install (by size + SHA-256, copied and checked again), another file of the same download (the editor's exe), else the server.
-- Up to 64 requests in flight, 4096 bytes apart along each file's deflated stream; without per-file deflated lengths a file is
-  requested ahead up to its raw size × the offer's overall ratio (+5 %, + a chunk), then 8 chunks past the last full one; a short or
-  empty answer ends it. Deflated bytes are appended in order to `versions/<v>/.staging/.parts/<sha256>-<size>` (out-of-order chunks
+- Speed (E30.s). LiteNetLib keeps at most 64 packets of about 1 KB unacknowledged per channel and sends on a 15 ms tick: one channel
+  carried 2.7 MiB/s on localhost and 0.8 MiB/s at a 50 ms round trip, whatever the client's window. Bulk messages go in turn over 8
+  LiteNetLib channels (`LiteNetTransport.BulkChannels`), each with its own window. The client names its count in the connection
+  request, after the empty key (an older server does not read it); the client learns the server's from the channels it receives on;
+  with an older peer all stays on channel 0. No message changed. `DownloadWindow`: 16 requests at first; once per round (a whole
+  window answered) it doubles, after the first shrink it grows by 8, and it shrinks by a quarter when more than a quarter of the
+  round's answers waited over 75 ms longer than the fastest answer so far (8 at least, 128 at most): on a narrow link more requests
+  bring no speed, only lost packets. A slow frame of the client does not count as waiting.
+- Once a manifest is here, the files no disk has (by the installed manifests and file lengths) are asked for at once; the copies
+  of the others, with their SHA-256, run meanwhile, and a local file that turns out wrong is downloaded after all (E30.s).
+- Requests in flight are 4096 bytes apart along each file's deflated stream; without per-file deflated lengths a file is
+  requested ahead up to its raw size × the offer's overall ratio (+5 %, + a chunk), then 8 chunks (or a sixteenth of what came)
+  past the last full one; a short or empty answer ends it. Deflated bytes are appended in order to `versions/<v>/.staging/.parts/<sha256>-<size>` (out-of-order chunks
   wait in memory): an interrupted download resumes from each part's length.
 - A finished file is inflated (never past its size), checked (size, SHA-256) and moved to `.staging/game/` (or `server/`); a mismatch
   fails the download and drops the part. At the end each package is verified again and marked `.staging/.complete-<component>`
@@ -160,7 +170,7 @@ Client side as built (E30.h, `Kunio.Game.Update.PackageDownloader`, `InstallLayo
   expected one when its end is known); files taken from disk are not counted.
 - Timeout (E30.m): `Tick()` with an injectable clock. A request unanswered for 5 s is re-sent only when the server has already
   answered a later one (a slow but live server, such as a listen host's quarter rate shared by 11 clients, would otherwise get the
-  whole window twice and fill its 128-request queue); while the server answers nothing, the oldest request is re-sent once every
+  whole window twice and fill its request queue, 256 since E30.s, 128 before); while the server answers nothing, the oldest request is re-sent once every
   5 s as a probe. 30 s without any chunk: the download fails with "the server stopped answering" (`Stalled`), the parts are kept,
   the dialog shows `net.update.stalled` and the action reads «Продолжить загрузку» (`net.update.retry`): a new download resumes
   from the parts. A late duplicate chunk is ignored (`Duplicates`).

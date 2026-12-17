@@ -9,12 +9,12 @@ namespace Kunio.Game.Net.Update
     /// <see cref="PackageChunk"/>s under one byte budget for all transfers (a token bucket of <see cref="Rate"/> bytes a second,
     /// a quarter of it while a match is played, so a host's upload never starves the match). Requests over the budget wait in the
     /// queue, they are not dropped; the peers are served in turn, a chunk each. A peer may queue at most
-    /// <see cref="MaxQueued"/> requests (a client keeps up to 64 in flight); more are refused.
+    /// <see cref="MaxQueued"/> requests (a client keeps up to 128 in flight); more are refused.
     /// </summary>
     public sealed class UpdateTransfer
     {
-        /// <summary>Requests one peer may have waiting (twice the client's 64 in flight).</summary>
-        public const int MaxQueued = 128;
+        /// <summary>Requests one peer may have waiting (twice the client's 128 in flight).</summary>
+        public const int MaxQueued = 256;
 
         /// <summary>The bytes a chunk costs besides its data (type, package, file, offset, length; transport overhead aside).</summary>
         public const int ChunkOverhead = 10;

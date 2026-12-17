@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using LiteNetLib;
+using LiteNetLib.Utils;
 
 namespace Kunio.Game.Net.Transport
 {
@@ -10,9 +11,25 @@ namespace Kunio.Game.Net.Transport
     /// channel 1 <see cref="DeliveryMethod.Unreliable"/>, channel 2 (E30.g) <see cref="DeliveryMethod.ReliableUnordered"/>. LiteNetLib's connection key is not used (it travels in clear): every request
     /// the allow callback admits is accepted with an empty key, and the application handshake (E5.d) authenticates. Peer ids are
     /// LiteNetLib's <see cref="NetPeer.Id"/>.
+    /// <para>E30.s: LiteNetLib keeps at most 64 packets of about 1 KB unacknowledged per channel and sends the next ones only on its
+    /// 15 ms tick, so one channel carries 64 KB per round trip + tick: 0.8 MiB/s at 50 ms. Bulk messages therefore go in turn over
+    /// up to <see cref="BulkChannels"/> LiteNetLib channels, each with its own window. A packet on a channel the other end does not
+    /// have is lost, so each side uses only what it knows the other has: the client names its count in the connection request (after
+    /// the empty key; an older server ignores it), and the client learns the server's from the channels it receives on. With an older
+    /// peer everything stays on channel 0.</para>
     /// </summary>
     public sealed class LiteNetTransport : ITransport
     {
+        /// <summary>LiteNetLib channels this endpoint has for <see cref="Channels.Bulk"/> (E30.s).</summary>
+        public const int BulkChannels = 8;
+
+        // E30.s: a peer's bulk channels both ends have, and the one the next message takes. Only touched on the caller's thread.
+        private sealed class Bulk
+        {
+            public int Channels = 1, Next;
+        }
+
+        private readonly Dictionary<int, Bulk> _bulk = new Dictionary<int, Bulk>();
         private readonly EventBasedNetListener _listener = new EventBasedNetListener();
         private readonly NetManager _manager;
         private readonly Dictionary<int, NetPeer> _peers = new Dictionary<int, NetPeer>();
@@ -23,7 +40,7 @@ namespace Kunio.Game.Net.Transport
         {
             _server = server;
             _allow = allow;
-            _manager = new NetManager(_listener) { AutoRecycle = true };
+            _manager = new NetManager(_listener) { AutoRecycle = true, ChannelsCount = BulkChannels };
             _listener.ConnectionRequestEvent += OnRequest;
             _listener.PeerConnectedEvent += peer =>
             {
@@ -33,11 +50,13 @@ namespace Kunio.Game.Net.Transport
             _listener.PeerDisconnectedEvent += (peer, info) =>
             {
                 _peers.Remove(peer.Id);
+                _bulk.Remove(peer.Id);
                 Disconnected?.Invoke(peer.Id, info.Reason.ToString());
             };
             _listener.NetworkReceiveEvent += (peer, reader, channel, method) =>
             {
                 byte[] data = reader.GetRemainingBytes();
+                if (channel > 0) HasBulk(peer.Id, channel + 1);
                 Received?.Invoke(peer.Id, method == DeliveryMethod.ReliableOrdered ? Channels.Reliable
                     : method == DeliveryMethod.ReliableUnordered ? Channels.Bulk : Channels.Unreliable, data);
             };
@@ -58,7 +77,10 @@ namespace Kunio.Game.Net.Transport
         {
             var t = new LiteNetTransport(false, null);
             if (!t._manager.Start()) { t.Dispose(); throw new InvalidOperationException("Cannot open a UDP socket."); }
-            t._manager.Connect(host, port, string.Empty);
+            var request = new NetDataWriter();
+            request.Put(string.Empty);                                                   // the key, as Connect(host, port, "")
+            request.Put((byte)BulkChannels);
+            t._manager.Connect(host, port, request);
             return t;
         }
 
@@ -73,8 +95,18 @@ namespace Kunio.Game.Net.Transport
         {
             Channels.Check(channel);
             if (!_peers.TryGetValue(peer, out NetPeer? p)) return;
-            p.Send(data.ToArray(), channel == Channels.Reliable ? DeliveryMethod.ReliableOrdered
-                : channel == Channels.Bulk ? DeliveryMethod.ReliableUnordered : DeliveryMethod.Unreliable);
+            if (channel == Channels.Bulk)
+            {
+                byte on = 0;
+                if (_bulk.TryGetValue(peer, out Bulk? b))
+                {
+                    on = (byte)b.Next;
+                    b.Next = (b.Next + 1) % b.Channels;
+                }
+                p.Send(data.ToArray(), on, DeliveryMethod.ReliableUnordered);
+                return;
+            }
+            p.Send(data.ToArray(), channel == Channels.Reliable ? DeliveryMethod.ReliableOrdered : DeliveryMethod.Unreliable);
         }
 
         public void Poll() => _manager.PollEvents();
@@ -92,8 +124,24 @@ namespace Kunio.Game.Net.Transport
 
         private void OnRequest(ConnectionRequest request)
         {
-            if (!_server || _allow != null && !_allow(request.RemoteEndPoint)) request.Reject();
-            else request.Accept();
+            if (!_server || _allow != null && !_allow(request.RemoteEndPoint)) { request.Reject(); return; }
+            int channels = request.Data.TryGetString(out _) && request.Data.TryGetByte(out byte n) ? n : 1;   // an older client: no count
+            NetPeer? peer = request.Accept();
+            if (peer == null) return;
+            _bulk.Remove(peer.Id);                                                       // ids are used again
+            HasBulk(peer.Id, channels);
         }
+
+        // The peer has at least this many bulk channels.
+        private void HasBulk(int peer, int channels)
+        {
+            channels = Math.Min(channels, BulkChannels);
+            if (channels <= 1) return;
+            if (!_bulk.TryGetValue(peer, out Bulk? b)) _bulk[peer] = b = new Bulk();
+            b.Channels = Math.Max(b.Channels, channels);
+        }
+
+        /// <summary>E30.s: the bulk channels in use towards <paramref name="peer"/> (1: an older one, or not known yet).</summary>
+        public int BulkChannelsOf(int peer) => _bulk.TryGetValue(peer, out Bulk? b) ? b.Channels : 1;
     }
 }
