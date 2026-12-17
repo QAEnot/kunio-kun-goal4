@@ -92,6 +92,9 @@ public sealed class ServerCoreTests
             return state;
         }
         public void LoadState(ReadOnlySpan<byte> state) => throw new NotSupportedException();
+
+        /// <summary>E30.j: the half, clock and score the match reports (RoomInfo); null: none, as the interface's default.</summary>
+        public MatchClock? Clock { get; set; }
     }
 
     /// <summary>A client: the handshake, then every message it receives.</summary>

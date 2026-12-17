@@ -170,6 +170,17 @@ at most once a second. RoomInfo is only an extension tail (`U16 record version` 
 (B side 0/1, 255 list, 254 spectator; B flags; S name), 9 B spectator count, 10 B waiting reason (0 none, 1 team select, 2 locker
 room, 3 break, 4 start). The client draws it on the waiting screen (§6) with the score and the names.
 
+As built (E30.j): `RoomInfoRecord` (Game.Net, Messages) types the fields; ids it does not know stay in `Unknown` and are ignored
+(the record round-trips), a known id with a wrong length or a body that does not parse exactly is malformed (the RoomInfo message
+itself stays valid: a client logs it and keeps the last record). Values: 2 phase = `LobbyPhase` (0 room/draft, 1 team select,
+2 tactics, 3 match, 4 result); 4, 5, 8 by config team (0, 1); 6 the half's time left; 7 the half 1-4 (3, 4 overtime); 8 flags bit 0
+captain, 1 host, 2 dropped (slot kept), 3 holds a human number; 9 the lobby's spectators plus the floor-only peers. **11 (new):
+2 × B team registry number (255 none)**, so a client names a classic team (0-13) in its own language; 4 carries the host's name
+(`ServerOptions.TeamName`, a mod team's) or the classic English name of the team's look. Teams (4, 11) are sent from the locker
+room on; 5, 6, 7 while a match runs and reports `INetMatch.Clock` (a match without it leaves them out), 5 alone in the result.
+The server (`RoomInfoFeed`) sends a newcomer the record at once, then checks each peer at most once a second and sends only a
+changed record. LobbyRequest 11 counts the floor-only peers against `--max-spectators` too.
+
 ## 6. Waiting screen
 
 Developer 2026-12-16: the locker room's figures (`LockerRoomScreen.Figures`: coach D0/D1, captain D2/D3, E18.j) on the left and

@@ -698,6 +698,11 @@
         "net.update.no_install": "Downloads need a release install (the game folder with manifest.json).",
         "net.update.bad_version": "Version {0} cannot be installed side by side.",
         "net.update.watching": "The room runs version {0}: you watch it.",
+        "net.info.draft": "The captains are drafting the teams",
+        "net.info.start": "The match is about to start",
+        "net.info.match": "The match is on",
+        "net.info.result": "The match is over",
+        "net.info.people": "{0} in the list, {1} watching",
         "wait.locker": "The teams are doing something important in the locker rooms",
         "wait.progress": "Loading {0} / {1} MB",
         "draft.hint": "A PICK  B CANCEL  START CAPTAIN"

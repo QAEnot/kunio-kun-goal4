@@ -25,19 +25,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E30.j: E30.j: info spectator: typed RoomInfoRecord (fields 1-11, unknown kept and ignored, wrong-length known malformed; new field 11 team registry numbers), server RoomInfoFeed to floor-only peers (at once, then on change at most once a second) built from the lobby and Match.Clock, LobbyRequest 11 counts floor-only peers in the spectator limit, ServerOptions.TeamName; client NetSession.RoomInfo and the Watch overlay: waiting screen with room, teams, score, half, clock, names, phase (WaitingInfo) (2026-12-17)
 - E30.h: client update offer dialog, PackageDownloader (hash plan from local installs, 64 in flight, resume from versions/<v>/.staging/.parts, inflate + verify, complete markers), ball-loader progress, decline keeps playing or watches, Запустить/Перезапустить stubs for E30.i, listen server offers its own install, Hello platform; server resends Players after LobbyRequest 11/12 (2026-12-17)
 - E30.d: client spectator flow: join screen Играть/Смотреть as the Hello role wish (NetClient role, IsSpectator, SpectatorCount), lobby spectators block n/16 and В зрители/В список (11/12, disabled with the reason), Зритель badge in the match, no Input/commands, mid-match join from Start+State; netplay smoke watcher spectator=ok; card E30.l (waiting screen wiring) (2026-12-17)
 - E30.g: E30.g: server update offer: floor-only peers (another protocol >= 8 or simulation) authenticated and sent only frozen-floor messages, UpdateOffer after Welcome (platform-filtered client/editor/server packages, optional for another game version), UpdateStore (manifest-checked, deflated once, dedup, temp cache), UpdateTransfer (token bucket --update-rate 4 MB/s, quarter during a match, queued not dropped, end chunk past the end), channel 2 ReliableUnordered for PackageRequest/Chunk, --update <dir> via UpdateRelease (Game.Update), decline keeps the peer (2026-12-17)
 - E30.e: E30.e: animated waiting screen: WaitingLayout/WaitingBall (engine free: locker room figures left and mirrored right, the match's ball rolling in place, balanced centred text above every sprite, progress line), WaitingScreen/WaitingView in the client; hooks and text ids handed off (2026-12-17)
 - E30.f: release manifests: Kunio.Game.Update.PackageManifest (strict JSON, path rules, Verify, SHA-256 identity, signatures kept), tools/Kunio.ReleaseManifest (versions/write/verify), Build-Release.ps1 writes manifest.json (client), manifest.editor.json, manifest.server-windows-x64.json, manifest.server-linux-x64.json; -ManifestsOnly (2026-12-17)
-- E30.c: server spectator role: Hello role wish with fallback, --max-spectators (16) apart from --max-players, LobbyRequest 11/12, Players spectator bit, Start+State to a spectator joining a running match; another game version admitted (protocol and simulation must match) (2026-12-17)
 
 ## In progress
 - none
 
 ## Ready for claude
 - E30.i 60m: ["Kunio.Updater: install side by side, restart with --join, newest installed start"](E30-updates-spectators/i-updater/TASK.md)
-- E30.j 60m: ["Info spectator: RoomInfo from the server, the client info screen"](E30-updates-spectators/j-info-spectator/TASK.md)
 - E30.l 60m: ["Client: show the waiting screen where players wait"](E30-updates-spectators/l-waiting-wiring/TASK.md)
 
 ## Waiting on the developer (needs: user)

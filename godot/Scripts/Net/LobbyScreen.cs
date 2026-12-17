@@ -34,6 +34,9 @@ namespace Kunio.Client.Net;
 /// with A, Скачать выбранное, Играть / Смотреть без обновления), the download as the waiting screen with its ball loader and progress
 /// (Скрыть puts it away, the info screen's Обновление brings it back), then Перезапустить в версии X (disabled until the updater,
 /// E30.i).</para>
+/// <para>E30.j: a floor-only client (another protocol or simulation) that declined or could not take the update watches the room as an
+/// info spectator: the waiting screen with the server's RoomInfo (<see cref="InfoSpectator"/>: teams, score, half, clock, names, phase)
+/// instead of the info screen, Выйти из комнаты and Обновление до X (when the offer is hidden) in the corner.</para>
 /// </summary>
 public partial class LobbyScreen : Control
 {
@@ -44,11 +47,12 @@ public partial class LobbyScreen : Control
     private bool _dirty = true, _leaving, _shot, _lockerShot, _refusedShot, _draftShot, _infoShot;
 
     // E20.l/E20.m: the game's screen over the lobby, by phase.
-    private enum Overlay { None, Draft, Teams, Locker, Kit, Tactics, Settings, Music, Update, Download }
+    private enum Overlay { None, Draft, Teams, Locker, Kit, Tactics, Settings, Music, Update, Download, Watch }
     private Overlay _shown = (Overlay)(-1), _tacticsScreen = Overlay.Locker, _roomScreen = Overlay.Draft;
     private UiScreenView? _overlay;
     private RoomInfoView? _info, _updateInfo;
-    private Button? _overlayLeave, _settingsButton, _roleButton, _hideButton;
+    private Button? _overlayLeave, _settingsButton, _roleButton, _hideButton, _openUpdateButton;
+    private RoomInfoRecord? _roomInfoShown;
     private (UpdateFlow?, bool, UpdateFlow.Step) _updateSeen;
     private Label? _roleReason;
     private NetWishes? _wishes;
@@ -116,11 +120,13 @@ public partial class LobbyScreen : Control
             LobbyPhase.Room => _roomScreen,                                        // E24.c: the captains' draft; E5.s: or the settings
             LobbyPhase.TeamSelect => Overlay.Teams,
             LobbyPhase.Tactics => _tacticsScreen,
-            _ => Overlay.None,
+            _ => _client.Lobby == null && update is { Optional: false } ? Overlay.Watch : Overlay.None,   // E30.j: an info spectator
         });
+        if (_shown == Overlay.Watch && _overlay is WaitingView watch && !ReferenceEquals(_roomInfoShown, NetSession.RoomInfo)) FillWatch(watch);
         if (_updateInfo != null && update != null) FillUpdate(_updateInfo.Info, update);
         if (_overlay is WaitingView waiting && update?.Downloader is { } download) waiting.Progress = download.Progress;
         ShowHideButton(_shown == Overlay.Download);
+        ShowOpenUpdateButton(_shown == Overlay.Watch && update is { Hidden: true });
         if (NetSession.SmokeSeconds > 0 && _overlay != null && _info == null && _client.Lobby is { } now) NetSmoke.Drive(_overlay, now);
         if (NetSession.SmokeSeconds > 0 && _overlay is { } shown && shown.IsNodeReady() && Size.X > 0)
         {
@@ -216,6 +222,11 @@ public partial class LobbyScreen : Control
                         Progress = NetSession.Update?.Downloader?.Progress,
                     };
                     break;
+                case Overlay.Watch:                                                 // E30.j: the info spectator's waiting screen
+                    var watch = new WaitingView();
+                    FillWatch(watch);
+                    _overlay = watch;
+                    break;
                 case Overlay.Settings:
                     var room = new NetRoomSettingsView();
                     room.Close += () => _roomScreen = Overlay.Draft;
@@ -291,6 +302,35 @@ public partial class LobbyScreen : Control
         }
         _hideButton.Position = new Vector2(_overlayLeave.Position.X + _overlayLeave.GetCombinedMinimumSize().X + 8, 8);
         MoveChild(_hideButton, -1);
+    }
+
+    // E30.j: Обновление до X right of Leave on the info spectator's waiting screen, when the offer was put away (declined or hidden).
+    private void ShowOpenUpdateButton(bool show)
+    {
+        if (!show || _overlayLeave == null || NetSession.Update is not { } u)
+        {
+            _openUpdateButton?.QueueFree();
+            _openUpdateButton = null;
+            return;
+        }
+        if (_openUpdateButton == null)
+        {
+            _openUpdateButton = new Button { Text = _text.Format("net.update.open", u.Version) };
+            _openUpdateButton.Pressed += () => { if (NetSession.Update is { } offer) offer.Hidden = false; };
+            AddChild(_openUpdateButton);
+        }
+        _openUpdateButton.Position = new Vector2(_overlayLeave.Position.X + _overlayLeave.GetCombinedMinimumSize().X + 8, 8);
+        MoveChild(_openUpdateButton, -1);
+    }
+
+    // E30.j: the room's RoomInfo on the waiting screen (before the first one: the version note alone).
+    private void FillWatch(WaitingView view)
+    {
+        RoomInfoRecord? r = NetSession.RoomInfo;
+        _roomInfoShown = r;
+        string version = NetSession.Update?.Offer.GameVersion ?? "";
+        view.Message = InfoSpectator.Message(r, _text, version);
+        view.Info = r != null ? InfoSpectator.Info(r, _text, version) : null;
     }
 
     /// <summary>E30.h: the offer dialog's lines and actions for <paramref name="u"/> now (static for a test or a screenshot).</summary>
