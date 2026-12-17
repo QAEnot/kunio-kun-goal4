@@ -1,11 +1,11 @@
 ---
 id: E30.p
 title: "Release check: two builds of different versions over real UDP (offer, download, restart, --join)"
-status: in-progress
+status: done
 estimate: 60m
 depends: E30.k, E30.m, E30.n
-scope: scripts/Test-UpdateRelease.ps1; tasks/E30-updates-spectators/p-two-build-run/
-owner: claude
+scope: scripts/Test-UpdateRelease.ps1; tasks/E30-updates-spectators/p-two-build-run/; godot/Scripts/Net/UpdateReleaseSmoke.cs, JoinScreen.cs, LobbyScreen.cs, godot/Scripts/Boot/RomPicker.cs (test-only hook, see NOTES.md)
+owner:
 needs:
 ---
 
@@ -43,6 +43,6 @@ updater, the redirect and `--join` were never run on a release (E30.g, E30.i, E3
 `pwsh scripts/Test-UpdateRelease.ps1` (or Windows PowerShell): prints `UPDATE RELEASE ok` with the numbers.
 
 ## Done when
-- [ ] The run passes end to end; numbers and screenshots in NOTES.md.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.p: …`.
+- [x] The run passes end to end; numbers and screenshots in NOTES.md.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.p: …`.
