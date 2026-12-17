@@ -5,6 +5,7 @@ using Kunio.Client.Input;
 using Kunio.Client.Ui;
 using Kunio.Client.Ui.Screens;
 using Kunio.Game.Content.Text;
+using Kunio.Game.Update;
 
 namespace Kunio.Client.Settings;
 
@@ -55,7 +56,34 @@ public partial class OptionsScreen : UiScreenView
         _menu.InRoom = InRoom;
         if (InRoom) _menu.Relabel(t);
         _menu.LeaveRoom += () => { Save(); LeaveRoom?.Invoke(); };
+        ListVersions();
         return _menu;
+    }
+
+    // E30.i: Settings → Версии: the release's installed clients, the start choice (versions/start.txt) and each one's start.
+    private void ListVersions()
+    {
+        if (Kunio.Client.Boot.VersionLauncher.Layout is not { } layout) return;
+        System.Collections.Generic.IReadOnlyList<InstalledVersion> clients;
+        try { clients = VersionStart.Clients(layout); }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { GD.PrintErr("versions: " + e.Message); return; }
+        string own = Kunio.Client.Boot.VersionLauncher.OwnDir;
+        _menu.Versions = clients.Select(v => (v.Version, UpdateInstaller.SamePath(v.GameDir, System.IO.Path.GetFullPath(own)))).ToList();
+        string? choice = VersionStart.ReadChoice(layout);
+        int at = choice == null ? -1 : clients.ToList().FindIndex(v => v.Id == choice);
+        _menu.StartVersion = at < 0 || at >= SettingsMenuScreen.MaxVersions ? 0 : at + 1;
+        _menu.StartVersionChanged += i =>
+        {
+            if (!Live) return;
+            try { VersionStart.WriteChoice(layout, i == 0 ? null : clients[i - 1].Id); }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { GD.PrintErr("versions: " + e.Message); }
+        };
+        _menu.RunVersion += i =>
+        {
+            if (!Live) return;
+            Save();
+            Kunio.Client.Boot.VersionLauncher.Launch(clients[i].EntryPath, null);
+        };
     }
 
     private void Relabel() => _menu.Relabel(ClientText.For(Settings));

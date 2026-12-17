@@ -26,6 +26,8 @@
     <ProjectReference Include="..\..\src\Game.Update\Game.Update.csproj" />
     <!-- E30.h: the downloader against the server's UpdateStore and UpdateTransfer (E30.g) and the wire messages. -->
     <ProjectReference Include="..\..\src\Game.Net\Game.Net.csproj" />
+    <!-- E30.i: the updater's run (a fake host) and its executable (the smoke starts the build output's Kunio.Updater.exe). -->
+    <ProjectReference Include="..\..\src\Kunio.Updater\Kunio.Updater.csproj" />
   </ItemGroup>
 
 </Project>

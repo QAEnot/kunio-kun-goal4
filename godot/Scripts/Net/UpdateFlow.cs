@@ -165,20 +165,24 @@ public sealed class UpdateFlow : IDisposable
 }
 
 /// <summary>
-/// E30.h: starting another installed or staged version from the game. A stub until E30.i: <c>Kunio.Updater</c> waits for this process
-/// to exit, moves <c>versions/&lt;v&gt;/.staging/game/</c> to <c>versions/&lt;v&gt;/game/</c> (the <c>.complete-&lt;component&gt;</c>
-/// markers say which packages are verified), copies <c>packs/</c> and <c>mods/</c>, and starts the new exe with
-/// <c>--join &lt;address&gt;</c>. Until then the dialog shows the actions disabled with <c>net.update.later</c>.
+/// E30.h, E30.i: starting another installed or staged version from the game (docs/UPDATES.md §7). An installed one (<c>&lt;root&gt;/game/</c>
+/// or <c>versions/&lt;v&gt;/game/</c>) is started directly; a staged one goes through <c>Kunio.Updater</c>, which waits for this process to
+/// exit, moves <c>versions/&lt;v&gt;/.staging/game/</c> to <c>versions/&lt;v&gt;/game/</c> (only packages with their
+/// <c>.complete-&lt;component&gt;</c> marker), copies <c>packs/</c> and <c>mods/</c>, and starts the new exe; both with
+/// <c>--join &lt;address&gt;</c> (the key is asked again), then the game quits (<see cref="Kunio.Client.Boot.VersionLauncher"/>).
 /// </summary>
 public static class UpdateLauncher
 {
-    /// <summary>False while there is no updater (E30.i replaces this).</summary>
-    public static bool Available => false;
+    /// <summary>A release install with its updater (a development build shows the actions disabled with <c>net.update.later</c>).</summary>
+    public static bool Available => Kunio.Client.Boot.VersionLauncher.UpdaterPath != null;
 
-    /// <summary>Restarts in <paramref name="target"/> joining <paramref name="address"/>; false (nothing done) without the updater.</summary>
+    /// <summary>Restarts in <paramref name="target"/> joining <paramref name="address"/>; false (nothing done) when it cannot start.</summary>
     public static bool Restart(InstalledPackage target, string address)
     {
-        NetSession.AddLog($"update: restart in {target.Manifest.Version} ({target.EntryPath}, --join {address}) needs the updater (E30.i)");
-        return false;
+        string? join = address.Length > 0 ? address : null;
+        NetSession.AddLog($"update: {(target.Staged ? "restart" : "start")} in {target.Manifest.Version} ({target.EntryPath}{(join != null ? ", --join " + join : "")})");
+        return target.Staged
+            ? Kunio.Client.Boot.VersionLauncher.RunUpdater(target, join)
+            : Kunio.Client.Boot.VersionLauncher.Launch(target.EntryPath, join);
     }
 }

@@ -1,10 +1,10 @@
 ---
 id: E30.i
 title: "Kunio.Updater: install side by side, restart with --join, newest installed start"
-status: todo
+status: done
 estimate: 60m
 depends: E30.h
-scope: src/Kunio.Updater/; godot/Scripts/Boot/; scripts/Build-Release.ps1; tasks/E30-updates-spectators/i-updater/
+scope: src/Kunio.Updater/; src/Game.Update/; tests/Game.Update.Tests/; Kunio.sln; godot/Scripts/Boot/; godot/Scripts/Net/UpdateFlow.cs; godot/Scripts/Net/JoinScreen.cs; godot/Scripts/Ui/Screens/JoinMenuScreen.cs; godot/Scripts/Ui/Screens/SettingsMenuScreen.cs; godot/Scripts/Settings/OptionsScreen.cs; data/text/ru.json; data/text/en.json; scripts/Build-Release.ps1; docs/BUILD.md; docs/UPDATES.md; tasks/E30-updates-spectators/i-updater/
 owner:
 needs:
 ---
@@ -35,6 +35,6 @@ docs/UPDATES.md §7. Nothing is deleted (rollback = start the old one).
 `python scripts/task.py test Game.Update.Tests "Updater"`; expected: all pass.
 
 ## Done when
-- [ ] The goal holds; tests pass.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.i: …`.
+- [x] The goal holds; tests pass.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.i: …`.

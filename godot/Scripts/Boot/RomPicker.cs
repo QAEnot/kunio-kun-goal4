@@ -34,9 +34,15 @@ public partial class RomPicker : Control
     /// <summary>E25.y: the boot menu's view (the flow smoke presses Играть on it), null in the smoke run.</summary>
     internal BootView? BootMenu => _boot;
     private static bool s_smoked;                                               // E25.y: the smoke ran (a reset back here keeps its data)
+    private static bool s_versionChecked;                                       // E30.i: once per run
 
     public override void _Ready()
     {
+        if (!s_versionChecked)                                                  // E30.i: the root's game/ starts the newest installed version
+        {
+            s_versionChecked = true;
+            if (VersionLauncher.TryRedirect(GetTree())) return;
+        }
         VideoApplier.ApplyWindow(new SettingsStore().Load());                  // E4.7.b: window, VSync, FPS from the start
         ResetKey.Install(GetTree());                                            // E22.g: Ctrl+R from anywhere
         SettingsOverlay.Install(GetTree());                                     // E22.f: Esc opens the settings from anywhere
@@ -150,6 +156,11 @@ public partial class RomPicker : Control
             _menu.Select(BootMenuScreen.Item.Play);
             if (Kunio.Client.TeamEditor.TeamEditorView.Requested())                   // E7.k: the team editor's executable
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.TeamEditor.TeamEditorView.ScenePath);
+            else if (VersionLauncher.TakeJoin() is { } join)                    // E30.i: started to join a room (the updater, a version start)
+            {
+                Kunio.Client.Net.JoinScreen.Prefill = join;
+                GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Net.JoinScreen.ScenePath);
+            }
         }
         catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException)
         {
@@ -336,9 +347,15 @@ public partial class RomPicker : Control
             Focus("key0");
             options.Feed(KeyDown(Key.Escape));                                   // Esc: the main page
             bool main = menu.Shown == Kunio.Client.Ui.Screens.SettingsMenuScreen.Page.Main && menu.Focused == menu.Rows["controls"];
+            Focus("versions");                                                  // E30.i: Версии (outside a release install: the note, Назад)
+            Tap(PadBits.A);
+            bool versions = menu.Shown == Kunio.Client.Ui.Screens.SettingsMenuScreen.Page.Versions && menu.Focused == menu.Rows[menu.Versions != null ? "start" : "back"]
+                && (menu.Versions != null) == (VersionLauncher.Layout != null);
+            options.Feed(KeyDown(Key.Escape));
+            versions &= menu.Shown == Kunio.Client.Ui.Screens.SettingsMenuScreen.Page.Main && menu.Focused == menu.Rows["versions"];
             menu.Escape();                                                      // Escape on the main page: leave (saved when live)
-            if (!video || !page || !moved || !reserved || !assigned || !cleared || !resetByMouse || !main || !options.Left)
-                throw new InvalidOperationException($"options: video={video} page={page} moved={moved} reserved={reserved} assigned={assigned} cleared={cleared} reset={resetByMouse} main={main} left={options.Left}");
+            if (!video || !page || !moved || !reserved || !assigned || !cleared || !resetByMouse || !main || !versions || !options.Left)
+                throw new InvalidOperationException($"options: video={video} page={page} moved={moved} reserved={reserved} assigned={assigned} cleared={cleared} reset={resetByMouse} main={main} versions={versions} left={options.Left}");
             GD.Print("KUNIO SMOKE OPTIONS ok");
         }
         finally { RemoveChild(options); options.QueueFree(); }

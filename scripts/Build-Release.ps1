@@ -19,7 +19,8 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 
 # E30.f: every component gets its manifest (docs/UPDATES.md section 3), written by tools/Kunio.ReleaseManifest with this build's game,
-# protocol and simulation versions: game/manifest.json (client: game/ without packs, mods and the editor's two files),
+# protocol and simulation versions: game/manifest.json (client: game/ without packs, mods and the editor's two files; with
+# Kunio.Updater.exe, E30.i),
 # game/manifest.editor.json (KunioTeamEditor.exe and .pck; the exe is the client's bytes), server/manifest.server-windows-x64.json
 # and server/manifest.server-linux-x64.json (the executable, its start script, server.conf, DEPLOY.md; never packs or key.txt).
 function Write-Manifests([string]$release) {
@@ -101,6 +102,14 @@ Move-Item -LiteralPath (Join-Path $root 'kunio-game') -Destination $game
 Copy-Item -LiteralPath $pack -Destination (Join-Path $game 'packs/classic') -Recurse
 Remove-Item -LiteralPath (Join-Path $root 'export.log') -ErrorAction SilentlyContinue
 if ($Mods -ne '') { Get-ChildItem -LiteralPath $Mods -Directory | Copy-Item -Destination (Join-Path $game 'mods') -Recurse }
+
+# 2b. E30.i: Kunio.Updater.exe next to Kunio.exe (one self-contained, trimmed file; part of the client's manifest): it installs a
+# downloaded version side by side and restarts the game in it (docs/UPDATES.md section 7).
+$updaterDir = Join-Path $outDir 'updater-win-x64'
+& dotnet publish (Join-Path $repo 'src/Kunio.Updater/Kunio.Updater.csproj') -c Release -r win-x64 -o $updaterDir --nologo -v quiet
+if ($LASTEXITCODE -ne 0) { throw 'Updater publish failed.' }
+Copy-Item -LiteralPath (Join-Path $updaterDir 'Kunio.Updater.exe') -Destination $game
+Remove-Item -LiteralPath $updaterDir -Recurse -Force
 
 # 3. The dedicated server: one self-contained file per platform, the pack, the config and start scripts.
 $server = Join-Path $root 'server'

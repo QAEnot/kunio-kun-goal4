@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- E30.i (docs/UPDATES.md §7): Kunio.Updater.exe, next to Kunio.exe in a release: waits for the game to exit, moves a staged version
+       into versions/<v>/, copies packs/ and mods/, starts the new client joining the room. No Godot; the install logic is Game.Update's.
+       With a runtime identifier (Build-Release.ps1: dotnet publish -r win-x64) one self-contained, trimmed file. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>                      <!-- no console window over the game: it logs to updater.log -->
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Kunio.Updater</RootNamespace>
+    <AssemblyName>Kunio.Updater</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kunio.Game.Update.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Game.Update\Game.Update.csproj" />
+  </ItemGroup>
+
+</Project>

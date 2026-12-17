@@ -28,7 +28,9 @@
 1. пересобирает пак из обоих ROM (`tools/Kunio.PackBuilder`) и сравнивает с `artifacts/packs/classic`; если отличается — заменяет
    (старый остаётся рядом как `classic.old-<дата>`);
 2. экспортирует клиент Godot (`scripts/Export-Client.ps1`): `Kunio.exe` и `KunioTeamEditor.exe`;
-3. публикует сервер одним файлом для `win-x64` и `linux-x64`;
+3. публикует `Kunio.Updater.exe` (E30.i, `src/Kunio.Updater`: один самодостаточный файл ≈ 10 МБ, `win-x64`) рядом с `Kunio.exe`;
+   он входит в манифест клиента и ставит скачанную версию рядом (`versions/<v>/`), см. ниже; затем публикует сервер одним файлом
+   для `win-x64` и `linux-x64`;
 4. раскладывает всё по папкам `game/` и `server/`, кладёт пак в обе, `server.conf`, `run-server.cmd/.sh`, `README.txt` (по-русски,
    шаблон `deploy/release/README.ru.txt`) и `BUILD-INFO.txt` (версия, коммит, пак);
 5. пишет манифесты компонентов (E30.f, `docs/UPDATES.md` §3): `game/manifest.json` (клиент: `game/` без `packs/`, `mods/` и двух
@@ -61,6 +63,20 @@ dotnet run --project tools/Kunio.ReleaseManifest -c Release -- verify <папк�
 
 `verify` печатает отсутствующие и отличающиеся файлы (код выхода 1), иначе `complete`. `BUILD-INFO.txt` получает строку
 `versions game …, protocol …, simulation …`.
+
+### Версии рядом и Kunio.Updater (E30.i)
+
+Скачанная с сервера версия лежит в `versions/<v>/.staging/` (E30.h). «Перезапустить в версии X» запускает
+`game\Kunio.Updater.exe --pid <игра> --staging <versions\v\.staging> --target <versions\v> --exe game/Kunio.exe --from <папка
+игры> [--join <адрес:порт>]` и закрывает игру. Апдейтер ждёт выхода игры (до 60 с), переносит проверенные пакеты (с маркером
+`.complete-<компонент>`) в `versions/<v>/game/` (и `server/`), копирует недостающие файлы `packs/` и `mods/` из запущенной версии и
+запускает новый `Kunio.exe -- --no-redirect --join <адрес>` (ключ комнаты спрашивается заново и нигде не хранится). Журнал —
+`versions/<v>/updater.log`; коды выхода: 0 запущено, 1 аргументы, 2 установка, 3 игра не вышла, 4 нечего запускать. Старая
+версия не удаляется (откат — запустить её).
+
+`game\Kunio.exe` при старте запускает новейшую установленную версию (или выбранную в Настройки → «Версии», файл
+`versions/start.txt`). Защита от петли: перенаправляет только `<корень>/game/`, никогда в себя, а запущенная получает
+`--no-redirect` и переменную `KUNIO_REDIRECTED=1`. Запустить именно эту копию: `game\Kunio.exe -- --no-redirect`.
 
 ## Проверка после сборки
 

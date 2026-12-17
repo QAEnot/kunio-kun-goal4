@@ -194,6 +194,22 @@ load the pack, it rebuilds it from the ROM path in the settings (E8).
   ones; the game started from `<root>/game/` starts the newest installed one unless the player chose another there.
 - The server components are only downloaded (into `versions/<v>/server/`); a server operator starts them by hand.
 
+As built (E30.i, `src/Kunio.Updater`, `Kunio.Game.Update.UpdateInstaller`, `VersionStart`, `UpdaterCommand`; Godot
+`Boot/VersionLauncher`):
+- `Kunio.Updater --pid <n> --staging <versions/v/.staging> --target <versions/v> --exe game/Kunio.exe [--from <running game/>]
+  [--join <host:port>]`: waits up to 60 s for the pid, then every staged package whose `.complete-<component>` holds its manifest's
+  SHA-256 and whose files still verify is moved file by file into `versions/<v>/<folder>/`, verified there, its marker removed; an
+  unmarked or changed package stays (its `.parts/` too); an emptied staging folder is removed. Missing files of `packs/` and `mods/`
+  are copied from `--from` (existing ones kept). Then `<exe> -- --no-redirect [--join <address>]` with `KUNIO_REDIRECTED=1`. Log:
+  `versions/<v>/updater.log`. One self-contained trimmed file (≈ 10 MB, WinExe: no console), in the client's manifest.
+- The client: «Перезапустить в версии X» (staged) starts the updater and quits; «Запустить версию X» (installed) starts that exe
+  directly with the same arguments and quits. `--join <host:port>` at boot (after the pack loads) opens the join screen with the
+  address and port filled in, the key field being typed into, Играть; Enter joins.
+- Start redirect: only a client started from `<root>/game/` (not the team editor) starts the chosen version (`versions/start.txt`, an
+  id `game` or `versions/<v>`, Settings → «Версии») or else the newest installed client (versions compared part by part, numbers by
+  value; the root's own wins a tie); never itself, never with `--no-redirect` or `KUNIO_REDIRECTED=1`, never an exe that is missing.
+- Settings → «Версии»: При запуске (Новейшая or a version), one row per installed client (Запустить, the running one «Эта»), Назад.
+
 ## 8. Deferred: trust model
 
 Developer 2026-12-16: no signing at this stage (the developer distributes the archives himself); «это прежде всего достояние
