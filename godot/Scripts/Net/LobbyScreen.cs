@@ -142,6 +142,7 @@ public partial class LobbyScreen : Control
         });
         if (_shown == Overlay.Watch && _overlay is WaitingView watch && !ReferenceEquals(_roomInfoShown, NetSession.RoomInfo)) FillWatch(watch);
         if (_updateInfo != null && update != null) FillUpdate(_updateInfo.Info, update);
+        if (UpdateReleaseSmoke.On) UpdateReleaseSmoke.Lobby(_client, update, _overlay, _updateInfo, ChooseUpdate);   // E30.p: test-only
         if (_shown == Overlay.Download && _overlay is WaitingView waiting && update?.Downloader is { } download) waiting.Progress = download.Progress;
         if (_shown == Overlay.Wait && _overlay is WaitingView waits) NetWaiting.Fill(waits, _client, wait, _text);
         if (wait == NetWaiting.Kind.Teams) ReadyInTeamSelect();

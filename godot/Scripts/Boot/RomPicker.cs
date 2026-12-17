@@ -42,6 +42,7 @@ public partial class RomPicker : Control
         {
             s_versionChecked = true;
             if (VersionLauncher.TryRedirect(GetTree())) return;
+            if (Kunio.Client.Net.UpdateReleaseSmoke.Boot(GetTree())) return;   // E30.p: test-only (KUNIO_SMOKE_UPDATE=boot)
         }
         VideoApplier.ApplyWindow(new SettingsStore().Load());                  // E4.7.b: window, VSync, FPS from the start
         ResetKey.Install(GetTree());                                            // E22.g: Ctrl+R from anywhere

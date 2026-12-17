@@ -1,11 +1,11 @@
 ---
 id: E30.p
 title: "Release check: two builds of different versions over real UDP (offer, download, restart, --join)"
-status: todo
+status: in-progress
 estimate: 60m
 depends: E30.k, E30.m, E30.n
 scope: scripts/Test-UpdateRelease.ps1; tasks/E30-updates-spectators/p-two-build-run/
-owner:
+owner: claude
 needs:
 ---
 
