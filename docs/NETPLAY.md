@@ -51,17 +51,17 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 
 | Type | Name | Dir | Ch | Layout (after type) | Size |
 |---|---|---|---|---|---|
-| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 3 from E24), S game version, S player name | ≤ 70 |
+| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32) } | ≤ 70 + tail |
 | 0x02 | Challenge | S→C | 0 | 16 B server nonce, U32 room id | 21 |
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
-| 0x04 | Welcome | S→C | 0 | B player id (1..32), H32 server proof, 16 B reconnect token | 50 |
+| 0x04 | Welcome | S→C | 0 | B player id (1..64, E30.b), H32 server proof, 16 B reconnect token | 50 |
 | 0x05 | Reject | S→C | 0 | B reason (§10), S text | ≤ 35 |
 | 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name, Draft (E24, protocol 3), 2 × B mod team (E7.m, protocol 4: config team 0/1, registry number 14-254, 255 none), B team count (14-255), 2 × B tune (E25.s, 0 none) | ≤ 386 |
 | 0x11 | LobbyRequest | C→S | 0 | B action, B argument 1, B argument 2 (protocol 3, E24; actions and arguments below) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..7), U16 base revision, B length, bytes | ≤ 260 |
 | 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms), 2 × B mod team (E7.m) | 218-250 |
-| 0x15 | Players | S→C | 0 | B count (0..32), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 1122 |
+| 0x15 | Players | S→C | 0 | B count (0..64, E30.b), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), bit 4 spectator (E30.b), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 2241 |
 | 0x16 | ModList | S→C | 0 | B count (0..16), count × (S id, S version, B file count (1..255), files × (B path length, path: lower-case a-z 0-9 . _ - segments joined by /, no . or .., ≤ 96; U32 size ≤ 4 MiB; H32 SHA-256)); manifest.json among each mod's files (E7.w, protocol 5) | ≤ 8192 |
 | 0x17 | ModRequest | C→S | 0 | B mod, B file (indices into ModList), U32 offset (E7.w) | 7 |
 | 0x18 | ModChunk | S→C | 0 | B mod, B file, U32 offset, U16 length (0..4096), the bytes (E7.w) | ≤ 4105 |
@@ -74,6 +74,19 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x40 | Leave | either | 0 | B reason (§10; 0 = quit) | 2 |
 | 0x41 | Reconnect | C→S | 0 | 16 B token, I32 last confirmed step (-1: none) | 21 |
 | 0x42 | ServerNotice | S→C | 0 | B kind (0 info, 1 shutdown, 2 restart, 3 cancelled), U16 seconds, B length + UTF-8 text (≤ 128; empty for 1-3) (E29.i, protocol 7) | ≤ 133 |
+| 0x50 | UpdateOffer | S→C | 0 | S game version, U16 protocol, U16 simulation version, B count (0..8), count × (S name, S version, S platform, U64 deflated size, H32 manifest SHA-256), B can watch (0 info only, 1 full) (E30.b) | ≤ 1150 |
+| 0x51 | UpdateChoice | C→S | 0 | B package mask (bit i = package i; 0 declines: watch) | 2 |
+| 0x52 | PackageRequest | C→S | 0 | B package (0..7), U16 file (0 the manifest, 1..n its files), U32 offset into the deflated file | 8 |
+| 0x53 | PackageChunk | S→C | 0 | B package, U16 file, U32 offset, U16 length (0..4096; 0 = end of file), the bytes | ≤ 4106 |
+| 0x54 | RoomInfo | S→C | 0 | U16 record version (1), then the tail only (fields: docs/UPDATES.md §5) | small |
+
+**Frozen floor** (E30.b, protocol 8, docs/UPDATES.md §2): Hello, Challenge, Auth, Welcome, Reject, Leave, ServerNotice and 0x50-0x54
+keep their layout forever and their type bytes are never reused. Each ends with an **extension tail**: `(B field id 1..255, U16
+length, bytes)*` to the end of the message, ids strictly ascending; unknown ids are kept and ignored, a known id with a wrong length
+or value is malformed. An empty tail writes nothing, so the protocol-7 bytes of these messages are valid protocol-8 messages; the
+sizes above are without tail fields. Every other message keeps an exact length. A protocol-7 peer drops a Hello with a tail as
+malformed (the client times out after 5 s). Implementation: `MessageTail`, `FrozenMessage`; `Kunio.Game.Core.SimulationVersion`
+(1) with its golden test.
 
 Kits (E20.e, `MatchKits` wire form, design `tasks/E20-kit-colours/a-design/NOTES.md` §2): 4 kits (screen side 0 field players,
 side 0 keeper, side 1 field players, side 1 keeper) × 8 roles × 4 bytes (kind 0 default / 1 NES / 2 RGB, then NES index, 0, 0 /
@@ -108,6 +121,8 @@ LobbyRequest actions (protocol 3; argument bytes a, b; unused ones 0):
 | 8 | Return | a captain, Room | a player id of the own team (not the captain): back to the list |
 | 9 | Reset ask | a captain, Room | - |
 | 10 | Reset answer | the other captain, Room, while asked | a 1 yes / 0 no |
+| 11 | To spectators | a player (not on a position in Match/Result) (E30.b/c) | - |
+| 12 | To the list | a spectator that could play (docs/UPDATES.md §1) (E30.b/c) | - |
 
 The old actions "take / leave a human number" are gone: a human's number follows from the draft (§5).
 
@@ -118,7 +133,9 @@ clients; the half-step resends (E25.o) double both. Resync ≈ 2.3 KiB.
 
 1. The server checks the source IP against the allowlist (dedicated server; the in-client host may run without a list) before
    accepting the LiteNetLib connection.
-2. Client → Hello. The server rejects a different protocol or game version (`VersionMismatch`).
+2. Client → Hello. The server rejects a different protocol or game version (`VersionMismatch`). From protocol 8 (E30.b) the Hello
+   carries the simulation version and the role wish; E30.c/g change this step: a client of protocol ≥ 8 that cannot play is
+   authenticated and gets **UpdateOffer** after Welcome (docs/UPDATES.md §1, §2), only a side below 8 is rejected.
 3. Server → Challenge with a fresh random 16-byte nonce (`RandomNumberGenerator`).
 4. Client → Auth: `proof = HMAC-SHA256(key, "KNNP1-C" ‖ serverNonce ‖ clientNonce ‖ UTF-8(name))`. The room key is entered by the user
    (any string; the key bytes are `SHA-256(UTF-8(key))`) and never sent.
@@ -465,6 +482,9 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
   the captains' break readiness, the absent humans (Players health), the rule and the own vote, and offers the vote and Выйти из
   комнаты; a ready captain sees it after В игру, every other human for the whole break.
 - **Spectators** are authenticated clients without a human number: they receive Confirmed only and render the confirmed state.
+  E30 (protocol 8, docs/UPDATES.md §5): a spectator is a role apart from the draft list (Players bit 4, ids up to 64, 16 by
+  default), chosen by the Hello role wish or LobbyRequest 11/12; a client of another protocol or simulation is an info spectator
+  (RoomInfo only).
 - Reject reasons: 1 VersionMismatch, 2 BadKey, 3 NotAllowed (IP), 4 Full, 5 StartMismatch, 6 Desync, 7 Kicked, 8 ServerShutdown,
   9 PackMismatch, 10 Banned, 11 Locked (E29.i, protocol 7; docs/ADMIN.md §6). ServerNotice goes to every authenticated peer
   (players, list, spectators); the client shows it as a banner (info 8 s, a countdown until it ends, cancelled 3 s).

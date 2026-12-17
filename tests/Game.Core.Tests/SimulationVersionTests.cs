@@ -1,0 +1,34 @@
+using Kunio.Nes.Oracle;
+using Xunit.Abstractions;
+
+namespace Kunio.Game.Core.Tests;
+
+/// <summary>
+/// E30.b (docs/UPDATES.md §1): the golden match of <see cref="SimulationVersion"/>. A fixed start and a fixed pad stream through
+/// <see cref="ClassicMatch"/> give a fixed state hash. If this fails, a change altered a match's result: bump
+/// <see cref="SimulationVersion.Current"/> and put the new hash for it here (a build of another simulation version cannot watch
+/// or play with this one).
+/// </summary>
+public class SimulationVersionTests(ITestOutputHelper output)
+{
+    private static readonly Dictionary<ushort, ulong> Golden = new()
+    {
+        [1] = 0xA5F09BEA7FFD1D24UL,
+    };
+
+    [SkippableFact]
+    public void TheGoldenMatchHashBelongsToTheCurrentSimulationVersion()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var options = new ClassicMatchOptions(0, 11, 0x20, 1, 0x2525, new ClassicMatchEnvironment(0, 0, 0x50, 0, 0, 0, 0, 0));
+        var match = ClassicMatch.NewMatch(prg, options);
+        var random = new Random(0x5130);
+        for (int i = 0; i < 6000; i++)
+            match.Step(new[] { (byte)random.Next(256), (byte)random.Next(256), (byte)0, (byte)0 });
+        ulong hash = match.Hash();
+        output.WriteLine($"simulation version {SimulationVersion.Current}: golden hash 0x{hash:X16} after 6000 steps");
+        Assert.True(Golden.ContainsKey(SimulationVersion.Current), "Add the golden hash of the new simulation version.");
+        Assert.Equal(Golden[SimulationVersion.Current], hash);
+    }
+}

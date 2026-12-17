@@ -60,6 +60,11 @@ namespace Kunio.Game.Net.Messages
                     MessageType.Leave => Leave.ReadBody(ref r),
                     MessageType.Reconnect => Reconnect.ReadBody(ref r),
                     MessageType.ServerNotice => ServerNotice.ReadBody(ref r),
+                    MessageType.UpdateOffer => UpdateOffer.ReadBody(ref r),       // E30.b
+                    MessageType.UpdateChoice => UpdateChoice.ReadBody(ref r),
+                    MessageType.PackageRequest => PackageRequest.ReadBody(ref r),
+                    MessageType.PackageChunk => PackageChunk.ReadBody(ref r),
+                    MessageType.RoomInfo => RoomInfo.ReadBody(ref r),
                     var type => throw new FormatException($"Unknown message type 0x{(byte)type:X2}."),
                 };
             }

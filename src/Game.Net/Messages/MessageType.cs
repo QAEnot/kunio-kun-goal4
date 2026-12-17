@@ -26,6 +26,13 @@ namespace Kunio.Game.Net.Messages
         Leave = 0x40,
         Reconnect = 0x41,
         ServerNotice = 0x42,
+
+        // E30.b (protocol 8): the frozen floor's update and info messages (docs/UPDATES.md §2, §4, §5); never reused.
+        UpdateOffer = 0x50,
+        UpdateChoice = 0x51,
+        PackageRequest = 0x52,
+        PackageChunk = 0x53,
+        RoomInfo = 0x54,
     }
 
     /// <summary>Why a connection ends (NETPLAY.md §10): <see cref="Reject"/> carries 1-9, <see cref="Leave"/> also 0.</summary>
@@ -72,6 +79,10 @@ namespace Kunio.Game.Net.Messages
         ResetAsk = 9,
         /// <summary>E24: the other captain answers the reset (A: 1 yes, 0 no).</summary>
         ResetAnswer = 10,
+        /// <summary>E30.b (protocol 8): the player becomes a spectator (docs/UPDATES.md §5).</summary>
+        ToSpectators = 11,
+        /// <summary>E30.b: the spectator moves into the draft list (only when it could play).</summary>
+        ToList = 12,
     }
 
     /// <summary>Lobby phases (NETPLAY.md §5).</summary>

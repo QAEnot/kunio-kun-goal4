@@ -14,7 +14,7 @@ needs:
 Before you start: read `tasks/README.md` ("Working on a task", "Universal rules") and `AGENTS.md`.
 
 ## Goal
-The client shows the offer (components with sizes, each ticked by the player), takes the files it already has by SHA-256, downloads the rest (32 requests in flight, resumable) into `versions/<v>/.staging/`, verifies every file and offers «Перезапустить в версии X» or watches.
+The client shows the offer (components with sizes, each ticked by the player), takes the files it already has by SHA-256, downloads the rest (64 requests in flight, resumable) into `versions/<v>/.staging/`, verifies every file and offers «Перезапустить в версии X» or watches.
 
 ## Context
 docs/UPDATES.md §3, §4, §7. Decline = spectator.

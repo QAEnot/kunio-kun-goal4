@@ -70,18 +70,18 @@ namespace Kunio.Game.Net.Authentication
         public AttemptLimiter Limiter { get; }
 
         /// <summary>E5.l: the room holds at most this many players (humans and spectators, kept slots included): ids 1..MaxPlayers;
-        /// 1..<see cref="Welcome.MaxPlayerId"/>, default the protocol's 32. A later Auth gets Reject(Full).</summary>
+        /// 1..<see cref="Welcome.MaxPlayers"/>, default 32 (E30.b: spectators get ids above in E30.c). A later Auth gets Reject(Full).</summary>
         public int MaxPlayers
         {
             get => _maxPlayers;
             set
             {
-                if (value < 1 || value > Welcome.MaxPlayerId) throw new ArgumentOutOfRangeException(nameof(value), $"1..{Welcome.MaxPlayerId}.");
+                if (value < 1 || value > Welcome.MaxPlayers) throw new ArgumentOutOfRangeException(nameof(value), $"1..{Welcome.MaxPlayers}.");
                 _maxPlayers = value;
             }
         }
 
-        private int _maxPlayers = Welcome.MaxPlayerId;
+        private int _maxPlayers = Welcome.MaxPlayers;
 
         /// <summary>Raised when a peer is welcomed.</summary>
         public event Action<AuthenticatedPeer>? Authenticated;

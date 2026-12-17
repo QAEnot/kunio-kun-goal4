@@ -70,6 +70,6 @@ namespace Kunio.Game.Net.Server
         /// chosen, no clash test).</summary>
         public Lobbies.KitTable? KitTable { get; set; }
 
-        public int MaxPlayers { get; set; } = Messages.Welcome.MaxPlayerId;
+        public int MaxPlayers { get; set; } = Messages.Welcome.MaxPlayers;
     }
 }

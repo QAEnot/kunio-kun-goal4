@@ -332,9 +332,9 @@ namespace Kunio.Game.Net.Messages
     }
 
     /// <summary>0x40 either way: B reason (<see cref="CloseReason"/>, 0 = quit).</summary>
-    public sealed class Leave : Message
+    public sealed class Leave : FrozenMessage
     {
-        public Leave(CloseReason reason)
+        public Leave(CloseReason reason, MessageTail? tail = null) : base(tail)
         {
             Wire.Range((int)reason, (int)CloseReason.Quit, (int)CloseReason.Locked, nameof(reason));
             Reason = reason;
@@ -343,9 +343,9 @@ namespace Kunio.Game.Net.Messages
         public override MessageType Type => MessageType.Leave;
         public CloseReason Reason { get; }
 
-        internal override void WriteBody(ref SpanWriter w) => w.U8((byte)Reason);
+        private protected override void WritePrefix(ref SpanWriter w) => w.U8((byte)Reason);
 
-        internal static Leave ReadBody(ref SpanReader r) => new Leave((CloseReason)r.U8());
+        internal static Leave ReadBody(ref SpanReader r) => new Leave((CloseReason)r.U8(), MessageTail.Read(ref r));
     }
 
     /// <summary>What a <see cref="ServerNotice"/> says (docs/ADMIN.md §9).</summary>
@@ -366,11 +366,11 @@ namespace Kunio.Game.Net.Messages
 
     /// <summary>0x42 S→C (E29.i, protocol 7, reliable): B kind, U16 seconds, B length + UTF-8 text (≤ <see cref="MaxTextBytes"/>;
     /// empty for the countdown kinds, whose text the client builds in its language). Sent to every authenticated peer.</summary>
-    public sealed class ServerNotice : Message
+    public sealed class ServerNotice : FrozenMessage
     {
         public const int MaxTextBytes = 128;
 
-        public ServerNotice(NoticeKind kind, int seconds, string text)
+        public ServerNotice(NoticeKind kind, int seconds, string text, MessageTail? tail = null) : base(tail)
         {
             Wire.Range((int)kind, (int)NoticeKind.Info, (int)NoticeKind.Cancelled, nameof(kind));
             Wire.Range(seconds, 0, ushort.MaxValue, nameof(seconds));
@@ -386,7 +386,7 @@ namespace Kunio.Game.Net.Messages
         public int Seconds { get; }
         public string Text { get; }
 
-        internal override void WriteBody(ref SpanWriter w)
+        private protected override void WritePrefix(ref SpanWriter w)
         {
             byte[] text = Wire.Utf8.GetBytes(Text);
             w.U8((byte)Kind);
@@ -402,7 +402,7 @@ namespace Kunio.Game.Net.Messages
             int length = r.U8();
             if (length > MaxTextBytes) throw new FormatException($"A notice is at most {MaxTextBytes} bytes.");
             ReadOnlySpan<byte> bytes = r.Bytes(length);
-            try { return new ServerNotice(kind, seconds, Wire.Utf8.GetString(bytes)); }            // strict UTF-8: bad bytes throw
+            try { return new ServerNotice(kind, seconds, Wire.Utf8.GetString(bytes), MessageTail.Read(ref r)); }            // strict UTF-8: bad bytes throw
             catch (ArgumentException e) { throw new FormatException(e.Message); }
         }
     }
