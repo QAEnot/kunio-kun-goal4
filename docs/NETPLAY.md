@@ -133,9 +133,10 @@ clients; the half-step resends (E25.o) double both. Resync ≈ 2.3 KiB.
 
 1. The server checks the source IP against the allowlist (dedicated server; the in-client host may run without a list) before
    accepting the LiteNetLib connection.
-2. Client → Hello. The server rejects a different protocol or game version (`VersionMismatch`). From protocol 8 (E30.b) the Hello
-   carries the simulation version and the role wish; E30.c/g change this step: a client of protocol ≥ 8 that cannot play is
-   authenticated and gets **UpdateOffer** after Welcome (docs/UPDATES.md §1, §2), only a side below 8 is rejected.
+2. Client → Hello. E30.c (developer 2026-12-17): the server rejects a different protocol or simulation version
+   (`VersionMismatch`, text "server <version> p<protocol> s<simulation>"); another game version is admitted. The Hello role wish
+   (play / watch) decides the role at Auth: the wished one, else the other, else `Reject(Full)`. E30.g/j will authenticate a client
+   of another protocol ≥ 8 or simulation and send it **UpdateOffer** after Welcome (docs/UPDATES.md §1, §2).
 3. Server → Challenge with a fresh random 16-byte nonce (`RandomNumberGenerator`).
 4. Client → Auth: `proof = HMAC-SHA256(key, "KNNP1-C" ‖ serverNonce ‖ clientNonce ‖ UTF-8(name))`. The room key is entered by the user
    (any string; the key bytes are `SHA-256(UTF-8(key))`) and never sent.
@@ -485,6 +486,12 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
   E30 (protocol 8, docs/UPDATES.md §5): a spectator is a role apart from the draft list (Players bit 4, ids up to 64, 16 by
   default), chosen by the Hello role wish or LobbyRequest 11/12; a client of another protocol or simulation is an info spectator
   (RoomInfo only).
+  Implementation (E30.c, `Lobby`, `ServerCore`): `Lobby.Join(id, name, spectator)`; a spectator is in neither the list nor a
+  team and becomes the host only when nobody else is there (the first player to join takes it). Limits: `--max-players` (list and
+  teams, kept slots counted, default 32) and `--max-spectators` (default 16) apart; ids up to 64. Action 11 is refused for a human
+  holding a number in Match/Result, 12 without the room's gameplay hash or with the players full. A spectator joining (or
+  sending its PeerInfo in) a running match gets the match's Start and State once, then Confirmed. It holds no number, so its
+  Input and commands are refused and it counts for no health, pause or vote.
 - Reject reasons: 1 VersionMismatch, 2 BadKey, 3 NotAllowed (IP), 4 Full, 5 StartMismatch, 6 Desync, 7 Kicked, 8 ServerShutdown,
   9 PackMismatch, 10 Banned, 11 Locked (E29.i, protocol 7; docs/ADMIN.md §6). ServerNotice goes to every authenticated peer
   (players, list, spectators); the client shows it as a banner (info 8 s, a countdown until it ends, cancelled 3 s).

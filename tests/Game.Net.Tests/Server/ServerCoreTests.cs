@@ -102,11 +102,11 @@ public sealed class ServerCoreTests
         public readonly int Server;
         public readonly List<Message> Received = new();
 
-        public Client(MemoryNetwork network, MemoryTransport server, string name)
+        public Client(MemoryNetwork network, MemoryTransport server, string name, HelloRole role = HelloRole.Play)
         {
             Transport = network.CreateEndpoint();
             Server = network.Connect(Transport, server);
-            Handshake = new ClientHandshake(Transport, Server, RoomKey.FromText(Key), Version, name, () => network.Now);
+            Handshake = new ClientHandshake(Transport, Server, RoomKey.FromText(Key), Version, name, () => network.Now, null, role);
             Transport.Connected += _ => Handshake.Begin();
             Handshake.Finished += _ => Send(new PeerInfo(PackHash, "classic"));
             Transport.Received += (peer, _, data) =>
@@ -157,9 +157,9 @@ public sealed class ServerCoreTests
 
         public FakeMatch Fake => Matches[^1];
 
-        public Client Join(string name)
+        public Client Join(string name, HelloRole role = HelloRole.Play)
         {
-            var c = new Client(Network, ServerEnd, name);
+            var c = new Client(Network, ServerEnd, name, role);
             Clients.Add(c);
             for (int i = 0; i < 500 && c.Handshake.State != HandshakeState.Welcomed; i++) Pump(1);
             Pump(Network.Default.LatencyMs * 2 + 2);                                       // PeerInfo arrives

@@ -1,10 +1,10 @@
 ---
 id: E30.c
 title: "Server: spectator role (choice, limit, mid-match join, list ↔ spectators)"
-status: todo
+status: done
 estimate: 60m
 depends: E30.b
-scope: src/Game.Net/Server/; src/Game.Net/Lobby/; src/Kunio.Game.Server/; tests/Game.Net.Tests/; tasks/E30-updates-spectators/c-server-spectators/
+scope: src/Game.Net/Server/; src/Game.Net/Lobby/; src/Game.Net/Auth/; src/Game.Net/Messages/HandshakeMessages.cs; src/Game.Server/; tests/Game.Net.Tests/; docs/NETPLAY.md; tasks/E30-updates-spectators/c-server-spectators/
 owner:
 needs:
 ---
@@ -39,6 +39,6 @@ docs/UPDATES.md §1 (who can do what), §5. Today a player left in the list watc
 `python scripts/task.py test Game.Net.Tests "Spectator"`; expected: all pass.
 
 ## Done when
-- [ ] The goal holds; tests pass.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.c: …`.
+- [x] The goal holds; tests pass.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.c: …`.

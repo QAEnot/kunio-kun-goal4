@@ -23,7 +23,8 @@ namespace Kunio.Game.Net.Messages
         public const byte SimulationField = 1, RoleField = 2, PlatformField = 3;
 
         /// <summary>E5.l: the game version a Hello carries; the dedicated server and the client (E5.m) use this one, so both builds
-        /// of one commit match. Change it when the code changes a match's result without changing the gameplay hash.</summary>
+        /// of one commit match. E30.c (developer 2026-12-17): informational; the match's results are guarded by the protocol and
+        /// <see cref="Kunio.Game.Core.SimulationVersion"/>, so another game version may play.</summary>
         public const string CurrentGameVersion = "0.1.1";   // E5.r: the network match takes the room's view rule
 
         public Hello(ushort protocol, string gameVersion, string playerName, ushort? simulationVersion = null, HelloRole? role = null,

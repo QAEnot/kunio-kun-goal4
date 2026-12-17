@@ -110,7 +110,7 @@ public static class HostCommand
             transport.Connected += peer => connected.Add(peer);
             transport.Disconnected += (peer, _) => connected.Remove(peer);
             log.Write($"listening on UDP {transport.LocalPort}, game {Hello.CurrentGameVersion}, protocol {Hello.CurrentProtocol}, " +
-                      $"at most {options.MaxPlayers} players" + (options.Admin != null ? $", admin '{options.Admin}'" : ""));
+                      $"at most {options.MaxPlayers} players, {options.MaxSpectators} spectators" + (options.Admin != null ? $", admin '{options.Admin}'" : ""));
 
             uint roomId = 1;
             ServerCore core = OpenRoom(roomId);
@@ -210,6 +210,7 @@ public static class HostCommand
                 RoomName = live.RoomName,                                           // E29.f: admin-state.json over server.conf
                 AdminName = options.Admin,
                 MaxPlayers = live.MaxPlayers,
+                MaxSpectators = options.MaxSpectators,                              // E30.c
                 KitTable = kitTable,
                 // E7.m: the registry's teams (classic, then the mods' teams); a mod team's record comes from the registry.
                 TeamLooks = content.Teams.Looks(),
