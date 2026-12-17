@@ -148,6 +148,35 @@ public sealed class WaitingScreenTests(ITestOutputHelper output)
         Assert.Equal("Loading 74.0 / 74.0 MB", WaitingLayout.Progress(WaitingLayout.ProgressEn, 80L << 20, 74L << 20));
     }
 
+    // E30.u: below 1 MB in KB (the smoke's 1651-byte mod showed "0.0 / 0.0 МБ"); the unit goes by the total.
+    [Fact]
+    public void SmallDownloadsShowKilobytes()
+    {
+        string small = WaitingLayout.DefaultSmallProgress("ru"), big = WaitingLayout.DefaultProgress("ru");
+        Assert.True(WaitingLayout.IsSmall(1651));
+        Assert.Equal("Загрузка 0.7 / 1.6 КБ", WaitingLayout.Progress(small, 771, 1651));
+        Assert.Equal("Загрузка 1023.9 / 1023.9 КБ", WaitingLayout.Progress(small, (1 << 20) - 1, (1 << 20) - 1));
+        Assert.False(WaitingLayout.IsSmall(1 << 20));
+        Assert.Equal("Загрузка 0.0 / 1.0 МБ", WaitingLayout.Progress(big, 771, 1 << 20));
+        Assert.Equal("Loading 0.0 / 0.0 KB", WaitingLayout.Progress(WaitingLayout.DefaultSmallProgress("en"), 0, 0));
+    }
+
+    // E30.u: the watcher's footer on the 4:3 canvas: one line with the version, so that six names a side keep their rows; a longer text
+    // is wrapped, not cut.
+    [Theory]
+    [InlineData("ru")]
+    [InlineData("en")]
+    public void WatchFooterFitsTheClassicCanvas(string language)
+    {
+        Strings text = Strings.Create(language, null);
+        int full = 256 - 2 * WaitingLayout.Margin;
+        Assert.Single(WaitingLayout.Wrap(text.Format("net.info.version", language == "ru" ? "0.10.12" : "0.1.1"), full, Measure));
+        string old = text.Format("net.update.watching", "0.1.1");
+        List<string> lines = WaitingLayout.Wrap(old, full, Measure);
+        Assert.Equal(old, string.Join(" ", lines));
+        Assert.All(lines, l => Assert.InRange(Measure(l), 1, full));
+    }
+
     // The ball: the match's ball rolling in place, four frames every 06:96D9 frames, each drawn, the box over all of them.
     [SkippableFact]
     public void BallSpinsInPlaceWithTheMatchsFrames()

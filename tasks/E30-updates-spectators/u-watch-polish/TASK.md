@@ -1,7 +1,7 @@
 ---
 id: E30.u
 title: "Watch overlay and downloads: cut footer, mod team names, figures, KB progress; remove PrepareOwnUpdates"
-status: todo
+status: done
 estimate: 60m
 depends: E30.o, E30.q, E30.r
 scope: src/Game.Presentation/Modern/; godot/Scripts/Ui/Screens/; godot/Scripts/Net/; tests/Game.Presentation.Tests/; data/text/; tasks/E30-updates-spectators/u-watch-polish/
@@ -34,6 +34,6 @@ The four details E30.o found are fixed and the empty method E30.q left is gone.
 `e30o-watch.png` and `e30o-mod.png` looked at in 4:3 and 16:9.
 
 ## Done when
-- [ ] All five points hold; the screenshots were looked at.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.u: …`.
+- [x] All five points hold; the screenshots were looked at.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.u: …`.

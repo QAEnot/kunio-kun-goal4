@@ -26,18 +26,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E30.u: E30.u: Watch overlay: whole footer, mod teams by their own name, the teams' figures; small downloads in KB; empty PrepareOwnUpdates removed (2026-12-17)
 - E30.t: E30.t: Build-Release.ps1 ends with its work (77-85 s): the Godot export keeps no idle MSBuild nodes its console wrapper would wait for (2026-12-17)
 - E30.s: E30.s: update download at the server's limit: 2.72 -> 3.79 MiB/s on localhost, 0.8 -> 3.7 at 50 ms (8 LiteNetLib channels, adaptive request window, requests during the local copies) (2026-12-17)
 - E30.r: E30.r: the update dialog shows what will really travel (estimate 47.3 MB, received 48.7 MB), progress in the same measure (2026-12-17)
 - E30.p: E30.p: release check of an update over real UDP (two builds, offer, download, Kunio.Updater, --join, newest start): scripts/Test-UpdateRelease.ps1 passes, 46 MiB in 18-24 s (2026-12-17)
 - E31.e: E31.e, E31.f: local netplay debug mode: screen with 1-11 bots and per-bot ping/jitter/loss (saved), bots as real clients over LagTransport with PadBot, names + _b; the player decides for everybody in the lobby (NetSession.Acting follows the captain the room waits for, Tab switches), lag panel in the lobby, bot captains end the half break; --smoke-netdebug by pad presses; 11 tests (2026-12-17)
-- E30.o: E30.o: netplay smoke reaches the held break with a dropped player (break=ok), a room mod the client lacks (mod=ok), the Watch overlay of a floor-only client (watch=ok); Test-GodotClient -Netplay; captain break readiness latched (2026-12-17)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E30.u 60m: ["Watch overlay and downloads: cut footer, mod team names, figures, KB progress; remove PrepareOwnUpdates"](E30-updates-spectators/u-watch-polish/TASK.md)
+- none
 
 ## Waiting on the developer (needs: user)
 - none

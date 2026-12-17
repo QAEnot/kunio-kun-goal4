@@ -110,7 +110,10 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>The messages while no text table has them (the developer's wording, UPDATES.md §6).</summary>
         public const string MessageRu = "Команды в раздевалках делают что то важное",
             MessageEn = "The teams are doing something important in the locker rooms",
-            ProgressRu = "Загрузка {0} / {1} МБ", ProgressEn = "Loading {0} / {1} MB";
+            ProgressRu = "Загрузка {0} / {1} МБ", ProgressEn = "Loading {0} / {1} MB",
+            SmallProgressRu = "Загрузка {0} / {1} КБ", SmallProgressEn = "Loading {0} / {1} KB";
+
+        private const long Kibibyte = 1024, Mebibyte = 1024 * 1024;
 
         private readonly List<WaitingLine> _lines = new List<WaitingLine>();
         private readonly List<WaitingFigure> _figures = new List<WaitingFigure>();
@@ -223,21 +226,30 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>The progress format ({0} done, {1} total, in MB) of <paramref name="language"/> while no text table has it.</summary>
         public static string DefaultProgress(string? language) => language == "ru" ? ProgressRu : ProgressEn;
 
+        /// <summary>E30.u: the same in KB, for a download below 1 MB.</summary>
+        public static string DefaultSmallProgress(string? language) => language == "ru" ? SmallProgressRu : SmallProgressEn;
+
+        /// <summary>E30.u: a download of <paramref name="total"/> bytes is shown in KB.</summary>
+        public static bool IsSmall(long total) => total < Mebibyte;
+
         /// <summary><paramref name="bytes"/> in MiB with one decimal, rounded down ("12.4"); integer only.</summary>
-        public static string Megabytes(long bytes)
+        public static string Megabytes(long bytes) => Tenths(bytes, Mebibyte);
+
+        private static string Tenths(long bytes, long unit)
         {
             if (bytes < 0) throw new ArgumentOutOfRangeException(nameof(bytes));
-            long tenths = bytes * 10 / (1024 * 1024);
+            long tenths = bytes * 10 / unit;
             return (tenths / 10).ToString(System.Globalization.CultureInfo.InvariantCulture) + "." + (tenths % 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        /// <summary>The progress line from <paramref name="format"/> ({0} done, {1} total).</summary>
+        /// <summary>The progress line from <paramref name="format"/> ({0} done, {1} total): in MB, in KB when <see cref="IsSmall"/>.</summary>
         public static string Progress(string format, long done, long total)
         {
             if (format is null) throw new ArgumentNullException(nameof(format));
             if (total < 0 || done < 0) throw new ArgumentOutOfRangeException(nameof(done));
             if (done > total) done = total;
-            return format.Replace("{0}", Megabytes(done)).Replace("{1}", Megabytes(total));
+            long unit = IsSmall(total) ? Kibibyte : Mebibyte;
+            return format.Replace("{0}", Tenths(done, unit)).Replace("{1}", Tenths(total, unit));
         }
 
         /// <summary>Words of <paramref name="text"/> in as few lines as fit <paramref name="maxWidth"/>, then balanced: the narrowest

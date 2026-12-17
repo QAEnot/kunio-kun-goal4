@@ -45,7 +45,6 @@ public partial class JoinScreen : UiScreenView
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         _text = ClientText.For(settings);
-        NetSession.PrepareOwnUpdates();                                         // E30.h: a listen server offers its own install
         string? reconnect = NetSession.LastRoom is { } last && NetSession.Host == null
             ? _text.Format("net.reconnect", last.Address, last.Port)
             : null;

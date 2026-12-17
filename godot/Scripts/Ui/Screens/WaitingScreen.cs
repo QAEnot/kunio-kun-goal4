@@ -7,8 +7,8 @@ using Kunio.Game.Presentation.Modern;
 namespace Kunio.Client.Ui.Screens;
 
 /// <summary>E30.j: what an info spectator reads around the waiting screen's figures (docs/UPDATES.md §5): header lines at the top (above
-/// the message), a column of names under each side's figures, footer lines at the bottom. Lines too wide are cut; lines that would reach
-/// the message, the sprites or each other are left out.</summary>
+/// the message), a column of names under each side's figures, footer lines at the bottom (wrapped, E30.u). Other lines too wide are cut;
+/// lines that would reach the message, the sprites or each other are left out.</summary>
 public sealed record WaitingInfo(IReadOnlyList<string> Header, IReadOnlyList<string> Left, IReadOnlyList<string> Right, IReadOnlyList<string> Footer);
 
 /// <summary>
@@ -21,10 +21,9 @@ public sealed record WaitingInfo(IReadOnlyList<string> Header, IReadOnlyList<str
 public sealed class WaitingScreen : UiScreen
 {
     /// <summary>The text ids (data/text); while a table lacks them, <see cref="WaitingLayout.DefaultMessage"/> and
-    /// <see cref="WaitingLayout.DefaultProgress"/>.</summary>
-    public const string MessageId = "wait.locker", ProgressId = "wait.progress";
+    /// <see cref="WaitingLayout.DefaultProgress"/> (below 1 MB <see cref="WaitingLayout.DefaultSmallProgress"/>).</summary>
+    public const string MessageId = "wait.locker", ProgressId = "wait.progress", SmallProgressId = "wait.progress.kb";
 
-    private readonly LockerFigures? _left, _right;
     private readonly WaitingBall? _ball;
     private readonly PixelBox _coach, _captain;
     private WaitingLayout? _layout;
@@ -32,15 +31,15 @@ public sealed class WaitingScreen : UiScreen
 
     /// <param name="text">The language's texts.</param>
     /// <param name="left">The left side's coach and captain (the host team); null: none.</param>
-    /// <param name="right">The right side's, drawn mirrored; null: the left side's again.</param>
+    /// <param name="right">The right side's, drawn mirrored; null: none.</param>
     /// <param name="image">The hack's image (the figures' frames D0-D3); null: no figures.</param>
     /// <param name="ball">The ball; null (no ROM): the font's ball glyph.</param>
     public WaitingScreen(Strings text, LockerFigures? left, LockerFigures? right, T358SpriteImage? image, WaitingBall? ball) : base(text)
     {
-        _left = left;
-        _right = right ?? left;
+        Left = left;
+        Right = right;
         _ball = ball;
-        if (image != null && left != null)
+        if (image != null)
         {
             _coach = FigureBox(image, 0xD0, 0xD1);
             _captain = FigureBox(image, 0xD2, 0xD3);
@@ -51,6 +50,12 @@ public sealed class WaitingScreen : UiScreen
 
     /// <summary>Frames since the screen opened, from 1 (60 a second: the figures and the ball).</summary>
     public long Frame { get; set; } = 1;
+
+    /// <summary>The left side's figures; null: none (E30.u: settable any time, each side on its own).</summary>
+    public LockerFigures? Left { get; set; }
+
+    /// <summary>The right side's, drawn mirrored; null: none.</summary>
+    public LockerFigures? Right { get; set; }
 
     /// <summary>Another message instead of the locker room's (null: <see cref="MessageId"/>).</summary>
     public string? Message { get; set; }
@@ -87,10 +92,10 @@ public sealed class WaitingScreen : UiScreen
 
     private WaitingLayout LayoutFor(UiCanvas canvas, string message)
     {
-        string key = $"{canvas.Width}x{canvas.Height}:{message}:{canvas.Sprites}";
+        bool figures = canvas.Sprites && (Left != null || Right != null);       // one side alone keeps its place
+        string key = $"{canvas.Width}x{canvas.Height}:{message}:{figures}";
         if (_layout == null || _laidOut != key)
         {
-            bool figures = canvas.Sprites && _left != null;
             _layout = new WaitingLayout(canvas.Width, canvas.Height, message, UiCanvas.Measure, figures ? _coach : default, figures ? _captain : default,
                 _ball?.Box ?? GlyphBall);
             _laidOut = key;
@@ -112,7 +117,7 @@ public sealed class WaitingScreen : UiScreen
             long frame = _s.Frame;
             foreach (WaitingFigure f in layout.Figures)                       // E18.j: the coach first (on top), as the locker room
             {
-                LockerFigures side = (f.Right ? _s._right : _s._left)!.Value;
+                if ((f.Right ? _s.Right : _s.Left) is not { } side) continue;
                 canvas.Objects.Add(f.Coach
                     ? new UiObject(T358SpriteImage.MenuType, f.Frame(frame), f.X, f.Y, side.Team, side.Coach, Kit: side.Kit.Field, Facing: f.Facing)
                     : new UiObject(T358SpriteImage.MenuType, f.Frame(frame), f.X, f.Y, side.Team, side.Captain, Keeper: true, Kit: side.Kit.Keeper, Facing: f.Facing));
@@ -129,14 +134,16 @@ public sealed class WaitingScreen : UiScreen
             else canvas.Text(layout.BallX + GlyphBall.X, layout.BallY + GlyphBall.Y, UiHeader.Ball, UiColors.Text);
             if (_s.Progress is { } progress)
             {
-                string line = WaitingLayout.Progress(_s.Say(ProgressId, WaitingLayout.DefaultProgress), progress.Done, progress.Total);
+                string format = WaitingLayout.IsSmall(progress.Total) ? _s.Say(SmallProgressId, WaitingLayout.DefaultSmallProgress)
+                    : _s.Say(ProgressId, WaitingLayout.DefaultProgress);
+                string line = WaitingLayout.Progress(format, progress.Done, progress.Total);
                 canvas.Text(layout.ProgressBox(UiCanvas.Measure(line)).X, layout.ProgressY, line, UiColors.Text);
             }
             if (_s.Info is { } info) DrawInfo(canvas, layout, info, _s.Progress != null);
         }
 
         // E30.j: the header above the message (or the sprites), the names under the figures (and the progress line), the footer at the
-        // bottom; each line centred in its column and cut to fit.
+        // bottom; each line centred in its column, the footer's wrapped, the others cut to fit.
         private static void DrawInfo(UiCanvas canvas, WaitingLayout layout, WaitingInfo info, bool progress)
         {
             int top = layout.Lines.Count > 0 ? layout.Lines[0].Y : layout.ProgressY;
@@ -145,9 +152,11 @@ public sealed class WaitingScreen : UiScreen
             for (int i = 0, y = 8; i < info.Header.Count && y + WaitingLayout.GlyphHeight <= top - 4; i++, y += WaitingLayout.LineHeight)
                 Centred(canvas, info.Header[i], canvas.Width / 2, full, y, i == 0 ? UiColors.Text : UiColors.Other);
 
-            int footerTop = canvas.Height - 4 - info.Footer.Count * WaitingLayout.LineHeight;
-            for (int i = 0; i < info.Footer.Count; i++)
-                Centred(canvas, info.Footer[i], canvas.Width / 2, full, footerTop + 2 + i * WaitingLayout.LineHeight, UiColors.Dim);
+            var footer = new List<string>();
+            foreach (string line in info.Footer) footer.AddRange(WaitingLayout.Wrap(line, full, UiCanvas.Measure));
+            int footerTop = canvas.Height - 4 - footer.Count * WaitingLayout.LineHeight;
+            for (int i = 0; i < footer.Count; i++)
+                Centred(canvas, footer[i], canvas.Width / 2, full, footerTop + 2 + i * WaitingLayout.LineHeight, UiColors.Dim);
 
             int y0 = layout.ProgressY + (progress ? WaitingLayout.LineHeight : 0);
             foreach (PixelBox box in layout.Sprites) if (!box.IsEmpty) y0 = Math.Max(y0, box.Bottom + 4);
