@@ -212,7 +212,8 @@ public sealed class PackageDownloaderTests : IDisposable
         Assert.Equal(new[] { 0, dll }, server.All.Select(r => r.File).Distinct().OrderBy(f => f).ToArray());
         Assert.Equal(cm.Files.Where(f => f.Path != "data_Kunio.Client_windows_x86_64/Kunio.Game.Core.dll").Sum(f => f.Size), d.Reused);
         Assert.True(cm.Verify(Path.Combine(layout.StagingDir("0.2.0"), "game")).Complete);
-        Assert.Equal(50_000, d.Progress.Total);                                           // only what travelled
+        Assert.Equal(server.Blobs[(0, dll)].Length, d.Progress.Total);                    // only what travelled, deflated (E30.r)
+        Assert.Equal(d.Progress.Total, d.Progress.Done);
     }
 
     [Fact]
@@ -625,5 +626,86 @@ public sealed class PackageDownloaderTests : IDisposable
         Assert.Equal(DownloadState.Staged, again.State);
         Assert.True(again.Resumed > 0);
         Assert.True(cm.Verify(game).Complete);
+    }
+
+    // E30.r: feeds a DownloadEstimate from the server until nothing is asked.
+    private static DownloadEstimate Estimate(InstallLayout layout, Server server, params OfferedPackage[] offers)
+    {
+        var e = new DownloadEstimate(layout, offers, server.Request);
+        e.Start();
+        while (server.Queue.Count > 0)
+        {
+            var r = server.Queue[0];
+            server.Queue.RemoveAt(0);
+            byte[] blob = server.Blobs[(r.Package, r.File)];
+            int n = r.Offset >= blob.Length ? 0 : (int)Math.Min(PackageDownloader.ChunkSize, blob.Length - r.Offset);
+            e.OnChunk(r.Package, r.File, r.Offset, n == 0 ? ReadOnlySpan<byte>.Empty : blob.AsSpan((int)r.Offset, n));
+        }
+        return e;
+    }
+
+    [Fact]
+    public void DownloadEstimate_CountsOnlyTheFilesNotOnDiskAndSharedOnesOnce()
+    {
+        string root = Path.Combine(_dir, "install"), release = Path.Combine(_dir, "release");
+        Dictionary<string, byte[]> old = ClientFiles(1);
+        Release(null, root, 0, PackageManifest.Client, "0.1.1", old);
+        var server = new Server();
+        Dictionary<string, byte[]> next = ClientFiles(1);
+        next["Kunio.exe"] = Text(600_000, 70);                                             // changed; the editor's exe is the same file
+        for (int i = 0; i < 150; i++) next[$"data/{i:000}.txt"] = Text(40, 1000 + i);       // a manifest of several chunks
+        var editor = new Dictionary<string, byte[]> { ["KunioTeamEditor.exe"] = next["Kunio.exe"], ["KunioTeamEditor.pck"] = Text(30_000, 9) };
+        var (c, cm) = Release(server, release, 0, PackageManifest.Client, "0.2.0", next);
+        var (e, em) = Release(server, release, 1, PackageManifest.Editor, "0.2.0", editor, "KunioTeamEditor.exe");
+        Assert.True(server.Blobs[(0, 0)].Length > PackageDownloader.ChunkSize);
+        var layout = new InstallLayout(root);
+        DownloadEstimate d = Estimate(layout, server, c, e);
+
+        Assert.Null(d.Error);
+        Assert.True(d.Ready);
+        Assert.All(server.All, r => Assert.Equal(0, r.File));                                // only manifests were asked for
+        Assert.False(Directory.Exists(layout.VersionsDir));                                  // nothing written before the choice
+        long Blob(int package, PackageManifest m, string path) => server.Blobs[(package, m.Files.ToList().FindIndex(f => f.Path == path) + 1)].Length;
+        long exe = Blob(0, cm, "Kunio.exe"), pck = Blob(1, em, "KunioTeamEditor.pck");
+        IReadOnlyDictionary<int, long> both = d.Sizes(new[] { 0, 1 });
+        Assert.InRange(both[0], exe * 0.95, exe * 1.1);                                      // the exe and the small new files
+        Assert.InRange(both[1], pck * 0.9, pck * 1.1);                                       // not the shared exe
+        Assert.InRange(d.Sizes(new[] { 1 })[1], (exe + pck) * 0.95, (exe + pck) * 1.05);     // alone the editor brings it
+        Assert.Equal(both[1], d.Sizes(new[] { 0 })[1]);                                      // what ticking the editor would add
+
+        PackageDownloader all = Downloader(layout, "0.2.0", server, c, e);                   // and against the download itself
+        all.Start();
+        server.Run(all);
+        Assert.Equal(DownloadState.Staged, all.State);
+        long files = all.Received - server.Blobs[(0, 0)].Length - server.Blobs[(1, 0)].Length;
+        Assert.Equal(files, all.Progress.Total);
+        Assert.InRange(both[0] + both[1], files * 0.95, files * 1.05);
+        Assert.Equal(0, Estimate(layout, server, c, e).Sizes(new[] { 0, 1 }).Values.Sum());   // staged now: nothing travels
+    }
+
+    [Fact]
+    public void DownloadEstimate_TakesOffTheResumedPartsAndRefusesAnotherManifest()
+    {
+        var server = new Server();
+        var (c, _) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0", ClientFiles(3, exe: 2_000_000));
+        var layout = new InstallLayout(Path.Combine(_dir, "install"));
+        long before = Estimate(layout, server, c).Sizes(new[] { 0 })[0];
+        PackageDownloader first = Downloader(layout, "0.2.0", server, c);
+        first.Start();
+        for (int i = 0; i < 3; i++)
+        {
+            server.Settle(first);
+            server.Deliver(first);
+        }
+        first.Dispose();
+        server.Queue.Clear();
+        long parts = new DirectoryInfo(layout.PartsDir("0.2.0")).GetFiles().Sum(f => f.Length);
+        Assert.True(parts > 100_000);
+        Assert.InRange(Estimate(layout, server, c).Sizes(new[] { 0 })[0], before - parts - 100, before - parts + 60_000);   // small files are whole
+
+        server.Blobs[(0, 0)] = Deflate(Text(500, 8));
+        DownloadEstimate wrong = Estimate(layout, server, c);
+        Assert.False(wrong.Ready);
+        Assert.Contains("not the offered one", wrong.Error);
     }
 }

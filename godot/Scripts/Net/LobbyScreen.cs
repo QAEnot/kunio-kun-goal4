@@ -456,11 +456,16 @@ public partial class LobbyScreen : Control
         if (cannot != null) lines.Add(new(cannot, UiColors.Used));
         if (choosing)
         {
+            IReadOnlyDictionary<int, long>? sizes = u.Sizes();                      // E30.r: what will travel, not the whole packages
+            if (sizes != null && u.AnyTicked)
+                lines.Add(new(text.Format("net.update.travels", UpdateFlow.Mib(sizes.Where(s => u.Ticked(s.Key)).Sum(s => s.Value))), UiColors.Other));
+            else if (u.Estimate is { Ready: false, Error: null }) lines.Add(new(text["net.update.measuring"], UiColors.Dim));
             for (int i = 0; i < u.Offer.Packages.Count; i++)
             {
                 if (u.IsPresent(i)) continue;
                 PackageOffer p = u.Offer.Packages[i];
-                actions.Add(($"pkg:{i}", $"{(u.Ticked(i) ? "*" : "·")} {UpdateFlow.Label(text, p)} {UpdateFlow.Mib(p.Size)} МБ"));
+                actions.Add(($"pkg:{i}", $"{(u.Ticked(i) ? "*" : "·")} {UpdateFlow.Label(text, p)}"
+                    + (sizes != null && sizes.TryGetValue(i, out long size) ? $" {UpdateFlow.Mib(size)} МБ" : "")));
             }
             if (cannot == null && u.AnyTicked) actions.Add(("get", u.GetLabel(text)));
         }

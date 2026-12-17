@@ -174,8 +174,10 @@ namespace Kunio.Game.Update
         /// <summary>The packages' manifests, once they arrived (null before).</summary>
         public IReadOnlyList<PackageManifest?> Manifests => _packages.Select(p => p.Manifest).ToList();
 
-        /// <summary>Progress in bytes: done of total, of what travels (each file to download by its raw size, a package whose manifest
-        /// has not come yet by its offered size). Files taken from disk are not counted.</summary>
+        /// <summary>E30.r: progress in deflated bytes, as they travel (the same measure as <see cref="DownloadEstimate"/>): done (a
+        /// resumed part's included) of the expected total. A file counts by its raw size at its package's deflate ratio until its end
+        /// is known, then by its real length; a package whose manifest has not come yet by its offered size. Files taken from disk
+        /// are not counted.</summary>
         public (long Done, long Total) Progress
         {
             get
@@ -190,13 +192,16 @@ namespace Kunio.Game.Update
                 foreach (Blob b in _blobs)
                 {
                     if (b.Manifest) continue;
-                    total += b.Size;
-                    long of = b.End ?? Math.Max(b.Estimate, b.Contiguous + 1);
-                    done += b.Finished ? b.Size : Math.Min(b.Size - 1, b.Size * b.Contiguous / Math.Max(1, of));
+                    total += b.End ?? Math.Max(b.Expected, b.Contiguous + 1);
+                    done += b.Contiguous;
                 }
                 return (done, Math.Max(done, total));
             }
         }
+
+        /// <summary>E30.r: about how long a file of <paramref name="size"/> bytes is deflated, at its package's ratio (deflated /
+        /// raw, at most 1).</summary>
+        public static long Expected(long size, double ratio) => (long)Math.Ceiling(size * Math.Min(1, ratio));
 
         /// <summary>A line for the log (planning, finished files, the end). Raised on the caller's thread.</summary>
         public event Action<string>? Log;
@@ -460,6 +465,7 @@ namespace Kunio.Game.Update
                 var blob = new Blob(p.Offer.Index, x.File, x.Key, x.F.Size, x.F.Sha256.ToArray(), manifest: false)
                 {
                     Name = $"{p.Offer.Name}/{x.F.Path}",
+                    Expected = PackageDownloader.Expected(x.F.Size, plan.Raw == 0 ? 1 : (double)p.Offer.Size / plan.Raw),
                     Estimate = Math.Max(ChunkSize, plan.Raw == 0 ? x.F.Size : (long)((double)x.F.Size * p.Offer.Size / plan.Raw * 1.05) + ChunkSize),
                 };
                 blob.Destinations.Add(x.Dest);
@@ -801,7 +807,7 @@ namespace Kunio.Game.Update
             public readonly List<string> Destinations = new List<string>();
             public readonly Dictionary<uint, long> Outstanding = new Dictionary<uint, long>();   // offset → when sent
             public readonly Dictionary<long, byte[]> Pending = new Dictionary<long, byte[]>();
-            public long Contiguous, Next, HighestFull, Estimate;
+            public long Contiguous, Next, HighestFull, Estimate, Expected;                // Estimate: to request ahead; Expected: to show
             public long FirstEmpty = long.MaxValue;
             public long? End;
             public bool Finished;

@@ -26,18 +26,20 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E30.r: E30.r: the update dialog shows what will really travel (estimate 47.3 MB, received 48.7 MB), progress in the same measure (2026-12-17)
 - E30.p: E30.p: release check of an update over real UDP (two builds, offer, download, Kunio.Updater, --join, newest start): scripts/Test-UpdateRelease.ps1 passes, 46 MiB in 18-24 s (2026-12-17)
 - E31.e: E31.e, E31.f: local netplay debug mode: screen with 1-11 bots and per-bot ping/jitter/loss (saved), bots as real clients over LagTransport with PadBot, names + _b; the player decides for everybody in the lobby (NetSession.Acting follows the captain the room waits for, Tab switches), lag panel in the lobby, bot captains end the half break; --smoke-netdebug by pad presses; 11 tests (2026-12-17)
 - E30.o: E30.o: netplay smoke reaches the held break with a dropped player (break=ok), a room mod the client lacks (mod=ok), the Watch overlay of a floor-only client (watch=ok); Test-GodotClient -Netplay; captain break readiness latched (2026-12-17)
 - E31.b: E31.b: clipboard paste on the network screen: FieldPaste checks the text per field (address with host:port split, IPv6, port range, name byte limit), Ctrl+V on the field under the cursor or being typed, and the offer box 'Enter — вставить из буфера / Esc — ввести вручную' when typing starts; smoke picture e31b-paste-offer.png; 30 tests (2026-12-17)
 - E31.a: E31.a: network screen keeps several named configs (NetConfigs: Конфигурация №N / Новая конфигурация, Left/Right in a loop, Сохранить/Удалить with a question box, old net section migrated to config 1), new rows Имя конфига/Имя игрока, Создать игру/Подключиться к игре/Дебаг-режим; glyphs №«» in the built-in font; 7 tests (2026-12-17)
-- E31.d: PadBot: an engine-free pad AI for a network client's human (run to the ball, dribble to the goal, shoot B, pass A, fall back; kickoff A), seeded and frame-gated; 7 tests (2026-12-17)
 
 ## In progress
 - none
 
 ## Ready for claude
-- none
+- E30.s 60m: ["Update download speed: measure what limits it and reach the server's limit"](E30-updates-spectators/s-download-speed/TASK.md)
+- E30.t 30m: ["Build-Release.ps1 waits up to 15 minutes after a finished export"](E30-updates-spectators/t-build-hang/TASK.md)
+- E30.u 60m: ["Watch overlay and downloads: cut footer, mod team names, figures, KB progress; remove PrepareOwnUpdates"](E30-updates-spectators/u-watch-polish/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

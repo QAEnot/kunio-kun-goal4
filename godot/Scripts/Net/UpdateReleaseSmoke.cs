@@ -102,6 +102,8 @@ public static class UpdateReleaseSmoke
         switch (update.Now)
         {
             case UpdateFlow.Step.Offered when !s_offerShot && dialog is { } d && d.IsNodeReady():
+                var sizes = update.Sizes();                                       // E30.r: the real size first (5 s at most)
+                if (sizes == null && now - s_lobbyAt < 5000) return;
                 s_offerShot = true;
                 var names = new System.Collections.Generic.List<string>();
                 for (int i = 0; i < update.Offer.Packages.Count; i++)
@@ -111,6 +113,8 @@ public static class UpdateReleaseSmoke
                 }
                 Report($"offer {update.Offer.GameVersion} (protocol {update.Offer.Protocol}, simulation {update.Offer.SimulationVersion}, " +
                     $"optional {update.Optional}, can watch fully {update.Offer.CanWatchFully}): {string.Join("; ", names)}");
+                Report(sizes == null ? "estimate none: " + update.Estimate?.Error
+                    : $"estimate after {now - s_lobbyAt} ms: {System.Linq.Enumerable.Sum(sizes.Values)} B ({string.Join(", ", sizes)})");
                 Shot(d, "e30p-offer.png");
                 if (mode == "accept") { s_acceptAt = now; choose("get"); }
                 else choose("decline");
