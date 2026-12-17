@@ -12,6 +12,9 @@ namespace Kunio.Client.Net;
 /// (<see cref="RoomInfoScreen"/>): each human captain ready or still in the locker room (the slot's Ready, E25.q), the humans who are
 /// not here (Players health, NETPLAY.md §10) with the rule and the own vote, and the actions: the vote (only while somebody is absent)
 /// and Выйти из комнаты. A ready captain sees it after В игру; every other human for the whole break.
+/// <para>E30.l: while nobody is absent (no vote to cast) and for a spectator (no vote at all) the break waits on the waiting screen
+/// instead (<see cref="Info"/>: «Перерыв», the half, each captain ready or in the locker room under the side's figures); the vote brings
+/// this screen back.</para>
 /// </summary>
 public static class BreakWait
 {
@@ -53,10 +56,33 @@ public static class BreakWait
         info.Set(lines, actions);
     }
 
-    private static string NameOf(IReadOnlyList<PlayerEntry> players, int playerId)
+    private static string NameOf(IReadOnlyList<PlayerEntry> players, int playerId) => NetWaiting.NameOf(players, playerId);
+
+    /// <summary>E30.l: this client has a vote to cast: a human, and somebody is not here.</summary>
+    public static bool Votes(NetClient client)
     {
-        foreach (PlayerEntry p in players)
-            if (p.PlayerId == playerId) return p.Name;
-        return "#" + playerId;
+        if (client.HumanNumber == 0 || client.IsSpectator) return false;
+        foreach (PlayerEntry p in client.Players?.Entries ?? new List<PlayerEntry>())
+            if (p.Health != 0) return true;
+        return false;
+    }
+
+    /// <summary>E30.l: the break on the waiting screen: «Перерыв» and the half above, each side's captain and «готов» / «в
+    /// раздевалке» under its figures (the left side is the host team).</summary>
+    public static WaitingInfo Info(NetClient client, Strings text, int half)
+    {
+        var header = new List<string> { text["net.break_title"], text.Format("locker.half", half) };
+        var sides = new[] { new List<string>(), new List<string>() };
+        IReadOnlyList<PlayerEntry> players = client.Players?.Entries ?? new List<PlayerEntry>();
+        if (client.Lobby is { } lobby)
+            for (int team = 0; team < 2; team++)
+            {
+                int number = lobby.Config.Lineup(lobby.Config.HostTeam ^ team).Captain;
+                if (number == 0) continue;
+                LobbySlot slot = lobby.Slots[number - 1];
+                sides[team].Add(NameOf(players, slot.PlayerId) + " *");
+                sides[team].Add(text[slot.Ready ? "net.break_ready" : "net.break_locker"]);
+            }
+        return new WaitingInfo(header, sides[0], sides[1], new List<string>());
     }
 }

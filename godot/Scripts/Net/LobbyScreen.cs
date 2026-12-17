@@ -37,6 +37,9 @@ namespace Kunio.Client.Net;
 /// <para>E30.j: a floor-only client (another protocol or simulation) that declined or could not take the update watches the room as an
 /// info spectator: the waiting screen with the server's RoomInfo (<see cref="InfoSpectator"/>: teams, score, half, clock, names, phase)
 /// instead of the info screen, Выйти из комнаты and Обновление до X (when the offer is hidden) in the corner.</para>
+/// <para>E30.l: whoever only waits gets the waiting screen instead of the captains' screens (<see cref="NetWaiting"/>): not a captain in
+/// Team select (readied at once here) and in the locker room (readied by <see cref="NetWishes"/>), the wait for the start, the room's
+/// mod download with its progress; Leave and В зрители / В список stay in the corner.</para>
 /// </summary>
 public partial class LobbyScreen : Control
 {
@@ -47,7 +50,7 @@ public partial class LobbyScreen : Control
     private bool _dirty = true, _leaving, _shot, _lockerShot, _refusedShot, _draftShot, _infoShot;
 
     // E20.l/E20.m: the game's screen over the lobby, by phase.
-    private enum Overlay { None, Draft, Teams, Locker, Kit, Tactics, Settings, Music, Update, Download, Watch }
+    private enum Overlay { None, Draft, Teams, Locker, Kit, Tactics, Settings, Music, Update, Download, Watch, Wait }
     private Overlay _shown = (Overlay)(-1), _tacticsScreen = Overlay.Locker, _roomScreen = Overlay.Draft;
     private UiScreenView? _overlay;
     private RoomInfoView? _info, _updateInfo;
@@ -57,6 +60,12 @@ public partial class LobbyScreen : Control
     private Label? _roleReason;
     private NetWishes? _wishes;
     private int _startOn = -1;
+
+    // E30.l: what this client waits for on the waiting screen, and the figures it was made with (a change makes it again).
+    private NetWaiting.Kind _waitKind;
+    private (LockerFigures, LockerFigures)? _waitFigures;
+    private int _readySentOn = -1;
+    private long _readySentAt;
 
     // E5.s: the host's settings, sent on each new LobbyState until the room has them (an edit on a revision the server has moved past
     // is refused as stale), at most SettingsTries times, and dropped once the Room phase is over.
@@ -115,7 +124,16 @@ public partial class LobbyScreen : Control
             _updateSeen = (update, update?.Hidden ?? false, update?.Now ?? default);
             _dirty = true;                                                          // the info screen's Обновление action
         }
-        ShowOverlay(update is { Hidden: false } ? (update.Now == UpdateFlow.Step.Downloading ? Overlay.Download : Overlay.Update) : phase switch
+        NetWaiting.Kind wait = NetWaiting.Of(_client, NetSession.Download != null);   // E30.l: who only waits
+        if (wait != NetWaiting.Kind.None)
+        {
+            var figures = NetWaiting.Figures(_client);
+            if (_shown == Overlay.Wait && (wait != _waitKind || figures != _waitFigures)) _shown = (Overlay)(-1);   // made again
+            _waitKind = wait;
+            _waitFigures = figures;
+        }
+        ShowOverlay(update is { Hidden: false } ? (update.Now == UpdateFlow.Step.Downloading ? Overlay.Download : Overlay.Update)
+            : wait != NetWaiting.Kind.None ? Overlay.Wait : phase switch
         {
             LobbyPhase.Room => _roomScreen,                                        // E24.c: the captains' draft; E5.s: or the settings
             LobbyPhase.TeamSelect => Overlay.Teams,
@@ -124,7 +142,10 @@ public partial class LobbyScreen : Control
         });
         if (_shown == Overlay.Watch && _overlay is WaitingView watch && !ReferenceEquals(_roomInfoShown, NetSession.RoomInfo)) FillWatch(watch);
         if (_updateInfo != null && update != null) FillUpdate(_updateInfo.Info, update);
-        if (_overlay is WaitingView waiting && update?.Downloader is { } download) waiting.Progress = download.Progress;
+        if (_shown == Overlay.Download && _overlay is WaitingView waiting && update?.Downloader is { } download) waiting.Progress = download.Progress;
+        if (_shown == Overlay.Wait && _overlay is WaitingView waits) NetWaiting.Fill(waits, _client, wait, _text);
+        if (wait == NetWaiting.Kind.Teams) ReadyInTeamSelect();
+        if (NetSession.SmokeSeconds > 0) NetSmoke.ShowWaiting(this, _text);          // E30.l: the same view for "three"
         ShowHideButton(_shown == Overlay.Download);
         ShowOpenUpdateButton(_shown == Overlay.Watch && update is { Hidden: true });
         if (NetSession.SmokeSeconds > 0 && _overlay != null && _info == null && _client.Lobby is { } now) NetSmoke.Drive(_overlay, now);
@@ -221,6 +242,9 @@ public partial class LobbyScreen : Control
                         Message = _text.Format("net.update.downloading", NetSession.Update?.Version ?? ""),
                         Progress = NetSession.Update?.Downloader?.Progress,
                     };
+                    break;
+                case Overlay.Wait:                                                  // E30.l: who only waits
+                    _overlay = NetWaiting.View(_client!, _waitKind, _text);
                     break;
                 case Overlay.Watch:                                                 // E30.j: the info spectator's waiting screen
                     var watch = new WaitingView();
@@ -502,6 +526,18 @@ public partial class LobbyScreen : Control
         if (!any) return;
         _startOn = lobby.Revision;
         c.Request(LobbyAction.StartMatch);
+    }
+
+    // E30.l: a human who is not a captain has nothing to choose in Team select and is ready at once (NetTeamSelectView did it while
+    // it was shown to them); sent again after NetWishes.Retry ms or a new LobbyState until the lobby has it.
+    private void ReadyInTeamSelect()
+    {
+        if (_client is not { Stage: NetClientStage.Lobby, HumanNumber: > 0 and <= LobbyState.Humans } c || c.Lobby is not { Phase: LobbyPhase.TeamSelect } lobby) return;
+        LobbySlot slot = lobby.Slots[c.HumanNumber - 1];
+        if (slot.Captain || slot.Ready || lobby.Revision == _readySentOn && NetSession.Now - _readySentAt < NetWishes.Retry) return;
+        _readySentOn = lobby.Revision;
+        _readySentAt = NetSession.Now;
+        c.Request(LobbyAction.Ready);
     }
 
     private void LeaveRoom()
