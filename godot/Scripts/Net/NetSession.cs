@@ -66,10 +66,65 @@ public static class NetSession
             // E23: the room's super shots are the host's setting.
             Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: new Kunio.Client.Settings.SettingsStore().Load().ShotRule),
             KitTable = KunioSession.SpriteImage is { } image ? Kunio.Game.Net.Lobbies.KitTable.From(image) : null,   // E20.k: T358's kit table
+            Updates = OwnUpdates(),                                             // E30.h: the client and editor this host runs from
+            UpdateRate = ServerOptions.ListenUpdateRate,
         });
         Host.Hashed += (step, h) => { lock (HostHashes) HostHashes[step] = h; };
         AddLog($"hosting on UDP {Host.Port}");
         return Host;
+    }
+
+    /// <summary>E30.h: the platform sent in Hello (the server offers its server package for it).</summary>
+    public static string? Platform =>
+        System.Runtime.InteropServices.RuntimeInformation.OSArchitecture != System.Runtime.InteropServices.Architecture.X64 ? null
+        : OperatingSystem.IsWindows() ? "windows-x64" : OperatingSystem.IsLinux() ? "linux-x64" : null;
+
+    /// <summary>E30.h: the release install this game runs from (<c>&lt;root&gt;/game/</c> or <c>versions/&lt;v&gt;/game/</c> with its
+    /// manifest.json); null in the Godot editor or a development build.</summary>
+    public static Kunio.Game.Update.InstallLayout? OwnLayout
+    {
+        get
+        {
+            if (!s_layoutRead)
+            {
+                s_layoutRead = true;
+                s_layout = Kunio.Game.Update.InstallLayout.FromGameFolder(System.IO.Path.GetDirectoryName(OS.GetExecutablePath()) ?? ".");
+            }
+            return s_layout;
+        }
+    }
+
+    private static bool s_layoutRead;
+    private static Kunio.Game.Update.InstallLayout? s_layout;
+
+    /// <summary>E30.h: the server's offer to <see cref="Client"/> and its download (null: none came).</summary>
+    public static UpdateFlow? Update { get; private set; }
+
+    // E30.h (docs/UPDATES.md §4): a listen server offers the client and the editor it runs from. Their files are checked and deflated
+    // once per run on a background thread (a release client is ≈ 190 MB: seconds of work), started when the netplay menu opens; a host
+    // started before that is done offers nothing (logged).
+    private static System.Threading.Tasks.Task<Kunio.Game.Net.Update.UpdateStore?>? s_ownStore;
+
+    /// <summary>Starts preparing the own install's packages (once per run; nothing outside a release install).</summary>
+    public static void PrepareOwnUpdates()
+    {
+        if (s_ownStore != null || OwnLayout is null) return;
+        string dir = System.IO.Path.GetDirectoryName(OS.GetExecutablePath())!;
+        string cache = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"kunio-update-{System.Environment.ProcessId}");
+        s_ownStore = System.Threading.Tasks.Task.Run(() => OwnInstall.Store(dir, cache));
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>                       // the cache folder goes with the process
+        {
+            if (s_ownStore is { IsCompletedSuccessfully: true } t) t.Result?.Dispose();
+        };
+    }
+
+    private static Kunio.Game.Net.Update.UpdateStore? OwnUpdates()
+    {
+        if (s_ownStore == null) return null;
+        if (!s_ownStore.IsCompleted) { AddLog("update: the own install is still being prepared: no update offered in this room"); return null; }
+        if (s_ownStore.IsFaulted) { AddLog("update: the own install cannot be offered: " + s_ownStore.Exception?.GetBaseException().Message); return null; }
+        foreach (string line in OwnInstall.Lines) AddLog(line);
+        return s_ownStore.Result;
     }
 
     // E7.w: the mods of the host's content (the mods folder's, in load order), offered to its clients.
@@ -92,12 +147,16 @@ public static class NetSession
         Leave(stopHost: false);
         NetClient client = Connect(address, port, key, name, token, role);
         Client = client;
+        JoinedAddress = $"{address}:{port}";
         client.LobbyChanged += () =>
         {
             if (client.ReconnectToken.Length > 0) LastRoom = (address, port, key, name, client.ReconnectToken, role);
         };
         return client;
     }
+
+    /// <summary>E30.h: the address:port of the room joined last (for the updater's <c>--join</c>, E30.i).</summary>
+    public static string? JoinedAddress { get; private set; }
 
     /// <summary>Another client of this process (smoke only).</summary>
     public static NetClient JoinExtra(string address, int port, string key, string name, HelloRole role = HelloRole.Play)
@@ -121,12 +180,20 @@ public static class NetSession
                     KunioSession.Content?.Teams.MatchRecords(start.Config, prg, start.ModTeams[0], start.ModTeams[1])));
                 if (ReferenceEquals(client, Client)) Tap = tap;
                 return tap;
-            }, token, role);
+            }, token, role, Platform);
         client.Log += line => AddLog($"{name}: {line}");
         client.Other += m =>                                                    // E7.w: the server's mods
         {
             if (m is ModList list) BeginDownload(client, list);
             else if (m is ModChunk chunk && ReferenceEquals(client, s_downloadClient)) OnChunk(client, chunk);
+            else if (m is UpdateOffer offer && ReferenceEquals(client, Client))   // E30.h: the server's version
+            {
+                Update?.Dispose();
+                Update = new UpdateFlow(client, offer, OwnLayout);
+                AddLog($"update: the server offers {offer.GameVersion} (protocol {offer.Protocol}, simulation {offer.SimulationVersion}): "
+                    + (offer.Packages.Count == 0 ? "no packages" : string.Join(", ", offer.Packages.Select(p => $"{p.Name} {p.Version}"))));
+            }
+            else if (m is PackageChunk part && ReferenceEquals(client, Client)) Update?.OnChunk(part);
         };
         client.MatchStarted += m => m.Session.StepConfirmed += (step, h) => { if ((step + 1) % ServerCore.HashInterval == 0) hashes[step] = h; };
         client.MatchEnded += () => { if (ReferenceEquals(client, Client)) Tap = null; };
@@ -172,6 +239,8 @@ public static class NetSession
         if (stopHost) StopHost();
         Download = null;
         s_downloadClient = null;
+        Update?.Dispose();                                                      // E30.h: the parts stay for a resume
+        Update = null;
         if (s_ownContent != null)                                               // E7.w: back to the player's own mods
         {
             KunioSession.UsePack(s_ownContent);

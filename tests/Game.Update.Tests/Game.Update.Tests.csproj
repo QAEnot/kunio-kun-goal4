@@ -24,6 +24,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Game.Update\Game.Update.csproj" />
+    <!-- E30.h: the downloader against the server's UpdateStore and UpdateTransfer (E30.g) and the wire messages. -->
+    <ProjectReference Include="..\..\src\Game.Net\Game.Net.csproj" />
   </ItemGroup>
 
 </Project>

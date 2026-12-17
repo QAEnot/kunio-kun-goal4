@@ -37,6 +37,7 @@ namespace Kunio.Game.Net.Client
         private readonly Func<Start, INetMatch> _matchFactory;
         private readonly byte[]? _reconnectToken;
         private readonly HelloRole _role;
+        private readonly string? _platform;
         private ClientHandshake? _handshake;
         private int _server = -1;
         private long _lastPing = -ClientTiming.PingIntervalMs;
@@ -47,8 +48,11 @@ namespace Kunio.Game.Net.Client
         /// <param name="reconnectToken">A previous Welcome's token: after the handshake the client asks for its kept slot (§10).</param>
         /// <param name="role">E30.d: the join screen's choice, sent as the Hello role wish (the server may grant the other role when
         /// the wished one is full, docs/UPDATES.md §5).</param>
+        /// <param name="platform">E30.h: the Hello's platform (<c>windows-x64</c>, <c>linux-x64</c>): the server offers the server package
+        /// of it (E30.g); null: not sent.</param>
         public NetClient(ITransport transport, RoomKey key, string gameVersion, string playerName, byte[] gameplayHash, string packList,
-            Func<long> clock, Func<Start, INetMatch> matchFactory, byte[]? reconnectToken = null, HelloRole role = HelloRole.Play)
+            Func<long> clock, Func<Start, INetMatch> matchFactory, byte[]? reconnectToken = null, HelloRole role = HelloRole.Play,
+            string? platform = null)
         {
             _transport = transport ?? throw new ArgumentNullException(nameof(transport));
             _key = key ?? throw new ArgumentNullException(nameof(key));
@@ -60,6 +64,7 @@ namespace Kunio.Game.Net.Client
             _matchFactory = matchFactory ?? throw new ArgumentNullException(nameof(matchFactory));
             _reconnectToken = reconnectToken;
             _role = role;
+            _platform = platform;
             _transport.Connected += OnConnected;
             _transport.Disconnected += OnDisconnected;
             _transport.Received += OnReceived;
@@ -243,7 +248,7 @@ namespace Kunio.Game.Net.Client
         {
             if (_server >= 0) return;
             _server = peer;
-            _handshake = new ClientHandshake(_transport, peer, _key, _gameVersion, Name, _clock, role: _role);
+            _handshake = new ClientHandshake(_transport, peer, _key, _gameVersion, Name, _clock, role: _role, platform: _platform);
             _handshake.Finished += h =>
             {
                 if (h.State != HandshakeState.Welcomed)

@@ -1,0 +1,364 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Update;
+using Kunio.Game.Update;
+
+namespace Kunio.Game.Update.Tests;
+
+/// <summary>E30.h: the client's download of offered packages (docs/UPDATES.md §3, §4, §7) against an in-memory server that answers
+/// as E30.g's UpdateTransfer does (4096-byte chunks of each file's deflated stream, an empty chunk at or past the end).</summary>
+public sealed class PackageDownloaderTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "kunio-download-" + Guid.NewGuid().ToString("N"));
+
+    public PackageDownloaderTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    // A server: (package, file) → the deflated bytes; requests wait in a queue until Deliver.
+    private sealed class Server
+    {
+        public readonly Dictionary<(int, int), byte[]> Blobs = new();
+        public readonly List<(int Package, int File, uint Offset)> Queue = new();
+        public readonly List<(int Package, int File, uint Offset)> All = new();
+
+        public void Request(int package, int file, uint offset)
+        {
+            Queue.Add((package, file, offset));
+            All.Add((package, file, offset));
+        }
+
+        /// <summary>Answers up to <paramref name="max"/> queued requests (shuffled with <paramref name="random"/>); the count answered.</summary>
+        public int Deliver(PackageDownloader d, Random? random = null, int max = int.MaxValue)
+        {
+            var batch = Queue.Take(max).ToList();
+            Queue.RemoveRange(0, batch.Count);
+            if (random != null) batch = batch.OrderBy(_ => random.Next()).ToList();
+            foreach ((int p, int f, uint o) in batch)
+            {
+                byte[] blob = Blobs[(p, f)];
+                int n = o >= blob.Length ? 0 : (int)Math.Min(PackageDownloader.ChunkSize, blob.Length - o);
+                d.OnChunk(p, f, o, n == 0 ? ReadOnlySpan<byte>.Empty : blob.AsSpan((int)o, n));
+            }
+            return batch.Count;
+        }
+
+        /// <summary>Delivers until nothing is asked; the most requests seen in flight.</summary>
+        public int Run(PackageDownloader d, Random? random = null)
+        {
+            int most = 0;
+            while (Queue.Count > 0)
+            {
+                most = Math.Max(most, d.InFlight);
+                Deliver(d, random);
+            }
+            return most;
+        }
+    }
+
+    private static byte[] Deflate(byte[] raw, CompressionLevel level = CompressionLevel.Optimal)
+    {
+        using var output = new MemoryStream();
+        using (var d = new DeflateStream(output, level, leaveOpen: true)) d.Write(raw);
+        return output.ToArray();
+    }
+
+    // Text that deflates to about a half, so the window matters (hundreds of KB) without being slow.
+    private static byte[] Text(int size, int seed)
+    {
+        var random = new Random(seed);
+        var words = new[] { "kunio", "riki", "goal", "ball", "shot", "pass", "keeper", "nekketsu", "soccer", "league" };
+        var s = new StringBuilder(size + 16);
+        while (s.Length < size) s.Append(words[random.Next(words.Length)]).Append(random.Next().ToString("x")).Append(' ');
+        return Encoding.ASCII.GetBytes(s.ToString(0, size));
+    }
+
+    // Writes a component's files and manifest into <root>/<folder>/ and serves it as package <index>.
+    private (OfferedPackage Offer, PackageManifest Manifest) Release(Server? server, string root, int index, string component, string version,
+        IReadOnlyDictionary<string, byte[]> files, string entry = "Kunio.exe")
+    {
+        string dir = Path.Combine(root, InstallLayout.FolderOf(component));
+        foreach ((string path, byte[] bytes) in files)
+        {
+            string full = Path.Combine(dir, path.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllBytes(full, bytes);
+        }
+        PackageManifest m = PackageManifest.FromFolder(dir, component, version, 8, 1, "windows-x64", entry, files.Keys);
+        byte[] manifest = m.ToBytes();
+        File.WriteAllBytes(Path.Combine(dir, PackageManifest.FileName(component)), manifest);
+        long size = 0;
+        var blobs = new List<byte[]> { Deflate(manifest) };
+        blobs.AddRange(m.Files.Select(f => Deflate(files[f.Path])));
+        for (int i = 0; i < blobs.Count; i++)
+        {
+            size += blobs[i].Length;
+            if (server != null) server.Blobs[(index, i)] = blobs[i];
+        }
+        return (new OfferedPackage(index, component, version, "windows-x64", size, m.Sha256), m);
+    }
+
+    private static Dictionary<string, byte[]> ClientFiles(int seed, int exe = 1_000_000) => new()
+    {
+        ["Kunio.exe"] = Text(exe, seed),
+        ["Kunio.pck"] = Text(20_000, seed + 1),
+        ["data_Kunio.Client_windows_x86_64/Kunio.Game.Core.dll"] = Text(50_000, seed + 2),
+        ["data_Kunio.Client_windows_x86_64/empty.txt"] = Array.Empty<byte>(),
+    };
+
+    private PackageDownloader Downloader(InstallLayout layout, string version, Server server, params OfferedPackage[] offers)
+    {
+        var d = new PackageDownloader(layout, version, offers, server.Request);
+        return d;
+    }
+
+    [Fact]
+    public void PackageDownloader_StagesTheChosenPackagesVerifiedWithAtMost64InFlight()
+    {
+        string release = Path.Combine(_dir, "release");
+        var server = new Server();
+        Dictionary<string, byte[]> client = ClientFiles(1);
+        var editor = new Dictionary<string, byte[]> { ["KunioTeamEditor.exe"] = client["Kunio.exe"], ["KunioTeamEditor.pck"] = Text(3000, 9) };
+        var (c, cm) = Release(server, release, 0, PackageManifest.Client, "0.2.0", client);
+        var (e, em) = Release(server, release, 1, PackageManifest.Editor, "0.2.0", editor, "KunioTeamEditor.exe");
+        var layout = new InstallLayout(Path.Combine(_dir, "install"));
+        PackageDownloader d = Downloader(layout, "0.2.0", server, c, e);
+        d.Start();
+        int most = server.Run(d, new Random(5));
+
+        Assert.Null(d.Error);
+        Assert.Equal(DownloadState.Staged, d.State);
+        Assert.Equal(PackageDownloader.Window, most);                                       // the window was full, never more
+        string staging = layout.StagingDir("0.2.0");
+        Assert.True(cm.Verify(Path.Combine(staging, "game")).Complete);
+        Assert.True(em.Verify(Path.Combine(staging, "game")).Complete);
+        Assert.Equal(cm.ToBytes(), File.ReadAllBytes(Path.Combine(staging, "game", "manifest.json")));
+        Assert.True(layout.IsComplete("0.2.0", cm) && layout.IsComplete("0.2.0", em));
+        Assert.False(Directory.Exists(layout.PartsDir("0.2.0")));                        // parts removed
+        int editorExe = em.Files.ToList().FindIndex(f => f.Path == "KunioTeamEditor.exe") + 1;
+        Assert.DoesNotContain(server.All, r => r.Package == 1 && r.File == editorExe);    // the client's exe is not sent twice
+        Assert.Equal(d.Progress.Total, d.Progress.Done);
+        // Requests past a file's end (empty answers) stay a few per file: the estimate from the offer's ratio, then the lookahead.
+        var fetched = server.Blobs.Where(b => b.Key != (1, editorExe)).ToList();
+        long useful = fetched.Sum(b => b.Value.Length / PackageDownloader.ChunkSize + 1);
+        Assert.True(d.Requests <= useful + 5 * fetched.Count, $"{d.Requests} requests for {useful} chunks of {fetched.Count} files");
+        Assert.Equal(server.Blobs.Where(b => b.Key != (1, editorExe)).Sum(b => (long)b.Value.Length), d.Received);
+        InstalledPackage staged = Assert.Single(layout.Installed(), p => p.Manifest.Component == PackageManifest.Client);
+        Assert.True(staged.Staged);
+        Assert.NotNull(layout.Find(PackageManifest.Client, "0.2.0", c.ManifestSha256, 8, 1));
+    }
+
+    [Fact]
+    public void PackageDownloader_TakesFilesItHasByHashFromTheOwnInstallAndVersions()
+    {
+        string root = Path.Combine(_dir, "install");
+        Dictionary<string, byte[]> old = ClientFiles(1);
+        Release(null, root, 0, PackageManifest.Client, "0.1.1", old);                     // <root>/game: the own install
+        var other = new Dictionary<string, byte[]> { ["KunioTeamEditor.exe"] = old["Kunio.exe"], ["KunioTeamEditor.pck"] = Text(3000, 9) };
+        Release(null, Path.Combine(root, "versions", "0.1.5"), 0, PackageManifest.Editor, "0.1.5", other, "KunioTeamEditor.exe");
+
+        var server = new Server();
+        Dictionary<string, byte[]> next = ClientFiles(1);
+        next["data_Kunio.Client_windows_x86_64/Kunio.Game.Core.dll"] = Text(50_000, 77);   // a day's change: one file
+        next["Kunio.pck"] = other["KunioTeamEditor.pck"];                                  // found in versions/0.1.5
+        var (c, cm) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0", next);
+        var layout = InstallLayout.FromGameFolder(Path.Combine(root, "game"))!;
+        Assert.Equal(Path.GetFullPath(root), layout.Root);
+        PackageDownloader d = Downloader(layout, "0.2.0", server, c);
+        d.Start();
+        server.Run(d);
+
+        Assert.Equal(DownloadState.Staged, d.State);
+        int dll = cm.Files.ToList().FindIndex(f => f.Path.EndsWith("Core.dll", StringComparison.Ordinal)) + 1;
+        Assert.Equal(new[] { 0, dll }, server.All.Select(r => r.File).Distinct().OrderBy(f => f).ToArray());
+        Assert.Equal(cm.Files.Where(f => f.Path != "data_Kunio.Client_windows_x86_64/Kunio.Game.Core.dll").Sum(f => f.Size), d.Reused);
+        Assert.True(cm.Verify(Path.Combine(layout.StagingDir("0.2.0"), "game")).Complete);
+        Assert.Equal(50_000, d.Progress.Total);                                           // only what travelled
+    }
+
+    [Fact]
+    public void PackageDownloader_ResumesFromTheStagingPartsAfterAnInterruption()
+    {
+        var server = new Server();
+        var (c, cm) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0", ClientFiles(3, exe: 2_000_000));
+        var layout = new InstallLayout(Path.Combine(_dir, "install"));
+        PackageDownloader first = Downloader(layout, "0.2.0", server, c);
+        first.Start();
+        for (int i = 0; i < 3; i++) server.Deliver(first, new Random(i));              // a few windows, then the connection drops
+        Assert.Equal(DownloadState.Running, first.State);
+        long got = first.Received;
+        Assert.True(got > 0);
+        first.Dispose();                                                                    // closes its parts
+        server.Queue.Clear();
+        server.All.Clear();
+
+        var second = Downloader(layout, "0.2.0", server, c);
+        second.Start();
+        server.Run(second, new Random(9));
+        Assert.Equal(DownloadState.Staged, second.State);
+        Assert.True(second.Resumed > 0);
+        Assert.DoesNotContain(server.All, r => r.File == 0);                                 // the manifest was staged already
+        long deflated = server.Blobs.Sum(b => (long)b.Value.Length);
+        Assert.True(got + second.Received - deflated < got / 2, $"{got} + {second.Received} vs {deflated}");   // nearly nothing twice
+        Assert.True(cm.Verify(Path.Combine(layout.StagingDir("0.2.0"), "game")).Complete);
+
+        var third = Downloader(layout, "0.2.0", server, c);                                 // all there: staged at once
+        server.All.Clear();
+        third.Start();
+        Assert.Equal(DownloadState.Staged, third.State);
+        Assert.Empty(server.All);
+    }
+
+    [Fact]
+    public void PackageDownloader_FindsTheEndOfAFileWhoseDeflatedLengthIsAWholeNumberOfChunks()
+    {
+        // Stored blocks: find a size whose deflated stream is exactly two chunks, so only the empty answer ends it.
+        var random = new Random(4);
+        byte[] raw = Array.Empty<byte>(), deflated = Array.Empty<byte>();
+        for (int n = 8000; n < 8400; n++)
+        {
+            raw = new byte[n];
+            random.NextBytes(raw);
+            deflated = Deflate(raw, CompressionLevel.NoCompression);
+            if (deflated.Length == 2 * PackageDownloader.ChunkSize) break;
+        }
+        Assert.Equal(2 * PackageDownloader.ChunkSize, deflated.Length);
+        var server = new Server();
+        var (c, cm) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0",
+            new Dictionary<string, byte[]> { ["Kunio.exe"] = raw });
+        server.Blobs[(0, 1)] = deflated;
+        var d = new PackageDownloader(new InstallLayout(Path.Combine(_dir, "install")), "0.2.0", new[] { c }, server.Request, window: 3);
+        d.Start();
+        server.Run(d, new Random(1));
+        Assert.Equal(DownloadState.Staged, d.State);
+        Assert.Contains(server.All, r => r.File == 1 && r.Offset == 2 * PackageDownloader.ChunkSize);
+        _ = cm;
+    }
+
+    [Fact]
+    public void PackageDownloader_FailsOnAFileThatIsNotTheManifestsAndDropsItsPart()
+    {
+        var server = new Server();
+        var (c, cm) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0", ClientFiles(5));
+        int pck = cm.Files.ToList().FindIndex(f => f.Path == "Kunio.pck") + 1;
+        server.Blobs[(0, pck)] = Deflate(Text(20_000, 99));                                    // other bytes, same size
+        var layout = new InstallLayout(Path.Combine(_dir, "install"));
+        var d = Downloader(layout, "0.2.0", server, c);
+        string? log = null;
+        d.Log += l => log = l;
+        d.Start();
+        server.Run(d);
+        Assert.Equal(DownloadState.Failed, d.State);
+        Assert.Contains("Kunio.pck", d.Error);
+        Assert.Contains("failed", log);
+        Assert.False(layout.IsComplete("0.2.0", cm));
+        Assert.False(File.Exists(Path.Combine(layout.StagingDir("0.2.0"), "game", "Kunio.pck")));
+        Assert.DoesNotContain(Directory.GetFiles(layout.PartsDir("0.2.0")), f => f.Contains(PackageManifest.Hex(cm.Files[pck - 1].Sha256)));
+    }
+
+    [Fact]
+    public void PackageDownloader_RefusesAManifestThatIsNotTheOfferedOne()
+    {
+        var server = new Server();
+        var (c, _) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0", ClientFiles(6));
+        var (_, other) = Release(null, Path.Combine(_dir, "other"), 0, PackageManifest.Client, "0.2.0", ClientFiles(7));
+        server.Blobs[(0, 0)] = Deflate(other.ToBytes());
+        var d = Downloader(new InstallLayout(Path.Combine(_dir, "install")), "0.2.0", server, c);
+        d.Start();
+        server.Run(d);
+        Assert.Equal(DownloadState.Failed, d.State);
+        Assert.Contains("not the offered one", d.Error);
+        Assert.Equal(new[] { 0 }, server.All.Select(r => r.File).Distinct().ToArray());   // no file asked for
+    }
+
+    [Fact]
+    public void PackageDownloader_DownloadsFromTheServersStoreAndTransferOverTheWireMessages()
+    {
+        // E30.g's server side: the store deflates each file once, the transfer answers by the rate; every message through the codec.
+        string release = Path.Combine(_dir, "release");
+        Dictionary<string, byte[]> client = ClientFiles(11);
+        var editor = new Dictionary<string, byte[]> { ["KunioTeamEditor.exe"] = client["Kunio.exe"], ["KunioTeamEditor.pck"] = Text(3000, 12) };
+        var (_, cm) = Release(null, release, 0, PackageManifest.Client, "0.2.0", client);
+        var (_, em) = Release(null, release, 1, PackageManifest.Editor, "0.2.0", editor, "KunioTeamEditor.exe");
+        var sources = new[] { (cm, client), (em, editor) }.Select(x => new UpdateSource(x.Item1.Component, x.Item1.Version, x.Item1.Platform,
+            8, 1, x.Item1.ToBytes(), x.Item1.Files.Select(f => new UpdateSourceFile(f.Path, f.Size, f.Sha256)).ToList(),
+            path => new MemoryStream(x.Item2[path]))).ToList();
+        using var store = new UpdateStore(sources);
+        Assert.Equal(2, store.Packages.Count);
+        var offer = (UpdateOffer)MessageCodec.Read(MessageCodec.ToBytes(new UpdateOffer("0.2.0", 8, 1,
+            store.Packages.Select(p => p.Offer()).ToList(), canWatchFully: true)));
+        var transfer = new UpdateTransfer(store, 2_000_000);
+        var layout = new InstallLayout(Path.Combine(_dir, "install"));
+        var chosen = offer.Packages.Select((p, i) => new OfferedPackage(i, p.Name, p.Version, p.Platform, (long)p.Size, p.ManifestSha256)).ToList();
+        int most = 0;
+        PackageDownloader? d = null;
+        d = new PackageDownloader(layout, "0.2.0", chosen, (package, file, offset) =>
+        {
+            var request = (PackageRequest)MessageCodec.Read(MessageCodec.ToBytes(new PackageRequest(package, file, offset)));
+            Assert.Null(transfer.Request(1, request.Package, request.File, request.Offset));
+            most = Math.Max(most, d!.InFlight);
+        });
+        var arrived = new List<PackageChunk>();
+        d.Start();
+        long now = 0;
+        while (d.State == DownloadState.Running && now < 60_000)
+        {
+            now += 10;
+            transfer.Pump(now, false, (_, package) => package, (_, chunk) => arrived.Add((PackageChunk)MessageCodec.Read(MessageCodec.ToBytes(chunk))));
+            foreach (PackageChunk c in arrived) d.OnChunk(c.Package, c.File, c.Offset, c.Data);
+            arrived.Clear();
+        }
+
+        Assert.Null(d.Error);
+        Assert.Equal(DownloadState.Staged, d.State);
+        Assert.True(most <= PackageDownloader.Window);
+        string game = Path.Combine(layout.StagingDir("0.2.0"), "game");
+        Assert.True(cm.Verify(game).Complete && em.Verify(game).Complete);
+        Assert.Equal(client["Kunio.exe"], File.ReadAllBytes(Path.Combine(game, "KunioTeamEditor.exe")));
+        long deflated = store.Packages.Sum(p => p.DeflatedSize);
+        Assert.Equal(deflated - store.Packages[1].DeflatedLength(1 + em.Files.ToList().FindIndex(f => f.Path == "KunioTeamEditor.exe")), d.Received);
+        Assert.True(now >= d.Received * 1000 / 2_000_000 - UpdateTransfer.BurstMs - 10, $"{now} ms for {d.Received} bytes at 2 MB/s");   // the rate holds
+    }
+
+    [Fact]
+    public void PackageDownloader_IgnoresChunksNobodyAskedFor()
+    {
+        var server = new Server();
+        var (c, _) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0", ClientFiles(8));
+        var d = Downloader(new InstallLayout(Path.Combine(_dir, "install")), "0.2.0", server, c);
+        d.Start();
+        d.OnChunk(0, 3, 4096, new byte[10]);
+        d.OnChunk(5, 0, 0, new byte[10]);
+        Assert.Equal(DownloadState.Running, d.State);
+        server.Run(d);
+        Assert.Equal(DownloadState.Staged, d.State);
+    }
+
+    [Fact]
+    public void PackageDownloader_LayoutFindsTheRootOfVersionsAndOnlyVerifiedStagedPackages()
+    {
+        string root = Path.Combine(_dir, "install");
+        var (_, own) = Release(null, root, 0, PackageManifest.Client, "0.1.1", ClientFiles(1, exe: 1000));
+        string v = Path.Combine(root, "versions", "0.2.0");
+        var (_, newer) = Release(null, v, 0, PackageManifest.Client, "0.2.0", ClientFiles(2, exe: 1000));
+        var (_, staged) = Release(null, Path.Combine(root, "versions", "0.3.0", ".staging"), 0, PackageManifest.Client, "0.3.0",
+            ClientFiles(3, exe: 1000));
+
+        Assert.Null(InstallLayout.FromGameFolder(_dir));                                          // no manifest.json: not an install
+        Assert.Equal(Path.GetFullPath(root), InstallLayout.FromGameFolder(Path.Combine(root, "game"))!.Root);
+        var layout = InstallLayout.FromGameFolder(Path.Combine(v, "game") + Path.DirectorySeparatorChar)!;
+        Assert.Equal(Path.GetFullPath(root), layout.Root);
+
+        Assert.Equal(new[] { "0.1.1", "0.2.0" }, layout.Installed().Select(p => p.Manifest.Version).ToArray());   // 0.3.0 unmarked
+        File.WriteAllText(layout.CompleteMarker("0.3.0", PackageManifest.Client), staged.Sha256Hex + "\n");
+        Assert.Contains(layout.Installed(), p => p.Manifest.Version == "0.3.0" && p.Staged);
+
+        Assert.Equal(Path.Combine(v, "game"), layout.Find(PackageManifest.Client, "0.2.0", newer.Sha256, 8, 1)!.Dir);
+        Assert.Equal(Path.Combine(root, "game"), layout.Find(PackageManifest.Client, "0.1.1", new byte[32], 8, 1)!.Dir);   // same version
+        Assert.Null(layout.Find(PackageManifest.Client, "0.1.1", new byte[32], 9, 1));                  // another protocol
+        Assert.EndsWith(Path.Combine("game", "Kunio.exe"), layout.Find(PackageManifest.Client, "0.1.1", own.Sha256, 8, 1)!.EntryPath);
+        Assert.Throws<ArgumentException>(() => layout.VersionDir(".."));
+    }
+}

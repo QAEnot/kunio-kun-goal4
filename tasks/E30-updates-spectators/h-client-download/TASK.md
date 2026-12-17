@@ -1,10 +1,10 @@
 ---
 id: E30.h
 title: "Client: offer dialog, download with progress, verification, staging"
-status: todo
+status: done
 estimate: 60m
 depends: E30.g, E30.d
-scope: godot/Scripts/Net/; godot/Scripts/Ui/; src/Game.Update/; tests/Game.Update.Tests/; tasks/E30-updates-spectators/h-client-download/
+scope: godot/Scripts/Net/; godot/Scripts/Ui/; godot/Kunio.Client.csproj; src/Game.Update/; tests/Game.Update.Tests/; src/Game.Net/Client/NetClient.cs; src/Game.Net/Server/ServerCore.cs; tests/Game.Net.Tests/Server/SpectatorTests.cs; data/text/; docs/UPDATES.md; tasks/E30-updates-spectators/h-client-download/
 owner:
 needs:
 ---
@@ -34,6 +34,6 @@ docs/UPDATES.md §3, §4, §7. Decline = spectator.
 `python scripts/task.py test Game.Update.Tests "PackageDownloader"`; expected: all pass.
 
 ## Done when
-- [ ] The goal holds; tests pass.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.h: …`.
+- [x] The goal holds; tests pass.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.h: …`.

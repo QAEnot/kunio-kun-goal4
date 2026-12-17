@@ -33,6 +33,7 @@ public partial class JoinScreen : UiScreenView
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         _text = ClientText.For(settings);
+        NetSession.PrepareOwnUpdates();                                         // E30.h: a listen server offers its own install
         var config = new ConfigFile();
         config.Load(ConfigPath);
         string? reconnect = NetSession.LastRoom is { } last && NetSession.Host == null

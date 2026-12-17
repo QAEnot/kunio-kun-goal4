@@ -736,7 +736,9 @@ namespace Kunio.Game.Net.Server
         {
             if (request.Action != LobbyAction.StartMatch)
             {
-                Lobby.Apply(player, request, out reason);
+                // E30.h (E30.d's finding): a role switch changes the Players spectator bit, so Players goes out again.
+                if (Lobby.Apply(player, request, out reason) && (request.Action == LobbyAction.ToSpectators || request.Action == LobbyAction.ToList))
+                    _playersChanged = true;
                 return;
             }
 

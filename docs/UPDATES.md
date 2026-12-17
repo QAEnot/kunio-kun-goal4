@@ -128,9 +128,27 @@ Server side as built (E30.g, `Kunio.Game.Net.Update`):
   Offered: every floor-only client (empty without packages: it still names the server's version); a client of the same protocol
   and simulation with another game version, when the server holds packages. PackageRequest may ask for any package of the offer
   (UpdateChoice is logged, not required).
-- Listen server: `ServerOptions.Updates` / `UpdateRate = ServerOptions.ListenUpdateRate` (1 MB/s) are there; building the store
-  from the install next to the exe needs Game.Update in the Godot project (E30.h). Interrupted downloads resume: chunks are stored at
-their offsets in `versions/<v>/.staging/` and requested again from the first missing byte.
+- Listen server: `ServerOptions.Updates` / `UpdateRate = ServerOptions.ListenUpdateRate` (1 MB/s); the store is built by the client
+  (E30.h, below).
+
+Client side as built (E30.h, `Kunio.Game.Update.PackageDownloader`, `InstallLayout`; Godot `UpdateFlow`):
+- Hello carries the platform (`windows-x64`, `linux-x64` on x64). The offer opens a dialog over the room (each component with its
+  deflated size, all ticked but what is already on disk; Скачать выбранное; Играть / Смотреть без обновления = UpdateChoice 0). A
+  version already installed (`<root>/game/`, `versions/*/game/`, by manifest SHA-256, else version + protocol + simulation) or staged
+  is shown as «Запустить версию X» / «Перезапустить в версии X», disabled until the updater (E30.i).
+- File 0 first (inflated, checked against the offer's SHA-256, component and version), then every file from the staging folder, a
+  local install (by size + SHA-256, copied and checked again), another file of the same download (the editor's exe), else the server.
+- Up to 64 requests in flight, 4096 bytes apart along each file's deflated stream; without per-file deflated lengths a file is
+  requested ahead up to its raw size × the offer's overall ratio (+5 %, + a chunk), then 8 chunks past the last full one; a short or
+  empty answer ends it. Deflated bytes are appended in order to `versions/<v>/.staging/.parts/<sha256>-<size>` (out-of-order chunks
+  wait in memory): an interrupted download resumes from each part's length.
+- A finished file is inflated (never past its size), checked (size, SHA-256) and moved to `.staging/game/` (or `server/`); a mismatch
+  fails the download and drops the part. At the end each package is verified again and marked `.staging/.complete-<component>`
+  (its manifest SHA-256): the updater (E30.i) moves only marked packages.
+- Progress (the waiting screen's ball loader): raw bytes of the files that travel; files taken from disk are not counted.
+- The listen server offers the client and the editor it runs from (`manifest.json`, `manifest.editor.json` next to the exe): deflated
+  once per run on a background thread when the netplay menu opens, cached in `%TEMP%/kunio-update-<pid>` (deleted at exit); a room
+  hosted before that is done offers nothing (logged).
 
 ## 5. Spectators
 
