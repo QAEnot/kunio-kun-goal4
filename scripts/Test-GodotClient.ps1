@@ -10,7 +10,8 @@ param(
     [string]$Window = '',      # E19.i: with -Screen fill, one window size (e.g. 5120x1440) instead of the three-size resize check
     [switch]$Perf,             # E11.f: 60 s from power-on with autoplay; fails when a host frame's work exceeds 8 ms
     [switch]$Flow,             # E14.g: a whole game through the new menus (1 against CPU, random pads), sped up (--fixed-fps 15)
-    [string]$Shots = ''        # E18.b: with the flow, a PNG of every screen visited (and the locker room's sub-screens) into this folder
+    [string]$Shots = '',       # E18.b: with the flow, a PNG of every screen visited (and the locker room's sub-screens) into this folder
+    [switch]$Netplay           # E30.o: the netplay smoke (--smoke-netplay) with an empty temp --mods folder (the room's mod); -Shots: its PNGs
 )
 # Builds the Godot client and runs its headless smoke test (RomPicker): the game data loads (the content pack with
 # -Pack, else the ROM), the software PPU renders a frame, the clock and the settings store self-check. With -Capture
@@ -39,7 +40,15 @@ if ($Screen -ne '') { $source += @('--smoke-screen', $Screen) }
 # E19.g: headless has no window to resize: the fill match takes these window sizes, one a second (canvases 480x270, 854x240, 427x342).
 if ($Screen -eq 'fill') { $source += @('--smoke-window', $(if ($Window -ne '') { $Window } else { '1920x1080,5120x1440,1280x1024' })) }
 $engine = @()
-if ($Shots -ne '') {
+$netMods = $null
+if ($Netplay) {
+    # E30.o: NetSmoke writes its mod into the empty folder, so the host offers it and the bot "modless" downloads it.
+    $netMods = Join-Path ([System.IO.Path]::GetTempPath()) ('kunio-smoke-netplay-mods-' + [guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $netMods
+    $source += @('--smoke-netplay', '--mods', $netMods)
+    if ($Shots -ne '') { $null = New-Item -ItemType Directory -Force -Path $Shots; $env:KUNIO_SCREENSHOTS = (Resolve-Path -LiteralPath $Shots).Path }
+}
+elseif ($Shots -ne '') {
     $Flow = $true
     $null = New-Item -ItemType Directory -Force -Path $Shots
     $env:KUNIO_SCREENSHOTS = (Resolve-Path -LiteralPath $Shots).Path
@@ -56,8 +65,11 @@ $smokeLog = Join-Path ([System.IO.Path]::GetTempPath()) 'kunio-godot-smoke.log'
 $import = Start-Process -FilePath $KunioGodot -ArgumentList @('--headless', '--log-file', $smokeLog, '--path', $KunioGodotProject, '--import') -NoNewWindow -PassThru -RedirectStandardOutput $importLog -RedirectStandardError "$importLog.err"
 if (-not $import.WaitForExit(180000)) { $import.Kill(); Write-Warning 'Godot import timed out after 3 minutes.' }
 $output = & $KunioGodot --headless --log-file $smokeLog --path $KunioGodotProject @engine -- @source 2>&1
+$exit = $LASTEXITCODE
+if ($netMods) { Remove-Item -LiteralPath $netMods -Recurse -Force -ErrorAction SilentlyContinue }
 $output | Where-Object { $_ -match 'KUNIO SMOKE|KUNIO PERF|KUNIO FLOW|^Match kits' } | Write-Output
-if ($LASTEXITCODE -ne 0) { throw "Godot smoke test failed (exit $LASTEXITCODE)." }
+if ($exit -ne 0) { throw "Godot smoke test failed (exit $exit)." }
+if ($Netplay -and -not ($output | Where-Object { $_ -match 'KUNIO SMOKE NETPLAY hashes-equal' })) { throw 'The netplay smoke did not pass.' }
 $ppu = $output | Where-Object { $_ -match 'KUNIO SMOKE PPU nonblack=(\d+) colours=(\d+)' } | Select-Object -Last 1
 if (($Capture -ne '' -or $Play) -and $ppu -and $Skip -gt 0) {
     $null = "$ppu" -match 'nonblack=(\d+) colours=(\d+)'
