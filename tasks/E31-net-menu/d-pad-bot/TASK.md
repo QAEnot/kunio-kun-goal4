@@ -1,7 +1,7 @@
 ---
 id: E31.d
 title: "PadBot: a simple pad AI for a network client (run to the ball, dribble, shoot, pass)"
-status: todo
+status: done
 estimate: 90m
 depends:
 scope: src/Game.Net/Client/PadBot.cs; tests/Game.Net.Tests/Client/; tasks/E31-net-menu/d-pad-bot/

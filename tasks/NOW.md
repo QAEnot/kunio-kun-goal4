@@ -27,12 +27,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E31.d: PadBot: an engine-free pad AI for a network client's human (run to the ball, dribble to the goal, shoot B, pass A, fall back; kickoff A), seeded and frame-gated; 7 tests (2026-12-17)
 - E30.q: E30.q: the listen server deflates its own install only when hosting (StartHost) and hands it to ServerCore.SetUpdates on the server thread; waiting peers that did not answer get the late UpdateOffer (2026-12-17)
 - E31.c: LagTransport: ITransport decorator with ping/2 +- jitter delay and loss both ways, changeable at run time (Set); reliable never dropped and ordered (2026-12-17)
 - E30.n: E30.n: update dialog shows net.update.stalled and the retry label after a stall (UpdateFlow.FailureText/GetLabel); UPDATES.md §4 timeout rule and background finish (2026-12-17)
 - E30.m: E30.m: client download robustness: PackageDownloader request timeout (re-send after 5 s when a later request was answered, a probe while the server is silent, Failed 'the server stopped answering' after 30 s with the parts kept; injectable clock, Tick), background worker for manifest planning, inflate, SHA-256, copies and the final check (results applied by Tick; Dispose cancels and waits, no half-written file), inline mode kept as default; UpdateFlow ticks on process_frame, net.update.stalled/retry; 6 new tests (2026-12-17)
 - E30.k: E30.k: update smoke: --update server of 0.9.0 (HostOptions/UpdateRelease) with 0.8.0 bots: a full spectator and a floor-only info spectator decline and watch (Confirmed, RoomInfo), a floor-only bot takes client+editor via PackageDownloader during a match (quarter rate), staged files match the manifest SHA-256, markers, installed side by side; spectator ToList allowed with the room's content, refused with other content, ignored floor-only; no bug found (2026-12-17)
-- E30.l: E30.l: the waiting screen where players wait: NetWaiting (non-captains in team select and the locker room, the wait for the start, mod downloads with progress), LobbyScreen Overlay.Wait and ready in team select, held break on the waiting screen with captains' state (the vote screen while a vote is due, Leave button), NetSmoke waiting=ok N and e30l-waiting.png, net.mods.downloading (2026-12-17)
 
 ## In progress
 - none
@@ -41,7 +41,6 @@ The top part is written by hand by the coordinator; the part below the marker is
 - E30.o 60m: ["Netplay smoke: held break with a dropped player, a room mod the client lacks, the Watch overlay"](E30-updates-spectators/o-smoke-break-mod/TASK.md)
 - E30.p 60m: ["Release check: two builds of different versions over real UDP (offer, download, restart, --join)"](E30-updates-spectators/p-two-build-run/TASK.md)
 - E31.a 90m: ["Network menu: several saved connection configs (Конфигурация №N, Left/Right, save/delete)"](E31-net-menu/a-configs/TASK.md)
-- E31.d 90m: ["PadBot: a simple pad AI for a network client (run to the ball, dribble, shoot, pass)"](E31-net-menu/d-pad-bot/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

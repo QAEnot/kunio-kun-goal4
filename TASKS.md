@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 386 из 393 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
+Готово 387 из 393 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -335,7 +335,7 @@
 | E31.a | &nbsp;&nbsp;&nbsp;&nbsp;["Network menu: several saved connection configs (Конфигурация №N, Left/Right, save/delete)"](tasks/E31-net-menu/a-configs/TASK.md) | ☐ ▶ | 90m |  | → claude |
 | E31.b | &nbsp;&nbsp;&nbsp;&nbsp;["Network menu: paste from the clipboard (Ctrl+V and the paste offer when typing starts)"](tasks/E31-net-menu/b-clipboard/TASK.md) | ☐ | 60m | E31.a | → claude |
 | E31.c | &nbsp;&nbsp;&nbsp;&nbsp;["LagTransport: an ITransport wrapper with ping, jitter and loss changeable at run time"](tasks/E31-net-menu/c-lag-transport/TASK.md) | ✅ | 60m |  | → claude |
-| E31.d | &nbsp;&nbsp;&nbsp;&nbsp;["PadBot: a simple pad AI for a network client (run to the ball, dribble, shoot, pass)"](tasks/E31-net-menu/d-pad-bot/TASK.md) | ☐ ▶ | 90m |  | → claude |
+| E31.d | &nbsp;&nbsp;&nbsp;&nbsp;["PadBot: a simple pad AI for a network client (run to the ball, dribble, shoot, pass)"](tasks/E31-net-menu/d-pad-bot/TASK.md) | ✅ | 90m |  | → claude |
 | E31.e | &nbsp;&nbsp;&nbsp;&nbsp;["Debug mode screen: bots (1-11) with per-bot ping, jitter and loss; start a local room with them"](tasks/E31-net-menu/e-debug-start/TASK.md) | ☐ | 90m | E31.a, E31.c, E31.d | → claude |
 | E31.f | &nbsp;&nbsp;&nbsp;&nbsp;["Debug room: the player decides for everybody in the lobby; ping and loss changed in the lobby"](tasks/E31-net-menu/f-debug-control/TASK.md) | ☐ | 90m | E31.e | → claude |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ✅ |  |  |  |
