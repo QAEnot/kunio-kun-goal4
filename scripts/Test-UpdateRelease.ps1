@@ -112,6 +112,13 @@ function Reports([string]$name) {
     if (-not (Test-Path -LiteralPath $dir)) { return @() }
     return @(Get-ChildItem -LiteralPath $dir -Filter 'smoke-*.txt' | ForEach-Object { Get-Content -LiteralPath $_.FullName })
 }
+# The server names its peers by number: the last one that joined as <name> (and how), and that the server logged <what> of it.
+function Test-ServerLog([string]$name, [string]$joined, [string]$what) {
+    $hit = Select-String -LiteralPath $serverLog -Pattern "player (\d+) \($name\) $joined" | Select-Object -Last 1
+    if (-not $hit) { return $false }
+    $number = $hit.Matches[0].Groups[1].Value
+    return $null -ne (Get-Content -LiteralPath $serverLog | Select-Object -Skip $hit.LineNumber | Where-Object { $_ -match "player $number $what" } | Select-Object -First 1)
+}
 function Line([string]$name, [string]$pattern) { Reports $name | Where-Object { $_ -match $pattern } | Select-Object -Last 1 }
 
 # 2. B's dedicated server with --update <B> (its packages checked and deflated once at start).
@@ -156,7 +163,7 @@ try {
     Reports 'decline' | ForEach-Object { "   decline: $_" } | Write-Output
     if (-not (Line 'decline' "offer $([regex]::Escape($verB)) ")) { Fail 'the declining client got no offer of B' }
     if (-not (Line 'decline' 'done declined, watching 5 s: stage=Lobby spectator=True')) { Fail 'the declining client did not keep watching as a spectator' }
-    if (-not (Select-String -LiteralPath $serverLog -Pattern 'e30p-decline.*declines the update: keeps its role' -Quiet)) { Fail 'the server did not log the decline' }
+    if (-not (Test-ServerLog 'e30p-decline' 'joined as a spectator, game version' 'declines the update: keeps its role$')) { Fail 'the server did not log the spectator''s decline' }
 
     # 4. Accept: download, staging, restart through the updater, the new version joins.
     Step 'A client takes the update'
@@ -183,7 +190,7 @@ try {
         if ($left.Count -gt 0) { Fail "parts left in staging: $($left.Count)" }
     }
     Write-Output "   staging verified against B's manifests: $($counts -join ', '); markers hold the manifests' SHA-256"
-    if (-not (Select-String -LiteralPath $serverLog -Pattern 'e30p-accept.*takes the update: client, editor, server-windows-x64' -Quiet)) { Fail 'the server did not log the choice of all three packages' }
+    if (-not (Test-ServerLog 'e30p-accept' 'joined, game version' 'takes the update: client, editor, server-windows-x64$')) { Fail 'the server did not log the choice of all three packages' }
     [System.IO.File]::WriteAllText((Join-Path $run 'out-accept\restart.go'), 'go')
     Wait-Until { $accept.HasExited } 60 'the old client to quit for the updater' | Out-Null
     $updaterLog = Join-Path $rootA "versions\$verB\updater.log"

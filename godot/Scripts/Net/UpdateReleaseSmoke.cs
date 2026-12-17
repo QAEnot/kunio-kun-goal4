@@ -31,6 +31,7 @@ public static class UpdateReleaseSmoke
     private static readonly Stopwatch s_watch = Stopwatch.StartNew();
     private static long s_lobbyAt = -1, s_acceptAt = -1, s_firstChunkAt = -1, s_lastChunkAt = -1, s_stagedAt = -1, s_declinedAt = -1;
     private static long s_received;
+    private static readonly System.Collections.Generic.List<long> s_perSecond = new();   // deflated KiB received by the end of each second
     private static bool s_offerShot, s_downloadShot, s_stagedShot, s_restarted, s_done;
 
     /// <summary>accept, decline, boot; null: off.</summary>
@@ -115,6 +116,7 @@ public static class UpdateReleaseSmoke
                 else choose("decline");
                 break;
             case UpdateFlow.Step.Downloading when update.Downloader is { } dl:
+                while ((s_perSecond.Count + 1) * 1000L <= now - s_acceptAt) s_perSecond.Add(dl.Received / 1024);
                 if (dl.Received != s_received)
                 {
                     s_received = dl.Received;
@@ -136,7 +138,7 @@ public static class UpdateReleaseSmoke
                     Report($"staged {update.Version}: received {dl.Received} deflated bytes, reused {dl.Reused} bytes from disk, resumed {dl.Resumed}, " +
                         $"requests {dl.Requests}, resent {dl.Resent}, duplicates {dl.Duplicates}; first chunk {s_firstChunkAt - s_acceptAt} ms, " +
                         $"last chunk {transfer} ms, staged {s_stagedAt - s_acceptAt} ms after the choice; " +
-                        $"rate {(transfer > 0 ? dl.Received / 1048.576 / transfer : 0):0.00} MiB/s; staging {dl.StagingDir}");
+                        $"KiB by second [{string.Join(' ', s_perSecond)}]; rate {(transfer > 0 ? dl.Received / 1048.576 / transfer : 0):0.00} MiB/s; staging {dl.StagingDir}");
                 }
                 if (!s_stagedShot && dialog is { } sd && sd.IsNodeReady())
                 {
