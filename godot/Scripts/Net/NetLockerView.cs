@@ -36,7 +36,7 @@ public partial class NetLockerView : UiScreenView
 
     /// <summary>E25.s: the own side's chosen tune plays here once there is one (as offline), else the menu tune.</summary>
     protected override byte Tune =>
-        NetSession.Client is { Lobby: { } lobby, HumanNumber: > 0 } c && lobby.Music[NetSession.SideOf(c.HumanNumber)] is > 0 and var tune
+        NetSession.Acting is { Lobby: { } lobby, HumanNumber: > 0 } c && lobby.Music[NetSession.SideOf(c.HumanNumber)] is > 0 and var tune
             ? tune : Kunio.Client.Audio.MenuMusic.Menu;
 
     /// <summary>E25.q: the half the locker room stands before (1-4).</summary>
@@ -47,7 +47,7 @@ public partial class NetLockerView : UiScreenView
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
-        _client = NetSession.Client!;
+        _client = NetSession.Acting!;                                          // E31.f
         LobbyState lobby = _client.Lobby!;
         MatchConfig config = lobby.Config;
         int own = _client.HumanNumber;

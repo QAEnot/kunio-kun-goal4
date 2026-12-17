@@ -363,7 +363,7 @@ public static class NetSmoke
         return -1;
     }
 
-    private static int FirstEmpty(LobbyDraft d, int side)
+    internal static int FirstEmpty(LobbyDraft d, int side)
     {
         for (int p = 0; p < LobbyDraft.Positions; p++)
             if (d.At(side, p) == 0) return p;
@@ -371,7 +371,7 @@ public static class NetSmoke
     }
 
     // A press that brings the draft screen's cursor to (column, row), null when it is there.
-    private static byte? Go(DraftScreen s, DraftScreen.Column column, int row)
+    internal static byte? Go(DraftScreen s, DraftScreen.Column column, int row)
     {
         if (row < 0) return null;
         if (column == DraftScreen.Column.Items)

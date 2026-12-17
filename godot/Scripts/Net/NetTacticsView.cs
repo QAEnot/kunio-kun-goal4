@@ -31,7 +31,7 @@ public partial class NetTacticsView : UiScreenView
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
-        NetClient client = NetSession.Client!;
+        NetClient client = NetSession.Acting!;                                 // E31.f
         LobbyState lobby = client.Lobby!;
         int side = NetSession.SideOf(client.HumanNumber), team = lobby.Config.Team(side);
         var screen = new TacticsScreen(ClientText.For(settings), team, Wishes.Lineup ?? lobby.Config.Lineup(side),

@@ -192,8 +192,12 @@ public partial class JoinScreen : UiScreenView
                     _menu.Message = _text.Format("net.config_deleted", label);
                 });
                 break;
-            case JoinMenuScreen.Row.Debug:
-                _menu.Message = _text["net.debug_soon"];                        // E31.e: the debug mode's screen
+            case JoinMenuScreen.Row.Debug when Missing() is { } missing:
+                _menu.Message = missing;
+                break;
+            case JoinMenuScreen.Row.Debug:                                      // E31.e: the debug mode's screen
+                NetDebugScreen.PlayerName = _menu.Value(JoinMenuScreen.Row.Name);
+                GetTree().ChangeSceneToFile(NetDebugScreen.ScenePath);
                 break;
         }
     }

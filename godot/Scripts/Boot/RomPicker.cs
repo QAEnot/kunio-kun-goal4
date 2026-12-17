@@ -1401,6 +1401,15 @@ public partial class RomPicker : Control
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.IntroView.ScenePath);   // E18.q
                 return;
             }
+            if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-netdebug") >= 0)
+            {
+                // E31.e: the debug room with lagging bots; NetDebugSmoke prints KUNIO SMOKE NETDEBUG and quits.
+                int debugSeconds = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-seconds");
+                double debugLength = debugSeconds >= 0 && debugSeconds + 1 < OS.GetCmdlineUserArgs().Length
+                    && double.TryParse(OS.GetCmdlineUserArgs()[debugSeconds + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double ds) && ds > 0 ? ds : 10;
+                Kunio.Client.Net.NetDebugSmoke.Start(GetTree(), debugLength);
+                return;
+            }
             if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-netplay") >= 0)
             {
                 // E5.m: host and join two in-process clients over loopback; NetSmoke prints KUNIO SMOKE NETPLAY and quits.

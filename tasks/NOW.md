@@ -14,7 +14,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - Server administration (developer 2026-12-16): **E29** web panel + CLI, access through an SSH tunnel; chain E29.a → l.
 - Versions, updates through the server, spectator role, waiting screens: **E30** done (a–n, 2026-12-17). Follow-ups:
   E30.o netplay smoke (break, missing mod, Watch), E30.p two builds over real UDP, E30.q lazy listen-server deflate.
-- Network menu (developer 2026-12-17): **E31** saved configs, clipboard paste, local debug mode with lagging bots; a → f.
+- Network menu (developer 2026-12-17): **E31** saved configs, clipboard paste, local debug mode with lagging bots: done (a–f, 2026-12-17).
 
 ## Open questions for the developer
 - (none: E30 answered 2026-12-16; package signing deferred.)
@@ -27,19 +27,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E31.e: E31.e, E31.f: local netplay debug mode: screen with 1-11 bots and per-bot ping/jitter/loss (saved), bots as real clients over LagTransport with PadBot, names + _b; the player decides for everybody in the lobby (NetSession.Acting follows the captain the room waits for, Tab switches), lag panel in the lobby, bot captains end the half break; --smoke-netdebug by pad presses; 11 tests (2026-12-17)
 - E30.o: E30.o: netplay smoke reaches the held break with a dropped player (break=ok), a room mod the client lacks (mod=ok), the Watch overlay of a floor-only client (watch=ok); Test-GodotClient -Netplay; captain break readiness latched (2026-12-17)
 - E31.b: E31.b: clipboard paste on the network screen: FieldPaste checks the text per field (address with host:port split, IPv6, port range, name byte limit), Ctrl+V on the field under the cursor or being typed, and the offer box 'Enter — вставить из буфера / Esc — ввести вручную' when typing starts; smoke picture e31b-paste-offer.png; 30 tests (2026-12-17)
 - E31.a: E31.a: network screen keeps several named configs (NetConfigs: Конфигурация №N / Новая конфигурация, Left/Right in a loop, Сохранить/Удалить with a question box, old net section migrated to config 1), new rows Имя конфига/Имя игрока, Создать игру/Подключиться к игре/Дебаг-режим; glyphs №«» in the built-in font; 7 tests (2026-12-17)
 - E31.d: PadBot: an engine-free pad AI for a network client's human (run to the ball, dribble to the goal, shoot B, pass A, fall back; kickoff A), seeded and frame-gated; 7 tests (2026-12-17)
 - E30.q: E30.q: the listen server deflates its own install only when hosting (StartHost) and hands it to ServerCore.SetUpdates on the server thread; waiting peers that did not answer get the late UpdateOffer (2026-12-17)
-- E31.c: LagTransport: ITransport decorator with ping/2 +- jitter delay and loss both ways, changeable at run time (Set); reliable never dropped and ordered (2026-12-17)
 
 ## In progress
 - none
 
 ## Ready for claude
 - E30.p 60m: ["Release check: two builds of different versions over real UDP (offer, download, restart, --join)"](E30-updates-spectators/p-two-build-run/TASK.md)
-- E31.e 90m: ["Debug mode screen: bots (1-11) with per-bot ping, jitter and loss; start a local room with them"](E31-net-menu/e-debug-start/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

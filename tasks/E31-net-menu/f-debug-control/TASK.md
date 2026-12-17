@@ -1,7 +1,7 @@
 ---
 id: E31.f
 title: "Debug room: the player decides for everybody in the lobby; ping and loss changed in the lobby"
-status: todo
+status: done
 estimate: 90m
 depends: E31.e
 scope: godot/Scripts/Net/; godot/Scripts/Ui/Screens/; src/Game.Net/Client/; tests/Game.Net.Tests/Client/; data/text/; tasks/E31-net-menu/f-debug-control/

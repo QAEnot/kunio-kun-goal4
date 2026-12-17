@@ -20,12 +20,13 @@ public partial class NetDraftView : UiScreenView
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
-        _client = NetSession.Client!;
+        _client = NetSession.Acting!;                                          // E31.f
         _screen = new DraftScreen(ClientText.For(settings));
         _screen.NameOf = NameOf;
         _screen.Playable = Playable;
         _screen.Request += (action, a, b) =>
         {
+            if (action == LobbyAction.Ready && !NetSession.BotsPresent) return;   // E31.f: the debug room's bots are still joining
             NetSession.AddLog($"draft: {action} {a} {b}");
             _client.Request(action, a, b);
         };
