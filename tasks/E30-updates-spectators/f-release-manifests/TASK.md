@@ -1,10 +1,10 @@
 ---
 id: E30.f
 title: "Release manifests: manifest.json per component in Build-Release.ps1, PackageManifest reader"
-status: todo
+status: done
 estimate: 60m
 depends: E30.a
-scope: scripts/Build-Release.ps1; scripts/Export-Client.ps1; src/Game.Update/; tests/Game.Update.Tests/; docs/BUILD.md; tasks/E30-updates-spectators/f-release-manifests/
+scope: scripts/Build-Release.ps1; scripts/Export-Client.ps1; src/Game.Update/; tests/Game.Update.Tests/; tools/Kunio.ReleaseManifest/; Kunio.sln; docs/BUILD.md; docs/UPDATES.md; tasks/E30-updates-spectators/f-release-manifests/
 owner:
 needs:
 ---
@@ -35,6 +35,6 @@ No signing now (developer 2026-12-16); the field is kept for §8.
 `python scripts/task.py test Game.Update.Tests "PackageManifest"`; expected: all pass.
 
 ## Done when
-- [ ] The goal holds; tests pass.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.f: …`.
+- [x] The goal holds; tests pass.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.f: …`.

@@ -31,7 +31,11 @@
 3. публикует сервер одним файлом для `win-x64` и `linux-x64`;
 4. раскладывает всё по папкам `game/` и `server/`, кладёт пак в обе, `server.conf`, `run-server.cmd/.sh`, `README.txt` (по-русски,
    шаблон `deploy/release/README.ru.txt`) и `BUILD-INFO.txt` (версия, коммит, пак);
-5. упаковывает в `artifacts/release/kunio-<дата>-<коммит>.zip` (папка рядом остаётся для проверки).
+5. пишет манифесты компонентов (E30.f, `docs/UPDATES.md` §3): `game/manifest.json` (клиент: `game/` без `packs/`, `mods/` и двух
+   файлов редактора), `game/manifest.editor.json` (`KunioTeamEditor.exe` и `.pck`), `server/manifest.server-windows-x64.json` и
+   `server/manifest.server-linux-x64.json` (исполняемый файл, `run-server.cmd/.sh`, `server.conf`, `DEPLOY.md`; паки и `key.txt`
+   никогда). В каждом: версия игры, протокол, версия симуляции, список файлов с размером и SHA-256, пустой `signatures`;
+6. упаковывает в `artifacts/release/kunio-<дата>-<коммит>.zip` (папка рядом остаётся для проверки).
 
 Время: 10–15 минут. Размер: около 165 МБ в архиве (360 МБ распакованным).
 
@@ -39,7 +43,24 @@
 - `-Version preview-6` — своё имя версии вместо `<дата>-<коммит>`;
 - `-KeepPack` — не пересобирать пак, взять текущий;
 - `-Mods E:\путь\к\модам` — положить папки модов в `game/mods` и `server/packs` (на сервере их надо ещё вписать в `server.conf`);
-- `-Out <папка>` — куда класть (по умолчанию `artifacts/release`).
+- `-Out <папка>` — куда класть (по умолчанию `artifacts/release`);
+- `-ManifestsOnly <распакованный релиз>` — только (пере)записать манифесты в готовую папку релиза, без сборки (секунды). Версии
+  берутся из текущей рабочей копии: если `BUILD-INFO.txt` релиза называет другой коммит, скрипт предупреждает.
+
+### Откуда версии в манифестах
+
+Манифесты пишет `tools/Kunio.ReleaseManifest` (собирается из того же коммита, что и релиз): версия игры —
+`Hello.CurrentGameVersion`, протокол — `Hello.CurrentProtocol`, симуляция — `SimulationVersion.Current`, константы прямо из
+`Kunio.Game.Net` и `Kunio.Game.Core`, без разбора исходников. Формат читает и проверяет `Kunio.Game.Update.PackageManifest`.
+Вручную:
+
+```
+dotnet run --project tools/Kunio.ReleaseManifest -c Release -- versions
+dotnet run --project tools/Kunio.ReleaseManifest -c Release -- verify <папка> <папка>/manifest.json
+```
+
+`verify` печатает отсутствующие и отличающиеся файлы (код выхода 1), иначе `complete`. `BUILD-INFO.txt` получает строку
+`versions game …, protocol …, simulation …`.
 
 ## Проверка после сборки
 

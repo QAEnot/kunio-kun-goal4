@@ -1,6 +1,7 @@
 # E10.b: builds the release archive: the Windows game and team editor, the dedicated server (Windows x64 and Linux x64), the
 # classic content pack and the Russian instructions, in one zip (docs/BUILD.md; developer's rule 2026-12-10, docs/DECISIONS.md).
 #   ./scripts/Build-Release.ps1 [-Version 20261210-abc1234] [-Out artifacts/release] [-KeepPack] [-Mods <folder>]
+#   ./scripts/Build-Release.ps1 -ManifestsOnly <unpacked release folder>    (E30.f: only (re)write the components' manifests)
 # The content pack is rebuilt from the ROMs in research/roms (both ROMs needed; with -KeepPack, or without the ROMs, the current
 # artifacts/packs/classic is used). A rebuilt pack that differs replaces artifacts/packs/classic (the old one is kept as
 # classic.old-<date>). The archive holds ROM-derived data (packs/classic): the developer strips what may be a legal problem before
@@ -9,12 +10,52 @@ param(
     [string]$Version = '',
     [string]$Out = 'artifacts/release',
     [switch]$KeepPack,
-    [string]$Mods = ''
+    [string]$Mods = '',
+    [string]$ManifestsOnly = ''
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Use-Godot.ps1')                                 # $KunioGodot, the workspace dotnet on PATH
 . (Join-Path $PSScriptRoot 'Get-MainCheckout.ps1')
 $repo = Split-Path $PSScriptRoot -Parent
+
+# E30.f: every component gets its manifest (docs/UPDATES.md section 3), written by tools/Kunio.ReleaseManifest with this build's game,
+# protocol and simulation versions: game/manifest.json (client: game/ without packs, mods and the editor's two files),
+# game/manifest.editor.json (KunioTeamEditor.exe and .pck; the exe is the client's bytes), server/manifest.server-windows-x64.json
+# and server/manifest.server-linux-x64.json (the executable, its start script, server.conf, DEPLOY.md; never packs or key.txt).
+function Write-Manifests([string]$release) {
+    $tool = @('run', '--project', (Join-Path $repo 'tools/Kunio.ReleaseManifest'), '-c', 'Release', '--')
+    & dotnet @tool versions | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'tools/Kunio.ReleaseManifest failed to build.' }
+    $tool = @('run', '--no-build', '--project', (Join-Path $repo 'tools/Kunio.ReleaseManifest'), '-c', 'Release', '--')
+    $game = Join-Path $release 'game'
+    $server = Join-Path $release 'server'
+    $shared = @('server.conf', 'DEPLOY.md')
+    $win = @(Get-ChildItem -LiteralPath $server -File -Filter 'Kunio.Game.Server*' | Where-Object { $_.Name -notlike 'manifest*' } | ForEach-Object Name)
+    $linux = @(Get-ChildItem -LiteralPath (Join-Path $server 'linux') -File | ForEach-Object { 'linux/' + $_.Name })
+    $runs = @(
+        @($game, 'client', 'windows-x64', 'Kunio.exe', @(), @('packs', 'mods', 'KunioTeamEditor.exe', 'KunioTeamEditor.pck')),
+        @($game, 'editor', 'windows-x64', 'KunioTeamEditor.exe', @('KunioTeamEditor.exe', 'KunioTeamEditor.pck'), @()),
+        @($server, 'server-windows-x64', 'windows-x64', 'Kunio.Game.Server.exe', ($win + 'run-server.cmd' + $shared), @()),
+        @($server, 'server-linux-x64', 'linux-x64', 'linux/Kunio.Game.Server', ($linux + 'run-server.sh' + $shared), @())
+    )
+    foreach ($r in $runs) {
+        $a = @('write', $r[0], '--component', $r[1], '--platform', $r[2], '--entry', $r[3])
+        foreach ($f in $r[4]) { $a += @('--file', $f) }
+        foreach ($x in $r[5]) { $a += @('--exclude', $x) }
+        & dotnet @tool @a
+        if ($LASTEXITCODE -ne 0) { throw "Manifest of $($r[1]) failed." }
+    }
+}
+if ($ManifestsOnly -ne '') {                                                # the versions are this checkout's: warn on another commit
+    $release = (Resolve-Path -LiteralPath $ManifestsOnly).Path
+    $info = Join-Path $release 'BUILD-INFO.txt'
+    $built = if (Test-Path -LiteralPath $info) { (Get-Content -LiteralPath $info | Where-Object { $_ -like 'commit *' }) -replace '^commit\s+', '' } else { '' }
+    $head = (& git -C $repo rev-parse HEAD).Trim()
+    if ($built -ne $head) { Write-Warning "The release was built from '$built', this checkout is ${head}: the manifests get this checkout's versions." }
+    Write-Manifests $release
+    return
+}
+
 $main = $KunioMainCheckout
 $commit = (& git -C $repo rev-parse --short HEAD).Trim()
 if ($Version -eq '') { $Version = (Get-Date -Format 'yyyyMMdd') + '-' + $commit }
@@ -84,6 +125,10 @@ foreach ($f in @('run-server.cmd', 'run-server.sh')) {
     [System.IO.File]::WriteAllText((Join-Path $server $f), $text, $utf8)
 }
 
+# 3b. The components' manifests (E30.f, see Write-Manifests).
+Write-Manifests $root
+$versions = (& dotnet run --no-build --project (Join-Path $repo 'tools/Kunio.ReleaseManifest') -c Release -- versions) -join ', '
+
 # 4. Instructions and build info.
 $readme = [System.IO.File]::ReadAllText((Join-Path $repo 'deploy/release/README.ru.txt'), [System.Text.Encoding]::UTF8)
 $readme = $readme.Replace('{VERSION}', $Version).Replace('{COMMIT}', $commit).Replace('{PACK}', "$packInfo")
@@ -92,7 +137,8 @@ $readme = $readme.Replace('{VERSION}', $Version).Replace('{COMMIT}', $commit).Re
     "version  $Version",
     "commit   $(& git -C $repo rev-parse HEAD)",
     "built    $(Get-Date -Format 'yyyy-MM-dd HH:mm')",
-    "pack     $packInfo"
+    "pack     $packInfo",
+    "versions $versions"
 ) | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.txt') -Encoding ascii
 
 # 5. One zip (forward slashes in entry names: it unpacks on Linux too).

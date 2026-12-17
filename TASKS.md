@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 372 из 381 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 373 из 381 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -319,7 +319,7 @@
 | E30.c | &nbsp;&nbsp;&nbsp;&nbsp;["Server: spectator role (choice, limit, mid-match join, list ↔ spectators)"](tasks/E30-updates-spectators/c-server-spectators/TASK.md) | ☐ ▶ | 60m | E30.b |  |
 | E30.d | &nbsp;&nbsp;&nbsp;&nbsp;["Client: spectator flow (join choice, lobby, badge, match view)"](tasks/E30-updates-spectators/d-client-spectators/TASK.md) | ☐ | 60m | E30.c, E30.e |  |
 | E30.e | &nbsp;&nbsp;&nbsp;&nbsp;["Client: animated waiting screen (locker room figures, spinning ball loader)"](tasks/E30-updates-spectators/e-waiting-screen/TASK.md) | ☐ ▶ | 60m | E30.a |  |
-| E30.f | &nbsp;&nbsp;&nbsp;&nbsp;["Release manifests: manifest.json per component in Build-Release.ps1, PackageManifest reader"](tasks/E30-updates-spectators/f-release-manifests/TASK.md) | ☐ ▶ | 60m | E30.a |  |
+| E30.f | &nbsp;&nbsp;&nbsp;&nbsp;["Release manifests: manifest.json per component in Build-Release.ps1, PackageManifest reader"](tasks/E30-updates-spectators/f-release-manifests/TASK.md) | ✅ | 60m | E30.a |  |
 | E30.g | &nbsp;&nbsp;&nbsp;&nbsp;["Server: --update <dir>, UpdateOffer and package transfer"](tasks/E30-updates-spectators/g-server-offer/TASK.md) | ☐ | 60m | E30.c, E30.f |  |
 | E30.h | &nbsp;&nbsp;&nbsp;&nbsp;["Client: offer dialog, download with progress, verification, staging"](tasks/E30-updates-spectators/h-client-download/TASK.md) | ☐ | 60m | E30.g, E30.d |  |
 | E30.i | &nbsp;&nbsp;&nbsp;&nbsp;["Kunio.Updater: install side by side, restart with --join, newest installed start"](tasks/E30-updates-spectators/i-updater/TASK.md) | ☐ | 60m | E30.h |  |
