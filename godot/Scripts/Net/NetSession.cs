@@ -83,31 +83,31 @@ public static class NetSession
     }
 
     /// <summary>The last room joined and its reconnect token (E5.k: the slot is kept 5 minutes after a drop), for "Reconnect".</summary>
-    public static (string Address, int Port, string Key, string Name, byte[] Token)? LastRoom { get; private set; }
+    public static (string Address, int Port, string Key, string Name, byte[] Token, HelloRole Role)? LastRoom { get; private set; }
 
     /// <summary>Connects <see cref="Client"/> to <paramref name="address"/>:<paramref name="port"/>; with <paramref name="token"/> it asks for
-    /// its kept slot back (§10).</summary>
-    public static NetClient Join(string address, int port, string key, string name, byte[]? token = null)
+    /// its kept slot back (§10). E30.d: <paramref name="role"/> is the join screen's Играть / Смотреть (the Hello role wish).</summary>
+    public static NetClient Join(string address, int port, string key, string name, byte[]? token = null, HelloRole role = HelloRole.Play)
     {
         Leave(stopHost: false);
-        NetClient client = Connect(address, port, key, name, token);
+        NetClient client = Connect(address, port, key, name, token, role);
         Client = client;
         client.LobbyChanged += () =>
         {
-            if (client.ReconnectToken.Length > 0) LastRoom = (address, port, key, name, client.ReconnectToken);
+            if (client.ReconnectToken.Length > 0) LastRoom = (address, port, key, name, client.ReconnectToken, role);
         };
         return client;
     }
 
     /// <summary>Another client of this process (smoke only).</summary>
-    public static NetClient JoinExtra(string address, int port, string key, string name)
+    public static NetClient JoinExtra(string address, int port, string key, string name, HelloRole role = HelloRole.Play)
     {
-        NetClient c = Connect(address, port, key, name);
+        NetClient c = Connect(address, port, key, name, role: role);
         Extra.Add(c);
         return c;
     }
 
-    private static NetClient Connect(string address, int port, string key, string name, byte[]? token = null)
+    private static NetClient Connect(string address, int port, string key, string name, byte[]? token = null, HelloRole role = HelloRole.Play)
     {
         var prg = KunioSession.Prg ?? throw new InvalidOperationException("No game data loaded.");
         byte[] hash = Convert.FromHexString(GameplayHashText);
@@ -121,7 +121,7 @@ public static class NetSession
                     KunioSession.Content?.Teams.MatchRecords(start.Config, prg, start.ModTeams[0], start.ModTeams[1])));
                 if (ReferenceEquals(client, Client)) Tap = tap;
                 return tap;
-            }, token);
+            }, token, role);
         client.Log += line => AddLog($"{name}: {line}");
         client.Other += m =>                                                    // E7.w: the server's mods
         {

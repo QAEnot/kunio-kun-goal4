@@ -25,18 +25,19 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E30.d: client spectator flow: join screen Играть/Смотреть as the Hello role wish (NetClient role, IsSpectator, SpectatorCount), lobby spectators block n/16 and В зрители/В список (11/12, disabled with the reason), Зритель badge in the match, no Input/commands, mid-match join from Start+State; netplay smoke watcher spectator=ok; card E30.l (waiting screen wiring) (2026-12-17)
 - E30.g: E30.g: server update offer: floor-only peers (another protocol >= 8 or simulation) authenticated and sent only frozen-floor messages, UpdateOffer after Welcome (platform-filtered client/editor/server packages, optional for another game version), UpdateStore (manifest-checked, deflated once, dedup, temp cache), UpdateTransfer (token bucket --update-rate 4 MB/s, quarter during a match, queued not dropped, end chunk past the end), channel 2 ReliableUnordered for PackageRequest/Chunk, --update <dir> via UpdateRelease (Game.Update), decline keeps the peer (2026-12-17)
 - E30.e: E30.e: animated waiting screen: WaitingLayout/WaitingBall (engine free: locker room figures left and mirrored right, the match's ball rolling in place, balanced centred text above every sprite, progress line), WaitingScreen/WaitingView in the client; hooks and text ids handed off (2026-12-17)
 - E30.f: release manifests: Kunio.Game.Update.PackageManifest (strict JSON, path rules, Verify, SHA-256 identity, signatures kept), tools/Kunio.ReleaseManifest (versions/write/verify), Build-Release.ps1 writes manifest.json (client), manifest.editor.json, manifest.server-windows-x64.json, manifest.server-linux-x64.json; -ManifestsOnly (2026-12-17)
 - E30.c: server spectator role: Hello role wish with fallback, --max-spectators (16) apart from --max-players, LobbyRequest 11/12, Players spectator bit, Start+State to a spectator joining a running match; another game version admitted (protocol and simulation must match) (2026-12-17)
 - E30.b: protocol 8: frozen handshake floor with extension tails, Hello simulation version/role/platform, UpdateOffer/UpdateChoice/PackageRequest/PackageChunk/RoomInfo, Players spectator bit and ids 1..64, SimulationVersion with a golden match; play allowed across game versions (decision) (2026-12-17)
-- E30.a: design: docs/UPDATES.md (protocol 8 frozen floor, packages by SHA-256 without signing, spectator role, info spectator, waiting screen, side-by-side updater); cards E30.b-k (2026-12-17)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E30.d 60m: ["Client: spectator flow (join choice, lobby, badge, match view)"](E30-updates-spectators/d-client-spectators/TASK.md)
+- E30.h 60m: ["Client: offer dialog, download with progress, verification, staging"](E30-updates-spectators/h-client-download/TASK.md)
+- E30.l 60m: ["Client: show the waiting screen where players wait"](E30-updates-spectators/l-waiting-wiring/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

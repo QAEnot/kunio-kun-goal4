@@ -11,19 +11,22 @@ namespace Kunio.Client.Ui.Screens;
 /// Up/Down move the cursor; A on a field starts typing into it (<see cref="Editing"/>: the view feeds the keyboard with
 /// <see cref="Type"/> and <see cref="Erase"/>, Enter or Esc ends it, <see cref="EndEdit"/>); A on an action raises <see cref="Chosen"/>;
 /// B is Назад.
+/// <para>E30.d: the row Роль under the fields switches Играть / Смотреть (<see cref="Watch"/>, A or Left/Right): the Hello role wish
+/// (docs/UPDATES.md §5).</para>
 /// </summary>
 public sealed class JoinMenuScreen : UiScreen
 {
-    public enum Row { Address, Port, Key, Name, Host, Join, Reconnect, Back }
+    public enum Row { Address, Port, Key, Name, Role, Host, Join, Reconnect, Back }
 
     public const int Fields = 4, ValueChars = 17;
-    private const int Top = 40, RowStep = 16, ValueX = 112, MessageY = 176;
+    private const int Top = 40, RowStep = 16, ValueX = 112, MessageY = 192, MessageStep = 11;
     private static readonly string[] Labels = { "net.address", "net.port", "net.key", "net.name" };
     private static readonly int[] Limits = { 64, 5, 32, 32 };
     private readonly string[] _values = new string[Fields];
 
-    public JoinMenuScreen(Strings text, string address, string port, string key, string name, string? reconnect) : base(text)
+    public JoinMenuScreen(Strings text, string address, string port, string key, string name, string? reconnect, bool watch = false) : base(text)
     {
+        Watch = watch;
         _values[0] = address;
         _values[1] = port;
         _values[2] = key;
@@ -36,6 +39,9 @@ public sealed class JoinMenuScreen : UiScreen
     public string? ReconnectText { get; }
 
     public int Cursor { get; private set; }
+
+    /// <summary>E30.d: Смотреть chosen (join as a spectator), else Играть.</summary>
+    public bool Watch { get; set; }
 
     /// <summary>The field being typed into, -1 for none.</summary>
     public int Editing { get; private set; } = -1;
@@ -56,7 +62,7 @@ public sealed class JoinMenuScreen : UiScreen
 
     private IReadOnlyList<Row> Rows()
     {
-        var rows = new List<Row> { Row.Address, Row.Port, Row.Key, Row.Name, Row.Host, Row.Join };
+        var rows = new List<Row> { Row.Address, Row.Port, Row.Key, Row.Name, Row.Role, Row.Host, Row.Join };
         if (ReconnectText != null) rows.Add(Row.Reconnect);
         rows.Add(Row.Back);
         return rows;
@@ -76,7 +82,12 @@ public sealed class JoinMenuScreen : UiScreen
         int count = Rows().Count;
         if ((pressed & PadBits.Up) != 0) Cursor = (Cursor + count - 1) % count;
         if ((pressed & PadBits.Down) != 0) Cursor = (Cursor + 1) % count;
-        if ((pressed & (PadBits.A | PadBits.Start)) != 0)
+        if (Current == Row.Role && (pressed & (PadBits.A | PadBits.Start | PadBits.Left | PadBits.Right)) != 0)
+        {
+            Watch = !Watch;
+            Message = null;
+        }
+        else if ((pressed & (PadBits.A | PadBits.Start)) != 0)
         {
             Row row = Current;
             if ((int)row < Fields)
@@ -142,8 +153,13 @@ public sealed class JoinMenuScreen : UiScreen
             for (int i = 0; i < rows.Count; i++)
             {
                 Row row = rows[i];
-                int y = Top + RowStep * i + (i >= Fields ? 8 : 0);
-                if ((int)row < Fields)
+                int y = Top + RowStep * i + (i > Fields ? 8 : 0);       // E30.d: Роль sits with the fields
+                if (row == Row.Role)
+                {
+                    canvas.Text(24, y, _s.Text["net.role"], UiColors.Other);
+                    canvas.Text(ValueX, y, "◀ " + _s.Text[_s.Watch ? "net.role.watch" : "net.role.play"] + " ▶", UiColors.Text);
+                }
+                else if ((int)row < Fields)
                 {
                     canvas.Text(24, y, _s.Text[Labels[(int)row]], UiColors.Other);
                     string value = _s._values[(int)row];                                   // E22.r: the key is shown (developer, 2026-12-15)
@@ -171,7 +187,7 @@ public sealed class JoinMenuScreen : UiScreen
             foreach (string text in Wrap(hint, 30))
             {
                 if (line == 3) break;
-                canvas.Centred(MessageY + 12 * line++, text, _s.Editing >= 0 ? UiColors.Other : UiColors.Used);
+                canvas.Centred(MessageY + MessageStep * line++, text, _s.Editing >= 0 ? UiColors.Other : UiColors.Used);
             }
         }
 
