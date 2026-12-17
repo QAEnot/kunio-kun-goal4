@@ -19,7 +19,7 @@ namespace Kunio.Client.Net;
 /// smoke run's extra clients and pilots. The match each client builds is the pack's <see cref="ClassicNetMatch"/>, wrapped in a
 /// <see cref="TappedNetMatch"/> so the picture can follow the session.
 /// </summary>
-public static class NetSession
+public static partial class NetSession
 {
     public const int DefaultPort = 7777;
 
@@ -185,18 +185,26 @@ public static class NetSession
         return c;
     }
 
-    private static NetClient Connect(string address, int port, string key, string name, byte[]? token = null, HelloRole role = HelloRole.Play)
+    /// <summary>A client of this process. E31.e: <paramref name="wrap"/> wraps its UDP transport (a debug bot's
+    /// <see cref="LagTransport"/>); <paramref name="tapped"/> false gives it the bare <see cref="ClassicNetMatch"/> (a bot is never drawn:
+    /// no tap recording every step, and <see cref="PadBot"/> reads the match).</summary>
+    private static NetClient Connect(string address, int port, string key, string name, byte[]? token = null, HelloRole role = HelloRole.Play,
+        Func<ITransport, ITransport>? wrap = null, bool tapped = true)
     {
         var prg = KunioSession.Prg ?? throw new InvalidOperationException("No game data loaded.");
         byte[] hash = Convert.FromHexString(GameplayHashText);
         var hashes = new Dictionary<int, ulong>();
         ClientHashes.Add(hashes);
         NetClient? client = null;
-        client = new NetClient(LiteNetTransport.Connect(address, port), RoomKey.FromText(key), Hello.CurrentGameVersion, name, hash,
+        ITransport transport = LiteNetTransport.Connect(address, port);
+        if (wrap != null) transport = wrap(transport);
+        client = new NetClient(transport, RoomKey.FromText(key), Hello.CurrentGameVersion, name, hash,
             KunioSession.Content?.PackList ?? "", () => Now, start =>
             {
-                var tap = new TappedNetMatch(ClassicNetMatch.Create(prg, start.Config, start.Seed,      // E7.m: the Start's mod teams
-                    KunioSession.Content?.Teams.MatchRecords(start.Config, prg, start.ModTeams[0], start.ModTeams[1])));
+                var match = ClassicNetMatch.Create(prg, start.Config, start.Seed,      // E7.m: the Start's mod teams
+                    KunioSession.Content?.Teams.MatchRecords(start.Config, prg, start.ModTeams[0], start.ModTeams[1]));
+                if (!tapped) return match;
+                var tap = new TappedNetMatch(match);
                 if (ReferenceEquals(client, Client)) Tap = tap;
                 return tap;
             }, token, role, Platform);
@@ -230,6 +238,7 @@ public static class NetSession
     {
         Client?.Tick(pad);
         for (int i = 0; i < Extra.Count; i++) Extra[i].Tick(SmokePad(i + 1));
+        TickBots();
         for (int i = 0; i < Pilots.Count; i++)
             if (i != 0 || !NetSmoke.HoldsOwnPilot) Pilots[i].Step();          // E20.n: the host's pilot acts in the Room only
         while (Host != null && Host.TryTakeLog(out string line)) AddLog("host: " + line);
@@ -260,6 +269,7 @@ public static class NetSession
         foreach (NetClient c in Extra) { c.Quit(); c.Dispose(); }
         Extra.Clear();
         Pilots.Clear();
+        LeaveDebug();                                                           // E31.e: the debug room's bots
         if (stopHost) StopHost();
         Download = null;
         s_downloadClient = null;

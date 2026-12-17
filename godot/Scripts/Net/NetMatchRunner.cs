@@ -156,7 +156,7 @@ public partial class NetMatchRunner : Node
         _elapsedUsec += micros;
         _reader.Sample();
         _reader.Read(_pads);
-        byte own = NetSession.SmokeSeconds > 0 ? NetSession.SmokePad(0) : _pads[0];
+        byte own = NetSession.SmokeSeconds > 0 ? NetSession.SmokePad(0) : NetDebugSmoke.OwnPad() ?? _pads[0];
         NetSession.Tick(own);
         if (_leaving) return;
         if (_client.Match is not { } match) { OnMatchEnded(); return; }

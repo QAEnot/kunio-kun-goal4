@@ -14,7 +14,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - Server administration (developer 2026-12-16): **E29** web panel + CLI, access through an SSH tunnel; chain E29.a → l.
 - Versions, updates through the server, spectator role, waiting screens: **E30** done (a–n, 2026-12-17). Follow-ups:
   E30.o netplay smoke (break, missing mod, Watch), E30.p two builds over real UDP, E30.q lazy listen-server deflate.
-- Network menu (developer 2026-12-17): **E31** saved configs, clipboard paste, local debug mode with lagging bots; a → f.
+- Network menu (developer 2026-12-17): **E31** saved configs, clipboard paste, local debug mode with lagging bots: done (a–f, 2026-12-17).
 
 ## Open questions for the developer
 - (none: E30 answered 2026-12-16; package signing deferred.)

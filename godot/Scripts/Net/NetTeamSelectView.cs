@@ -36,7 +36,7 @@ public partial class NetTeamSelectView : UiScreenView
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
-        _client = NetSession.Client!;
+        _client = NetSession.Acting!;                                          // E31.f
         LobbyState lobby = _client.Lobby!;
         MatchConfig config = lobby.Config;
         _screen = new TeamSelectScreen(ClientText.For(settings), config, lobby.Series, Kits(config), Rows(settings), Ids(lobby));
