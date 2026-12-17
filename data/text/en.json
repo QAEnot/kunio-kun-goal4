@@ -702,6 +702,8 @@
         "net.update.installed": "Version {0} is already installed.",
         "net.update.later": "Restarting from the game works in a release build only.",
         "net.update.failed": "The download failed: {0}",
+        "net.update.stalled": "The server stopped answering. What was downloaded is kept: the download resumes where it stopped.",
+        "net.update.retry": "Resume the download",
         "net.update.no_install": "Downloads need a release install (the game folder with manifest.json).",
         "net.update.bad_version": "Version {0} cannot be installed side by side.",
         "net.update.watching": "The room runs version {0}: you watch it.",

@@ -1,7 +1,7 @@
 ---
 id: E30.m
 title: "Client download: request timeout and background inflate"
-status: todo
+status: done
 estimate: 60m
 depends: E30.h
 scope: src/Game.Update/PackageDownloader.cs; godot/Scripts/Net/UpdateFlow.cs; tests/Game.Update.Tests/; data/text/; tasks/E30-updates-spectators/m-download-robustness/
@@ -60,7 +60,7 @@ which is a separate item.
 Client build `godot/Kunio.Client.csproj`: 0 errors.
 
 ## Done when
-- [ ] A dropped request is re-sent, a silent server fails the download with a readable error, a retry resumes.
-- [ ] No inflate, hash or file copy on the main thread.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.m: …`.
+- [x] A dropped request is re-sent, a silent server fails the download with a readable error, a retry resumes.
+- [x] No inflate, hash or file copy on the main thread.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.m: …`.

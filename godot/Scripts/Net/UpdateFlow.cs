@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Godot;
 using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Messages;
@@ -15,6 +16,9 @@ namespace Kunio.Client.Net;
 /// over PackageRequest / PackageChunk), or decline (UpdateChoice 0: a client of the room's protocol and simulation keeps playing, decision
 /// 2026-12-17; another one watches). A version already installed or staged is offered to start instead of a download; the start itself
 /// is the updater's (E30.i, <see cref="UpdateLauncher"/>). The lobby screen draws it (<see cref="LobbyScreen"/>).
+/// E30.m: the downloader runs its heavy steps (inflate, SHA-256, copies, the final check) on its worker and is ticked every frame
+/// (<see cref="Tick"/>, from the scene tree's process_frame while a download runs): requests the server did not answer are sent
+/// again, a silent server fails the download (<c>net.update.stalled</c>); Скачать again resumes from the parts.
 /// </summary>
 public sealed class UpdateFlow : IDisposable
 {
@@ -32,6 +36,7 @@ public sealed class UpdateFlow : IDisposable
 
     private readonly NetClient _client;
     private readonly bool[] _ticked;
+    private SceneTree? _frames;
 
     public UpdateFlow(NetClient client, UpdateOffer offer, InstallLayout? layout)
     {
@@ -105,13 +110,15 @@ public sealed class UpdateFlow : IDisposable
             chosen.Add(new OfferedPackage(i, p.Name, p.Version, p.Platform, (long)Math.Min(p.Size, long.MaxValue), p.ManifestSha256));
         }
         _client.Send(new UpdateChoice(mask));
-        Downloader?.Dispose();
-        Downloader = new PackageDownloader(Layout!, Version, chosen, (package, file, offset) => _client.Send(new PackageRequest(package, file, offset)));
+        Downloader?.Dispose();                                                  // waits for its worker: the parts are free to resume
+        Downloader = new PackageDownloader(Layout!, Version, chosen, (package, file, offset) => _client.Send(new PackageRequest(package, file, offset)),
+            background: true);
         Downloader.Log += line => NetSession.AddLog("update: " + line);
         NetSession.AddLog($"update: downloading {string.Join(", ", chosen.Select(p => p.Name))} {Version} into {Downloader.StagingDir}");
         Now = Step.Downloading;
         Hidden = false;
         Downloader.Start();
+        Listen(true);
         Settle();
     }
 
@@ -125,6 +132,37 @@ public sealed class UpdateFlow : IDisposable
         Hidden = true;
     }
 
+    /// <summary>E30.m: every frame while downloading: the downloader applies its worker's results and checks its timeouts.</summary>
+    public void Tick()
+    {
+        if (Downloader == null || Now != Step.Downloading) return;
+        Downloader.Tick();
+        Settle();
+    }
+
+    /// <summary>E30.m: the failure line of the dialog: the stalled server's own text (Скачать resumes), else the error.</summary>
+    public string FailureText(Kunio.Game.Content.Text.Strings text) => Downloader is { Stalled: true }
+        ? text["net.update.stalled"]
+        : text.Format("net.update.failed", Downloader?.Error ?? "");
+
+    /// <summary>E30.m: the download action's label: «Продолжить загрузку» after a failure that kept parts (a stall), else Скачать.</summary>
+    public string GetLabel(Kunio.Game.Content.Text.Strings text) => text[Now == Step.Failed && Downloader is { Stalled: true } ? "net.update.retry" : "net.update.get"];
+
+    // Ticks from the scene tree's process_frame while downloading (the lobby's screens change; the flow outlives them).
+    private void Listen(bool on)
+    {
+        if (on && _frames == null && Engine.GetMainLoop() is SceneTree tree)
+        {
+            _frames = tree;
+            tree.ProcessFrame += Tick;
+        }
+        else if (!on && _frames != null)
+        {
+            _frames.ProcessFrame -= Tick;
+            _frames = null;
+        }
+    }
+
     public void OnChunk(PackageChunk chunk)
     {
         if (Downloader == null || Now != Step.Downloading) return;
@@ -136,6 +174,7 @@ public sealed class UpdateFlow : IDisposable
     private void Settle()
     {
         if (Downloader is not { } d || Now != Step.Downloading) return;
+        if (d.State != DownloadState.Running) Listen(false);
         if (d.State == DownloadState.Staged)
         {
             Now = Step.Staged;
@@ -161,7 +200,11 @@ public sealed class UpdateFlow : IDisposable
     /// <summary>Bytes in MiB with one decimal (as the waiting screen's progress).</summary>
     public static string Mib(ulong bytes) => (bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture);
 
-    public void Dispose() => Downloader?.Dispose();
+    public void Dispose()
+    {
+        Listen(false);
+        Downloader?.Dispose();
+    }
 }
 
 /// <summary>
