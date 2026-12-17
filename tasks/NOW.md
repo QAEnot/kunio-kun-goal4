@@ -12,9 +12,9 @@ The top part is written by hand by the coordinator; the part below the marker is
   players into positions; E24.a asks the open points of its GROUP.md first), then E22.l.
 
 - Server administration (developer 2026-12-16): **E29** web panel + CLI, access through an SSH tunnel; chain E29.a → l.
-- Versions, updates through the server, spectator role, waiting screens: **E30** done (a–n, 2026-12-17). Follow-ups:
-  E30.o netplay smoke (break, missing mod, Watch), E30.p two builds over real UDP, E30.q lazy listen-server deflate.
-- Network menu (developer 2026-12-17): **E31** saved configs, clipboard paste, local debug mode with lagging bots: done (a–f, 2026-12-17).
+- Versions, updates through the server, spectator role, waiting screens: **E30** done (a–q, 2026-12-17). Left over, no cards yet:
+  download speed (2.0–2.5 MiB/s, E30.p NOTES), Build-Release.ps1 hang, Watch overlay and download details (E30.o NOTES),
+  the empty `NetSession.PrepareOwnUpdates` (E30.q NOTES).
 
 ## Open questions for the developer
 - (none: E30 answered 2026-12-16; package signing deferred.)
