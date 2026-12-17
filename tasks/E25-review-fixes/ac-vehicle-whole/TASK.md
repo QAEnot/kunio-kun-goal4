@@ -1,7 +1,7 @@
 ---
 id: E25.ac
 title: "The presentation's vehicle is drawn whole and enters from the window's right edge"
-status: todo
+status: done
 estimate: 30m
 depends: E25.ab
 scope: godot/Scripts/Ui/VersusArt.cs; tasks/E25-review-fixes/ac-vehicle-whole/
