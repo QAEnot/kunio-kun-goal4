@@ -49,6 +49,34 @@ public sealed class UpdateFlow : IDisposable
         for (int i = 0; i < _ticked.Length; i++)                                // «предлагать обновить всё»: all ticked but what is there
             _ticked[i] = !IsPresent(i);
         if (Present is { Staged: true }) Now = Step.Staged;
+        Measure();
+    }
+
+    /// <summary>E30.r: what will really travel (null: nothing to download here). Until it is ready the dialog shows no sizes.</summary>
+    public DownloadEstimate? Estimate { get; private set; }
+
+    /// <summary>E30.r: about how many bytes each package of the offer brings with the ticks as they are (a file the ticked packages
+    /// share counts once), by index; null while it is not known.</summary>
+    public IReadOnlyDictionary<int, long>? Sizes() =>
+        Estimate is { Ready: true } e ? e.Sizes(Enumerable.Range(0, _ticked.Length).Where(i => _ticked[i]).ToArray()) : null;
+
+    // Asks for the manifests of what is not on disk yet (again after a failed download: its parts count).
+    private void Measure()
+    {
+        Estimate = null;
+        if (Layout == null || Now == Step.Staged) return;
+        var missing = new List<OfferedPackage>();
+        for (int i = 0; i < _ticked.Length; i++)
+            if (!IsPresent(i) && PackagePaths.ValidVersion(Offer.Packages[i].Version)) missing.Add(Package(i));
+        if (missing.Count == 0) return;
+        Estimate = new DownloadEstimate(Layout, missing, (package, file, offset) => _client.Send(new PackageRequest(package, file, offset)));
+        Estimate.Start();
+    }
+
+    private OfferedPackage Package(int i)
+    {
+        PackageOffer p = Offer.Packages[i];
+        return new OfferedPackage(i, p.Name, p.Version, p.Platform, (long)Math.Min(p.Size, long.MaxValue), p.ManifestSha256);
     }
 
     public UpdateOffer Offer { get; }
@@ -106,8 +134,7 @@ public sealed class UpdateFlow : IDisposable
         {
             if (!_ticked[i]) continue;
             mask |= 1 << i;
-            PackageOffer p = Offer.Packages[i];
-            chosen.Add(new OfferedPackage(i, p.Name, p.Version, p.Platform, (long)Math.Min(p.Size, long.MaxValue), p.ManifestSha256));
+            chosen.Add(Package(i));
         }
         _client.Send(new UpdateChoice(mask));
         Downloader?.Dispose();                                                  // waits for its worker: the parts are free to resume
@@ -165,6 +192,12 @@ public sealed class UpdateFlow : IDisposable
 
     public void OnChunk(PackageChunk chunk)
     {
+        if (Now != Step.Downloading && Estimate is { Ready: false, Error: null } e)
+        {
+            e.OnChunk(chunk.Package, chunk.File, chunk.Offset, chunk.Data);
+            if (e.Error != null) NetSession.AddLog("update: the download's size is unknown: " + e.Error);
+            return;
+        }
         if (Downloader == null || Now != Step.Downloading) return;
         Downloader.OnChunk(chunk.Package, chunk.File, chunk.Offset, chunk.Data);
         Settle();
@@ -186,6 +219,7 @@ public sealed class UpdateFlow : IDisposable
         {
             Now = Step.Failed;
             Hidden = false;
+            Measure();
         }
     }
 
@@ -198,7 +232,7 @@ public sealed class UpdateFlow : IDisposable
     };
 
     /// <summary>Bytes in MiB with one decimal (as the waiting screen's progress).</summary>
-    public static string Mib(ulong bytes) => (bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture);
+    public static string Mib(long bytes) => (bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture);
 
     public void Dispose()
     {

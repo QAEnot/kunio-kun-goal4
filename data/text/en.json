@@ -720,6 +720,8 @@
         "net.update.server": "Server {0}",
         "net.update.have": "{0} {1}: already there",
         "net.update.get": "Download the ticked",
+        "net.update.travels": "About {0} MB to download.",
+        "net.update.measuring": "Working out the download size...",
         "net.update.decline_play": "Play without the update",
         "net.update.decline_watch": "Watch without the update",
         "net.update.close": "Continue",

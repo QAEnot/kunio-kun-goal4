@@ -1,11 +1,11 @@
 ---
 id: E30.r
 title: "Update dialog: show what will really be downloaded, not the whole packages"
-status: todo
+status: in-progress
 estimate: 60m
 depends: E30.m, E30.n, E30.p
-scope: src/Game.Update/; godot/Scripts/Net/UpdateFlow.cs; godot/Scripts/Net/LobbyScreen.cs; tests/Game.Update.Tests/; data/text/; docs/UPDATES.md; tasks/E30-updates-spectators/r-real-size/
-owner:
+scope: src/Game.Update/; godot/Scripts/Net/UpdateFlow.cs; godot/Scripts/Net/UpdateReleaseSmoke.cs; godot/Scripts/Net/LobbyScreen.cs; tests/Game.Update.Tests/; data/text/; docs/UPDATES.md; tasks/E30-updates-spectators/r-real-size/
+owner: claude
 needs:
 ---
 
