@@ -94,7 +94,8 @@ dotnet run --project tools/Kunio.ReleaseManifest -c Release -- verify <папк�
 
 Релиз выкладывается в Releases репозитория `QAEnot/kunio-kun-goal4` (решение 2026-12-16, архив целиком, с паком).
 1. Дописать в `CHANGELOG.md` раздел `## v<версия> — …` сверху (что нового для игроков и владельцев серверов, версия протокола).
-2. Закоммитить, `git push origin phase-0-foundation`.
+2. Поставить `Hello.CurrentGameVersion` (`src/Game.Net/Messages/HandshakeMessages.cs`) равной тегу без `v`: по этой версии клиенты
+   предлагают обновление и выбирают новейшую установленную. Закоммитить, `git push origin phase-0-foundation`.
 3. Собрать архив (`./scripts/Build-Release.ps1`) и выложить:
    ```
    ./scripts/Publish-Release.ps1 -Tag v0.1.0 -Zip artifacts/release/kunio-<дата>-<коммит>.zip
