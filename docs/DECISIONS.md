@@ -111,7 +111,7 @@ the linked file.
   (an info spectator for now, the format open for more); a spectator role, 16 by default, spectators may join the draft list when
   the versions match; waiting screen: the locker room figures left and mirrored right, a spinning ball in the middle as the loader,
   the text «Команды в раздевалках делают что то важное» centred above it; no package signing at this stage (the developer
-  distributes the archives; a trust model without a single vendor is deferred), the package format keeps room for signatures; 2026-12-17: playing needs the same protocol, simulation version and content, the game version may differ (the update is offered, not required). [E30](../tasks/E30-updates-spectators/GROUP.md)
+  distributes the archives; a trust model without a single vendor is deferred), the package format keeps room for signatures; 2026-12-17: playing needs the same protocol, simulation version and content, the game version may differ (the update is offered, not required); the offer keeps every component ticked, the server's too, and shows the size that will really travel. [E30](../tasks/E30-updates-spectators/GROUP.md)
 - 2026-12-17: the network screen keeps several named connection configs (Конфигурация №N / Новая конфигурация, Left/Right in a
   loop; save, delete); every typed field takes the clipboard (Ctrl+V, and an offer «Enter — вставить из буфера / Esc — ввести
   вручную» when typing starts); a local netplay debug mode: the player decides for everybody in the lobby, 1–11 bots are real

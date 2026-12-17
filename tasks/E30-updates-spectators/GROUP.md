@@ -67,3 +67,7 @@ deferred trust model.
 - E30.o netplay smoke: held break with a dropped player, a room mod the client lacks, the Watch overlay.
 - E30.p release check: two builds of different versions over real UDP (offer, download, updater, --join, newest start).
 - E30.q listen server: deflate the own install only when hosting, offer it to waiting peers when ready.
+- E30.r update dialog: the size that will really travel (estimate), `server-*` stays ticked (developer, 2026-12-17).
+- E30.s download speed: measure and reach the server's limit.
+- E30.t Build-Release.ps1: no wait after a finished export.
+- E30.u Watch overlay and download details, remove the empty PrepareOwnUpdates.

@@ -12,9 +12,8 @@ The top part is written by hand by the coordinator; the part below the marker is
   players into positions; E24.a asks the open points of its GROUP.md first), then E22.l.
 
 - Server administration (developer 2026-12-16): **E29** web panel + CLI, access through an SSH tunnel; chain E29.a → l.
-- Versions, updates through the server, spectator role, waiting screens: **E30** done (a–q, 2026-12-17). Left over, no cards yet:
-  download speed (2.0–2.5 MiB/s, E30.p NOTES), Build-Release.ps1 hang, Watch overlay and download details (E30.o NOTES),
-  the empty `NetSession.PrepareOwnUpdates` (E30.q NOTES).
+- Versions, updates through the server, spectator role, waiting screens: **E30** a–q done (2026-12-17). Next: E30.r real download
+  size in the dialog → E30.s download speed; E30.t Build-Release.ps1 wait; E30.u Watch overlay details.
 
 ## Open questions for the developer
 - (none: E30 answered 2026-12-16; package signing deferred.)
