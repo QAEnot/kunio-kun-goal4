@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 394 из 397 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 395 из 397 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -332,7 +332,7 @@
 | E30.p | &nbsp;&nbsp;&nbsp;&nbsp;["Release check: two builds of different versions over real UDP (offer, download, restart, --join)"](tasks/E30-updates-spectators/p-two-build-run/TASK.md) | ✅ | 60m | E30.k, E30.m, E30.n |  |
 | E30.q | &nbsp;&nbsp;&nbsp;&nbsp;["Listen server: deflate the own install only when hosting, offer it when ready"](tasks/E30-updates-spectators/q-lazy-host-deflate/TASK.md) | ✅ | 45m | E30.h |  |
 | E30.r | &nbsp;&nbsp;&nbsp;&nbsp;["Update dialog: show what will really be downloaded, not the whole packages"](tasks/E30-updates-spectators/r-real-size/TASK.md) | ✅ | 60m | E30.m, E30.n, E30.p |  |
-| E30.s | &nbsp;&nbsp;&nbsp;&nbsp;["Update download speed: measure what limits it and reach the server's limit"](tasks/E30-updates-spectators/s-download-speed/TASK.md) | ☐ ▶ | 60m | E30.p, E30.r |  |
+| E30.s | &nbsp;&nbsp;&nbsp;&nbsp;["Update download speed: measure what limits it and reach the server's limit"](tasks/E30-updates-spectators/s-download-speed/TASK.md) | ✅ | 60m | E30.p, E30.r |  |
 | E30.t | &nbsp;&nbsp;&nbsp;&nbsp;["Build-Release.ps1 waits up to 15 minutes after a finished export"](tasks/E30-updates-spectators/t-build-hang/TASK.md) | ☐ ▶ | 30m | E30.p |  |
 | E30.u | &nbsp;&nbsp;&nbsp;&nbsp;["Watch overlay and downloads: cut footer, mod team names, figures, KB progress; remove PrepareOwnUpdates"](tasks/E30-updates-spectators/u-watch-polish/TASK.md) | ☐ ▶ | 60m | E30.o, E30.q, E30.r |  |
 | E31 | **["Network menu: saved connection configs, clipboard paste, local netplay debug mode with bots"](tasks/E31-net-menu/GROUP.md)** | ✅ |  | E5, E22.l, E24, E30.d |  |

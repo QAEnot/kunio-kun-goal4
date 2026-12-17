@@ -1,11 +1,11 @@
 ---
 id: E30.s
 title: "Update download speed: measure what limits it and reach the server's limit"
-status: in-progress
+status: done
 estimate: 60m
 depends: E30.p, E30.r
 scope: src/Game.Update/; src/Game.Net/Transport/LiteNetTransport.cs; tests/Game.Net.Tests/Transport/; godot/Scripts/Net/UpdateReleaseSmoke.cs; docs/NETPLAY.md; src/Game.Net/Update/; godot/Scripts/Net/UpdateFlow.cs; tests/Game.Update.Tests/; tests/Game.Net.Tests/Update/; docs/UPDATES.md; tasks/E30-updates-spectators/s-download-speed/
-owner: claude
+owner:
 needs:
 ---
 
@@ -41,6 +41,6 @@ frames and timer steps of both ends. The server refuses more than 128 waiting re
 all pass. `scripts/Test-UpdateRelease.ps1`: `UPDATE RELEASE ok` with the rate near 4 MB/s.
 
 ## Done when
-- [ ] The cause is measured; before and after numbers on localhost and at 50 ms.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.s: …`.
+- [x] The cause is measured; before and after numbers on localhost and at 50 ms.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.s: …`.
