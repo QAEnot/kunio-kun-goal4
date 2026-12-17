@@ -25,18 +25,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E30.l: E30.l: the waiting screen where players wait: NetWaiting (non-captains in team select and the locker room, the wait for the start, mod downloads with progress), LobbyScreen Overlay.Wait and ready in team select, held break on the waiting screen with captains' state (the vote screen while a vote is due, Leave button), NetSmoke waiting=ok N and e30l-waiting.png, net.mods.downloading (2026-12-17)
 - E30.i: Kunio.Updater (wait for the game, move verified staged packages into versions/<v>/, copy packs and mods, start the new client with -- --no-redirect --join), UpdateInstaller/VersionStart/UpdaterCommand in Game.Update, client --join opens the join screen prefilled (key asked again, Enter joins), Запустить/Перезапустить в версии X enabled, Settings → Версии (start choice, start a version), root game/ starts the newest installed version with a loop guard, Build-Release publishes the updater into game/ (2026-12-17)
 - E30.j: E30.j: info spectator: typed RoomInfoRecord (fields 1-11, unknown kept and ignored, wrong-length known malformed; new field 11 team registry numbers), server RoomInfoFeed to floor-only peers (at once, then on change at most once a second) built from the lobby and Match.Clock, LobbyRequest 11 counts floor-only peers in the spectator limit, ServerOptions.TeamName; client NetSession.RoomInfo and the Watch overlay: waiting screen with room, teams, score, half, clock, names, phase (WaitingInfo) (2026-12-17)
 - E30.h: client update offer dialog, PackageDownloader (hash plan from local installs, 64 in flight, resume from versions/<v>/.staging/.parts, inflate + verify, complete markers), ball-loader progress, decline keeps playing or watches, Запустить/Перезапустить stubs for E30.i, listen server offers its own install, Hello platform; server resends Players after LobbyRequest 11/12 (2026-12-17)
 - E30.d: client spectator flow: join screen Играть/Смотреть as the Hello role wish (NetClient role, IsSpectator, SpectatorCount), lobby spectators block n/16 and В зрители/В список (11/12, disabled with the reason), Зритель badge in the match, no Input/commands, mid-match join from Start+State; netplay smoke watcher spectator=ok; card E30.l (waiting screen wiring) (2026-12-17)
 - E30.g: E30.g: server update offer: floor-only peers (another protocol >= 8 or simulation) authenticated and sent only frozen-floor messages, UpdateOffer after Welcome (platform-filtered client/editor/server packages, optional for another game version), UpdateStore (manifest-checked, deflated once, dedup, temp cache), UpdateTransfer (token bucket --update-rate 4 MB/s, quarter during a match, queued not dropped, end chunk past the end), channel 2 ReliableUnordered for PackageRequest/Chunk, --update <dir> via UpdateRelease (Game.Update), decline keeps the peer (2026-12-17)
-- E30.e: E30.e: animated waiting screen: WaitingLayout/WaitingBall (engine free: locker room figures left and mirrored right, the match's ball rolling in place, balanced centred text above every sprite, progress line), WaitingScreen/WaitingView in the client; hooks and text ids handed off (2026-12-17)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E30.l 60m: ["Client: show the waiting screen where players wait"](E30-updates-spectators/l-waiting-wiring/TASK.md)
+- E30.k 60m: ["Smoke: an old-version bot declines and watches, another accepts and stages the update"](E30-updates-spectators/k-smoke/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

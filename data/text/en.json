@@ -710,6 +710,7 @@
         "net.info.match": "The match is on",
         "net.info.result": "The match is over",
         "net.info.people": "{0} in the list, {1} watching",
+        "net.mods.downloading": "Downloading the room's mods",
         "wait.locker": "The teams are doing something important in the locker rooms",
         "wait.progress": "Loading {0} / {1} MB",
         "draft.hint": "A PICK  B CANCEL  START CAPTAIN"

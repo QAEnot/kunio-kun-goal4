@@ -1,7 +1,7 @@
 ---
 id: E30.l
 title: "Client: show the waiting screen where players wait"
-status: todo
+status: done
 estimate: 60m
 depends: E30.d, E30.e
 scope: godot/Scripts/Net/; godot/Scripts/Ui/; data/text/; tasks/E30-updates-spectators/l-waiting-wiring/
@@ -63,6 +63,6 @@ spectator) in team select and in the locker room, a held half break, the wait fo
 and the netplay smoke (`--smoke-pack <pack> --smoke-netplay`): `KUNIO SMOKE NETPLAY hashes-equal … spectator=ok … waiting=ok N`.
 
 ## Done when
-- [ ] The goal holds; tests pass; the smoke line has `waiting=ok`.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.l: …`.
+- [x] The goal holds; tests pass; the smoke line has `waiting=ok`.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.l: …`.

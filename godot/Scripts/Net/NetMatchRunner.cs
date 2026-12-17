@@ -345,11 +345,16 @@ public partial class NetMatchRunner : Node
         }
     }
 
-    private enum BreakScreen { None, Locker, Tactics, Music, Wait }
+    private enum BreakScreen { None, Locker, Tactics, Music, Wait, Vote }
+
+    private Button? _breakLeave;
+    private int _breakHalf = 1;
 
     // E25.q: the held break on the game's locker room (its Тактика over it) while the session waits for EndBreak; the captain's wishes
     // (line-up, ready) go out through NetWishes. E25.r: a ready captain and every other human wait on the room's info screen in the UI
-    // kit (BreakWait). The break over: the screens go, the menu tune stops, pads held now are ignored.
+    // kit (BreakWait). E30.l: while there is no vote to cast they wait on the waiting screen (BreakWait.Info) with Выйти из комнаты in
+    // the corner; the vote (somebody absent) brings the info screen. The break over: the screens go, the menu tune stops, pads held now
+    // are ignored.
     private void ShowBreak(bool held)
     {
         if (!held)
@@ -357,6 +362,7 @@ public partial class NetMatchRunner : Node
             if (_breakView == null) return;
             _breakView.QueueFree();
             _breakView = null;
+            ShowBreakLeave(false);
             _breakShown = BreakScreen.None;
             _breakWishes = null;
             _breakOpen = BreakScreen.Locker;
@@ -371,7 +377,7 @@ public partial class NetMatchRunner : Node
         int own = _client.HumanNumber;
         bool captain = own != 0 && _client.Lobby is { } lobby && lobby.Slots[own - 1].Captain;
         bool ready = captain && _client.Lobby!.Slots[own - 1].Ready;
-        BreakScreen want = !captain || ready ? BreakScreen.Wait : _breakOpen;
+        BreakScreen want = !captain || ready ? (BreakWait.Votes(_client) ? BreakScreen.Vote : BreakScreen.Wait) : _breakOpen;
         if (want != _breakShown)
         {
             _breakView?.QueueFree();
@@ -389,24 +395,52 @@ public partial class NetMatchRunner : Node
                     _breakView = music;
                     break;
                 case BreakScreen.Locker:
-                    int half = Math.Clamp(_tap.Inner.Match.Ram[0x559] + 1, 1, 4);   // the half after the break, as offline (MatchRunner.HoldBreak)
+                    int half = BreakHalf();
                     var locker = new NetLockerView { Wishes = _breakWishes, InBreak = true, Half = half };
                     locker.Open += item => _breakOpen = item == Kunio.Client.Ui.Screens.LockerRoomScreen.Item.Music ? BreakScreen.Music
                         : item == Kunio.Client.Ui.Screens.LockerRoomScreen.Item.Tactics ? BreakScreen.Tactics : BreakScreen.Locker;
                     _breakView = locker;
                     NetSession.AddLog($"half break: the locker room before half {half}");
                     break;
+                case BreakScreen.Wait:                                              // E30.l: the waiting screen
+                    _breakHalf = BreakHalf();
+                    _breakView = NetWaiting.View(_client, NetWaiting.Kind.None, _text);
+                    NetSession.AddLog("half break: waiting (waiting screen)");
+                    break;
                 default:
                     var wait = new RoomInfoView();
                     wait.Chosen += ChooseInBreak;
                     _breakView = wait;
-                    NetSession.AddLog("half break: waiting");
+                    NetSession.AddLog("half break: waiting (vote)");
                     break;
             }
             if (NetSession.SmokeSeconds > 0) _breakView!.ReadPads = false;
             AddChild(_breakView);
+            ShowBreakLeave(want == BreakScreen.Wait);
         }
         if (_breakView is RoomInfoView { Screen: not null } info) BreakWait.Fill(info.Info, _client, _text, _vote);
+        if (_breakView is Kunio.Client.Ui.Screens.WaitingView waiting) waiting.Info = BreakWait.Info(_client, _text, _breakHalf);
+    }
+
+    // The half after the break, as offline (MatchRunner.HoldBreak).
+    private int BreakHalf() => Math.Clamp(_tap.Inner.Match.Ram[0x559] + 1, 1, 4);
+
+    // E30.l: Выйти из комнаты in the top left corner of the break's waiting screen (the status line is at the bottom, the badge top right).
+    private void ShowBreakLeave(bool show)
+    {
+        if (!show)
+        {
+            _breakLeave?.QueueFree();
+            _breakLeave = null;
+            return;
+        }
+        if (_breakLeave == null)
+        {
+            _breakLeave = new Button { Text = _text["net.leave_room"], Position = new Vector2(8, 8) };
+            _breakLeave.Pressed += () => ChooseInBreak(BreakWait.Leave);
+            AddChild(_breakLeave);
+        }
+        MoveChild(_breakLeave, -1);
     }
 
     private void ChooseInBreak(string id)

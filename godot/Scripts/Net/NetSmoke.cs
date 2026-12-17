@@ -28,6 +28,9 @@ namespace Kunio.Client.Net;
 /// <para>E30.d: two seconds into the match a fifth client, "watcher", joins with the role wish Смотреть (<see cref="JoinSpectator"/>):
 /// the server makes it a spectator and sends it the running match (Start + State); the line gets <c>spectator=ok N</c> when it is
 /// flagged a spectator, has no human number, runs the match and its N confirmed hashes equal the host's, or the run fails.</para>
+/// <para>E30.l: "three" is no captain: while <see cref="NetWaiting"/> says it waits (Team select, the locker room), the lobby keeps the
+/// waiting view it would show (<see cref="ShowWaiting"/>, hidden behind the own captain's screen); the line gets <c>waiting=ok N</c>
+/// with the frames it ran (with KUNIO_SCREENSHOTS: <c>e30l-waiting.png</c>), or the run fails.</para>
 /// </summary>
 public static class NetSmoke
 {
@@ -114,6 +117,8 @@ public static class NetSmoke
 
     public static void AddPilots()
     {
+        WaitingFrames = 0;
+        _waitingShot = false;
         _spectator = null;
         _spectatorHashes = null;
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, 0));
@@ -416,6 +421,46 @@ public static class NetSmoke
         return true;
     }
 
+    /// <summary>E30.l: the frames the waiting view of the non-captain "three" ran in the lobby.</summary>
+    public static int WaitingFrames;
+
+    private static WaitingView? _waiting;
+    private static NetWaiting.Kind _waitingKind;
+    private static bool _waitingShot;
+
+    /// <summary>E30.l: each lobby frame: "three"'s waiting view, made by <see cref="NetWaiting"/> as its own lobby would, under
+    /// <paramref name="lobby"/> and hidden (the own client is a captain and keeps its screens).</summary>
+    public static void ShowWaiting(Node lobby, Kunio.Game.Content.Text.Strings text)
+    {
+        NetClient? three = NetSession.Extra.Count > 1 ? NetSession.Extra[1] : null;
+        NetWaiting.Kind kind = three != null ? NetWaiting.Of(three, false) : NetWaiting.Kind.None;
+        if (_waiting != null && (kind != _waitingKind || !GodotObject.IsInstanceValid(_waiting) || !_waiting.IsInsideTree()))
+        {
+            if (GodotObject.IsInstanceValid(_waiting)) _waiting.QueueFree();
+            _waiting = null;
+        }
+        if (kind == NetWaiting.Kind.None) return;
+        if (_waiting == null)
+        {
+            _waitingKind = kind;
+            _waiting = NetWaiting.View(three!, kind, text);
+            _waiting.Visible = false;
+            lobby.AddChild(_waiting);
+            lobby.MoveChild(_waiting, 0);
+            return;
+        }
+        if (!_waiting.IsNodeReady()) return;
+        NetWaiting.Fill(_waiting, three!, kind, text);
+        WaitingFrames++;
+        if (!_waitingShot && WaitingFrames >= 30 && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots)
+        {
+            _waitingShot = true;
+            System.IO.Directory.CreateDirectory(shots);
+            _waiting.Redraw();
+            _waiting.SavePng(System.IO.Path.Combine(shots, "e30l-waiting.png"));
+        }
+    }
+
     /// <summary>E22.f: the settings over the network match kept it running (null: not tried).</summary>
     public static bool? Esc;
 
@@ -465,6 +510,11 @@ public static class NetSmoke
         stats += " " + spectatorText;
         kitsOk &= spectatorOk;
         if (!spectatorOk) kitText = spectatorText;
+        bool waitingOk = WaitingFrames > 0;                                             // E30.l
+        string waitingText = $"waiting={(waitingOk ? "ok" : "WRONG")} {WaitingFrames}";
+        stats += " " + waitingText;
+        kitsOk &= waitingOk;
+        if (!waitingOk) kitText = waitingText;
         if (!_settingsOk) kitText = settingsText;
         if (!fillOk) kitText = fillText;
         if (!draftOk) kitText = draftText;
