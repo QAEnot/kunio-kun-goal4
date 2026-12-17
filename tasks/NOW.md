@@ -27,23 +27,19 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
-- E30.n: E30.n: update dialog shows net.update.stalled and the retry label after a stall (UpdateFlow.FailureText/GetLabel); UPDATES.md §4 timeout rule and background finish (2026-12-17)
-- E30.m: E30.m: client download robustness: PackageDownloader request timeout (re-send after 5 s when a later request was answered, a probe while the server is silent, Failed 'the server stopped answering' after 30 s with the parts kept; injectable clock, Tick), background worker for manifest planning, inflate, SHA-256, copies and the final check (results applied by Tick; Dispose cancels and waits, no half-written file), inline mode kept as default; UpdateFlow ticks on process_frame, net.update.stalled/retry; 6 new tests (2026-12-17)
-- E30.k: E30.k: update smoke: --update server of 0.9.0 (HostOptions/UpdateRelease) with 0.8.0 bots: a full spectator and a floor-only info spectator decline and watch (Confirmed, RoomInfo), a floor-only bot takes client+editor via PackageDownloader during a match (quarter rate), staged files match the manifest SHA-256, markers, installed side by side; spectator ToList allowed with the room's content, refused with other content, ignored floor-only; no bug found (2026-12-17)
-- E30.l: E30.l: the waiting screen where players wait: NetWaiting (non-captains in team select and the locker room, the wait for the start, mod downloads with progress), LobbyScreen Overlay.Wait and ready in team select, held break on the waiting screen with captains' state (the vote screen while a vote is due, Leave button), NetSmoke waiting=ok N and e30l-waiting.png, net.mods.downloading (2026-12-17)
-- E30.i: Kunio.Updater (wait for the game, move verified staged packages into versions/<v>/, copy packs and mods, start the new client with -- --no-redirect --join), UpdateInstaller/VersionStart/UpdaterCommand in Game.Update, client --join opens the join screen prefilled (key asked again, Enter joins), Запустить/Перезапустить в версии X enabled, Settings → Версии (start choice, start a version), root game/ starts the newest installed version with a loop guard, Build-Release publishes the updater into game/ (2026-12-17)
-- E30.j: E30.j: info spectator: typed RoomInfoRecord (fields 1-11, unknown kept and ignored, wrong-length known malformed; new field 11 team registry numbers), server RoomInfoFeed to floor-only peers (at once, then on change at most once a second) built from the lobby and Match.Clock, LobbyRequest 11 counts floor-only peers in the spectator limit, ServerOptions.TeamName; client NetSession.RoomInfo and the Watch overlay: waiting screen with room, teams, score, half, clock, names, phase (WaitingInfo) (2026-12-17)
+- E30.o: E30.o: netplay smoke reaches the held break with a dropped player (break=ok), a room mod the client lacks (mod=ok), the Watch overlay of a floor-only client (watch=ok); Test-GodotClient -Netplay; captain break readiness latched (2026-12-17)
+- E31.b: E31.b: clipboard paste on the network screen: FieldPaste checks the text per field (address with host:port split, IPv6, port range, name byte limit), Ctrl+V on the field under the cursor or being typed, and the offer box 'Enter — вставить из буфера / Esc — ввести вручную' when typing starts; smoke picture e31b-paste-offer.png; 30 tests (2026-12-17)
+- E31.a: E31.a: network screen keeps several named configs (NetConfigs: Конфигурация №N / Новая конфигурация, Left/Right in a loop, Сохранить/Удалить with a question box, old net section migrated to config 1), new rows Имя конфига/Имя игрока, Создать игру/Подключиться к игре/Дебаг-режим; glyphs №«» in the built-in font; 7 tests (2026-12-17)
+- E31.d: PadBot: an engine-free pad AI for a network client's human (run to the ball, dribble to the goal, shoot B, pass A, fall back; kickoff A), seeded and frame-gated; 7 tests (2026-12-17)
+- E30.q: E30.q: the listen server deflates its own install only when hosting (StartHost) and hands it to ServerCore.SetUpdates on the server thread; waiting peers that did not answer get the late UpdateOffer (2026-12-17)
+- E31.c: LagTransport: ITransport decorator with ping/2 +- jitter delay and loss both ways, changeable at run time (Set); reliable never dropped and ordered (2026-12-17)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E30.o 60m: ["Netplay smoke: held break with a dropped player, a room mod the client lacks, the Watch overlay"](E30-updates-spectators/o-smoke-break-mod/TASK.md)
 - E30.p 60m: ["Release check: two builds of different versions over real UDP (offer, download, restart, --join)"](E30-updates-spectators/p-two-build-run/TASK.md)
-- E30.q 45m: ["Listen server: deflate the own install only when hosting, offer it when ready"](E30-updates-spectators/q-lazy-host-deflate/TASK.md)
-- E31.a 90m: ["Network menu: several saved connection configs (Конфигурация №N, Left/Right, save/delete)"](E31-net-menu/a-configs/TASK.md)
-- E31.c 60m: ["LagTransport: an ITransport wrapper with ping, jitter and loss changeable at run time"](E31-net-menu/c-lag-transport/TASK.md)
-- E31.d 90m: ["PadBot: a simple pad AI for a network client (run to the ball, dribble, shoot, pass)"](E31-net-menu/d-pad-bot/TASK.md)
+- E31.e 90m: ["Debug mode screen: bots (1-11) with per-bot ping, jitter and loss; start a local room with them"](E31-net-menu/e-debug-start/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

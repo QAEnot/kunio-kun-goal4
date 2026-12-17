@@ -2,38 +2,45 @@ using System;
 using System.Collections.Generic;
 using Kunio.Client.Input;
 using Kunio.Game.Content.Text;
+using Kunio.Game.Net.Client;
 
 namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
-/// E22.l: the network game's first screen in the UI kit (E5.m made it with Godot controls): the fields Адрес, Порт, Ключ (shown as
-/// stars) and Имя, then Создать, Подключиться, Переподключиться (when a dropped room can be rejoined) and Назад; a message under them.
+/// E22.l: the network game's first screen in the UI kit (E5.m made it with Godot controls).
 /// Up/Down move the cursor; A on a field starts typing into it (<see cref="Editing"/>: the view feeds the keyboard with
 /// <see cref="Type"/> and <see cref="Erase"/>, Enter or Esc ends it, <see cref="EndEdit"/>); A on an action raises <see cref="Chosen"/>;
 /// B is Назад.
 /// <para>E30.d: the row Роль under the fields switches Играть / Смотреть (<see cref="Watch"/>, A or Left/Right): the Hello role wish
 /// (docs/UPDATES.md §5).</para>
+/// <para>E31.a (developer 2026-12-17): under the header the line «Конфигурация №N» or «Новая конфигурация» with ◀ ▶: Left/Right (off
+/// the Роль row, not while typing) show the next or previous saved config of <see cref="Configs"/> in a loop through the new one
+/// (empty fields); unsaved edits are dropped (the message says so). Fields Имя конфига, Адрес, Порт, Ключ, Имя игрока, the row Роль,
+/// then Сохранить конфигурацию, Удалить конфигурацию (asks first, <see cref="Ask"/>), Создать игру, Подключиться к игре,
+/// Переподключиться (when a dropped room can be rejoined), Назад, Дебаг-режим.</para>
+/// <para>E31.b: <see cref="Paste"/> puts a checked clipboard text into a field (the view reads the clipboard: Ctrl+V on the field
+/// under the cursor, and the offer «Enter — вставить из буфера / Esc — ввести вручную» in <see cref="Prompt"/> when typing starts).</para>
 /// </summary>
 public sealed class JoinMenuScreen : UiScreen
 {
-    public enum Row { Address, Port, Key, Name, Role, Host, Join, Reconnect, Back }
+    public enum Row { ConfigName, Address, Port, Key, Name, Role, Save, Delete, Host, Join, Reconnect, Back, Debug }
 
-    public const int Fields = 4, ValueChars = 17;
-    private const int Top = 40, RowStep = 16, ValueX = 112, MessageY = 192, MessageStep = 11;
-    private static readonly string[] Labels = { "net.address", "net.port", "net.key", "net.name" };
-    private static readonly int[] Limits = { 64, 5, 32, 32 };
+    public const int Fields = 5, ValueChars = 15;
+    private const int ConfigY = 28, Top = 44, RowStep = 11, ActionsGap = 6, ValueX = 120, MessageY = 194, MessageStep = 10;
+    private static readonly string[] Labels = { "net.config_name", "net.address", "net.port", "net.key", "net.player_name" };
+    private static readonly int[] Limits = { 32, 64, 5, 32, 32 };
     private readonly string[] _values = new string[Fields];
 
-    public JoinMenuScreen(Strings text, string address, string port, string key, string name, string? reconnect, bool watch = false) : base(text)
+    public JoinMenuScreen(Strings text, NetConfigs configs, string? reconnect) : base(text)
     {
-        Watch = watch;
-        _values[0] = address;
-        _values[1] = port;
-        _values[2] = key;
-        _values[3] = name;
+        Configs = configs;
         ReconnectText = reconnect;
+        Load();
         Init();
     }
+
+    /// <summary>E31.a: the saved configs; the screen shows <see cref="NetConfigs.Current"/>.</summary>
+    public NetConfigs Configs { get; }
 
     /// <summary>The label of Переподключиться (with the room's address), null: the row is not shown.</summary>
     public string? ReconnectText { get; }
@@ -52,33 +59,88 @@ public sealed class JoinMenuScreen : UiScreen
     /// <summary>The message under the menu (why something failed), null for none.</summary>
     public string? Message { get; set; }
 
+    /// <summary>E31.a: a question in a box over the menu (two lines); A or Start answer yes, B no. Null: none.</summary>
+    public (string First, string Second)? Prompt { get; private set; }
+
+    private Action? _yes, _no;
+
     public string Value(Row field) => _values[(int)field];
 
-    /// <summary>Host, Join, Reconnect or Back chosen.</summary>
+    /// <summary>The values on the screen as a config (to save or to remember).</summary>
+    public NetConfig Shown => new()
+    {
+        Name = _values[(int)Row.ConfigName], Address = _values[(int)Row.Address], Port = _values[(int)Row.Port], Key = _values[(int)Row.Key],
+        PlayerName = _values[(int)Row.Name], Watch = Watch,
+    };
+
+    /// <summary>The screen differs from the stored values of the current config.</summary>
+    public bool Edited => !Shown.SameAs(Configs.Values);
+
+    /// <summary>Save, Delete, Host, Join, Reconnect, Back or Debug chosen.</summary>
     public event Action<Row>? Chosen;
 
     /// <summary>A field starts (true) or stops (false) taking the keyboard.</summary>
     public event Action<bool>? EditChanged;
 
+    /// <summary>E31.a: another config is shown (Left/Right).</summary>
+    public event Action? Switched;
+
     private IReadOnlyList<Row> Rows()
     {
-        var rows = new List<Row> { Row.Address, Row.Port, Row.Key, Row.Name, Row.Role, Row.Host, Row.Join };
+        var rows = new List<Row> { Row.ConfigName, Row.Address, Row.Port, Row.Key, Row.Name, Row.Role, Row.Save, Row.Delete, Row.Host, Row.Join };
         if (ReconnectText != null) rows.Add(Row.Reconnect);
         rows.Add(Row.Back);
+        rows.Add(Row.Debug);
         return rows;
     }
 
     public Row Current => Rows()[Cursor];
 
+    /// <summary>Shows the stored values of the current config.</summary>
+    public void Load()
+    {
+        NetConfig c = Configs.Values;
+        _values[(int)Row.ConfigName] = c.Name;
+        _values[(int)Row.Address] = c.Address;
+        _values[(int)Row.Port] = c.Port;
+        _values[(int)Row.Key] = c.Key;
+        _values[(int)Row.Name] = c.PlayerName;
+        Watch = c.Watch;
+    }
+
+    /// <summary>Opens <see cref="Prompt"/>; <paramref name="yes"/> or <paramref name="no"/> runs when it is answered.</summary>
+    public void Ask(string first, string second, Action yes, Action? no = null)
+    {
+        Prompt = (first, second);
+        _yes = yes;
+        _no = no;
+    }
+
+    /// <summary>Answers <see cref="Prompt"/> (the view's Enter/Esc keys come here too).</summary>
+    public void Answer(bool yes)
+    {
+        if (Prompt == null) return;
+        Action? run = yes ? _yes : _no;
+        Prompt = null;
+        _yes = _no = null;
+        run?.Invoke();
+    }
+
     protected override void Build()
     {
-        Elements.Add(new UiHeader(Text["net.menu_title"]) { Y = 16, X = 64 });
+        Elements.Add(new UiHeader(Text["net.menu_title"]) { Y = 12, X = 64 });
         Elements.Add(new Menu(this));
     }
 
     protected override bool Handle(int pad, byte pressed)
     {
         if (Editing >= 0) return true;
+        if (Prompt != null)
+        {
+            if ((pressed & (PadBits.A | PadBits.Start)) != 0) Answer(yes: true);
+            else if ((pressed & PadBits.B) != 0) Answer(yes: false);
+            return true;
+        }
         int count = Rows().Count;
         if ((pressed & PadBits.Up) != 0) Cursor = (Cursor + count - 1) % count;
         if ((pressed & PadBits.Down) != 0) Cursor = (Cursor + 1) % count;
@@ -87,6 +149,7 @@ public sealed class JoinMenuScreen : UiScreen
             Watch = !Watch;
             Message = null;
         }
+        else if ((pressed & (PadBits.Left | PadBits.Right)) != 0) Switch((pressed & PadBits.Right) != 0);
         else if ((pressed & (PadBits.A | PadBits.Start)) != 0)
         {
             Row row = Current;
@@ -102,10 +165,22 @@ public sealed class JoinMenuScreen : UiScreen
         return true;
     }
 
+    /// <summary>E31.a: the next (or previous) config, the new one between the last and the first.</summary>
+    public void Switch(bool next)
+    {
+        bool dropped = Edited;
+        if (next) Configs.Next();
+        else Configs.Previous();
+        Load();
+        Message = dropped ? Text["net.config_dropped"] : null;
+        Switched?.Invoke();
+    }
+
     /// <summary>A typed character goes into the field being edited (the port takes digits only; each field has a length limit).</summary>
     public void Type(char c)
     {
         if (Editing < 0 || char.IsControl(c)) return;
+        Message = null;
         if (Editing == (int)Row.Port && !char.IsDigit(c)) return;
         string v = _values[Editing];
         if (v.Length >= Limits[Editing]) return;
@@ -119,10 +194,22 @@ public sealed class JoinMenuScreen : UiScreen
         _values[Editing] = _values[Editing].Substring(0, _values[Editing].Length - 1);
     }
 
+    /// <summary>E31.b: the field under the cursor (typed into or not), -1 when the cursor is on another row.</summary>
+    public int FieldAtCursor => Editing >= 0 ? Editing : (int)Current < Fields ? (int)Current : -1;
+
+    /// <summary>E31.b: puts a checked clipboard text (<see cref="FieldPaste.Clean"/>) into <paramref name="field"/>, replacing its value;
+    /// an address's <c>:port</c> goes into Порт.</summary>
+    public void Paste(int field, PastedText text)
+    {
+        _values[field] = text.Value;
+        if (field == (int)Row.Address && text.Port != null) _values[(int)Row.Port] = text.Port;
+        Message = null;
+    }
+
     /// <summary>E30.i: replaces the address, the port and the key (a restart's <c>--join</c>: the key is asked again).</summary>
     public void Fill(string address, string port, string key)
     {
-        _values[(int)Row.Address] = address.Length > Limits[0] ? address[..Limits[0]] : address;
+        _values[(int)Row.Address] = address.Length > Limits[(int)Row.Address] ? address[..Limits[(int)Row.Address]] : address;
         _values[(int)Row.Port] = port;
         _values[(int)Row.Key] = key;
     }
@@ -169,11 +256,14 @@ public sealed class JoinMenuScreen : UiScreen
 
         public override void Draw(UiCanvas canvas, bool focused)
         {
+            string config = _s.Configs.IsNew ? _s.Text["net.config_new"] : _s.Text.Format("net.config_no", _s.Configs.Current + 1);
+            canvas.Centred(ConfigY, "◀ " + config + " ▶", UiColors.Other);
+
             IReadOnlyList<Row> rows = _s.Rows();
             for (int i = 0; i < rows.Count; i++)
             {
                 Row row = rows[i];
-                int y = Top + RowStep * i + (i > Fields ? 8 : 0);       // E30.d: Роль sits with the fields
+                int y = Top + RowStep * i + (row > Row.Role ? ActionsGap : 0);       // E30.d: Роль sits with the fields
                 if (row == Row.Role)
                 {
                     canvas.Text(24, y, _s.Text["net.role"], UiColors.Other);
@@ -181,7 +271,7 @@ public sealed class JoinMenuScreen : UiScreen
                 }
                 else if ((int)row < Fields)
                 {
-                    canvas.Text(24, y, _s.Text[Labels[(int)row]], UiColors.Other);
+                    canvas.Text(24, y, Short(_s.Text[Labels[(int)row]], 12), UiColors.Other);
                     string value = _s._values[(int)row];                                   // E22.r: the key is shown (developer, 2026-12-15)
                     bool editing = _s.Editing == (int)row;
                     if (editing && _s.Frame / 16 % 2 == 0) value += "_";
@@ -192,23 +282,42 @@ public sealed class JoinMenuScreen : UiScreen
                 {
                     string label = row switch
                     {
-                        Row.Host => _s.Text["net.host"],
-                        Row.Join => _s.Text["net.join"],
+                        Row.Save => _s.Text["net.save_config"],
+                        Row.Delete => _s.Text["net.delete_config"],
+                        Row.Host => _s.Text["net.host_game"],
+                        Row.Join => _s.Text["net.join_game"],
                         Row.Reconnect => _s.ReconnectText!,
+                        Row.Debug => _s.Text["net.debug"],
                         _ => _s.Text["common.back"],
                     };
-                    canvas.Text(24, y, Short(label, 28), UiColors.Text);
+                    byte colour = row == Row.Delete && _s.Configs.IsNew ? UiColors.Dim : UiColors.Text;
+                    canvas.Text(24, y, Short(label, 28), colour);
                 }
-                if (i == _s.Cursor) canvas.Marker(16, y);
+                if (i == _s.Cursor && _s.Prompt == null) canvas.Marker(16, y);
             }
 
-            string hint = _s.Editing >= 0 ? _s.Text["net.typing_hint"] : _s.Message ?? "";
+            bool typingHint = _s.Editing >= 0 && _s.Message == null;                 // E31.b: a paste's message shows while typing
+            string hint = typingHint ? _s.Text["net.typing_hint"] : _s.Message ?? "";
             int line = 0;
             foreach (string text in Wrap(hint, 30))
             {
                 if (line == 3) break;
-                canvas.Centred(MessageY + MessageStep * line++, text, _s.Editing >= 0 ? UiColors.Other : UiColors.Used);
+                canvas.Centred(MessageY + MessageStep * line++, text, typingHint ? UiColors.Other : UiColors.Used);
             }
+
+            if (_s.Prompt is { } prompt) DrawPrompt(canvas, prompt.First, prompt.Second);
+        }
+
+        /// <summary>E31.a: the question box in the kit's style (2 px frame as the locker room's, E18.j), centred over the menu.</summary>
+        private static void DrawPrompt(UiCanvas canvas, string first, string second)
+        {
+            List<string> lines = Wrap(first, 26);
+            lines.AddRange(Wrap(second, 26));
+            int height = 16 + 10 * lines.Count, x = (canvas.Width - 224) / 2, y = 112 - height / 2;
+            canvas.Fill(x, y, 224, height, UiColors.Background);
+            canvas.Frame(x, y, 224, height, UiColors.Text);
+            canvas.Frame(x + 1, y + 1, 222, height - 2, UiColors.Text);
+            for (int i = 0; i < lines.Count; i++) canvas.Centred(y + 8 + 10 * i, lines[i], UiColors.Text);
         }
 
         private static string Short(string text, int chars) => text.Length <= chars ? text : text.Substring(0, chars);

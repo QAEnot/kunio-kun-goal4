@@ -31,7 +31,7 @@ public sealed class FontTests : IDisposable
     [Fact]
     public void BuiltInGlyphsAreTheOnesT358Lacks()
     {
-        Assert.Equal(new[] { " ", "#", "*", "/", ";", "=", "Q", "V", "Y", "Z", "\\", "_", "·", "×", "Ё", "Ъ" }, PixelFont.Extra.Keys.OrderBy(k => k, StringComparer.Ordinal));
+        Assert.Equal(new[] { " ", "#", "*", "/", ";", "=", "Q", "V", "Y", "Z", "\\", "_", "«", "·", "»", "×", "Ё", "Ъ", "№" }, PixelFont.Extra.Keys.OrderBy(k => k, StringComparer.Ordinal));
         Assert.All(PixelFont.Extra.Values, g => Assert.Equal(PixelFont.Size, g.Length));
         Assert.Empty(PixelFont.Extra.Keys.Intersect(T358Font.Map.Select(m => m.Char)));
     }

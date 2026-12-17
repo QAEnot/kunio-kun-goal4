@@ -1,7 +1,7 @@
 ---
 id: E31.c
 title: "LagTransport: an ITransport wrapper with ping, jitter and loss changeable at run time"
-status: todo
+status: done
 estimate: 60m
 depends:
 scope: src/Game.Net/Transport/LagTransport.cs; tests/Game.Net.Tests/Transport/; tasks/E31-net-menu/c-lag-transport/

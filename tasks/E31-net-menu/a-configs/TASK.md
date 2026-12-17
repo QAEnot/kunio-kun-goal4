@@ -1,10 +1,10 @@
 ---
 id: E31.a
 title: "Network menu: several saved connection configs (Конфигурация №N, Left/Right, save/delete)"
-status: todo
+status: done
 estimate: 90m
 depends:
-scope: godot/Scripts/Ui/Screens/JoinMenuScreen.cs; godot/Scripts/Net/JoinScreen.cs; src/Game.Net/Client/NetConfigs.cs; tests/Game.Net.Tests/Client/; data/text/; tasks/E31-net-menu/a-configs/
+scope: data/font/extra.json; tests/Game.Content.Tests/FontTests.cs; godot/Scripts/Ui/Screens/JoinMenuScreen.cs; godot/Scripts/Net/JoinScreen.cs; src/Game.Net/Client/NetConfigs.cs; tests/Game.Net.Tests/Client/; data/text/; tasks/E31-net-menu/a-configs/
 assignee: claude
 owner:
 needs:
