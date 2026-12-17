@@ -95,6 +95,8 @@ namespace Kunio.Game.Net.Server
         private readonly Dictionary<int, AuthenticatedPeer> _floor = new Dictionary<int, AuthenticatedPeer>();   // E30.g: by peer
         private readonly Dictionary<int, int[]> _offers = new Dictionary<int, int[]>();   // E30.g: peer → store packages it was offered
         private readonly HashSet<int> _transferRefused = new HashSet<int>();       // E30.g: peers whose refused request was logged
+        private readonly RoomInfoFeed _roomInfo = new RoomInfoFeed();              // E30.j: RoomInfo to the floor-only peers
+        private MatchClock? _finalClock;                                           // E30.j: the last match's score, for the Result phase
         private readonly UpdateTransfer? _transfer;
 
         public ServerCore(ITransport transport, ServerOptions options)
@@ -206,11 +208,88 @@ namespace Kunio.Game.Net.Server
             ExpireSessions(now);
             Flush();
             _transfer?.Pump(now, Match != null, OfferIndex, (peer, chunk) => Send(peer, chunk));   // E30.g, after the match's sends
+            if (!Closed) _roomInfo.Pump(now, RoomInfoNow, (peer, info) => Send(peer, info));          // E30.j
         }
 
         /// <summary>E30.g: the peers welcomed floor-only (another protocol or simulation version): they get only frozen-floor messages
-        /// (UpdateOffer, PackageChunk, ServerNotice, Leave; RoomInfo with E30.j).</summary>
+        /// (UpdateOffer, PackageChunk, ServerNotice, Leave, RoomInfo).</summary>
         public int FloorOnlyCount => _floor.Count;
+
+        /// <summary>E30.j: RoomInfo messages sent to floor-only peers so far.</summary>
+        public int RoomInfoSent => _roomInfo.Sent;
+
+        /// <summary>E30.j (docs/UPDATES.md §5): the room as an info spectator sees it: name, phase, the server's game version, the
+        /// spectators (the lobby's and the floor-only peers), why the room waits; from the locker room on the teams; in a match the score,
+        /// the half's clock and the half (<see cref="INetMatch.Clock"/>; omitted when the match has none), in the result the last score;
+        /// the people with side and flags.</summary>
+        public RoomInfoRecord RoomInfoNow()
+        {
+            LobbyDraft draft = Lobby.State.Draft;
+            LobbyPhase phase = Lobby.Phase;
+            var r = new RoomInfoRecord
+            {
+                RoomName = RoomInfoRecord.Fit(Lobby.RoomName),
+                Phase = phase,
+                GameVersion = RoomInfoRecord.Fit(_options.GameVersion),
+                Spectators = Math.Min(255, Lobby.SpectatorCount + _floor.Count),
+                Waiting = phase switch
+                {
+                    LobbyPhase.TeamSelect => WaitingReason.TeamSelect,
+                    LobbyPhase.Tactics => WaitingReason.LockerRoom,
+                    LobbyPhase.Match when Match != null && (_breakSince >= 0 || Match.HeldBreak) => WaitingReason.Break,
+                    LobbyPhase.Match when Match != null && _history.Count == 0 => WaitingReason.Start,
+                    _ => WaitingReason.None,
+                },
+            };
+            if (phase == LobbyPhase.Tactics || phase == LobbyPhase.Match || phase == LobbyPhase.Result)
+            {
+                var names = new string[2];
+                var numbers = new int[2];
+                for (int t = 0; t < 2; t++)
+                {
+                    int look = Lobby.Series.Pick(t) >= 0 ? Lobby.Series.Pick(t) : Lobby.Config.Team(t);
+                    int registry = Lobby.ModTeam(t) >= 0 ? Lobby.ModTeam(t) : look;
+                    numbers[t] = registry >= 0 && registry < RoomInfoRecord.NoTeam ? registry : RoomInfoRecord.NoTeam;
+                    string? name = _options.TeamName?.Invoke(registry);
+                    names[t] = RoomInfoRecord.Fit(name ?? (look >= 0 && look < RoomInfoFeed.ClassicTeamNames.Count ? RoomInfoFeed.ClassicTeamNames[look] : ""));
+                }
+
+                r.TeamNames = names;
+                r.Teams = numbers;
+            }
+
+            MatchClock? clock = Match?.Clock;
+            if (clock is MatchClock c)
+            {
+                r.Score = new[] { Math.Min(255, c.Score0), Math.Min(255, c.Score1) };
+                r.ClockSeconds = Math.Max(0, Math.Min(ushort.MaxValue, c.Seconds));
+                r.Half = Math.Max(0, Math.Min(255, c.Half));
+            }
+            else if (phase == LobbyPhase.Result && _finalClock is MatchClock last)
+                r.Score = new[] { Math.Min(255, last.Score0), Math.Min(255, last.Score1) };
+
+            var people = new List<RoomInfoPlayer>();
+            foreach (int id in Lobby.PlayerIds)
+            {
+                if (people.Count == 255) break;
+                int side = draft.Place(id).Side;
+                byte at = Lobby.IsSpectator(id) ? RoomInfoPlayer.SpectatorSide : side >= 0 ? (byte)side : RoomInfoPlayer.ListSide;
+                int flags = (id == draft.Captain(0) || id == draft.Captain(1) ? RoomInfoPlayer.CaptainFlag : 0)
+                    | (id == Lobby.Host ? RoomInfoPlayer.HostFlag : 0) | (Lobby.HumanNumberOf(id) != 0 ? RoomInfoPlayer.PlaysFlag : 0);
+                people.Add(new RoomInfoPlayer(at, (byte)flags, RoomInfoRecord.Fit(Lobby.NameOf(id))));
+            }
+
+            foreach (PlayerSession kept in _sessions.All)                               // dropped, slot kept (§10)
+            {
+                if (!kept.Dropped || people.Count == 255) continue;
+                int side = draft.Place(kept.PlayerId).Side;
+                int flags = RoomInfoPlayer.DroppedFlag | (kept.KeptNumber != 0 ? RoomInfoPlayer.PlaysFlag : 0);
+                people.Add(new RoomInfoPlayer(side >= 0 ? (byte)side : RoomInfoPlayer.ListSide, (byte)flags, RoomInfoRecord.Fit(kept.Name)));
+            }
+
+            r.Players = people;
+            return r;
+        }
 
         /// <summary>E30.g: package bytes sent so far (all peers).</summary>
         public long UpdateBytesSent => _transfer?.Sent ?? 0;
@@ -271,6 +350,7 @@ namespace Kunio.Game.Net.Server
                 Log?.Invoke($"peer {p.Peer} ({p.Name}) joined floor-only: protocol {p.Protocol}, simulation "
                     + $"{p.SimulationVersion?.ToString() ?? "-"}, game version {p.GameVersion}, platform {p.Platform ?? "-"}");
                 Offer(p, canWatchFully: false);
+                _roomInfo.Add(p.Peer);                                                  // E30.j: the room's info from the next Tick
                 return;
             }
 
@@ -404,6 +484,7 @@ namespace Kunio.Game.Net.Server
             _transferRefused.Remove(peer);
             if (_floor.Remove(peer, out AuthenticatedPeer? floor))
             {
+                _roomInfo.Remove(peer);                                                 // E30.j
                 Log?.Invoke($"peer {peer} ({floor.Name}) left (floor-only): {reason}");
                 return;
             }
@@ -736,6 +817,13 @@ namespace Kunio.Game.Net.Server
         {
             if (request.Action != LobbyAction.StartMatch)
             {
+                // E30.j (E30.g's gap): the floor-only peers take spectator slots too.
+                if (request.Action == LobbyAction.ToSpectators && !Lobby.IsSpectator(player) && Lobby.SpectatorCount + _floor.Count >= Lobby.MaxSpectators)
+                {
+                    reason = "the spectators are full";
+                    return;
+                }
+
                 // E30.h (E30.d's finding): a role switch changes the Players spectator bit, so Players goes out again.
                 if (Lobby.Apply(player, request, out reason) && (request.Action == LobbyAction.ToSpectators || request.Action == LobbyAction.ToList))
                     _playersChanged = true;
@@ -776,6 +864,7 @@ namespace Kunio.Game.Net.Server
         private void Begin(INetMatch match, ushort seed)
         {
             Match = match;
+            _finalClock = null;
             long t0 = _options.Clock() + _options.StartDelayMs;
             _clock = new StepClock(t0);
             _resend = null;
@@ -1225,6 +1314,7 @@ namespace Kunio.Game.Net.Server
         private void Finish(INetMatch match)
         {
             int winner = match.Winner;
+            _finalClock = match.Clock;                                                  // E30.j: the result's score for RoomInfo
             Match = null;
             Lobby.FinishMatch(winner);
             Log?.Invoke($"match over after {_history.Count} steps, winner {winner}");

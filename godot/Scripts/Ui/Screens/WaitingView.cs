@@ -27,8 +27,22 @@ public partial class WaitingView : UiScreenView
     /// <summary>The match whose teams stand left and right (the default kits; null: <see cref="KunioSession.Config"/>).</summary>
     public MatchConfig? Config { get; set; }
 
-    /// <summary>Another message (null: the locker room's).</summary>
-    public string? Message { get; set; }
+    private string? _message;
+    private WaitingInfo? _info;
+
+    /// <summary>Another message (null: the locker room's); settable any time (E30.j).</summary>
+    public string? Message
+    {
+        get => _message;
+        set { _message = value; if (_screen != null) _screen.Message = value; }
+    }
+
+    /// <summary>E30.j: the room's information around the figures (an info spectator), settable any time; null: none.</summary>
+    public WaitingInfo? Info
+    {
+        get => _info;
+        set { _info = value; if (_screen != null) _screen.Info = value; }
+    }
 
     /// <summary>A download in progress (bytes done, in all); null: no progress line.</summary>
     public (long Done, long Total)? Progress
@@ -69,7 +83,7 @@ public partial class WaitingView : UiScreenView
             try { ball = new WaitingBall(rom, chr); }
             catch (System.NotSupportedException e) { Godot.GD.PrintErr($"Waiting screen: no ball ({e.Message})"); }
         }
-        _screen = new WaitingScreen(ClientText.For(settings), left, right, KunioSession.SpriteImage, ball) { Message = Message, Progress = _progress };
+        _screen = new WaitingScreen(ClientText.For(settings), left, right, KunioSession.SpriteImage, ball) { Message = _message, Progress = _progress, Info = _info };
         return _screen;
     }
 }

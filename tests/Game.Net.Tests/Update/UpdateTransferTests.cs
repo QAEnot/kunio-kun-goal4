@@ -16,7 +16,7 @@ namespace Kunio.Game.Net.Tests.Update;
 public sealed class UpdateTransferTests
 {
     /// <summary>Every frozen-floor message type (docs/UPDATES.md §2): all a floor-only peer may ever be sent.</summary>
-    private static readonly HashSet<MessageType> Floor = new()
+    internal static readonly HashSet<MessageType> Floor = new()
     {
         MessageType.Hello, MessageType.Challenge, MessageType.Auth, MessageType.Welcome, MessageType.Reject, MessageType.Leave,
         MessageType.ServerNotice, MessageType.UpdateOffer, MessageType.UpdateChoice, MessageType.PackageRequest,
@@ -24,7 +24,7 @@ public sealed class UpdateTransferTests
     };
 
     /// <summary>A client with its own versions; it records every message after the handshake, chunks by (package, file, offset).</summary>
-    private sealed class Peer
+    internal sealed class Peer
     {
         public readonly MemoryTransport Transport;
         public readonly ClientHandshake Handshake;
@@ -55,9 +55,9 @@ public sealed class UpdateTransferTests
         public IEnumerable<T> Got<T>() where T : Message => Received.OfType<T>();
     }
 
-    private static void Pump(Room room, int ms, params Peer[] peers) => room.Pump(ms, () => { foreach (Peer p in peers) p.Transport.Poll(); });
+    internal static void Pump(Room room, int ms, params Peer[] peers) => room.Pump(ms, () => { foreach (Peer p in peers) p.Transport.Poll(); });
 
-    private static Peer Join(Room room, Peer p)
+    internal static Peer Join(Room room, Peer p)
     {
         for (int i = 0; i < 500 && p.Handshake.State != HandshakeState.Welcomed; i++) Pump(room, 1, p);
         Assert.Equal(HandshakeState.Welcomed, p.Handshake.State);

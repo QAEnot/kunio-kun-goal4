@@ -6,6 +6,11 @@ using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Ui.Screens;
 
+/// <summary>E30.j: what an info spectator reads around the waiting screen's figures (docs/UPDATES.md §5): header lines at the top (above
+/// the message), a column of names under each side's figures, footer lines at the bottom. Lines too wide are cut; lines that would reach
+/// the message, the sprites or each other are left out.</summary>
+public sealed record WaitingInfo(IReadOnlyList<string> Header, IReadOnlyList<string> Left, IReadOnlyList<string> Right, IReadOnlyList<string> Footer);
+
 /// <summary>
 /// E30.e: the waiting screen (docs/UPDATES.md §6, developer 2026-12-16): the locker room's coach and captain (E18.j) on the left and
 /// mirrored on the right, the match's ball spinning in place in the middle (<see cref="WaitingBall"/>: the loader), above it centred
@@ -53,6 +58,9 @@ public sealed class WaitingScreen : UiScreen
     /// <summary>A download in progress: bytes done and in all (null: no progress line). The API of mod downloads and updates (E7.w,
     /// E30.h).</summary>
     public (long Done, long Total)? Progress { get; set; }
+
+    /// <summary>E30.j: the room's information around the figures (an info spectator); null: none.</summary>
+    public WaitingInfo? Info { get; set; }
 
     /// <summary>The layout of the last frame drawn (tests, screenshots).</summary>
     public WaitingLayout? Layout => _layout;
@@ -124,6 +132,49 @@ public sealed class WaitingScreen : UiScreen
                 string line = WaitingLayout.Progress(_s.Say(ProgressId, WaitingLayout.DefaultProgress), progress.Done, progress.Total);
                 canvas.Text(layout.ProgressBox(UiCanvas.Measure(line)).X, layout.ProgressY, line, UiColors.Text);
             }
+            if (_s.Info is { } info) DrawInfo(canvas, layout, info, _s.Progress != null);
+        }
+
+        // E30.j: the header above the message (or the sprites), the names under the figures (and the progress line), the footer at the
+        // bottom; each line centred in its column and cut to fit.
+        private static void DrawInfo(UiCanvas canvas, WaitingLayout layout, WaitingInfo info, bool progress)
+        {
+            int top = layout.Lines.Count > 0 ? layout.Lines[0].Y : layout.ProgressY;
+            foreach (PixelBox box in layout.Sprites) if (!box.IsEmpty) top = Math.Min(top, box.Y);
+            int full = canvas.Width - 2 * WaitingLayout.Margin;
+            for (int i = 0, y = 8; i < info.Header.Count && y + WaitingLayout.GlyphHeight <= top - 4; i++, y += WaitingLayout.LineHeight)
+                Centred(canvas, info.Header[i], canvas.Width / 2, full, y, i == 0 ? UiColors.Text : UiColors.Other);
+
+            int footerTop = canvas.Height - 4 - info.Footer.Count * WaitingLayout.LineHeight;
+            for (int i = 0; i < info.Footer.Count; i++)
+                Centred(canvas, info.Footer[i], canvas.Width / 2, full, footerTop + 2 + i * WaitingLayout.LineHeight, UiColors.Dim);
+
+            int y0 = layout.ProgressY + (progress ? WaitingLayout.LineHeight : 0);
+            foreach (PixelBox box in layout.Sprites) if (!box.IsEmpty) y0 = Math.Max(y0, box.Bottom + 4);
+            int half = canvas.Width / 2 - 8;
+            for (int side = 0; side < 2; side++)
+            {
+                IReadOnlyList<string> names = side == 0 ? info.Left : info.Right;
+                int centre = side == 0 ? canvas.Width / 4 : canvas.Width * 3 / 4;
+                for (int i = 0, y = y0; i < names.Count && y + WaitingLayout.GlyphHeight <= footerTop; i++, y += WaitingLayout.LineHeight)
+                    Centred(canvas, names[i], centre, half, y, UiColors.Other);
+            }
+        }
+
+        private static void Centred(UiCanvas canvas, string text, int centre, int maxWidth, int y, byte colour)
+        {
+            string line = Cut(text, maxWidth);
+            int x = Math.Max(0, centre - UiCanvas.Measure(line) / 2);
+            canvas.Text(x, y, line, colour);
+        }
+
+        /// <summary>The longest start of <paramref name="text"/> that fits <paramref name="maxWidth"/> pixels.</summary>
+        public static string Cut(string text, int maxWidth)
+        {
+            if (UiCanvas.Measure(text) <= maxWidth) return text;
+            int n = text.Length;
+            while (n > 0 && UiCanvas.Measure(text[..n]) > maxWidth) n--;
+            return text[..n].TrimEnd();
         }
     }
 }

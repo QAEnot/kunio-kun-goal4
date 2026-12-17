@@ -698,6 +698,11 @@
         "net.update.no_install": "Скачивать можно только в собранную игру (папка game с manifest.json).",
         "net.update.bad_version": "Версию {0} нельзя поставить рядом.",
         "net.update.watching": "Комната на версии {0}: вы её зритель.",
+        "net.info.draft": "Капитаны набирают команды",
+        "net.info.start": "Матч вот-вот начнётся",
+        "net.info.match": "Идёт матч",
+        "net.info.result": "Матч окончен",
+        "net.info.people": "В списке {0}, зрителей {1}",
         "wait.locker": "Команды в раздевалках делают что то важное",
         "wait.progress": "Загрузка {0} / {1} МБ",
         "draft.hint": "A выбор  B отмена  START капитан"

@@ -1,10 +1,10 @@
 ---
 id: E30.j
 title: "Info spectator: RoomInfo from the server, the client info screen"
-status: todo
+status: done
 estimate: 60m
 depends: E30.d, E30.g, E30.h
-scope: src/Game.Net/Server/; godot/Scripts/Net/; godot/Scripts/Ui/; tests/Game.Net.Tests/; tasks/E30-updates-spectators/j-info-spectator/
+scope: src/Game.Net/Server/; src/Game.Net/Messages/RoomInfoRecord.cs; godot/Scripts/Net/; godot/Scripts/Ui/; data/text/; docs/UPDATES.md; tests/Game.Net.Tests/; tasks/E30-updates-spectators/j-info-spectator/
 owner:
 needs:
 ---
@@ -34,6 +34,6 @@ docs/UPDATES.md §5 (field ids). Extensible: unknown fields skipped.
 `python scripts/task.py test Game.Net.Tests "RoomInfo"`; expected: all pass.
 
 ## Done when
-- [ ] The goal holds; tests pass.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.j: …`.
+- [x] The goal holds; tests pass.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.j: …`.

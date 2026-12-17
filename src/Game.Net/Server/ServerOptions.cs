@@ -86,5 +86,9 @@ namespace Kunio.Game.Net.Server
         public int UpdateRate { get; set; } = DefaultUpdateRate;
 
         public const int DefaultUpdateRate = 4_000_000, ListenUpdateRate = 1_000_000;
+
+        /// <summary>E30.j: the name RoomInfo gives a team by registry number (a mod team's own name); null or a null answer: the classic
+        /// team's English name (<see cref="RoomInfoFeed.ClassicTeamNames"/>) of the team's look.</summary>
+        public Func<int, string?>? TeamName { get; set; }
     }
 }

@@ -100,6 +100,10 @@ public static class NetSession
     /// <summary>E30.h: the server's offer to <see cref="Client"/> and its download (null: none came).</summary>
     public static UpdateFlow? Update { get; private set; }
 
+    /// <summary>E30.j (docs/UPDATES.md §5): the room as the server last described it to <see cref="Client"/> as an info spectator
+    /// (floor-only: another protocol or simulation); null: none came.</summary>
+    public static RoomInfoRecord? RoomInfo { get; private set; }
+
     // E30.h (docs/UPDATES.md §4): a listen server offers the client and the editor it runs from. Their files are checked and deflated
     // once per run on a background thread (a release client is ≈ 190 MB: seconds of work), started when the netplay menu opens; a host
     // started before that is done offers nothing (logged).
@@ -194,6 +198,11 @@ public static class NetSession
                     + (offer.Packages.Count == 0 ? "no packages" : string.Join(", ", offer.Packages.Select(p => $"{p.Name} {p.Version}"))));
             }
             else if (m is PackageChunk part && ReferenceEquals(client, Client)) Update?.OnChunk(part);
+            else if (m is RoomInfo info && ReferenceEquals(client, Client))   // E30.j: the info spectator's view of the room
+            {
+                try { RoomInfo = RoomInfoRecord.Read(info); }
+                catch (FormatException e) { AddLog("room info: malformed: " + e.Message); }
+            }
         };
         client.MatchStarted += m => m.Session.StepConfirmed += (step, h) => { if ((step + 1) % ServerCore.HashInterval == 0) hashes[step] = h; };
         client.MatchEnded += () => { if (ReferenceEquals(client, Client)) Tap = null; };
@@ -241,6 +250,7 @@ public static class NetSession
         s_downloadClient = null;
         Update?.Dispose();                                                      // E30.h: the parts stay for a resume
         Update = null;
+        RoomInfo = null;                                                        // E30.j
         if (s_ownContent != null)                                               // E7.w: back to the player's own mods
         {
             KunioSession.UsePack(s_ownContent);
