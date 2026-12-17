@@ -10,8 +10,13 @@ namespace Kunio.Game.Net.Authentication
     /// <summary>A client the server authenticated: its peer, player id (1..32), name and reconnect token.</summary>
     public sealed class AuthenticatedPeer
     {
-        internal AuthenticatedPeer(int peer, byte playerId, string name, byte[] token, HelloRole role = HelloRole.Play, string gameVersion = "")
+        internal AuthenticatedPeer(int peer, byte playerId, string name, byte[] token, HelloRole role = HelloRole.Play, string gameVersion = "",
+            bool floorOnly = false, string? platform = null, ushort protocol = Hello.CurrentProtocol, ushort? simulation = null)
         {
+            FloorOnly = floorOnly;
+            Platform = platform;
+            Protocol = protocol;
+            SimulationVersion = simulation;
             Peer = peer;
             PlayerId = playerId;
             Name = name;
@@ -25,6 +30,16 @@ namespace Kunio.Game.Net.Authentication
 
         /// <summary>E30.c: the client's game version (may differ from the server's, developer 2026-12-17).</summary>
         public string GameVersion { get; }
+
+        /// <summary>E30.g (docs/UPDATES.md §1, §2): another protocol (≥ <see cref="Hello.FloorProtocol"/>) or simulation version:
+        /// the peer can decode only the frozen floor; it is offered the update and may watch the room's info, nothing else.</summary>
+        public bool FloorOnly { get; }
+
+        /// <summary>E30.g: the Hello's platform (<c>windows-x64</c>, <c>linux-x64</c>), null when not sent.</summary>
+        public string? Platform { get; }
+
+        public ushort Protocol { get; }
+        public ushort? SimulationVersion { get; }
 
         public int Peer { get; }
         public byte PlayerId { get; }
@@ -53,6 +68,10 @@ namespace Kunio.Game.Net.Authentication
             public byte[] ServerNonce = Array.Empty<byte>();
             public HelloRole Wish;
             public string GameVersion = "";
+            public bool FloorOnly;
+            public string? Platform;
+            public ushort Protocol;
+            public ushort? Simulation;
         }
 
         private readonly ITransport _transport;
@@ -98,6 +117,12 @@ namespace Kunio.Game.Net.Authentication
         /// wished one is full) or null for Reject(Full). Set, it replaces the id count limit of <see cref="MaxPlayers"/>: ids go
         /// up to <see cref="Welcome.MaxPlayerId"/>.</summary>
         public Func<HelloRole, HelloRole?>? AssignRole { get; set; }
+
+        /// <summary>E30.g (docs/UPDATES.md §1, §2): set, a client of another protocol (≥ <see cref="Hello.FloorProtocol"/>) or
+        /// simulation version is authenticated as usual instead of Reject(VersionMismatch) and welcomed as
+        /// <see cref="AuthenticatedPeer.FloorOnly"/> when this says there is room (else Reject(Full)). Null: rejected as before.
+        /// A protocol below the floor is always rejected.</summary>
+        public Func<bool>? FloorOnlyRoom { get; set; }
 
         /// <summary>Raised when a peer is welcomed.</summary>
         public event Action<AuthenticatedPeer>? Authenticated;
@@ -145,8 +170,9 @@ namespace Kunio.Game.Net.Authentication
             {
                 case Hello hello when p.Stage == Stage.AwaitHello:
                     // E30.c (developer 2026-12-17): the game version may differ; the protocol and the simulation version must match
-                    // (another simulation is an info spectator once E30.g/E30.j exist; until then it is rejected).
-                    if (hello.Protocol != Hello.CurrentProtocol || hello.SimulationVersion != SimulationVersion.Current)
+                    // to play or watch fully. E30.g: another one at or above the floor is welcomed floor-only (offered the update).
+                    bool other = hello.Protocol != Hello.CurrentProtocol || hello.SimulationVersion != SimulationVersion.Current;
+                    if (other && (hello.Protocol < Hello.FloorProtocol || FloorOnlyRoom == null))
                     {
                         Reject(peer, p, CloseReason.VersionMismatch, $"server {_gameVersion} p{Hello.CurrentProtocol} s{SimulationVersion.Current}");
                         Failed?.Invoke(peer, $"protocol {hello.Protocol}, simulation {hello.SimulationVersion?.ToString() ?? "-"}, version {hello.GameVersion}");
@@ -162,6 +188,10 @@ namespace Kunio.Game.Net.Authentication
                     p.Name = hello.PlayerName;
                     p.Wish = hello.Role ?? HelloRole.Play;
                     p.GameVersion = hello.GameVersion;
+                    p.FloorOnly = other;
+                    p.Platform = hello.Platform;
+                    p.Protocol = hello.Protocol;
+                    p.Simulation = hello.SimulationVersion;
                     p.ServerNonce = new byte[Challenge.NonceSize];
                     _random(p.ServerNonce);
                     p.Stage = Stage.AwaitAuth;
@@ -221,7 +251,17 @@ namespace Kunio.Game.Net.Authentication
             }
 
             HelloRole role = p.Wish;
-            if (AssignRole != null)
+            if (p.FloorOnly)
+            {
+                if (FloorOnlyRoom?.Invoke() != true)
+                {
+                    Reject(peer, p, CloseReason.Full, "room full");
+                    return;
+                }
+
+                role = HelloRole.Watch;
+            }
+            else if (AssignRole != null)
             {
                 if (!(AssignRole(p.Wish) is HelloRole given))
                 {
@@ -242,7 +282,8 @@ namespace Kunio.Game.Net.Authentication
             var token = new byte[Welcome.TokenSize];
             _random(token);
             _peers.Remove(peer);
-            var welcomed = new AuthenticatedPeer(peer, (byte)playerId, p.Name, token, role, p.GameVersion);
+            var welcomed = new AuthenticatedPeer(peer, (byte)playerId, p.Name, token, role, p.GameVersion, p.FloorOnly, p.Platform,
+                p.Protocol, p.Simulation);
             _done[peer] = welcomed;
             Send(peer, new Welcome(playerId, _key.ServerProof(auth.ClientNonce, p.ServerNonce), token));
             Authenticated?.Invoke(welcomed);

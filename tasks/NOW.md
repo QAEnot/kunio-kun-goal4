@@ -25,19 +25,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E30.g: E30.g: server update offer: floor-only peers (another protocol >= 8 or simulation) authenticated and sent only frozen-floor messages, UpdateOffer after Welcome (platform-filtered client/editor/server packages, optional for another game version), UpdateStore (manifest-checked, deflated once, dedup, temp cache), UpdateTransfer (token bucket --update-rate 4 MB/s, quarter during a match, queued not dropped, end chunk past the end), channel 2 ReliableUnordered for PackageRequest/Chunk, --update <dir> via UpdateRelease (Game.Update), decline keeps the peer (2026-12-17)
 - E30.e: E30.e: animated waiting screen: WaitingLayout/WaitingBall (engine free: locker room figures left and mirrored right, the match's ball rolling in place, balanced centred text above every sprite, progress line), WaitingScreen/WaitingView in the client; hooks and text ids handed off (2026-12-17)
 - E30.f: release manifests: Kunio.Game.Update.PackageManifest (strict JSON, path rules, Verify, SHA-256 identity, signatures kept), tools/Kunio.ReleaseManifest (versions/write/verify), Build-Release.ps1 writes manifest.json (client), manifest.editor.json, manifest.server-windows-x64.json, manifest.server-linux-x64.json; -ManifestsOnly (2026-12-17)
 - E30.c: server spectator role: Hello role wish with fallback, --max-spectators (16) apart from --max-players, LobbyRequest 11/12, Players spectator bit, Start+State to a spectator joining a running match; another game version admitted (protocol and simulation must match) (2026-12-17)
 - E30.b: protocol 8: frozen handshake floor with extension tails, Hello simulation version/role/platform, UpdateOffer/UpdateChoice/PackageRequest/PackageChunk/RoomInfo, Players spectator bit and ids 1..64, SimulationVersion with a golden match; play allowed across game versions (decision) (2026-12-17)
 - E30.a: design: docs/UPDATES.md (protocol 8 frozen floor, packages by SHA-256 without signing, spectator role, info spectator, waiting screen, side-by-side updater); cards E30.b-k (2026-12-17)
-- E25.af: the presentation's vehicle is drawn after the bars are filled, so it shows outside the 4:3 picture; vehicle decisions in DECISIONS.md (2026-12-17)
 
 ## In progress
 - none
 
 ## Ready for claude
 - E30.d 60m: ["Client: spectator flow (join choice, lobby, badge, match view)"](E30-updates-spectators/d-client-spectators/TASK.md)
-- E30.g 60m: ["Server: --update <dir>, UpdateOffer and package transfer"](E30-updates-spectators/g-server-offer/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

@@ -14,8 +14,8 @@ namespace Kunio.Game.Net.Tests.Server;
 /// network, with a fake match (no ROM) and once with the real one.</summary>
 public sealed class ServerCoreTests
 {
-    private const string Version = "0.9.0", Key = "room-key";
-    private static readonly byte[] PackHash = Enumerable.Range(0, 32).Select(i => (byte)(i * 5 + 1)).ToArray();
+    internal const string Version = "0.9.0", Key = "room-key";
+    internal static readonly byte[] PackHash = Enumerable.Range(0, 32).Select(i => (byte)(i * 5 + 1)).ToArray();
 
     /// <summary>A match without the ROM: the state is a hash of every input and command; <see cref="Frames"/> per step.</summary>
     internal sealed class FakeMatch : INetMatch

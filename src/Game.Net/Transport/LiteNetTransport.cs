@@ -7,7 +7,7 @@ namespace Kunio.Game.Net.Transport
 {
     /// <summary>
     /// <see cref="ITransport"/> over UDP with LiteNetLib (E5.b, NETPLAY.md §2). Channel 0 is <see cref="DeliveryMethod.ReliableOrdered"/>,
-    /// channel 1 <see cref="DeliveryMethod.Unreliable"/>. LiteNetLib's connection key is not used (it travels in clear): every request
+    /// channel 1 <see cref="DeliveryMethod.Unreliable"/>, channel 2 (E30.g) <see cref="DeliveryMethod.ReliableUnordered"/>. LiteNetLib's connection key is not used (it travels in clear): every request
     /// the allow callback admits is accepted with an empty key, and the application handshake (E5.d) authenticates. Peer ids are
     /// LiteNetLib's <see cref="NetPeer.Id"/>.
     /// </summary>
@@ -38,7 +38,8 @@ namespace Kunio.Game.Net.Transport
             _listener.NetworkReceiveEvent += (peer, reader, channel, method) =>
             {
                 byte[] data = reader.GetRemainingBytes();
-                Received?.Invoke(peer.Id, method == DeliveryMethod.ReliableOrdered ? Channels.Reliable : Channels.Unreliable, data);
+                Received?.Invoke(peer.Id, method == DeliveryMethod.ReliableOrdered ? Channels.Reliable
+                    : method == DeliveryMethod.ReliableUnordered ? Channels.Bulk : Channels.Unreliable, data);
             };
         }
 
@@ -72,7 +73,8 @@ namespace Kunio.Game.Net.Transport
         {
             Channels.Check(channel);
             if (!_peers.TryGetValue(peer, out NetPeer? p)) return;
-            p.Send(data.ToArray(), channel == Channels.Reliable ? DeliveryMethod.ReliableOrdered : DeliveryMethod.Unreliable);
+            p.Send(data.ToArray(), channel == Channels.Reliable ? DeliveryMethod.ReliableOrdered
+                : channel == Channels.Bulk ? DeliveryMethod.ReliableUnordered : DeliveryMethod.Unreliable);
         }
 
         public void Poll() => _manager.PollEvents();
