@@ -91,6 +91,7 @@ public partial class JoinScreen : UiScreenView
         if (_smokeJoin && _menu.Frame == 3)                                     // E30.p: the picture of --join, then the key and Enter
         {
             _smokeJoin = false;
+            _menu.Answer(yes: false);                                           // E31.b: the developer's clipboard offered: Esc
             UpdateReleaseSmoke.JoinShown(this);
             foreach (char c in UpdateReleaseSmoke.Key) _menu.Type(c);
             _menu.EndEdit();

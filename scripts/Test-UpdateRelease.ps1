@@ -56,8 +56,7 @@ if (-not ($Reuse -and (Test-Path -LiteralPath (Join-Path $rootB 'game/manifest.j
     Step "build B ($verB) from a temporary worktree of HEAD"
     $src = Join-Path $Work 'src-b'
     if (Test-Path -LiteralPath $src) { Invoke-RepoGit worktree remove --force $src | Out-Null; if (Test-Path -LiteralPath $src) { Remove-Item -LiteralPath $src -Recurse -Force } }
-    Invoke-RepoGit worktree prune | Out-Null
-    if ((Invoke-RepoGit worktree add --detach $src HEAD) -ne 0) { Fail 'git worktree add failed' }
+    if ((Invoke-RepoGit worktree add --force --detach $src HEAD) -ne 0) { Fail 'git worktree add failed' }
     try {
         $file = Join-Path $src 'src/Game.Net/Messages/HandshakeMessages.cs'
         $text = [System.IO.File]::ReadAllText($file)
@@ -69,7 +68,6 @@ if (-not ($Reuse -and (Test-Path -LiteralPath (Join-Path $rootB 'game/manifest.j
     finally {
         Invoke-RepoGit worktree remove --force $src | Out-Null
         if (Test-Path -LiteralPath $src) { Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue }
-        Invoke-RepoGit worktree prune | Out-Null
     }
 }
 $manA = Get-Content -LiteralPath (Join-Path $rootA 'game/manifest.json') -Raw | ConvertFrom-Json
@@ -190,7 +188,7 @@ try {
     if (Test-Path -LiteralPath $updaterLog) { Get-Content -LiteralPath $updaterLog | ForEach-Object { "   updater: $_" } | Write-Output } else { Fail 'no updater.log' }
     $shown = Line 'accept' "^\S+ $([regex]::Escape($verB)) join screen "
     $exeB = Join-Path $rootA "versions\$verB\game\Kunio.exe"
-    if (-not $shown -or $shown -notmatch [regex]::Escape("exe=$($exeB -replace '\\', '/')") -or $shown -notmatch 'redirected=1' -or
+    if (-not $shown -or ($shown -replace '\\', '/') -notmatch [regex]::Escape("exe=$($exeB -replace '\\', '/')") -or $shown -notmatch 'redirected=1' -or
         $shown -notmatch '--no-redirect' -or $shown -notmatch [regex]::Escape("--join 127.0.0.1:$Port")) { Fail "B's client was not started from versions\$verB with --no-redirect --join: $shown" }
     if (-not (Line 'accept' "^\S+ $([regex]::Escape($verB)) done joined without an offer: stage=Lobby")) { Fail "B's client did not join the room" }
     if (Test-Path -LiteralPath $staging) { Fail 'the staging folder is still there after the updater' }
@@ -209,7 +207,7 @@ try {
     Write-Output "   root: $($redirect.Line)"
     Wait-Until { Line 'root' "^\S+ $([regex]::Escape($verB)) boot " } 60 "B's client started by the redirect" | Out-Null
     $boot = Line 'root' "^\S+ $([regex]::Escape($verB)) boot "
-    if ($boot -notmatch [regex]::Escape("exe=$($exeB -replace '\\', '/')")) { Fail "the redirect started another exe: $boot" }
+    if (($boot -replace '\\', '/') -notmatch [regex]::Escape("exe=$($exeB -replace '\\', '/')")) { Fail "the redirect started another exe: $boot" }
     Write-Output "   redirected: $boot"
 }
 finally {

@@ -135,7 +135,7 @@ public static class UpdateReleaseSmoke
                     long transfer = s_lastChunkAt - s_acceptAt;
                     Report($"staged {update.Version}: received {dl.Received} deflated bytes, reused {dl.Reused} bytes from disk, resumed {dl.Resumed}, " +
                         $"requests {dl.Requests}, resent {dl.Resent}, duplicates {dl.Duplicates}; first chunk {s_firstChunkAt - s_acceptAt} ms, " +
-                        $"last chunk {transfer} ms, staged {s_stagedAt - s_acceptAt} ms after Скачать; " +
+                        $"last chunk {transfer} ms, staged {s_stagedAt - s_acceptAt} ms after the choice; " +
                         $"rate {(transfer > 0 ? dl.Received / 1048.576 / transfer : 0):0.00} MiB/s; staging {dl.StagingDir}");
                 }
                 if (!s_stagedShot && dialog is { } sd && sd.IsNodeReady())
