@@ -43,7 +43,7 @@ public partial class KitView : UiScreenView
         var screen = new KitScreen(ClientText.For(settings), Pad, pick, clashes, team, lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
         screen.Changed += kit =>
         {
-            MatchKitChoice.Picks[Team] = (team, kit);
+            MatchKitChoice.Picks[Team] = (config.Team(Team), kit);           // E25.ab: by the config team (a mod team's art id differs)
             if (MatchKitChoice.Avoid(config, Team, unchecked((uint)System.Environment.TickCount)))   // E20.g: a computer side moves aside
                 GD.Print($"Kit: the computer side takes {MatchKitChoice.Picks[Team ^ 1]!.Value.Pick}");
             GD.Print($"Kit: config team {Team} (team {team}) wears {kit}{(screen.Clash ? ", clashes" : "")}");

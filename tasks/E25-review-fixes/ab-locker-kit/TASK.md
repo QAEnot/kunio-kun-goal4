@@ -1,7 +1,7 @@
 ---
 id: E25.ab
 title: "Locker room figures wear the match's chosen kit"
-status: todo
+status: done
 estimate: 30m
 depends: E25.aa
 scope: godot/Scripts/Ui/Screens/LockerRoomScreen.cs; godot/Scripts/Ui/Screens/LockerRoomView.cs; godot/Scripts/Ui/Screens/KitView.cs; godot/Scripts/Net/NetLockerView.cs; tasks/E25-review-fixes/ab-locker-kit/

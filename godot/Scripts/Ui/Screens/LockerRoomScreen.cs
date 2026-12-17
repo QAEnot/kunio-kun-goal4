@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Kunio.Client.Input;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core.Sprites;
+using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Ui.Screens;
 
@@ -185,9 +186,9 @@ public sealed class LockerRoomScreen : UiScreen
             long t = Math.Max(0, _s.Frame - 1);
             int coach = 0xD0 + (int)(t / 9 % 2), round = (int)(t % 62);
             int captain = round >= 32 && (round - 32) % 12 < 6 ? 0xD3 : 0xD2;
-            int kit = T358SpriteImage.MenuKits[_f.Side & 1];
-            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, coach, 100, 114 - 7, _f.Team, _f.Coach, Kit: kit));
-            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, captain, 60, 116 - 7, _f.Team, _f.Captain, Keeper: true, Kit: kit));
+            // E25.ab: the side's match pick (team select's or the Kit menu's), the keeper's kit on the captain.
+            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, coach, 100, 114 - 7, _f.Team, _f.Coach, Kit: _f.Kit.Field));
+            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, captain, 60, 116 - 7, _f.Team, _f.Captain, Keeper: true, Kit: _f.Kit.Keeper));
         }
     }
 
@@ -216,7 +217,7 @@ public sealed class LockerRoomScreen : UiScreen
     }
 }
 
-/// <summary>E18.j: the locker room's figures: <paramref name="Team"/> the hack's team id, <paramref name="Side"/> 0/1 (the menus' kit
-/// <see cref="T358SpriteImage.MenuKits"/>), <paramref name="Coach"/> the character at position 0 and <paramref name="Captain"/> the
-/// goalkeeper's (<c>$0532</c> + object).</summary>
-public readonly record struct LockerFigures(int Team, int Side, int Coach, int Captain);
+/// <summary>E18.j: the locker room's figures: <paramref name="Team"/> the hack's team id, <paramref name="Kit"/> the side's match pick
+/// (E25.ab: field kit on the coach, keeper kit on the captain), <paramref name="Coach"/> the character at position 0 and
+/// <paramref name="Captain"/> the goalkeeper's (<c>$0532</c> + object).</summary>
+public readonly record struct LockerFigures(int Team, KitPick Kit, int Coach, int Captain);

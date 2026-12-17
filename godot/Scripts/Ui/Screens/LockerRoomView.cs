@@ -59,7 +59,7 @@ public partial class LockerRoomView : UiScreenView
         (int team, int pad) = Turn < captains.Count ? captains[Turn] : (config.HostTeam, 0);
         Strings text = ClientText.For(settings);
         TeamLineup lineup = config.Lineup(team);                   // E18.j: the hack's $0532 of objects 0/1 and 10/11
-        var figures = new LockerFigures(Kunio.Client.Boot.TeamChoice.ImageTeam(config, team), team, lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
+        var figures = new LockerFigures(Kunio.Client.Boot.TeamChoice.ImageTeam(config, team), Kit(config, team), lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
         var screen = new LockerRoomScreen(text, Half, pad, figures);
         _screen = screen;
         screen.Enabled.Add(LockerRoomScreen.Item.Tactics);                     // E14.h.2
@@ -141,5 +141,15 @@ public partial class LockerRoomView : UiScreenView
         if (Music != 0) KunioSession.StartState![0x55A] = Music;               // E14.h.5: the kickoff requests $055A
         foreach ((int t, int side) in Captains(config)) KunioSession.StartState![0x5D3 + side] = TacticsView.Plans[t];   // E14.r
         KunioSession.VersusState = null;                                        // the versus screen was shown already
+    }
+
+    // E25.ab: config team `team`'s match pick (team select's or the Kit menu's, filled as KitView does), the side's default without
+    // T358's image.
+    private static Kunio.Game.Presentation.Modern.KitPick Kit(MatchConfig config, int team)
+    {
+        if (KunioSession.SpriteImage is not { } image) return Kunio.Game.Presentation.Modern.KitPick.Default(team == config.HostTeam ? 0 : 1);
+        if (MatchKitChoice.Picks[0]?.Team != config.Team(0) || MatchKitChoice.Picks[1]?.Team != config.Team(1))
+            MatchKitChoice.PicksFor(config, image, unchecked((uint)System.Environment.TickCount));
+        return MatchKitChoice.Picks[team]!.Value.Pick;
     }
 }
