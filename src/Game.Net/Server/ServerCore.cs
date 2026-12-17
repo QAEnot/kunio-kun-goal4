@@ -10,6 +10,7 @@ using Kunio.Game.Net.Server.Health;
 using Kunio.Game.Net.Server.Sessions;
 using Kunio.Game.Net.Simulation;
 using Kunio.Game.Net.Transport;
+using Kunio.Game.Net.Update;
 
 namespace Kunio.Game.Net.Server
 {
@@ -91,6 +92,10 @@ namespace Kunio.Game.Net.Server
         private readonly Dictionary<int, ResyncLimiter> _resyncs = new Dictionary<int, ResyncLimiter>();   // by player id
         private readonly Dictionary<int, long> _joinedAt = new Dictionary<int, long>();                     // by player id (E29.b)
         private bool _endBreakNow;                                                 // the operator ends a held break (E29.d)
+        private readonly Dictionary<int, AuthenticatedPeer> _floor = new Dictionary<int, AuthenticatedPeer>();   // E30.g: by peer
+        private readonly Dictionary<int, int[]> _offers = new Dictionary<int, int[]>();   // E30.g: peer → store packages it was offered
+        private readonly HashSet<int> _transferRefused = new HashSet<int>();       // E30.g: peers whose refused request was logged
+        private readonly UpdateTransfer? _transfer;
 
         public ServerCore(ITransport transport, ServerOptions options)
         {
@@ -108,6 +113,9 @@ namespace Kunio.Game.Net.Server
                 KitTable = options.KitTable, MaxPlayers = options.MaxPlayers, MaxSpectators = options.MaxSpectators,
             };
             _handshake.AssignRole = AssignRole;                                         // E30.c: players and spectators apart
+            // E30.g: another protocol (≥ 8) or simulation version is welcomed floor-only, counted with the spectators.
+            _handshake.FloorOnlyRoom = () => Lobby.SpectatorCount + _floor.Count < Lobby.MaxSpectators;
+            if (options.Updates is { } updates && updates.Packages.Count > 0) _transfer = new UpdateTransfer(updates, options.UpdateRate);
             if (options.TeamLooks != null) Lobby.TeamLooks = options.TeamLooks;          // E7.m
             Lobby.Kicked += OnKicked;
             _transport.Connected += _handshake.OnConnected;
@@ -197,7 +205,15 @@ namespace Kunio.Game.Net.Server
             if (Match != null) Run(now);
             ExpireSessions(now);
             Flush();
+            _transfer?.Pump(now, Match != null, OfferIndex, (peer, chunk) => Send(peer, chunk));   // E30.g, after the match's sends
         }
+
+        /// <summary>E30.g: the peers welcomed floor-only (another protocol or simulation version): they get only frozen-floor messages
+        /// (UpdateOffer, PackageChunk, ServerNotice, Leave; RoomInfo with E30.j).</summary>
+        public int FloorOnlyCount => _floor.Count;
+
+        /// <summary>E30.g: package bytes sent so far (all peers).</summary>
+        public long UpdateBytesSent => _transfer?.Sent ?? 0;
 
         /// <summary>A server command (§8: ReleasePause, SetController on a disconnect, ...) for the next confirmed step. It is checked
         /// against the match again when the step is confirmed and dropped if it no longer applies.</summary>
@@ -229,6 +245,7 @@ namespace Kunio.Game.Net.Server
             var notice = new ServerNotice(kind, seconds, text);
             Log?.Invoke(kind == NoticeKind.Info ? $"notice: {text}" : $"notice: {kind.ToString().ToLowerInvariant()} {seconds} s");
             Broadcast(notice);
+            foreach (int peer in _floor.Keys) Send(peer, notice);                       // E30.g: ServerNotice is on the floor
         }
 
         public void Dispose()
@@ -244,6 +261,16 @@ namespace Kunio.Game.Net.Server
             {
                 Send(p.Peer, new Leave(CloseReason.ServerShutdown));
                 _closing.Add(new KeyValuePair<int, long>(p.Peer, _options.Clock() + ServerHandshake.LingerMs));
+                return;
+            }
+
+            if (p.FloorOnly)
+            {
+                // E30.g (docs/UPDATES.md §1, §2): not in the lobby; it hears only frozen-floor messages.
+                _floor[p.Peer] = p;
+                Log?.Invoke($"peer {p.Peer} ({p.Name}) joined floor-only: protocol {p.Protocol}, simulation "
+                    + $"{p.SimulationVersion?.ToString() ?? "-"}, game version {p.GameVersion}, platform {p.Platform ?? "-"}");
+                Offer(p, canWatchFully: false);
                 return;
             }
 
@@ -263,6 +290,88 @@ namespace Kunio.Game.Net.Server
             string role = p.Role == HelloRole.Watch ? " as a spectator" : "";
             string version = p.GameVersion != _options.GameVersion ? $", game version {p.GameVersion}" : "";
             Log?.Invoke($"player {p.PlayerId} ({p.Name}) joined{role}{version}");
+            // E30.g: another game version plays (developer 2026-12-17) and is offered the server's packages, when it has any.
+            if (p.GameVersion != _options.GameVersion && _options.Updates is { } store && store.Packages.Count > 0) Offer(p, canWatchFully: true);
+        }
+
+        // E30.g (docs/UPDATES.md §3, §4): the packages for the client's platform (the client and the editor for every platform: they
+        // are windows-x64 only today; a server package only for its own platform), remembered for its PackageRequests.
+        private void Offer(AuthenticatedPeer p, bool canWatchFully)
+        {
+            var indices = new List<int>();
+            var offers = new List<PackageOffer>();
+            if (_options.Updates is { } store)
+                for (int i = 0; i < store.Packages.Count; i++)
+                {
+                    UpdatePackage package = store.Packages[i];
+                    bool server = package.Name.StartsWith("server", StringComparison.Ordinal);
+                    if (server && package.Platform != p.Platform) continue;
+                    indices.Add(i);
+                    offers.Add(package.Offer());
+                }
+
+            _offers[p.Peer] = indices.ToArray();
+            Send(p.Peer, new UpdateOffer(_options.GameVersion, Hello.CurrentProtocol, Kunio.Game.Core.SimulationVersion.Current, offers, canWatchFully));
+            var names = new List<string>();
+            foreach (PackageOffer o in offers) names.Add(o.Name);
+            Log?.Invoke($"peer {p.Peer} ({p.Name}): update offered: {(names.Count == 0 ? "no packages" : string.Join(", ", names))}");
+        }
+
+        private int OfferIndex(int peer, int package) => _offers.TryGetValue(peer, out int[]? offer) ? Array.IndexOf(offer, package) : -1;
+
+        // E30.g: a choice is logged (0 declines: the peer keeps its role; a floor-only one stays floor-only, an info spectator with
+        // E30.j); the downloads themselves are the PackageRequests (any package of the offer).
+        private void OnUpdateChoice(int peer, string who, UpdateChoice choice)
+        {
+            if (!_offers.TryGetValue(peer, out int[]? offer)) { Log?.Invoke($"{who}: UpdateChoice without an offer"); return; }
+            if (choice.Declined)
+            {
+                Log?.Invoke($"{who} declines the update: " + (_floor.ContainsKey(peer) ? "stays floor-only" : "keeps its role"));
+                return;
+            }
+
+            var names = new List<string>();
+            for (int i = 0; i < 8; i++)
+                if ((choice.Mask >> i & 1) != 0) names.Add(i < offer.Length ? _options.Updates!.Packages[offer[i]].Name : $"#{i}?");
+            Log?.Invoke($"{who} takes the update: {string.Join(", ", names)}");
+        }
+
+        private void OnPackageRequest(int peer, string who, PackageRequest request)
+        {
+            string? refused = !_offers.TryGetValue(peer, out int[]? offer) || request.Package >= offer.Length || _transfer == null
+                ? "package not offered"
+                : _transfer.Request(peer, offer[request.Package], request.File, request.Offset);
+            if (refused != null && _transferRefused.Add(peer)) Log?.Invoke($"{who}: PackageRequest refused: {refused} (logged once)");
+        }
+
+        // E30.g: a floor-only peer: only the floor's client messages are read (a newer client's others cannot be decoded here).
+        private void OnFloorReceived(int peer, ReadOnlySpan<byte> data)
+        {
+            AuthenticatedPeer p = _floor[peer];
+            string who = $"peer {peer} ({p.Name})";
+            Message message;
+            try
+            {
+                message = MessageCodec.Read(data);
+            }
+            catch (FormatException)
+            {
+                return;                                                             // a newer client's message: not for this server
+            }
+
+            switch (message)
+            {
+                case UpdateChoice choice:
+                    OnUpdateChoice(peer, who, choice);
+                    break;
+                case PackageRequest request:
+                    OnPackageRequest(peer, who, request);
+                    break;
+                case Leave _:
+                    _transport.Disconnect(peer);
+                    Log?.Invoke($"{who} quit");
+                    break;
+            }
         }
 
         // E30.c (docs/UPDATES.md §5): the wished role, else the other one, else full (Reject(Full)). Players count the kept slots of
@@ -271,7 +380,7 @@ namespace Kunio.Game.Net.Server
         {
             int kept = 0;
             foreach (PlayerSession s in _sessions.All) if (s.Dropped) kept++;
-            bool players = Lobby.PlayerCount + kept < Lobby.MaxPlayers, spectators = Lobby.SpectatorCount < Lobby.MaxSpectators;
+            bool players = Lobby.PlayerCount + kept < Lobby.MaxPlayers, spectators = Lobby.SpectatorCount + _floor.Count < Lobby.MaxSpectators;
             if (wish == HelloRole.Watch) return spectators ? HelloRole.Watch : players ? HelloRole.Play : (HelloRole?)null;
             return players ? HelloRole.Play : spectators ? HelloRole.Watch : (HelloRole?)null;
         }
@@ -290,6 +399,15 @@ namespace Kunio.Game.Net.Server
         private void OnDisconnected(int peer, string reason)
         {
             _handshake.OnDisconnected(peer);
+            _transfer?.Remove(peer);                                                    // E30.g
+            _offers.Remove(peer);
+            _transferRefused.Remove(peer);
+            if (_floor.Remove(peer, out AuthenticatedPeer? floor))
+            {
+                Log?.Invoke($"peer {peer} ({floor.Name}) left (floor-only): {reason}");
+                return;
+            }
+
             if (!_playerOfPeer.TryGetValue(peer, out int player)) return;
             Remove(peer, player);
             Log?.Invoke($"player {player} left: {reason}");
@@ -542,6 +660,7 @@ namespace Kunio.Game.Net.Server
         private void OnReceived(int peer, int channel, ReadOnlyMemory<byte> data)
         {
             if (_handshake.OnReceived(peer, data.Span)) return;
+            if (_floor.ContainsKey(peer)) { OnFloorReceived(peer, data.Span); return; }   // E30.g
             if (!_playerOfPeer.TryGetValue(peer, out int player)) return;           // kicked or unknown: ignore
             Message message;
             try
@@ -566,6 +685,12 @@ namespace Kunio.Game.Net.Server
                 case Ping ping:
                     health?.OnClientStep(now, ping.SenderStep);
                     Send(peer, new Ping((uint)_options.Clock(), ping.SenderTimeMs, Match != null ? DeadlineStep(now) : -1));
+                    break;
+                case UpdateChoice choice:                                               // E30.g: an optional update
+                    OnUpdateChoice(peer, $"player {player}", choice);
+                    break;
+                case PackageRequest packageRequest:
+                    OnPackageRequest(peer, $"player {player}", packageRequest);
                     break;
                 case ModRequest request:                                                // E7.w: one chunk per request
                     if (_options.Mods?.Chunk(request) is { } chunk) Send(peer, chunk);
@@ -929,7 +1054,9 @@ namespace Kunio.Game.Net.Server
         {
             Closed = true;
             long now = _options.Clock();
-            foreach (int peer in new List<int>(_playerOfPeer.Keys))
+            var everyone = new List<int>(_playerOfPeer.Keys);
+            everyone.AddRange(_floor.Keys);                                             // E30.g: Leave is on the floor
+            foreach (int peer in everyone)
             {
                 Send(peer, new Leave(CloseReason.ServerShutdown));
                 _closing.Add(new KeyValuePair<int, long>(peer, now + ServerHandshake.LingerMs));

@@ -126,11 +126,15 @@ CLI on the server (same API, reads the port and the token file from `server.conf
 ## Options
 
 `host --help` lists them: `--port`, `--key-file`, `--allow`, `--max-players`, `--pack`, `--mods`, `--admin`, `--name`, `--log`,
-`--config`, `--admin-port`, `--admin-token-file`, `--admin-bind`. Exit codes: 0 stopped, 1 cannot start (key, pack, port or allowlist), 2 bad arguments.
+`--config`, `--admin-port`, `--admin-token-file`, `--admin-bind`, `--max-spectators`, `--update`, `--update-rate`. Exit codes: 0 stopped, 1 cannot start (key, pack, port or allowlist), 2 bad arguments.
 
 - **Allowlist**: one IPv4 or IPv6 address or CIDR network per line (`203.0.113.7`, `198.51.100.0/24`, `2001:db8::/32`), `#`
   comments. Without it everybody may try the key (3 wrong keys a minute per address, then refused for a while). A list that does
   not parse on reload is ignored and the previous one stays (the log says why).
+- **Update** (E30.g, docs/UPDATES.md §4): `--update <dir>` names an unpacked release (its `game/` and `server/` folders with
+  their manifests). A client of another version is offered its client, editor and the server for its platform; files are checked
+  and compressed once at start (≈ 135 MB in a temp folder for a full release). `--update-rate` (MB/s, default 4) caps all
+  downloads together, a quarter of it while a match is played.
 - **Admin**: the player who joins with this name is the host (settings, kicks, start). Anyone with the key may type the name: it
   orders the room, it does not secure it.
 - **When everybody leaves** a running match for 5 minutes the room closes and a fresh room opens on the same port.

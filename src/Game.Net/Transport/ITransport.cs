@@ -10,7 +10,7 @@ namespace Kunio.Game.Net.Transport
     /// </summary>
     public interface ITransport : IDisposable
     {
-        /// <summary>Sends <paramref name="data"/> (copied) to <paramref name="peer"/> on channel 0 or 1. An unknown peer is ignored.</summary>
+        /// <summary>Sends <paramref name="data"/> (copied) to <paramref name="peer"/> on channel 0, 1 or 2 (<see cref="Channels"/>). An unknown peer is ignored.</summary>
         void Send(int peer, int channel, ReadOnlySpan<byte> data);
 
         /// <summary>Delivers what arrived: raises <see cref="Connected"/>, <see cref="Received"/> and <see cref="Disconnected"/>.</summary>
@@ -40,9 +40,14 @@ namespace Kunio.Game.Net.Transport
     {
         public const int Reliable = 0, Unreliable = 1;
 
+        /// <summary>E30.g: reliable, unordered, apart from <see cref="Reliable"/> (update packages, docs/UPDATES.md §4): a download
+        /// never holds back the lobby's messages. LiteNetLib's ReliableUnordered on the same channel number, so the endpoints'
+        /// channel count is unchanged and an older client still receives it (as channel 1; message types, not channels, decide).</summary>
+        public const int Bulk = 2;
+
         internal static void Check(int channel)
         {
-            if (channel != Reliable && channel != Unreliable) throw new ArgumentOutOfRangeException(nameof(channel), "Channel 0 or 1.");
+            if (channel != Reliable && channel != Unreliable && channel != Bulk) throw new ArgumentOutOfRangeException(nameof(channel), "Channel 0, 1 or 2.");
         }
     }
 }

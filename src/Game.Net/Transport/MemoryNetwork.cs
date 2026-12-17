@@ -30,6 +30,7 @@ namespace Kunio.Game.Net.Transport
     /// <list type="bullet">
     /// <item>Channel 0 is never lost and stays in order (a packet never arrives before an earlier one of the same direction).</item>
     /// <item>Channel 1 is lost with the link's <see cref="LinkConditions.Loss"/> and may be reordered by jitter.</item>
+    /// <item>Channel 2 (E30.g) is never lost and may be reordered by jitter.</item>
     /// <item>A packet arrives at send time + latency + jitter; <see cref="MemoryTransport.Poll"/> delivers the ones due by
     /// <see cref="Now"/>, by arrival time, then send order.</item>
     /// </list>

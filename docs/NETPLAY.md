@@ -32,6 +32,11 @@ and loss. Channels:
 |---|---|---|
 | 0 | `ReliableOrdered` | handshake, lobby, menu, start, commands requests, resync, leave |
 | 1 | `Unreliable` | input, confirmed steps, ping/pong |
+| 2 | `ReliableUnordered` | E30.g: PackageRequest, PackageChunk (update downloads, docs/UPDATES.md §4) |
+
+Channel 2 is LiteNetLib's `ReliableUnordered` on the same channel number, so its queue is apart from channel 0 (a download never
+holds back the lobby) and the endpoints' channel count is unchanged; a client built before E30.g gets it as channel 1 (message
+types, not channels, decide what a packet is).
 
 Unreliable messages are made robust by redundancy instead of retransmission: each input packet repeats every unacknowledged input,
 each confirmed packet repeats the last 8 confirmed steps. The newest Input and the newest Confirmed are sent once more half a step (25 ms) later
@@ -135,8 +140,14 @@ clients; the half-step resends (E25.o) double both. Resync ≈ 2.3 KiB.
    accepting the LiteNetLib connection.
 2. Client → Hello. E30.c (developer 2026-12-17): the server rejects a different protocol or simulation version
    (`VersionMismatch`, text "server <version> p<protocol> s<simulation>"); another game version is admitted. The Hello role wish
-   (play / watch) decides the role at Auth: the wished one, else the other, else `Reject(Full)`. E30.g/j will authenticate a client
-   of another protocol ≥ 8 or simulation and send it **UpdateOffer** after Welcome (docs/UPDATES.md §1, §2).
+   (play / watch) decides the role at Auth: the wished one, else the other, else `Reject(Full)`. E30.g: a client of another
+   protocol ≥ 8 (`Hello.FloorProtocol`) or simulation version is authenticated as usual and welcomed **floor-only** (counted with
+   the spectators, `Reject(Full)` when they are full; a protocol below 8 is still rejected): it is not in the lobby and is sent only
+   frozen-floor messages (Welcome, UpdateOffer, PackageChunk, ServerNotice, Leave; RoomInfo with E30.j), never LobbyState, Players
+   or Confirmed. Right after Welcome it gets **UpdateOffer** (can watch 0), empty when the server holds no packages (it still names
+   the server's version). A client of the same protocol and simulation but another game version plays as usual and gets an
+   UpdateOffer (can watch 1) when the server holds packages. UpdateChoice 0 (decline) changes nothing: the peer keeps its role (a
+   floor-only one stays floor-only). Packages, PackageRequest/PackageChunk and the rate limit: docs/UPDATES.md §4.
 3. Server → Challenge with a fresh random 16-byte nonce (`RandomNumberGenerator`).
 4. Client → Auth: `proof = HMAC-SHA256(key, "KNNP1-C" ‖ serverNonce ‖ clientNonce ‖ UTF-8(name))`. The room key is entered by the user
    (any string; the key bytes are `SHA-256(UTF-8(key))`) and never sent.
@@ -509,7 +520,9 @@ content pack's gameplay data itself and refuses clients with another hash. Docke
 Implementation (E5.l, `src/Game.Server`: `HostCommand`, `HostOptions`, `Allowlist`, `ProbeCommand`; `deploy/`): defaults port 7777,
 `key.txt` (its first line is the key), `packs/classic`; `--config <file>` reads `name value` lines (the command line wins);
 `--name` sets the room name, `--shots hack|original` the super shot rule of the room's matches (E23, default hack; an in-client host uses its own setting), `--max-players` (1..32) caps the player ids (`ServerHandshake.MaxPlayers`, then `Reject(Full)`),
-`--admin` makes the player of that name the host when it joins (`ServerOptions.AdminName`). The game version of Hello is
+`--admin` makes the player of that name the host when it joins (`ServerOptions.AdminName`). E30.g: `--update <dir>` (an unpacked
+release with its manifests: `UpdateRelease` → `ServerOptions.Updates`) offers its packages to clients of another version, at
+`--update-rate <MB/s>` (default 4, a quarter of it during a match; `ServerOptions.UpdateRate`; docs/UPDATES.md §4). The game version of Hello is
 `Hello.CurrentGameVersion` for both server and client. The loop ticks `ServerCore` every 1 ms (Windows: `timeBeginPeriod(1)`).
 SIGTERM/SIGINT call `ServerCore.Shutdown` (the match ends without a result, Leave(ServerShutdown) to every player) and exit 0
 after the linger; `RoomClosed` (everybody gone, E5.q) opens a fresh room (next room id) on the same port. An allowlist that does

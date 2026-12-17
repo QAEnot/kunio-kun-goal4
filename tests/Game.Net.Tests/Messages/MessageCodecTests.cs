@@ -289,8 +289,9 @@ public sealed class MessageCodecTests
 
         Assert.Equal(Generators.Count, Enum.GetValues<MessageType>().Length);
         var unreliable = new[] { MessageType.Input, MessageType.Confirmed, MessageType.Ping };
+        var bulk = new[] { MessageType.PackageRequest, MessageType.PackageChunk };            // E30.g
         foreach (var (type, generate) in Generators)
-            Assert.Equal(unreliable.Contains(type) ? 1 : 0, generate(random).Channel);
+            Assert.Equal(unreliable.Contains(type) ? 1 : bulk.Contains(type) ? 2 : 0, generate(random).Channel);
     }
 
     [Theory]

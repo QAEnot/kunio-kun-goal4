@@ -1,10 +1,10 @@
 ---
 id: E30.g
 title: "Server: --update <dir>, UpdateOffer and package transfer"
-status: todo
+status: done
 estimate: 60m
 depends: E30.c, E30.f
-scope: src/Game.Net/Server/; src/Game.Net/Update/; src/Kunio.Game.Server/; tests/Game.Net.Tests/; tasks/E30-updates-spectators/g-server-offer/
+scope: src/Game.Net/Server/; src/Game.Net/Update/; src/Game.Net/Auth/; src/Game.Net/Transport/; src/Game.Net/Messages/Message.cs; src/Game.Server/; tests/Game.Net.Tests/; tests/Game.Server.Tests/; docs/NETPLAY.md; docs/UPDATES.md; deploy/README.md; deploy/server.conf; tasks/E30-updates-spectators/g-server-offer/
 owner:
 needs:
 ---
@@ -35,6 +35,6 @@ docs/UPDATES.md §2, §4.
 `python scripts/task.py test Game.Net.Tests "UpdateTransfer"`; expected: all pass.
 
 ## Done when
-- [ ] The goal holds; tests pass.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.g: …`.
+- [x] The goal holds; tests pass.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.g: …`.
