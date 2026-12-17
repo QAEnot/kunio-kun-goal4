@@ -112,6 +112,11 @@ the linked file.
   the versions match; waiting screen: the locker room figures left and mirrored right, a spinning ball in the middle as the loader,
   the text «Команды в раздевалках делают что то важное» centred above it; no package signing at this stage (the developer
   distributes the archives; a trust model without a single vendor is deferred), the package format keeps room for signatures; 2026-12-17: playing needs the same protocol, simulation version and content, the game version may differ (the update is offered, not required). [E30](../tasks/E30-updates-spectators/GROUP.md)
+- 2026-12-17: the network screen keeps several named connection configs (Конфигурация №N / Новая конфигурация, Left/Right in a
+  loop; save, delete); every typed field takes the clipboard (Ctrl+V, and an offer «Enter — вставить из буфера / Esc — ввести
+  вручную» when typing starts); a local netplay debug mode: the player decides for everybody in the lobby, 1–11 bots are real
+  clients with a simple pad AI, per-bot ping, jitter and loss (saved, editable in the lobby), names short + `_b`.
+  [E31](../tasks/E31-net-menu/GROUP.md)
 - 2026-12-09: player health: stalled 1 s / away 60 s without buttons / disconnected 5 s without packets → the AI plays, the player
   takes over again on return; a dropped player's slot is kept 5 minutes unless the captain (or its successor) puts another human
   there; quitting frees the slot at once; in a held break the team votes to wait for its absent players (majority, undecided =
