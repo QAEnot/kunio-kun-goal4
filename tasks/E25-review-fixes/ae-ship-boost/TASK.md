@@ -1,7 +1,7 @@
 ---
 id: E25.ae
 title: "The presentation's ship gets a speed factor of its own, reaching the window's left edge"
-status: todo
+status: done
 estimate: 15m
 depends: E25.ad
 scope: godot/Scripts/Ui/VersusArt.cs; tasks/E25-review-fixes/ae-ship-boost/

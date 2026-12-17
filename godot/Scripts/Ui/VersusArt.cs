@@ -33,8 +33,13 @@ public sealed class VersusArt
     private static readonly int[] Continent = { 0, 0, 1, 1, 2, 2, 3, 2, 0, 0, 1, 3, 3, 0 };
     private static readonly string[] ContinentKeys = { "asia", "europe", "america", "africa" };
 
-    // The vehicle's speed in 1/8 px a frame and the frame offset of its sub-pixel count, by its first frame (ship, jeep, plane).
-    private static readonly Dictionary<int, (int Speed, int Offset)> Motion = new() { [0x0C] = (2, 0), [0x0F] = (3, 1), [0x12] = (4, 0) };
+    // The vehicle's speed in 1/8 px a frame and the frame offset of its sub-pixel count, by its first frame (ship, jeep, plane). E25.ae
+    // (developer 2026-12-17): the ship's speed × 6/5, ours, so that its front reaches the left edge (about frame 853 of 922, before the
+    // fade-out from about 896) on every width; the jeep and the plane keep the original's.
+    private static readonly Dictionary<int, (int Speed, int Offset, int Num, int Den)> Motion = new()
+    {
+        [0x0C] = (2, 0, 6, 5), [0x0F] = (3, 1, 1, 1), [0x12] = (4, 0, 1, 1),
+    };
 
     private readonly MenuSprites _sprites;
     private readonly PixelFont _font;
@@ -145,11 +150,11 @@ public sealed class VersusArt
         if (_band.Length != size) _band = new byte[size];
         for (int i = 0; i < size; i += 3) { _band[i] = Key[0]; _band[i + 1] = Key[1]; _band[i + 2] = Key[2]; }
         long t = Math.Max(1, frame);
-        (int speed, int offset) = Motion.TryGetValue(_vehicle, out var m) ? m : (2, 0);
+        (int speed, int offset, int num, int den) = Motion.TryGetValue(_vehicle, out var m) ? m : (2, 0, 1, 1);
         long first = width - _extent.Left, last = -_extent.Right, span = first - last + 1;     // anchors from entering to gone
         // E25.ad (developer 2026-12-17): the original's speed on 256 px (4:3), scaled by the window's width on a wider one (16:9: 416),
         // so the vehicle gets as far across it as on 4:3 before the screen ends.
-        long moved = (t + offset) * speed * Math.Max(width, Width) / (8 * Width);
+        long moved = (t + offset) * speed * num * Math.Max(width, Width) / (8L * den * Width);
         int vx = (int)(last + ((first - moved - last) % span + span) % span);
         int vehicleFrame = _vehicle + (int)((t - 1) / 8 % T358SpriteImage.VehicleFrames);
         _objects.Clear();
