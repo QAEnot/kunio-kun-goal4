@@ -1,7 +1,7 @@
 ---
 id: E30.a
 title: "Design: updates through the server, spectator role, waiting screens"
-status: todo
+status: done
 estimate: 60m
 depends:
 scope: docs/UPDATES.md; docs/DECISIONS.md; tasks/E30-updates-spectators/
@@ -44,4 +44,4 @@ if E29.i is not merged yet: decide with the board).
 `python scripts/tasks.py --check` passes.
 
 ## Done when
-- [ ] Answers recorded; docs written; cards created; committed with `E30.a: …`.
+- [x] Answers recorded; docs written; cards created; committed with `E30.a: …`.

@@ -1,0 +1,166 @@
+# Versions, updates through the server, spectators (E30)
+
+Design: E30.a (2026-12-17), from the developer's answers of 2026-12-16 (`tasks/E30-updates-spectators/GROUP.md`, full text in
+`tasks/E30-updates-spectators/a-design/NOTES.md`). The wire details are written into `docs/NETPLAY.md` by E30.b; this document is
+the reason and the whole path.
+
+## 1. Three layers of "version"
+
+| Layer | What | Where | Must match to |
+|---|---|---|---|
+| Game version | the build (`Hello.CurrentGameVersion`, `0.1.1` now) | Hello | play (developer 2026-12-16: «playing needs the client of the room's version») |
+| Protocol | message layouts (`Hello.CurrentProtocol`, 7 now; this epic: **8**) | Hello | speak anything above the floor (§2) |
+| Simulation version | deterministic results of Game.Core (new, `SimulationVersion` in Game.Core, starts at 1) | Hello extension (§2) | render a match (full spectator) |
+| Content | the gameplay hash (pack + mods, E7.w) | PeerInfo | play; already handled (mods come from the server, the base pack never) |
+
+The simulation version is bumped whenever a gameplay change alters a result. A golden test fixes the hash of a reference match
+(a recorded input stream through `ClassicMatch`) together with `SimulationVersion`: a core change that moves the hash fails the
+test until the constant is bumped and the golden hash renewed (E30.b).
+
+Who can do what in a room (the server decides after Auth):
+
+| Client vs room | Role |
+|---|---|
+| all equal (game version, protocol, simulation, content) | player (list, draft) or spectator, by choice |
+| same protocol and simulation, other game version or content | **full spectator** (Confirmed, renders the match); offered the update / the mods |
+| other protocol or simulation, both ≥ 8 | **info spectator** (RoomInfo only, §5); offered the update |
+| either side < 8 | Reject(VersionMismatch) with the server's version in the text, as today |
+
+## 2. Frozen handshake floor (protocol 8 and later)
+
+From protocol 8 on these messages keep their layout forever, so any client ≥ 8 can always authenticate, be told the server's
+version, download it and watch the room's info: **Hello, Challenge, Auth, Welcome, Reject, Leave, ServerNotice, UpdateOffer,
+UpdateChoice, PackageRequest, PackageChunk, RoomInfo**. Their type bytes never change and never get reused.
+
+Each frozen message is a fixed prefix (decoded strictly, as today) followed by an **extension tail**: `(B field id, U16 length,
+bytes)*` up to the end of the message, ids ascending and unique. Unknown ids are skipped; a known id with a wrong length is
+malformed. New information is added as new ids, never by changing the prefix. RoomInfo is only a tail (§5).
+
+Hello in protocol 8: U16 protocol, S game version, S player name, tail { 1: U16 simulation version, 2: B role wish (0 play,
+1 watch), 3: S platform (`windows-x64`, `linux-x64`) }. A protocol-7 server drops it as malformed (trailing bytes): the client
+reports "сервер не ответил или старее 0.2" after its 5 s timeout.
+
+Order: Hello → Challenge → Auth → Welcome, then, if the client cannot play, **UpdateOffer** (S→C). The offer comes after the room
+key is proven, so a private room gives neither its packages nor its info to strangers.
+
+## 3. Packages
+
+Components are separate packages (developer: «предлагать обновить всё, но игрок должен иметь возможность обновить то что
+посчитает нужным»): `client` (the game), `editor` (the team editor), `server-windows-x64`, `server-linux-x64`. The offer lists the
+ones the server holds; the player ticks what to take. Playing needs the client of the room's version; without it the player
+watches.
+
+**Manifest** (`manifest.json`, written by `scripts/Build-Release.ps1` into every component's folder, E30.f):
+
+```json
+{
+  "format": 1,
+  "component": "client",
+  "version": "0.2.0",
+  "protocol": 8,
+  "simulation": 1,
+  "platform": "windows-x64",
+  "entry": "Kunio.exe",
+  "files": [ { "path": "Kunio.exe", "size": 109510656, "sha256": "…" } ],
+  "signatures": []
+}
+```
+
+Paths: relative, `/`-separated, no `.`/`..`, every resolved path inside the target folder (as net-mods, E25.w). The manifest's
+identity is the SHA-256 of its bytes (sent in UpdateOffer). Every file is checked against its SHA-256 on arrival; a package is
+complete only when every file matches. `signatures` is kept and ignored now (§8).
+
+**Files by hash.** Files are addressed by SHA-256: the client takes every file it already has (its own install, any
+`versions/*/`, matched by size and SHA-256) from disk and downloads only the rest. The editor's exe is the client's exe (same
+bytes): it is not sent twice.
+
+**Measured (2026-12-17, release zips 20261215-a127777 → 20261216-47bddd0):**
+
+| Package | Raw | Deflated |
+|---|---|---|
+| client (game/ without the editor) | ≈ 192 MB, 212 files | ≈ 74 MB |
+| editor beyond the client | 0.04 MB (its .pck; the exe is the client's) | 0.04 MB |
+| server-windows-x64 (single file) | 35.6 MB | 30.2 MB |
+| a day's change of the client | 8 files, 1.6 MB (`Kunio.Client.dll`, `Kunio.Game.*.dll`, the .pck) | 0.6 MB |
+
+Files travel deflated (RFC 1951, as State); the server compresses each file once at start. At 1-5 MB/s: a usual update
+(≈ 0.6 MB) < 1 s; a full client 15-74 s; a server 6-30 s.
+
+## 4. Transfer
+
+The server's packages: `--update <dir>` on the dedicated server (an unpacked release: `game/`, `server/`, their manifests); a
+listen server offers the client and the editor it runs from (its own install, nothing to set up). No `--update`: no offer, the
+Reject / info text names the server's version.
+
+- **UpdateOffer** (S→C): S game version, U16 protocol, U16 simulation version, B component count (0..8), components × (S name,
+  S version, S platform, U64 deflated size, H32 manifest SHA-256), B can watch (0 info only, 1 full), tail.
+- **UpdateChoice** (C→S): B component mask (0 = decline: watch), tail. The client may also leave (Leave 0).
+- **PackageRequest** (C→S): B component (index in the offer), U16 file (0 = the manifest, 1..n its files), U32 offset (into the
+  deflated stream).
+- **PackageChunk** (S→C): B component, U16 file, U32 offset, U16 length (0..16384), bytes. Length 0 at an offset = end of file.
+
+The client keeps up to 32 requests in flight (512 KiB, ≈ 10 MB/s at 50 ms RTT) on its own channel (not the match's). The server
+limits the sum of all transfers: `--update-rate` (default 4 MB/s; 1 MB/s in a listen server) and a quarter of it while a match is
+played, so a host's upload never starves the match (≈ 30 KB/s at 12 players). Interrupted downloads resume: chunks are stored at
+their offsets in `versions/<v>/.staging/` and requested again from the first missing byte.
+
+## 5. Spectators
+
+**Role** (developer: 16 spectators by default; a spectator may move into the draft list when versions and gameplay hash match):
+
+- Join screen: «Играть» / «Смотреть» (Hello role wish). In the lobby: «В зрители» / «В список» (LobbyRequest actions 11 and 12).
+  «В список» is refused unless the client could play (§1). A player on a position cannot become a spectator during a match
+  (Leave does it).
+- Spectators are not in the draft list and cannot be drafted; Players lists them with flag bit 4; ids 1..64 (Players count up to
+  64), `--max-players` (list and positions, default 32) and `--max-spectators` (default 16) are separate; Reject(Full) when
+  the wished role is full and the other is too.
+- Joining during a match: Start (the match's) and State, then Confirmed (as a reconnect, E5.k). A spectator sends no Input and no
+  commands, cannot pause, does not vote in breaks and is not counted as "present".
+- The client shows a «Зритель» badge and the spectator count in the lobby.
+
+**Info spectator** (developer: «достаточно, но заложиться под возможные изменения»): the server sends **RoomInfo** on change,
+at most once a second. RoomInfo is only an extension tail (`U16 record version` first, then fields), so later builds add fields:
+1 S room name, 2 B phase, 3 S server game version, 4 2 × S team names, 5 2 × B score, 6 U16 match clock (s), 7 B half, 8 B count ×
+(B side 0/1, 255 list, 254 spectator; B flags; S name), 9 B spectator count, 10 B waiting reason (0 none, 1 team select, 2 locker
+room, 3 break, 4 start). The client draws it on the waiting screen (§6) with the score and the names.
+
+## 6. Waiting screen
+
+Developer 2026-12-16: the locker room's figures (`LockerRoomScreen.Figures`: coach D0/D1, captain D2/D3, E18.j) on the left and
+mirrored on the right; in the middle a ball spinning in place (`BallSprite` frames: the loader); above the ball, centred, the text
+«Команды в раздевалках делают что то важное» (EN: "The teams are doing something important in the locker rooms"), laid out so it
+overlaps no sprite. The same ball is the loader of downloads (mods, updates) with a progress line under it («Загрузка 12.4 / 74.0
+МБ»). Shown to whoever waits: a non-captain in team select and in the locker room, a held break, the wait for the start, info
+spectators (with RoomInfo), downloads.
+
+## 7. Installing side by side
+
+Layout of an install (the release zip unpacked): `<root>/game/` (the first version), `<root>/versions/<v>/game/` (the others).
+Each has its `manifest.json`, so a client knows its version and finds the others. User data (`user://`: settings, replays, teams)
+is shared by all versions. `packs/` and `mods/` next to the exe are copied from the running version; if the new version cannot
+load the pack, it rebuilds it from the ROM path in the settings (E8).
+
+- Older versions too (developer): a newer client in an older room is offered the server's (older) version. A version already in
+  `versions/` is started without a download.
+- A running game cannot replace itself: **`Kunio.Updater`** (part of the release, E30.i) waits for the game's process to exit,
+  moves `.staging` to `versions/<v>/`, copies `packs/` and `mods/`, starts the new exe with `--join <address>` (the key is asked
+  again, never stored). Nothing is deleted: the old version stays (rollback = start it). Settings → «Версии» lists the installed
+  ones; the game started from `<root>/game/` starts the newest installed one unless the player chose another there.
+- The server components are only downloaded (into `versions/<v>/server/`); a server operator starts them by hand.
+
+## 8. Deferred: trust model
+
+Developer 2026-12-16: no signing at this stage (the developer distributes the archives himself); «это прежде всего достояние
+сообщества», so no single vendor key later either. Kept open: the manifest's `signatures` array (`{ "key": "<id>", "alg":
+"ecdsa-p256", "sig": "<base64 over the manifest without signatures>" }`), unused and ignored now. A later design may add:
+community publishers with their own keys and a threshold (k of n) for a build to be trusted; servers as mirrors only (they relay
+signed packages, they cannot author code); a fork trusted once by the player (its key remembered, «доверять этому издателю»).
+Regardless of signing: mods stay data only (the whitelist of file kinds, E7.w); a code package is installed only after the
+player ticked it.
+
+## 9. Leaves
+
+E30.b protocol 8 (frozen floor, tails, Hello extension, new messages, Players bit 4, ids 1..64, `SimulationVersion` + golden
+test, NETPLAY.md) → E30.c server spectator role → E30.d client spectator flow; E30.e waiting screen; E30.f manifests in the release;
+E30.g server offer and transfer → E30.h client offer, download, staging → E30.i updater and side-by-side start; E30.j info
+spectator; E30.k smoke.
