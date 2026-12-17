@@ -27,6 +27,11 @@
     <ProjectReference Include="..\..\src\Game.Net\Game.Net.csproj" />
     <ProjectReference Include="..\..\src\Game.Core\Game.Core.csproj" />
     <ProjectReference Include="..\Nes.Oracle\Nes.Oracle.csproj" />
+    <!-- E30.k: the update smoke runs the dedicated server's update-folder loader (UpdateRelease, HostOptions) and the client's
+         PackageDownloader / UpdateInstaller against ServerCore. Game.Server needs the ASP.NET Core framework (its health page). -->
+    <ProjectReference Include="..\..\src\Game.Update\Game.Update.csproj" />
+    <ProjectReference Include="..\..\src\Game.Server\Game.Server.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
 </Project>

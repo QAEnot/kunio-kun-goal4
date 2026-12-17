@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 381 из 383 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 382 из 383 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -324,7 +324,7 @@
 | E30.h | &nbsp;&nbsp;&nbsp;&nbsp;["Client: offer dialog, download with progress, verification, staging"](tasks/E30-updates-spectators/h-client-download/TASK.md) | ✅ | 60m | E30.g, E30.d |  |
 | E30.i | &nbsp;&nbsp;&nbsp;&nbsp;["Kunio.Updater: install side by side, restart with --join, newest installed start"](tasks/E30-updates-spectators/i-updater/TASK.md) | ✅ | 60m | E30.h |  |
 | E30.j | &nbsp;&nbsp;&nbsp;&nbsp;["Info spectator: RoomInfo from the server, the client info screen"](tasks/E30-updates-spectators/j-info-spectator/TASK.md) | ✅ | 60m | E30.d, E30.g, E30.h |  |
-| E30.k | &nbsp;&nbsp;&nbsp;&nbsp;["Smoke: an old-version bot declines and watches, another accepts and stages the update"](tasks/E30-updates-spectators/k-smoke/TASK.md) | ☐ ▶ | 60m | E30.d, E30.h, E30.i, E30.j, E30.l |  |
+| E30.k | &nbsp;&nbsp;&nbsp;&nbsp;["Smoke: an old-version bot declines and watches, another accepts and stages the update"](tasks/E30-updates-spectators/k-smoke/TASK.md) | ✅ | 60m | E30.d, E30.h, E30.i, E30.j, E30.l |  |
 | E30.l | &nbsp;&nbsp;&nbsp;&nbsp;["Client: show the waiting screen where players wait"](tasks/E30-updates-spectators/l-waiting-wiring/TASK.md) | ✅ | 60m | E30.d, E30.e |  |
 | E30.m | &nbsp;&nbsp;&nbsp;&nbsp;["Client download: request timeout and background inflate"](tasks/E30-updates-spectators/m-download-robustness/TASK.md) | ☐ ▶ | 60m | E30.h |  |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ✅ |  |  |  |
