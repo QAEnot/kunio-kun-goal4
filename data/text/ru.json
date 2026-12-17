@@ -744,9 +744,11 @@
         "net.info.match": "Идёт матч",
         "net.info.result": "Матч окончен",
         "net.info.people": "В списке {0}, зрителей {1}",
+        "net.info.version": "Комната {0}, вы зритель",
         "net.mods.downloading": "Загрузка модов комнаты",
         "wait.locker": "Команды в раздевалках делают что то важное",
         "wait.progress": "Загрузка {0} / {1} МБ",
+        "wait.progress.kb": "Загрузка {0} / {1} КБ",
         "draft.hint": "A выбор  B отмена  START капитан"
     }
 }

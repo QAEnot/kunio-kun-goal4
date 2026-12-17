@@ -53,18 +53,23 @@ public static partial class NetSession
         StopHost();
         var prg = KunioSession.Prg ?? throw new InvalidOperationException("No game data loaded.");
         byte[] hash = Convert.FromHexString(GameplayHashText);
+        var settings = new Kunio.Client.Settings.SettingsStore().Load();
+        var text = Kunio.Client.Settings.ClientText.For(settings);
+        var teams = KunioSession.Content?.Teams.Entries;
         Host = ServerThread.Start(port, clock => new ServerOptions(RoomKey.FromText(key), Hello.CurrentGameVersion, hash, clock,
             (config, seed) => ClassicNetMatch.Create(prg, config, seed))
         {
             RoomName = roomName,
             // E7.m: the registry's teams; a mod team's record from the registry (listen server).
             TeamLooks = KunioSession.Content?.Teams.Looks(),
+            // E30.u: RoomInfo names a mod team as this host does (a classic one: by its number, in the reader's language).
+            TeamName = n => teams != null && n >= 0 && n < teams.Count && !teams[n].IsClassic ? teams[n].Name(text) : null,
             Mods = OwnMods(),                                                   // E7.w: offered to the clients
             TeamMatchFactory = KunioSession.Content is { } content
                 ? (config, seed, mod0, mod1) => ClassicNetMatch.Create(prg, config, seed, content.Teams.MatchRecords(config, prg, mod0, mod1))
                 : null,
             // E23: the room's super shots are the host's setting.
-            Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: new Kunio.Client.Settings.SettingsStore().Load().ShotRule),
+            Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: settings.ShotRule),
             KitTable = KunioSession.SpriteImage is { } image ? Kunio.Game.Net.Lobbies.KitTable.From(image) : null,   // E20.k: T358's kit table
             UpdateRate = ServerOptions.ListenUpdateRate,                        // E30.q: the packages come later (PrepareOwnUpdates)
         });
@@ -111,10 +116,6 @@ public static partial class NetSession
     private static System.Threading.Tasks.Task<Kunio.Game.Net.Update.UpdateStore?>? s_ownStore;
     private static int s_ownStores;
     private static bool s_exitHooked;
-
-    /// <summary>E30.h's call on the netplay menu (JoinScreen): nothing since E30.q (the deflate starts in <see cref="StartHost"/>);
-    /// kept until JoinScreen drops the call (outside E30.q's scope).</summary>
-    public static void PrepareOwnUpdates() { }
 
     private static void PrepareOwnUpdates(ServerThread host)
     {

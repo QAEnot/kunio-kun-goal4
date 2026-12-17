@@ -1,8 +1,12 @@
 using System.Collections.Generic;
 using System.Linq;
+using Kunio.Client.Boot;
 using Kunio.Client.Ui.Screens;
+using Kunio.Game.Content.TeamFiles;
 using Kunio.Game.Content.Text;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Messages;
+using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Net;
 
@@ -41,6 +45,27 @@ public static class InfoSpectator
         return r.TeamNames?[team] ?? "";
     }
 
+    /// <summary>E30.u: the two teams' figures (team 0 left, as the names and the score), in the default kits (RoomInfo has none); a side
+    /// is null when the server named no team yet, or a mod team this client lacks: its registry number (field 11) must hold a team of the
+    /// name the server sent (field 4), as another client's mods number other teams.</summary>
+    public static (LockerFigures? Left, LockerFigures? Right) Figures(RoomInfoRecord? r) => (Figures(r, 0), Figures(r, 1));
+
+    private static LockerFigures? Figures(RoomInfoRecord? r, int team)
+    {
+        if (r?.Teams is not { } numbers || numbers[team] == RoomInfoRecord.NoTeam) return null;
+        int image = numbers[team];
+        if (image >= ClassicTeams)
+        {
+            if (KunioSession.Content?.Teams.Entries is not { } entries || image >= entries.Count) return null;
+            TeamEntry entry = entries[image];
+            string name = r.TeamNames?[team] ?? "";
+            if (entry.Names is not { } names || !names.Values.Any(n => RoomInfoRecord.Fit(n) == name)) return null;
+            image = KunioSession.ArtTeam(entry) is var art and >= 0 ? art : entry.ClassicIndex;
+        }
+        TeamLineup lineup = new MatchConfig().Lineup(team);
+        return new LockerFigures(image, KitPick.Default(team), lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
+    }
+
     public static WaitingInfo Info(RoomInfoRecord r, Strings text, string serverVersion)
     {
         var header = new List<string>();
@@ -64,7 +89,7 @@ public static class InfoSpectator
         var footer = new List<string>();
         int list = people.Count(x => x.Side == RoomInfoPlayer.ListSide);
         if (r.Spectators != null || list > 0) footer.Add(text.Format("net.info.people", list, r.Spectators ?? 0));
-        footer.Add(text.Format("net.update.watching", r.GameVersion ?? serverVersion));
+        footer.Add(text.Format("net.info.version", r.GameVersion ?? serverVersion));
         return new WaitingInfo(header, Side(0), Side(1), footer);
     }
 }

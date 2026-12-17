@@ -750,6 +750,14 @@ public static class NetSmoke
         System.Collections.Generic.IReadOnlyList<string> header = _watchView.Info?.Header ?? new System.Collections.Generic.List<string>();
         string scoreText = $"{score[0]}:{score[1]}";
         bool ok = header.Count >= 2 && header[0].StartsWith("smoke", System.StringComparison.Ordinal) && header[1].Contains(scoreText, System.StringComparison.Ordinal);
+        if (KunioSession.Content?.Teams.Entries is { } teams && Team1 >= InfoSpectator.ClassicTeams)   // E30.u: the mod team by its own name
+            ok &= header[1].EndsWith(" " + teams[Team1].Name(Text), System.StringComparison.Ordinal);
+        ok &= _watchView is { Left: not null, Right: not null };
+        // E30.u: the number of a mod team this client has under another name (another mods folder): no figures on that side.
+        var (known, lacking) = InfoSpectator.Figures(new RoomInfoRecord { Teams = new[] { 0, InfoSpectator.ClassicTeams }, TeamNames = new[] { "", "not here" } });
+        ok &= known != null && lacking == null;
+        _watchView.SetFigures(known, lacking);
+        Save(_watchView, "e30u-watch-lacks.png");
         _watchText = ok ? $"watch=ok {scoreText} infos={_infoCount}" : $"watch=WRONG header={string.Join(" | ", header)}";
         NetSession.AddLog($"info: Watch overlay «{_watchView.Message}» {string.Join(" | ", header)}");
         EndInfo();
@@ -759,6 +767,8 @@ public static class NetSmoke
     {
         view.Message = InfoSpectator.Message(r, Text, _infoVersion);
         view.Info = InfoSpectator.Info(r, Text, _infoVersion);
+        var (left, right) = InfoSpectator.Figures(r);
+        view.SetFigures(left, right);
     }
 
     private static void EndInfo()

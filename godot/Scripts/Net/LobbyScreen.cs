@@ -424,6 +424,8 @@ public partial class LobbyScreen : Control
         string version = NetSession.Update?.Offer.GameVersion ?? "";
         view.Message = InfoSpectator.Message(r, _text, version);
         view.Info = r != null ? InfoSpectator.Info(r, _text, version) : null;
+        var (left, right) = InfoSpectator.Figures(r);                               // E30.u
+        view.SetFigures(left, right);
     }
 
     /// <summary>E30.h: the offer dialog's lines and actions for <paramref name="u"/> now (static for a test or a screenshot).</summary>

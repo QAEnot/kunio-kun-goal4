@@ -27,6 +27,19 @@ public partial class WaitingView : UiScreenView
     /// <summary>The match whose teams stand left and right (the default kits; null: <see cref="KunioSession.Config"/>).</summary>
     public MatchConfig? Config { get; set; }
 
+    private bool _exact;
+
+    /// <summary>E30.u: exactly these figures, settable any time: a null side has none (not <see cref="Config"/>'s).</summary>
+    public void SetFigures(LockerFigures? left, LockerFigures? right)
+    {
+        _exact = true;
+        Left = left;
+        Right = right;
+        if (_screen == null) return;
+        _screen.Left = left;
+        _screen.Right = right;
+    }
+
     private string? _message;
     private WaitingInfo? _info;
 
@@ -71,11 +84,15 @@ public partial class WaitingView : UiScreenView
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         LockerFigures? left = Left, right = Right;
-        if ((left == null || right == null) && (Config ?? KunioSession.Config) is { } config)
+        if (!_exact)
         {
-            int host = config.HostTeam;
-            left ??= Figures(config, host, KitPick.Default(0));
-            right ??= Figures(config, host ^ 1, KitPick.Default(1));
+            if ((left == null || right == null) && (Config ?? KunioSession.Config) is { } config)
+            {
+                int host = config.HostTeam;
+                left ??= Figures(config, host, KitPick.Default(0));
+                right ??= Figures(config, host ^ 1, KitPick.Default(1));
+            }
+            right ??= left;
         }
         WaitingBall? ball = null;
         if (KunioSession.Prg is { } rom && KunioSession.Chr is { } chr)
