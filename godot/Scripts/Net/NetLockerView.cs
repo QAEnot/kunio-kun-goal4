@@ -55,7 +55,7 @@ public partial class NetLockerView : UiScreenView
         int side = own != 0 ? NetSession.SideOf(own) : config.HostTeam;
         TeamLineup lineup = config.Lineup(side);
         TeamChoice.SetNet(config, lobby.ModTeams);                                // E7.x: a mod team's own art
-        var figures = new LockerFigures(TeamChoice.ImageTeam(config, side), side == config.HostTeam ? 0 : 1, lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
+        var figures = new LockerFigures(TeamChoice.ImageTeam(config, side), lobby.Pick(side), lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
         _screen = new LockerRoomScreen(ClientText.For(settings), Math.Clamp(Half, 1, 4), 0, figures);
         if (_captain)
         {
