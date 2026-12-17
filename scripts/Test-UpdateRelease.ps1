@@ -40,10 +40,6 @@ $verB = $NewVersion
 $rootA = Join-Path $Work "build-a\kunio-e30p-a"
 $rootB = Join-Path $Work "build-b\kunio-e30p-b"
 
-# Godot's console wrapper waits for every process of its export, the idle MSBuild nodes and the compiler server included (up to 15
-# minutes after the export is done): no reuse in this script's builds.
-$env:MSBUILDDISABLENODEREUSE = '1'
-$env:UseSharedCompilation = 'false'
 # 1. The two builds (Build-Release.ps1 with the current pack; the zips are removed, the folders are the unpacked releases).
 function Build([string]$scripts, [string]$out, [string]$label) {
     $t = [System.Diagnostics.Stopwatch]::StartNew()

@@ -1,7 +1,7 @@
 ---
 id: E30.t
 title: "Build-Release.ps1 waits up to 15 minutes after a finished export"
-status: todo
+status: done
 estimate: 30m
 depends: E30.p
 scope: scripts/Build-Release.ps1; scripts/Export-Client.ps1; scripts/Test-UpdateRelease.ps1; tasks/E30-updates-spectators/t-build-hang/
@@ -33,6 +33,6 @@ build takes about 110 s.
 `scripts/Build-Release.ps1 -Out <temp folder>` twice: each ends within about 3 minutes, the zip and the manifests are there.
 
 ## Done when
-- [ ] Two builds in a row end without the wait; times in NOTES.md.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.t: …`.
+- [x] Two builds in a row end without the wait; times in NOTES.md.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.t: …`.

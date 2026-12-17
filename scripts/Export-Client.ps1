@@ -83,9 +83,20 @@ dotnet/embed_build_outputs=false
 [System.IO.File]::WriteAllText((Join-Path $KunioGodotProject 'export_presets.cfg'), $presets, (New-Object System.Text.UTF8Encoding $false))   # no BOM: Godot's ConfigFile
 
 $log = Join-Path $outDir 'export.log'
-$ErrorActionPreference = 'Continue'                                         # Godot writes progress to stderr
-& $KunioGodot --headless --path $KunioGodotProject --export-release 'Windows Desktop' $exe *> $log
-$ErrorActionPreference = 'Stop'
+# E30.t: Godot's console wrapper waits for every process the export started, also the idle MSBuild nodes and the compiler server
+# that stay up to 15 minutes for the next build: none of them is kept by this export (the caller's environment is restored).
+$buildEnv = @{ MSBUILDDISABLENODEREUSE = '1'; UseSharedCompilation = 'false' }
+$savedEnv = @{}
+foreach ($name in $buildEnv.Keys) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name) }
+try {
+    foreach ($name in $buildEnv.Keys) { [Environment]::SetEnvironmentVariable($name, $buildEnv[$name]) }
+    $ErrorActionPreference = 'Continue'                                     # Godot writes progress to stderr
+    & $KunioGodot --headless --path $KunioGodotProject --export-release 'Windows Desktop' $exe *> $log
+}
+finally {
+    $ErrorActionPreference = 'Stop'
+    foreach ($name in $buildEnv.Keys) { [Environment]::SetEnvironmentVariable($name, $savedEnv[$name]) }   # null: removed
+}
 if (-not (Test-Path -LiteralPath $exe)) { Get-Content $log -Tail 40; throw "Export failed (see $log)." }
 New-Item -ItemType Directory -Force -Path (Join-Path $gameDir 'packs') | Out-Null
 # E7.k: the team editor is the same build under its own name (it opens the editor by its file name) and reads mods/ like the game.
