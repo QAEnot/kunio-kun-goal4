@@ -40,6 +40,7 @@ public partial class JoinScreen : UiScreenView
     public static string? Prefill { get; set; }
 
     private bool _joinOnEnter;
+    private bool _smokeJoin;                                                    // E30.p: Test-UpdateRelease.ps1 types the key
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
@@ -65,6 +66,8 @@ public partial class JoinScreen : UiScreenView
             _menu.Edit(JoinMenuScreen.Row.Key);
             _menu.Message = _text.Format("net.join_key", Kunio.Game.Net.Messages.Hello.CurrentGameVersion, join);
             _joinOnEnter = true;
+            _smokeJoin = UpdateReleaseSmoke.On;                                  // E30.p: test-only (KUNIO_SMOKE_UPDATE)
+            if (UpdateReleaseSmoke.Mode == "decline") _menu.Watch = true;
         }
         Prefill = null;
         return _menu;
@@ -84,6 +87,16 @@ public partial class JoinScreen : UiScreenView
         {
             SavePng(System.IO.Path.Combine(more, "e31b-paste-offer.png"));     // E31.b: the paste offer's box
             QueueFree();                                                        // the netplay smoke's pictures only
+        }
+        if (_smokeJoin && _menu.Frame == 3)                                     // E30.p: the picture of --join, then the key and Enter
+        {
+            _smokeJoin = false;
+            _menu.Answer(yes: false);                                           // E31.b: the developer's clipboard offered: Esc
+            UpdateReleaseSmoke.JoinShown(this);
+            foreach (char c in UpdateReleaseSmoke.Key) _menu.Type(c);
+            _menu.EndEdit();
+            _joinOnEnter = false;
+            Go(hosting: false);
         }
     }
 

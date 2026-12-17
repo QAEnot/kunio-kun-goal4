@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 392 из 393 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 393 из 393 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -313,7 +313,7 @@
 | E3.4 | &nbsp;&nbsp;&nbsp;&nbsp;[Reference captures from power-on to the first kickoff entry (Mesen)](tasks/E3-match-start/E3.4-start-capture/TASK.md) | ✅ | 60m | E3.1.a | → claude |
 | E3.5 | &nbsp;&nbsp;&nbsp;&nbsp;[Server command: play a headless match from options](tasks/E3-match-start/E3.5-server-play/TASK.md) | ✅ | 45m | E3.3.f | → claude |
 | E3.6 | &nbsp;&nbsp;&nbsp;&nbsp;[Start, half-time and results screens drawn like the ROM and Mesen](tasks/E3-match-start/E3.6-screens-check/TASK.md) | ✅ | 60m | E3.3.f | → claude |
-| E30 | **["Netplay versions: the server offers its version; spectator role; waiting screens"](tasks/E30-updates-spectators/GROUP.md)** | ◐ |  | E5, E24 |  |
+| E30 | **["Netplay versions: the server offers its version; spectator role; waiting screens"](tasks/E30-updates-spectators/GROUP.md)** | ✅ |  | E5, E24 |  |
 | E30.a | &nbsp;&nbsp;&nbsp;&nbsp;["Design: updates through the server, spectator role, waiting screens"](tasks/E30-updates-spectators/a-design/TASK.md) | ✅ | 60m |  | → claude |
 | E30.b | &nbsp;&nbsp;&nbsp;&nbsp;["Protocol 8: frozen handshake floor, extension tails, update and spectator messages"](tasks/E30-updates-spectators/b-protocol-8/TASK.md) | ✅ | 60m | E30.a |  |
 | E30.c | &nbsp;&nbsp;&nbsp;&nbsp;["Server: spectator role (choice, limit, mid-match join, list ↔ spectators)"](tasks/E30-updates-spectators/c-server-spectators/TASK.md) | ✅ | 60m | E30.b |  |
@@ -329,7 +329,7 @@
 | E30.m | &nbsp;&nbsp;&nbsp;&nbsp;["Client download: request timeout and background inflate"](tasks/E30-updates-spectators/m-download-robustness/TASK.md) | ✅ | 60m | E30.h |  |
 | E30.n | &nbsp;&nbsp;&nbsp;&nbsp;["Update dialog: stall text and retry label; timeout rule in UPDATES.md"](tasks/E30-updates-spectators/n-stall-dialog/TASK.md) | ✅ | 15m | E30.m |  |
 | E30.o | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay smoke: held break with a dropped player, a room mod the client lacks, the Watch overlay"](tasks/E30-updates-spectators/o-smoke-break-mod/TASK.md) | ✅ | 60m | E30.l, E30.k |  |
-| E30.p | &nbsp;&nbsp;&nbsp;&nbsp;["Release check: two builds of different versions over real UDP (offer, download, restart, --join)"](tasks/E30-updates-spectators/p-two-build-run/TASK.md) | ☐ ▶ | 60m | E30.k, E30.m, E30.n |  |
+| E30.p | &nbsp;&nbsp;&nbsp;&nbsp;["Release check: two builds of different versions over real UDP (offer, download, restart, --join)"](tasks/E30-updates-spectators/p-two-build-run/TASK.md) | ✅ | 60m | E30.k, E30.m, E30.n |  |
 | E30.q | &nbsp;&nbsp;&nbsp;&nbsp;["Listen server: deflate the own install only when hosting, offer it when ready"](tasks/E30-updates-spectators/q-lazy-host-deflate/TASK.md) | ✅ | 45m | E30.h |  |
 | E31 | **["Network menu: saved connection configs, clipboard paste, local netplay debug mode with bots"](tasks/E31-net-menu/GROUP.md)** | ✅ |  | E5, E22.l, E24, E30.d |  |
 | E31.a | &nbsp;&nbsp;&nbsp;&nbsp;["Network menu: several saved connection configs (Конфигурация №N, Left/Right, save/delete)"](tasks/E31-net-menu/a-configs/TASK.md) | ✅ | 90m |  | → claude |
