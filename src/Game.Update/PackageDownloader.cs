@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Kunio.Game.Update
 {
@@ -46,7 +49,7 @@ namespace Kunio.Game.Update
     /// <summary>
     /// E30.h (docs/UPDATES.md §3, §4, §7): downloads the chosen packages of an offer into <c>versions/&lt;v&gt;/.staging/</c>,
     /// engine free and transport free (the caller sends each request as a PackageRequest and hands every PackageChunk to
-    /// <see cref="OnChunk"/>, on one thread).
+    /// <see cref="OnChunk"/>, on one thread, and calls <see cref="Tick"/> every frame).
     /// <list type="bullet">
     /// <item>File 0 (the manifest, deflated) first; it must inflate to the offer's SHA-256 and be the offered component and version.</item>
     /// <item>Then every file of the manifest is taken, in this order, from: the staging folder (a resumed download), any local
@@ -60,7 +63,15 @@ namespace Kunio.Game.Update
     /// memory, at most the window); an interrupted download resumes from each part's length.</item>
     /// <item>A finished file is inflated (never beyond its manifest size), checked against size and SHA-256 and moved into place; a
     /// mismatch fails the download (its part is deleted, so the next try fetches it again). When everything is there each package
-    /// is verified once more (<see cref="PackageManifest.Verify"/>) and marked complete for the updater (E30.i).</item>
+    /// is verified once more and marked complete for the updater (E30.i).</item>
+    /// <item>E30.m: a request unanswered for <see cref="RequestTimeout"/> is sent again (when the server already answered a later one:
+    /// it serves each peer's requests in order, so this one was dropped; or, when the server is silent, the oldest one as a probe);
+    /// a late or duplicate answer is ignored. No answer at all for <see cref="StallTimeout"/> with requests in flight fails the
+    /// download with "the server stopped answering" (<see cref="Stalled"/>); the parts stay for a resume.</item>
+    /// <item>E30.m: with <c>background</c> the heavy steps (planning a manifest: hashing staged and local files, copying them;
+    /// inflating, hashing and placing a finished file; the final check) run on one worker, in order; their results are applied on
+    /// the caller's thread by <see cref="Tick"/>, so every state change stays there. Without it (the default, as E30.h) each step
+    /// runs inline.</item>
     /// </list>
     /// </summary>
     public sealed class PackageDownloader : IDisposable
@@ -69,26 +80,49 @@ namespace Kunio.Game.Update
         /// <summary>PackageChunk's most bytes (PackageChunk.MaxData): every chunk but a file's last is this long.</summary>
         public const int ChunkSize = 4096;
         public const int Lookahead = 8;
+        /// <summary>E30.m: milliseconds after which an unanswered request is sent again.</summary>
+        public const int RequestTimeout = 5000;
+        /// <summary>E30.m: milliseconds without any chunk (requests in flight) after which the download fails.</summary>
+        public const int StallTimeout = 30000;
+        public const string StalledError = "the server stopped answering";
 
         private readonly InstallLayout _layout;
         private readonly Action<int, int, uint> _request;
         private readonly int _window;
+        private readonly Func<long> _clock;
+        private readonly long _requestTimeout, _stallTimeout;
+        private readonly bool _background;
         private readonly List<Pkg> _packages = new List<Pkg>();
         private readonly List<Blob> _blobs = new List<Blob>();                         // download order
         private readonly Dictionary<(int Package, int File), Blob> _bySource = new Dictionary<(int, int), Blob>();
         private readonly Dictionary<string, Blob> _byKey = new Dictionary<string, Blob>(StringComparer.Ordinal);
-        private readonly Dictionary<string, string> _have = new Dictionary<string, string>(StringComparer.Ordinal);   // key → a verified file
+        // The worker's own (only its steps touch them; inline: the caller's): key → a verified file, the local installs' files.
+        private readonly Dictionary<string, string> _have = new Dictionary<string, string>(StringComparer.Ordinal);
         private Dictionary<string, List<string>>? _local;
-        private bool _started, _strayLogged;
+        private readonly ConcurrentQueue<Action?> _results = new ConcurrentQueue<Action?>();
+        private readonly CancellationTokenSource _cancel = new CancellationTokenSource();
+        private Task _chain = Task.CompletedTask;
+        private int _jobs;                                                              // steps given to the worker, not yet applied
+        private bool _started, _strayLogged, _verifying, _disposed;
+        private long _heard, _answeredSentAt = long.MinValue, _probed = long.MinValue / 4;  // (now - _probed must not overflow)
 
         /// <param name="request">Sends PackageRequest(package, file, offset) to the server.</param>
+        /// <param name="clock">Milliseconds (default <see cref="Environment.TickCount64"/>).</param>
+        /// <param name="background">Runs the heavy steps on a worker (results applied by <see cref="Tick"/>).</param>
         public PackageDownloader(InstallLayout layout, string version, IEnumerable<OfferedPackage> packages, Action<int, int, uint> request,
-            int window = Window)
+            int window = Window, Func<long>? clock = null, int requestTimeout = RequestTimeout, int stallTimeout = StallTimeout,
+            bool background = false)
         {
             _layout = layout ?? throw new ArgumentNullException(nameof(layout));
             _request = request ?? throw new ArgumentNullException(nameof(request));
             if (window < 1) throw new ArgumentOutOfRangeException(nameof(window));
+            if (requestTimeout < 1) throw new ArgumentOutOfRangeException(nameof(requestTimeout));
+            if (stallTimeout < 1) throw new ArgumentOutOfRangeException(nameof(stallTimeout));
             _window = window;
+            _clock = clock ?? (() => Environment.TickCount64);
+            _requestTimeout = requestTimeout;
+            _stallTimeout = stallTimeout;
+            _background = background;
             Version = version;
             StagingDir = layout.StagingDir(version);                                    // checks the version names one folder
             foreach (OfferedPackage p in packages ?? throw new ArgumentNullException(nameof(packages)))
@@ -106,6 +140,16 @@ namespace Kunio.Game.Update
         public DownloadState State { get; private set; }
         public string? Error { get; private set; }
 
+        /// <summary>E30.m: failed because the server stopped answering (<see cref="StalledError"/>); a new downloader resumes.</summary>
+        public bool Stalled { get; private set; }
+
+        /// <summary>E30.m: steps on the worker whose results <see cref="Tick"/> has not applied yet.</summary>
+        public bool Busy => _jobs > 0;
+
+        /// <summary>E30.m: called at each step of the worker (and each buffer of a long one) with its name (plan, inflate, copy, hash,
+        /// verify) and the cancellation of <see cref="Dispose"/>: tests, diagnostics. Set before <see cref="Start"/>.</summary>
+        public Action<string, CancellationToken>? WorkerStep { get; set; }
+
         /// <summary>Requests sent and not yet answered.</summary>
         public int InFlight { get; private set; }
 
@@ -118,8 +162,14 @@ namespace Kunio.Game.Update
         /// <summary>Deflated bytes already in the staging folder's parts when the download started (resumed).</summary>
         public long Resumed { get; private set; }
 
-        /// <summary>Requests sent in all (the empty answers past a file's end included).</summary>
+        /// <summary>Requests sent in all (the empty answers past a file's end and the ones sent again included).</summary>
         public long Requests { get; private set; }
+
+        /// <summary>E30.m: requests sent again after <see cref="RequestTimeout"/>.</summary>
+        public long Resent { get; private set; }
+
+        /// <summary>E30.m: answers that came again for a range already answered (ignored).</summary>
+        public long Duplicates { get; private set; }
 
         /// <summary>The packages' manifests, once they arrived (null before).</summary>
         public IReadOnlyList<PackageManifest?> Manifests => _packages.Select(p => p.Manifest).ToList();
@@ -148,46 +198,56 @@ namespace Kunio.Game.Update
             }
         }
 
-        /// <summary>A line for the log (planning, finished files, the end).</summary>
+        /// <summary>A line for the log (planning, finished files, the end). Raised on the caller's thread.</summary>
         public event Action<string>? Log;
 
-        /// <summary>Plans what it can without the server (manifests already staged) and sends the first requests.</summary>
+        /// <summary>Plans what it can without the server (manifests already staged) and sends the first requests (with
+        /// <c>background</c>: once <see cref="Tick"/> applied the plan of a staged manifest).</summary>
         public void Start()
         {
-            if (_started) return;
+            if (_started || _disposed) return;
             _started = true;
-            Run(() =>
+            _heard = _clock();
+            Run(() => Dispatch(token =>
             {
                 Directory.CreateDirectory(_layout.PartsDir(Version));
-                foreach (Pkg p in _packages)
+                var plans = new Plan?[_packages.Count];
+                for (int i = 0; i < _packages.Count; i++)
                 {
+                    Pkg p = _packages[i];
                     string file = Path.Combine(p.Dir, PackageManifest.FileName(p.Offer.Name));
-                    if (File.Exists(file))
+                    if (!File.Exists(file)) continue;
+                    byte[] bytes = File.ReadAllBytes(file);
+                    if (PackageManifest.Hash(bytes).AsSpan().SequenceEqual(p.Offer.ManifestSha256)) plans[i] = PlanManifest(p, bytes, token);
+                }
+                return () =>
+                {
+                    for (int i = 0; i < _packages.Count; i++)
                     {
-                        byte[] bytes = File.ReadAllBytes(file);
-                        if (PackageManifest.Hash(bytes).AsSpan().SequenceEqual(p.Offer.ManifestSha256))
+                        Pkg p = _packages[i];
+                        if (plans[i] is { } plan)
                         {
                             Log?.Invoke($"{p.Offer.Name}: manifest already staged");
-                            TakeManifest(p, bytes);
+                            TakePlan(p, plan);
                             continue;
                         }
+                        var blob = new Blob(p.Offer.Index, 0, "manifest-" + p.Offer.Name, PackageManifest.MaxBytes, null, manifest: true)
+                        { Estimate = ChunkSize * 2 };
+                        blob.Destinations.Add(Path.Combine(p.Dir, PackageManifest.FileName(p.Offer.Name)));
+                        p.Manifest0 = blob;
+                        Add(blob);
                     }
-                    var blob = new Blob(p.Offer.Index, 0, "manifest-" + p.Offer.Name, PackageManifest.MaxBytes, null, manifest: true)
-                    { Estimate = ChunkSize * 2 };
-                    blob.Destinations.Add(file);
-                    p.Manifest0 = blob;
-                    Add(blob);
-                }
-                Finish();
-            });
+                };
+            }));
         }
 
-        /// <summary>A PackageChunk from the server. Chunks for nothing requested are ignored.</summary>
+        /// <summary>A PackageChunk from the server. Chunks for nothing requested and repeated answers are ignored.</summary>
         public void OnChunk(int package, int file, uint offset, ReadOnlySpan<byte> data)
         {
             if (State != DownloadState.Running) return;
-            if (!_bySource.TryGetValue((package, file), out Blob? b) || !b.Outstanding.Remove(offset))
+            if (!_bySource.TryGetValue((package, file), out Blob? b) || !b.Outstanding.Remove(offset, out long sent))
             {
+                if (b != null && offset < b.Next && offset % ChunkSize == 0) { Duplicates++; return; }   // a late answer to a request sent again
                 if (!_strayLogged) Log?.Invoke($"a chunk nobody asked for: package {package} file {file} at {offset} (logged once)");
                 _strayLogged = true;
                 return;
@@ -195,7 +255,9 @@ namespace Kunio.Game.Update
 
             InFlight--;
             Received += data.Length;
-            if (b.Finished) { Fill(); return; }                                          // a request past the end
+            _heard = _clock();
+            _answeredSentAt = Math.Max(_answeredSentAt, sent);
+            if (b.Finished) { Run(Fill); return; }                                      // a request past the end
             byte[] bytes = data.ToArray();
             Run(() =>
             {
@@ -208,8 +270,55 @@ namespace Kunio.Game.Update
                     if (offset >= b.Contiguous) b.Pending[offset] = bytes;
                 }
                 Advance(b);
-                Finish();
+                Settle();
             });
+        }
+
+        /// <summary>E30.m: every frame: applies what the worker finished, sends requests that timed out again, fails a stalled
+        /// download.</summary>
+        public void Tick()
+        {
+            while (_results.TryDequeue(out Action? apply))
+            {
+                _jobs--;
+                Apply(apply);
+            }
+            if (State != DownloadState.Running || !_started) return;
+            long now = _clock();
+            if (!_blobs.Any(b => !b.Finished && b.Outstanding.Count > 0))               // nothing awaited (past a finished file's end
+            {                                                                           // does not count): silence is no stall
+                _heard = now;
+                return;
+            }
+            if (now - _heard >= _stallTimeout)
+            {
+                Stalled = true;
+                Fail(StalledError);
+                return;
+            }
+
+            var late = new List<(Blob Blob, uint Offset)>();
+            (Blob Blob, uint Offset, long Sent)? oldest = null;
+            foreach (Blob b in _blobs)
+                foreach (KeyValuePair<uint, long> r in b.Finished ? Enumerable.Empty<KeyValuePair<uint, long>>() : b.Outstanding)
+                {
+                    if (now - r.Value < _requestTimeout) continue;
+                    if (r.Value < _answeredSentAt) late.Add((b, r.Key));                 // the server answered a later one: dropped
+                    else if (oldest == null || r.Value < oldest.Value.Sent) oldest = (b, r.Key, r.Value);
+                }
+            if (late.Count == 0 && oldest is { } o && now - _heard >= _requestTimeout && now - _probed >= _requestTimeout)
+            {
+                late.Add((o.Blob, o.Offset));                                           // a silent server: probe with the oldest
+                _probed = now;
+            }
+            foreach ((Blob b, uint offset) in late)
+            {
+                b.Outstanding[offset] = now;
+                Requests++;
+                Resent++;
+                _request(b.Package, b.File, offset);
+            }
+            if (late.Count > 0) Log?.Invoke($"sent {late.Count} unanswered request(s) again ({Resent} in all)");
         }
 
         // Appends the chunks that continue the part, learns the end, finishes the file.
@@ -232,6 +341,7 @@ namespace Kunio.Game.Update
         /// end), with margin.</summary>
         public static long Bound(long size) => size + size / 8192 + 1024;
 
+        // The part is whole: close it here, inflate, check and place it on the worker.
         private void Complete(Blob b)
         {
             b.Part?.Dispose();
@@ -239,71 +349,131 @@ namespace Kunio.Game.Update
             b.Finished = true;
             b.Pending.Clear();
             string part = b.PartPath(_layout.PartsDir(Version));
-            if (!File.Exists(part)) File.WriteAllBytes(part, Array.Empty<byte>());     // an empty file deflates to nothing (no write, no block)
+            var destinations = b.Destinations.ToList();                                // later ones get a copy (TakePlan)
             if (b.Manifest)
             {
-                byte[] raw = Inflate(part, b.Size, out bool tooLong);
                 Pkg p = _packages.Single(q => q.Manifest0 == b);
-                if (tooLong || !PackageManifest.Hash(raw).AsSpan().SequenceEqual(p.Offer.ManifestSha256))
+                Dispatch(token =>
                 {
+                    Step("inflate", token);
+                    if (!File.Exists(part)) File.WriteAllBytes(part, Array.Empty<byte>());
+                    byte[] raw = Inflate(part, b.Size, out bool tooLong, token);
+                    if (tooLong || !PackageManifest.Hash(raw).AsSpan().SequenceEqual(p.Offer.ManifestSha256))
+                    {
+                        File.Delete(part);
+                        throw new InvalidDataException($"{p.Offer.Name}: the manifest is not the offered one");
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(destinations[0])!);
+                    File.WriteAllBytes(destinations[0], raw);
                     File.Delete(part);
-                    throw new InvalidDataException($"{p.Offer.Name}: the manifest is not the offered one");
-                }
-                Directory.CreateDirectory(Path.GetDirectoryName(b.Destinations[0])!);
-                File.WriteAllBytes(b.Destinations[0], raw);
-                File.Delete(part);
-                TakeManifest(p, raw);
+                    Plan plan = PlanManifest(p, raw, token);
+                    return () => TakePlan(p, plan);
+                });
                 return;
             }
 
-            string tmp = part + ".raw";
-            if (!InflateTo(part, tmp, b.Size, b.Sha256!))
+            long size = b.Size;
+            byte[] sha = b.Sha256!;
+            string key = b.Key, name = b.Name;
+            Dispatch(token =>
             {
+                if (!File.Exists(part)) File.WriteAllBytes(part, Array.Empty<byte>()); // an empty file deflates to nothing (no write, no block)
+                string tmp = part + ".raw";
+                if (!InflateTo(part, tmp, size, sha, token))
+                {
+                    File.Delete(part);
+                    File.Delete(tmp);
+                    throw new InvalidDataException($"{name}: does not match its manifest (size or SHA-256)");
+                }
+                Place(tmp, destinations, token);
                 File.Delete(part);
-                File.Delete(tmp);
-                throw new InvalidDataException($"{b.Name}: does not match its manifest (size or SHA-256)");
-            }
-            Place(tmp, b.Destinations, move: true);
-            File.Delete(part);
-            _have[b.Key] = b.Destinations[0];
+                _have[key] = destinations[0];
+                return null;
+            });
         }
 
-        // The manifest of a package: parse it, then plan its files.
-        private void TakeManifest(Pkg p, byte[] bytes)
+        private sealed class Fetch
         {
+            public Fetch(int file, string key, string dest, PackageFile f) { File = file; Key = key; Dest = dest; F = f; }
+            public int File { get; }
+            public string Key { get; }
+            public string Dest { get; }
+            public PackageFile F { get; }
+        }
+
+        private sealed class Plan
+        {
+            public Plan(PackageManifest manifest, long raw) { Manifest = manifest; Raw = raw; }
+            public PackageManifest Manifest { get; }
+            public long Raw { get; }
+            public int Staged, Copied;
+            public long Reused;
+            public readonly List<Fetch> Fetch = new List<Fetch>();
+        }
+
+        // On the worker: parse a package's manifest and take what is on disk already (staged, a verified file of this download, a
+        // local install); the rest is to fetch (TakePlan).
+        private Plan PlanManifest(Pkg p, byte[] bytes, CancellationToken token)
+        {
+            Step("plan", token);
             if (!PackageManifest.TryParse(bytes, out PackageManifest? m, out string? error))
                 throw new InvalidDataException($"{p.Offer.Name}: bad manifest: {error}");
             if (m!.Component != p.Offer.Name || m.Version != p.Offer.Version)
                 throw new InvalidDataException($"{p.Offer.Name}: the manifest is {m.Component} {m.Version}");
-            p.Manifest = m;
-            long raw = bytes.Length + m.Files.Sum(f => f.Size);
-            int staged = 0, copied = 0, fetched = 0;
+            var plan = new Plan(m, bytes.Length + m.Files.Sum(f => f.Size));
             for (int i = 0; i < m.Files.Count; i++)
             {
                 PackageFile f = m.Files[i];
                 string dest = Path.Combine(p.Dir, f.Path.Replace('/', Path.DirectorySeparatorChar));
                 string key = PackageManifest.Hex(f.Sha256) + "-" + f.Size;
-                if (Matches(dest, f.Size, f.Sha256)) { _have[key] = dest; staged++; continue; }
-                if (_have.TryGetValue(key, out string? known) && TryCopy(known, dest, f)) { copied++; continue; }
-                if (TryLocal(key, dest, f)) { copied++; Reused += f.Size; continue; }
-                if (_byKey.TryGetValue(key, out Blob? same)) { same.Destinations.Add(dest); continue; }
-                var blob = new Blob(p.Offer.Index, i + 1, key, f.Size, f.Sha256.ToArray(), manifest: false)
+                if (Matches(dest, f.Size, f.Sha256, token)) { _have[key] = dest; plan.Staged++; continue; }
+                if (_have.TryGetValue(key, out string? known) && TryCopy(known, dest, f, token)) { plan.Copied++; continue; }
+                if (TryLocal(key, dest, f, token)) { plan.Copied++; plan.Reused += f.Size; continue; }
+                plan.Fetch.Add(new Fetch(i + 1, key, dest, f));
+            }
+            return plan;
+        }
+
+        // On the caller: the manifest is known; its files to fetch become blobs (or more destinations of one of this download).
+        private void TakePlan(Pkg p, Plan plan)
+        {
+            PackageManifest m = plan.Manifest;
+            p.Manifest = m;
+            Reused += plan.Reused;
+            int fetched = 0;
+            foreach (Fetch x in plan.Fetch)
+            {
+                if (_byKey.TryGetValue(x.Key, out Blob? same))
                 {
-                    Name = $"{p.Offer.Name}/{f.Path}",
-                    Estimate = Math.Max(ChunkSize, raw == 0 ? f.Size : (long)((double)f.Size * p.Offer.Size / raw * 1.05) + ChunkSize),
+                    if (!same.Finished) { same.Destinations.Add(x.Dest); continue; }
+                    string key = x.Key, dest = x.Dest;                                  // finished on the worker, just before: copy it
+                    PackageFile f = x.F;
+                    Dispatch(token =>
+                    {
+                        if (!_have.TryGetValue(key, out string? from) || !TryCopy(from, dest, f, token))
+                            throw new InvalidDataException($"{p.Offer.Name}/{f.Path}: cannot copy it from this download");
+                        return null;
+                    });
+                    plan.Copied++;
+                    continue;
+                }
+                var blob = new Blob(p.Offer.Index, x.File, x.Key, x.F.Size, x.F.Sha256.ToArray(), manifest: false)
+                {
+                    Name = $"{p.Offer.Name}/{x.F.Path}",
+                    Estimate = Math.Max(ChunkSize, plan.Raw == 0 ? x.F.Size : (long)((double)x.F.Size * p.Offer.Size / plan.Raw * 1.05) + ChunkSize),
                 };
-                blob.Destinations.Add(dest);
+                blob.Destinations.Add(x.Dest);
                 string part = blob.PartPath(_layout.PartsDir(Version));
                 if (File.Exists(part))
                 {
                     long length = new FileInfo(part).Length;
-                    if (length > Bound(f.Size)) File.Delete(part);
+                    if (length > Bound(x.F.Size)) File.Delete(part);
                     else { blob.Contiguous = blob.HighestFull = blob.Next = length; Resumed += length; }
                 }
                 Add(blob);
                 fetched++;
             }
-            Log?.Invoke($"{p.Offer.Name} {m.Version}: {m.Files.Count} files: {staged} staged, {copied} from disk, {fetched} to download");
+            Log?.Invoke($"{p.Offer.Name} {m.Version}: {m.Files.Count} files: {plan.Staged} staged, {plan.Copied} from disk, {fetched} to download");
         }
 
         private void Add(Blob b)
@@ -313,24 +483,39 @@ namespace Kunio.Game.Update
             _byKey[b.Key] = b;
         }
 
-        // Every blob done: verify each package, mark it complete; else fill the window.
-        private void Finish()
+        // Every blob done and applied: verify each package and mark it complete (on the worker); else fill the window.
+        private void Settle()
         {
-            if (State != DownloadState.Running) return;
-            if (_packages.All(p => p.Manifest != null) && _blobs.All(b => b.Finished))
+            if (State != DownloadState.Running || _verifying) return;
+            if (_jobs == 0 && _packages.All(p => p.Manifest != null) && _blobs.All(b => b.Finished))
             {
-                foreach (Pkg p in _packages)
+                _verifying = true;
+                Dispatch(token =>
                 {
-                    PackageCheck check = p.Manifest!.Verify(p.Dir);
-                    if (!check.Complete)
-                        throw new InvalidDataException($"{p.Offer.Name}: after the download {check.Missing.Count} missing, {check.Wrong.Count} differ");
-                    File.WriteAllText(_layout.CompleteMarker(Version, p.Offer.Name), p.Manifest.Sha256Hex + "\n");
-                }
-                string parts = _layout.PartsDir(Version);
-                if (Directory.Exists(parts) && !Directory.EnumerateFileSystemEntries(parts).Any()) Directory.Delete(parts);
-                State = DownloadState.Staged;
-                Log?.Invoke($"staged {Version}: {string.Join(", ", _packages.Select(p => p.Offer.Name))}; {Received} bytes received, "
-                    + $"{Reused} taken from disk, {Requests} requests");
+                    foreach (Pkg p in _packages)
+                    {
+                        Step("verify", token);
+                        int missing = 0, wrong = 0;
+                        foreach (PackageFile f in p.Manifest!.Files)
+                        {
+                            string path = Path.Combine(p.Dir, f.Path.Replace('/', Path.DirectorySeparatorChar));
+                            if (!File.Exists(path)) missing++;
+                            else if (!Matches(path, f.Size, f.Sha256, token)) wrong++;
+                        }
+                        if (missing + wrong > 0)
+                            throw new InvalidDataException($"{p.Offer.Name}: after the download {missing} missing, {wrong} differ");
+                    }
+                    token.ThrowIfCancellationRequested();
+                    foreach (Pkg p in _packages) File.WriteAllText(_layout.CompleteMarker(Version, p.Offer.Name), p.Manifest!.Sha256Hex + "\n");
+                    string parts = _layout.PartsDir(Version);
+                    if (Directory.Exists(parts) && !Directory.EnumerateFileSystemEntries(parts).Any()) Directory.Delete(parts);
+                    return () =>
+                    {
+                        State = DownloadState.Staged;
+                        Log?.Invoke($"staged {Version}: {string.Join(", ", _packages.Select(p => p.Offer.Name))}; {Received} bytes received, "
+                            + $"{Reused} taken from disk, {Requests} requests");
+                    };
+                });
                 return;
             }
             Fill();
@@ -338,6 +523,7 @@ namespace Kunio.Game.Update
 
         private void Fill()
         {
+            long now = -1;
             foreach (Blob b in _blobs)
             {
                 if (InFlight >= _window) return;
@@ -345,14 +531,66 @@ namespace Kunio.Game.Update
                 long limit = Math.Min(Bound(b.Size) + ChunkSize, Math.Max(b.Estimate, b.HighestFull + (long)Lookahead * ChunkSize));
                 while (InFlight < _window && b.Next < limit && b.Next < b.FirstEmpty && b.Next <= uint.MaxValue)
                 {
+                    if (now < 0) now = _clock();
+                    if (InFlight == 0) _heard = now;                                    // the silence counts from here
                     uint offset = (uint)b.Next;
                     b.Next += ChunkSize;
-                    b.Outstanding.Add(offset);
+                    b.Outstanding[offset] = now;
                     InFlight++;
                     Requests++;
                     _request(b.Package, b.File, offset);
                 }
             }
+        }
+
+        // A heavy step: on the worker (its result applied by Tick) or, inline, at once. The step returns what to apply on the
+        // caller's thread (null: nothing but Settle); a disk or data error fails the download.
+        private void Dispatch(Func<CancellationToken, Action?> step)
+        {
+            if (_disposed) return;
+            _jobs++;
+            if (!_background)
+            {
+                Action? apply = Work(step, _cancel.Token);
+                _jobs--;
+                Apply(apply);
+                return;
+            }
+            CancellationToken token = _cancel.Token;
+            _chain = _chain.ContinueWith(_ => _results.Enqueue(Work(step, token)), CancellationToken.None,
+                TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+
+        private Action? Work(Func<CancellationToken, Action?> step, CancellationToken token)
+        {
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                return step(token);
+            }
+            catch (OperationCanceledException) { return null; }
+            catch (Exception e)
+            {
+                string error = e is IOException or UnauthorizedAccessException or InvalidDataException ? e.Message : e.GetType().Name + ": " + e.Message;
+                return () => Fail(error);
+            }
+        }
+
+        private void Apply(Action? apply)
+        {
+            if (State != DownloadState.Running || _disposed) return;
+            Run(() =>
+            {
+                apply?.Invoke();
+                Settle();
+            });
+        }
+
+        private void Step(string name, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            WorkerStep?.Invoke(name, token);
+            token.ThrowIfCancellationRequested();
         }
 
         // Runs a step; a disk or data error fails the download.
@@ -365,11 +603,19 @@ namespace Kunio.Game.Update
             }
         }
 
-        /// <summary>Stops (the connection is gone): closes the parts, so a later downloader resumes from them.</summary>
+        /// <summary>Stops (the connection is gone): cancels the worker and waits for it (a file being inflated or copied is dropped,
+        /// never left half-written outside <c>.parts/</c>), closes the parts, so a later downloader resumes from them.</summary>
         public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
+            _cancel.Cancel();
+            try { _chain.Wait(); }
+            catch (AggregateException) { }                                              // the steps catch their own; nothing expected
             foreach (Blob b in _blobs) { b.Part?.Dispose(); b.Part = null; }
             if (State == DownloadState.Running) { State = DownloadState.Failed; Error ??= "stopped"; }
+            while (_results.TryDequeue(out _)) _jobs--;
+            _cancel.Dispose();
         }
 
         private void Fail(string error)
@@ -382,7 +628,7 @@ namespace Kunio.Game.Update
         }
 
         // A file of a local install with these bytes (by the manifests; checked again while copying).
-        private bool TryLocal(string key, string dest, PackageFile f)
+        private bool TryLocal(string key, string dest, PackageFile f, CancellationToken token)
         {
             if (_local == null)
             {
@@ -400,55 +646,74 @@ namespace Kunio.Game.Update
             }
             if (!_local.TryGetValue(key, out List<string>? paths)) return false;
             foreach (string source in paths)
-                if (TryCopy(source, dest, f)) { _have[key] = dest; return true; }
+                if (TryCopy(source, dest, f, token)) { _have[key] = dest; return true; }
             return false;
         }
 
         // Copies a file, checking size and SHA-256 on the way; false (nothing left behind) when it is not the manifest's.
-        private static bool TryCopy(string source, string dest, PackageFile f)
+        private bool TryCopy(string source, string dest, PackageFile f, CancellationToken token)
         {
             if (!File.Exists(source)) return false;
-            string tmp = dest + ".copy";
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            bool ok;
-            using (FileStream input = File.OpenRead(source))
-            {
-                if (input.Length != f.Size) return false;
-                using var output = new FileStream(tmp, FileMode.Create, FileAccess.Write);
-                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                var buffer = new byte[81920];
-                int n;
-                while ((n = input.Read(buffer, 0, buffer.Length)) > 0)
-                {
-                    hash.AppendData(buffer, 0, n);
-                    output.Write(buffer, 0, n);
-                }
-                ok = hash.GetHashAndReset().AsSpan().SequenceEqual(f.Sha256);
-            }
-            if (!ok) { File.Delete(tmp); return false; }
-            File.Move(tmp, dest, overwrite: true);
-            return true;
+            if (new FileInfo(source).Length != f.Size) return false;
+            return CopyFile(source, dest, f.Sha256.ToArray(), token);
         }
 
-        private static bool Matches(string path, long size, ReadOnlySpan<byte> sha256)
+        // Copies through dest.copy (deleted on a mismatch, an error or a cancel), checking the SHA-256 when given, then moves it in.
+        private bool CopyFile(string source, string dest, byte[]? sha256, CancellationToken token)
+        {
+            string tmp = dest + ".copy";
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            bool ok = false;
+            try
+            {
+                using (FileStream input = File.OpenRead(source))
+                using (var output = new FileStream(tmp, FileMode.Create, FileAccess.Write))
+                using (IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+                {
+                    var buffer = new byte[81920];
+                    int n;
+                    while ((n = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        Step("copy", token);
+                        hash.AppendData(buffer, 0, n);
+                        output.Write(buffer, 0, n);
+                    }
+                    ok = sha256 == null || hash.GetHashAndReset().AsSpan().SequenceEqual(sha256);
+                }
+                if (ok) File.Move(tmp, dest, overwrite: true);
+                return ok;
+            }
+            finally
+            {
+                if (!ok) TryDelete(tmp);
+            }
+        }
+
+        private bool Matches(string path, long size, ReadOnlySpan<byte> sha256, CancellationToken token)
         {
             if (!File.Exists(path)) return false;
             using FileStream s = File.OpenRead(path);
-            return s.Length == size && SHA256.HashData(s).AsSpan().SequenceEqual(sha256);
+            if (s.Length != size) return false;
+            using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[81920];
+            int n;
+            while ((n = s.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                Step("hash", token);
+                hash.AppendData(buffer, 0, n);
+            }
+            return hash.GetHashAndReset().AsSpan().SequenceEqual(sha256);
         }
 
         // The first destination gets the file (moved), the others a copy.
-        private static void Place(string tmp, List<string> destinations, bool move)
+        private void Place(string tmp, List<string> destinations, CancellationToken token)
         {
-            for (int i = destinations.Count - 1; i >= 0; i--)
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(destinations[i])!);
-                if (i == 0 && move) File.Move(tmp, destinations[i], overwrite: true);
-                else File.Copy(tmp, destinations[i], overwrite: true);
-            }
+            for (int i = destinations.Count - 1; i >= 1; i--) CopyFile(tmp, destinations[i], null, token);
+            Directory.CreateDirectory(Path.GetDirectoryName(destinations[0])!);
+            File.Move(tmp, destinations[0], overwrite: true);
         }
 
-        private static byte[] Inflate(string part, long max, out bool tooLong)
+        private byte[] Inflate(string part, long max, out bool tooLong, CancellationToken token)
         {
             using var input = new DeflateStream(File.OpenRead(part), CompressionMode.Decompress);
             using var output = new MemoryStream();
@@ -457,33 +722,50 @@ namespace Kunio.Game.Update
             tooLong = false;
             while ((n = input.Read(buffer, 0, buffer.Length)) > 0)
             {
+                token.ThrowIfCancellationRequested();
                 if (output.Length + n > max) { tooLong = true; break; }
                 output.Write(buffer, 0, n);
             }
             return output.ToArray();
         }
 
-        // Inflates into tmp, never beyond size; true when the bytes are the manifest's (size and SHA-256).
-        private static bool InflateTo(string part, string tmp, long size, byte[] sha256)
+        // Inflates into tmp, never beyond size; true when the bytes are the manifest's (size and SHA-256). A cancel deletes tmp.
+        private bool InflateTo(string part, string tmp, long size, byte[] sha256, CancellationToken token)
         {
             long total = 0;
+            bool written = false;
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             try
             {
-                using var input = new DeflateStream(File.OpenRead(part), CompressionMode.Decompress);
-                using var output = new FileStream(tmp, FileMode.Create, FileAccess.Write);
-                var buffer = new byte[81920];
-                int n;
-                while ((n = input.Read(buffer, 0, buffer.Length)) > 0)
+                using (var input = new DeflateStream(File.OpenRead(part), CompressionMode.Decompress))
+                using (var output = new FileStream(tmp, FileMode.Create, FileAccess.Write))
                 {
-                    total += n;
-                    if (total > size) return false;
-                    hash.AppendData(buffer, 0, n);
-                    output.Write(buffer, 0, n);
+                    var buffer = new byte[81920];
+                    int n;
+                    while ((n = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        Step("inflate", token);
+                        total += n;
+                        if (total > size) return false;
+                        hash.AppendData(buffer, 0, n);
+                        output.Write(buffer, 0, n);
+                    }
                 }
+                written = true;
             }
             catch (InvalidDataException) { return false; }                             // not a deflate stream
+            finally
+            {
+                if (!written) TryDelete(tmp);
+            }
             return total == size && hash.GetHashAndReset().AsSpan().SequenceEqual(sha256);
+        }
+
+        private static void TryDelete(string path)
+        {
+            try { File.Delete(path); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         private sealed class Pkg
@@ -517,7 +799,7 @@ namespace Kunio.Game.Update
             public byte[]? Sha256 { get; }
             public bool Manifest { get; }
             public readonly List<string> Destinations = new List<string>();
-            public readonly HashSet<uint> Outstanding = new HashSet<uint>();
+            public readonly Dictionary<uint, long> Outstanding = new Dictionary<uint, long>();   // offset → when sent
             public readonly Dictionary<long, byte[]> Pending = new Dictionary<long, byte[]>();
             public long Contiguous, Next, HighestFull, Estimate;
             public long FirstEmpty = long.MaxValue;

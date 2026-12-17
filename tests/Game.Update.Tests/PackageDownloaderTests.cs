@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -8,7 +10,8 @@ using Kunio.Game.Update;
 namespace Kunio.Game.Update.Tests;
 
 /// <summary>E30.h: the client's download of offered packages (docs/UPDATES.md §3, §4, §7) against an in-memory server that answers
-/// as E30.g's UpdateTransfer does (4096-byte chunks of each file's deflated stream, an empty chunk at or past the end).</summary>
+/// as E30.g's UpdateTransfer does (4096-byte chunks of each file's deflated stream, an empty chunk at or past the end). E30.m: the
+/// downloaders run their heavy steps on the worker (background) against the server's fake clock; Tick applies them.</summary>
 public sealed class PackageDownloaderTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "kunio-download-" + Guid.NewGuid().ToString("N"));
@@ -17,17 +20,31 @@ public sealed class PackageDownloaderTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, true);
 
-    // A server: (package, file) → the deflated bytes; requests wait in a queue until Deliver.
+    // A server: (package, file) → the deflated bytes; requests wait in a queue until Deliver. E30.m: a fake clock (ms), requests
+    // the server drops (Drop: true = never answered), and a silent mode (nothing is queued).
     private sealed class Server
     {
         public readonly Dictionary<(int, int), byte[]> Blobs = new();
         public readonly List<(int Package, int File, uint Offset)> Queue = new();
         public readonly List<(int Package, int File, uint Offset)> All = new();
+        public long Now;
+        public bool Silent;
+        public Func<(int Package, int File, uint Offset), bool>? Drop;
+
+        public long Clock() => Now;
 
         public void Request(int package, int file, uint offset)
         {
-            Queue.Add((package, file, offset));
             All.Add((package, file, offset));
+            if (Silent || Drop?.Invoke((package, file, offset)) == true) return;
+            Queue.Add((package, file, offset));
+        }
+
+        public void Answer(PackageDownloader d, (int Package, int File, uint Offset) r)
+        {
+            byte[] blob = Blobs[(r.Package, r.File)];
+            int n = r.Offset >= blob.Length ? 0 : (int)Math.Min(PackageDownloader.ChunkSize, blob.Length - r.Offset);
+            d.OnChunk(r.Package, r.File, r.Offset, n == 0 ? ReadOnlySpan<byte>.Empty : blob.AsSpan((int)r.Offset, n));
         }
 
         /// <summary>Answers up to <paramref name="max"/> queued requests (shuffled with <paramref name="random"/>); the count answered.</summary>
@@ -36,25 +53,45 @@ public sealed class PackageDownloaderTests : IDisposable
             var batch = Queue.Take(max).ToList();
             Queue.RemoveRange(0, batch.Count);
             if (random != null) batch = batch.OrderBy(_ => random.Next()).ToList();
-            foreach ((int p, int f, uint o) in batch)
-            {
-                byte[] blob = Blobs[(p, f)];
-                int n = o >= blob.Length ? 0 : (int)Math.Min(PackageDownloader.ChunkSize, blob.Length - o);
-                d.OnChunk(p, f, o, n == 0 ? ReadOnlySpan<byte>.Empty : blob.AsSpan((int)o, n));
-            }
+            foreach (var r in batch) Answer(d, r);
             return batch.Count;
         }
 
-        /// <summary>Delivers until nothing is asked; the most requests seen in flight.</summary>
+        /// <summary>Ticks until the downloader asks for something or its worker is idle (its results applied).</summary>
+        public void Settle(PackageDownloader d)
+        {
+            var limit = Stopwatch.StartNew();
+            for (d.Tick(); Queue.Count == 0 && d.Busy; d.Tick())
+            {
+                Assert.True(limit.ElapsedMilliseconds < 60_000, "the worker never finished");
+                Thread.Sleep(1);
+            }
+        }
+
+        /// <summary>Delivers (and ticks) until nothing is asked and the worker is idle; the most requests seen in flight.</summary>
         public int Run(PackageDownloader d, Random? random = null)
         {
             int most = 0;
-            while (Queue.Count > 0)
+            for (Settle(d); Queue.Count > 0; Settle(d))
             {
                 most = Math.Max(most, d.InFlight);
                 Deliver(d, random);
             }
             return most;
+        }
+
+        /// <summary>E30.m: as Run, the clock advancing <paramref name="step"/> ms a delivery and while nothing is asked, until the
+        /// download ends or <paramref name="limit"/> ms; <paramref name="each"/> runs before every delivery.</summary>
+        public void RunTimed(PackageDownloader d, int step = 100, long limit = 120_000, Action? each = null)
+        {
+            while (d.State == DownloadState.Running && Now < limit)
+            {
+                Settle(d);
+                each?.Invoke();
+                if (Queue.Count > 0) Deliver(d);
+                Now += step;
+            }
+            Settle(d);
         }
     }
 
@@ -110,7 +147,7 @@ public sealed class PackageDownloaderTests : IDisposable
 
     private PackageDownloader Downloader(InstallLayout layout, string version, Server server, params OfferedPackage[] offers)
     {
-        var d = new PackageDownloader(layout, version, offers, server.Request);
+        var d = new PackageDownloader(layout, version, offers, server.Request, clock: server.Clock, background: true);
         return d;
     }
 
@@ -186,7 +223,11 @@ public sealed class PackageDownloaderTests : IDisposable
         var layout = new InstallLayout(Path.Combine(_dir, "install"));
         PackageDownloader first = Downloader(layout, "0.2.0", server, c);
         first.Start();
-        for (int i = 0; i < 3; i++) server.Deliver(first, new Random(i));              // a few windows, then the connection drops
+        for (int i = 0; i < 3; i++)                                                         // a few windows, then the connection drops
+        {
+            server.Settle(first);
+            server.Deliver(first, new Random(i));
+        }
         Assert.Equal(DownloadState.Running, first.State);
         long got = first.Received;
         Assert.True(got > 0);
@@ -207,6 +248,7 @@ public sealed class PackageDownloaderTests : IDisposable
         var third = Downloader(layout, "0.2.0", server, c);                                 // all there: staged at once
         server.All.Clear();
         third.Start();
+        server.Run(third);
         Assert.Equal(DownloadState.Staged, third.State);
         Assert.Empty(server.All);
     }
@@ -229,7 +271,8 @@ public sealed class PackageDownloaderTests : IDisposable
         var (c, cm) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0",
             new Dictionary<string, byte[]> { ["Kunio.exe"] = raw });
         server.Blobs[(0, 1)] = deflated;
-        var d = new PackageDownloader(new InstallLayout(Path.Combine(_dir, "install")), "0.2.0", new[] { c }, server.Request, window: 3);
+        var d = new PackageDownloader(new InstallLayout(Path.Combine(_dir, "install")), "0.2.0", new[] { c }, server.Request, window: 3,
+            clock: server.Clock, background: true);
         d.Start();
         server.Run(d, new Random(1));
         Assert.Equal(DownloadState.Staged, d.State);
@@ -293,18 +336,20 @@ public sealed class PackageDownloaderTests : IDisposable
         var layout = new InstallLayout(Path.Combine(_dir, "install"));
         var chosen = offer.Packages.Select((p, i) => new OfferedPackage(i, p.Name, p.Version, p.Platform, (long)p.Size, p.ManifestSha256)).ToList();
         int most = 0;
+        long now = 0;
         PackageDownloader? d = null;
         d = new PackageDownloader(layout, "0.2.0", chosen, (package, file, offset) =>
         {
             var request = (PackageRequest)MessageCodec.Read(MessageCodec.ToBytes(new PackageRequest(package, file, offset)));
             Assert.Null(transfer.Request(1, request.Package, request.File, request.Offset));
             most = Math.Max(most, d!.InFlight);
-        });
+        }, clock: () => now, background: true);
         var arrived = new List<PackageChunk>();
         d.Start();
-        long now = 0;
         while (d.State == DownloadState.Running && now < 60_000)
         {
+            d.Tick();
+            if (d.Busy && transfer.Queued == 0) Thread.Sleep(1);                        // the worker finishes a file
             now += 10;
             transfer.Pump(now, false, (_, package) => package, (_, chunk) => arrived.Add((PackageChunk)MessageCodec.Read(MessageCodec.ToBytes(chunk))));
             foreach (PackageChunk c in arrived) d.OnChunk(c.Package, c.File, c.Offset, c.Data);
@@ -360,5 +405,225 @@ public sealed class PackageDownloaderTests : IDisposable
         Assert.Null(layout.Find(PackageManifest.Client, "0.1.1", new byte[32], 9, 1));                  // another protocol
         Assert.EndsWith(Path.Combine("game", "Kunio.exe"), layout.Find(PackageManifest.Client, "0.1.1", own.Sha256, 8, 1)!.EntryPath);
         Assert.Throws<ArgumentException>(() => layout.VersionDir(".."));
+    }
+    // E30.m: request timeout, stall, background finish.
+
+    private static int FileIndex(PackageManifest m, string path) => m.Files.ToList().FindIndex(f => f.Path == path) + 1;
+
+    [Fact]
+    public void PackageDownloader_DroppedRequestIsResent()
+    {
+        var server = new Server();
+        var (c, cm) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0", ClientFiles(21));
+        int exe = FileIndex(cm, "Kunio.exe");
+        bool dropped = false;
+        server.Drop = r => r == (0, exe, 4096u) && !dropped && (dropped = true);           // the server drops it once
+        var layout = new InstallLayout(Path.Combine(_dir, "install"));
+        PackageDownloader d = Downloader(layout, "0.2.0", server, c);
+        d.Start();
+        server.RunTimed(d);
+
+        Assert.Null(d.Error);
+        Assert.Equal(DownloadState.Staged, d.State);
+        Assert.True(dropped);
+        Assert.Equal(2, server.All.Count(r => r == (0, exe, 4096u)));                         // sent again, once
+        Assert.Equal(1, d.Resent);
+        Assert.Equal(server.All.Count, d.Requests);
+        Assert.True(server.Now >= PackageDownloader.RequestTimeout);
+        Assert.True(cm.Verify(Path.Combine(layout.StagingDir("0.2.0"), "game")).Complete);
+    }
+
+    [Fact]
+    public void PackageDownloader_LateDuplicateChunkIsIgnored()
+    {
+        var server = new Server();
+        var (c, cm) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0", ClientFiles(22));
+        int exe = FileIndex(cm, "Kunio.exe");
+        (int, int, uint) held = (0, exe, 0u);
+        bool holding = false, late = false;
+        server.Drop = r => r == held && !holding && (holding = true);                       // the first answer comes late
+        var layout = new InstallLayout(Path.Combine(_dir, "install"));
+        PackageDownloader d = Downloader(layout, "0.2.0", server, c);
+        d.Start();
+        server.RunTimed(d, each: () =>
+        {
+            if (late || d.Resent == 0 || !server.Queue.Contains(held)) return;
+            server.Deliver(d);                                                                // the answer to the request sent again
+            server.Answer(d, held);                                                           // then the first one, late
+            late = true;
+            Assert.Equal(DownloadState.Running, d.State);
+        });
+
+        Assert.True(late);
+        Assert.Null(d.Error);
+        Assert.Equal(DownloadState.Staged, d.State);
+        Assert.Equal(1, d.Duplicates);
+        Assert.Equal(server.Blobs.Sum(b => (long)b.Value.Length), d.Received);              // counted once
+        Assert.True(cm.Verify(Path.Combine(layout.StagingDir("0.2.0"), "game")).Complete);
+    }
+
+    // Downloads a few windows of a 2 MB exe, then the server goes silent until the downloader gives up.
+    private (Server Server, OfferedPackage Offer, PackageManifest Manifest, InstallLayout Layout, PackageDownloader D) Stall()
+    {
+        var server = new Server();
+        var (c, cm) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0", ClientFiles(23, exe: 2_000_000));
+        var layout = new InstallLayout(Path.Combine(_dir, "install"));
+        PackageDownloader d = Downloader(layout, "0.2.0", server, c);
+        d.Start();
+        int rounds = 0;
+        server.RunTimed(d, each: () => { if (++rounds == 4) { server.Silent = true; server.Queue.Clear(); } });
+        return (server, c, cm, layout, d);
+    }
+
+    [Fact]
+    public void PackageDownloader_SilentServerFailsAndKeepsParts()
+    {
+        var (server, _, cm, layout, d) = Stall();
+
+        Assert.Equal(DownloadState.Failed, d.State);
+        Assert.True(d.Stalled);
+        Assert.Equal(PackageDownloader.StalledError, d.Error);
+        Assert.Equal("the server stopped answering", d.Error);
+        Assert.True(server.Now >= PackageDownloader.StallTimeout && server.Now < PackageDownloader.StallTimeout + 1000, $"{server.Now}");
+        // A silent server is probed with one request every RequestTimeout, never the whole window again.
+        Assert.InRange(d.Resent, 1, PackageDownloader.StallTimeout / PackageDownloader.RequestTimeout);
+        string[] parts = Directory.GetFiles(layout.PartsDir("0.2.0"));
+        Assert.Contains(parts, f => Path.GetFileName(f).StartsWith(PackageManifest.Hex(cm.Files[FileIndex(cm, "Kunio.exe") - 1].Sha256))
+            && new FileInfo(f).Length > 0);
+        Assert.False(layout.IsComplete("0.2.0", cm));
+        d.Dispose();
+        Assert.Equal(PackageDownloader.StalledError, d.Error);                              // Dispose keeps the reason
+    }
+
+    [Fact]
+    public void PackageDownloader_ResumeAfterStallCompletes()
+    {
+        var (server, c, cm, layout, stalled) = Stall();
+        Assert.True(stalled.Stalled);
+        long got = stalled.Received;
+        stalled.Dispose();
+
+        server.Silent = false;                                                                // retry: a new downloader
+        server.Queue.Clear();
+        server.All.Clear();
+        PackageDownloader d = Downloader(layout, "0.2.0", server, c);
+        d.Start();
+        server.Run(d);
+        Assert.Null(d.Error);
+        Assert.Equal(DownloadState.Staged, d.State);
+        Assert.True(d.Resumed > 0);
+        Assert.DoesNotContain(server.All, r => r.File == 0);                                 // the manifest was staged already
+        long deflated = server.Blobs.Sum(b => (long)b.Value.Length);
+        Assert.True(got + d.Received - deflated < got / 2, $"{got} + {d.Received} vs {deflated}");
+        Assert.True(cm.Verify(Path.Combine(layout.StagingDir("0.2.0"), "game")).Complete);
+        Assert.True(layout.IsComplete("0.2.0", cm));
+    }
+
+    [Fact]
+    public void PackageDownloader_FinishRunsOffTheCallerThread()
+    {
+        var server = new Server();
+        var (c, cm) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0", ClientFiles(24));
+        var layout = new InstallLayout(Path.Combine(_dir, "install"));
+        PackageDownloader d = Downloader(layout, "0.2.0", server, c);
+        int caller = Environment.CurrentManagedThreadId;
+        var threads = new ConcurrentBag<int>();
+        var steps = new ConcurrentBag<string>();
+        using var entered = new ManualResetEventSlim();
+        using var gate = new ManualResetEventSlim();
+        int planned = 0, blocked = 0;
+        d.WorkerStep = (name, token) =>
+        {
+            threads.Add(Environment.CurrentManagedThreadId);
+            steps.Add(name);
+            if (name == "plan") Interlocked.Exchange(ref planned, 1);
+            else if (name == "inflate" && Volatile.Read(ref planned) == 1 && Interlocked.Exchange(ref blocked, 1) == 0)
+            {
+                entered.Set();                                                                // a file's finish waits here
+                gate.Wait(10_000, token);
+            }
+        };
+        d.Start();
+        long slowest = 0;
+        var watch = new Stopwatch();
+        for (int i = 0; i < 10_000 && !entered.IsSet || server.Queue.Count > 0; i++)       // everything the server has, delivered
+        {
+            watch.Restart();
+            d.Tick();
+            if (server.Queue.Count > 0) server.Deliver(d);
+            else Thread.Sleep(1);
+            slowest = Math.Max(slowest, watch.ElapsedMilliseconds);
+        }
+        Assert.True(entered.Wait(10_000));
+        watch.Restart();
+        d.Tick();
+        slowest = Math.Max(slowest, watch.ElapsedMilliseconds);
+        Assert.Equal(DownloadState.Running, d.State);                                         // the finish is not applied yet
+        Assert.True(d.Busy);
+        Assert.True(slowest < 2000, $"the caller waited {slowest} ms");                     // never for the blocked finish
+        gate.Set();
+        server.Run(d);
+
+        Assert.Null(d.Error);
+        Assert.Equal(DownloadState.Staged, d.State);
+        Assert.Contains("inflate", steps);
+        Assert.Contains("verify", steps);
+        Assert.NotEmpty(threads);
+        Assert.DoesNotContain(caller, threads);
+        Assert.True(cm.Verify(Path.Combine(layout.StagingDir("0.2.0"), "game")).Complete);
+    }
+
+    [Fact]
+    public void PackageDownloader_DisposeDuringFinishLeavesNoPartialFile()
+    {
+        var server = new Server();
+        var (c, cm) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0", ClientFiles(25, exe: 3_000_000));
+        var layout = new InstallLayout(Path.Combine(_dir, "install"));
+        PackageDownloader d = Downloader(layout, "0.2.0", server, c);
+        using var entered = new ManualResetEventSlim();
+        int inflates = 0;
+        d.WorkerStep = (name, token) =>
+        {
+            if (name == "inflate" && Interlocked.Increment(ref inflates) == 20)             // well inside the exe's inflate
+            {
+                entered.Set();
+                token.WaitHandle.WaitOne(10_000);
+            }
+        };
+        d.Start();
+        for (int i = 0; i < 100_000 && !entered.IsSet; i++)
+        {
+            d.Tick();
+            if (server.Queue.Count > 0) server.Deliver(d);
+            else Thread.Sleep(1);
+        }
+        Assert.True(entered.IsSet);
+        string game = Path.Combine(layout.StagingDir("0.2.0"), "game");
+        string exe = Path.Combine(game, "Kunio.exe");
+        Assert.Contains(Directory.GetFiles(layout.PartsDir("0.2.0")), f => f.EndsWith(".raw"));   // half inflated now
+        var watch = Stopwatch.StartNew();
+        d.Dispose();
+        Assert.True(watch.ElapsedMilliseconds < 5000, $"Dispose took {watch.ElapsedMilliseconds} ms");
+        Assert.Equal(DownloadState.Failed, d.State);
+
+        Assert.False(File.Exists(exe));
+        Assert.Empty(Directory.GetFiles(_dir, "*.copy", SearchOption.AllDirectories));
+        Assert.Empty(Directory.GetFiles(layout.StagingDir("0.2.0"), "*.raw", SearchOption.AllDirectories));
+        foreach (string file in Directory.GetFiles(game, "*", SearchOption.AllDirectories))   // what is there is whole
+        {
+            string path = Path.GetRelativePath(game, file).Replace(Path.DirectorySeparatorChar, '/');
+            if (path == PackageManifest.FileName(PackageManifest.Client)) continue;
+            PackageFile f = Assert.Single(cm.Files, x => x.Path == path);
+            Assert.Equal(f.Sha256.ToArray(), SHA256.HashData(File.ReadAllBytes(file)));
+        }
+        Assert.False(layout.IsComplete("0.2.0", cm));
+
+        server.Queue.Clear();                                                                 // the next one resumes from the parts
+        var again = Downloader(layout, "0.2.0", server, c);
+        again.Start();
+        server.Run(again);
+        Assert.Equal(DownloadState.Staged, again.State);
+        Assert.True(again.Resumed > 0);
+        Assert.True(cm.Verify(game).Complete);
     }
 }
