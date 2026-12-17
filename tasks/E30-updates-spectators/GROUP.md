@@ -62,3 +62,4 @@ deferred trust model.
 - E30.j info spectator (RoomInfo, info screen).
 - E30.k smoke.
 - E30.l client: the waiting screen where players wait (non-captains in team select and the locker room, held break, the start, mod downloads).
+- E30.m client download: request timeout (re-send, stall error, resume) and background inflate.
