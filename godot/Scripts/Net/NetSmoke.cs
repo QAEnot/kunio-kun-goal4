@@ -2,10 +2,14 @@ using System.Linq;
 using Godot;
 using Kunio.Client.Boot;
 using Kunio.Client.Input;
+using Kunio.Client.Settings;
 using Kunio.Client.Ui;
 using Kunio.Client.Ui.Screens;
+using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Simulation;
+using Kunio.Game.Net.Transport;
 using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Net;
@@ -31,14 +35,26 @@ namespace Kunio.Client.Net;
 /// <para>E30.l: "three" is no captain: while <see cref="NetWaiting"/> says it waits (Team select, the locker room), the lobby keeps the
 /// waiting view it would show (<see cref="ShowWaiting"/>, hidden behind the own captain's screen); the line gets <c>waiting=ok N</c>
 /// with the frames it ran (with KUNIO_SCREENSHOTS: <c>e30l-waiting.png</c>), or the run fails.</para>
+/// <para>E30.o: the half time is set to the shortest (1 min) and the match runs to the held half break (at most
+/// <see cref="MatchCap"/> s): "four" drops during the first half, the spectator "watcher" waits on the waiting screen with the
+/// captains' state, the own captain readies in the break's locker room and casts its vote on the vote screen, "two" readies and votes
+/// to go on, the match resumes (<c>break=ok N</c>). In the Room a spectator "modless" with the base pack only downloads the room's
+/// mods on the waiting screen with the progress line and is placed with the room's hash (<c>mod=ok bytes</c>; the room's mod needs
+/// <c>--mods &lt;empty folder&gt;</c>, <c>scripts/Test-GodotClient.ps1 -Netplay</c>). In the match "info", a floor-only client of
+/// simulation <c>--smoke-simulation n</c> (default the current + 1; smoke only), watches the room's RoomInfo on the Watch overlay
+/// (<c>watch=ok N</c>). Pictures <c>e30o-break.png</c>, <c>e30o-break-vote.png</c>, <c>e30o-mod.png</c>, <c>e30o-watch.png</c>.</para>
 /// </summary>
 public static class NetSmoke
 {
     private const string Key = "smoke-key";
 
+    /// <summary>E30.o: the longest match of the smoke (s): the held break of a 1 min half came after 1869 steps and 5657 shown
+    /// frames (about 95 s with the stoppages, 2026-12-17).</summary>
+    public const double MatchCap = 240;
+
     public static void Start(SceneTree tree, double seconds)
     {
-        NetSession.SmokeSeconds = seconds;
+        NetSession.SmokeSeconds = System.Math.Max(seconds, MatchCap);          // E30.o: ended by BreakFrame once the break is over
         UseModTeam();
         var host = NetSession.StartHost(0, Key, "smoke");
         _port = host.Port;
@@ -51,6 +67,7 @@ public static class NetSmoke
     // Side 1's team: Brazil, or (E7.x) the registry number of the smoke mod's "wolves" (Brazil's look, other HP).
     private static int Team1 = 5;
     private static string? _modDir;
+    private static bool _modDirIsArg;                                          // E30.o: the --mods folder (only its "smoke" is ours)
 
     /// <summary>E7.x: without a mod team in the content, the smoke loads the pack with a mods folder holding the smoke mod (one team,
     /// "smoke/wolves") before the host starts, and side 1 plays it: the server and both clients build its record from the registry.</summary>
@@ -59,7 +76,11 @@ public static class NetSmoke
         if (KunioSession.Content is not { } content) return;
         if (!content.Teams.ModTeams.Any() && RomPicker.PackPath is { Length: > 0 } pack)
         {
-            _modDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kunio-smoke-net-mods-" + System.Guid.NewGuid().ToString("N"));
+            // E30.o: an empty --mods folder takes the smoke mod, so the host offers it (NetSession.OwnMods reads that folder).
+            string? mods = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--mods") >= 0 ? RomPicker.ModsFolder() : null;
+            _modDirIsArg = mods != null && (!System.IO.Directory.Exists(mods) || !System.IO.Directory.EnumerateFileSystemEntries(mods).Any());
+            _modDir = _modDirIsArg ? mods!
+                : System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kunio-smoke-net-mods-" + System.Guid.NewGuid().ToString("N"));
             RomPicker.WriteSmokeMod(System.IO.Path.Combine(_modDir, "smoke"), ownSuper: true);   // E27.i: with a custom super
             KunioSession.UsePack(Kunio.Game.Content.Packs.ModSet.Load(pack, _modDir, null, out _));
             content = KunioSession.Content!;
@@ -95,12 +116,17 @@ public static class NetSmoke
     private static NetClient? _spectator;
     private static System.Collections.Generic.Dictionary<int, ulong>? _spectatorHashes;
 
-    /// <summary>E30.d: once, from the match: "watcher" joins the running match as a spectator.</summary>
+    /// <summary>E30.d: each match frame from frame 120 (NetMatchRunner): "watcher" joins the running match as a spectator once. E30.o:
+    /// then the floor-only "info" and the held break (<see cref="MatchFrame"/>).</summary>
     public static void JoinSpectator()
     {
-        if (_spectator != null) return;
-        _spectator = NetSession.JoinExtra("127.0.0.1", _port, Key, "watcher", HelloRole.Watch);
-        _spectatorHashes = NetSession.ClientHashes[^1];
+        if (_spectator == null)
+        {
+            _spectator = NetSession.JoinExtra("127.0.0.1", _port, Key, "watcher", HelloRole.Watch);
+            _spectatorHashes = NetSession.ClientHashes[^1];
+            return;
+        }
+        MatchFrame();
     }
 
     // E30.d: the spectator watches the match the host runs.
@@ -121,6 +147,7 @@ public static class NetSmoke
         _waitingShot = false;
         _spectator = null;
         _spectatorHashes = null;
+        ResetE30o();
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, 0));
         _clashSeen = _refused = _changed = false;
         _settingsOpened = _settingsOk = _settingsShot = false;
@@ -221,7 +248,8 @@ public static class NetSmoke
         if (_settingsOpened || !client.IsHost || client.Lobby is not { Phase: LobbyPhase.Room } lobby) return false;
         _settingsOpened = true;
         int from = lobby.Config.HalfSeconds / 60;
-        _settingsWant = from < MatchSettingsScreen.MaxMinutes ? from + 1 : from - 1;
+        // E30.o: the shortest half, so the match reaches the held break (a 1 min half is 1200 steps of the clock, 07:D6E7)
+        _settingsWant = from != MatchSettingsScreen.MinMinutes ? MatchSettingsScreen.MinMinutes : from + 1;
         return true;
     }
 
@@ -432,6 +460,7 @@ public static class NetSmoke
     /// <paramref name="lobby"/> and hidden (the own client is a captain and keeps its screens).</summary>
     public static void ShowWaiting(Node lobby, Kunio.Game.Content.Text.Strings text)
     {
+        ModFrame(lobby, text);                                                  // E30.o: "modless" downloads the room's mods
         NetClient? three = NetSession.Extra.Count > 1 ? NetSession.Extra[1] : null;
         NetWaiting.Kind kind = three != null ? NetWaiting.Of(three, false) : NetWaiting.Kind.None;
         if (_waiting != null && (kind != _waitingKind || !GodotObject.IsInstanceValid(_waiting) || !_waiting.IsInsideTree()))
@@ -459,6 +488,439 @@ public static class NetSmoke
             _waiting.Redraw();
             _waiting.SavePng(System.IO.Path.Combine(shots, "e30l-waiting.png"));
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------- E30.o
+
+    private static Kunio.Game.Content.Text.Strings? _text;
+    private static Kunio.Game.Content.Text.Strings Text => _text ??= ClientText.For(new SettingsStore().Load());
+
+    private static void Save(UiScreenView view, string name)
+    {
+        if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is not { } dir) return;
+        System.IO.Directory.CreateDirectory(dir);
+        view.Redraw();
+        view.SavePng(System.IO.Path.Combine(dir, name));
+    }
+
+    private static T? ChildOf<T>(Node parent) where T : Node
+    {
+        foreach (Node n in parent.GetChildren())
+            if (n is T t && GodotObject.IsInstanceValid(t) && !t.IsQueuedForDeletion()) return t;
+        return null;
+    }
+
+    private static void ResetE30o()
+    {
+        _matchFrames = _breakFrames = _resumedFrames = _presentAtResume = 0;
+        _break = BreakStep.Play;
+        _breakText = "break=WRONG no held break";
+        _breakView = null;
+        _breakInfo = null;
+        _breakShot = _breakInfoOk = _voteShot = _voted = _voteSeen = _ownReady = _absentSeen = _watcherWaits = false;
+        _twoSentAt = -1;
+        _four = null;
+        _modJoined = _modDone = _modShot = false;
+        _modBot = null;
+        _modDownload = null;
+        _modChunks.Clear();
+        _modView = null;
+        _modFrames = _modDoneAt = 0;
+        _modText = "mod=WRONG no ModList (the room offers no mods: run with --mods <empty folder>)";
+        _info = null;
+        _infoHandshake = null;
+        _infoServer = -1;
+        _infoCount = _watchFrames = 0;
+        _infoRecord = null;
+        _infoVersion = "";
+        _watchView = null;
+        _watchText = "watch=WRONG no RoomInfo of the match";
+    }
+
+    // ---- the room's mod: "modless" downloads it
+
+    private static NetClient? _modBot;
+    private static Kunio.Game.Net.Mods.ModDownload? _modDownload;
+    private static readonly System.Collections.Generic.Queue<ModChunk> _modChunks = new();
+    private static WaitingView? _modView;
+    private static string? _modCache;
+    private static bool _modJoined, _modDone, _modShot;
+    private static int _modFrames, _modDoneAt;
+    private static string _modText = "";
+
+    // "modless" joins the Room as a spectator with the base pack's gameplay hash and pack list (a player whose mods folder lacks the room's
+    // mods): the server's ModList starts its download, as NetSession.BeginDownload does for the own client (the smoke's other clients share
+    // the own content and never download).
+    private static void JoinModless()
+    {
+        _modJoined = true;
+        if (KunioSession.Prg is not { } prg || RomPicker.PackPath is not { Length: > 0 } pack) { _modText = "mod=WRONG no base pack"; return; }
+        Kunio.Game.Content.Packs.ResolvedContent plain = Kunio.Game.Content.Packs.ContentPack.LoadSet(pack);
+        _modCache = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kunio-smoke-net-modcache-" + System.Guid.NewGuid().ToString("N"));
+        NetClient bot = new NetClient(LiteNetTransport.Connect("127.0.0.1", _port), RoomKey.FromText(Key), Hello.CurrentGameVersion, "modless",
+            System.Convert.FromHexString(plain.GameplayHash), plain.PackList, () => NetSession.Now,
+            start => ClassicNetMatch.Create(prg, start.Config, start.Seed), role: HelloRole.Watch, platform: NetSession.Platform);
+        bot.Log += line => NetSession.AddLog("modless: " + line);
+        bot.Other += m =>
+        {
+            if (m is ModList list && _modDownload == null)
+            {
+                _modDownload = new Kunio.Game.Net.Mods.ModDownload(list, _modCache!, bot.Send);
+                NetSession.AddLog($"modless: the room has {string.Join(",", list.Mods.Select(x => $"{x.Id}@{x.Version}"))}; {_modDownload.Total} bytes to download");
+                _modDownload.Start();
+            }
+            else if (m is ModChunk chunk) _modChunks.Enqueue(chunk);
+        };
+        _modBot = bot;
+        NetSession.AddLog($"modless: joins with {plain.PackList} only");
+    }
+
+    // Each lobby frame: the download on "modless"'s waiting screen (hidden under the lobby, one part taken every 4 frames so that the
+    // progress line shows), then the room's content loaded and its hash sent; ok once the server lists it with the room's hash.
+    private static void ModFrame(Node lobby, Kunio.Game.Content.Text.Strings text)
+    {
+        if (!_modJoined && NetSession.Client?.Lobby is { Phase: LobbyPhase.Room }) JoinModless();
+        if (_modBot is not { } bot) return;
+        bot.Tick(0);
+        if (bot.Stage == NetClientStage.Closed) { _modText = "mod=WRONG closed: " + bot.CloseText; EndModless(); return; }
+        _modFrames++;
+        if (_modDownload is not { } d) return;
+        if (d.Error != null) { _modText = "mod=WRONG " + d.Error; EndModless(); return; }
+        if (!_modDone)
+        {
+            if (_modView == null)
+            {
+                if (bot.Lobby == null) return;
+                _modView = NetWaiting.View(bot, NetWaiting.Kind.Mods, text);
+                _modView.Visible = false;
+                lobby.AddChild(_modView);
+                lobby.MoveChild(_modView, 0);
+                return;
+            }
+            if (!_modView.IsNodeReady()) return;
+            NetWaiting.Fill(_modView, bot, NetWaiting.Kind.Mods, text);
+            _modView.Progress = (d.Received, d.Total);                          // NetWaiting.Fill reads the own client's download
+            if (!_modShot && (d.Received > 0 || d.Done))
+            {
+                _modShot = true;
+                Save(_modView, "e30o-mod.png");
+                NetSession.AddLog($"modless: on the waiting screen «{_modView.Message}», {d.Received} / {d.Total} bytes");
+            }
+            if (d.Done) { LoadRoomMods(bot, d); return; }
+            if (_modFrames % 4 == 0 && _modChunks.Count > 0) d.OnChunk(_modChunks.Dequeue());
+            return;
+        }
+        bool listed = false;
+        foreach (PlayerEntry p in bot.Players?.Entries ?? new System.Collections.Generic.List<PlayerEntry>())
+            if (p.PlayerId == bot.PlayerId) listed = p.Matches;
+        if (listed && bot.SameGameplay && bot.Stage == NetClientStage.Lobby && NetWaiting.Of(bot, false) != NetWaiting.Kind.Mods)
+        {
+            _modText = $"mod=ok {d.Received}";
+            NetSession.AddLog($"modless: back in the lobby ({bot.Lobby!.Phase}) with the room's hash after {_modFrames - _modDoneAt} frames");
+            EndModless();
+        }
+        else if (_modFrames - _modDoneAt > 600)
+        {
+            _modText = $"mod=WRONG not placed: listed={listed} same={bot.SameGameplay} stage={bot.Stage}";
+            EndModless();
+        }
+    }
+
+    // The downloaded mods with the base pack, as NetSession.Finish loads them; the hash must be the room's.
+    private static void LoadRoomMods(NetClient bot, Kunio.Game.Net.Mods.ModDownload d)
+    {
+        _modDone = true;
+        _modDoneAt = _modFrames;
+        _modView?.QueueFree();
+        _modView = null;
+        try
+        {
+            var content = Kunio.Game.Content.Packs.ContentPack.LoadSet(RomPicker.PackPath!, d.Folders.ToArray());
+            string room = System.Convert.ToHexString(bot.Lobby!.GameplayHash);
+            if (!string.Equals(room, content.GameplayHash, System.StringComparison.OrdinalIgnoreCase))
+            {
+                _modText = $"mod=WRONG hash {content.GameplayHash[..12]} not the room's {room[..12]}";
+                EndModless();
+                return;
+            }
+            bot.UpdateGameplay(System.Convert.FromHexString(content.GameplayHash), content.PackList);
+            NetSession.AddLog($"modless: loaded {content.PackList} ({d.Received} bytes downloaded)");
+        }
+        catch (System.Exception e) when (e is Kunio.Game.Content.Packs.PackValidationException or System.IO.IOException or System.InvalidOperationException)
+        {
+            _modText = "mod=WRONG the room's mods do not load: " + e.Message;
+            EndModless();
+        }
+    }
+
+    private static void EndModless()
+    {
+        if (_modBot is { } bot) { bot.Quit(); bot.Dispose(); }
+        _modBot = null;
+        if (_modView != null && GodotObject.IsInstanceValid(_modView)) _modView.QueueFree();
+        _modView = null;
+        if (_modCache != null && System.IO.Directory.Exists(_modCache))
+            try { System.IO.Directory.Delete(_modCache, true); } catch (System.IO.IOException) { }
+        _modCache = null;
+    }
+
+    // ---- the Watch overlay of a floor-only client
+
+    private static LiteNetTransport? _info;
+    private static ClientHandshake? _infoHandshake;
+    private static int _infoServer = -1, _infoCount, _watchFrames;
+    private static RoomInfoRecord? _infoRecord;
+    private static string _infoVersion = "";
+    private static WaitingView? _watchView;
+    private static string _watchText = "";
+
+    /// <summary>The simulation version "info" says it runs (<c>--smoke-simulation n</c>, smoke only; default the current + 1: floor-only).</summary>
+    public static ushort SmokeSimulation
+    {
+        get
+        {
+            string[] args = OS.GetCmdlineUserArgs();
+            int at = System.Array.IndexOf(args, "--smoke-simulation");
+            return at >= 0 && at + 1 < args.Length && ushort.TryParse(args[at + 1], out ushort v) ? v
+                : (ushort)(Kunio.Game.Core.SimulationVersion.Current + 1);
+        }
+    }
+
+    // "info" is a client of another simulation version (as an older or newer release would be): the handshake alone, then only the
+    // frozen floor's messages (UpdateOffer, RoomInfo); NetClient has no simulation version to set, so the smoke drives the handshake.
+    private static void JoinInfo()
+    {
+        ushort simulation = SmokeSimulation;
+        LiteNetTransport t = LiteNetTransport.Connect("127.0.0.1", _port);
+        _info = t;
+        t.Connected += peer =>
+        {
+            if (_infoServer >= 0) return;
+            _infoServer = peer;
+            _infoHandshake = new ClientHandshake(t, peer, RoomKey.FromText(Key), Hello.CurrentGameVersion, "info", () => NetSession.Now, null,
+                HelloRole.Watch, simulation, NetSession.Platform);
+            _infoHandshake.Begin();
+        };
+        t.Disconnected += (_, why) => NetSession.AddLog("info: disconnected: " + why);
+        t.Received += (peer, _, data) =>
+        {
+            if (_infoHandshake is not { } h) return;
+            if (h.OnReceived(peer, data.Span))
+            {
+                if (h.State == HandshakeState.Welcomed) NetSession.AddLog($"info: welcomed (simulation {simulation}, floor-only)");
+                return;
+            }
+            if (h.State != HandshakeState.Welcomed) return;
+            try
+            {
+                switch (MessageCodec.Read(data.Span))
+                {
+                    case RoomInfo info:
+                        _infoRecord = RoomInfoRecord.Read(info);
+                        _infoCount++;
+                        break;
+                    case UpdateOffer offer:
+                        _infoVersion = offer.GameVersion;
+                        break;
+                }
+            }
+            catch (System.FormatException e) { NetSession.AddLog("info: malformed: " + e.Message); }
+        };
+    }
+
+    // Each match frame: the Watch overlay (as LobbyScreen.FillWatch fills it) from the newest RoomInfo of the running match, hidden over
+    // the match; after 30 frames a picture, the check (the room's name, the score) and "info" leaves.
+    private static void WatchFrame(Node scene)
+    {
+        if (_info is not { } t) return;
+        t.Poll();
+        if (_infoHandshake is { State: HandshakeState.Failed } failed) { _watchText = "watch=WRONG handshake: " + failed.Failure; EndInfo(); return; }
+        if (_infoRecord is not { Phase: LobbyPhase.Match, Score: { } score } r) return;
+        if (_watchView == null)
+        {
+            _watchView = new WaitingView { Visible = false };
+            FillWatch(_watchView, r);
+            scene.AddChild(_watchView);
+            return;
+        }
+        if (!_watchView.IsNodeReady()) return;
+        FillWatch(_watchView, r);
+        if (++_watchFrames < 30) return;
+        Save(_watchView, "e30o-watch.png");
+        System.Collections.Generic.IReadOnlyList<string> header = _watchView.Info?.Header ?? new System.Collections.Generic.List<string>();
+        string scoreText = $"{score[0]}:{score[1]}";
+        bool ok = header.Count >= 2 && header[0].StartsWith("smoke", System.StringComparison.Ordinal) && header[1].Contains(scoreText, System.StringComparison.Ordinal);
+        _watchText = ok ? $"watch=ok {scoreText} infos={_infoCount}" : $"watch=WRONG header={string.Join(" | ", header)}";
+        NetSession.AddLog($"info: Watch overlay «{_watchView.Message}» {string.Join(" | ", header)}");
+        EndInfo();
+    }
+
+    private static void FillWatch(WaitingView view, RoomInfoRecord r)
+    {
+        view.Message = InfoSpectator.Message(r, Text, _infoVersion);
+        view.Info = InfoSpectator.Info(r, Text, _infoVersion);
+    }
+
+    private static void EndInfo()
+    {
+        if (_info is { } t)
+        {
+            if (_infoServer >= 0) t.Send(_infoServer, Channels.Reliable, MessageCodec.ToBytes(new Leave(CloseReason.Quit)));
+            t.Poll();
+            t.Dispose();
+        }
+        _info = null;
+        if (_watchView != null && GodotObject.IsInstanceValid(_watchView)) _watchView.QueueFree();
+        _watchView = null;
+    }
+
+    // ---- the held break with a dropped human
+
+    private enum BreakStep { Play, Held, Resumed, Done }
+    private static BreakStep _break;
+    private static int _matchFrames, _breakFrames, _resumedFrames, _presentAtResume;
+    private static NetClient? _four;
+    private static WaitingView? _breakView;
+    private static WaitingInfo? _breakInfo;
+    private static bool _breakShot, _breakInfoOk, _voteShot, _voted, _voteSeen, _ownReady, _absentSeen, _watcherWaits;
+    private static long _twoSentAt;
+    private static string _breakText = "";
+
+    private static void MatchFrame()
+    {
+        _matchFrames++;
+        if ((Engine.GetMainLoop() as SceneTree)?.CurrentScene is not { } scene) return;
+        if (_matchFrames == 60) JoinInfo();
+        WatchFrame(scene);
+        if (_matchFrames == 180) DropFour();
+        BreakFrame(scene);
+    }
+
+    // "four" (side 1, no captain) loses its connection: the transport closes without a Leave, so the server keeps its slot (§10).
+    private static void DropFour()
+    {
+        NetClient? four = NetSession.Extra.FirstOrDefault(c => c.Name == "four");
+        if (four == null) { _breakText = "break=WRONG no four to drop"; return; }
+        NetSession.Extra.Remove(four);
+        NetSession.Pilots.RemoveAll(p => p.Number == 4);
+        four.Dispose();
+        _four = four;
+        NetSession.AddLog("smoke: four's connection dropped");
+    }
+
+    private static void BreakFrame(Node scene)
+    {
+        if (_four == null || NetSession.Client is not { Match: { } match } own) return;
+        bool held = match.Session.InHeldBreak;
+        switch (_break)
+        {
+            case BreakStep.Play:
+                if (!held) return;
+                _break = BreakStep.Held;
+                NetSession.AddLog($"smoke: the held break at step {match.Session.Present}");
+                return;
+            case BreakStep.Held:
+                if (!held)
+                {
+                    _break = BreakStep.Resumed;
+                    _presentAtResume = match.Session.Present;
+                    if (_breakView != null && GodotObject.IsInstanceValid(_breakView)) _breakView.QueueFree();
+                    _breakView = null;
+                    return;
+                }
+                _breakFrames++;
+                _absentSeen |= BreakWait.Votes(own);
+                WatcherWaits(scene);
+                OwnCaptain(scene, own);
+                TwoReadies();
+                return;
+            case BreakStep.Resumed:
+                if (++_resumedFrames < 120) return;
+                bool on = match.Session.Present > _presentAtResume;
+                bool ok = on && _breakShot && _breakInfoOk && _voteShot && _voteSeen && _absentSeen && _watcherWaits;
+                _breakText = ok ? $"break=ok {_breakFrames}" : $"break=WRONG {BreakState()} resumed={on}";
+                _break = BreakStep.Done;
+                NetSession.SmokeSeconds = 1e-9;                                    // NetMatchRunner finishes on its next frame
+                return;
+        }
+    }
+
+    private static string BreakState() =>
+        $"step={_break} frames={_breakFrames} absent={_absentSeen} watcher-waits={_watcherWaits} shot={_breakShot} captains={_breakInfoOk} " +
+        $"own-ready={_ownReady} vote-shot={_voteShot} voted={_voted} vote-seen={_voteSeen}";
+
+    // The spectator "watcher" has no vote: the waiting screen (NetMatchRunner's BreakScreen.Wait) with each captain's state under its
+    // figures; a picture once the own captain is ready and "two" is still in the locker room.
+    private static void WatcherWaits(Node scene)
+    {
+        if (_spectator is not { } w) return;
+        if (_breakView == null)
+        {
+            _breakView = NetWaiting.View(w, NetWaiting.Kind.None, Text);
+            _breakView.Visible = false;
+            scene.AddChild(_breakView);
+            return;
+        }
+        if (!_breakView.IsNodeReady()) return;
+        int half = System.Math.Clamp((NetSession.Tap?.Inner.Match.Ram[0x559] ?? 0) + 1, 1, 4);   // as NetMatchRunner.BreakHalf
+        _breakInfo = BreakWait.Info(w, Text, half);
+        _breakView.Info = _breakInfo;
+        _watcherWaits = w.IsSpectator && !BreakWait.Votes(w);
+        if (_breakShot || !_ownReady || _breakFrames < 30) return;
+        _breakShot = true;
+        Save(_breakView, "e30o-break.png");
+        string ready = Text["net.break_ready"], locker = Text["net.break_locker"];
+        bool Side(System.Collections.Generic.IReadOnlyList<string> s, string name, string state) => s.Count == 2 && s[0] == name + " *" && s[1] == state;
+        _breakInfoOk = Side(_breakInfo.Left, "one", ready) && Side(_breakInfo.Right, "two", locker)
+                       || Side(_breakInfo.Right, "one", ready) && Side(_breakInfo.Left, "two", locker);
+        NetSession.AddLog($"smoke: watcher's waiting screen: {string.Join(" | ", _breakInfo.Header)}; " +
+                          $"{string.Join(" ", _breakInfo.Left)} / {string.Join(" ", _breakInfo.Right)}");
+    }
+
+    // The own captain in the break's locker room: В игру (B puts the cursor on it, A); then, somebody being absent, the vote screen
+    // (BreakWait): a picture and A on the vote ("go on"), once.
+    private static void OwnCaptain(Node scene, NetClient own)
+    {
+        if (own.Lobby is not { } lobby || own.HumanNumber == 0) return;
+        _ownReady = lobby.Slots[own.HumanNumber - 1].Ready;
+        bool press = _breakFrames % 2 == 0;
+        if (!_ownReady)
+        {
+            if (ChildOf<NetLockerView>(scene) is not { } locker || !locker.IsNodeReady()) return;
+            Pressed[0] = locker.Locker.Cursor == (int)LockerRoomScreen.Item.Play ? PadBits.A : PadBits.B;
+            locker.Screen.Update(press ? Pressed : Released);
+            return;
+        }
+        if (ChildOf<RoomInfoView>(scene) is not { } vote || !vote.IsNodeReady() || vote.Info.Actions.Count == 0) return;
+        if (!_voteShot)
+        {
+            _voteShot = true;
+            Save(vote, "e30o-break-vote.png");
+            return;
+        }
+        if (_voted)
+        {
+            string mine = Text.Format("net.break_my_vote", Text["net.break_go_on"]);
+            _voteSeen |= vote.Info.Lines.Any(l => l.Text == mine);
+            return;
+        }
+        if (vote.Info.Actions[vote.Info.Cursor].Id != BreakWait.Vote) { Pressed[0] = PadBits.Up; }
+        else Pressed[0] = PadBits.A;
+        vote.Screen.Update(press ? Pressed : Released);
+        if (press && Pressed[0] == PadBits.A) _voted = true;
+    }
+
+    // "two" (side 1's captain, its side waits for "four") readies and votes to go on once the pictures are taken, again every 400 ms
+    // until the break is over.
+    private static void TwoReadies()
+    {
+        if (!_breakShot || !_voteSeen || NetSession.Extra.Count == 0) return;
+        if (_twoSentAt >= 0 && NetSession.Now - _twoSentAt < NetWishes.Retry) return;
+        _twoSentAt = NetSession.Now;
+        NetClient two = NetSession.Extra[0];
+        if (two.Lobby is not { } lobby || two.HumanNumber == 0) return;
+        if (!lobby.Slots[two.HumanNumber - 1].Ready) two.Command(MatchCommands.EndBreak(lobby.Config));
+        two.Command(MatchCommands.BreakVote(wait: false));
     }
 
     /// <summary>E22.f: the settings over the network match kept it running (null: not tried).</summary>
@@ -515,6 +977,16 @@ public static class NetSmoke
         stats += " " + waitingText;
         kitsOk &= waitingOk;
         if (!waitingOk) kitText = waitingText;
+        if (_break is BreakStep.Play or BreakStep.Held && _four != null) _breakText = $"break=WRONG {BreakState()}";   // E30.o
+        foreach (string e30o in new[] { _breakText, _modText, _watchText })
+        {
+            bool e30oOk = e30o.Contains("=ok", System.StringComparison.Ordinal);
+            stats += " " + e30o;
+            kitsOk &= e30oOk;
+            if (!e30oOk) kitText = e30o;
+        }
+        EndModless();
+        EndInfo();
         if (!_settingsOk) kitText = settingsText;
         if (!fillOk) kitText = fillText;
         if (!draftOk) kitText = draftText;
@@ -526,7 +998,8 @@ public static class NetSmoke
             : $"KUNIO SMOKE NETPLAY FAILED: only {steps.Length} hashes to compare; {stats}");
         NetSession.SmokeSeconds = 0;
         NetSession.Leave();
-        if (_modDir != null) try { System.IO.Directory.Delete(_modDir, true); } catch (System.IO.IOException) { }
+        if (_modDir != null)                                                            // E30.o: of a --mods folder only our "smoke"
+            try { System.IO.Directory.Delete(_modDirIsArg ? System.IO.Path.Combine(_modDir, "smoke") : _modDir, true); } catch (System.IO.IOException) { }
         node.GetTree().Quit(ok ? 0 : 1);
     }
 }

@@ -1,7 +1,7 @@
 ---
 id: E30.o
 title: "Netplay smoke: held break with a dropped player, a room mod the client lacks, the Watch overlay"
-status: todo
+status: done
 estimate: 60m
 depends: E30.l, E30.k
 scope: godot/Scripts/Net/NetSmoke.cs; scripts/Test-GodotClient.ps1; tasks/E30-updates-spectators/o-smoke-break-mod/

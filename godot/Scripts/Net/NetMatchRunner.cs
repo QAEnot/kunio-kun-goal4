@@ -349,6 +349,7 @@ public partial class NetMatchRunner : Node
 
     private Button? _breakLeave;
     private int _breakHalf = 1;
+    private bool _breakReady;
 
     // E25.q: the held break on the game's locker room (its Тактика over it) while the session waits for EndBreak; the captain's wishes
     // (line-up, ready) go out through NetWishes. E25.r: a ready captain and every other human wait on the room's info screen in the UI
@@ -367,6 +368,7 @@ public partial class NetMatchRunner : Node
             _breakWishes = null;
             _breakOpen = BreakScreen.Locker;
             _vote = null;
+            _breakReady = false;
             Kunio.Client.Audio.MenuMusic.Stop();
             _reader.IgnoreHeld();
             NetSession.AddLog("break over: back to the match");
@@ -376,7 +378,9 @@ public partial class NetMatchRunner : Node
         _breakWishes.Tick(inBreak: true);
         int own = _client.HumanNumber;
         bool captain = own != 0 && _client.Lobby is { } lobby && lobby.Slots[own - 1].Captain;
-        bool ready = captain && _client.Lobby!.Slots[own - 1].Ready;
+        // E30.o: ready holds for the rest of the break (there is no way back): the server clears the marks when it ends the break, a
+        // round trip before the session leaves it, which brought the locker room back for those frames.
+        bool ready = _breakReady |= captain && _client.Lobby!.Slots[own - 1].Ready;
         BreakScreen want = !captain || ready ? (BreakWait.Votes(_client) ? BreakScreen.Vote : BreakScreen.Wait) : _breakOpen;
         if (want != _breakShown)
         {
