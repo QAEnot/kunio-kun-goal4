@@ -1,7 +1,7 @@
 ---
 id: E31.b
 title: "Network menu: paste from the clipboard (Ctrl+V and the paste offer when typing starts)"
-status: todo
+status: done
 estimate: 60m
 depends: E31.a
 scope: godot/Scripts/Ui/Screens/JoinMenuScreen.cs; godot/Scripts/Net/JoinScreen.cs; src/Game.Net/Client/NetConfigs.cs; src/Game.Net/Client/FieldPaste.cs; tests/Game.Net.Tests/Client/; data/text/; tasks/E31-net-menu/b-clipboard/

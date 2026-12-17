@@ -51,7 +51,11 @@ public partial class JoinScreen : UiScreenView
         _menu = new JoinMenuScreen(_text, LoadConfigs(), reconnect);
         if (Missing() is { } missing) _menu.Message = missing;
         if (Notice != null) { _menu.Message = Notice; Notice = null; }
-        _menu.EditChanged += editing => ReadPads = !editing;
+        _menu.EditChanged += editing =>
+        {
+            ReadPads = !editing;
+            if (editing) OfferPaste();                                          // E31.b: the clipboard offered when typing starts
+        };
         _menu.Chosen += Choose;
         _menu.Switched += SaveConfigs;                                          // E31.a: the config shown is remembered
         if (Prefill is { } join && Kunio.Game.Update.VersionStart.TrySplitAddress(join, out string host, out int port))
@@ -74,14 +78,33 @@ public partial class JoinScreen : UiScreenView
         {
             System.IO.Directory.CreateDirectory(shots);                          // E22.l: development screenshot
             SavePng(System.IO.Path.Combine(shots, "e22l-join.png"));
-            if (NetSession.SmokeSeconds > 0) QueueFree();                       // the netplay smoke's picture only
+            if (NetSession.SmokeSeconds > 0) _menu.Ask(_text["net.paste_offer_1"], _text["net.paste_offer_2"], () => { });
+        }
+        else if (_menu.Frame == 4 && NetSession.SmokeSeconds > 0 && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } more)
+        {
+            SavePng(System.IO.Path.Combine(more, "e31b-paste-offer.png"));     // E31.b: the paste offer's box
+            QueueFree();                                                        // the netplay smoke's pictures only
         }
     }
 
     public override void _Input(InputEvent e)
     {
-        if (_menu.Editing < 0 || e is not InputEventKey { Pressed: true } key) return;
+        if (e is not InputEventKey { Pressed: true } key) return;
+        if (IsPaste(key) && _menu.Prompt == null && _menu.FieldAtCursor >= 0)
+        {
+            GetViewport().SetInputAsHandled();                                  // E31.b: Ctrl+V on the field under the cursor
+            PasteInto(_menu.FieldAtCursor, Clipboard());
+            return;
+        }
+        if (_menu.Editing < 0) return;
         GetViewport().SetInputAsHandled();
+        if (_menu.Prompt != null)                                               // E31.b: the paste offer over the field
+        {
+            if (key.Echo) return;
+            if (key.Keycode is Key.Enter or Key.KpEnter || IsPaste(key)) _menu.Answer(yes: true);
+            else if (key.Keycode == Key.Escape) _menu.Answer(yes: false);
+            return;
+        }
         switch (key.Keycode)
         {
             case Key.Enter or Key.KpEnter or Key.Escape:
@@ -97,6 +120,28 @@ public partial class JoinScreen : UiScreenView
                 if (key.Unicode > 0) _menu.Type((char)key.Unicode);
                 break;
         }
+    }
+
+    // E31.b: Ctrl+V (also Cmd+V, Shift+Insert), by the key's place too (a Cyrillic layout).
+    private static bool IsPaste(InputEventKey key) =>
+        ((key.CtrlPressed || key.MetaPressed) && (key.Keycode == Key.V || key.PhysicalKeycode == Key.V))
+        || (key.ShiftPressed && key.Keycode == Key.Insert);
+
+    private static string Clipboard() => DisplayServer.ClipboardGet();
+
+    private void PasteInto(int field, string clipboard)
+    {
+        if (FieldPaste.Clean(field, clipboard) is { } text) _menu.Paste(field, text);
+        else _menu.Message = _text["net.paste_bad"];
+    }
+
+    /// <summary>E31.b (developer 2026-12-17): when typing starts and the clipboard holds a valid text for the field (and the field does
+    /// not already hold it), the box «Enter — вставить из буфера / Esc — ввести вручную»; Enter pastes, Esc leaves manual typing.</summary>
+    private void OfferPaste()
+    {
+        int field = _menu.Editing;
+        if (field < 0 || FieldPaste.Clean(field, Clipboard()) is not { } text || text.Value == _menu.Value((JoinMenuScreen.Row)field)) return;
+        _menu.Ask(_text["net.paste_offer_1"], _text["net.paste_offer_2"], () => _menu.Paste(field, text));
     }
 
     private void Choose(JoinMenuScreen.Row row)

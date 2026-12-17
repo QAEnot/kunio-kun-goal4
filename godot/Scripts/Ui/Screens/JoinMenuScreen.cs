@@ -18,6 +18,8 @@ namespace Kunio.Client.Ui.Screens;
 /// (empty fields); unsaved edits are dropped (the message says so). Fields Имя конфига, Адрес, Порт, Ключ, Имя игрока, the row Роль,
 /// then Сохранить конфигурацию, Удалить конфигурацию (asks first, <see cref="Ask"/>), Создать игру, Подключиться к игре,
 /// Переподключиться (when a dropped room can be rejoined), Назад, Дебаг-режим.</para>
+/// <para>E31.b: <see cref="Paste"/> puts a checked clipboard text into a field (the view reads the clipboard: Ctrl+V on the field
+/// under the cursor, and the offer «Enter — вставить из буфера / Esc — ввести вручную» in <see cref="Prompt"/> when typing starts).</para>
 /// </summary>
 public sealed class JoinMenuScreen : UiScreen
 {
@@ -178,6 +180,7 @@ public sealed class JoinMenuScreen : UiScreen
     public void Type(char c)
     {
         if (Editing < 0 || char.IsControl(c)) return;
+        Message = null;
         if (Editing == (int)Row.Port && !char.IsDigit(c)) return;
         string v = _values[Editing];
         if (v.Length >= Limits[Editing]) return;
@@ -189,6 +192,18 @@ public sealed class JoinMenuScreen : UiScreen
     {
         if (Editing < 0 || _values[Editing].Length == 0) return;
         _values[Editing] = _values[Editing].Substring(0, _values[Editing].Length - 1);
+    }
+
+    /// <summary>E31.b: the field under the cursor (typed into or not), -1 when the cursor is on another row.</summary>
+    public int FieldAtCursor => Editing >= 0 ? Editing : (int)Current < Fields ? (int)Current : -1;
+
+    /// <summary>E31.b: puts a checked clipboard text (<see cref="FieldPaste.Clean"/>) into <paramref name="field"/>, replacing its value;
+    /// an address's <c>:port</c> goes into Порт.</summary>
+    public void Paste(int field, PastedText text)
+    {
+        _values[field] = text.Value;
+        if (field == (int)Row.Address && text.Port != null) _values[(int)Row.Port] = text.Port;
+        Message = null;
     }
 
     /// <summary>E30.i: replaces the address, the port and the key (a restart's <c>--join</c>: the key is asked again).</summary>
@@ -281,12 +296,13 @@ public sealed class JoinMenuScreen : UiScreen
                 if (i == _s.Cursor && _s.Prompt == null) canvas.Marker(16, y);
             }
 
-            string hint = _s.Editing >= 0 ? _s.Text["net.typing_hint"] : _s.Message ?? "";
+            bool typingHint = _s.Editing >= 0 && _s.Message == null;                 // E31.b: a paste's message shows while typing
+            string hint = typingHint ? _s.Text["net.typing_hint"] : _s.Message ?? "";
             int line = 0;
             foreach (string text in Wrap(hint, 30))
             {
                 if (line == 3) break;
-                canvas.Centred(MessageY + MessageStep * line++, text, _s.Editing >= 0 ? UiColors.Other : UiColors.Used);
+                canvas.Centred(MessageY + MessageStep * line++, text, typingHint ? UiColors.Other : UiColors.Used);
             }
 
             if (_s.Prompt is { } prompt) DrawPrompt(canvas, prompt.First, prompt.Second);
