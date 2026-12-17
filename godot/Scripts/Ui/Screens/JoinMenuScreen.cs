@@ -119,6 +119,26 @@ public sealed class JoinMenuScreen : UiScreen
         _values[Editing] = _values[Editing].Substring(0, _values[Editing].Length - 1);
     }
 
+    /// <summary>E30.i: replaces the address, the port and the key (a restart's <c>--join</c>: the key is asked again).</summary>
+    public void Fill(string address, string port, string key)
+    {
+        _values[(int)Row.Address] = address.Length > Limits[0] ? address[..Limits[0]] : address;
+        _values[(int)Row.Port] = port;
+        _values[(int)Row.Key] = key;
+    }
+
+    /// <summary>E30.i: the cursor on <paramref name="field"/> and typing into it (the room key after a restart).</summary>
+    public void Edit(Row field)
+    {
+        IReadOnlyList<Row> rows = Rows();
+        int at = -1;
+        for (int i = 0; i < rows.Count; i++) if (rows[i] == field) at = i;
+        if (at < 0 || (int)field >= Fields) return;
+        Cursor = at;
+        Editing = (int)field;
+        EditChanged?.Invoke(true);
+    }
+
     public void EndEdit()
     {
         if (Editing < 0) return;

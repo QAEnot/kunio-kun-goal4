@@ -19,13 +19,15 @@ namespace Kunio.Client.Ui.Screens;
 /// <item>Controls: the pad (1-4), its eight buttons' keys, its gamepad, the reset, Назад. E25.aa (developer 2026-12-16): a key pressed on a
 /// button's row is its new key at once (<see cref="Press"/>; Up/Down arrows move, Esc goes back, F1 opens the settings); a gamepad button
 /// pressed on the gamepad row picks that gamepad (<see cref="PressJoypad"/>), A there clears it.</item>
+/// <item>E30.i: Версии: the installed versions of the release (<see cref="Versions"/>), the one started at boot (Новейшая or a
+/// version, <see cref="StartVersionChanged"/>) and each one's start (<see cref="RunVersion"/>), Назад.</item>
 /// </list>
 /// E25.aa: the mouse: a row under it takes the focus, a click chooses it (a value row steps to the next value).
 /// T358's cheerleader (the music screen's, E18.n) dances in the bottom right corner.
 /// </summary>
 public sealed class SettingsMenuScreen : UiScreen
 {
-    public enum Page { Main, Controls }
+    public enum Page { Main, Controls, Versions }
 
     public const int RowStep = 12, FirstRow = 24, CheerX = 224, CheerY = 168, HintY = 172;
 
@@ -95,6 +97,21 @@ public sealed class SettingsMenuScreen : UiScreen
     /// <summary>E22.f: "Покинуть комнату" chosen.</summary>
     public event Action? LeaveRoom;
 
+    /// <summary>E30.i: the installed clients (the version, whether it is the running one); null: not a release install.</summary>
+    public IReadOnlyList<(string Version, bool Running)>? Versions { get; set; }
+
+    /// <summary>E30.i: the version started at boot: 0 the newest, i + 1 <see cref="Versions"/>[i].</summary>
+    public int StartVersion { get; set; }
+
+    /// <summary>E30.i: the start choice changed (the view saves it).</summary>
+    public event Action<int>? StartVersionChanged;
+
+    /// <summary>E30.i: start <see cref="Versions"/>[i] (the view starts it and quits).</summary>
+    public event Action<int>? RunVersion;
+
+    /// <summary>E30.i: at most this many versions are listed (the rows end above the cheerleader).</summary>
+    public const int MaxVersions = 9;
+
     /// <summary>The rows by name (the smoke steers them).</summary>
     public Dictionary<string, UiElement> Rows { get; } = new();
 
@@ -107,8 +124,8 @@ public sealed class SettingsMenuScreen : UiScreen
         Rows.Clear();
         _y = FirstRow;
         Strings t = Text;
-        Elements.Add(new UiHeader(t[Shown == Page.Main ? "options.title" : "options.tab.controls"]) { Y = 8, X = 16 });
-        if (Shown == Page.Main) BuildMain(t); else BuildControls(t);
+        Elements.Add(new UiHeader(t[Shown switch { Page.Main => "options.title", Page.Controls => "options.tab.controls", _ => "settings.versions" }]) { Y = 8, X = 16 });
+        if (Shown == Page.Main) BuildMain(t); else if (Shown == Page.Controls) BuildControls(t); else BuildVersions(t);
         Elements.Add(new Cheerleader(this));
         Elements.Add(new Hint(this));
     }
@@ -147,6 +164,7 @@ public sealed class SettingsMenuScreen : UiScreen
         AddValue("shots", t["settings.shots"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(ShotRules, Settings.ShotRule),
             i => Settings.ShotRule = ShotRules[i]);
         AddAction("controls", t["options.tab.controls"], () => Open(Page.Controls));
+        AddAction("versions", t["settings.versions"], () => Open(Page.Versions));      // E30.i
         if (InRoom) AddAction("leave", t["settings.leave_room"], () => LeaveRoom?.Invoke());   // E22.f
         AddAction("back", t["common.back"], () => Done?.Invoke());
     }
@@ -168,6 +186,42 @@ public sealed class SettingsMenuScreen : UiScreen
         AddAction("back", t["common.back"], () => Open(Page.Main));
     }
 
+    // E30.i: the start choice, one row per installed version (A starts it; the running one is marked), Назад.
+    private void BuildVersions(Strings t)
+    {
+        if (Versions is not { } versions)
+        {
+            Elements.Add(new Note(t["settings.versions.none"]) { Y = NextY() });
+            _y += RowStep;
+        }
+        else
+        {
+            var shown = versions.Take(MaxVersions).ToList();
+            AddValue("start", t["settings.versions.start"], new[] { t["settings.versions.newest"] }.Concat(shown.Select(v => v.Version)),
+                StartVersion <= shown.Count ? StartVersion : 0, i => { StartVersion = i; StartVersionChanged?.Invoke(i); });
+            for (int i = 0; i < shown.Count; i++)
+            {
+                int at = i;
+                AddAction($"run{i}", shown[i].Version, () => { if (!shown[at].Running) RunVersion?.Invoke(at); });
+                ((UiActionRow)Rows[$"run{i}"]).Value = t[shown[i].Running ? "settings.versions.this" : "settings.versions.run"];
+            }
+        }
+        AddAction("back", t["common.back"], () => Open(Page.Main));
+    }
+
+    /// <summary>E30.i: a line of text (no row).</summary>
+    private sealed class Note : UiElement
+    {
+        private readonly string _text;
+        public Note(string text) => _text = text;
+
+        public override void Draw(UiCanvas canvas, bool focused)
+        {
+            int y = Y;
+            foreach (string line in JoinMenuScreen.Wrap(_text, 28)) { canvas.Text(16, y, line, UiColors.Dim); y += 10; }
+        }
+    }
+
     private static string KeyName(Key key)
     {
         if (key == Key.None) return "-";
@@ -177,16 +231,18 @@ public sealed class SettingsMenuScreen : UiScreen
 
     private void Open(Page page)
     {
+        Page from = Shown;
         Shown = page;
         Relabel(Text);
         if (page == Page.Controls) Focus = Elements.IndexOf(Rows["pad"]);
-        else Focus = Elements.IndexOf(Rows["controls"]);
+        else if (page == Page.Versions) Focus = Elements.IndexOf(Rows[Rows.ContainsKey("start") ? "start" : "back"]);
+        else Focus = Elements.IndexOf(Rows[from == Page.Versions ? "versions" : "controls"]);
     }
 
-    /// <summary>B on the first row: the main page from the controls; Done from the main page.</summary>
+    /// <summary>B on the first row: the main page from the controls or the versions; Done from the main page.</summary>
     protected override void OnBack(int pad)
     {
-        if (Shown == Page.Controls) Open(Page.Main); else Done?.Invoke();
+        if (Shown != Page.Main) Open(Page.Main); else Done?.Invoke();
     }
 
     /// <summary>Escape (the view): as B on the first row (the main page from the controls; Done from the main page).</summary>

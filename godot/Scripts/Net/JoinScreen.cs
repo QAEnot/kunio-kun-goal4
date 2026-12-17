@@ -30,6 +30,12 @@ public partial class JoinScreen : UiScreenView
     /// <summary>A message for the next time the screen opens (why the last connection ended).</summary>
     public static string? Notice { get; set; }
 
+    /// <summary>E30.i: <c>--join &lt;address:port&gt;</c> of a restart in another version: the next opening fills the address and the
+    /// port in, asks for the room key (never stored) and joins on Enter.</summary>
+    public static string? Prefill { get; set; }
+
+    private bool _joinOnEnter;
+
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         _text = ClientText.For(settings);
@@ -50,6 +56,15 @@ public partial class JoinScreen : UiScreenView
         if (Notice != null) { _menu.Message = Notice; Notice = null; }
         _menu.EditChanged += editing => ReadPads = !editing;
         _menu.Chosen += Choose;
+        if (Prefill is { } join && Kunio.Game.Update.VersionStart.TrySplitAddress(join, out string host, out int port))
+        {
+            _menu.Fill(host, port.ToString(CultureInfo.InvariantCulture), key: "");
+            _menu.Watch = false;
+            _menu.Edit(JoinMenuScreen.Row.Key);
+            _menu.Message = _text.Format("net.join_key", Kunio.Game.Net.Messages.Hello.CurrentGameVersion, join);
+            _joinOnEnter = true;
+        }
+        Prefill = null;
         return _menu;
     }
 
@@ -72,7 +87,10 @@ public partial class JoinScreen : UiScreenView
         switch (key.Keycode)
         {
             case Key.Enter or Key.KpEnter or Key.Escape:
+                bool join = _joinOnEnter && key.Keycode != Key.Escape && _menu.Editing == (int)JoinMenuScreen.Row.Key
+                    && _menu.Value(JoinMenuScreen.Row.Key).Trim().Length > 0;
                 _menu.EndEdit();
+                if (join) { _joinOnEnter = false; Go(hosting: false); }        // E30.i: the key typed after a restart
                 break;
             case Key.Backspace:
                 _menu.Erase();
