@@ -30,6 +30,8 @@ $sha = [System.Security.Cryptography.SHA256]::Create()
 function Hex([byte[]]$bytes) { ($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') }) -join '' }
 function Step([string]$text) { Write-Output "== $text" }
 function Fail([string]$text) { throw "UPDATE RELEASE failed: $text" }
+# git writes progress to stderr: Windows PowerShell turns that into an error under 'Stop'.
+function Invoke-RepoGit { $e = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & git.exe -C $repo @args 2>&1 | Out-Null; $code = $LASTEXITCODE; $ErrorActionPreference = $e; return $code }
 
 # The version of this checkout and B's.
 $verA = (Select-String -LiteralPath (Join-Path $repo 'src/Game.Net/Messages/HandshakeMessages.cs') -Pattern 'CurrentGameVersion = "([^"]+)"').Matches[0].Groups[1].Value
@@ -53,10 +55,9 @@ if (-not ($Reuse -and (Test-Path -LiteralPath (Join-Path $rootA 'game/manifest.j
 if (-not ($Reuse -and (Test-Path -LiteralPath (Join-Path $rootB 'game/manifest.json')))) {
     Step "build B ($verB) from a temporary worktree of HEAD"
     $src = Join-Path $Work 'src-b'
-    if (Test-Path -LiteralPath $src) { & git -C $repo worktree remove --force $src 2>$null; if (Test-Path -LiteralPath $src) { Remove-Item -LiteralPath $src -Recurse -Force } }
-    & git -C $repo worktree prune
-    & git -C $repo worktree add --detach $src HEAD 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { Fail 'git worktree add failed' }
+    if (Test-Path -LiteralPath $src) { Invoke-RepoGit worktree remove --force $src | Out-Null; if (Test-Path -LiteralPath $src) { Remove-Item -LiteralPath $src -Recurse -Force } }
+    Invoke-RepoGit worktree prune | Out-Null
+    if ((Invoke-RepoGit worktree add --detach $src HEAD) -ne 0) { Fail 'git worktree add failed' }
     try {
         $file = Join-Path $src 'src/Game.Net/Messages/HandshakeMessages.cs'
         $text = [System.IO.File]::ReadAllText($file)
@@ -66,9 +67,9 @@ if (-not ($Reuse -and (Test-Path -LiteralPath (Join-Path $rootB 'game/manifest.j
         Build (Join-Path $src 'scripts') (Join-Path $Work 'build-b') 'e30p-b'
     }
     finally {
-        & git -C $repo worktree remove --force $src 2>&1 | Out-Null
+        Invoke-RepoGit worktree remove --force $src | Out-Null
         if (Test-Path -LiteralPath $src) { Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue }
-        & git -C $repo worktree prune
+        Invoke-RepoGit worktree prune | Out-Null
     }
 }
 $manA = Get-Content -LiteralPath (Join-Path $rootA 'game/manifest.json') -Raw | ConvertFrom-Json
@@ -224,5 +225,5 @@ $staged = Line 'accept' 'staged '
 $null = $staged -match 'received (\d+) deflated bytes, reused (\d+) bytes.*last chunk (\d+) ms, staged (\d+) ms'
 $mb = [double]$Matches[1] / 1MB; $reused = [double]$Matches[2] / 1MB; $last = [double]$Matches[3] / 1000; $done = [double]$Matches[4] / 1000
 $rateText = if ($last -gt 0) { [math]::Round($mb / $last, 2) } else { 0 }
-Write-Output ("UPDATE RELEASE ok: {0} -> {1} over UDP {2}: {3:0.0} MiB deflated downloaded in {4:0.0} s ({5} MiB/s), {6:0.0} MiB taken from disk, staged {7:0.0} s after Скачать; server ready in {8:0.0} s; screenshots {9}" -f
+Write-Output ("UPDATE RELEASE ok: {0} -> {1} over UDP {2}: {3:0.0} MiB deflated downloaded in {4:0.0} s ({5} MiB/s), {6:0.0} MiB taken from disk, staged {7:0.0} s after the download was chosen; server ready in {8:0.0} s; screenshots {9}" -f
     $verA, $verB, $Port, $mb, $last, $rateText, $reused, $done, $ready, $shots)
