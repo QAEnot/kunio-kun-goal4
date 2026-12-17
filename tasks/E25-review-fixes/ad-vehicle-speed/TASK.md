@@ -1,7 +1,7 @@
 ---
 id: E25.ad
 title: "The presentation's vehicle moves faster on a wider window (as far across it as on 4:3)"
-status: todo
+status: done
 estimate: 15m
 depends: E25.ac
 scope: godot/Scripts/Ui/VersusArt.cs; tasks/E25-review-fixes/ad-vehicle-speed/

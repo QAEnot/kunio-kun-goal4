@@ -133,7 +133,7 @@ public sealed class VersusArt
 
     // E25.f (developer 2026-12-15), E25.ac (2026-12-17): the vehicle crosses the whole window: at t = 1 its front (left) edge is at the
     // window's right edge (the original's anchor 254 left 56-72 px of it inside the 256-px screen), it moves left at the original's
-    // speed and comes in again once it is past the left edge; drawn whole over the band of rows from its top piece, at the art's light.
+    // speed (E25.ad: scaled by the width) and comes in again once it is past the left edge; drawn whole over the band of rows from its top piece, at the art's light.
     private readonly int _bandTop;
     private int BandRows => Height - _bandTop;
     private static readonly byte[] Key = { 1, 2, 3 };
@@ -147,7 +147,10 @@ public sealed class VersusArt
         long t = Math.Max(1, frame);
         (int speed, int offset) = Motion.TryGetValue(_vehicle, out var m) ? m : (2, 0);
         long first = width - _extent.Left, last = -_extent.Right, span = first - last + 1;     // anchors from entering to gone
-        int vx = (int)(last + ((first - (t + offset) * speed / 8 - last) % span + span) % span);
+        // E25.ad (developer 2026-12-17): the original's speed on 256 px (4:3), scaled by the window's width on a wider one (16:9: 416),
+        // so the vehicle gets as far across it as on 4:3 before the screen ends.
+        long moved = (t + offset) * speed * Math.Max(width, Width) / (8 * Width);
+        int vx = (int)(last + ((first - moved - last) % span + span) % span);
         int vehicleFrame = _vehicle + (int)((t - 1) / 8 % T358SpriteImage.VehicleFrames);
         _objects.Clear();
         _objects.Add(new UiObject(T358SpriteImage.PresentationType, vehicleFrame, vx, VehicleY + 1 - _bandTop, Block: _vehicleBlock, BlockKit: true));
