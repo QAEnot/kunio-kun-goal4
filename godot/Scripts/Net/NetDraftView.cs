@@ -40,6 +40,18 @@ public partial class NetDraftView : UiScreenView
         _screen.Draft = lobby.Draft;
         _screen.PlayerId = _client.PlayerId;
         _screen.WatchReason = WatchReason(_client, _screen.Text);
+        _screen.OwnSpectator = _client.IsSpectator;
+        _screen.Spectators = SpectatorLine(_client, _screen.Text);
+    }
+
+    /// <summary>E30.d: «Зрители n/16: имя, имя» (the room's default limit, the server's own is not sent), empty when nobody watches.</summary>
+    public static string SpectatorLine(NetClient client, Kunio.Game.Content.Text.Strings text)
+    {
+        if (client.Players is not { } players || client.SpectatorCount == 0) return "";
+        var names = new System.Collections.Generic.List<string>();
+        foreach (PlayerEntry p in players.Entries)
+            if (client.IsSpectatorEntry(p)) names.Add(p.Name);
+        return text.Format("draft.spectators", client.SpectatorCount, Kunio.Game.Net.Lobbies.Lobby.DefaultMaxSpectators, string.Join(", ", names));
     }
 
     /// <summary>E25.v: the own and the room's gameplay hash (8 hex digits each) when they differ, else empty.</summary>

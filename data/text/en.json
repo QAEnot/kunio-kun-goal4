@@ -612,6 +612,15 @@
         "net.other_pack": "another pack",
         "net.host_mark": "(host)",
         "net.leave_room": "Leave the room",
+        "net.role": "Role",
+        "net.role.play": "Play",
+        "net.role.watch": "Watch",
+        "net.to_spectators": "To spectators",
+        "net.to_list": "To the list",
+        "net.to_list.other_pack": "Not to the list: other game pack",
+        "net.to_spectators.in_match": "Not a spectator now: you play in the match",
+        "net.spectators": "Spectators {0} / {1}:",
+        "net.spectator_badge": "Spectator",
         "reset.title": "Reset",
         "reset.confirm_net": "Leave the room and go back to the title screen?",
         "reset.ok": "Leave",
@@ -661,6 +670,8 @@
         "draft.reset_ask": "RESET THE TEAMS?",
         "draft.reset_wait": "WAITING FOR THE RESET ANSWER",
         "draft.watch": "THE CAPTAINS PICK THE TEAMS",
+        "draft.spectator": "You are a spectator",
+        "draft.spectators": "Spectators {0}/{1}: {2}",
         "draft.hint": "A PICK  B CANCEL  START CAPTAIN"
     }
 }

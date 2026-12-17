@@ -36,6 +36,7 @@ namespace Kunio.Game.Net.Client
         private readonly Func<long> _clock;
         private readonly Func<Start, INetMatch> _matchFactory;
         private readonly byte[]? _reconnectToken;
+        private readonly HelloRole _role;
         private ClientHandshake? _handshake;
         private int _server = -1;
         private long _lastPing = -ClientTiming.PingIntervalMs;
@@ -44,8 +45,10 @@ namespace Kunio.Game.Net.Client
         /// <param name="transport">Connecting to the server (<see cref="LiteNetTransport.Connect"/>); owned and disposed by this client.</param>
         /// <param name="matchFactory">Builds the match of a Start (normally <see cref="ClassicNetMatch.Create"/> with the pack's ROM).</param>
         /// <param name="reconnectToken">A previous Welcome's token: after the handshake the client asks for its kept slot (§10).</param>
+        /// <param name="role">E30.d: the join screen's choice, sent as the Hello role wish (the server may grant the other role when
+        /// the wished one is full, docs/UPDATES.md §5).</param>
         public NetClient(ITransport transport, RoomKey key, string gameVersion, string playerName, byte[] gameplayHash, string packList,
-            Func<long> clock, Func<Start, INetMatch> matchFactory, byte[]? reconnectToken = null)
+            Func<long> clock, Func<Start, INetMatch> matchFactory, byte[]? reconnectToken = null, HelloRole role = HelloRole.Play)
         {
             _transport = transport ?? throw new ArgumentNullException(nameof(transport));
             _key = key ?? throw new ArgumentNullException(nameof(key));
@@ -56,6 +59,7 @@ namespace Kunio.Game.Net.Client
             _clock = clock ?? throw new ArgumentNullException(nameof(clock));
             _matchFactory = matchFactory ?? throw new ArgumentNullException(nameof(matchFactory));
             _reconnectToken = reconnectToken;
+            _role = role;
             _transport.Connected += OnConnected;
             _transport.Disconnected += OnDisconnected;
             _transport.Received += OnReceived;
@@ -98,6 +102,48 @@ namespace Kunio.Game.Net.Client
         public bool SameGameplay => Lobby != null && Lobby.GameplayHash.SequenceEqual(_gameplayHash);
 
         public bool IsHost => Lobby != null && PlayerId != 0 && Lobby.HostPlayerId == PlayerId;
+
+        /// <summary>E30.d: the role wished in the Hello.</summary>
+        public HelloRole WishedRole => _role;
+
+        /// <summary>E30.d: this client is a spectator (<see cref="IsSpectatorEntry"/>): it sends no Input and no commands and watches the
+        /// confirmed match.</summary>
+        public bool IsSpectator => Own() is PlayerEntry own && IsSpectatorEntry(own);
+
+        /// <summary>E30.d: a player of the newest Players is a spectator: in neither the draft list nor a team. Players flags it (bit 4),
+        /// but the server (E30.c) does not resend Players after LobbyRequest 11 / 12, while the LobbyState of the change always comes;
+        /// so once there is a LobbyState its draft decides (the server's lobby keeps every non-spectator in the list or a team and every
+        /// spectator in neither; a dropped player's kept slot, listed disconnected, is not in the lobby and is no spectator), before it
+        /// the flag.</summary>
+        public bool IsSpectatorEntry(PlayerEntry p)
+        {
+            if (Lobby == null) return p.Spectator;
+            if (p.Health == 3 && !p.Spectator) return false;                                // a kept slot (NETPLAY.md §10)
+            for (int i = 0; i < Lobby.Draft.List.Count; i++)
+                if (Lobby.Draft.List[i] == p.PlayerId) return false;
+            return Lobby.Draft.Place(p.PlayerId).Side < 0;
+        }
+
+        /// <summary>E30.d: the spectators in the newest Players.</summary>
+        public int SpectatorCount
+        {
+            get
+            {
+                int n = 0;
+                if (Players != null)
+                    foreach (PlayerEntry p in Players.Entries)
+                        if (IsSpectatorEntry(p)) n++;
+                return n;
+            }
+        }
+
+        private PlayerEntry? Own()
+        {
+            if (Players == null || PlayerId == 0) return null;
+            foreach (PlayerEntry p in Players.Entries)
+                if (p.PlayerId == PlayerId) return p;
+            return null;
+        }
 
         /// <summary>A line for the log: lobby changes, the match's desyncs and resyncs, the close.</summary>
         public event Action<string>? Log;
@@ -154,7 +200,12 @@ namespace Kunio.Game.Net.Client
             Send(new MenuEdit(kind, Lobby.Revision, payload));
         }
 
-        public void Command(Command command) => Send(new CommandRequest(command));
+        /// <summary>A match command (pause, break vote, ...); a spectator sends none (E30.d: the server refuses them anyway).</summary>
+        public void Command(Command command)
+        {
+            if (IsSpectator) return;
+            Send(new CommandRequest(command));
+        }
 
         /// <summary>Leaves on purpose (§10: the slot is freed) and closes the connection.</summary>
         public void Quit()
@@ -192,7 +243,7 @@ namespace Kunio.Game.Net.Client
         {
             if (_server >= 0) return;
             _server = peer;
-            _handshake = new ClientHandshake(_transport, peer, _key, _gameVersion, Name, _clock);
+            _handshake = new ClientHandshake(_transport, peer, _key, _gameVersion, Name, _clock, role: _role);
             _handshake.Finished += h =>
             {
                 if (h.State != HandshakeState.Welcomed)

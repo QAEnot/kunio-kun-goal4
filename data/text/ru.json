@@ -612,6 +612,15 @@
         "net.other_pack": "другой пак",
         "net.host_mark": "(хост)",
         "net.leave_room": "Выйти из комнаты",
+        "net.role": "Роль",
+        "net.role.play": "Играть",
+        "net.role.watch": "Смотреть",
+        "net.to_spectators": "В зрители",
+        "net.to_list": "В список",
+        "net.to_list.other_pack": "В список нельзя: другой пак игры",
+        "net.to_spectators.in_match": "В зрители нельзя: вы играете в матче",
+        "net.spectators": "Зрители {0} / {1}:",
+        "net.spectator_badge": "Зритель",
         "reset.title": "Сброс",
         "reset.confirm_net": "Выйти из комнаты и вернуться на титульный экран?",
         "reset.ok": "Выйти",
@@ -661,6 +670,8 @@
         "draft.reset_ask": "Сбросить составы?",
         "draft.reset_wait": "Ждём ответа на сброс",
         "draft.watch": "Капитаны набирают команды",
+        "draft.spectator": "Вы зритель",
+        "draft.spectators": "Зрители {0}/{1}: {2}",
         "draft.hint": "A выбор  B отмена  START капитан"
     }
 }

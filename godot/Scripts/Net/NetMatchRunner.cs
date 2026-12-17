@@ -29,6 +29,9 @@ namespace Kunio.Client.Net;
 /// rollbacks and held steps; a held break shows the game's locker room (<see cref="NetLockerView"/>, E25.q), then the waiting screen
 /// with the wait vote (<see cref="BreakWait"/>, E5.q, E25.r). The own pad is pad 1's keys. The sound
 /// follows the first simulation of each step and is put back on the corrected run's registers after a rollback (<see cref="AudioRollback"/>, E5.n).
+/// <para>E30.d: a spectator (Players bit 4) sees the confirmed match with a «Зритель» badge in the top right corner; it sends no Input
+/// (its <see cref="MatchClient"/> has human 0, so Start does not pause) and no commands. It may join a running match: the server's Start
+/// and State build it as a reconnect does (<see cref="NetClient"/>).</para>
 /// </summary>
 public partial class NetMatchRunner : Node
 {
@@ -56,6 +59,7 @@ public partial class NetMatchRunner : Node
     private TextureRect _screen = null!;
     private ColorRect? _backdrop;
     private Label _status = null!;
+    private Label? _badge;
     private UiScreenView? _breakView;
     private BreakScreen _breakShown;
     private bool? _vote;
@@ -181,6 +185,7 @@ public partial class NetMatchRunner : Node
         if (shown) Show();
         UpdateStatus(match);
         if (NetSession.SmokeSeconds > 0) EscSmoke();
+        if (NetSession.SmokeSeconds > 0 && _shownFrames >= 120) NetSmoke.JoinSpectator();   // E30.d: a spectator joins the running match
         if (NetSession.SmokeSeconds > 0 && _elapsedUsec >= (long)(NetSession.SmokeSeconds * 1e6))
         {
             if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } dir && _image != null)
@@ -311,6 +316,33 @@ public partial class NetMatchRunner : Node
         _status.Text = text;
         GetWindow().Title = "Kunio — " + text;
         ShowBreak(s.InHeldBreak);
+        ShowBadge(_client.IsSpectator);
+    }
+
+    // E30.d: «Зритель» in the top right corner while this client watches (a spectator may move into the list during the match).
+    private void ShowBadge(bool spectator)
+    {
+        if (!spectator)
+        {
+            _badge?.QueueFree();
+            _badge = null;
+            return;
+        }
+        if (_badge == null)
+        {
+            _badge = new Label
+            {
+                Text = _text["net.spectator_badge"],
+                AnchorLeft = 1, AnchorRight = 1,
+                OffsetLeft = -200, OffsetRight = -8, OffsetTop = 8, OffsetBottom = 32,
+                HorizontalAlignment = HorizontalAlignment.Right,
+            };
+            _badge.AddThemeColorOverride("font_color", new Color(1f, 0.85f, 0.2f));
+            _badge.AddThemeColorOverride("font_outline_color", Colors.Black);
+            _badge.AddThemeConstantOverride("outline_size", 4);
+            _status.GetParent().AddChild(_badge);
+            NetSession.AddLog("spectator: watching the match");
+        }
     }
 
     private enum BreakScreen { None, Locker, Tactics, Music, Wait }

@@ -6,6 +6,7 @@ using Kunio.Client.Settings;
 using Kunio.Client.Ui;
 using Kunio.Client.Ui.Screens;
 using Kunio.Game.Content.Text;
+using Kunio.Game.Net.Messages;
 
 namespace Kunio.Client.Net;
 
@@ -15,6 +16,8 @@ namespace Kunio.Client.Net;
 /// remembered in <c>user://netplay.cfg</c> (the key too: it is the player's own room key, kept on their machine only).
 /// E22.l: drawn by <see cref="JoinMenuScreen"/> in the game's UI kit; while a field is typed into the keyboard goes to it (the pads
 /// are not read).
+/// <para>E30.d: Роль Играть / Смотреть is the Hello role wish (remembered too); the server may grant the other role when the wished one
+/// is full.</para>
 /// </summary>
 public partial class JoinScreen : UiScreenView
 {
@@ -40,7 +43,8 @@ public partial class JoinScreen : UiScreenView
             ((int)config.GetValue("net", "port", NetSession.DefaultPort)).ToString(CultureInfo.InvariantCulture),
             (string)config.GetValue("net", "key", ""),
             (string)config.GetValue("net", "name", System.Environment.UserName),
-            reconnect);
+            reconnect,
+            (bool)config.GetValue("net", "watch", false));
         if (Missing() is { } missing) _menu.Message = missing;
         if (Notice != null) { _menu.Message = Notice; Notice = null; }
         _menu.EditChanged += editing => ReadPads = !editing;
@@ -89,7 +93,7 @@ public partial class JoinScreen : UiScreenView
                 break;
             case JoinMenuScreen.Row.Reconnect when NetSession.LastRoom is { } last:
                 // E5.k: the connection dropped; within 5 minutes the server gives the slot back to the same token.
-                NetSession.Join(last.Address, last.Port, last.Key, last.Name, last.Token);
+                NetSession.Join(last.Address, last.Port, last.Key, last.Name, last.Token, last.Role);
                 GetTree().ChangeSceneToFile(LobbyScreen.ScenePath);
                 break;
             case JoinMenuScreen.Row.Back:
@@ -118,7 +122,9 @@ public partial class JoinScreen : UiScreenView
         config.SetValue("net", "port", port);
         config.SetValue("net", "key", key);
         config.SetValue("net", "name", name);
+        config.SetValue("net", "watch", _menu.Watch);
         config.Save(ConfigPath);
+        HelloRole role = _menu.Watch ? HelloRole.Watch : HelloRole.Play;
         try
         {
             if (hosting)
@@ -127,7 +133,7 @@ public partial class JoinScreen : UiScreenView
                 NetSession.StartHost(port, key, name.Length <= 26 ? name + "'s room" : name);
                 address = "127.0.0.1";
             }
-            NetSession.Join(address, port, key, name);
+            NetSession.Join(address, port, key, name, role: role);
         }
         catch (Exception e) when (e is InvalidOperationException or System.Net.Sockets.SocketException or FormatException)
         {

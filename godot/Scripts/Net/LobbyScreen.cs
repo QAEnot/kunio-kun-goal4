@@ -27,6 +27,9 @@ namespace Kunio.Client.Net;
 /// <para>E20.m: in the Tactics phase the game's locker room covers it (<see cref="NetLockerView"/>, with Тактика and Форма as
 /// <see cref="NetTacticsView"/> / <see cref="NetKitView"/>), the captain's wishes go out through <see cref="NetWishes"/>, and the host
 /// starts the match once everybody is ready and the kits do not clash (as offline: the last captain's В игру starts it).</para>
+/// <para>E30.d: the spectators (names, n / 16) on the info screen and the draft; В зрители / В список (LobbyRequest 11 / 12) next to
+/// Leave on the game's screens and among the info screen's actions, disabled with the reason when the server would refuse it (В список
+/// with another gameplay hash, В зрители for a player of the running match).</para>
 /// </summary>
 public partial class LobbyScreen : Control
 {
@@ -41,7 +44,8 @@ public partial class LobbyScreen : Control
     private Overlay _shown = (Overlay)(-1), _tacticsScreen = Overlay.Locker, _roomScreen = Overlay.Draft;
     private UiScreenView? _overlay;
     private RoomInfoView? _info;
-    private Button? _overlayLeave, _settingsButton;
+    private Button? _overlayLeave, _settingsButton, _roleButton;
+    private Label? _roleReason;
     private NetWishes? _wishes;
     private int _startOn = -1;
 
@@ -113,6 +117,58 @@ public partial class LobbyScreen : Control
         StartWhenReady();
         if (_dirty) { _dirty = false; Rebuild(); }
         _info?.Info.SetLog(NetSession.Log);
+        ShowRoleButton();
+    }
+
+    /// <summary>E30.d: the role switch of this client now: the action (11 В зрители or 12 В список), its label and why it is refused
+    /// ("" when allowed). Null before the lobby.</summary>
+    public static (LobbyAction Action, string Label, string Reason)? RoleSwitch(NetClient c, Strings text)
+    {
+        if (c.Lobby is not { } lobby || c.Players == null) return null;
+        if (c.IsSpectator)
+            return (LobbyAction.ToList, text["net.to_list"], c.SameGameplay ? "" : text["net.to_list.other_pack"]);
+        bool plays = c.HumanNumber != 0 && lobby.Phase is LobbyPhase.Match or LobbyPhase.Result;
+        return (LobbyAction.ToSpectators, text["net.to_spectators"], plays ? text["net.to_spectators.in_match"] : "");
+    }
+
+    // E30.d: В зрители / В список right of Leave (and Настройки матча) on the game's screens; disabled with the reason beside it.
+    private void ShowRoleButton()
+    {
+        bool show = _overlayLeave != null && _client != null && RoleSwitch(_client, _text) is not null;
+        if (!show)
+        {
+            _roleButton?.QueueFree();
+            _roleButton = null;
+            _roleReason?.QueueFree();
+            _roleReason = null;
+            return;
+        }
+        var (_, label, reason) = RoleSwitch(_client!, _text)!.Value;
+        if (_roleButton == null)
+        {
+            _roleButton = new Button();
+            _roleButton.Pressed += SwitchRole;
+            AddChild(_roleButton);
+            _roleReason = new Label();
+            AddChild(_roleReason);
+        }
+        _roleButton.Text = label;
+        _roleButton.Disabled = reason.Length > 0;
+        _roleButton.TooltipText = reason;
+        Button left = _settingsButton ?? _overlayLeave!;
+        float x = left.Position.X + left.GetCombinedMinimumSize().X + 8;
+        _roleButton.Position = new Vector2(x, 8);
+        _roleReason!.Text = reason;
+        _roleReason.Position = new Vector2(x + _roleButton.GetCombinedMinimumSize().X + 8, 12);
+        MoveChild(_roleButton, -1);
+        MoveChild(_roleReason, -1);
+    }
+
+    private void SwitchRole()
+    {
+        if (_client is not { } c || RoleSwitch(c, _text) is not { Reason.Length: 0 } role) return;
+        NetSession.AddLog($"role: {role.Action}");
+        c.Request(role.Action);
     }
 
     // E20.l/E20.m: the game's screen for the phase over the lobby (a Leave button in the corner).
@@ -353,12 +409,26 @@ public partial class LobbyScreen : Control
             lines.Add(new(_text["net.players"], UiColors.Text));
             foreach (PlayerEntry p in players.Entries)
             {
+                if (c.IsSpectatorEntry(p)) continue;                                      // E30.d: in their own block below
                 string state = _text[$"net.health.{p.Health}"] + (p.Waiting ? ", " + _text["net.waiting_join"] : "") + (p.Matches ? "" : ", " + _text["net.other_pack"]);
                 string host = p.PlayerId == lobby.HostPlayerId ? " " + _text["net.host_mark"] : "";
                 int number = NumberOf(lobby, p.PlayerId);
                 string slot = number == 0 ? "" : $" #{number}";
                 lines.Add(new($"{p.Name}{slot}{host} ({state})", p.PlayerId == c.PlayerId ? UiColors.Text : UiColors.Dim));
             }
+            if (c.SpectatorCount > 0)                                           // E30.d: the spectators, n / 16
+            {
+                lines.Add(new(_text.Format("net.spectators", c.SpectatorCount, Kunio.Game.Net.Lobbies.Lobby.DefaultMaxSpectators), UiColors.Text));
+                foreach (PlayerEntry p in players.Entries)
+                    if (c.IsSpectatorEntry(p))
+                        lines.Add(new(p.Name + (p.PlayerId == lobby.HostPlayerId ? " " + _text["net.host_mark"] : ""),
+                            p.PlayerId == c.PlayerId ? UiColors.Text : UiColors.Dim));
+            }
+        }
+        if (RoleSwitch(c, _text) is { } role)                                   // E30.d: В зрители / В список, or why not
+        {
+            if (role.Reason.Length == 0) actions.Add(("role", role.Label));
+            else lines.Add(new(role.Reason, UiColors.Used));
         }
         if (c.IsHost && lobby.Phase == LobbyPhase.Result)
         {
@@ -376,6 +446,7 @@ public partial class LobbyScreen : Control
             case "next": _client?.Edit(MenuEditKind.NextGame, 0); break;
             case "end": _client?.Edit(MenuEditKind.NextGame, 1); break;
             case "leave": LeaveRoom(); break;
+            case "role": SwitchRole(); break;
         }
     }
 

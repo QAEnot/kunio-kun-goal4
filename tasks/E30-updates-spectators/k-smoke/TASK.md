@@ -3,7 +3,7 @@ id: E30.k
 title: "Smoke: an old-version bot declines and watches, another accepts and stages the update"
 status: todo
 estimate: 60m
-depends: E30.d, E30.h, E30.i, E30.j
+depends: E30.d, E30.h, E30.i, E30.j, E30.l
 scope: tests/Game.Net.Tests/; scripts/; tasks/E30-updates-spectators/k-smoke/
 owner:
 needs:

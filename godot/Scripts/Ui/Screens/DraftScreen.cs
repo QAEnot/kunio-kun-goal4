@@ -18,6 +18,7 @@ namespace Kunio.Client.Ui.Screens;
 /// <item>Готово readies the captain (again: not ready); Сброс asks the other captain, who answers Да / Нет here.</item>
 /// <item>B clears the selection or closes a question.</item>
 /// </list>
+/// E30.d: the spectators (names, count n / 16) on the bottom line (<see cref="Spectators"/>); a spectator's status says so.
 /// </summary>
 public sealed class DraftScreen : UiScreen
 {
@@ -25,7 +26,7 @@ public sealed class DraftScreen : UiScreen
     public enum Column { Left, List, Right, Items }
 
     public const int Positions = LobbyDraft.Positions, ShownList = 7;
-    private const int Top = 48, PositionStep = 16, ListStep = 12, ItemsY = 160, StatusY = 180, HintY = 200;
+    private const int Top = 48, PositionStep = 16, ListStep = 12, ItemsY = 160, StatusY = 180, HintY = 200, SpectatorsY = 212;
     private const byte Captain = 0x28;                                       // NES yellow
     private Column _back = Column.List;
 
@@ -45,6 +46,12 @@ public sealed class DraftScreen : UiScreen
 
     /// <summary>E25.v: why this player only watches (the own and the room's pack hash), shown under the status; empty when it plays.</summary>
     public string WatchReason { get; set; } = "";
+
+    /// <summary>E30.d: this client is a spectator (not in the list, never drafted).</summary>
+    public bool OwnSpectator { get; set; }
+
+    /// <summary>E30.d: the spectators' line (count and names), empty when nobody watches.</summary>
+    public string Spectators { get; set; } = "";
 
     /// <summary>E25.v: this client's player is in the room but may not be placed (other game data).</summary>
     public bool OwnWatching => PlayerId != 0 && !Playable(PlayerId);
@@ -170,6 +177,7 @@ public sealed class DraftScreen : UiScreen
         if (Offer != 0) return Text.Format("draft.offer", Short(NameOf(Offer), 12));
         if (Answering) return Text["draft.reset_ask"];
         if (Draft.ResetAskedBy >= 0) return Text["draft.reset_wait"];
+        if (own < 0 && OwnSpectator) return Text["draft.spectator"];
         if (own < 0) return OwnWatching ? Text["draft.own_other_pack"] : Text["draft.watch"];
         int turn = Draft.Turn, captain = Draft.Captain(turn);
         return captain == 0 ? Text["draft.watch"] : Text.Format("draft.turn", Short(NameOf(captain), 12));
@@ -227,6 +235,7 @@ public sealed class DraftScreen : UiScreen
                 canvas.Centred(HintY, t.Format("draft.other_pack", Short(_s.NameOf(under), 7)), UiColors.Used);
             else if (cursorSide >= 0) canvas.Centred(HintY, t["draft.hint"], UiColors.Other);
             else if (_s.OwnWatching && _s.WatchReason.Length > 0) canvas.Centred(HintY, _s.WatchReason, UiColors.Other);
+            if (_s.Spectators.Length > 0) canvas.Centred(SpectatorsY, Short(_s.Spectators, 32), UiColors.Other);   // E30.d
 
             if (cursorSide < 0) return;
             int row = _s.CursorRow;

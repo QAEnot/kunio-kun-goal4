@@ -1,10 +1,10 @@
 ---
 id: E30.d
 title: "Client: spectator flow (join choice, lobby, badge, match view)"
-status: todo
+status: done
 estimate: 60m
 depends: E30.c, E30.e
-scope: godot/Scripts/Net/; godot/Scripts/Ui/; src/Game.Presentation/; tasks/E30-updates-spectators/d-client-spectators/
+scope: godot/Scripts/Net/; godot/Scripts/Ui/; src/Game.Presentation/; src/Game.Net/Client/NetClient.cs; tests/Game.Net.Tests/Client/NetClientSpectatorTests.cs; data/text/; tasks/E30-updates-spectators/d-client-spectators/; tasks/E30-updates-spectators/l-waiting-wiring/; tasks/E30-updates-spectators/GROUP.md; tasks/E30-updates-spectators/k-smoke/TASK.md
 owner:
 needs:
 ---

@@ -25,6 +25,9 @@ namespace Kunio.Client.Net;
 /// draft again; the line gets <c>draft=ok handover,pick,turns,swap,return,owed,reset,redraft</c> or the run fails.</para>
 /// <para>E5.s: first the host opens Настройки матча (<see cref="WantsSettings"/>), moves the half time one minute up on the pad and
 /// presses Start; the line gets <c>settings=ok N min</c> once the lobby's config has it, or the run fails.</para>
+/// <para>E30.d: two seconds into the match a fifth client, "watcher", joins with the role wish Смотреть (<see cref="JoinSpectator"/>):
+/// the server makes it a spectator and sends it the running match (Start + State); the line gets <c>spectator=ok N</c> when it is
+/// flagged a spectator, has no human number, runs the match and its N confirmed hashes equal the host's, or the run fails.</para>
 /// </summary>
 public static class NetSmoke
 {
@@ -86,8 +89,33 @@ public static class NetSmoke
     public static bool HoldsOwnPilot =>
         NetSession.Client?.Lobby is not { Phase: LobbyPhase.Room } r || _step != DraftStep.Done || r.Draft.List.Count > 0;
 
+    private static NetClient? _spectator;
+    private static System.Collections.Generic.Dictionary<int, ulong>? _spectatorHashes;
+
+    /// <summary>E30.d: once, from the match: "watcher" joins the running match as a spectator.</summary>
+    public static void JoinSpectator()
+    {
+        if (_spectator != null) return;
+        _spectator = NetSession.JoinExtra("127.0.0.1", _port, Key, "watcher", HelloRole.Watch);
+        _spectatorHashes = NetSession.ClientHashes[^1];
+    }
+
+    // E30.d: the spectator watches the match the host runs.
+    private static string SpectatorCheck(System.Collections.Generic.Dictionary<int, ulong> host, out bool ok)
+    {
+        ok = false;
+        if (_spectator is not { } w || _spectatorHashes is not { } hashes) return "spectator=WRONG not joined";
+        int[] steps = host.Keys.Where(hashes.ContainsKey).ToArray();
+        bool same = steps.All(k => hashes[k] == host[k]);
+        ok = w.IsSpectator && w.HumanNumber == 0 && w.Stage == NetClientStage.Match && steps.Length >= 2 && same;
+        return ok ? $"spectator=ok {steps.Length}"
+            : $"spectator=WRONG flagged={w.IsSpectator} human={w.HumanNumber} stage={w.Stage} checked={steps.Length} same={same}";
+    }
+
     public static void AddPilots()
     {
+        _spectator = null;
+        _spectatorHashes = null;
         NetSession.Pilots.Add(new LobbyPilot(NetSession.Client!, 1, 0));
         _clashSeen = _refused = _changed = false;
         _settingsOpened = _settingsOk = _settingsShot = false;
@@ -433,6 +461,10 @@ public static class NetSmoke
         stats += " " + modText;
         kitsOk &= modOk;
         if (!modOk) kitText = modText;
+        string spectatorText = SpectatorCheck(host, out bool spectatorOk);             // E30.d
+        stats += " " + spectatorText;
+        kitsOk &= spectatorOk;
+        if (!spectatorOk) kitText = spectatorText;
         if (!_settingsOk) kitText = settingsText;
         if (!fillOk) kitText = fillText;
         if (!draftOk) kitText = draftText;
