@@ -371,7 +371,7 @@ public partial class LobbyScreen : Control
             if (u.IsPresent(i)) lines.Add(new(text.Format("net.update.have", UpdateFlow.Label(text, u.Offer.Packages[i]), u.Offer.Packages[i].Version), UiColors.Dim));
         bool choosing = u.Now is UpdateFlow.Step.Offered or UpdateFlow.Step.Failed or UpdateFlow.Step.Declined;
         if (u.Now == UpdateFlow.Step.Staged) lines.Add(new(text.Format("net.update.staged", version), UiColors.Other));
-        if (u.Now == UpdateFlow.Step.Failed) lines.Add(new(text.Format("net.update.failed", u.Downloader?.Error ?? ""), UiColors.Used));
+        if (u.Now == UpdateFlow.Step.Failed) lines.Add(new(u.FailureText(text), UiColors.Used));
         if (u.Present is { } present)
         {
             if (!present.Staged) lines.Add(new(text.Format("net.update.installed", present.Manifest.Version), UiColors.Other));
@@ -393,7 +393,7 @@ public partial class LobbyScreen : Control
                 PackageOffer p = u.Offer.Packages[i];
                 actions.Add(($"pkg:{i}", $"{(u.Ticked(i) ? "*" : "·")} {UpdateFlow.Label(text, p)} {UpdateFlow.Mib(p.Size)} МБ"));
             }
-            if (cannot == null && u.AnyTicked) actions.Add(("get", text["net.update.get"]));
+            if (cannot == null && u.AnyTicked) actions.Add(("get", u.GetLabel(text)));
         }
         if (u.Now != UpdateFlow.Step.Staged) actions.Add(("decline", text[u.Optional ? "net.update.decline_play" : "net.update.decline_watch"]));
         else actions.Add(("close", text["net.update.close"]));

@@ -146,6 +146,16 @@ Client side as built (E30.h, `Kunio.Game.Update.PackageDownloader`, `InstallLayo
   fails the download and drops the part. At the end each package is verified again and marked `.staging/.complete-<component>`
   (its manifest SHA-256): the updater (E30.i) moves only marked packages.
 - Progress (the waiting screen's ball loader): raw bytes of the files that travel; files taken from disk are not counted.
+- Timeout (E30.m): `Tick()` with an injectable clock. A request unanswered for 5 s is re-sent only when the server has already
+  answered a later one (a slow but live server, such as a listen host's quarter rate shared by 11 clients, would otherwise get the
+  whole window twice and fill its 128-request queue); while the server answers nothing, the oldest request is re-sent once every
+  5 s as a probe. 30 s without any chunk: the download fails with "the server stopped answering" (`Stalled`), the parts are kept,
+  the dialog shows `net.update.stalled` and the action reads «Продолжить загрузку» (`net.update.retry`): a new download resumes
+  from the parts. A late duplicate chunk is ignored (`Duplicates`).
+- Background finish (E30.m): manifest planning (hashing and copying local files), inflate, SHA-256, placing and the final check run
+  on one worker chain; `Tick()` applies the results on the caller's thread, and the package is staged only after the final check.
+  `Dispose` cancels and waits for the worker; half-written `.raw` / `.copy` files are deleted. The Godot client turns this mode on
+  (`UpdateFlow` ticks on `process_frame`); the default is inline (tests and E30.k's smoke drive it without `Tick`).
 - The listen server offers the client and the editor it runs from (`manifest.json`, `manifest.editor.json` next to the exe): deflated
   once per run on a background thread when the netplay menu opens, cached in `%TEMP%/kunio-update-<pid>` (deleted at exit); a room
   hosted before that is done offers nothing (logged).

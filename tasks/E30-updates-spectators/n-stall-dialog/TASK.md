@@ -1,7 +1,7 @@
 ---
 id: E30.n
 title: "Update dialog: stall text and retry label; timeout rule in UPDATES.md"
-status: todo
+status: done
 estimate: 15m
 depends: E30.m
 scope: godot/Scripts/Net/LobbyScreen.cs; docs/UPDATES.md; tasks/E30-updates-spectators/n-stall-dialog/
@@ -29,6 +29,6 @@ E30.m added `UpdateFlow.FailureText(text)` and `GetLabel(text)`; `LobbyScreen.Up
 Client build `godot/Kunio.Client.csproj`: 0 errors; `task.py finish` smoke.
 
 ## Done when
-- [ ] The dialog uses both helpers; §4 updated.
-- [ ] `NOTES.md` written.
-- [ ] `status: done`, owner cleared, committed with `E30.n: …`.
+- [x] The dialog uses both helpers; §4 updated.
+- [x] `NOTES.md` written.
+- [x] `status: done`, owner cleared, committed with `E30.n: …`.
