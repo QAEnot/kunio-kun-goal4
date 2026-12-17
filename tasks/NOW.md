@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E25.ae: the presentation's ship moves × 6/5 (ours), so that its front reaches the window's left edge before the versus screen fades out (2026-12-17)
 - E25.ad: the presentation's vehicle moves at the original's speed on 4:3 and faster in proportion to a wider window (16:9: x 416/256) (2026-12-17)
 - E25.ac: the presentation's vehicle is drawn whole (band from its top piece) and enters with its front at the window's right edge (2026-12-17)
 - E25.ab: locker room figures wear the side's chosen kit (field on the coach, keeper on the captain), offline and in netplay; the Kit menu keeps a mod team's pick (2026-12-17)
 - E25.aa: menu keys always work (Esc = B, F1 opens the settings anywhere, Esc only in the match); a button is rebound by pressing the key on its row; reset of the controls by mouse click (2026-12-16)
 - E25.z: intro: A skips as Start does (logo to the story page, story page fades out to the main menu) (2026-12-16)
-- E25.y: game starts on the boot menu in every build (cursor on Играть); Играть: intro, then main menu; T358 title screen removed; Ctrl+R opens the boot menu (2026-12-16)
 
 ## In progress
 - none
