@@ -36,7 +36,8 @@ and loss. Channels:
 
 Channel 2 is LiteNetLib's `ReliableUnordered` on the same channel number, so its queue is apart from channel 0 (a download never
 holds back the lobby) and the endpoints' channel count is unchanged; a client built before E30.g gets it as channel 1 (message
-types, not channels, decide what a packet is).
+types, not channels, decide what a packet is). E30.s: between two builds that have them it uses 8 LiteNetLib channels in turn
+(docs/UPDATES.md §4), since one carries only 64 packets per round trip; channels 0 and 1 of the match are untouched.
 
 Unreliable messages are made robust by redundancy instead of retransmission: each input packet repeats every unacknowledged input,
 each confirmed packet repeats the last 8 confirmed steps. The newest Input and the newest Confirmed are sent once more half a step (25 ms) later

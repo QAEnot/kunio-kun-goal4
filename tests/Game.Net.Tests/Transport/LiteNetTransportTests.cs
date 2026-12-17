@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using Kunio.Game.Net.Transport;
+using LiteNetLib;
 
 namespace Kunio.Game.Net.Tests.Transport;
 
@@ -62,6 +63,88 @@ public sealed class LiteNetTransportTests
         client.Disconnected += (_, r) => reason = r;
         server.Disconnect(clientPeer);
         PollUntil(() => reason != null, server, client);
+    }
+
+    /// <summary>E30.s: 500 messages of 4106 bytes (a full PackageChunk) each way on the bulk channel.</summary>
+    private static byte[] BulkMessage(int i)
+    {
+        var b = new byte[4106];
+        BitConverter.TryWriteBytes(b, i);
+        return b;
+    }
+
+    [Fact]
+    public void BulkUsesEveryChannelOnceBothEndsKnowThem()
+    {
+        using var server = LiteNetTransport.Listen(0);
+        using var client = LiteNetTransport.Connect("127.0.0.1", server.LocalPort);
+        int serverPeer = -1, clientPeer = -1;
+        server.Connected += p => clientPeer = p;
+        client.Connected += p => serverPeer = p;
+        var atServer = new List<int>();
+        var atClient = new List<int>();
+        server.Received += (_, c, d) => { Assert.Equal(Channels.Bulk, c); atServer.Add(BitConverter.ToInt32(d.Span)); };
+        client.Received += (_, c, d) => { Assert.Equal(Channels.Bulk, c); atClient.Add(BitConverter.ToInt32(d.Span)); };
+        PollUntil(() => serverPeer >= 0 && clientPeer >= 0, server, client);
+        Assert.Equal(LiteNetTransport.BulkChannels, server.BulkChannelsOf(clientPeer));     // named in the connection request
+        Assert.Equal(1, client.BulkChannelsOf(serverPeer));                                 // not known yet
+        for (int i = 0; i < 500; i++) server.Send(clientPeer, Channels.Bulk, BulkMessage(i));
+        PollUntil(() => atClient.Count == 500, server, client);
+        Assert.Equal(LiteNetTransport.BulkChannels, client.BulkChannelsOf(serverPeer));     // seen on the messages
+        for (int i = 0; i < 500; i++) client.Send(serverPeer, Channels.Bulk, BulkMessage(i));
+        PollUntil(() => atServer.Count == 500, server, client);
+        Assert.Equal(Enumerable.Range(0, 500), atClient.Order());
+        Assert.Equal(Enumerable.Range(0, 500), atServer.Order());
+    }
+
+    /// <summary>An endpoint as before E30.s: one LiteNetLib channel, an empty key and nothing after it.</summary>
+    private static NetManager Older(EventBasedNetListener listener, List<int> got)
+    {
+        listener.ConnectionRequestEvent += r => r.Accept();
+        listener.NetworkReceiveEvent += (_, reader, _, _) => got.Add(reader.GetInt());
+        return new NetManager(listener) { AutoRecycle = true };
+    }
+
+    [Fact]
+    public void BulkReachesAnOlderClientAndAnOlderServerOnOneChannel()
+    {
+        var atOldClient = new List<int>();
+        var clientListener = new EventBasedNetListener();
+        NetManager oldClient = Older(clientListener, atOldClient);
+        var atOldServer = new List<int>();
+        var serverListener = new EventBasedNetListener();
+        NetManager oldServer = Older(serverListener, atOldServer);
+        try
+        {
+            using var server = LiteNetTransport.Listen(0);
+            int peer = -1;
+            server.Connected += p => peer = p;
+            Assert.True(oldClient.Start());
+            oldClient.Connect("127.0.0.1", server.LocalPort, string.Empty);
+            PollUntil(() => { oldClient.PollEvents(); return peer >= 0; }, server);
+            Assert.Equal(1, server.BulkChannelsOf(peer));
+            for (int i = 0; i < 100; i++) server.Send(peer, Channels.Bulk, BulkMessage(i));
+            PollUntil(() => { oldClient.PollEvents(); return atOldClient.Count == 100; }, server);
+
+            Assert.True(oldServer.Start(0));
+            NetPeer? back = null;
+            serverListener.PeerConnectedEvent += p => back = p;
+            using var client = LiteNetTransport.Connect("127.0.0.1", oldServer.LocalPort);
+            int old = -1, answers = 0;
+            client.Connected += p => old = p;
+            client.Received += (_, _, _) => answers++;
+            PollUntil(() => { oldServer.PollEvents(); return old >= 0 && back != null; }, client);
+            back!.Send(BulkMessage(0), DeliveryMethod.ReliableUnordered);
+            PollUntil(() => answers == 1, client);
+            for (int i = 0; i < 100; i++) client.Send(old, Channels.Bulk, BulkMessage(i));
+            PollUntil(() => { oldServer.PollEvents(); return atOldServer.Count == 100; }, client);
+            Assert.Equal(1, client.BulkChannelsOf(old));
+        }
+        finally
+        {
+            oldClient.Stop();
+            oldServer.Stop();
+        }
     }
 
     private static LiteNetTransport SecondClient(int port, out Func<string?> refused)

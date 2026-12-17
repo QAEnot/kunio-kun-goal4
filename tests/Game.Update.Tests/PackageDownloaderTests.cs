@@ -152,7 +152,7 @@ public sealed class PackageDownloaderTests : IDisposable
     }
 
     [Fact]
-    public void PackageDownloader_StagesTheChosenPackagesVerifiedWithAtMost64InFlight()
+    public void PackageDownloader_StagesTheChosenPackagesVerifiedWithinTheWindow()
     {
         string release = Path.Combine(_dir, "release");
         var server = new Server();
@@ -167,7 +167,7 @@ public sealed class PackageDownloaderTests : IDisposable
 
         Assert.Null(d.Error);
         Assert.Equal(DownloadState.Staged, d.State);
-        Assert.Equal(PackageDownloader.Window, most);                                       // the window was full, never more
+        Assert.InRange(most, DownloadWindow.First + 1, PackageDownloader.Window);           // the window grew, never past the most
         string staging = layout.StagingDir("0.2.0");
         Assert.True(cm.Verify(Path.Combine(staging, "game")).Complete);
         Assert.True(em.Verify(Path.Combine(staging, "game")).Complete);

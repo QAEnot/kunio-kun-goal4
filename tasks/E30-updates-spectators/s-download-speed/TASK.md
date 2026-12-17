@@ -1,11 +1,11 @@
 ---
 id: E30.s
 title: "Update download speed: measure what limits it and reach the server's limit"
-status: todo
+status: in-progress
 estimate: 60m
 depends: E30.p, E30.r
-scope: src/Game.Update/PackageDownloader.cs; src/Game.Net/Update/; godot/Scripts/Net/UpdateFlow.cs; tests/Game.Update.Tests/; tests/Game.Net.Tests/Update/; docs/UPDATES.md; tasks/E30-updates-spectators/s-download-speed/
-owner:
+scope: src/Game.Update/; src/Game.Net/Transport/LiteNetTransport.cs; tests/Game.Net.Tests/Transport/; godot/Scripts/Net/UpdateReleaseSmoke.cs; docs/NETPLAY.md; src/Game.Net/Update/; godot/Scripts/Net/UpdateFlow.cs; tests/Game.Update.Tests/; tests/Game.Net.Tests/Update/; docs/UPDATES.md; tasks/E30-updates-spectators/s-download-speed/
+owner: claude
 needs:
 ---
 
