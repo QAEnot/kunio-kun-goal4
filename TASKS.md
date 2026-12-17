@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 384 из 393 листовых задач (отложенные не считаются). Свободны и готовы к старту: 6.
+Готово 385 из 393 листовых задач (отложенные не считаются). Свободны и готовы к старту: 5.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -328,7 +328,7 @@
 | E30.l | &nbsp;&nbsp;&nbsp;&nbsp;["Client: show the waiting screen where players wait"](tasks/E30-updates-spectators/l-waiting-wiring/TASK.md) | ✅ | 60m | E30.d, E30.e |  |
 | E30.m | &nbsp;&nbsp;&nbsp;&nbsp;["Client download: request timeout and background inflate"](tasks/E30-updates-spectators/m-download-robustness/TASK.md) | ✅ | 60m | E30.h |  |
 | E30.n | &nbsp;&nbsp;&nbsp;&nbsp;["Update dialog: stall text and retry label; timeout rule in UPDATES.md"](tasks/E30-updates-spectators/n-stall-dialog/TASK.md) | ✅ | 15m | E30.m |  |
-| E30.o | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay smoke: held break with a dropped player, a room mod the client lacks, the Watch overlay"](tasks/E30-updates-spectators/o-smoke-break-mod/TASK.md) | ☐ ▶ | 60m | E30.l, E30.k |  |
+| E30.o | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay smoke: held break with a dropped player, a room mod the client lacks, the Watch overlay"](tasks/E30-updates-spectators/o-smoke-break-mod/TASK.md) | ✅ | 60m | E30.l, E30.k |  |
 | E30.p | &nbsp;&nbsp;&nbsp;&nbsp;["Release check: two builds of different versions over real UDP (offer, download, restart, --join)"](tasks/E30-updates-spectators/p-two-build-run/TASK.md) | ☐ ▶ | 60m | E30.k, E30.m, E30.n |  |
 | E30.q | &nbsp;&nbsp;&nbsp;&nbsp;["Listen server: deflate the own install only when hosting, offer it when ready"](tasks/E30-updates-spectators/q-lazy-host-deflate/TASK.md) | ☐ ▶ | 45m | E30.h |  |
 | E31 | **["Network menu: saved connection configs, clipboard paste, local netplay debug mode with bots"](tasks/E31-net-menu/GROUP.md)** | ☐ |  | E5, E22.l, E24, E30.d |  |
