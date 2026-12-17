@@ -116,8 +116,8 @@ public sealed class VersusArt
 
     /// <summary>Draws the screen of frame <paramref name="frame"/> (0: the first of the versus screen) over <paramref name="rgb"/>
     /// (<paramref name="width"/> × <paramref name="height"/>, 3 bytes a pixel, the original's picture: the 256 middle columns, the lines
-    /// centred).</summary>
-    public void Draw(byte[] rgb, int width, int height, long frame)
+    /// centred). <paramref name="vehicle"/> false: the vehicle is left for <see cref="DrawVehicle"/> (E25.af: after the bars are filled).</summary>
+    public void Draw(byte[] rgb, int width, int height, long frame, bool vehicle = true)
     {
         int ox = (width - Width) / 2, oy = -(Height - height) / 2;
         int corner = ((Top + oy) * width + 40 + ox) * 3;                         // the original's emblem box corner (40, 48), as E14.q
@@ -133,8 +133,17 @@ public sealed class VersusArt
                 for (int k = 0; k < 3; k++) rgb[at + k] = (byte)(_screen[from + k] * light >> 8);
             }
         }
-        Vehicle(rgb, width, height, oy, frame, light);
+        _lastFrame = frame;
+        _lastLight = light;
+        if (vehicle) DrawVehicle(rgb, width, height);
     }
+
+    private long _lastFrame;
+    private int _lastLight = 256;
+
+    /// <summary>E25.af: draws the vehicle of the last <see cref="Draw"/>'s frame over the whole window, at that frame's light: called after
+    /// the bars beside the 256-px picture are filled (<c>Backdrop.FillPillarbox</c>), which would paint over it.</summary>
+    public void DrawVehicle(byte[] rgb, int width, int height) => Vehicle(rgb, width, height, -(Height - height) / 2, _lastFrame, _lastLight);
 
     // E25.f (developer 2026-12-15), E25.ac (2026-12-17): the vehicle crosses the whole window: at t = 1 its front (left) edge is at the
     // window's right edge (the original's anchor 254 left 56-72 px of it inside the 256-px screen), it moves left at the original's

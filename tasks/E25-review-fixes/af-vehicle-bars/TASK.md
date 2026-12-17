@@ -1,7 +1,7 @@
 ---
 id: E25.af
 title: "The presentation's vehicle is drawn over the bars outside the 4:3 picture; the vehicle decisions in DECISIONS.md"
-status: todo
+status: done
 estimate: 20m
 depends: E25.ae
 scope: godot/Scripts/Ui/VersusArt.cs; godot/Scripts/Loop/MatchRunner.cs; docs/DECISIONS.md; tasks/E25-review-fixes/af-vehicle-bars/

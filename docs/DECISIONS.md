@@ -71,6 +71,10 @@ the linked file.
 - 2026-12-15: custom super phases are built of the original subtypes' parts (speed, lift, gravity, aim offset, duration, strength,
   clamp) to compose any path; vanishing balls are a look of the timeline; colours beyond the NES palette; 6 phases; existing sounds
   allowed. [CONTENT_PACKS §3.6](CONTENT_PACKS.md)
+- 2026-12-15/17: the presentation's vehicle (after the weather) crosses the whole window, drawn whole over the bars, entering with
+  its front at the right edge; its speed is the original's on 4:3 and × width / 256 on a wider window; the ship × 6/5 more (ours) so
+  that it reaches the left edge before the screen fades. [E25.f](../tasks/E25-review-fixes/f-vehicle-edge/NOTES.md),
+  [E25.ac-af](../tasks/E25-review-fixes/af-vehicle-bars/NOTES.md)
 
 ## Players and netplay
 - 2026-11-19: gameplay mods are allowed in netplay; clients compare gameplay hashes. [docs/NETPLAY.md](NETPLAY.md)
