@@ -1,11 +1,11 @@
 ---
 id: E30.r
 title: "Update dialog: show what will really be downloaded, not the whole packages"
-status: in-progress
+status: done
 estimate: 60m
 depends: E30.m, E30.n, E30.p
 scope: src/Game.Update/; godot/Scripts/Net/UpdateFlow.cs; godot/Scripts/Net/UpdateReleaseSmoke.cs; godot/Scripts/Net/LobbyScreen.cs; tests/Game.Update.Tests/; data/text/; docs/UPDATES.md; tasks/E30-updates-spectators/r-real-size/
-owner: claude
+owner:
 needs:
 ---
 
@@ -40,6 +40,6 @@ for any package of the offer without an UpdateChoice (docs/UPDATES.md §4).
 `python scripts/task.py test Game.Update.Tests "Download"`; expected: all pass. Client build 0 errors.
 
 ## Done when
-- [ ] The dialog shows the estimate for the ticked components; the estimate is compared with a real run.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E30.r: …`.
+- [x] The dialog shows the estimate for the ticked components; the estimate is compared with a real run.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E30.r: …`.

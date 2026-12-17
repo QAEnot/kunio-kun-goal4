@@ -138,7 +138,8 @@ Server side as built (E30.g, `Kunio.Game.Net.Update`):
 
 Client side as built (E30.h, `Kunio.Game.Update.PackageDownloader`, `InstallLayout`; Godot `UpdateFlow`):
 - Hello carries the platform (`windows-x64`, `linux-x64` on x64). The offer opens a dialog over the room (each component with its
-  deflated size, all ticked but what is already on disk; Скачать выбранное; Играть / Смотреть без обновления = UpdateChoice 0). A
+  share of what will travel, all ticked but what is already on disk, the server too: developer, 2026-12-17; Скачать выбранное;
+  Играть / Смотреть без обновления = UpdateChoice 0). A
   version already installed (`<root>/game/`, `versions/*/game/`, by manifest SHA-256, else version + protocol + simulation) or staged
   is shown as «Запустить версию X» / «Перезапустить в версии X», disabled until the updater (E30.i).
 - File 0 first (inflated, checked against the offer's SHA-256, component and version), then every file from the staging folder, a
@@ -150,7 +151,13 @@ Client side as built (E30.h, `Kunio.Game.Update.PackageDownloader`, `InstallLayo
 - A finished file is inflated (never past its size), checked (size, SHA-256) and moved to `.staging/game/` (or `server/`); a mismatch
   fails the download and drops the part. At the end each package is verified again and marked `.staging/.complete-<component>`
   (its manifest SHA-256): the updater (E30.i) moves only marked packages.
-- Progress (the waiting screen's ball loader): raw bytes of the files that travel; files taken from disk are not counted.
+- Size before the choice (E30.r, `DownloadEstimate`): when the offer arrives the client fetches only the manifests (file 0; nothing is
+  written to disk) and leaves out every file an install, another version or the staging folder has (by the manifests there and the
+  length; the download itself checks the hash). A missing file counts as its raw size × its package's deflate ratio, less its part
+  from an interrupted download; a file two ticked packages share counts once. The offer carries no deflated size per file, so the
+  dialog says «около». The total follows the ticks; until the manifests are here the dialog shows no sizes.
+- Progress (the waiting screen's ball loader): deflated bytes as they travel, the dialog's measure (a file's real length replaces the
+  expected one when its end is known); files taken from disk are not counted.
 - Timeout (E30.m): `Tick()` with an injectable clock. A request unanswered for 5 s is re-sent only when the server has already
   answered a later one (a slow but live server, such as a listen host's quarter rate shared by 11 clients, would otherwise get the
   whole window twice and fill its 128-request queue); while the server answers nothing, the oldest request is re-sent once every
