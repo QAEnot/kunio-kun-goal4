@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Transport;
+using Kunio.Game.Net.Update;
 
 namespace Kunio.Game.Net.Server
 {
@@ -18,6 +20,7 @@ namespace Kunio.Game.Net.Server
         private readonly ServerCore _core;
         private readonly Thread _thread;
         private readonly ConcurrentQueue<string> _log = new ConcurrentQueue<string>();
+        private readonly ConcurrentQueue<UpdateStore> _lateUpdates = new ConcurrentQueue<UpdateStore>();   // E30.q
         private volatile bool _stop;
         private volatile bool _closed;
 
@@ -62,6 +65,19 @@ namespace Kunio.Game.Net.Server
             return taken;
         }
 
+        /// <summary>A line for the owner's log, from any thread (after the core's lines queued so far).</summary>
+        public void Note(string line) => _log.Enqueue(line);
+
+        /// <summary>E30.q: hands the room its packages from any thread (the listen server's own install, deflated in the background);
+        /// <see cref="ServerCore.SetUpdates"/> runs on the server thread before its next tick. <paramref name="lines"/> go to the log
+        /// first. The caller keeps the store and disposes it after <see cref="Dispose"/>; after Dispose nothing is applied.</summary>
+        public void SetUpdates(UpdateStore store, IEnumerable<string>? lines = null)
+        {
+            if (store is null) throw new ArgumentNullException(nameof(store));
+            if (lines != null) foreach (string line in lines) _log.Enqueue(line);
+            _lateUpdates.Enqueue(store);
+        }
+
         /// <summary>Stops the room: Leave(ServerShutdown) to everybody, about a second for it to go out, then the port closes.</summary>
         public void Dispose()
         {
@@ -76,6 +92,12 @@ namespace Kunio.Game.Net.Server
         {
             while (!_stop)
             {
+                while (_lateUpdates.TryDequeue(out UpdateStore? store))               // E30.q: on this thread, between ticks
+                {
+                    try { _core.SetUpdates(store); }
+                    catch (InvalidOperationException e) { _log.Enqueue("update: " + e.Message); }
+                }
+
                 _core.Tick();
                 Thread.Sleep(1);
             }

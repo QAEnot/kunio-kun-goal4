@@ -76,8 +76,9 @@ namespace Kunio.Game.Net.Server
         public int MaxSpectators { get; set; } = Lobbies.Lobby.DefaultMaxSpectators;
 
         /// <summary>E30.g (docs/UPDATES.md §4): the packages offered to a client of another version: the dedicated server's
-        /// <c>--update &lt;dir&gt;</c>; a listen server its own install (client and editor) when the manifests are next to its exe.
-        /// Null: no packages (a floor-only client still gets an empty UpdateOffer: the server's version). The owner disposes it.</summary>
+        /// <c>--update &lt;dir&gt;</c> (set before the room opens). A listen server leaves it null and hands its own install (client
+        /// and editor, deflated in the background) to <see cref="ServerCore.SetUpdates"/> later (E30.q). Null: no packages (a
+        /// floor-only client still gets an empty UpdateOffer: the server's version). The owner disposes it.</summary>
         public Update.UpdateStore? Updates { get; set; }
 
         /// <summary>E30.g: <c>--update-rate</c>, bytes a second for all package transfers together; a quarter of it while a match

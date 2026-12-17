@@ -97,7 +97,10 @@ namespace Kunio.Game.Net.Server
         private readonly HashSet<int> _transferRefused = new HashSet<int>();       // E30.g: peers whose refused request was logged
         private readonly RoomInfoFeed _roomInfo = new RoomInfoFeed();              // E30.j: RoomInfo to the floor-only peers
         private MatchClock? _finalClock;                                           // E30.j: the last match's score, for the Result phase
-        private readonly UpdateTransfer? _transfer;
+        private UpdateStore? _updates;                                             // E30.g: the options' store, or E30.q's late one
+        private UpdateTransfer? _transfer;
+        private readonly HashSet<int> _chose = new HashSet<int>();                 // E30.q: peers that answered an offer (UpdateChoice)
+        private readonly Dictionary<int, AuthenticatedPeer> _notOffered = new Dictionary<int, AuthenticatedPeer>();   // E30.q: by peer
 
         public ServerCore(ITransport transport, ServerOptions options)
         {
@@ -117,7 +120,11 @@ namespace Kunio.Game.Net.Server
             _handshake.AssignRole = AssignRole;                                         // E30.c: players and spectators apart
             // E30.g: another protocol (≥ 8) or simulation version is welcomed floor-only, counted with the spectators.
             _handshake.FloorOnlyRoom = () => Lobby.SpectatorCount + _floor.Count < Lobby.MaxSpectators;
-            if (options.Updates is { } updates && updates.Packages.Count > 0) _transfer = new UpdateTransfer(updates, options.UpdateRate);
+            if (options.Updates is { } updates && updates.Packages.Count > 0)
+            {
+                _updates = updates;
+                _transfer = new UpdateTransfer(updates, options.UpdateRate);
+            }
             if (options.TeamLooks != null) Lobby.TeamLooks = options.TeamLooks;          // E7.m
             Lobby.Kicked += OnKicked;
             _transport.Connected += _handshake.OnConnected;
@@ -371,7 +378,31 @@ namespace Kunio.Game.Net.Server
             string version = p.GameVersion != _options.GameVersion ? $", game version {p.GameVersion}" : "";
             Log?.Invoke($"player {p.PlayerId} ({p.Name}) joined{role}{version}");
             // E30.g: another game version plays (developer 2026-12-17) and is offered the server's packages, when it has any.
-            if (p.GameVersion != _options.GameVersion && _options.Updates is { } store && store.Packages.Count > 0) Offer(p, canWatchFully: true);
+            if (p.GameVersion != _options.GameVersion)
+            {
+                if (_updates != null) Offer(p, canWatchFully: true);
+                else _notOffered[p.Peer] = p;                                           // E30.q: offered if a store comes later
+            }
+        }
+
+        /// <summary>E30.q (docs/UPDATES.md §4): the packages, given after the room opened (a listen server deflates its own install
+        /// in the background). Call it on the thread that ticks this core (<see cref="ServerThread.SetUpdates"/>). Every connected
+        /// peer that would have been offered them at its handshake and has not answered an offer yet gets the UpdateOffer now: the
+        /// floor-only peers (they had an empty one) and the players of another game version; new peers as with
+        /// <see cref="ServerOptions.Updates"/>. Once: a core that has packages keeps them. The owner disposes the store.</summary>
+        public void SetUpdates(UpdateStore store)
+        {
+            if (store is null) throw new ArgumentNullException(nameof(store));
+            if (_updates != null) throw new InvalidOperationException("The room already offers packages.");
+            if (store.Packages.Count == 0) { Log?.Invoke("update: the late store has no packages: nothing offered"); return; }
+            _updates = store;
+            _transfer = new UpdateTransfer(store, _options.UpdateRate);
+            int offered = 0;
+            foreach (AuthenticatedPeer p in new List<AuthenticatedPeer>(_floor.Values))
+                if (!_chose.Contains(p.Peer)) { Offer(p, canWatchFully: false); offered++; }
+            foreach (AuthenticatedPeer p in new List<AuthenticatedPeer>(_notOffered.Values)) { Offer(p, canWatchFully: true); offered++; }
+            _notOffered.Clear();
+            Log?.Invoke($"update: {store.Packages.Count} packages ready: offered to {offered} waiting peers");
         }
 
         // E30.g (docs/UPDATES.md §3, §4): the packages for the client's platform (the client and the editor for every platform: they
@@ -380,7 +411,7 @@ namespace Kunio.Game.Net.Server
         {
             var indices = new List<int>();
             var offers = new List<PackageOffer>();
-            if (_options.Updates is { } store)
+            if (_updates is { } store)
                 for (int i = 0; i < store.Packages.Count; i++)
                 {
                     UpdatePackage package = store.Packages[i];
@@ -404,6 +435,7 @@ namespace Kunio.Game.Net.Server
         private void OnUpdateChoice(int peer, string who, UpdateChoice choice)
         {
             if (!_offers.TryGetValue(peer, out int[]? offer)) { Log?.Invoke($"{who}: UpdateChoice without an offer"); return; }
+            _chose.Add(peer);                                                           // E30.q: a late store does not ask it again
             if (choice.Declined)
             {
                 Log?.Invoke($"{who} declines the update: " + (_floor.ContainsKey(peer) ? "stays floor-only" : "keeps its role"));
@@ -412,7 +444,7 @@ namespace Kunio.Game.Net.Server
 
             var names = new List<string>();
             for (int i = 0; i < 8; i++)
-                if ((choice.Mask >> i & 1) != 0) names.Add(i < offer.Length ? _options.Updates!.Packages[offer[i]].Name : $"#{i}?");
+                if ((choice.Mask >> i & 1) != 0) names.Add(i < offer.Length ? _updates!.Packages[offer[i]].Name : $"#{i}?");
             Log?.Invoke($"{who} takes the update: {string.Join(", ", names)}");
         }
 
@@ -482,6 +514,8 @@ namespace Kunio.Game.Net.Server
             _transfer?.Remove(peer);                                                    // E30.g
             _offers.Remove(peer);
             _transferRefused.Remove(peer);
+            _chose.Remove(peer);                                                        // E30.q
+            _notOffered.Remove(peer);
             if (_floor.Remove(peer, out AuthenticatedPeer? floor))
             {
                 _roomInfo.Remove(peer);                                                 // E30.j

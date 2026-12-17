@@ -128,8 +128,13 @@ Server side as built (E30.g, `Kunio.Game.Net.Update`):
   Offered: every floor-only client (empty without packages: it still names the server's version); a client of the same protocol
   and simulation with another game version, when the server holds packages. PackageRequest may ask for any package of the offer
   (UpdateChoice is logged, not required).
-- Listen server: `ServerOptions.Updates` / `UpdateRate = ServerOptions.ListenUpdateRate` (1 MB/s); the store is built by the client
-  (E30.h, below).
+- Listen server: `UpdateRate = ServerOptions.ListenUpdateRate` (1 MB/s); `ServerOptions.Updates` stays null and the store, built
+  by the client after the room opened (E30.h, E30.q, below), comes through `ServerCore.SetUpdates(store)` on the server thread
+  (`ServerThread.SetUpdates` queues it from any thread, applied before the next tick). Once per core. Then every connected peer
+  that would have been offered at its handshake and has not answered an offer (no UpdateChoice) gets the UpdateOffer: floor-only
+  peers (their handshake's offer was empty) and players of another game version; peers that chose (also UpdateChoice 0 to the
+  empty offer) are left alone; new peers are offered at the handshake as with `--update`. The dedicated server is unchanged
+  (`--update` is read before the room opens).
 
 Client side as built (E30.h, `Kunio.Game.Update.PackageDownloader`, `InstallLayout`; Godot `UpdateFlow`):
 - Hello carries the platform (`windows-x64`, `linux-x64` on x64). The offer opens a dialog over the room (each component with its
@@ -156,9 +161,13 @@ Client side as built (E30.h, `Kunio.Game.Update.PackageDownloader`, `InstallLayo
   on one worker chain; `Tick()` applies the results on the caller's thread, and the package is staged only after the final check.
   `Dispose` cancels and waits for the worker; half-written `.raw` / `.copy` files are deleted. The Godot client turns this mode on
   (`UpdateFlow` ticks on `process_frame`); the default is inline (tests and E30.k's smoke drive it without `Tick`).
-- The listen server offers the client and the editor it runs from (`manifest.json`, `manifest.editor.json` next to the exe): deflated
-  once per run on a background thread when the netplay menu opens, cached in `%TEMP%/kunio-update-<pid>` (deleted at exit); a room
-  hosted before that is done offers nothing (logged).
+- The listen server offers the client and the editor it runs from (`manifest.json`, `manifest.editor.json` next to the exe), E30.q:
+  checked and deflated on a background thread only when this client hosts (`NetSession.StartHost`; a player who only joins never
+  deflates), into `%TEMP%/kunio-update-<pid>-<n>` (one folder per hosted room); the host offers it when ready, also to the clients
+  already waiting (above). The store goes with the host (`StopHost`, after its thread stopped; a deflate still running is disposed
+  when it ends) or with the process. The time is logged once per hosted room («N packages ready in X s (M MB in the manifests,
+  checked and deflated)»). Measured on the 2026-12-16 release (197 files, 300.7 MB listed of which ≈ 109 MB is the editor's exe =
+  the client's, stored once; 111.9 MB deflated as offered) on a Xeon E5-2660 v3: 8.2 s and 9.3 s, one core.
 
 ## 5. Spectators
 
