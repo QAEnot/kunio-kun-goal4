@@ -1,10 +1,10 @@
 ---
 id: E31.e
 title: "Debug mode screen: bots (1-11) with per-bot ping, jitter and loss; start a local room with them"
-status: todo
+status: done
 estimate: 90m
 depends: E31.a, E31.c, E31.d
-scope: godot/Scripts/Net/; godot/Scripts/Ui/Screens/; godot/Scenes/; src/Game.Net/Client/; tests/Game.Net.Tests/Client/; data/text/; tasks/E31-net-menu/e-debug-start/
+scope: godot/Scripts/Net/; godot/Scripts/Ui/Screens/; godot/Scenes/; src/Game.Net/Client/; tests/Game.Net.Tests/Client/; data/text/; tasks/E31-net-menu/e-debug-start/; tasks/E31-net-menu/f-debug-control/
 assignee: claude
 owner:
 needs:
