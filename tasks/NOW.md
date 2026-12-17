@@ -14,6 +14,7 @@ The top part is written by hand by the coordinator; the part below the marker is
 - Server administration (developer 2026-12-16): **E29** web panel + CLI, access through an SSH tunnel; chain E29.a → l.
 - Versions, updates through the server, spectator role, waiting screens: **E30** done (a–n, 2026-12-17). Follow-ups:
   E30.o netplay smoke (break, missing mod, Watch), E30.p two builds over real UDP, E30.q lazy listen-server deflate.
+- Network menu (developer 2026-12-17): **E31** saved configs, clipboard paste, local debug mode with lagging bots; a → f.
 
 ## Open questions for the developer
 - (none: E30 answered 2026-12-16; package signing deferred.)
@@ -37,7 +38,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 - none
 
 ## Ready for claude
-- none
+- E30.o 60m: ["Netplay smoke: held break with a dropped player, a room mod the client lacks, the Watch overlay"](E30-updates-spectators/o-smoke-break-mod/TASK.md)
+- E30.p 60m: ["Release check: two builds of different versions over real UDP (offer, download, restart, --join)"](E30-updates-spectators/p-two-build-run/TASK.md)
+- E30.q 45m: ["Listen server: deflate the own install only when hosting, offer it when ready"](E30-updates-spectators/q-lazy-host-deflate/TASK.md)
+- E31.a 90m: ["Network menu: several saved connection configs (Конфигурация №N, Left/Right, save/delete)"](E31-net-menu/a-configs/TASK.md)
+- E31.c 60m: ["LagTransport: an ITransport wrapper with ping, jitter and loss changeable at run time"](E31-net-menu/c-lag-transport/TASK.md)
+- E31.d 90m: ["PadBot: a simple pad AI for a network client (run to the ball, dribble, shoot, pass)"](E31-net-menu/d-pad-bot/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

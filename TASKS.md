@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 384 из 387 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 384 из 393 листовых задач (отложенные не считаются). Свободны и готовы к старту: 6.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -331,6 +331,13 @@
 | E30.o | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay smoke: held break with a dropped player, a room mod the client lacks, the Watch overlay"](tasks/E30-updates-spectators/o-smoke-break-mod/TASK.md) | ☐ ▶ | 60m | E30.l, E30.k |  |
 | E30.p | &nbsp;&nbsp;&nbsp;&nbsp;["Release check: two builds of different versions over real UDP (offer, download, restart, --join)"](tasks/E30-updates-spectators/p-two-build-run/TASK.md) | ☐ ▶ | 60m | E30.k, E30.m, E30.n |  |
 | E30.q | &nbsp;&nbsp;&nbsp;&nbsp;["Listen server: deflate the own install only when hosting, offer it when ready"](tasks/E30-updates-spectators/q-lazy-host-deflate/TASK.md) | ☐ ▶ | 45m | E30.h |  |
+| E31 | **["Network menu: saved connection configs, clipboard paste, local netplay debug mode with bots"](tasks/E31-net-menu/GROUP.md)** | ☐ |  | E5, E22.l, E24, E30.d |  |
+| E31.a | &nbsp;&nbsp;&nbsp;&nbsp;["Network menu: several saved connection configs (Конфигурация №N, Left/Right, save/delete)"](tasks/E31-net-menu/a-configs/TASK.md) | ☐ ▶ | 90m |  | → claude |
+| E31.b | &nbsp;&nbsp;&nbsp;&nbsp;["Network menu: paste from the clipboard (Ctrl+V and the paste offer when typing starts)"](tasks/E31-net-menu/b-clipboard/TASK.md) | ☐ | 60m | E31.a | → claude |
+| E31.c | &nbsp;&nbsp;&nbsp;&nbsp;["LagTransport: an ITransport wrapper with ping, jitter and loss changeable at run time"](tasks/E31-net-menu/c-lag-transport/TASK.md) | ☐ ▶ | 60m |  | → claude |
+| E31.d | &nbsp;&nbsp;&nbsp;&nbsp;["PadBot: a simple pad AI for a network client (run to the ball, dribble, shoot, pass)"](tasks/E31-net-menu/d-pad-bot/TASK.md) | ☐ ▶ | 90m |  | → claude |
+| E31.e | &nbsp;&nbsp;&nbsp;&nbsp;["Debug mode screen: bots (1-11) with per-bot ping, jitter and loss; start a local room with them"](tasks/E31-net-menu/e-debug-start/TASK.md) | ☐ | 90m | E31.a, E31.c, E31.d | → claude |
+| E31.f | &nbsp;&nbsp;&nbsp;&nbsp;["Debug room: the player decides for everybody in the lobby; ping and loss changed in the lobby"](tasks/E31-net-menu/f-debug-control/TASK.md) | ☐ | 90m | E31.e | → claude |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ✅ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |
