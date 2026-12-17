@@ -62,7 +62,7 @@ namespace Kunio.Game.Net.Authentication
             if (State != HandshakeState.Idle) throw new InvalidOperationException("The handshake has begun.");
             State = HandshakeState.AwaitChallenge;
             _deadline = _clock() + TimeoutMs;
-            Send(new Hello(Hello.CurrentProtocol, _gameVersion, _name));
+            Send(new Hello(Hello.CurrentProtocol, _gameVersion, _name, Kunio.Game.Core.SimulationVersion.Current));   // E30.b
         }
 
         /// <summary>Handles a packet from the server while the handshake runs; false otherwise (not the handshake's).</summary>

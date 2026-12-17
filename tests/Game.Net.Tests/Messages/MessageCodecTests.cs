@@ -82,27 +82,45 @@ public sealed class MessageCodecTests
         return new MatchKits(NewKit(), NewKit(), NewKit(), NewKit(), Name(), Name());
     }
 
+    /// <summary>E30.b: an extension tail of up to 3 fields with ids from <paramref name="firstId"/> (half the time empty).</summary>
+    private static MessageTail NewTail(Random random, int firstId = 1, int maxLength = 40)
+    {
+        if (random.Next(2) == 0) return MessageTail.Empty;
+        var ids = Enumerable.Range(firstId, 256 - firstId).OrderBy(_ => random.Next()).Take(random.Next(1, 4));
+        return new MessageTail(ids.Select(id => new KeyValuePair<byte, byte[]>((byte)id, Bytes(random, random.Next(maxLength + 1)))));
+    }
+
     private static Command NewCommand(Random random) =>
         new((CommandId)random.Next(1, 6), Bytes(random, random.Next(Command.MaxArgs + 1)));
 
     private static readonly Dictionary<MessageType, Func<Random, Message>> Generators = new()
     {
-        [MessageType.Hello] = r => new Hello((ushort)r.Next(65536), Text(r), Text(r)),
-        [MessageType.Challenge] = r => new Challenge(Bytes(r, 16), (uint)r.Next()),
-        [MessageType.Auth] = r => new Auth(Bytes(r, 16), Bytes(r, 32)),
-        [MessageType.Welcome] = r => new Welcome(r.Next(1, 33), Bytes(r, 32), Bytes(r, 16)),
-        [MessageType.Reject] = r => new Reject((CloseReason)r.Next(1, 10), Text(r)),
+        [MessageType.Hello] = r => new Hello((ushort)r.Next(65536), Text(r), Text(r),
+            r.Next(2) == 0 ? null : (ushort)r.Next(65536), r.Next(3) == 0 ? null : (HelloRole)r.Next(2), r.Next(2) == 0 ? null : Text(r),
+            NewTail(r, 4)),                                                                       // E30.b: the tail
+        [MessageType.Challenge] = r => new Challenge(Bytes(r, 16), (uint)r.Next(), NewTail(r)),
+        [MessageType.Auth] = r => new Auth(Bytes(r, 16), Bytes(r, 32), NewTail(r)),
+        [MessageType.Welcome] = r => new Welcome(r.Next(1, Welcome.MaxPlayerId + 1), Bytes(r, 32), Bytes(r, 16), NewTail(r)),
+        [MessageType.Reject] = r => new Reject((CloseReason)r.Next(1, 12), Text(r), NewTail(r)),
+        [MessageType.UpdateOffer] = r => new UpdateOffer(Text(r), (ushort)r.Next(65536), (ushort)r.Next(65536),
+            Enumerable.Range(0, r.Next(UpdateOffer.MaxPackages + 1)).Select(_ => new PackageOffer(Text(r), Version(r), Text(r),
+                (ulong)r.NextInt64(), Bytes(r, 32))).ToArray(), r.Next(2) == 1, NewTail(r)),
+        [MessageType.UpdateChoice] = r => new UpdateChoice(r.Next(256), NewTail(r)),
+        [MessageType.PackageRequest] = r => new PackageRequest(r.Next(8), r.Next(65536), (uint)r.NextInt64(1L << 32), NewTail(r)),
+        [MessageType.PackageChunk] = r => new PackageChunk(r.Next(8), r.Next(65536), (uint)r.NextInt64(1L << 32),
+            Bytes(r, r.Next(PackageChunk.MaxData + 1)), NewTail(r)),
+        [MessageType.RoomInfo] = r => new RoomInfo((ushort)r.Next(65536), NewTail(r, 1, 600)),
         [MessageType.LobbyState] = r => new LobbyState((ushort)r.Next(65536),
             Enumerable.Range(0, 12).Select(_ => new LobbySlot(r.Next(33), r.Next(4))).ToArray(), r.Next(33), Bytes(r, 32),
             Config(r), new Series((uint)r.Next(), r.Next(2) == 1), (LobbyPhase)r.Next(5), Text(r), NewKits(r), NewPicks(r), r.Next(2) == 1,
             NewDraft(r)),
-        [MessageType.LobbyRequest] = r => new LobbyRequest((LobbyAction)r.Next(1, 11), r.Next(33), r.Next(33)),
+        [MessageType.LobbyRequest] = r => new LobbyRequest((LobbyAction)r.Next(1, 13), r.Next(65), r.Next(65)),
         [MessageType.PeerInfo] = r => new PeerInfo(Bytes(r, 32), Text(r)),
         [MessageType.MenuEdit] = r => new MenuEdit((MenuEditKind)r.Next(1, 8), (ushort)r.Next(65536), Bytes(r, r.Next(256))),
         [MessageType.Start] = r => new Start(Config(r), new Series((uint)r.Next()), (ushort)r.Next(65536),
             (ulong)r.NextInt64(), (uint)r.Next(), NewKits(r), NewPicks(r)),
-        [MessageType.Players] = r => new Players(Enumerable.Range(1, 32).Where(_ => r.Next(3) == 0)
-            .Select(id => new PlayerEntry(id, Text(r), r.Next(2))).ToArray()),
+        [MessageType.Players] = r => new Players(Enumerable.Range(1, Welcome.MaxPlayerId).Where(_ => r.Next(3) == 0)
+            .Select(id => new PlayerEntry(id, Text(r), r.Next(PlayerEntry.MaxFlags + 1))).ToArray()),
         [MessageType.Input] = r => new Input(r.Next(1, 13), r.Next(1 << 20), Bytes(r, r.Next(1, 17)), r.Next(-1, 1 << 20)),
         [MessageType.Confirmed] = r => new Confirmed(r.Next(1 << 20),
             Enumerable.Range(0, r.Next(1, 9)).Select(_ => new ConfirmedStep(Bytes(r, 12),
@@ -112,8 +130,8 @@ public sealed class MessageCodecTests
         [MessageType.CommandRequest] = r => new CommandRequest(NewCommand(r)),
         [MessageType.ResyncRequest] = r => new ResyncRequest(r.Next(), (ResyncReason)r.Next(2)),
         [MessageType.State] = r => new State(r.Next(), Bytes(r, r.Next(2) == 0 ? ClassicMatch.SnapshotSize : ClassicMatch.ExtendedSnapshotSize)),
-        [MessageType.Leave] = r => new Leave((CloseReason)r.Next(12)),
-        [MessageType.ServerNotice] = r => new ServerNotice((NoticeKind)r.Next(4), r.Next(ushort.MaxValue + 1), r.Next(3) == 0 ? "" : Text(r) + Text(r)),   // E29.i
+        [MessageType.Leave] = r => new Leave((CloseReason)r.Next(12), NewTail(r)),
+        [MessageType.ServerNotice] = r => new ServerNotice((NoticeKind)r.Next(4), r.Next(ushort.MaxValue + 1), r.Next(3) == 0 ? "" : Text(r) + Text(r), NewTail(r)),   // E29.i
         [MessageType.Reconnect] = r => new Reconnect(Bytes(r, 16), r.Next(-1, 1 << 20)),
         [MessageType.ModList] = r => new ModList(Enumerable.Range(0, r.Next(4)).Select(i => new ModOffer($"mod-{i}", Version(r),
             Enumerable.Range(0, r.Next(1, 5)).Select(k => new ModFile(k == 0 ? "manifest.json" : $"teams/t{k}.team.json", r.Next(ModFile.MaxSize + 1),
@@ -284,7 +302,20 @@ public sealed class MessageCodecTests
         {
             byte[] bytes = MessageCodec.ToBytes(Generators[type](random));
             for (int length = 0; length < bytes.Length; length++)
-                Assert.Throws<FormatException>(() => MessageCodec.Read(bytes.AsSpan(0, length)));
+            {
+                byte[] cut = bytes.AsSpan(0, length).ToArray();
+                if (!typeof(FrozenMessage).IsAssignableFrom(Generators[type](new Random(0)).GetType()))
+                {
+                    Assert.Throws<FormatException>(() => MessageCodec.Read(cut));
+                    continue;
+                }
+
+                // E30.b: a frozen message cut at a tail field boundary is a valid message with fewer fields: it must round-trip.
+                Message? read = null;
+                try { read = MessageCodec.Read(cut); }
+                catch (FormatException) { }
+                if (read != null) Assert.Equal(cut, MessageCodec.ToBytes(read));
+            }
             Assert.Throws<FormatException>(() => MessageCodec.Read(bytes.Concat(new byte[] { 0 }).ToArray()));
         }
     }
@@ -296,8 +327,8 @@ public sealed class MessageCodecTests
         for (int t = 0; t < 256; t++)
             if (!known.Contains(t)) Assert.Throws<FormatException>(() => MessageCodec.Read(new[] { (byte)t, (byte)0, (byte)0, (byte)0, (byte)0 }));
 
-        // Players: 33 entries, ids not ascending, player 0, unknown flags.
-        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 33 }.Concat(Enumerable.Range(1, 33)
+        // Players: 65 entries (E30.b: 64), ids not ascending, player 0, unknown flags.
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 65 }.Concat(Enumerable.Range(1, 65)
             .SelectMany(i => new byte[] { (byte)i, 0, 0 })).ToArray()));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 2, 5, 0, 0, 5, 0, 0 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 1, 0, 0, 0 }));
@@ -308,7 +339,7 @@ public sealed class MessageCodecTests
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x42, 0, 0, 0, 1, 0xFF }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x40, 12 }));
         Assert.Throws<ArgumentException>(() => new ServerNotice(NoticeKind.Info, 0, new string('я', 65)));
-        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 1, 3, 16, 0 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x15, 1, 3, 32, 0 }));          // E30.b: bit 4 is the spectator
         var players = (Players)MessageCodec.Read(new byte[] { 0x15, 2, 3, 1, 1, 0x41, 9, 0, 0 });
         Assert.Equal(new[] { (3, "A", true), (9, "", false) }, players.Entries.Select(e => ((int)e.PlayerId, e.Name, e.Matches)).ToArray());
         Assert.Equal(3, ((Players)MessageCodec.Read(new byte[] { 0x15, 1, 3, 7, 0 })).Entries[0].Health);      // E5.p: bits 1-2
@@ -331,8 +362,8 @@ public sealed class MessageCodecTests
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x05, 0, 0 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x05, 12, 0 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x40, 12 }));
-        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x11, 11, 1, 1 }));         // E24: actions 1-10
-        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x11, 1, 33, 1 }));
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x11, 13, 1, 1 }));         // E24: actions 1-10 (E30.b: 1-12)
+        Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x11, 1, 65, 1 }));
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x13, 8, 0, 0, 0 }));                                       // menu edit 8 (7 = Music, E25.s)
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x23, 7, 0 }));                     // command 7 (6 = Music, E25.s)
         Assert.Throws<FormatException>(() => MessageCodec.Read(new byte[] { 0x23, 1, 62 }.Concat(new byte[62]).ToArray()));

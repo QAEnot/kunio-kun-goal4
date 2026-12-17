@@ -15,7 +15,7 @@ public sealed class HostOptions
     public int Port { get; private set; } = DefaultPort;
     public string KeyFile { get; private set; } = DefaultKeyFile;
     public string? AllowFile { get; private set; }
-    public int MaxPlayers { get; private set; } = Kunio.Game.Net.Messages.Welcome.MaxPlayerId;
+    public int MaxPlayers { get; private set; } = Kunio.Game.Net.Messages.Welcome.MaxPlayers;
     public string Pack { get; private set; } = DefaultPack;
     public IReadOnlyList<string> Mods { get; private set; } = Array.Empty<string>();
     public string? Admin { get; private set; }

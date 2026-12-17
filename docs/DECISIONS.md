@@ -111,7 +111,7 @@ the linked file.
   (an info spectator for now, the format open for more); a spectator role, 16 by default, spectators may join the draft list when
   the versions match; waiting screen: the locker room figures left and mirrored right, a spinning ball in the middle as the loader,
   the text «Команды в раздевалках делают что то важное» centred above it; no package signing at this stage (the developer
-  distributes the archives; a trust model without a single vendor is deferred), the package format keeps room for signatures. [E30](../tasks/E30-updates-spectators/GROUP.md)
+  distributes the archives; a trust model without a single vendor is deferred), the package format keeps room for signatures; 2026-12-17: playing needs the same protocol, simulation version and content, the game version may differ (the update is offered, not required). [E30](../tasks/E30-updates-spectators/GROUP.md)
 - 2026-12-09: player health: stalled 1 s / away 60 s without buttons / disconnected 5 s without packets → the AI plays, the player
   takes over again on return; a dropped player's slot is kept 5 minutes unless the captain (or its successor) puts another human
   there; quitting frees the slot at once; in a held break the team votes to wait for its absent players (majority, undecided =

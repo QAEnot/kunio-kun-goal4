@@ -8,9 +8,9 @@ the reason and the whole path.
 
 | Layer | What | Where | Must match to |
 |---|---|---|---|
-| Game version | the build (`Hello.CurrentGameVersion`, `0.1.1` now) | Hello | play (developer 2026-12-16: «playing needs the client of the room's version») |
-| Protocol | message layouts (`Hello.CurrentProtocol`, 7 now; this epic: **8**) | Hello | speak anything above the floor (§2) |
-| Simulation version | deterministic results of Game.Core (new, `SimulationVersion` in Game.Core, starts at 1) | Hello extension (§2) | render a match (full spectator) |
+| Game version | the build (`Hello.CurrentGameVersion`, `0.1.1` now) | Hello | nothing: a different one is offered the update, not required (developer 2026-12-17) |
+| Protocol | message layouts (`Hello.CurrentProtocol`: **8** from E30.b) | Hello | play or watch fully (anything above the floor, §2) |
+| Simulation version | deterministic results of Game.Core (`Kunio.Game.Core.SimulationVersion`, 1) | Hello tail (§2) | play or watch fully |
 | Content | the gameplay hash (pack + mods, E7.w) | PeerInfo | play; already handled (mods come from the server, the base pack never) |
 
 The simulation version is bumped whenever a gameplay change alters a result. A golden test fixes the hash of a reference match
@@ -21,8 +21,8 @@ Who can do what in a room (the server decides after Auth):
 
 | Client vs room | Role |
 |---|---|
-| all equal (game version, protocol, simulation, content) | player (list, draft) or spectator, by choice |
-| same protocol and simulation, other game version or content | **full spectator** (Confirmed, renders the match); offered the update / the mods |
+| same protocol, simulation and content (developer 2026-12-17: the game version may differ) | player (list, draft) or spectator, by choice; another game version is offered the update |
+| same protocol and simulation, other content | **full spectator** (Confirmed, renders the match); offered the mods (E7.w) |
 | other protocol or simulation, both ≥ 8 | **info spectator** (RoomInfo only, §5); offered the update |
 | either side < 8 | Reject(VersionMismatch) with the server's version in the text, as today |
 
@@ -47,8 +47,8 @@ key is proven, so a private room gives neither its packages nor its info to stra
 
 Components are separate packages (developer: «предлагать обновить всё, но игрок должен иметь возможность обновить то что
 посчитает нужным»): `client` (the game), `editor` (the team editor), `server-windows-x64`, `server-linux-x64`. The offer lists the
-ones the server holds; the player ticks what to take. Playing needs the client of the room's version; without it the player
-watches.
+ones the server holds; the player ticks what to take. Playing needs a client of the room's protocol and simulation version
+(§1; another game version is fine); without one the player watches.
 
 **Manifest** (`manifest.json`, written by `scripts/Build-Release.ps1` into every component's folder, E30.f):
 
@@ -97,9 +97,10 @@ Reject / info text names the server's version.
 - **UpdateChoice** (C→S): B component mask (0 = decline: watch), tail. The client may also leave (Leave 0).
 - **PackageRequest** (C→S): B component (index in the offer), U16 file (0 = the manifest, 1..n its files), U32 offset (into the
   deflated stream).
-- **PackageChunk** (S→C): B component, U16 file, U32 offset, U16 length (0..16384), bytes. Length 0 at an offset = end of file.
+- **PackageChunk** (S→C): B component, U16 file, U32 offset, U16 length (0..4096, as ModChunk, inside the codec's 8 KiB), bytes.
+  Length 0 at an offset = end of file.
 
-The client keeps up to 32 requests in flight (512 KiB, ≈ 10 MB/s at 50 ms RTT) on its own channel (not the match's). The server
+The client keeps up to 64 requests in flight (256 KiB, ≈ 5 MB/s at 50 ms RTT) on its own channel (not the match's). The server
 limits the sum of all transfers: `--update-rate` (default 4 MB/s; 1 MB/s in a listen server) and a quarter of it while a match is
 played, so a host's upload never starves the match (≈ 30 KB/s at 12 players). Interrupted downloads resume: chunks are stored at
 their offsets in `versions/<v>/.staging/` and requested again from the first missing byte.

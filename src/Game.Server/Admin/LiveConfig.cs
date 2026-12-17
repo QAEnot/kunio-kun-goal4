@@ -89,7 +89,7 @@ public sealed class LiveConfig
     /// <summary>PUT /api/room: each given field through the room's action; the applied ones are kept in admin-state.json.</summary>
     public string SetRoom(ServerCore core, string? name, bool? locked, int? maxPlayers)
     {
-        if (maxPlayers is int max && (max < 1 || max > Welcome.MaxPlayerId)) return $"invalid: maxPlayers 1-{Welcome.MaxPlayerId}";
+        if (maxPlayers is int max && (max < 1 || max > Welcome.MaxPlayers)) return $"invalid: maxPlayers 1-{Welcome.MaxPlayers}";
         if (name != null)
         {
             string why = core.Admin(AdminAction.Rename(name));
@@ -275,7 +275,7 @@ public sealed class LiveConfig
                         _state[p.Name] = v;
                         if (!cli) RoomName = v.GetString()!;
                         break;
-                    case "maxPlayers" when v.TryGetInt32(out int max) && max >= 1 && max <= Welcome.MaxPlayerId:
+                    case "maxPlayers" when v.TryGetInt32(out int max) && max >= 1 && max <= Welcome.MaxPlayers:
                         _state[p.Name] = v;
                         if (!cli) MaxPlayers = max;
                         break;

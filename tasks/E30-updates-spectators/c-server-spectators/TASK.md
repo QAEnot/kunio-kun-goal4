@@ -24,11 +24,12 @@ docs/UPDATES.md §1 (who can do what), §5. Today a player left in the list watc
 - docs/UPDATES.md §5.
 
 ## Steps
-1. Role per player (Player, Spectator); assigned after PeerInfo from the wish and §1 (a client that cannot play is a spectator whatever it wished).
-2. Limits; Reject(Full) when the wished role and the other one are full.
-3. Actions 11/12 (11 refused for a human holding a position in Match/Result; 12 refused unless it could play).
-4. Mid-match join: Start + State, then Confirmed; spectators are ignored by health, pause, votes and "present".
-5. Tests in ServerCore tests: limits, switch, refusal, mid-match join receives State.
+1. Developer 2026-12-17: `ServerHandshake` stops rejecting another game version when the protocol is the same (protocol ≥ 8 and different: the client is authenticated as a spectator, E30.g adds the offer); the simulation version from Hello joins the play check (protocol, simulation, gameplay hash).
+2. Role per player (Player, Spectator); assigned after PeerInfo from the wish and §1 (a client that cannot play is a spectator whatever it wished).
+3. Limits; Reject(Full) when the wished role and the other one are full.
+4. Actions 11/12 (11 refused for a human holding a position in Match/Result; 12 refused unless it could play).
+5. Mid-match join: Start + State, then Confirmed; spectators are ignored by health, pause, votes and "present".
+6. Tests in ServerCore tests: limits, switch, refusal, mid-match join receives State.
 
 ## Do not
 - Do not edit files outside `scope:`.

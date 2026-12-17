@@ -196,13 +196,13 @@ namespace Kunio.Game.Net.Messages
         }
     }
 
-    /// <summary>0x11 C→S (protocol 3, E24): B action (1..10), B argument <see cref="A"/>, B argument <see cref="B"/> (both 0..32;
+    /// <summary>0x11 C→S (protocol 3, E24): B action (1..12, E30.b), B argument <see cref="A"/>, B argument <see cref="B"/> (both 0..64;
     /// their meaning by action: NETPLAY.md §3).</summary>
     public sealed class LobbyRequest : Message
     {
         public LobbyRequest(LobbyAction action, int a = 0, int b = 0)
         {
-            Wire.Range((int)action, (int)LobbyAction.Select, (int)LobbyAction.ResetAnswer, nameof(action));
+            Wire.Range((int)action, (int)LobbyAction.Select, (int)LobbyAction.ToList, nameof(action));
             Wire.Range(a, 0, Welcome.MaxPlayerId, nameof(a));
             Wire.Range(b, 0, Welcome.MaxPlayerId, nameof(b));
             Action = action;
@@ -233,7 +233,7 @@ namespace Kunio.Game.Net.Messages
     /// </summary>
     public sealed class LobbyDraft
     {
-        public const int Positions = 6, MaxList = Welcome.MaxPlayerId;
+        public const int Positions = 6, MaxList = Welcome.MaxPlayers;
         private readonly byte[] _list, _at, _captain, _owed, _selected;
 
         public LobbyDraft(IReadOnlyList<int> list, int[,] at, int captain0, int captain1, int turn, int owed0, int owed1,
@@ -463,7 +463,10 @@ namespace Kunio.Game.Net.Messages
         /// joins in the next pause ("ready to join").</summary>
         public const byte WaitingFlag = 8;
 
-        public const byte MaxFlags = 15;
+        /// <summary>Flag bit 4 (E30.b, protocol 8): a spectator (not in the list, never drafted; docs/UPDATES.md §5).</summary>
+        public const byte SpectatorFlag = 16;
+
+        public const byte MaxFlags = 31;
 
         public PlayerEntry(int playerId, string name, int flags)
         {
@@ -480,10 +483,11 @@ namespace Kunio.Game.Net.Messages
         public bool Matches => (Flags & MatchesFlag) != 0;
         public int Health => Flags >> HealthShift & 3;
         public bool Waiting => (Flags & WaitingFlag) != 0;
+        public bool Spectator => (Flags & SpectatorFlag) != 0;
     }
 
     /// <summary>0x15 S→C (E5.f, developer 2026-12-09): the players in the room, so clients can show who holds a number and who watches:
-    /// B count (0..32), count × (B player id, B flags, S name), player ids ascending and distinct. Sent whenever it changes.</summary>
+    /// B count (0..64, E30.b), count × (B player id, B flags, S name), player ids ascending and distinct. Sent whenever it changes.</summary>
     public sealed class Players : Message
     {
         private readonly PlayerEntry[] _entries;
