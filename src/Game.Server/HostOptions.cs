@@ -23,6 +23,12 @@ public sealed class HostOptions
     public string? LogFile { get; private set; }
     public string RoomName { get; private set; } = "Kunio";
 
+    /// <summary>E30.g (docs/UPDATES.md §4): an unpacked release whose packages are offered to clients of another version; null: none.</summary>
+    public string? UpdateDir { get; private set; }
+
+    /// <summary>E30.g: bytes a second for all package transfers (a quarter while a match is played).</summary>
+    public int UpdateRate { get; private set; } = Kunio.Game.Net.Server.ServerOptions.DefaultUpdateRate;
+
     /// <summary>E23: the super shots of the room's matches (default Hack).</summary>
     public Kunio.Game.Core.Flow.ShotRule Shots { get; private set; } = Kunio.Game.Core.Flow.ShotRule.Hack;
     public bool Help { get; private set; }
@@ -68,6 +74,9 @@ Runs a dedicated netplay server. Clients need the server's address, port and roo
   --name <text>       the room name shown in the lobby (default Kunio)
   --shots <rule>      super shots: hack (T358's, default) or original
   --log <file>        also append the log to this file
+  --update <dir>      an unpacked release (game/, server/ with their manifests): clients of another version are offered
+                      its client, editor and the server for their platform; files are deflated once at start
+  --update-rate <MB/s> all package downloads together (default 4; a quarter of it while a match is played)
   --admin-port <n>    TCP port of the admin API and panel (e.g. 7780); off by default. Reach it through an SSH tunnel
   --admin-token-file <file>  the admin bearer token, first line (default admin-token.txt; created when missing)
   --admin-bind <addr> the admin API's address (default 127.0.0.1, also ::1); keep it on loopback
@@ -131,7 +140,7 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
 
     private static bool Known(string name) =>
         name is "port" or "key-file" or "allow" or "max-players" or "max-spectators" or "pack" or "mods" or "admin" or "log" or "name" or "config" or "shots"
-            or "admin-port" or "admin-token-file" or "admin-bind";
+            or "admin-port" or "admin-token-file" or "admin-bind" or "update" or "update-rate";
 
     private bool Set(string name, string value, string? folder, out string error)
     {
@@ -159,6 +168,12 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
                 AdminPort = adminPort;
                 return true;
             case "admin-token-file": _adminTokenFile = PathFrom(folder, value); return true;
+            case "update": UpdateDir = PathFrom(folder, value); return true;                // E30.g
+            case "update-rate":
+                if (!double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double rate) || rate < 0.01 || rate > 1000)
+                { error = $"--update-rate: '{value}' is not 0.01..1000 MB/s"; return false; }
+                UpdateRate = (int)Math.Round(rate * 1_000_000);
+                return true;
             case "admin-bind":
                 if (!System.Net.IPAddress.TryParse(value, out _)) { error = $"--admin-bind: '{value}' is not an IP address"; return false; }
                 AdminBind = value;

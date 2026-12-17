@@ -74,5 +74,17 @@ namespace Kunio.Game.Net.Server
 
         /// <summary>E30.c: <c>--max-spectators</c> (0..32, default 16; docs/UPDATES.md §5).</summary>
         public int MaxSpectators { get; set; } = Lobbies.Lobby.DefaultMaxSpectators;
+
+        /// <summary>E30.g (docs/UPDATES.md §4): the packages offered to a client of another version: the dedicated server's
+        /// <c>--update &lt;dir&gt;</c>; a listen server its own install (client and editor) when the manifests are next to its exe.
+        /// Null: no packages (a floor-only client still gets an empty UpdateOffer: the server's version). The owner disposes it.</summary>
+        public Update.UpdateStore? Updates { get; set; }
+
+        /// <summary>E30.g: <c>--update-rate</c>, bytes a second for all package transfers together; a quarter of it while a match
+        /// is played. <see cref="DefaultUpdateRate"/> (4 MB/s) on the dedicated server, <see cref="ListenUpdateRate"/> (1 MB/s) in
+        /// a listen server.</summary>
+        public int UpdateRate { get; set; } = DefaultUpdateRate;
+
+        public const int DefaultUpdateRate = 4_000_000, ListenUpdateRate = 1_000_000;
     }
 }

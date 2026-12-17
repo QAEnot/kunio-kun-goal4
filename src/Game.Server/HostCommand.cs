@@ -78,6 +78,9 @@ public static class HostCommand
         Stopwatch watch = Stopwatch.StartNew();
         long Clock() => watch.ElapsedMilliseconds;
         byte[] gameplayHash = Convert.FromHexString(content.GameplayHash);
+        // E30.g: the packages of --update, deflated once for every room of this run (disposed when the server stops).
+        using Kunio.Game.Net.Update.UpdateStore? updates = options.UpdateDir == null ? null : UpdateRelease.Load(options.UpdateDir, log.Write);
+        if (options.UpdateDir != null && updates != null) log.Write($"update: offered at {options.UpdateRate / 1e6:0.##} MB/s");
 
         LiteNetTransport transport;
         var refusedAt = new Dictionary<IPAddress, long>();                              // log a refused address once a minute
@@ -215,6 +218,8 @@ public static class HostCommand
                 // E7.m: the registry's teams (classic, then the mods' teams); a mod team's record comes from the registry.
                 TeamLooks = content.Teams.Looks(),
                 Mods = ServerMods(),                                                // E7.w: offered to the clients
+                Updates = updates,                                                  // E30.g: --update
+                UpdateRate = options.UpdateRate,
                 TeamMatchFactory = (config, seed, mod0, mod1) =>
                     ClassicNetMatch.Create(content.Rom, config, seed, content.Teams.MatchRecords(config, content.Rom, mod0, mod1)),
                 Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: live.Shots),   // E23: the room's super shots

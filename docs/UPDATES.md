@@ -106,9 +106,30 @@ Reject / info text names the server's version.
 - **PackageChunk** (S→C): B component, U16 file, U32 offset, U16 length (0..4096, as ModChunk, inside the codec's 8 KiB), bytes.
   Length 0 at an offset = end of file.
 
-The client keeps up to 64 requests in flight (256 KiB, ≈ 5 MB/s at 50 ms RTT) on its own channel (not the match's). The server
-limits the sum of all transfers: `--update-rate` (default 4 MB/s; 1 MB/s in a listen server) and a quarter of it while a match is
-played, so a host's upload never starves the match (≈ 30 KB/s at 12 players). Interrupted downloads resume: chunks are stored at
+The client keeps up to 64 requests in flight (256 KiB, ≈ 5 MB/s at 50 ms RTT) on its own channel (not the match's: channel 2,
+LiteNetLib's ReliableUnordered, NETPLAY.md §2). The server limits the sum of all transfers: `--update-rate` (default 4 MB/s;
+1 MB/s in a listen server) and a quarter of it while a match is played, so a host's upload never starves the match (≈ 30 KB/s
+at 12 players).
+
+Server side as built (E30.g, `Kunio.Game.Net.Update`):
+- `UpdateStore`: each listed file is read once at start, checked against the manifest's size and SHA-256 and deflated once
+  (RFC 1951, `CompressionLevel.Optimal`); equal files (SHA-256 and size) are stored once (the editor's exe is the client's). A
+  package with a missing or different file is left out and logged. The dedicated server keeps the deflated files in a cache
+  folder under the temp folder (`kunio-update-<pid>`, deleted on stop); tests keep them in memory.
+- **Every file travels deflated, file 0 (the manifest's bytes as on disk) too**; the offer's size is the sum of the deflated
+  lengths, the manifest's included. The client inflates and checks file 0 against the offer's SHA-256, then each file against its
+  manifest entry.
+- A request at or past the end of a file's deflated stream is answered with the end chunk (length 0) at that offset, so a client
+  may pipeline requests without knowing each file's deflated length.
+- `UpdateTransfer`: one token bucket for all peers (the rate, bursts up to 50 ms of it, at least one chunk; a chunk costs its data
+  + 10 bytes), peers served in turn a chunk each; a request over the budget waits in its peer's queue (at most 128 waiting a peer,
+  more are refused and logged once), nothing is dropped. A peer that leaves loses its queue.
+- The offer per client: `client` and `editor` always (windows-x64 today), a `server-*` package only for the Hello's platform.
+  Offered: every floor-only client (empty without packages: it still names the server's version); a client of the same protocol
+  and simulation with another game version, when the server holds packages. PackageRequest may ask for any package of the offer
+  (UpdateChoice is logged, not required).
+- Listen server: `ServerOptions.Updates` / `UpdateRate = ServerOptions.ListenUpdateRate` (1 MB/s) are there; building the store
+  from the install next to the exe needs Game.Update in the Godot project (E30.h). Interrupted downloads resume: chunks are stored at
 their offsets in `versions/<v>/.staging/` and requested again from the first missing byte.
 
 ## 5. Spectators

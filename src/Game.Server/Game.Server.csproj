@@ -18,6 +18,8 @@
     <ProjectReference Include="..\Game.Core\Game.Core.csproj" />
     <ProjectReference Include="..\Game.Net\Game.Net.csproj" />
     <ProjectReference Include="..\Game.Content\Game.Content.csproj" />
+    <!-- E30.g: the update option reads release manifests (docs/UPDATES.md §4). -->
+    <ProjectReference Include="..\Game.Update\Game.Update.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
