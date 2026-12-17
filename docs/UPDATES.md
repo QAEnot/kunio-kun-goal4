@@ -152,9 +152,11 @@ Client side as built (E30.h, `Kunio.Game.Update.PackageDownloader`, `InstallLayo
   window answered) it doubles, after the first shrink it grows by 8, and it shrinks by a quarter when more than a quarter of the
   round's answers waited over 75 ms longer than the fastest answer so far (8 at least, 128 at most): on a narrow link more requests
   bring no speed, only lost packets. A slow frame of the client does not count as waiting.
+- Once a manifest is here, the files no disk has (by the installed manifests and file lengths) are asked for at once; the copies
+  of the others, with their SHA-256, run meanwhile, and a local file that turns out wrong is downloaded after all (E30.s).
 - Requests in flight are 4096 bytes apart along each file's deflated stream; without per-file deflated lengths a file is
-  requested ahead up to its raw size × the offer's overall ratio (+5 %, + a chunk), then 8 chunks (or a sixteenth of what came) past the last full one; a short or
-  empty answer ends it. Deflated bytes are appended in order to `versions/<v>/.staging/.parts/<sha256>-<size>` (out-of-order chunks
+  requested ahead up to its raw size × the offer's overall ratio (+5 %, + a chunk), then 8 chunks (or a sixteenth of what came)
+  past the last full one; a short or empty answer ends it. Deflated bytes are appended in order to `versions/<v>/.staging/.parts/<sha256>-<size>` (out-of-order chunks
   wait in memory): an interrupted download resumes from each part's length.
 - A finished file is inflated (never past its size), checked (size, SHA-256) and moved to `.staging/game/` (or `server/`); a mismatch
   fails the download and drops the part. At the end each package is verified again and marked `.staging/.complete-<component>`

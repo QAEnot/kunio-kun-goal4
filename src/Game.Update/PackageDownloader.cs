@@ -56,9 +56,12 @@ namespace Kunio.Game.Update
     /// <item>Then every file of the manifest is taken, in this order, from: the staging folder (a resumed download), any local
     /// install (<see cref="InstallLayout.Installed"/>: the own one, <c>versions/*/</c>, by size and SHA-256), a file of this download
     /// with the same bytes (the editor's exe is the client's), else the server.</item>
-    /// <item>Up to <see cref="Window"/> requests in flight (E30.s: as many as the link answers promptly, <see cref="DownloadWindow"/>), <see cref="ChunkSize"/> apart along each file's deflated stream; the
-    /// server answers a request past the end with an empty chunk, a short chunk ends the file. Without each file's deflated length a
-    /// file is requested ahead up to an estimate (its raw size at the offer's overall ratio) and from there
+    /// <item>E30.s: what no disk has (by the manifests and the files' lengths) is asked for at once; the copies and their SHA-256 run
+    /// on the worker meanwhile, and a local file that turns out wrong is downloaded after all.</item>
+    /// <item>Up to <see cref="Window"/> requests in flight (E30.s: as many as the link answers promptly,
+    /// <see cref="DownloadWindow"/>), <see cref="ChunkSize"/> apart along each file's deflated stream; the server answers a request
+    /// past the end with an empty chunk, a short chunk ends the file. Without each file's deflated length a file is requested ahead up
+    /// to an estimate (its raw size at the offer's overall ratio) and from there
     /// <see cref="Lookahead"/> chunks past the last full one, never past <see cref="Bound"/>.</item>
     /// <item>Deflated bytes are appended in order to <c>.staging/.parts/&lt;sha256&gt;-&lt;size&gt;</c> (out-of-order chunks wait in
     /// memory, at most the window); an interrupted download resumes from each part's length.</item>
@@ -101,12 +104,13 @@ namespace Kunio.Game.Update
         private readonly Dictionary<string, Blob> _byKey = new Dictionary<string, Blob>(StringComparer.Ordinal);
         // The worker's own (only its steps touch them; inline: the caller's): key → a verified file, the local installs' files.
         private readonly Dictionary<string, string> _have = new Dictionary<string, string>(StringComparer.Ordinal);
+        private readonly HashSet<string> _onDisk = new HashSet<string>(StringComparer.Ordinal);    // keys with a likely file on disk
         private Dictionary<string, List<string>>? _local;
         private readonly ConcurrentQueue<Action?> _results = new ConcurrentQueue<Action?>();
         private readonly CancellationTokenSource _cancel = new CancellationTokenSource();
         private Task _chain = Task.CompletedTask;
         private int _jobs;                                                              // steps given to the worker, not yet applied
-        private bool _started, _strayLogged, _verifying, _disposed;
+        private bool _started, _strayLogged, _taking, _verifying, _disposed;
         private long _tick = long.MaxValue, _tickBefore = long.MaxValue;                 // the last two Ticks (none yet: never earlier)
         private long _heard, _answeredSentAt = long.MinValue, _probed = long.MinValue / 4;  // (now - _probed must not overflow)
 
@@ -430,10 +434,11 @@ namespace Kunio.Game.Update
             public int Staged, Copied;
             public long Reused;
             public readonly List<Fetch> Fetch = new List<Fetch>();
+            public readonly List<Fetch> Local = new List<Fetch>();                      // likely on disk: TakeLocal checks
         }
 
-        // On the worker: parse a package's manifest and take what is on disk already (staged, a verified file of this download, a
-        // local install); the rest is to fetch (TakePlan).
+        // On the worker: parse a package's manifest and split its files, without reading them, into those no disk has (to fetch at
+        // once) and those that seem to be on disk by name or key and length (TakeLocal).
         private Plan PlanManifest(Pkg p, byte[] bytes, CancellationToken token)
         {
             Step("plan", token);
@@ -447,12 +452,33 @@ namespace Kunio.Game.Update
                 PackageFile f = m.Files[i];
                 string dest = Path.Combine(p.Dir, f.Path.Replace('/', Path.DirectorySeparatorChar));
                 string key = PackageManifest.Hex(f.Sha256) + "-" + f.Size;
-                if (Matches(dest, f.Size, f.Sha256, token)) { _have[key] = dest; plan.Staged++; continue; }
-                if (_have.TryGetValue(key, out string? known) && TryCopy(known, dest, f, token)) { plan.Copied++; continue; }
-                if (TryLocal(key, dest, f, token)) { plan.Copied++; plan.Reused += f.Size; continue; }
-                plan.Fetch.Add(new Fetch(i + 1, key, dest, f));
+                bool local = _onDisk.Contains(key) || HasLength(dest, f.Size) || LocalFiles(key).Any(path => HasLength(path, f.Size));
+                if (local) _onDisk.Add(key);
+                (local ? plan.Local : plan.Fetch).Add(new Fetch(i + 1, key, dest, f));
             }
             return plan;
+        }
+
+        // On the worker, once every package is planned: take what is on disk already (staged, a verified file of this download, a
+        // local install), checking each file's SHA-256; what is not there after all is to fetch.
+        private Plan TakeLocal(Plan first, CancellationToken token)
+        {
+            var plan = new Plan(first.Manifest, first.Raw);
+            foreach (Fetch x in first.Local)
+            {
+                PackageFile f = x.F;
+                if (Matches(x.Dest, f.Size, f.Sha256, token)) { _have[x.Key] = x.Dest; plan.Staged++; continue; }
+                if (_have.TryGetValue(x.Key, out string? known) && TryCopy(known, x.Dest, f, token)) { plan.Copied++; continue; }
+                if (TryLocal(x.Key, x.Dest, f, token)) { plan.Copied++; plan.Reused += f.Size; continue; }
+                plan.Fetch.Add(x);
+            }
+            return plan;
+        }
+
+        private static bool HasLength(string path, long size)
+        {
+            var info = new FileInfo(path);
+            return info.Exists && info.Length == size;
         }
 
         // On the caller: the manifest is known; its files to fetch become blobs (or more destinations of one of this download).
@@ -460,8 +486,8 @@ namespace Kunio.Game.Update
         {
             PackageManifest m = plan.Manifest;
             p.Manifest = m;
+            p.Plan ??= plan;
             Reused += plan.Reused;
-            int fetched = 0;
             foreach (Fetch x in plan.Fetch)
             {
                 if (_byKey.TryGetValue(x.Key, out Blob? same))
@@ -475,7 +501,7 @@ namespace Kunio.Game.Update
                             throw new InvalidDataException($"{p.Offer.Name}/{f.Path}: cannot copy it from this download");
                         return null;
                     });
-                    plan.Copied++;
+                    p.Shared++;
                     continue;
                 }
                 var blob = new Blob(p.Offer.Index, x.File, x.Key, x.F.Size, x.F.Sha256.ToArray(), manifest: false)
@@ -493,9 +519,10 @@ namespace Kunio.Game.Update
                     else { blob.Contiguous = blob.HighestFull = blob.Next = length; Resumed += length; }
                 }
                 Add(blob);
-                fetched++;
+                p.Fetched++;
             }
-            Log?.Invoke($"{p.Offer.Name} {m.Version}: {m.Files.Count} files: {plan.Staged} staged, {plan.Copied} from disk, {fetched} to download");
+            if (plan != p.Plan)
+                Log?.Invoke($"{p.Offer.Name} {m.Version}: {m.Files.Count} files: {plan.Staged} staged, {plan.Copied + p.Shared} from disk, {p.Fetched} to download");
         }
 
         private void Add(Blob b)
@@ -505,10 +532,21 @@ namespace Kunio.Game.Update
             _byKey[b.Key] = b;
         }
 
-        // Every blob done and applied: verify each package and mark it complete (on the worker); else fill the window.
+        // Every package planned: take the local files. Every blob done and applied: verify each package and mark it complete (on the worker); else fill the window.
         private void Settle()
         {
             if (State != DownloadState.Running || _verifying) return;
+            if (!_taking && _packages.All(p => p.Plan != null))
+            {
+                _taking = true;                                                         // in the offer's order, after every package's plan:
+                foreach (Pkg p in _packages)                                            // a long copy holds up no request
+                    Dispatch(token =>
+                    {
+                        Plan rest = TakeLocal(p.Plan!, token);
+                        return () => TakePlan(p, rest);
+                    });
+                if (State != DownloadState.Running || _verifying) return;               // inline: all of it has run
+            }
             if (_jobs == 0 && _packages.All(p => p.Manifest != null) && _blobs.All(b => b.Finished))
             {
                 _verifying = true;
@@ -650,7 +688,10 @@ namespace Kunio.Game.Update
         }
 
         // A file of a local install with these bytes (by the manifests; checked again while copying).
-        private bool TryLocal(string key, string dest, PackageFile f, CancellationToken token)
+        private static readonly List<string> NoFiles = new List<string>();
+
+        // The local installs' files with that key (their manifests say so; the files are not read).
+        private List<string> LocalFiles(string key)
         {
             if (_local == null)
             {
@@ -666,8 +707,12 @@ namespace Kunio.Game.Update
                     }
                 }
             }
-            if (!_local.TryGetValue(key, out List<string>? paths)) return false;
-            foreach (string source in paths)
+            return _local.TryGetValue(key, out List<string>? paths) ? paths : NoFiles;
+        }
+
+        private bool TryLocal(string key, string dest, PackageFile f, CancellationToken token)
+        {
+            foreach (string source in LocalFiles(key))
                 if (TryCopy(source, dest, f, token)) { _have[key] = dest; return true; }
             return false;
         }
@@ -796,6 +841,8 @@ namespace Kunio.Game.Update
             public OfferedPackage Offer { get; }
             public string Dir { get; }
             public PackageManifest? Manifest;
+            public Plan? Plan;                                                          // the first (PlanManifest's)
+            public int Fetched, Shared;                                                 // files asked for; copied from a finished one
             public Blob? Manifest0;
         }
 
