@@ -16,8 +16,8 @@ namespace Kunio.Client.Ui;
 /// <item>the emblems (<see cref="T358SpriteImage.Emblem"/>) at (32, 48) and (160, 48), a black shadow 8 px right and down;</item>
 /// <item>the VS logo at (104, 72); the names (no variant digit) on row 15, centred over emblem and shadow;</item>
 /// <item>the flags: type 6, frame (team &amp; 3) + 4 × side, at (64, 151) / (192, 151), colour block team + 1;</item>
-/// <item>the vehicle of the left team (<see cref="T358SpriteImage.Vehicle"/>) at y 200, x = 254 − speed × t / 8 (a byte: it wraps; E25.f: over the window's width), its
-/// three frames 8 frames each.</item>
+/// <item>the vehicle of the left team (<see cref="T358SpriteImage.Vehicle"/>) at y 200, x = 254 − speed × t / 8 (a byte: it wraps; E25.f, E25.ac:
+/// over the window's width, entering whole from its right edge), its three frames 8 frames each.</item>
 /// </list>
 /// </summary>
 public sealed class VersusArt
@@ -44,12 +44,13 @@ public sealed class VersusArt
     private readonly int[] _teams;
     private readonly byte[] _logo;
     private readonly int _vehicle, _vehicleBlock;
+    private readonly (int Left, int Right, int Top) _extent;                 // E25.ac: the vehicle's pieces from its anchor, over its frames
     private readonly byte[] _screen = new byte[Width * Height * 3];
     private readonly byte[] _text = new byte[Width * PixelFont.Size];
     private readonly List<UiObject> _objects = new();
 
     private VersusArt(MenuSprites sprites, PixelFont font, byte[][] emblems, string[] names, string[] header, int[] teams, byte[] logo,
-        (int Frame, int Block) vehicle)
+        (int Frame, int Block) vehicle, (int Left, int Right, int Top) extent)
     {
         _sprites = sprites;
         _font = font;
@@ -59,6 +60,8 @@ public sealed class VersusArt
         _teams = teams;
         _logo = logo;
         (_vehicle, _vehicleBlock) = vehicle;
+        _extent = extent;
+        _bandTop = VehicleY + 1 + extent.Top;
     }
 
     /// <summary>The art for <paramref name="config"/>'s two teams; null when the sprite image lacks the hack's emblems, flags, vehicles or
@@ -83,7 +86,27 @@ public sealed class VersusArt
         if (!image.VersusLogo(logo)) return null;
         string key = ContinentKeys[Continent[image.Classic(teams[0])]];
         string[] header = { text[$"versus.{key}.1"], text[$"versus.{key}.2"] };
-        return new VersusArt(sprites, font, emblems, names, header, Array.ConvertAll(teams, image.Classic), logo, image.Vehicle(teams[0]));
+        (int Frame, int Block) vehicle = image.Vehicle(teams[0]);
+        if (Extent(image, vehicle.Frame) is not { } extent) return null;
+        return new VersusArt(sprites, font, emblems, names, header, Array.ConvertAll(teams, image.Classic), logo, vehicle, extent);
+    }
+
+    // E25.ac: the box of the vehicle's three frames around its anchor, as MenuSprites places a mirrored object's pieces (x − Dx − 8, y + Dy).
+    private static (int Left, int Right, int Top)? Extent(T358SpriteImage image, int first)
+    {
+        var pieces = new List<T358Piece>();
+        int left = int.MaxValue, right = int.MinValue, top = int.MaxValue;
+        for (int f = 0; f < T358SpriteImage.VehicleFrames; f++)
+        {
+            if (!image.ObjectFrame(T358SpriteImage.PresentationType, first + f, pieces)) return null;
+            foreach (T358Piece p in pieces)
+            {
+                left = Math.Min(left, -p.Dx - 8);
+                right = Math.Max(right, -p.Dx);
+                top = Math.Min(top, p.Dy);
+            }
+        }
+        return left == int.MaxValue ? null : (left, right, top);
     }
 
     /// <summary>Draws the screen of frame <paramref name="frame"/> (0: the first of the versus screen) over <paramref name="rgb"/>
@@ -108,9 +131,11 @@ public sealed class VersusArt
         Vehicle(rgb, width, height, oy, frame, light);
     }
 
-    // E25.f (developer 2026-12-15): the vehicle crosses the whole window, from its right edge (x = width − 2, as the original's 254) to
-    // past its left edge, then again; drawn over the band of rows from BandTop at the art's light.
-    private const int BandTop = VehicleY - 16, BandRows = Height - BandTop, VehicleSpan = 32;
+    // E25.f (developer 2026-12-15), E25.ac (2026-12-17): the vehicle crosses the whole window: at t = 1 its front (left) edge is at the
+    // window's right edge (the original's anchor 254 left 56-72 px of it inside the 256-px screen), it moves left at the original's
+    // speed and comes in again once it is past the left edge; drawn whole over the band of rows from its top piece, at the art's light.
+    private readonly int _bandTop;
+    private int BandRows => Height - _bandTop;
     private static readonly byte[] Key = { 1, 2, 3 };
     private byte[] _band = Array.Empty<byte>();
 
@@ -121,16 +146,16 @@ public sealed class VersusArt
         for (int i = 0; i < size; i += 3) { _band[i] = Key[0]; _band[i + 1] = Key[1]; _band[i + 2] = Key[2]; }
         long t = Math.Max(1, frame);
         (int speed, int offset) = Motion.TryGetValue(_vehicle, out var m) ? m : (2, 0);
-        long span = width + VehicleSpan;
-        int vx = (int)(((width - 2 - (t + offset) * speed / 8 + VehicleSpan) % span + span) % span) - VehicleSpan;
+        long first = width - _extent.Left, last = -_extent.Right, span = first - last + 1;     // anchors from entering to gone
+        int vx = (int)(last + ((first - (t + offset) * speed / 8 - last) % span + span) % span);
         int vehicleFrame = _vehicle + (int)((t - 1) / 8 % T358SpriteImage.VehicleFrames);
         _objects.Clear();
-        _objects.Add(new UiObject(T358SpriteImage.PresentationType, vehicleFrame, vx, VehicleY + 1 - BandTop, Block: _vehicleBlock, BlockKit: true));
+        _objects.Add(new UiObject(T358SpriteImage.PresentationType, vehicleFrame, vx, VehicleY + 1 - _bandTop, Block: _vehicleBlock, BlockKit: true));
         _sprites.WrapX = false;
         _sprites.Draw(_band, width, BandRows, _objects);
         for (int r = 0; r < BandRows; r++)
         {
-            int y = BandTop + r + oy;
+            int y = _bandTop + r + oy;
             if (y < 0 || y >= height) continue;
             for (int x = 0; x < width; x++)
             {

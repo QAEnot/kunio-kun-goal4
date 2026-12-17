@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 366 из 368 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 367 из 368 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -207,11 +207,11 @@
 | E24.b | &nbsp;&nbsp;&nbsp;&nbsp;["Game.Net: the lobby's draft rules and the protocol 3 messages"](tasks/E24-lobby-draft/b-draft-server/TASK.md) | ✅ | 60m | E24.a | → claude |
 | E24.c | &nbsp;&nbsp;&nbsp;&nbsp;["Client: the draft screen (common list in the middle, two teams' positions, cursor, Ready, Reset)"](tasks/E24-lobby-draft/c-draft-screen/TASK.md) | ✅ | 60m | E24.b | → claude |
 | E24.d | &nbsp;&nbsp;&nbsp;&nbsp;["Netplay smoke: captaincy handover, alternating picks, swap, return, reset by both, ready"](tasks/E24-lobby-draft/d-draft-smoke/TASK.md) | ✅ | 45m | E24.c | → claude |
-| E25 | **[Fixes from the developer's review (2026-12-15)](tasks/E25-review-fixes/GROUP.md)** | ◐ |  | E22, E24 |  |
+| E25 | **[Fixes from the developer's review (2026-12-15)](tasks/E25-review-fixes/GROUP.md)** | ✅ |  | E22, E24 |  |
 | E25.a | &nbsp;&nbsp;&nbsp;&nbsp;[Menu texts, visible room key, a confirmed default marked as picked](tasks/E25-review-fixes/a-menu-texts/TASK.md) | ✅ | 30m | E22.q | → claude |
 | E25.aa | &nbsp;&nbsp;&nbsp;&nbsp;["Menu keys always work (Esc = B, F1 = settings), rebind by pressing the key on its row, reset controls by mouse"](tasks/E25-review-fixes/aa-menu-keys-esc/TASK.md) | ✅ | 90m | E25.x | → claude |
 | E25.ab | &nbsp;&nbsp;&nbsp;&nbsp;["Locker room figures wear the match's chosen kit"](tasks/E25-review-fixes/ab-locker-kit/TASK.md) | ✅ | 30m | E25.aa | → claude |
-| E25.ac | &nbsp;&nbsp;&nbsp;&nbsp;["The presentation's vehicle is drawn whole and enters from the window's right edge"](tasks/E25-review-fixes/ac-vehicle-whole/TASK.md) | ☐ ▶ | 30m | E25.ab | → claude |
+| E25.ac | &nbsp;&nbsp;&nbsp;&nbsp;["The presentation's vehicle is drawn whole and enters from the window's right edge"](tasks/E25-review-fixes/ac-vehicle-whole/TASK.md) | ✅ | 30m | E25.ab | → claude |
 | E25.b | &nbsp;&nbsp;&nbsp;&nbsp;[Fixed menu keys (arrows, Enter, Backspace, Space) and no gamepad chatter](tasks/E25-review-fixes/b-menu-keys/TASK.md) | ✅ | 40m | E25.a | → claude |
 | E25.c | &nbsp;&nbsp;&nbsp;&nbsp;[Minimap: small digits, hidden objects not marked](tasks/E25-review-fixes/c-minimap-marks/TASK.md) | ✅ | 40m | E25.b | → claude |
 | E25.d | &nbsp;&nbsp;&nbsp;&nbsp;[Minibattle series keeps each side's kit over its matches](tasks/E25-review-fixes/d-series-kits/TASK.md) | ✅ | 30m | E25.c | → claude |
