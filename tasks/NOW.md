@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E32.d: E32.d: T358 skill moves under SkillRule.Hack: drill route (rule 8 hook $8820, $BD2B off-screen $11, landing $07), keeper landing $41 rule, $5B with 9EBF and no team facing, spinner contact skip and hitbox $73F8; high jump and drill handler tests (2026-12-18)
 - E32.c: E32.c: T358 skill check A03F and its flags under SkillRule.Hack (default in MatchRules): volley flag $0740 (router $BD45, Sadzhi/wind), reduced drill, spinner $0785, krutyshka without owner test, no lightning bit from condition; snapshot +3 bytes (2026-12-18)
 - E32.b: E32.b: T358 skill probe on the machine (T358SkillProbe, env-gated): dodge/drill/spinner/krutyshka/high jump/jump volley confirmed, knee only from the landing $02, shot-from-ball chains, lightning $01 rename (2026-12-18)
 - E32.e: E32.e: skills page for players (docs/SKILLS.ru.md) in the release archive (2026-12-18)
 - E32.a: E32.a: static model of T358 skill patches (T358-SKILLS.md T1-T5: $0740 jump volley without the bit, Drill via $31 loose-ball hook, Spinner $0785 contact skip and hitbox, Krutyshka changes, $01 never set) (2026-12-18)
 - E7.y: E7.y: team editor skills as 8 named flags (popup check list, RU/EN names and tips) (2026-12-18)
-- E30.v: E30.v: a server with an edited server.conf offers all its packages: the server manifests hold server.default.conf, run-server.cmd/.sh create server.conf from it when missing (never overwrite); run-server.cmd starts the exe by full path (2026-12-18)
 
 ## In progress
 - none

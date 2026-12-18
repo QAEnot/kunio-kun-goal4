@@ -1,7 +1,7 @@
 ---
 id: E32.d
 title: Core - T358 skill moves (Drill hook, Krutyshka handler) and the shot from the ball
-status: todo
+status: done
 estimate: 60m
 depends: E32.c
 scope: src/Game.Core/; tests/Game.Core.Tests/; tasks/E32-t358-skills/d-core-moves/

@@ -109,6 +109,59 @@ namespace Kunio.Game.Core.Flow
             return true;
         }
 
+        /// <summary>04:B77D, the loose-ball rules of a player on the ground (context 0, class 0); T358 changed its entry $0B
+        /// (landing, movement $02) from $31 to $07 and turns its entry 8 ($07, B with up/down) into the drill $31 (08:`$8820`).</summary>
+        internal const int LooseBallRules = 0xB77D;
+
+        /// <summary>3D:`$7400` after the landing rule $0B: the keeper's $41 needs left or right alone (none: $22, up/down: $28).</summary>
+        internal static int LandingRule(ReadOnlySpan<byte> ram, int action)
+        {
+            if (action != 0x41) return action;
+            int pad = ram[0x1D] & 0x0F;
+            return pad == 0 ? 0x22 : pad < 3 ? 0x41 : 0x28;
+        }
+
+        /// <summary>The hitbox 3D:`$73F8` (bytes 0C 0C 0A 20 00) that `$7390` puts in `$2E` or `$30` for a spinning keeper.</summary>
+        internal const int SpinnerHitbox = 0x73F8;
+
+        private static readonly byte[] SpinnerBox = { 0x0C, 0x0C, 0x0A, 0x20, 0x00 };
+
+        /// <summary>A byte of <see cref="SpinnerHitbox"/>; false for other addresses.</summary>
+        internal static bool HitboxByte(int address, out byte value)
+        {
+            int i = address - SpinnerHitbox;
+            value = (uint)i < SpinnerBox.Length ? SpinnerBox[i] : (byte)0;
+            return (uint)i < SpinnerBox.Length;
+        }
+
+        /// <summary>
+        /// 3D:`$7390`, called by the hack's ball contact 06:B3B6 after the on-screen test (X = `$43`, Y = `$44`): the first keeper
+        /// ($0A/$0B, `$44` then `$43`) decides. In $5C with `$0785` != 0 the contact is skipped (false); else, when its facing `$04A3`
+        /// is `$73F4[side]` ($80 side 0, $00 side 1; side 1 for both while `$57` bit 5), the first hitbox pointer of `$30`, `$2E`
+        /// whose low byte is $AB becomes <see cref="SpinnerHitbox"/>.
+        /// </summary>
+        internal bool Contact(Span<byte> ram)
+        {
+            for (int i = 1; i >= 0; i--)
+            {
+                int y = ram[0x43 + i];
+                if (y != 0x0A && y != 0x0B) continue;
+                if ((ram[0x459 + y] & 0x7F) != 0x5C) return true;
+                if (Spinner != 0) return false;
+                int side = (ram[0x57] & 0x20) != 0 ? 1 : y & 1;
+                if (ram[0x4A3 + y] != (side == 0 ? 0x80 : 0x00)) return true;
+                for (int zp = 0x30; zp >= 0x2E; zp -= 2)
+                {
+                    if (ram[zp] != 0xAB) continue;
+                    ram[zp] = SpinnerHitbox & 0xFF;
+                    ram[zp + 1] = SpinnerHitbox >> 8;
+                    break;
+                }
+                return true;
+            }
+            return true;
+        }
+
         /// <summary>3D:`$6710` with A = X: X EOR `$1D`, bit 0 flipped for an odd object while `$57` bit 5.</summary>
         internal static int Direction(ReadOnlySpan<byte> ram, int x)
         {
