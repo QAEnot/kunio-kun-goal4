@@ -57,7 +57,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 
 | Type | Name | Dir | Ch | Layout (after type) | Size |
 |---|---|---|---|---|---|
-| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 9 from E32.f, floor 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32) } | ≤ 70 + tail |
+| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 9 from E32.f, floor 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32), 4 B optional match reports (1 for v1) } | ≤ 70 + tail |
 | 0x02 | Challenge | S→C | 0 | 16 B server nonce, U32 room id | 21 |
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..64, E30.b), H32 server proof, 16 B reconnect token | 50 |
@@ -71,6 +71,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x16 | ModList | S→C | 0 | B count (0..16), count × (S id, S version, B file count (1..255), files × (B path length, path: lower-case a-z 0-9 . _ - segments joined by /, no . or .., ≤ 96; U32 size ≤ 4 MiB; H32 SHA-256)); manifest.json among each mod's files (E7.w, protocol 5) | ≤ 8192 |
 | 0x17 | ModRequest | C→S | 0 | B mod, B file (indices into ModList), U32 offset (E7.w) | 7 |
 | 0x18 | ModChunk | S→C | 0 | B mod, B file, U32 offset, U16 length (0..4096), the bytes (E7.w) | ≤ 4105 |
+| 0x19 | ReportChunk | S→C | 0 | U32 offset, U32 total (1..131072), U16 length (1..4096), gzip JSON bytes in order, only for clients advertising reports v1 (E33.a) | ≤ 4107 |
 | 0x20 | Input | C→S | 1 | B human number (1..12), I32 first step, B count n (1..16), n × B pad byte, I32 last confirmed step seen (-1: none) | 11 + n |
 | 0x21 | Confirmed | S→C | 1 | I32 first step, B count n (1..8), n × (12 B inputs, B command count (0..12), commands as Cmd), B has hash (0/1), [I32 step, U64 hash] | 7 + 13n (+12) (+ commands) |
 | 0x22 | Ping | either | 1 | U32 sender time (ms), U32 echo time, I32 sender current step | 13 |
@@ -92,7 +93,7 @@ length, bytes)*` to the end of the message, ids strictly ascending; unknown ids 
 or value is malformed. An empty tail writes nothing, so the protocol-7 bytes of these messages are valid protocol-8 messages; the
 sizes above are without tail fields. Every other message keeps an exact length. A protocol-7 peer drops a Hello with a tail as
 malformed (the client times out after 5 s). Implementation: `MessageTail`, `FrozenMessage`; `Kunio.Game.Core.SimulationVersion`
-(1) with its golden test.
+(4 in v0.4.0) with its golden test.
 
 Kits (E20.e, `MatchKits` wire form, design `tasks/E20-kit-colours/a-design/NOTES.md` §2): 4 kits (screen side 0 field players,
 side 0 keeper, side 1 field players, side 1 keeper) × 8 roles × 4 bytes (kind 0 default / 1 NES / 2 RGB, then NES index, 0, 0 /
