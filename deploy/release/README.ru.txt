@@ -9,6 +9,7 @@ Kunio-kun no Nekketsu Soccer League — фанатский ремейк. Сбо�
     packs\classic\      пак с данными игры (см. «Юридически чувствительное»)
     mods\               моды: каждая папка мода с manifest.json; новые команды из редактора сохраняются сюда
   versions\             появится после первого обновления: скачанные версии, каждая в своей папке
+  SKILLS.ru.md          навыки персонажей: как выполнять и у кого есть
   server\               выделенный сервер сетевой игры
     Kunio.Game.Server.exe   Windows x64
     linux\Kunio.Game.Server Linux x64

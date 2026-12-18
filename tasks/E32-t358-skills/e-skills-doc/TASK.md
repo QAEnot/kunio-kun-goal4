@@ -1,7 +1,7 @@
 ---
 id: E32.e
 title: A simple document of all character skills (Russian, for players)
-status: todo
+status: done
 estimate: 30m
 depends: E7.y
 scope: docs/SKILLS.ru.md; deploy/release/README.ru.txt; scripts/Build-Release.ps1; tasks/E32-t358-skills/e-skills-doc/
@@ -36,4 +36,4 @@ Build the archive (`scripts/Build-Release.ps1`) or check the script's copy list;
 
 ## Done when
 - [ ] Page reviewed by the developer.
-- [ ] `NOTES.md` written; committed `E32.e: …`.
+- [x] `NOTES.md` written; committed `E32.e: …`.
