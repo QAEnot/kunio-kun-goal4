@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 402 из 405 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 403 из 405 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -346,7 +346,7 @@
 | E32 | **[Character skills as in T358](tasks/E32-t358-skills/GROUP.md)** | ◐ |  | E12, E7 |  |
 | E32.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 skill patches - static model of the flags](tasks/E32-t358-skills/a-static/TASK.md) | ✅ | 60m |  |  |
 | E32.b | &nbsp;&nbsp;&nbsp;&nbsp;[T358 skills on the machine - probe of the seven skills](tasks/E32-t358-skills/b-probe/TASK.md) | ✅ | 60m | E32.a |  |
-| E32.c | &nbsp;&nbsp;&nbsp;&nbsp;[Core - T358 skill check (A03F) and its flags](tasks/E32-t358-skills/c-core-check/TASK.md) | ☐ | 60m | E32.b |  |
+| E32.c | &nbsp;&nbsp;&nbsp;&nbsp;[Core - T358 skill check (A03F) and its flags](tasks/E32-t358-skills/c-core-check/TASK.md) | ✅ | 60m | E32.b |  |
 | E32.d | &nbsp;&nbsp;&nbsp;&nbsp;[Core - T358 skill moves (Drill hook, Krutyshka handler) and the shot from the ball](tasks/E32-t358-skills/d-core-moves/TASK.md) | ☐ | 60m | E32.c |  |
 | E32.e | &nbsp;&nbsp;&nbsp;&nbsp;[A simple document of all character skills (Russian, for players)](tasks/E32-t358-skills/e-skills-doc/TASK.md) | ✅ | 30m | E7.y |  |
 | E32.f | &nbsp;&nbsp;&nbsp;&nbsp;[The "Skills: Original / Hack" game setting, the host's value in netplay](tasks/E32-t358-skills/f-setting-netplay/TASK.md) | ☐ | 60m | E32.d |  |

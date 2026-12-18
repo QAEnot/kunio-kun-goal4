@@ -537,7 +537,9 @@ namespace Kunio.Game.Core
             int skills = ram[0x4F1 + x];
             for (int i = 0; i < bit; i++) skills = (skills << 1) & 0xFF;
             bool dispatch = (skills & 0x80) != 0;
-            if (!dispatch)
+            Flow.T358Skills? hack = ClassicStepState.CurrentSkills;          // E32.c: T358's 0D:A03F
+            if (!dispatch && hack != null && bit != 2) return false;          // A056: Y = 2 falls through the NOPs
+            else if (!dispatch && hack == null)
             {
                 if (bit != 2) return false;
                 int level = ram[0x5FC];
@@ -550,7 +552,8 @@ namespace Kunio.Game.Core
             ram[0x0D] = ClassicCpuSpace.Bank06(rom, 0xA06E + bit * 2);
 
             int c = ram[0x1C], state = ram[0x486 + x], next = -1;
-            switch (bit)
+            if (hack != null) next = hack.Check(ram, x, c, bit, rom);
+            else switch (bit)
             {
                 case 0: if (c == 0x24) next = 0x2F; break;
                 case 1: if (c == 0x19) next = 0x58; break;

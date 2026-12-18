@@ -18,12 +18,13 @@ namespace Kunio.Game.Core
         /// freeze, E4.10; bit 1: <see cref="ClassicViewRule.Wide"/>, E11.g;
         /// bit 2: <see cref="HalfBreak"/>; bit 3: <see cref="ClassicViewRule.Fill"/>, E19.b, never with bit 1), then the pause byte (<see cref="Flow.PauseFlow"/>, E13.f), then the shootout's kick number
         /// (<see cref="Flow.Penalties"/>, E13.e), then the T358 passes (<see cref="Flow.T358Passes.Size"/> bytes, E17.c; E17.a had its own held passes there), then the T358
-        /// super shot state (<see cref="Flow.T358Supers.Size"/> bytes, E23.b). <see cref="LoadState"/>
+        /// super shot state (<see cref="Flow.T358Supers.Size"/> bytes, E23.b), then the T358 skill state (<see cref="Flow.T358Skills.Size"/> bytes, E32.c). <see cref="LoadState"/>
         /// also takes a bare RAM image (not frozen, the rule unchanged) and the older snapshots: without the kick number
         /// (<see cref="StateSize"/> + 2 bytes, E13.f) and without the pass state (<see cref="StateSize"/> + 3, E13.e).
         /// A match with <see cref="Humans"/> (E6.b) appends their state: <see cref="ExtendedSnapshotSize"/> bytes.</summary>
-        public const int SnapshotSize = StateSize + 3 + Flow.T358Passes.Size + Flow.T358Supers.Size;
+        public const int SnapshotSize = StateSize + 3 + Flow.T358Passes.Size + Flow.T358Supers.Size + Flow.T358Skills.Size;
         private const int SupersAt = StateSize + 3 + Flow.T358Passes.Size;
+        private const int SkillsAt = SupersAt + Flow.T358Supers.Size;
 
         /// <summary>The snapshot of a match with <see cref="Humans"/>: <see cref="SnapshotSize"/>, then <see cref="Flow.HumanControl.Size"/> bytes.</summary>
         public const int ExtendedSnapshotSize = SnapshotSize + Flow.HumanControl.Size;
@@ -184,6 +185,7 @@ namespace Kunio.Game.Core
             snapshot[StateSize + 2] = _state.Kick;
             _state.Passes.Save(snapshot.AsSpan(StateSize + 3));
             _state.Supers.Save(snapshot.AsSpan(SupersAt));
+            _state.Skills.Save(snapshot.AsSpan(SkillsAt));
             _state.Humans?.Save(snapshot.AsSpan(SnapshotSize));
             return snapshot;
         }
@@ -214,6 +216,7 @@ namespace Kunio.Game.Core
             {
                 new Flow.T358Passes().Load(state.Slice(StateSize + 3));
                 new Flow.T358Supers().Load(state.Slice(SupersAt));
+                new Flow.T358Skills().Load(state.Slice(SkillsAt));
             }
             var humans = state.Length == ExtendedSnapshotSize ? new Flow.HumanControl() : null;
             humans?.Load(state.Slice(SnapshotSize));
@@ -227,8 +230,13 @@ namespace Kunio.Game.Core
                 stepState.HalfBreak = (state[StateSize] & 4) != 0;
                 stepState.Pause = state[StateSize + 1];
                 stepState.Kick = state.Length >= StateSize + 3 ? state[StateSize + 2] : (byte)0;
-                if (state.Length >= SnapshotSize) { stepState.Passes.Load(state.Slice(StateSize + 3)); stepState.Supers.Load(state.Slice(SupersAt)); }
-                else { stepState.Passes.Clear(); stepState.Supers.Clear(); }
+                if (state.Length >= SnapshotSize)
+                {
+                    stepState.Passes.Load(state.Slice(StateSize + 3));
+                    stepState.Supers.Load(state.Slice(SupersAt));
+                    stepState.Skills.Load(state.Slice(SkillsAt));
+                }
+                else { stepState.Passes.Clear(); stepState.Supers.Clear(); stepState.Skills.Clear(); }
             }
             else
             {
@@ -236,6 +244,7 @@ namespace Kunio.Game.Core
                 stepState.Pause = stepState.Kick = 0;
                 stepState.Passes.Clear();
                 stepState.Supers.Clear();
+                stepState.Skills.Clear();
             }
 
             stepState.Humans = humans;
@@ -244,9 +253,10 @@ namespace Kunio.Game.Core
         /// <summary>FNV-1a 64 over the RAM, and over the step-state flags only while one is set (so Classic hashes
         /// outside the pad 3 freeze are the RAM hashes; a Wide match always hashes its rule); the pause byte while it or the kick number is
         /// set, the kick number while it is set; the pass state while it differs from a new match's (E17.c), the super shot state too while it does (E23.b; a match that never
-        /// used it hashes as before); the whole
+        /// used it hashes as before), the skill state too while it does (E32.c); the whole
         /// <see cref="ExtendedSnapshotSize"/>-byte snapshot while <see cref="Humans"/> is set (E6.b).</summary>
-        public ulong Hash() => _state.Humans != null || _state.Supers.Active ? Hash(SaveState())
+        public ulong Hash() => _state.Humans != null || _state.Skills.Active ? Hash(SaveState())
+            : _state.Supers.Active ? Hash(SaveState().AsSpan(0, SkillsAt))
             : _state.Passes.Active ? Hash(SaveState().AsSpan(0, SupersAt))
             : _state.Kick != 0 ? Hash(SaveState().AsSpan(0, StateSize + 3))
             : _state.Pause != 0 ? Hash(SaveState().AsSpan(0, StateSize + 2))
