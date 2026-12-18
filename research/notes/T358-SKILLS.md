@@ -1,4 +1,4 @@
-# Character skills: registry (original and T358, 2026-12-18, static reading)
+# Character skills: registry (original and T358, 2026-12-18, static reading; machine probe E32.b)
 
 Skills are the bits of roster byte 3 (`$04F1+X`, loaded by far $1F: original 01:BC12, T358 bank $16 `$9500` via far
 call $38, pointers big-endian at $16:`$95C0`). **T358's 84 roster records equal the original's byte for byte**, skills
@@ -12,7 +12,7 @@ the base move done by a player who has the bit. The AI reads some bits to choose
 `$0570` edges: $80 = A+B (jump), $40 = A, $20 = B; `$057C` = double tap of a direction. Contexts: 0 loose ball,
 1 the other team has it, 2 own team has it and the player holds it, 5 keeper. Class 0 ground, 1 air.
 - $30: A+B on the ground (any field context); keeper's A+B is $52.
-- $19: B while the movement is $02 (running), other team has the ball. $22: B otherwise (same context); $23: A.
+- $19: B while the movement is $02 (**the landing crouch after a jump**, machine E32.b), other team has the ball. $22: B otherwise (same context); $23: A.
 - $3B / $42: B / A in the air, other team has the ball.
 - $31: B with a direction on a loose ball (and B while running there). $32 / $33 / $34: B in the air on a loose ball
   (towards the facing / no direction / up-down).
@@ -24,13 +24,13 @@ the base move done by a player who has the bit. The AI reads some bits to choose
 | Mask | Y | Base -> skill | Extra condition (original) | Gameplay (status) | T358 changes |
 |---|---|---|---|---|---|
 | $80 | 0 | $24 -> $2F (06:85DE) | none | dodge on a double tap while running: profile 3, Y speed halved; AI uses it as "Dodge" (03:8EDF) next to a tackler (developer: **confirmed**, Germany and England dodge differently) | none |
-| $40 | 1 | $19 -> $58 (06:8A58) | none | **jumping knee** at the ball carrier (B while running): sound $38, launch 9; AI: tackle order with the bit and the carrier close -> $19 (confirmed by the developer: Kunio, Horibata) | none |
-| $20 | 2 | $32 -> $4C, $33/$34 -> $48 (06:8943, launch 3) | running jump (state $08); **also every player in wind** (`$05FC` >= 2, or 1 while running) | special volley in the air on a loose ball; working name **"Jump volley" (Удар в прыжке)**, chosen by Claude at the developer's request (move itself **hypothesis**; Sadzhi has it and no knee: developer) | **all players**, by `$0740` (T1) |
+| $40 | 1 | $19 -> $58 (06:8A58) | none | **jumping knee** at the ball carrier (B in the landing crouch $02 after a jump; B while running gives $22: machine E32.b): sound $38, launch 9; AI: tackle order with the bit and the carrier close -> $19 (confirmed by the developer: Kunio, Horibata) | none |
+| $20 | 2 | $32 -> $4C, $33/$34 -> $48 (06:8943, launch 3) | running jump (state $08); **also every player in wind** (`$05FC` >= 2, or 1 while running) | special volley in the air on a loose ball; working name **"Jump volley" (Удар в прыжке)**, chosen by Claude at the developer's request (Sadzhi has it and no knee: developer); machine: B + the direction **towards the own goal** in the air ($48 -> $49 -> $45) | **all players**, by `$0740` (T1) |
 | $10 | 3 | $41 -> $5C (06:8ADF) | keeper only ($41 is a keeper action) | **"Spinner" (Вертушка)**: keeper, a direction held + B, jumps forward and up spinning (developer) | contact window and hitbox (T3) |
-| $08 | 4 | $31/$22 -> $4A, $23 -> $51 (06:8930); $3B -> $50, $42 -> $4E (06:8959) | running (state $08) | **"Drill" (Сверло)**: B while running with a direction at the ball carrier, the player spins towards him (developer: Mexico) = $22 -> $4A; also slide $23 -> $51 and air attacks $3B -> $50, $42 -> $4E (variants **hypothesis**); AI without the bit uses $22 | only $31 -> $4A, $42 -> $4E; Drill route T2 |
-| $04 | 5 | $30 -> $57 (06:87DF) | holding the ball (state $40) | **jump with the ball** (launch $0A, sound $2B, angle = facing &#124; $40); **high jump** (developer: **confirmed**, Eritsune and whole teams; Germany and England have neither high jump nor knee) | none |
+| $08 | 4 | $31/$22 -> $4A, $23 -> $51 (06:8930); $3B -> $50, $42 -> $4E (06:8959) | running (state $08) | **"Drill" (Сверло)**: B while running with a direction at the ball carrier, the player spins towards him (developer: Mexico); T358 machine: $31 -> $4A on a loose ball only (a human carrier gives $22, no drill); also slide $23 -> $51 and air attacks $3B -> $50, $42 -> $4E (variants **hypothesis**); AI without the bit uses $22 | only $31 -> $4A, $42 -> $4E; Drill route T2 |
+| $04 | 5 | $30 -> $57 (06:87DF) | holding the ball (state $40) | **jump with the ball** (launch $0A, sound $2B, angle = facing &#124; $40); **high jump** (developer: **confirmed**, Eritsune and whole teams; Germany and England have neither high jump nor knee); machine: height 39 against 18, keeps the ball | none |
 | $02 | 6 | $30/$52 -> $5B (06:8A40) | the ball is the other team's; `$5C` bit 6 clear; owner a field player or a keeper with `$0690` bit 7 | **"Krutyshka" (Крутышка)** (developer's name): jump at the carrier facing the attack (launch 4, sound $38), then the one-touch shot (ball movement 5); AI: tackle order with the bit and the carrier close -> $30 | conditions and handler (T4) |
-| $01 | - | (not A03F) | set at half time by condition bit $40 (01:BCBA) | no slip: action 6 is skipped in weather `$0466` = 1 (ClassicActionTransition) | never set (T5) |
+| $01 | - | (not A03F) | set at half time by condition bit $40 (01:BCBA) | **lightning protection**: `$0466` & $7F = 1 is lightning (ClassicMatchClock: lightning start = $81), not rain; ApplyPending (06:AA25) gives action 6 (struck) to a grounded player without $01 when `$0130+X` is 1..2 | never set (T5): anyone can be struck |
 
 ## Not a skill: the shot from the ball (developer, 2026-12-18)
 Every character can do it: stand on the ball, jump (A+B), then at once B (kick) or A (pass / pass-shot). It is a
@@ -87,10 +87,39 @@ before movement $5B. Handler 06:8A40: `JSR $9EBF` (LandOnTeammate, T358 version,
 before the fresh check; no A00C (team facing); launch 4 on the first frame as before (it overwrites the launch 1, so
 launch 1 lasts at most one frame). The shot direction comes from `$0776` (T358-SUPERS.md).
 
-**T5. No slip ($01).** T358's loader $16:`$9500` sets the condition to 8 and never touches bit $01; the only other store to
-`$04F1` is the pause code (FE:`$CBB2`, all $FF). So in T358 every player slips (action 6) in weather `$0466` = 1.
+**T5. Lightning protection ($01).** T358's loader $16:`$9500` sets the condition to 8 and never touches bit $01; the only other store to
+`$04F1` is the pause code (FE:`$CBB2`, all $FF). So in T358 every player can be struck (action 6) by lightning (`$0466` & $7F = 1).
+
+**Weather and hard-coded characters (static, main session, 2026-12-18).** Weather readers in both ROMs (`$05FC`, `$0466`,
+`$0494`, `$0495`): the only weather-dependent skill is the Jump volley ($20, wind). The rest are effects on everybody: wind
+on the ball (06:9C76), lightning/tornado on objects (T358 RAM code `$64ED`, `$75FB` with `$7A40`, bank 18/1A `$8330`), rain on
+`$050D` (T358 12:`$987E`); none reads `$04F1`. Readers of `$052C`/`$0532` in T358 gameplay code: only Sadzhi (09:`$BDA5`,
+team 0 roster 2, T1); the others are graphics and menus.
+
+## Machine probe (E32.b, 2026-12-18, `tests/Nes.Oracle.Tests/T358SkillProbe.cs`)
+Human pad 0, object 0 (side 0, attacks right, `$57` = $42); the roster byte `$04F1+X` poked every frame; positions set by
+writing `$78A0/$78C0`, `$7900/$7920` where a scenario needs it (the carrier is object 1 on the idle pad 1, given the ball by
+placing it on the loose ball). PC hooks: 09:`$BD45` (rule action), `$BD7A` ($6710), `$BDA1` (`$0740` store), `$B6BC`/`$B70F`
+(fixed actions), 0D:`$A03F` (skill index Y). A B or A press reaches the router 4-6 frames later (A+B pairing window).
+
+| Skill | Input that worked | Chain on the machine (movement `$0459`, state `$0486`) | Against the model |
+|---|---|---|---|
+| Dodge $80 | running with the ball (state $48), double tap up: taps 3 frames, every direction released between them (gaps 3-10 frames) | fixed $24 -> A03F Y=0 -> **$2F** for ~59 frames, ball kept; without the bit $24 | confirmed. Double tap at `$7850+pad` (the original's `$057C`); a runner without the ball has state $08 only, so no $24 (B6C3 needs $50) |
+| Knee $40 | jump next to the carrier, **B during the landing $02** (context 1) | rule $19 -> A03F Y=1 -> **$58** (state $80), the carrier loses the ball; without the bit $19 | condition differs from the table: running, walking or standing B at the carrier gives rule **$22** (no skill) |
+| Jump volley (T1) | jump on a loose ball, then B + **left** (object 0) | rule $32, `$6710` -> $42 (bit 0 clear), `$0740` := 1 -> A03F Y=2 -> **$48 -> $49 -> $45**, landing $02. B + right gives rule $34, `$6710` bit 0 = 1, `$0740` := 0, plain $34 | confirmed without the roster bit: wind 0 only Sadzhi (`$052C` = 0, `$0532` = 2); wind 1 running jump only (a standing jump fails); wind 2 standing too. The direction is the one **towards the own goal** for object 0 (an overhead kick); the side flip by `$57` bit 5 not probed |
+| Spinner $10 | keeper (control `$7800` = $0A), right + B | rule $41 -> A03F Y=3 -> **$5C**, `$0785` = 1 for 4 frames then 0; $5C -> $54 -> $52 -> $02 | confirmed; the hitbox `$73F8` and the skipped contact not probed |
+| Drill $08 | running on a loose ball (context 0, on screen), B + up | rule $31 -> A03F Y=4 -> **$4A -> $4B -> $45** (airborne, state $88); without the bit $31 -> $03 | confirmed for a loose ball. At a human carrier (standing, walking or running; `$052B` bit 7 stays set) B gives $22 and A03F leaves it (no drill) |
+| High jump $04 | $30 with state $40 | A03F Y=5 -> **$57** (state $C0, keeps the ball, height 39); without the bit $30 drops the ball (height 18) | substitution confirmed only with `$052A` cleared (context 0) by the probe: a human holder never gets $30 (standing A+B = **$0E**, running A+B = **$10**, context 2). AI carriers order $30 (03:Carrier) |
+| Krutyshka $02 | running at the carrier, A+B at dx < $28 | rule $30 -> **$5B** (state $88) ~83 frames, takes the ball and shoots (ball movement $05); without the bit $30 | confirmed (one carrier on the ground; 9EBF did nothing visible) |
+| Lightning $01 | - | not probed (optional) | - |
+
+**The shot from the ball.** A holder standing: A+B = rule $0E (the ball goes straight up, ball movement $0A, the player
+stays on the ground ~16 frames); B or A afterwards = $07 / $0D, the ball already above. A jump onto the loose ball (airborne
+pickup, state $C0 in movement $30): B = **$37** (ball movement $14), A = **$39** (ball $04), then $45; A+B there does
+nothing. Which of these is the developer's "stand on the ball" is not settled.
 
 ## Open
-- The $20 move is not seen on the machine (name is a working one).
-- E32.b: T1 direction meaning ($6710 per side and half), T2 context at a dribbler, T3 the $73F8 hitbox effect, T4 what
-  9EBF does for a $5B jumper (stand on an opponent?).
+- "Stand on the ball": the probe found the lift $0E and the airborne pickup ($37 / $39); ask the developer which one it is.
+- T1: the flip by `$57` bit 5 (second half?) for odd objects. T2: an AI dribbler's ball between touches (flags clear,
+  `own` kept) should give context 0 and the drill; not probed. T3: the `$73F8` hitbox effect. T4: 9EBF for a $5B jumper.
+- High jump: the human route to $30 with the ball (context 0/1 with state $40), if any. Lightning ($01) not run on the machine.
