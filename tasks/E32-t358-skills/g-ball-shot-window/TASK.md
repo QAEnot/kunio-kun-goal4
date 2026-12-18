@@ -1,10 +1,10 @@
 ---
 id: E32.g
 title: Input assist for the shot from the ball (wider A+B window, follow-up buffer) in Hack
-status: todo
+status: done
 estimate: 60m
 depends: E32.f
-scope: src/Game.Core/ClassicPadInput.cs; src/Game.Core/ClassicPadRouter.cs; src/Game.Core/Flow/T358Skills.cs; src/Game.Core/ClassicMatch.cs; tests/Game.Core.Tests/Flow/; docs/DECISIONS.md; docs/SKILLS.ru.md; tasks/E32-t358-skills/g-ball-shot-window/
+scope: src/Game.Core/ClassicPadInput.cs; src/Game.Core/ClassicPadRouter.cs; src/Game.Core/Flow/T358Skills.cs; src/Game.Core/ClassicMatch.cs; tests/Game.Core.Tests/Flow/; tests/Game.Core.Tests/ClassicPadInputTests.cs; research/notes/T358-SKILLS.md; docs/DECISIONS.md; docs/SKILLS.ru.md; tasks/E32-t358-skills/g-ball-shot-window/
 owner:
 assignee: claude
 needs:
@@ -47,7 +47,7 @@ python scripts/task.py test Game.Net.Tests "MessageCodecTests|ResyncTests"
 ```
 
 ## Done when
-- [ ] Measurements and numbers in `NOTES.md`.
-- [ ] Assist implemented, tests green.
-- [ ] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
-- [ ] `status: done`, owner cleared, committed with `E32.g: …`.
+- [x] Measurements and numbers in `NOTES.md`.
+- [x] Assist implemented, tests green.
+- [x] `NOTES.md` written (files, confirmed findings, hypotheses, tests with numbers, handoff).
+- [x] `status: done`, owner cleared, committed with `E32.g: …`.

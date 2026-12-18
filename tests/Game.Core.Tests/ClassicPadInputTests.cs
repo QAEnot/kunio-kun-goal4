@@ -187,6 +187,8 @@ public class ClassicPadInputRomTests
             else if (random.Next(2) == 0) initial[0x04 + pad] = (byte)(initial[0x04 + pad] & 0xF0 | random.Next(1, 3) << 2);   // up or down
             if ((initial[0x459 + obj] & 0x7F) == 0x02) initial[0x459 + obj] ^= 0x01;
             initial[0xD9 + obj] = (byte)random.Next(2);                                                         // on screen or not
+            initial[0x578 + pad] = (byte)random.Next(3, 0xFF);           // E32.g: a partner wait the 2- and 4-frame windows end alike
+            if ((initial[0x459 + 12] & 0x7F) == 0x0A) initial[0x459 + 12] ^= 0x01;                               // and no lift to buffer for
             byte[] classic = (byte[])initial.Clone(), hack = (byte[])initial.Clone();
             try { ClassicPadRouter.Route(classic, pad, prg); }
             catch (Exception e) when (e is ClassicRomHangException or NotSupportedException) { continue; }

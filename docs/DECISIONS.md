@@ -139,3 +139,5 @@ the linked file.
   a simple document of all skills is wanted. [E32](../tasks/E32-t358-skills/GROUP.md)
 - 2026-12-18: skill rules are a game setting "Original / Hack (T358)", default Hack, host's value in netplay (as E23).
   [E32](../tasks/E32-t358-skills/GROUP.md)
+- 2026-12-18: input assist for the shot from the ball in Hack skills: A and B up to 4 frames apart are A+B (ROM: 2), an early
+  follow-up A/B waits up to 8 frames for the lifted ball; Original stays ROM-exact. [E32.g](../tasks/E32-t358-skills/g-ball-shot-window/NOTES.md)

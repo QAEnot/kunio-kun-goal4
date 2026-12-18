@@ -51,12 +51,14 @@ public sealed class T358SkillsTests
         skills.Spinner = 1;
         var bytes = new byte[T358Skills.Size];
         skills.Save(bytes);
-        Assert.Equal(new byte[] { 0x00, 0x08, 0x01 }, bytes);
+        Assert.Equal(new byte[] { 0x00, 0x08, 0x01, 0, 0, 0, 0 }, bytes);
         var back = new T358Skills();
         back.Load(bytes);
         Assert.True(back.Volley(11) && !back.Volley(0) && back.Spinner == 1 && back.Active);
-        Assert.Throws<ArgumentException>(() => back.Load(new byte[] { 0, 0x10, 0 }));
-        Assert.Throws<ArgumentException>(() => back.Load(new byte[] { 0, 0, 2 }));
+        Assert.Throws<ArgumentException>(() => back.Load(new byte[] { 0, 0x10, 0, 0, 0, 0, 0 }));
+        Assert.Throws<ArgumentException>(() => back.Load(new byte[] { 0, 0, 0, 0x29, 0, 0, 0 }));   // E32.g: 9 frames
+        Assert.Throws<ArgumentException>(() => back.Load(new byte[] { 0, 0, 0, 0x08, 0, 0, 0 }));   // no button
+        Assert.Throws<ArgumentException>(() => back.Load(new byte[] { 0, 0, 2, 0, 0, 0, 0 }));
         back.Clear();
         Assert.False(back.Active);
     }
@@ -68,13 +70,14 @@ public sealed class T358SkillsTests
         var match = new ClassicMatch(rom, new byte[ClassicMatch.StateSize]);
         byte[] snapshot = match.SaveState();
         Assert.Equal(ClassicMatch.SnapshotSize, snapshot.Length);
-        snapshot[ClassicMatch.SnapshotSize - 3] = 0x05;                          // objects 0 and 2 flagged
-        snapshot[ClassicMatch.SnapshotSize - 1] = 0x01;                          // $0785
+        snapshot[ClassicMatch.SnapshotSize - 7] = 0x05;                          // objects 0 and 2 flagged
+        snapshot[ClassicMatch.SnapshotSize - 5] = 0x01;                          // $0785
+        snapshot[ClassicMatch.SnapshotSize - 1] = 0x46;                          // E32.g: pad 3, A waiting 6 frames
         ulong before = match.Hash();
         match.LoadState(snapshot);
         Assert.Equal(snapshot, match.SaveState());
         Assert.NotEqual(before, match.Hash());
-        snapshot[ClassicMatch.SnapshotSize - 1] = 0x02;
+        snapshot[ClassicMatch.SnapshotSize - 5] = 0x02;
         Assert.Throws<ArgumentException>(() => match.LoadState(snapshot));
     }
 

@@ -27,20 +27,41 @@ namespace Kunio.Game.Core.Flow
     /// </list>
     /// `$0740..$074B` and `$0785` are the original's sound driver RAM, so the state is kept here and goes into the match's snapshot
     /// (<see cref="Size"/> bytes).
+    /// E32.g (developer, 2026-12-18): with the hack's skills the human pads also get an input assist for the shot from the ball, not
+    /// in the ROM: the A/B partner window is <see cref="PairWindow"/> frames and an early follow-up press is held (<see cref="FollowUp"/>).
     /// </summary>
     public sealed class T358Skills
     {
-        /// <summary>Bytes of <see cref="Save"/>: the `$0740+X` flags of objects 0..11 (bit X, little endian), `$0785`.</summary>
-        public const int Size = 3;
+        /// <summary>Bytes of <see cref="Save"/>: the `$0740+X` flags of objects 0..11 (bit X, little endian), `$0785`, then the follow-up
+        /// buffer of pads 0..3 (<see cref="Pending"/>, E32.g).</summary>
+        public const int Size = 3 + Pads;
         private const int Objects = 12;
+        private const int Pads = 4;
+
+        /// <summary>E32.g: the A/B partner window of the human pads in frames (the ROM's 07:FBA9 is 2): A and B up to 4 frames apart are
+        /// A+B. A lone A or B held down reaches the router 4 frames after the press instead of 2 (a shorter tap on its release).</summary>
+        public const int PairWindow = 4;
+
+        /// <summary>E32.g: frames an early follow-up A or B waits for the lifted ball (<see cref="FollowUp"/>).</summary>
+        public const int FollowUpFrames = 8;
+
+        /// <summary>E32.g: the lifted ball is in reach of the follow-up while it falls at this height or lower (`$0392`, high byte 0).
+        /// Machine-free measurement in Core (tasks/E32-t358-skills/g-ball-shot-window/NOTES.md): after A+B ($0E) the kick $07 meets the
+        /// falling ball when it starts at heights $28..$00, the pass $0D at $1D..$00.</summary>
+        internal const int ReachHeight = 0x1D;
 
         private int _volley;
+        private readonly byte[] _pending = new byte[Pads];
 
         /// <summary>`$0785`: the keeper's ball contact is skipped while not 0 (T3).</summary>
         public byte Spinner { get; internal set; }
 
         /// <summary>Anything differs from <see cref="Clear"/> (the snapshot hash takes the bytes then).</summary>
-        public bool Active => _volley != 0 || Spinner != 0;
+        public bool Active => _volley != 0 || Spinner != 0 || _pending[0] != 0 || _pending[1] != 0 || _pending[2] != 0 || _pending[3] != 0;
+
+        /// <summary>E32.g: the follow-up waiting on pad <paramref name="pad"/>: the A ($40) / B ($20) bits of `$0570` and the frames left
+        /// (low 4 bits); 0: none.</summary>
+        public byte Pending(int pad) => (uint)pad < Pads ? _pending[pad] : (byte)0;
 
         /// <summary>`$0740+X`: the next jump volley check of object <paramref name="x"/> passes.</summary>
         public bool Volley(int x) => (uint)x < Objects && (_volley >> x & 1) != 0;
@@ -57,6 +78,7 @@ namespace Kunio.Game.Core.Flow
             bytes[0] = (byte)_volley;
             bytes[1] = (byte)(_volley >> 8);
             bytes[2] = Spinner;
+            for (int i = 0; i < Pads; i++) bytes[3 + i] = _pending[i];
         }
 
         /// <summary>Reads <see cref="Save"/>'s bytes; throws <see cref="ArgumentException"/> for bytes it cannot produce.</summary>
@@ -64,8 +86,15 @@ namespace Kunio.Game.Core.Flow
         {
             if (bytes.Length < Size) throw new ArgumentException($"{Size} bytes.", nameof(bytes));
             if (bytes[1] > 0x0F || bytes[2] > 1) throw new ArgumentException("Unknown skill state.", nameof(bytes));
+            for (int i = 0; i < Pads; i++)
+            {
+                int b = bytes[3 + i];
+                if (b != 0 && ((b & 0x90) != 0 || (b & 0x60) == 0 || (b & 0x0F) == 0 || (b & 0x0F) > FollowUpFrames))
+                    throw new ArgumentException("Unknown skill state.", nameof(bytes));
+            }
             _volley = bytes[0] | bytes[1] << 8;
             Spinner = bytes[2];
+            bytes.Slice(3, Pads).CopyTo(_pending);
         }
 
         /// <summary>The state of a new match.</summary>
@@ -73,6 +102,42 @@ namespace Kunio.Game.Core.Flow
         {
             _volley = 0;
             Spinner = 0;
+            Array.Clear(_pending, 0, Pads);
+        }
+
+        /// <summary>
+        /// E32.g, the follow-up buffer (not in the ROM; the router after <see cref="ClassicPadGestures.Update(Span{byte}, int, ClassicPrgRom, int)"/>
+        /// of pad <paramref name="pad"/>, object <paramref name="obj"/>): while the ball is the object's lift (ball movement $0A, owner
+        /// `$04D6` = the object; A+B standing, $0E), a lone A or B (`$0570` $40 / $20 without $80) that comes before the falling ball is in
+        /// reach (<see cref="ReachHeight"/>) is taken out of `$0570` and given back on the first routed frame the ball is in reach, at
+        /// most <see cref="FollowUpFrames"/> frames later; then, or when the lift ends, it is dropped.
+        /// </summary>
+        internal void FollowUp(Span<byte> ram, int pad, int obj)
+        {
+            int edge = ram[0x570 + pad];
+            bool lift = (ram[0x459 + 12] & 0x7F) == 0x0A && ram[0x4D6] == obj;
+            if (!lift)
+            {
+                _pending[pad] = 0;
+                return;
+            }
+
+            bool reach = ram[0x43A] >= 0x80 && ram[0x3A5] == 0 && ram[0x392] <= ReachHeight;
+            if ((edge & 0x80) == 0 && (edge & 0x60) != 0 && !reach)
+            {
+                _pending[pad] = (byte)(edge & 0x60 | FollowUpFrames);
+                ram[0x570 + pad] = (byte)(edge & ~0x60);
+                return;
+            }
+
+            int pending = _pending[pad];
+            if (pending == 0) return;
+            if (reach)
+            {
+                ram[0x570 + pad] = (byte)(edge | pending & 0x60);
+                _pending[pad] = 0;
+            }
+            else _pending[pad] = (pending & 0x0F) > 1 ? (byte)(pending - 1) : (byte)0;
         }
 
         /// <summary>12:`$89A0`, every field frame before the objects (the hack's list 12:`$8001`): `$0785` counts down to 0.</summary>
