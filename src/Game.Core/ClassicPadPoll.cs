@@ -25,6 +25,9 @@ namespace Kunio.Game.Core
     /// </summary>
     public sealed class ClassicStepState
     {
+        /// <summary>Optional local output. The step owner clears it before running a new step.</summary>
+        public System.Collections.Generic.List<MatchFact>? Facts { get; set; }
+
         /// <summary>The next step continues the 07:CEA0 loop instead of starting at 07:C478.</summary>
         public bool Pad3Freeze { get; set; }
 

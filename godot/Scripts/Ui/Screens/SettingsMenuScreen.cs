@@ -170,6 +170,7 @@ public sealed class SettingsMenuScreen : UiScreen
             i => Settings.ShotRule = ShotRules[i]);
         AddValue("skills", t["settings.skills"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(SkillRules, Settings.SkillRule),
             i => Settings.SkillRule = SkillRules[i]);   // E32.f
+        if (!InRoom) AddValue("referee", t["settings.referee"], OnOff(t), Settings.Referee ? 0 : 1, i => Settings.Referee = i == 0);
         AddAction("controls", t["options.tab.controls"], () => Open(Page.Controls));
         AddAction("versions", t["settings.versions"], () => Open(Page.Versions));      // E30.i
         if (InRoom) AddAction("leave", t["settings.leave_room"], () => LeaveRoom?.Invoke());   // E22.f

@@ -24,6 +24,7 @@ public sealed class HostOptions
     public IReadOnlyList<string> Mods { get; private set; } = Array.Empty<string>();
     public string? Admin { get; private set; }
     public string? LogFile { get; private set; }
+    public string? RefereeDir { get; private set; }
     public string RoomName { get; private set; } = "Kunio";
 
     /// <summary>E30.g (docs/UPDATES.md §4): an unpacked release whose packages are offered to clients of another version; null: none.</summary>
@@ -83,6 +84,7 @@ Runs a dedicated netplay server. Clients need the server's address, port and roo
   --name <text>       the room name shown in the lobby (default Kunio)
   --shots <rule>      super shots: hack (T358's, default) or original
   --skills <rule>     character skills: hack (T358's, default) or original
+  --referee <dir>     write local match statistics, journal and OBS data (default off)
   --log <file>        also append the log to this file
   --update <dir>      an unpacked release (game/, server/ with their manifests): clients of another version are offered
                       its client, editor and the server for their platform; files are deflated once at start
@@ -159,7 +161,7 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
     private static bool Known(string name) =>
         name is "port" or "key-file" or "allow" or "max-players" or "max-spectators" or "pack" or "mods" or "admin" or "log" or "name" or "config" or "shots" or "skills"
             or "admin-port" or "admin-token-file" or "admin-bind" or "update" or "update-rate"
-            or "mednafen" or "mednafen-password-file";
+            or "mednafen" or "mednafen-password-file" or "referee";
 
     private bool Set(string name, string value, string? folder, out string error)
     {
@@ -193,6 +195,10 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
                 AdminPort = adminPort;
                 return true;
             case "admin-token-file": _adminTokenFile = PathFrom(folder, value); return true;
+            case "referee":
+                if (string.IsNullOrWhiteSpace(value)) { error = "--referee needs a directory or off"; return false; }
+                RefereeDir = value.Equals("off", StringComparison.OrdinalIgnoreCase) ? null : PathFrom(folder, value);
+                return true;
             case "update": UpdateDir = PathFrom(folder, value); return true;                // E30.g
             case "update-rate":
                 if (!double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double rate) || rate < 0.01 || rate > 1000)

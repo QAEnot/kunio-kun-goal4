@@ -136,6 +136,9 @@ namespace Kunio.Game.Net.Server
 
         /// <summary>The running match, null outside phase Match.</summary>
         public INetMatch? Match { get; private set; }
+        private Core.IMatchObserver? _referee;
+        private Core.Flow.Series? _recordedSeries;
+        private Guid _seriesId;
 
         /// <summary>The next step to confirm (the number of confirmed steps of the running match).</summary>
         public int NextStep => _clock?.Step ?? 0;
@@ -321,7 +324,7 @@ namespace Kunio.Game.Net.Server
         {
             if (Closed) return;
             Log?.Invoke("server shutting down");
-            if (Match != null) { Match = null; _breakSince = -1; _goneSince = -1; Lobby.AbandonMatch(); }
+            if (Match != null) { EndObservation(); Match = null; _breakSince = -1; _goneSince = -1; Lobby.AbandonMatch(); }
             Close();
         }
 
@@ -337,6 +340,7 @@ namespace Kunio.Game.Net.Server
 
         public void Dispose()
         {
+            EndObservation();
             _transport.Connected -= _handshake.OnConnected;
             _transport.Received -= OnReceived;
             _transport.Disconnected -= OnDisconnected;
@@ -651,6 +655,7 @@ namespace Kunio.Game.Net.Server
                 case AdminActionKind.AbortMatch:
                     why = Match == null ? "no match" : "";
                     if (why.Length > 0) break;
+                    EndObservation();
                     Match = null;                                                       // as "everybody gone" (E5.q), the room stays open
                     _breakSince = -1;
                     _goneSince = -1;
@@ -929,6 +934,26 @@ namespace Kunio.Game.Net.Server
                 ModTeams = _options.TeamMatchFactory != null ? new[] { Lobby.ModTeam(0), Lobby.ModTeam(1) } : new[] { -1, -1 },
             };
             Broadcast(_start);
+            if (_options.Referee != null && match is ClassicNetMatch classic && Lobby.Config.Mode != Core.Flow.MatchMode.PenaltyTraining)
+            {
+                if (_recordedSeries != Lobby.Series)
+                {
+                    _recordedSeries = Lobby.Series;
+                    _seriesId = Guid.NewGuid();
+                }
+                var names = new string[Humans + 1];
+                for (int n = 1; n <= Humans; n++)
+                {
+                    int id = Lobby.HolderOf(n);
+                    names[n] = Lobby.HasPlayer(id) ? Lobby.NameOf(id) : "";
+                }
+                try
+                {
+                    _referee = _options.Referee(_start, names, _seriesId);
+                    classic.Match.Facts = new List<Core.MatchFact>();
+                }
+                catch (Exception e) { Log?.Invoke($"referee unavailable: {e.Message}"); }
+            }
             _watching.Clear();                                                          // E30.c: everybody here has this Start
             foreach (int id in Lobby.PlayerIds) _watching.Add(id);
             MatchStarted?.Invoke(seed, hash);
@@ -1162,6 +1187,7 @@ namespace Kunio.Game.Net.Server
 
             if (now - _goneSince < PlayerSessions.KeptMs) return true;
             Log?.Invoke($"no human came back in 5 minutes: the match ends without a result after {_history.Count} steps; the room closes");
+            EndObservation();
             Match = null;
             _breakSince = -1;
             _goneSince = -1;
@@ -1273,6 +1299,15 @@ namespace Kunio.Game.Net.Server
             }
 
             match.Step(inputs);
+            if (_referee != null && match is ClassicNetMatch classic)
+            {
+                try { _referee.Record(classic.Match.Ram, classic.Match.Humans, classic.Match.Facts!); }
+                catch (Exception e)
+                {
+                    Log?.Invoke($"referee stopped: {e.Message}");
+                    EndObservation();
+                }
+            }
             _history.Add(new ConfirmedStep(inputs, applied));
             if ((k + 1) % HashInterval == 0)
             {
@@ -1355,10 +1390,31 @@ namespace Kunio.Game.Net.Server
             return "";
         }
 
+        private void EndObservation(bool finished = false)
+        {
+            if (_referee == null) return;
+            var observer = _referee;
+            _referee = null;
+            if (Match is ClassicNetMatch classic) classic.Match.Facts = null;
+            try
+            {
+                observer.End(finished);
+                if (!finished || !(observer is Core.IMatchResultSource source)) return;
+                foreach (var chunk in ReportChunk.Split(source.ExportResult()))
+                {
+                    foreach (int peer in _playerOfPeer.Keys)
+                        if (_handshake.Peers.TryGetValue(peer, out var p) && p.AcceptsReports && !p.FloorOnly)
+                            Send(peer, chunk);
+                }
+            }
+            catch (Exception e) { Log?.Invoke($"referee export failed: {e.Message}"); }
+        }
+
         private void Finish(INetMatch match)
         {
             int winner = match.Winner;
             _finalClock = match.Clock;                                                  // E30.j: the result's score for RoomInfo
+            EndObservation(finished: true);
             Match = null;
             Lobby.FinishMatch(winner);
             Log?.Invoke($"match over after {_history.Count} steps, winner {winner}");

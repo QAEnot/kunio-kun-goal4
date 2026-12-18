@@ -31,6 +31,26 @@ public sealed class PpuFrameSource : IDisposable
     private readonly bool _modern, _fill;
     private int _canvas = ModernView.WideWidth << 16 | ModernView.WideHeight;   // E19.g: the fill canvas (width << 16 | height), any thread
     private readonly ClassicPresentation _presentation;
+    private IMatchObserver? _referee;
+
+    // Only the offline match enables this. Network pictures can rerun steps.
+    public (string Series, string Match)? Recording { get; private set; }
+
+    public void Observe(IMatchObserver observer, string series, string match)
+    {
+        Recording = (series, match);
+        _presentation.StepState.Facts = new List<MatchFact>();
+        _referee = observer;
+    }
+
+    private void EndObservation()
+    {
+        if (_referee == null) return;
+        try { _referee.End(Kunio.Game.Core.Flow.MatchRules.IsOver(_ram)); }
+        catch (Exception e) { Godot.GD.PrintErr($"Referee export failed: {e.Message}"); }
+        _referee = null;
+        _presentation.StepState.Facts = null;
+    }
     private readonly ClassicPrgRom _rom;
     private readonly byte[] _ram;
     private readonly Queue<Frame> _frames = new();
@@ -448,7 +468,8 @@ public sealed class PpuFrameSource : IDisposable
     public void Dispose()
     {
         lock (_gate) { _quit = true; Monitor.PulseAll(_gate); }
-        _worker?.Join(1000);
+        if (_worker == null) EndObservation();
+        else _worker.Join(1000);
     }
 
     /// <summary>Runs the same steps on the calling thread and on the worker and compares every frame and APU write.
@@ -508,7 +529,7 @@ public sealed class PpuFrameSource : IDisposable
             lock (_gate)
             {
                 while (!_running && !_quit) Monitor.Wait(_gate);
-                if (_quit) return;
+                if (_quit) break;
             }
             ExceptionDispatchInfo? error = null;
             try { RunStep(_pads); }
@@ -520,11 +541,26 @@ public sealed class PpuFrameSource : IDisposable
                 Monitor.PulseAll(_gate);
             }
         }
+        EndObservation();
     }
 
     private void RunStep(ReadOnlySpan<byte> pads)
     {
-        try { _presentation.Step(_ram, _rom, pads, Enqueue, _apu); }
+        try
+        {
+            var facts = _presentation.StepState.Facts;
+            facts?.Clear();
+            _presentation.Step(_ram, _rom, pads, Enqueue, _apu);
+            if (_referee != null && facts != null)
+            {
+                try { _referee.Record(_ram, Humans, facts); }
+                catch (Exception e)
+                {
+                    Godot.GD.PrintErr($"Referee stopped: {e.Message}");
+                    EndObservation();
+                }
+            }
+        }
         finally
         {
             Publish();

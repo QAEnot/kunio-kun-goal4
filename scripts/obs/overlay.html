@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>Арбитр · Матч</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:transparent;color:#f5fbff;font:600 20px/1.1 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums}
+main{width:1080px;padding:12px;--left:#53efc1;--right:#ff9775;--panel:rgba(12,21,37,.966)}
+header{display:grid;grid-template-columns:1fr 192px 1fr;height:92px;background:var(--panel);border-radius:8px;overflow:hidden}
+.team{display:flex;align-items:center;gap:15px;min-width:0;padding:0 20px;border-left:8px solid var(--left);font-size:30px}
+.team:last-child{flex-direction:row-reverse;border:0;border-right:8px solid var(--right)}
+.team b{margin-left:auto;color:var(--left);font-size:56px}
+.team:last-child b{margin:0 auto 0 0;color:var(--right)}
+span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.center{background:#27344b;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px}
+.center b{font-size:31px}
+small,.labels{font-size:14px;letter-spacing:1px;color:#b5c5d9;text-transform:uppercase}
+section{margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+article{min-width:0;border-radius:8px;background:var(--panel);padding:10px 16px;color:var(--left)}
+article+article{color:var(--right)}
+.row{display:grid;grid-template-columns:45px 1fr 118px 40px 42px;gap:8px;align-items:center;height:45px;border-top:1px solid #ffffff1a}
+.row span:nth-child(2){color:#fff}
+.row span:nth-child(3){color:#adc0d6;font-size:17px}
+.row span:nth-last-child(-n+2){text-align:center}
+.labels{height:31px;border-top:0;font-size:13px}
+.labels span:nth-child(2),.labels span:nth-child(3){font-size:13px;color:inherit}
+footer{display:flex;background:var(--panel);border-radius:8px;margin-top:8px;padding:14px 0}
+.stat{flex:1;text-align:center;border-right:1px solid #ffffff26}
+.stat:last-child{border:0}
+.stat div{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px;color:#8195ae}
+.stat b{font-size:25px;color:var(--left)}
+.stat b:last-child{color:var(--right)}
+</style>
+<main id="card" hidden></main>
+<script>
+const view = new URLSearchParams(location.search).get("view") || "lineups"
+const card = document.getElementById("card")
+function node(tag, value, cls) {
+  const item = document.createElement(tag)
+  if (value !== undefined) item.textContent = value
+  if (cls) item.className = cls
+  return item
+}
+function row(values, labels) {
+  const line = node("div", undefined, labels ? "row labels" : "row")
+  line.append(...values.map(v => node("span",v)))
+  return line
+}
+const time = secs => Math.floor(secs/60) + ":" + String(secs%60).padStart(2,"0")
+function render(data) {
+  const pk = data.shootout || data.teams.some(t => t.stats.penaltyMode.attempts)
+  const header = node("header"), rows = node("section"), totals = node("footer")
+  const middle = node("div", undefined, "center")
+  const phase = pk ? "Пенальти" : "Тайм " + data.half
+  const clock = data.status === "live" ? time(data.clockSeconds) : data.status === "finished" ? "Финал" : "Прерван"
+  middle.append(node("small","Игра " + data.game + " · " + phase),node("b",clock))
+  for (const team of data.teams) {
+    const title = node("div", undefined, "team")
+    title.append(node("span",team.name),node("b",team.score))
+    header.append(title)
+    if (!team.side) header.append(middle)
+    const panel = node("article")
+    panel.append(row(["Поз","Игрок","Персонаж","Г",pk ? "С" : "П"], true))
+    const active = data.rows.filter(r => r.active && r.participant.side === team.side)
+    active.sort((a,b) => a.participant.position - b.participant.position)
+    for (const {participant:p,stats:s} of active) {
+      const mode = s.penaltyMode
+      panel.append(row([p.role, p.player, p.characterName, pk ? mode.goals : s.goals,
+        pk ? mode.caught + mode.deflected : s.assists]))
+    }
+    rows.append(panel)
+  }
+  function metric(label, get) {
+    const stat = node("div", undefined, "stat"), numbers = node("div")
+    numbers.append(node("b",get(data.teams[0].stats)),node("span","/"),node("b",get(data.teams[1].stats)))
+    stat.append(node("small",label),numbers)
+    totals.append(stat)
+  }
+  if (pk) {
+    metric("Попытки",s => s.penaltyMode.attempts)
+    metric("Голы",s => s.penaltyMode.goals)
+    metric("В руки",s => s.penaltyMode.caught)
+    metric("Отбито",s => s.penaltyMode.deflected)
+    metric("Мимо",s => s.penaltyMode.missed)
+  } else {
+    metric("Владение",s => time(Math.floor(s.possessionMs / 1000)))
+    metric("Удары",s => s.shots)
+    metric("Защиты",s => s.successfulDefences)
+    metric("Угловые",s => s.corners)
+    metric("Фолы",s => s.fouls)
+  }
+  card.replaceChildren(header)
+  if (view === "lineups") card.append(rows)
+  if (view !== "score") card.append(totals)
+  card.hidden = false
+}
+let previous = "", failures = 0
+async function update() {
+  try {
+    const response = await fetch("/current.json", {cache:"no-store"})
+    if (!response.ok) throw Error()
+    const data = await response.json()
+    const key = [data.matchId, data.step, data.status].join("/")
+    if (previous !== key || card.hidden) render(data)
+    previous = key
+    failures = 0
+  } catch {
+    if (++failures > 4) card.hidden = true
+  }
+  setTimeout(update, 500)
+}
+update()
+</script>
+</html>

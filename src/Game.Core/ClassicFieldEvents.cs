@@ -52,6 +52,9 @@ namespace Kunio.Game.Core
                 ram[0x59] = 6;
                 ClassicCpuSpace.FarCallEffects(ram, rom, 0x29);
                 SetPieceSetup(ram, rom);
+                ClassicStepState.Current?.Facts?.Add(new MatchFact((script & 4) != 0 ? MatchAction.ThrowIn :
+                    ram[0x4D6] >= 10 ? MatchAction.GoalKick : MatchAction.Corner, ram[0x4D6],
+                    Flow.CornerGuard.Corner(ram).Top ? 0 : 1, other: ram[0x68B]));
                 if (ClassicStepState.Current?.Humans is { } humans) Flow.HumanSetPiece.Take(ram, humans);   // E6.e: the AI takes it
                 if (ClassicStepState.Current is { Rules: { } })
                 {

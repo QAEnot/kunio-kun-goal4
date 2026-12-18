@@ -236,6 +236,9 @@ public static class HostCommand
                 (config, seed) => ClassicNetMatch.Create(content.Rom, config, seed))
             {
                 RoomId = id,
+                Referee = options.RefereeDir is { } stats ? (start, names, series) => new Kunio.Game.Content.Statistics.MatchReferee(
+                    stats, content.Teams, Kunio.Game.Content.Text.Strings.Create("ru", content.Text), start.Config, start.ModTeams, names,
+                    series, start.Series.Games + 1) : null,
                 RoomName = live.RoomName,                                           // E29.f: admin-state.json over server.conf
                 AdminName = options.Admin,
                 MaxPlayers = live.MaxPlayers,

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using Kunio.Game.Content.Statistics;
 using Godot;
 using Kunio.Client.Boot;
 using Kunio.Game.Net.Authentication;
@@ -37,6 +38,8 @@ public static partial class NetSession
 
     /// <summary>Log lines of the client and the host, newest last (the lobby shows the tail).</summary>
     public static readonly List<string> Log = new();
+    public static readonly List<ReviewEntry> Reports = new();
+    public static bool CurrentReport { get; private set; }
 
     /// <summary>Smoke (<c>--smoke-netplay</c>): more in-process clients, ticked with <see cref="Client"/>, and a pilot per client.</summary>
     public static readonly List<NetClient> Extra = new();
@@ -57,11 +60,16 @@ public static partial class NetSession
         byte[] hash = Convert.FromHexString(GameplayHashText);
         var settings = new Kunio.Client.Settings.SettingsStore().Load();
         var text = Kunio.Client.Settings.ClientText.For(settings);
-        var teams = KunioSession.Content?.Teams.Entries;
+        var registry = KunioSession.Content?.Teams;
+        var teams = registry?.Entries;
+        string? stats = settings.Referee && SmokeSeconds == 0 ? ProjectSettings.GlobalizePath("user://referee") : null;
         ServerOptions Options(Func<long> clock) => new ServerOptions(RoomKey.FromText(key), Hello.CurrentGameVersion, hash, clock,
             (config, seed) => ClassicNetMatch.Create(prg, config, seed))
         {
             RoomName = roomName,
+            Referee = stats != null && registry != null ? (start, names, series) =>
+                new Kunio.Game.Content.Statistics.MatchReferee(stats, registry, text, start.Config, start.ModTeams, names,
+                    series, start.Series.Games + 1) : null,
             // E7.m: the registry's teams; a mod team's record from the registry (listen server).
             TeamLooks = KunioSession.Content?.Teams.Looks(),
             // E30.u: RoomInfo names a mod team as this host does (a classic one: by its number, in the reader's language).
@@ -79,6 +87,7 @@ public static partial class NetSession
         Host = ServerThread.Start(port, Options, relay);
         Host.Hashed += (step, h) => { lock (HostHashes) HostHashes[step] = h; };
         AddLog(relay == null ? $"hosting on UDP {Host.Port}" : $"hosting via Mednafen TCP {Host.Port}");
+        if (stats != null) AddLog($"referee: {stats}");
         if (relay == null) PrepareOwnUpdates(Host);
         return Host;
     }
@@ -219,12 +228,22 @@ public static partial class NetSession
                 if (ReferenceEquals(client, Client)) Tap = tap;
                 return tap;
             }, token, role, Platform);
+        var reports = new ReportReceiver();
+        client.MatchStarted += _ => { if (ReferenceEquals(client, Client)) CurrentReport = false; };
         client.Log += line => AddLog($"{name}: {line}");
         client.Other += m =>                                                    // E7.w: the server's mods
         {
             if (Mednafen && m is ModList or ModChunk or PackageChunk) return;
             if (Mednafen && m is UpdateOffer { Packages.Count: > 0 }) return;
             if (m is ModList list) BeginDownload(client, list);
+            else if (m is ReportChunk report && ReferenceEquals(client, Client) && reports.Receive(report) is { } bytes
+                && MatchReview.Decode(bytes) is { } review)
+            {
+                if (Reports.Count > 0 && Reports[0].Report.SeriesId != review.Report.SeriesId) Reports.Clear();
+                if (Reports.All(e => e.Report.MatchId != review.Report.MatchId))
+                    Reports.Insert(0, new ReviewEntry(review));
+                CurrentReport = true;
+            }
             else if (m is ModChunk chunk && ReferenceEquals(client, s_downloadClient)) OnChunk(client, chunk);
             else if (m is UpdateOffer offer && ReferenceEquals(client, Client))   // E30.h: the server's version
             {
@@ -274,6 +293,8 @@ public static partial class NetSession
     /// <summary>Quits the room (the slot is freed) and, if this client hosts, stops the host.</summary>
     public static void Leave(bool stopHost = true)
     {
+        Reports.Clear();
+        CurrentReport = false;
         if (Client is { Stage: not NetClientStage.Closed }) LastRoom = null;     // quitting frees the slot: nothing to reconnect to
         Client?.Quit();
         Client?.Dispose();

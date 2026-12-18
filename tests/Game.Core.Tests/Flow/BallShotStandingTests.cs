@@ -47,6 +47,7 @@ public sealed class BallShotStandingTests
 
     private static void Kick(ClassicMatch m, int input, int action, int ball, int hold = 2, int aim = 0)
     {
+        m.Facts = [];
         int initialHeight = m.Ram[0x386], peak = initialHeight;
         bool started = false;
         for (int i = 0; i < 20; i++)
@@ -59,6 +60,9 @@ public sealed class BallShotStandingTests
             if (m.Ram[0x465] is not (0x84 or 0x85)) continue;
             Assert.True(started && peak > initialHeight, $"Expected hop {action:X2}, got {move:X2}");
             Assert.Equal(ball, m.Ram[0x465]);
+            var kick = Assert.Single(m.Facts.Where(f => f.Action is MatchAction.Pass or MatchAction.Shot or MatchAction.PassShot));
+            Assert.Equal(action != 0x39 ? MatchAction.Shot : ball == 0x85 ? MatchAction.PassShot : MatchAction.Pass, kick.Action);
+            Assert.Equal(0, kick.Player);
             if (action == 0x37) Assert.True(m.Ram[0x392] < m.Ram[0x386]); // ball at the foot
             if (action == 0x38) Assert.True(m.Ram[0x392] > m.Ram[0x386]); // ball raised for the header
             return;

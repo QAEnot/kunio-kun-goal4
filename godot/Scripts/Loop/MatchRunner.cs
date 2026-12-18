@@ -508,6 +508,32 @@ public partial class MatchRunner : Node
         return _humanPads;
     }
 
+    private static Series? s_recordedSeries;
+    private static Guid s_seriesId;
+
+    private void ObserveOffline(MatchConfig config)
+    {
+        if ((!_settings.Referee && FlowPilot.ReportDirectory == null) || config.Mode == MatchMode.PenaltyTraining || KunioSession.SmokeMatchSeconds > 0) return;
+        var series = Kunio.Client.Ui.Screens.TeamSelectView.Series;
+        if (series == null || series != s_recordedSeries)
+        {
+            s_recordedSeries = series;
+            s_seriesId = Guid.NewGuid();
+        }
+        try
+        {
+            var registry = KunioSession.Content?.Teams ?? Kunio.Game.Content.TeamFiles.TeamRegistry.Build(
+                KunioSession.Prg!, "classic", []);
+            var entries = registry.Entries.ToList();
+            int Mod(int team) => TeamChoice.Entry(config, team) is { } entry ? entries.IndexOf(entry) : -1;
+            var names = Enumerable.Range(0, 13).Select(i => $"P{i}").ToArray();
+            var referee = new Kunio.Game.Content.Statistics.MatchReferee(FlowPilot.ReportDirectory ?? ProjectSettings.GlobalizePath("user://referee"),
+                registry, ClientText.For(_settings), config, [Mod(0), Mod(1)], names, s_seriesId, (series?.Games ?? 0) + 1);
+            _match!.Observe(referee, s_seriesId.ToString("N"), referee.MatchId);
+        }
+        catch (Exception e) { GD.PrintErr($"Referee unavailable: {e.Message}"); }
+    }
+
     private void OpenMatch()
     {
         byte[] chr = KunioSession.Chr!;
@@ -518,6 +544,7 @@ public partial class MatchRunner : Node
         {
             _match.Rules = new MatchRules(config, Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0);
             _match.Teams = KunioSession.StartTeams;                             // E7.j
+            ObserveOffline(config);
             if (KunioSession.StartHumans is { } saved)
             {
                 var humans = new HumanControl();                                // E6.h: an extended line-up steps 12 bytes by human number
@@ -612,6 +639,7 @@ public partial class MatchRunner : Node
         goals[config.HostTeam] = Bcd(left);
         goals[config.HostTeam ^ 1] = Bcd(right);
         Kunio.Client.Ui.Screens.ResultsView.Last = (config, goals, winner);
+        Kunio.Client.Ui.Screens.ResultsView.Recording = _match.Recording;
         GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.ResultsView.ScenePath);
     }
 

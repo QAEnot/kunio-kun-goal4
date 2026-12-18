@@ -56,6 +56,13 @@ namespace Kunio.Game.Core
         /// <summary>Steps run since construction or the last <see cref="LoadState"/>.</summary>
         public long Steps { get; private set; }
 
+        /// <summary>Optional observation buffer, cleared at each step. Never serialized or hashed.</summary>
+        public System.Collections.Generic.List<MatchFact>? Facts
+        {
+            get => _state.Facts;
+            set => _state.Facts = value;
+        }
+
         public ReadOnlySpan<byte> Ram => _ram;
 
         /// <summary>APU registers written by the sound driver (presentation output, not state).</summary>
@@ -65,6 +72,7 @@ namespace Kunio.Game.Core
         /// number (index 0 = human 1), which reach the RAM through <see cref="Flow.HumanWindow"/>.</summary>
         public void Step(ReadOnlySpan<byte> pads)
         {
+            Facts?.Clear();
             Flow.HumanControl? humans = _state.Humans;
             if (humans == null && pads.Length != ClassicPadPoll.PadCount) throw new ArgumentException("Four pad bytes are required.", nameof(pads));
             if (humans != null && pads.Length != Flow.HumanControl.Humans) throw new ArgumentException("Twelve pad bytes are required.", nameof(pads));

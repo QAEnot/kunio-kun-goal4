@@ -13,6 +13,7 @@ public partial class ResultsView : UiScreenView
 
     /// <summary>The finished match: its config, goals of config teams 0 and 1, and the winner (config team, -1 a draw).</summary>
     public static (MatchConfig Config, int[] Goals, int Winner)? Last { get; internal set; }
+    public static (string Series, string Match)? Recording { get; internal set; }
 
     protected override byte Tune => Kunio.Client.Audio.MenuMusic.Results;                    // E14.o
 
@@ -24,6 +25,7 @@ public partial class ResultsView : UiScreenView
         int[] wins = series == null ? new[] { 0, 0 } : new[] { series.Wins(0), series.Wins(1) };
         var screen = new ResultsScreen(text, new[] { TeamChoice.Name(text, config, 0), TeamChoice.Name(text, config, 1) }, goals, wins, winner);
         screen.Next += () => { if (ReadPads) GetTree().ChangeSceneToFile(TeamSelectView.ScenePath); };
+        if (Recording is { } recording) screen.Statistics += () => StatisticsView.Open(this, recording: recording);
         return screen;
     }
 }

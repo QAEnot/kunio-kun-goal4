@@ -138,6 +138,7 @@ public sealed class MessageCodecTests
                 Bytes(r, 32))).ToList())).ToList()),                                       // E7.w
         [MessageType.ModRequest] = r => new ModRequest(r.Next(16), r.Next(255), r.Next(ModFile.MaxSize + 1)),
         [MessageType.ModChunk] = r => new ModChunk(r.Next(16), r.Next(255), r.Next(ModFile.MaxSize + 1), Bytes(r, r.Next(ModChunk.MaxData + 1))),
+        [MessageType.ReportChunk] = r => new ReportChunk(0, 4096, Bytes(r, r.Next(1, ReportChunk.MaxData + 1))),
     };
 
     public static IEnumerable<object[]> Types() => Enum.GetValues<MessageType>().Select(t => new object[] { t });

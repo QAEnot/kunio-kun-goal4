@@ -219,6 +219,7 @@ namespace Kunio.Game.Core
             else take = a >= ram[0x4F0];
             if (take)
             {
+                MatchFact.Contact(ram, player, 0x17);
                 ClassicBallMotion.ResetPower(ram);
                 ram[0x465] = 0x17;
                 ram[0x4D6] = (byte)player;
@@ -297,6 +298,7 @@ namespace Kunio.Game.Core
         /// <summary>AD8B. Returns Y = movement (TAY).</summary>
         private static int SetBall(Span<byte> ram, byte movement, ClassicPrgRom rom)
         {
+            MatchFact.Contact(ram, ram[0x4D6], movement);
             ram[0x465] = movement;
             ram[0x492] = ClassicCpuSpace.Bank06(rom, 0xAC4D + movement);
             return movement;

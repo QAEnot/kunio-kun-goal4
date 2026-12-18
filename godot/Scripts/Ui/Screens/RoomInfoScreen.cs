@@ -75,9 +75,12 @@ public sealed class RoomInfoScreen : UiScreen
         {
             canvas.Centred(16, Cut(_s.Title, Chars + 2), UiColors.Text);
             int y = Top;
+            // A full room can have 12 players and 16 spectators. Keep result actions in reach.
+            int limit = _s._actions.Exists(a => a.Id == "stats") ? canvas.Height - 14 * _s._actions.Count - 12 : int.MaxValue;
             foreach (Line line in _s._lines)
                 foreach (string part in JoinMenuScreen.Wrap(line.Text, Chars))
                 {
+                    if (y + RowStep > limit) break;
                     canvas.Text(Left, y, part, line.Colour);
                     y += RowStep;
                 }

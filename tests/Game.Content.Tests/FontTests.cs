@@ -87,6 +87,18 @@ public sealed class FontTests : IDisposable
     }
 
     [SkippableFact]
+    public void RefereeLabelsFitTheMenuAndHaveGlyphsInBothLanguages()
+    {
+        var font = PixelFont.Create(new[] { T358Font.Extract(T358()) });
+        foreach (var table in Strings.BuiltIn)
+            foreach (var item in table.Strings.Where(s => s.Key.StartsWith("stats.", StringComparison.Ordinal) || s.Key == "settings.referee"))
+            {
+                Assert.True(PixelFont.Measure(item.Value) <= 240, item.Key);
+                Assert.All(item.Value, c => Assert.True(font.Covers(c.ToString()), item.Key + " " + c));
+            }
+    }
+
+    [SkippableFact]
     public void T358FontWithTheBuiltInGlyphsCoversTheScreens()
     {
         IReadOnlyDictionary<string, byte[]> glyphs = T358Font.Extract(T358());

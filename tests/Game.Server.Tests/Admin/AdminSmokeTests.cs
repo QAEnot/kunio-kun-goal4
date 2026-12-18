@@ -63,7 +63,7 @@ public sealed class AdminSmokeTests
         int udp = FreePort(true), tcp = FreePort(false);
         string conf = Path.Combine(dir, "server.conf");
         File.WriteAllText(Path.Combine(dir, "key.txt"), "smoke-room-key\n");
-        File.WriteAllText(conf, $"port {udp}\nkey-file key.txt\npack packs/classic\nname Smoke\nadmin-port {tcp}\n");
+        File.WriteAllText(conf, $"port {udp}\nkey-file key.txt\npack packs/classic\nname Smoke\nadmin-port {tcp}\nreferee stats\n");
 
         var inner = new StringWriter();
         var log = TextWriter.Synchronized(inner);
@@ -146,6 +146,13 @@ public sealed class AdminSmokeTests
             // A setting is refused in the match, accepted after abort.
             Assert.Equal(1, Cli("settings", "halfSeconds=180").Code);
             Assert.Equal(0, Cli("abort").Code);
+            using var report = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(dir, "stats", "current.json")));
+            var result = report.RootElement;
+            Assert.Equal("aborted", result.GetProperty("status").GetString());
+            Assert.True(result.GetProperty("step").GetInt32() >= step);
+            Assert.Contains(result.GetProperty("rows").EnumerateArray(),
+                row => row.GetProperty("participant").GetProperty("player").GetString() == "beta");
+            Assert.DoesNotContain("smoke-room-key", result.GetRawText());
             Assert.True(Wait(() => a.Lobby?.Phase == LobbyPhase.Room, 5000, Pump));
             Assert.Equal(0, Cli("settings", "halfSeconds=180").Code);
             Assert.True(Wait(() => a.Lobby?.Config.HalfSeconds == 180, 5000, Pump));

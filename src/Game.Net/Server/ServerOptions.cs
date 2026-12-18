@@ -35,6 +35,9 @@ namespace Kunio.Game.Net.Server
         /// -1 classic). Null: <see cref="MatchFactory"/> (mod teams play their look).</summary>
         public Func<MatchConfig, ushort, int, int, INetMatch>? TeamMatchFactory { get; set; }
 
+        /// <summary>Local host option. The names are indexed by match human number, 0 being the AI.</summary>
+        public Func<Messages.Start, string[], Guid, Core.IMatchObserver>? Referee { get; set; }
+
         /// <summary>E7.w: the mods of the server's content, offered to every client after Welcome (<see cref="Mods.ModOfferSet"/>);
         /// null or empty: no ModList is sent.</summary>
         public Mods.ModOfferSet? Mods { get; set; }

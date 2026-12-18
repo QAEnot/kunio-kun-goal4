@@ -17,6 +17,7 @@ namespace Kunio.Game.Net.Messages
         ModList = 0x16,
         ModRequest = 0x17,
         ModChunk = 0x18,
+        ReportChunk = 0x19,
         Input = 0x20,
         Confirmed = 0x21,
         Ping = 0x22,
