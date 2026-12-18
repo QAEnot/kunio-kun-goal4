@@ -32,9 +32,9 @@ no flag.
 1. Replace the range cell of `ColSkills` with a flags editor (popup with 8 checkboxes or a check list); the cell
    text lists the names of the bits that are on (short form), empty for 0.
 2. Strings `editor.skill.<mask>` (RU/EN) in `data/text/*.json`, names from the registry:
-   $80 dodge (Germany/England style), $40 jumping knee, $20 air volley (Sadzhi), $10 keeper's special B (GK only),
-   $08 drill, $04 high jump, $02 jump at the carrier, $01 no slip in bad weather (normally set by condition).
-   Names still marked hypothesis in the registry get a neutral name; the tooltip says what the move is.
+   $80 Dodge / Уклонение, $40 Knee / Колено, $20 Jump volley / Удар в прыжке, $10 Spinner / Вертушка (GK only),
+   $08 Drill / Сверло, $04 High jump / Высокий прыжок, $02 Krutyshka / Крутышка, $01 No slip / Без скольжения
+   (normally set by condition). The tooltip says what the move is and its buttons (registry).
 3. A note in the tooltip of $10: works only for slot 5 (keeper).
 
 ## Do not
