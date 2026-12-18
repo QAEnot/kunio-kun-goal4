@@ -21,6 +21,7 @@ public static class AdminSettings
         FieldSurface surface = c.Surface;
         ClassicViewRule view = c.ViewRule;
         ShotRule shots = c.ShotRule;
+        SkillRule skills = c.SkillRule;
         foreach (JsonProperty p in body.EnumerateObject())
         {
             JsonElement v = p.Value;
@@ -44,6 +45,7 @@ public static class AdminSettings
                 case "allowSameTeam": sameTeam = Bool(p); break;
                 case "view": view = Enum<ClassicViewRule>(p); break;
                 case "shots": shots = Enum<ShotRule>(p); break;
+                case "skills": skills = Enum<SkillRule>(p); break;
                 default: throw new ArgumentException($"unknown field '{p.Name}'");
             }
         }
@@ -52,7 +54,7 @@ public static class AdminSettings
         return new MatchConfig(humans0: 0, humans1: 0, mode: mode, overtime: overtime, overtimeSeconds: overtimeSeconds, penalties: penalties,
             hostTeam: c.HostTeam, selectSwitch: c.SelectSwitch, halfSeconds: half, botSpeed: bots, humidity: humidity, rain: rain, wind: wind,
             surface: surface, lightning: lightning, tornado: tornado, autoban: autoban, autobanCount: autobanCount,
-            captainMayMoveHumans: captainMayMove, allowSameTeam: sameTeam, viewRule: view, shotRule: shots);
+            captainMayMoveHumans: captainMayMove, allowSameTeam: sameTeam, viewRule: view, shotRule: shots, skillRule: skills);
     }
 
     private static int Int(JsonProperty p) =>

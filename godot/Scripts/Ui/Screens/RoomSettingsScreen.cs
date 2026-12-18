@@ -9,8 +9,8 @@ namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
 /// E5.s: the netplay room's match settings, one screen in the game's UI kit: the mode (as the main menu: Minibattle with +penalties and
-/// +overtime, PK tournament, PK training), the half time (1-10 min), bot speed, humidity, the view rule (16:9 / 4:3) and the super shots
-/// (original / hack). The host edits it (Start or A on the last row: <see cref="Started"/> with <see cref="ToConfig"/>; B on the first row
+/// +overtime, PK tournament, PK training), the half time (1-10 min), bot speed, humidity, the view rule (16:9 / 4:3), the super shots
+/// (original / hack) and the skills (original / hack, E32.f). The host edits it (Start or A on the last row: <see cref="Started"/> with <see cref="ToConfig"/>; B on the first row
 /// leaves); for the others it is <see cref="ReadOnly"/>: the room's settings, any of A/B/Start leaves. Every other field of the config
 /// (humans, teams, line-ups, weather...) is kept from the one given.
 /// </summary>
@@ -38,6 +38,7 @@ public sealed class RoomSettingsScreen : UiScreen
     public int Humidity { get; private set; }
     public int View { get; private set; }
     public int Shots { get; private set; }
+    public int Skills { get; private set; }
 
     public UiOptionGrid ModeGrid { get; private set; } = null!;
     public UiOptionRow HalfRow { get; private set; } = null!;
@@ -62,6 +63,7 @@ public sealed class RoomSettingsScreen : UiScreen
         Humidity = Math.Clamp(c.Humidity / 20, 0, 5);
         View = Math.Max(0, Array.IndexOf(Views, c.ViewRule));
         Shots = c.ShotRule == ShotRule.Hack ? 1 : 0;
+        Skills = c.SkillRule == SkillRule.Hack ? 1 : 0;
     }
 
     protected override void Build()
@@ -88,6 +90,7 @@ public sealed class RoomSettingsScreen : UiScreen
         Row(128, t["net.settings.humidity"], Enumerable.Range(0, 6).Select(i => (i * 20).ToString()), Humidity, v => Humidity = v);
         Row(144, t["net.settings.view"], new[] { t["net.settings.view.wide"], t["net.settings.view.classic"] }, View, v => View = v);
         Row(160, t["net.settings.shots"], new[] { t["net.settings.shots.original"], t["net.settings.shots.hack"] }, Shots, v => Shots = v);
+        Row(176, t["net.settings.skills"], new[] { t["net.settings.shots.original"], t["net.settings.shots.hack"] }, Skills, v => Skills = v);
 
         Elements.Add(new UiLabel(t[ReadOnly ? "net.settings.host_only" : "net.settings.hint"], UiColors.Dim) { Y = 192 });
     }
@@ -124,7 +127,7 @@ public sealed class RoomSettingsScreen : UiScreen
     /// <summary>The room's config with the screen's settings.</summary>
     public MatchConfig ToConfig() => MatchConfigs.With(_base, mode: (MatchMode)Mode, overtime: Overtime, penalties: Penalties,
         halfSeconds: Minutes * 60, botSpeed: (Kunio.Game.Core.Flow.BotSpeed)BotSpeed, humidity: Humidity * 20, viewRule: Views[View],
-        shotRule: Shots == 1 ? ShotRule.Hack : ShotRule.Original);
+        shotRule: Shots == 1 ? ShotRule.Hack : ShotRule.Original, skillRule: Skills == 1 ? SkillRule.Hack : SkillRule.Original);
 
     private sealed class Frozen : UiElement
     {

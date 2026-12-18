@@ -86,6 +86,24 @@ public sealed class AdminActionTests
         Assert.Equal("FromConf", Live(o).RoomName);
     }
 
+    /// <summary>E32.f: the room's skill rule: server.conf's `skills` (default hack), the admin settings edit, kept in admin-state.json.</summary>
+    [Fact]
+    public void SkillRuleOptionAndAdminState()
+    {
+        Assert.Equal(Kunio.Game.Core.Flow.SkillRule.Hack, Options().Options.Skills);
+        Assert.False(HostOptions.TryParse(new[] { "--skills", "maybe" }, out _, out string error));
+        Assert.Contains("--skills", error);
+        (HostOptions o, string dir) = Options("skills original\n");
+        LiveConfig live = Live(o);
+        Assert.Equal(Kunio.Game.Core.Flow.SkillRule.Original, live.Skills);
+        var room = new MemoryRoom();
+        using JsonDocument body = JsonDocument.Parse("{\"skills\": \"hack\"}");
+        Assert.Equal("", live.ChangeSettings(room.Core, AdminSettings.Apply(room.Core.Lobby.Config, body.RootElement)));
+        Assert.Equal(Kunio.Game.Core.Flow.SkillRule.Hack, room.Core.Lobby.Config.SkillRule);
+        Assert.Contains("\"skills\": \"hack\"", File.ReadAllText(Path.Combine(dir, LiveConfig.StateFile)));
+        Assert.Equal(Kunio.Game.Core.Flow.SkillRule.Hack, Live(o).Skills);                  // admin-state.json over server.conf
+    }
+
     [Fact]
     public async Task AdminActionEndpointsMapResults()
     {

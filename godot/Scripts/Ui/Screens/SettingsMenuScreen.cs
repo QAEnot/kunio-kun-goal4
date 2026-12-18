@@ -15,7 +15,7 @@ namespace Kunio.Client.Ui.Screens;
 /// <see cref="PadBindings"/>, saved as before. Two pages:
 /// <list type="bullet">
 /// <item>Main: language, window, window size, scaling, screen, pixel shape, filter, VSync, FPS cap, sprite limit, volume, tap buffer, super
-/// shots; Управление opens the controls page; Назад (or B on the first row, or Escape) is <see cref="Done"/>.</item>
+/// shots, skills (E32.f); Управление opens the controls page; Назад (or B on the first row, or Escape) is <see cref="Done"/>.</item>
 /// <item>Controls: the pad (1-4), its eight buttons' keys, its gamepad, the reset, Назад. E25.aa (developer 2026-12-16): a key pressed on a
 /// button's row is its new key at once (<see cref="Press"/>; Up/Down arrows move, Esc goes back, F1 opens the settings); a gamepad button
 /// pressed on the gamepad row picks that gamepad (<see cref="PressJoypad"/>), A there clears it.</item>
@@ -29,7 +29,8 @@ public sealed class SettingsMenuScreen : UiScreen
 {
     public enum Page { Main, Controls, Versions }
 
-    public const int RowStep = 12, FirstRow = 24, CheerX = 224, CheerY = 168, HintY = 172;
+    /// <summary>E32.f: the main page's rows are 11 pixels apart (18 rows in a room fit the 224 lines); the other pages keep 12.</summary>
+    public const int RowStep = 12, MainRowStep = 11, FirstRow = 24, CheerX = 224, CheerY = 168, HintY = 172;
 
     public static readonly (int Width, int Height)[] Sizes =
         { (1024, 720), (1280, 720), (1280, 960), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160) };
@@ -38,6 +39,7 @@ public sealed class SettingsMenuScreen : UiScreen
     public static readonly AspectMode[] Aspects = { AspectMode.Nes8x7, AspectMode.SquarePixels };
     public static readonly ScreenFilter[] Filters = { ScreenFilter.Nearest, ScreenFilter.Linear };
     public static readonly ShotRule[] ShotRules = { ShotRule.Hack, ShotRule.Original };
+    public static readonly SkillRule[] SkillRules = { SkillRule.Hack, SkillRule.Original };
     public static readonly string[] ButtonNames = { "button.a", "button.b", "button.select", "button.start", "button.up", "button.down", "button.left", "button.right" };
 
     private readonly IReadOnlyList<(string Code, string Name)> _languages;
@@ -117,7 +119,10 @@ public sealed class SettingsMenuScreen : UiScreen
 
     private int _y;
 
-    private int NextY() { int y = _y; _y += RowStep; return y; }
+    /// <summary>The distance of the shown page's rows.</summary>
+    public int Step => Shown == Page.Main ? MainRowStep : RowStep;
+
+    private int NextY() { int y = _y; _y += Step; return y; }
 
     protected override void Build()
     {
@@ -163,6 +168,8 @@ public sealed class SettingsMenuScreen : UiScreen
         AddValue("tap", t["settings.tap_buffer"], OnOff(t), Settings.TapBuffer ? 0 : 1, i => Settings.TapBuffer = i == 0);
         AddValue("shots", t["settings.shots"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(ShotRules, Settings.ShotRule),
             i => Settings.ShotRule = ShotRules[i]);
+        AddValue("skills", t["settings.skills"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(SkillRules, Settings.SkillRule),
+            i => Settings.SkillRule = SkillRules[i]);   // E32.f
         AddAction("controls", t["options.tab.controls"], () => Open(Page.Controls));
         AddAction("versions", t["settings.versions"], () => Open(Page.Versions));      // E30.i
         if (InRoom) AddAction("leave", t["settings.leave_room"], () => LeaveRoom?.Invoke());   // E22.f
@@ -192,7 +199,7 @@ public sealed class SettingsMenuScreen : UiScreen
         if (Versions is not { } versions)
         {
             Elements.Add(new Note(t["settings.versions.none"]) { Y = NextY() });
-            _y += RowStep;
+            _y += Step;
         }
         else
         {
@@ -310,7 +317,7 @@ public sealed class SettingsMenuScreen : UiScreen
     {
         int index = -1;
         foreach (UiElement row in Rows.Values)
-            if (y >= row.Y - 2 && y < row.Y + RowStep - 2) { index = Elements.IndexOf(row); break; }
+            if (y >= row.Y - 2 && y < row.Y + Step - 2) { index = Elements.IndexOf(row); break; }
         if (index < 0) return false;
         if (index != Focus) { Focus = index; PlaySound(MoveSound); }
         if (!click) return true;

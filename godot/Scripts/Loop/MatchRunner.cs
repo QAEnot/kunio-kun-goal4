@@ -105,6 +105,9 @@ public partial class MatchRunner : Node
         // E23: the super shot rule of the settings, also fixed when the match starts.
         if (KunioSession.Config is { } configured && configured.ShotRule != settings.ShotRule)
             KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(configured, shotRule: settings.ShotRule);
+        // E32.f: the skill rule of the settings, the same way.
+        if (KunioSession.Config is { } skilled && skilled.SkillRule != settings.SkillRule)
+            KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(skilled, skillRule: settings.SkillRule);
         _settings = settings;
         if (KunioSession.HeldMatch is { } held)
         {

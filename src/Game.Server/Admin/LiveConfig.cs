@@ -39,6 +39,7 @@ public sealed class LiveConfig
         RoomName = options.RoomName;
         MaxPlayers = options.MaxPlayers;
         Shots = options.Shots;
+        Skills = options.Skills;
         LoadState(options);
     }
 
@@ -52,6 +53,7 @@ public sealed class LiveConfig
     public int MaxPlayers { get; private set; }
     public bool Locked { get; private set; }
     public ShotRule Shots { get; private set; }
+    public SkillRule Skills { get; private set; }
 
     public Allowlist? Allow
     {
@@ -116,13 +118,23 @@ public sealed class LiveConfig
         return "";
     }
 
-    /// <summary>PUT /api/room/settings: the settings edit; a changed shot rule is kept in admin-state.json.</summary>
+    /// <summary>PUT /api/room/settings: the settings edit; a changed shot or skill rule is kept in admin-state.json.</summary>
     public string ChangeSettings(ServerCore core, MatchConfig settings)
     {
         string why = core.Admin(AdminAction.ChangeSettings(settings));
-        if (why.Length > 0 || settings.ShotRule == Shots) return why;
-        Shots = settings.ShotRule;
-        Keep("shots", AdminJson.Name(Shots));
+        if (why.Length > 0 || settings.ShotRule == Shots && settings.SkillRule == Skills) return why;
+        if (settings.ShotRule != Shots)
+        {
+            Shots = settings.ShotRule;
+            Keep("shots", AdminJson.Name(Shots));
+        }
+
+        if (settings.SkillRule != Skills)
+        {
+            Skills = settings.SkillRule;
+            Keep("skills", AdminJson.Name(Skills));
+        }
+
         SaveState();
         return "";
     }
@@ -286,6 +298,10 @@ public sealed class LiveConfig
                     case "shots" when v.GetString() is "hack" or "original":
                         _state[p.Name] = v;
                         if (!cli) Shots = v.GetString() == "hack" ? ShotRule.Hack : ShotRule.Original;
+                        break;
+                    case "skills" when v.GetString() is "hack" or "original":
+                        _state[p.Name] = v;
+                        if (!cli) Skills = v.GetString() == "hack" ? SkillRule.Hack : SkillRule.Original;
                         break;
                     default:
                         _log($"admin-state.json: '{p.Name}' ignored");

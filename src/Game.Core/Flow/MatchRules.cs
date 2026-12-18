@@ -40,7 +40,7 @@ namespace Kunio.Game.Core.Flow
 
         public MatchRules(MatchConfig config, bool holdsBreaks = false)
             : this((config ?? throw new ArgumentNullException(nameof(config))).HalfSeconds, config.Overtime, config.OvertimeSeconds, config.Penalties, config.Mode, holdsBreaks,
-                config.ShotRule, config.BotSpeed)
+                config.ShotRule, config.BotSpeed, config.SkillRule)
         {
         }
 
@@ -54,7 +54,7 @@ namespace Kunio.Game.Core.Flow
         /// <summary>E28.a: the bots' level (<see cref="T358Bots"/>); Normal is the original AI.</summary>
         public BotSpeed BotSpeed { get; }
 
-        /// <summary>E32.c: the character skills (<see cref="Flow.SkillRule"/>; <see cref="T358Skills"/> for Hack). The game setting comes in E32.f.</summary>
+        /// <summary>E32.c: the character skills (<see cref="Flow.SkillRule"/>; <see cref="T358Skills"/> for Hack). The game setting: <see cref="MatchConfig.SkillRule"/> (E32.f).</summary>
         public SkillRule SkillRule { get; }
 
 

@@ -49,7 +49,7 @@ has not completed authentication after 5 s is dropped.
 ## 3. Messages
 
 Every message starts with a 1-byte type. "B" = byte, "U16/U32/I32/U64" = integers, "S" = string (U8 length + UTF-8, ≤ 32 bytes for
-names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 3: then the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c), and last the super shot rule, 0 Original, 1 Hack (E23)), "Ser" = `Series`
+names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 4: then the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c), the super shot rule, 0 Original, 1 Hack (E23), and last the skill rule, 0 Original, 1 Hack (E32.f)), "Ser" = `Series`
 binary form (`Series.Size` bytes, version 2). "Cmd" = a command (§8): B id (1..4), B length (0..61), argument bytes.
 
 The serializer is `Kunio.Game.Net.Messages.MessageCodec` (E5.c). A message is exactly its layout: trailing bytes, a truncated
@@ -520,7 +520,7 @@ content pack's gameplay data itself and refuses clients with another hash. Docke
 
 Implementation (E5.l, `src/Game.Server`: `HostCommand`, `HostOptions`, `Allowlist`, `ProbeCommand`; `deploy/`): defaults port 7777,
 `key.txt` (its first line is the key), `packs/classic`; `--config <file>` reads `name value` lines (the command line wins);
-`--name` sets the room name, `--shots hack|original` the super shot rule of the room's matches (E23, default hack; an in-client host uses its own setting), `--max-players` (1..32) caps the player ids (`ServerHandshake.MaxPlayers`, then `Reject(Full)`),
+`--name` sets the room name, `--shots hack|original` the super shot rule of the room's matches (E23, default hack; an in-client host uses its own setting), `--skills hack|original` their character skill rule (E32.f, the same way), `--max-players` (1..32) caps the player ids (`ServerHandshake.MaxPlayers`, then `Reject(Full)`),
 `--admin` makes the player of that name the host when it joins (`ServerOptions.AdminName`). E30.g: `--update <dir>` (an unpacked
 release with its manifests: `UpdateRelease` → `ServerOptions.Updates`) offers its packages to clients of another version, at
 `--update-rate <MB/s>` (default 4, a quarter of it during a match; `ServerOptions.UpdateRate`; docs/UPDATES.md §4). The game version of Hello is
@@ -560,7 +560,7 @@ controls: 12 numbers, ready, team pick, start, next game; players with health) �
 | E5.l | dedicated server CLI, Docker, systemd | Windows build too |
 | E5.m | Godot host/join and the menu phases over the network | the E14/E18 screens driven by LobbyState |
 | E5.r | the network match under the room's `MatchConfig.ViewRule` (Wide by default, as offline; server and clients alike) | game version 0.1.1 |
-| E5.s | the host's match settings in the Room (Настройки матча over the draft: mode, half time, bots, humidity, view, super shots; MenuEdit Settings, resent until the room has it); the others see them read-only | client only |
+| E5.s | the host's match settings in the Room (Настройки матча over the draft: mode, half time, bots, humidity, view, super shots, skills (E32.f); MenuEdit Settings, resent until the room has it); the others see them read-only | client only |
 | E5.n | audio under rollback | — |
 
 ## 13. Open questions

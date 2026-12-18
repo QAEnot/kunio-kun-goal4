@@ -23,7 +23,7 @@ Files next to the config file (or the current folder without `--config`):
 - `deny.txt`: bans (§6). One entry per line: `<kind> <value> [expires <ISO-8601 UTC>] [# reason]`, kinds `ip` (an IPv4/IPv6
   address or CIDR) and `name` (a player name, compared case-insensitively after trimming). Written atomically (temp file +
   rename) by the server; an operator may edit it by hand, it is reloaded on change like the allowlist.
-- `admin-state.json`: the live changes made through the API (room name, max players, locked, shot rule), written atomically.
+- `admin-state.json`: the live changes made through the API (room name, max players, locked, shot rule, skill rule), written atomically.
   Precedence at start: **command line > admin-state.json > server.conf**. `server.conf` is never rewritten. `DELETE /api/state`
   (CLI `reset-state`) removes the file; the values of the command line and server.conf apply from the next start.
 - The room key file (`--key-file`) is rewritten only by key rotation (§6).
@@ -74,7 +74,8 @@ Names are camelCase; enumerations are lower-case strings; times are UTC ISO-8601
             "settings": { "mode": "minibattle", "halfSeconds": 180, "overtime": true, "overtimeSeconds": 60, "penalties": true,
                           "botSpeed": "normal", "humidity": 40, "rain": 0, "wind": 1, "surface": "grass", "lightning": 0,
                           "tornado": 0, "autoban": false, "autobanCount": 0, "captainMayMoveHumans": false,
-                          "allowSameTeam": false, "view": "wide", "shots": "hack" },
+                          "allowSameTeam": false, "view": "wide", "shots": "hack",
+                          "skills": "hack" },
             "teams": [ { "team": 3, "name": "Италия", "captain": 1, "ready": true, "kit": "default" },
                        { "team": 7, "name": "Бразилия", "captain": 2, "ready": false, "kit": "away" } ],
             "series": { "games": 2, "wins": [1, 1] } },

@@ -241,6 +241,7 @@ public static class AdminJson
         w.WriteBoolean("allowSameTeam", c.AllowSameTeam);
         w.WriteString("view", Name(c.ViewRule));
         w.WriteString("shots", Name(c.ShotRule));
+        w.WriteString("skills", Name(c.SkillRule));
         w.WriteEndObject();
     }
 
