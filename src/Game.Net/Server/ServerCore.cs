@@ -146,6 +146,7 @@ namespace Kunio.Game.Net.Server
         /// <summary>Input bytes of held human numbers that arrived after their step was confirmed with the prediction (dropped); counts
         /// every number, also those nobody holds, only when a byte comes.</summary>
         public int LateInputs { get; private set; }
+        private int _lateAtStart;
 
         /// <summary>States sent to clients that asked for a resync (§9) in the running (or the last) match.</summary>
         public int Resyncs { get; private set; }
@@ -909,6 +910,7 @@ namespace Kunio.Game.Net.Server
             _goneSince = -1;
             _resyncs.Clear();
             Resyncs = 0;
+            _lateAtStart = LateInputs;
             Array.Clear(_last, 0, Humans);
             for (int n = 1; n <= Humans; n++)
             {
@@ -1279,12 +1281,20 @@ namespace Kunio.Game.Net.Server
                 Hashed?.Invoke(k, hash);
             }
 
-            int first = k + 1 < Confirmed.MaxSteps ? 0 : k + 1 - Confirmed.MaxSteps;
+            int first = _transport is MednafenTransport ? k : Math.Max(0, k + 1 - Confirmed.MaxSteps);
             StepHash? carried = _lastHash.HasValue && _lastHash.Value.Step >= first ? _lastHash : null;
             var confirmed = new Confirmed(first, _history.GetRange(first, k + 1 - first), carried);
-            Broadcast(confirmed);
-            _resend = MessageCodec.ToBytes(confirmed);
-            _resendAt = _options.Clock();
+            if (_transport is MednafenTransport relay)
+            {
+                // One ordered TCP stream. No separate UDP loss recovery copy.
+                relay.Confirm(_playerOfPeer.Keys, MessageCodec.ToBytes(confirmed), LateInputs - _lateAtStart);
+            }
+            else
+            {
+                Broadcast(confirmed);
+                _resend = MessageCodec.ToBytes(confirmed);
+                _resendAt = _options.Clock();
+            }
             _deadline[Mod(k)] = clock.DueUnits + GraceFrames * StepClock.UnitsPerFrame;
             _deadlineStep[Mod(k)] = k;
             clock.Advance(match.Frames);

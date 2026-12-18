@@ -18,7 +18,7 @@ namespace Kunio.Game.Net.Transport
         public MednafenIdentity(string key, bool host)
         {
             using var sha = SHA256.Create();
-            _proof = new HMACSHA256(sha.ComputeHash(Encoding.UTF8.GetBytes("Kunio/Mednafen/v1/" + key)));
+            _proof = new HMACSHA256(sha.ComputeHash(Encoding.UTF8.GetBytes("Kunio/Mednafen/v2/" + key)));
             GameId = _proof.ComputeHash(Encoding.ASCII.GetBytes("room")).AsSpan(0, 16).ToArray();
             ECPoint q = _private.ExportParameters(false).Q;
             var bytes = new byte[81];
@@ -103,7 +103,8 @@ namespace Kunio.Game.Net.Transport
         public byte[]? Read(ReadOnlySpan<byte> p)
         {
             if (p.Length < Overhead || BinaryPrimitives.ReadUInt64LittleEndian(p) != Id || p[8] != 1 - _direction ||
-                p[9] > Channels.Bulk || BinaryPrimitives.ReadUInt32LittleEndian(p.Slice(18)) != _received + 1) return null;
+                p[9] > (_direction == 0 ? MednafenBroadcast.KeysChannel : Channels.Bulk) ||
+                BinaryPrimitives.ReadUInt32LittleEndian(p.Slice(18)) != _received + 1) return null;
             var result = new byte[p.Length - Overhead];
             try { _cipher.Decrypt(p.Slice(10, 12), p.Slice(Overhead), p.Slice(22, 16), result, p.Slice(0, 10)); }
             catch (CryptographicException) { return null; }

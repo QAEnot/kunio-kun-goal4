@@ -313,7 +313,10 @@ public partial class NetMatchRunner : Node
     {
         RollbackSession s = match.Session;
         string text = _text.Format("net.status", _client.Timing.Rtt, s.Delay, s.Present, s.ConfirmedSteps, s.Rollbacks, match.HeldSteps, _droppedFrames);
-        _status.Text = text;
+        _status.Text = NetSession.Relay is { } relay
+            ? _text.Format("net.med.status", relay.RelayRtt < 0 ? "—" : relay.RelayRtt.ToString(), _client.Timing.Rtt,
+                s.Rollbacks, relay.LateInputs)
+            : text;
         GetWindow().Title = "Kunio — " + text;
         ShowBreak(s.InHeldBreak);
         ShowBadge(_client.IsSpectator);

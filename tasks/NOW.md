@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E34.b: Mednafen v2 signed confirmations, match diagnostics and dedicated relay hosting (2026-12-18)
 - E34.a: Experimental Mednafen rooms in the network menu with protected host sessions, 6v6, spectators and reconnect (2026-12-18)
 - E32.j: Hack: short hop, foot shot, directional header and aimed tap or held pass from a real ball stand. Restore ground actions at the feet. SimulationVersion 4. (2026-12-18)
 - E32.i: E32.i: Hack: on the ball (holder on the ground, also just landed) a lone B/A shoots from the ball without A+B: the jump with the ball $30 plus its follow-up (B $37, forward+B $38, A $39, A held + direction pass-shot $85); SimulationVersion 3; tests, docs (2026-12-18)
 - E32.h: E32.h: shot from the ball checked step for step against the T358 machine (lift $0E, jump with the ball $30 -> $37/$38/$39/$85, loose-ball pickup: Core = T358); Hack follow-up buffer waits for the whole lift so 'A+B, then at once B' kicks the falling ball; probe step-* scenarios, BallShotFromTheBallTests, SKILLS.ru.md controls (2026-12-18)
 - E32.g: E32.g: input assist for the shot from the ball in Hack skills: A/B pair window 4 frames (ROM 07:FBA9 = 2), early follow-up A/B buffered up to 8 frames for the lifted ball ($0E lift, reach height $1D falling), snapshot +4 bytes; measured windows in NOTES (2026-12-18)
-- E32.f: E32.f: setting Skills Original/Hack (default Hack, [gameplay] skills): MatchConfig v4 SkillRule byte -> MatchRules; offline start, in-client host room, lobby line, room settings row; server --skills / server.conf skills, admin settings and admin-state; SKILLS.ru.md and editor tips for both modes (2026-12-18)
 
 ## In progress
 - none

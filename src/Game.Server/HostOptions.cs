@@ -13,6 +13,9 @@ public sealed class HostOptions
     public const string DefaultKeyFile = "key.txt", DefaultPack = "packs/classic";
 
     public int Port { get; private set; } = DefaultPort;
+    public string? Mednafen { get; private set; }
+    public string? MednafenPasswordFile { get; private set; }
+    private bool _explicitPort;
     public string KeyFile { get; private set; } = DefaultKeyFile;
     public string? AllowFile { get; private set; }
     public int MaxPlayers { get; private set; } = Kunio.Game.Net.Messages.Welcome.MaxPlayers;
@@ -65,7 +68,10 @@ public sealed class HostOptions
 
 Runs a dedicated netplay server. Clients need the server's address, port and room key.
 
-  --port <n>          UDP port (default 7777)
+  --port <n>          UDP port (default 7777) or remote Mednafen TCP port (default 4046)
+  --mednafen <host>   host the room through Mednafen-Server without a UDP listener
+                      IP filters, admin API, mod downloads and updates are unavailable in this mode
+  --mednafen-password-file <file>  optional Mednafen server password on the first line
   --key-file <file>   file whose first line is the room key (default key.txt); the key is never logged
   --allow <file>      IP allowlist: one IPv4/IPv6 address or CIDR per line, # comments; reloaded on SIGHUP or when the
                       file changes. Without it every address may try the key.
@@ -138,23 +144,38 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
             if (!options.Set(name, value!, null, out error)) return false;
             options._commandLine.Add(name);
         }
+        if (options.Mednafen != null)
+        {
+            if (!options._explicitPort) options.Port = Kunio.Game.Net.Transport.MednafenTransport.DefaultPort;
+            if (options.AllowFile != null || options.UpdateDir != null || options.AdminPort != null)
+            { error = "--mednafen cannot be combined with --allow, --update or --admin-port"; return false; }
+        }
+        else if (options.MednafenPasswordFile != null)
+        { error = "--mednafen-password-file requires --mednafen"; return false; }
         error = "";
         return true;
     }
 
     private static bool Known(string name) =>
         name is "port" or "key-file" or "allow" or "max-players" or "max-spectators" or "pack" or "mods" or "admin" or "log" or "name" or "config" or "shots" or "skills"
-            or "admin-port" or "admin-token-file" or "admin-bind" or "update" or "update-rate";
+            or "admin-port" or "admin-token-file" or "admin-bind" or "update" or "update-rate"
+            or "mednafen" or "mednafen-password-file";
 
     private bool Set(string name, string value, string? folder, out string error)
     {
         error = "";
         switch (name)
         {
+            case "mednafen":
+                if (string.IsNullOrWhiteSpace(value)) { error = "--mednafen needs a host"; return false; }
+                Mednafen = value.Trim();
+                return true;
+            case "mednafen-password-file": MednafenPasswordFile = PathFrom(folder, value); return true;
             case "port":
                 if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int port) || port < 1 || port > 65535)
                 { error = $"--port: '{value}' is not a port 1..65535"; return false; }
                 Port = port;
+                _explicitPort = true;
                 return true;
             case "max-players":
                 if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int max) || max < 1 || max > 32)

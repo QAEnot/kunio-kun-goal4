@@ -338,7 +338,7 @@ namespace Kunio.Game.Net.Client
             LastStart = start;
             INetMatch match = _matchFactory(start);
             MatchClient client;
-            try { client = new MatchClient(match, start, HumanNumber, Timing, now, Send); }
+            try { client = new MatchClient(match, start, HumanNumber, Timing, now, Send, repeatInputs: !(_transport is MednafenTransport)); }
             catch (InvalidOperationException e)
             {
                 Log?.Invoke("start refused: " + e.Message);

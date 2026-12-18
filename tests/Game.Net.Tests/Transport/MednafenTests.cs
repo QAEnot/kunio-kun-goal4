@@ -56,10 +56,15 @@ public sealed class MednafenTests
 
         public byte[] Packet(ITransport endpoint)
         {
-            Until(() => _tcp.Available >= 5, endpoint.Poll);
-            var header = Read(5);
-            Assert.Equal(0x80, header[0]);
-            return Read(BitConverter.ToInt32(header, 1));
+            while (true)
+            {
+                Until(() => _tcp.Available >= 5, endpoint.Poll);
+                var header = Read(5);
+                var data = Read(BitConverter.ToInt32(header, 1));
+                if (header[0] == 0x94) { Write(Frame(0x94, data)); continue; }
+                Assert.Equal(0x80, header[0]);
+                return data;
+            }
         }
 
         public void Write(byte[] data) => _stream.Write(data);
@@ -67,6 +72,32 @@ public sealed class MednafenTests
             BitConverter.GetBytes(payload.Length).Append(command).Concat(payload).ToArray();
         public byte[] Player(byte command) => Frame(command, new byte[8].Concat(Nick).ToArray());
         public void Dispose() => _tcp.Dispose();
+    }
+
+    [Fact]
+    public void BroadcastRequiresAuthoritySignatureAndRejectsReplayAndOldKeys()
+    {
+        using var host = MednafenBroadcast.Create(out var keys);
+        using var reader = MednafenBroadcast.Open(keys)!;
+        using var replacement = MednafenBroadcast.Create(out var newKeys);
+        using var newReader = MednafenBroadcast.Open(newKeys)!;
+        byte[] data = Encoding.ASCII.GetBytes("confirmed step");
+        var first = host.Packet(data, 7)[5..];
+        var next = host.Packet(data, 8)[5..];
+        Assert.True(first.AsSpan().IndexOf(data) < 0);
+        Assert.Null(reader.Read(next));
+        var forged = first.ToArray();
+        forged[^1] ^= 1;
+        Assert.Null(reader.Read(forged));
+        var plain = reader.Read(first)!;
+        Assert.Equal(7, BitConverter.ToInt32(plain));
+        Assert.Equal(data, plain[4..]);
+        Assert.Null(reader.Read(first));
+        Assert.NotNull(reader.Read(next));
+        Assert.Null(newReader.Read(first));
+        var rotated = replacement.Packet(data, 9)[5..];
+        Assert.Null(reader.Read(rotated));
+        Assert.NotNull(newReader.Read(rotated));
     }
 
     [Fact]
@@ -138,6 +169,21 @@ public sealed class MednafenTests
         Assert.Equal(ids[1], from);
         Assert.Equal(0, leaked);
         Assert.Equal(1, deliveries);
+        server.Confirm(ids, token, 3);
+        byte[] Share() => Wire.Frame(0x80, host.Packet(server));
+        var group = Share().Concat(Share()).Concat(Share()).ToArray();
+        a.Write(group);
+        b.Write(group);
+        Until(() => received.Count == 2 && leaked == 1, Pump);
+        Assert.Equal(3, second.LateInputs);
+        server.Confirm(ids.Take(2).ToArray(), token, 5);
+        var rotated = Share().Concat(Share()).ToArray();
+        a.Write(rotated);
+        b.Write(rotated);
+        Until(() => received.Count == 3, Pump);
+        Assert.Equal(5, first.LateInputs);
+        Assert.Equal(3, second.LateInputs);
+        Assert.Equal(1, leaked);
         string? failure = null;
         first.Disconnected += (_, why) => failure = why;
         a.Write(host.Player(0xa1));
@@ -228,6 +274,7 @@ public sealed class MednafenTests
             Join(12, HelloRole.Watch);
             Until(() => players.All(c => c.Match?.Session.ConfirmedSteps >= 105), Tick, 12000);
             Assert.True(players[12].IsSpectator);
+            Assert.True(relay.RelayRtt >= 0);
             Assert.Equal(0, players[12].HumanNumber);
             for (int i = 0; i < players.Count; i++)
             {
