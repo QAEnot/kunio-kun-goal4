@@ -88,6 +88,7 @@ public sealed class NetConfigsTests
         var c = Two();
         NetConfig w = c.Values;
         w.Watch = true;
+        w.Mednafen = true;
         c.Save(w);
         c.Previous();
         var back = NetConfigs.FromSections(Read(c.ToSections()));
@@ -96,6 +97,9 @@ public sealed class NetConfigsTests
         Assert.True(back[0].SameAs(c[0]));
         Assert.True(back[1].SameAs(c[1]));
         Assert.True(back[1].Watch);
+        Assert.True(back[1].Mednafen);
+        Assert.False(back[0].Mednafen);
+        Assert.DoesNotContain("password", c.ToSections()["config.1"].Keys);
     }
 
     [Fact]
@@ -115,6 +119,7 @@ public sealed class NetConfigsTests
         Assert.Equal("room", v.Key);
         Assert.Equal("Kunio", v.PlayerName);
         Assert.True(v.Watch);
+        Assert.False(v.Mednafen);
         Assert.False(NetConfigs.FromSections(Read(c.ToSections())).IsNew);
     }
 

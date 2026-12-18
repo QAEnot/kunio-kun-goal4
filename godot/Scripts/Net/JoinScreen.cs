@@ -13,9 +13,8 @@ using Kunio.Game.Net.Messages;
 namespace Kunio.Client.Net;
 
 /// <summary>
-/// E5.m: the network game's first screen: server address, port, room key (masked) and the player's name; "Host" starts the in-client
-/// server (<see cref="NetSession.StartHost"/>) on the port and joins it over loopback, "Join" connects to the address. The fields are
-/// remembered in <c>user://netplay.cfg</c> (the key too: it is the player's own room key, kept on their machine only).
+/// Direct and Mednafen rooms share the same menu and profiles. The room key is visible
+/// and saved in user://netplay.cfg. The optional Mednafen server password is masked and transient.
 /// E22.l: drawn by <see cref="JoinMenuScreen"/> in the game's UI kit; while a field is typed into the keyboard goes to it (the pads
 /// are not read).
 /// <para>E30.d: Роль Играть / Смотреть is the Hello role wish (remembered too); the server may grant the other role when the wished one
@@ -48,7 +47,8 @@ public partial class JoinScreen : UiScreenView
         string? reconnect = NetSession.LastRoom is { } last && NetSession.Host == null
             ? _text.Format("net.reconnect", last.Address, last.Port)
             : null;
-        _menu = new JoinMenuScreen(_text, LoadConfigs(), reconnect);
+        // Smoke pictures must never contain a saved address or key.
+        _menu = new JoinMenuScreen(_text, NetSession.SmokeSeconds > 0 ? new NetConfigs() : LoadConfigs(), reconnect);
         if (Missing() is { } missing) _menu.Message = missing;
         if (Notice != null) { _menu.Message = Notice; Notice = null; }
         _menu.EditChanged += editing =>
@@ -85,6 +85,15 @@ public partial class JoinScreen : UiScreenView
         else if (_menu.Frame == 4 && NetSession.SmokeSeconds > 0 && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } more)
         {
             SavePng(System.IO.Path.Combine(more, "e31b-paste-offer.png"));     // E31.b: the paste offer's box
+            _menu.Answer(false);
+            _menu.Configs.Save(new NetConfig { Name = "6x6", Address = "127.0.0.1", Key = "Team-1", PlayerName = "Kunio" });
+            _menu.Load();
+            _menu.Update(new byte[] { Kunio.Client.Input.PadBits.Down, 0, 0, 0 });
+            _menu.Update(new byte[] { Kunio.Client.Input.PadBits.Right, 0, 0, 0 });
+        }
+        else if (_menu.Frame == 6 && NetSession.SmokeSeconds > 0 && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } relay)
+        {
+            SavePng(System.IO.Path.Combine(relay, "e34a-mednafen.png"));
             QueueFree();                                                        // the netplay smoke's pictures only
         }
         if (_smokeJoin && _menu.Frame == 3)                                     // E30.p: the picture of --join, then the key and Enter
@@ -167,7 +176,7 @@ public partial class JoinScreen : UiScreenView
                 break;
             case JoinMenuScreen.Row.Reconnect when NetSession.LastRoom is { } last:
                 // E5.k: the connection dropped; within 5 minutes the server gives the slot back to the same token.
-                NetSession.Join(last.Address, last.Port, last.Key, last.Name, last.Token, last.Role);
+                NetSession.Join(last.Address, last.Port, last.Key, last.Name, last.Token, last.Role, last.Mednafen, last.Password);
                 GetTree().ChangeSceneToFile(LobbyScreen.ScenePath);
                 break;
             case JoinMenuScreen.Row.Back:
@@ -231,7 +240,7 @@ public partial class JoinScreen : UiScreenView
         NetConfig shown = _menu.Shown;
         if (shown.Name.Trim().Length == 0) shown.Name = shown.Address.Trim();
         _menu.Configs.Save(shown);
-        _menu.Load();
+        _menu.Load(keepPassword: true);
         SaveConfigs();
     }
 
@@ -247,6 +256,9 @@ public partial class JoinScreen : UiScreenView
         if (Missing() is { } missing) { _menu.Message = missing; return; }
         string key = _menu.Value(JoinMenuScreen.Row.Key).Trim(), name = _menu.Value(JoinMenuScreen.Row.Name).Trim();
         string address = _menu.Value(JoinMenuScreen.Row.Address).Trim();
+        bool relay = _menu.Mednafen;
+        string password = relay ? _menu.Value(JoinMenuScreen.Row.Password) : "";
+        if (relay && address.Length == 0) { _menu.Message = _text["net.med.address"]; return; }
         if (!int.TryParse(_menu.Value(JoinMenuScreen.Row.Port).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int port)
             || port < 1 || port > 65535)
         { _menu.Message = _text["net.bad_port"]; return; }
@@ -260,12 +272,15 @@ public partial class JoinScreen : UiScreenView
             if (hosting)
             {
                 NetSession.Leave();
-                NetSession.StartHost(port, key, name.Length <= 26 ? name + "'s room" : name);
-                address = "127.0.0.1";
+                string room = relay ? _text.Format("net.med.room_name", name) : name + "'s room";
+                if (System.Text.Encoding.UTF8.GetByteCount(room) > 32) room = name;
+                NetSession.StartHost(port, key, room, relay ? address : null, password);
+                if (!relay) address = "127.0.0.1";
             }
-            NetSession.Join(address, port, key, name, role: role);
+            NetSession.Join(address, port, key, name, role: role, mednafen: relay, password: password);
         }
-        catch (Exception e) when (e is InvalidOperationException or System.Net.Sockets.SocketException or FormatException)
+        catch (Exception e) when (e is InvalidOperationException or System.Net.Sockets.SocketException or FormatException
+            or ArgumentException or System.Security.Cryptography.CryptographicException or PlatformNotSupportedException)
         {
             _menu.Message = _text.Format("net.failed", e.Message);
             NetSession.Leave();
