@@ -22,7 +22,9 @@ $repo = Split-Path $PSScriptRoot -Parent
 # protocol and simulation versions: game/manifest.json (client: game/ without packs, mods and the editor's two files; with
 # Kunio.Updater.exe, E30.i),
 # game/manifest.editor.json (KunioTeamEditor.exe and .pck; the exe is the client's bytes), server/manifest.server-windows-x64.json
-# and server/manifest.server-linux-x64.json (the executable, its start script, server.conf, DEPLOY.md; never packs or key.txt).
+# and server/manifest.server-linux-x64.json (the executable, its start script, server.default.conf, DEPLOY.md; never packs, key.txt
+# or server.conf). E30.v: server.conf is the operator's (edited, also by 'update ..'), so the manifests hold the untouched
+# server.default.conf; run-server.cmd/.sh create server.conf from it when there is none (a server downloaded into versions/<v>/).
 function Write-Manifests([string]$release) {
     $tool = @('run', '--project', (Join-Path $repo 'tools/Kunio.ReleaseManifest'), '-c', 'Release', '--')
     & dotnet @tool versions | Out-Null
@@ -30,7 +32,12 @@ function Write-Manifests([string]$release) {
     $tool = @('run', '--no-build', '--project', (Join-Path $repo 'tools/Kunio.ReleaseManifest'), '-c', 'Release', '--')
     $game = Join-Path $release 'game'
     $server = Join-Path $release 'server'
-    $shared = @('server.conf', 'DEPLOY.md')
+    $shared = @('server.default.conf', 'DEPLOY.md')
+    $default = Join-Path $server 'server.default.conf'                     # -ManifestsOnly on a release built before E30.v
+    if (-not (Test-Path -LiteralPath $default)) {
+        Copy-Item -LiteralPath (Join-Path $repo 'deploy/server.conf') -Destination $default
+        Write-Warning "$default was missing: written from this checkout's deploy/server.conf."
+    }
     $win = @(Get-ChildItem -LiteralPath $server -File -Filter 'Kunio.Game.Server*' | Where-Object { $_.Name -notlike 'manifest*' } | ForEach-Object Name)
     $linux = @(Get-ChildItem -LiteralPath (Join-Path $server 'linux') -File | ForEach-Object { 'linux/' + $_.Name })
     $runs = @(
@@ -126,7 +133,8 @@ foreach ($rid in @('win-x64', 'linux-x64')) {
 New-Item -ItemType Directory -Force -Path (Join-Path $server 'packs') | Out-Null
 Copy-Item -LiteralPath $pack -Destination (Join-Path $server 'packs/classic') -Recurse
 if ($Mods -ne '') { Get-ChildItem -LiteralPath $Mods -Directory | Copy-Item -Destination (Join-Path $server 'packs') -Recurse }
-Copy-Item -LiteralPath (Join-Path $repo 'deploy/server.conf') -Destination $server
+Copy-Item -LiteralPath (Join-Path $repo 'deploy/server.conf') -Destination $server                    # the operator's, no manifest
+Copy-Item -LiteralPath (Join-Path $repo 'deploy/server.conf') -Destination (Join-Path $server 'server.default.conf')   # E30.v
 Copy-Item -LiteralPath (Join-Path $repo 'deploy/README.md') -Destination (Join-Path $server 'DEPLOY.md')
 foreach ($f in @('run-server.cmd', 'run-server.sh')) {
     $text = [System.IO.File]::ReadAllText((Join-Path $repo "deploy/release/$f"))

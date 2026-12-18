@@ -44,6 +44,36 @@ public sealed class UpdateReleaseTests
         finally { Directory.Delete(dir, recursive: true); }
     }
 
+    // E30.v: the release's server manifests list server.default.conf, never server.conf; the operator edits server.conf (also to
+    // switch "update .." on) and every package is still offered, server.conf in none of them.
+    [Fact]
+    public void AnEditedServerConfLeavesNoPackageOut()
+    {
+        string dir = Directory.CreateTempSubdirectory("kunio-release-").FullName;
+        try
+        {
+            string server = Path.Combine(dir, "server");
+            Directory.CreateDirectory(Path.Combine(server, "linux"));
+            File.WriteAllText(Path.Combine(server, "Kunio.Game.Server.exe"), "windows server");
+            File.WriteAllText(Path.Combine(server, "linux", "Kunio.Game.Server"), "linux server");
+            File.WriteAllText(Path.Combine(server, "server.default.conf"), "port 7777\n# update ..\n");
+            File.WriteAllText(Path.Combine(server, "server.conf"), "port 7777\n# update ..\n");
+            Write(dir, "server", PackageManifest.FromFolder(server, PackageManifest.ServerWindowsX64, "0.3.0", 8, 1, "windows-x64",
+                "Kunio.Game.Server.exe", new[] { "Kunio.Game.Server.exe", "server.default.conf" }));
+            Write(dir, "server", PackageManifest.FromFolder(server, PackageManifest.ServerLinuxX64, "0.3.0", 8, 1, "linux-x64",
+                "linux/Kunio.Game.Server", new[] { "linux/Kunio.Game.Server", "server.default.conf" }));
+            File.WriteAllText(Path.Combine(server, "server.conf"), "port 7777\nupdate ..\nname Моя комната\n");   // the operator's
+            var log = new List<string>();
+            using UpdateStore? store = UpdateRelease.Load(dir, log.Add, Path.Combine(dir, "cache"));
+            Assert.Equal(new[] { "server-windows-x64", "server-linux-x64" }, store!.Packages.Select(p => p.Name));
+            Assert.DoesNotContain(log, l => l.Contains("left out"));
+            foreach ((string component, _) in UpdateRelease.Components.Where(c => c.Folder == "server"))
+                Assert.DoesNotContain(PackageManifest.Load(Path.Combine(server, PackageManifest.FileName(component))).Files,
+                    f => f.Path == "server.conf");
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
     [Fact]
     public void UpdateOptionsParse()
     {

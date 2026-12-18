@@ -1,7 +1,7 @@
 ---
 id: E30.v
 title: "A server with an edited server.conf still offers its own packages: ship server.default.conf in the manifest, create server.conf on the first run"
-status: todo
+status: done
 estimate: 45m
 depends: E30.f, E30.g, E30.u
 scope: scripts/Build-Release.ps1; deploy/; docs/UPDATES.md; docs/BUILD.md; tests/Game.Server.Tests/; tasks/E30-updates-spectators/v-server-conf-package/
