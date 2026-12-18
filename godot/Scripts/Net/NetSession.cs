@@ -30,6 +30,7 @@ public static partial class NetSession
     public static NetClient? Client { get; private set; }
     public static ServerThread? Host { get; private set; }
     public static bool Mednafen { get; private set; }
+    public static MednafenTransport? Relay { get; private set; }
 
     /// <summary>The tap of <see cref="Client"/>'s running match (the picture's source), null outside a match.</summary>
     public static TappedNetMatch? Tap { get; private set; }
@@ -171,6 +172,7 @@ public static partial class NetSession
         Leave(stopHost: false);
         Mednafen = mednafen;
         ITransport? transport = mednafen ? Host?.Relay?.LocalClient ?? MednafenTransport.Connect(address, port, key, password) : null;
+        Relay = mednafen ? Host?.Relay ?? transport as MednafenTransport : null;
         NetClient client = Connect(address, port, key, name, token, role, connection: transport);
         Client = client;
         if (token == null) LastRoom = null;
@@ -277,6 +279,7 @@ public static partial class NetSession
         Client?.Dispose();
         Client = null;
         Mednafen = false;
+        Relay = null;
         Tap = null;
         foreach (NetClient c in Extra) { c.Quit(); c.Dispose(); }
         Extra.Clear();

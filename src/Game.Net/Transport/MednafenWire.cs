@@ -13,7 +13,7 @@ namespace Kunio.Game.Net.Transport
     // controllers. Server frames are four value bytes followed by a command.
     internal sealed class MednafenWire : IDisposable
     {
-        private const int MaxBody = MessageCodec.MaxSize + MednafenSession.Overhead;
+        private const int MaxBody = MessageCodec.MaxSize + MednafenBroadcast.Overhead + 4;
         private const int MaxQueue = 512 * 1024;
         private readonly TcpClient _client = new TcpClient();
         private readonly Task _connecting;
@@ -35,7 +35,7 @@ namespace Kunio.Game.Net.Transport
         private static byte[] Login(MednafenIdentity identity, string password)
         {
             byte[] nick = Encoding.ASCII.GetBytes(identity.Name);
-            byte[] app = Encoding.ASCII.GetBytes("Kunio Native Relay 1");
+            byte[] app = Encoding.ASCII.GetBytes("Kunio Native Relay 2");
             var login = new byte[4 + 97 + nick.Length + app.Length];
             BinaryPrimitives.WriteInt32LittleEndian(login, login.Length - 4);
             Span<byte> payload = login.AsSpan(4);

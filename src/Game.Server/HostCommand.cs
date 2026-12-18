@@ -22,7 +22,9 @@ public static class HostCommand
     /// <summary>The loop's sleep between ticks; the step is 50 ms and the grace 3 frames, so 1 ms keeps the deadline exact.</summary>
     private const int TickMs = 1;
 
-    public static int Execute(string[] args, TextWriter output, TextWriter error)
+    public static int Execute(string[] args, TextWriter output, TextWriter error) => Execute(args, output, error, default);
+
+    internal static int Execute(string[] args, TextWriter output, TextWriter error, CancellationToken stop)
     {
         if (!HostOptions.TryParse(args, out HostOptions options, out string message))
         {
@@ -33,12 +35,16 @@ public static class HostCommand
         if (options.Help) { output.WriteLine(HostOptions.Usage); return 0; }
 
         using var log = new ServerLog(output, options.LogFile, error);
-        return Run(options, log);
+        return Run(options, log, stop);
     }
 
-    private static int Run(HostOptions options, ServerLog log)
+    private static int Run(HostOptions options, ServerLog log, CancellationToken stop)
     {
-        if (!ReadKey(options.KeyFile, out RoomKey? key, out string why)) { log.Write($"cannot start: {why}"); return 1; }
+        if (!ReadSecret(options.KeyFile, "room key", out string secret, out string why)) { log.Write($"cannot start: {why}"); return 1; }
+        RoomKey key = RoomKey.FromText(secret);
+        string password = "";
+        if (options.MednafenPasswordFile is string file && !ReadSecret(file, "Mednafen password", out password, out why))
+        { log.Write($"cannot start: {why}"); return 1; }
 
         Allowlist? allow = null;
         if (options.AllowFile != null)
@@ -46,13 +52,16 @@ public static class HostCommand
             if (!Allowlist.TryLoad(options.AllowFile, out allow, out why)) { log.Write($"cannot start: allowlist {why}"); return 1; }
             log.Write($"allowlist {options.AllowFile}: {allow!.Count} entries");
         }
-        else log.Write("no allowlist: every address may try the room key");
+        else if (options.Mednafen == null) log.Write("no allowlist: every address may try the room key");
+        else log.Write("Mednafen relay: IP filters are unavailable, name bans apply");
 
         string denyPath = options.AdminFile(LiveConfig.DenyFile);                       // E29.f: bans
         if (!Banlist.TryLoad(denyPath, out Banlist? bans, out why)) { log.Write($"cannot start: bans {why}"); return 1; }
         bans = bans!.Active(DateTime.UtcNow);
         if (bans.Bans.Count > 0) log.Write($"bans {denyPath}: {bans.Bans.Count} entries");
-        var live = new LiveConfig(options, key!, allow, bans, log.Write);
+        if (options.Mednafen != null && bans.Bans.Any(b => b.Ip))
+        { log.Write("cannot start: Mednafen cannot enforce active IP bans"); return 1; }
+        var live = new LiveConfig(options, key, allow, bans, log.Write);
 
         ResolvedContent content;
         try
@@ -82,11 +91,13 @@ public static class HostCommand
         using Kunio.Game.Net.Update.UpdateStore? updates = options.UpdateDir == null ? null : UpdateRelease.Load(options.UpdateDir, log.Write);
         if (options.UpdateDir != null && updates != null) log.Write($"update: offered at {options.UpdateRate / 1e6:0.##} MB/s");
 
-        LiteNetTransport transport;
+        ITransport transport;
         var refusedAt = new Dictionary<IPAddress, long>();                              // log a refused address once a minute
         try
         {
-            transport = LiteNetTransport.Listen(options.Port, endpoint =>
+            transport = options.Mednafen is string address
+                ? MednafenTransport.Dedicated(address, options.Port, secret, password)
+                : LiteNetTransport.Listen(options.Port, endpoint =>
             {
                 string? refused = live.Refuses(endpoint.Address);                       // the allowlist, then the IP bans
                 if (refused == null) return true;
@@ -100,7 +111,7 @@ public static class HostCommand
                 return false;
             });
         }
-        catch (InvalidOperationException e)
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.Net.Sockets.SocketException)
         {
             log.Write($"cannot start: {e.Message}");
             return 1;
@@ -112,7 +123,10 @@ public static class HostCommand
             var connected = new HashSet<int>();
             transport.Connected += peer => connected.Add(peer);
             transport.Disconnected += (peer, _) => connected.Remove(peer);
-            log.Write($"listening on UDP {transport.LocalPort}, game {Hello.CurrentGameVersion}, protocol {Hello.CurrentProtocol}, " +
+            var relay = transport as MednafenTransport;
+            string endpoint = transport is LiteNetTransport udp ? $"listening on UDP {udp.LocalPort}"
+                : $"connecting to Mednafen {options.Mednafen}:{options.Port}";
+            log.Write($"{endpoint}, game {Hello.CurrentGameVersion}, protocol {Hello.CurrentProtocol}, " +
                       $"at most {options.MaxPlayers} players, {options.MaxSpectators} spectators" + (options.Admin != null ? $", admin '{options.Admin}'" : ""));
 
             uint roomId = 1;
@@ -125,7 +139,7 @@ public static class HostCommand
                     log.Write($"warning: the admin API listens on {options.AdminBind}; publish it to loopback only");
                 var info = new AdminServerInfo
                 {
-                    Version = Hello.CurrentGameVersion, Protocol = Hello.CurrentProtocol, StartedAt = startedAt, Port = transport.LocalPort,
+                    Version = Hello.CurrentGameVersion, Protocol = Hello.CurrentProtocol, StartedAt = startedAt, Port = options.Port,
                     Content = content.PackList, GameplayHash = content.GameplayHash, Allowlist = () => live.Allow?.Count,
                     Bans = () => live.Bans.Bans.Count,
                 };
@@ -147,12 +161,24 @@ public static class HostCommand
             }
 
             long publishedAt = Clock();
+            bool announced = false;
             string? stopReason = null;
             using (WindowsTimer.Fine())
             {
-                while (!signals.Stop)
+                while (!signals.Stop && !stop.IsCancellationRequested)
                 {
                     core.Tick();
+                    if (relay?.Failure is string failure)
+                    {
+                        log.Write($"Mednafen connection failed ({failure})");
+                        core.Dispose();
+                        return 1;
+                    }
+                    if (relay != null && relay.Ready && !announced)
+                    {
+                        announced = true;
+                        log.Write("Mednafen room ready");
+                    }
                     if (admin != null && (admin.Queue.Drain(core) > 0 || Clock() - publishedAt >= AdminHost.SnapshotMs))
                     {
                         admin.Publish(core.AdminSnapshot());                            // E29.e: built here, read by the HTTP threads
@@ -217,7 +243,7 @@ public static class HostCommand
                 KitTable = kitTable,
                 // E7.m: the registry's teams (classic, then the mods' teams); a mod team's record comes from the registry.
                 TeamLooks = content.Teams.Looks(),
-                Mods = ServerMods(),                                                // E7.w: offered to the clients
+                Mods = options.Mednafen == null ? ServerMods() : null,
                 Updates = updates,                                                  // E30.g: --update
                 UpdateRate = options.UpdateRate,
                 TeamMatchFactory = (config, seed, mod0, mod1) =>
@@ -247,20 +273,19 @@ public static class HostCommand
     }
 
     /// <summary>The key is the key file's first line without the line end and surrounding spaces (any text, NETPLAY.md §4).</summary>
-    private static bool ReadKey(string path, out RoomKey? key, out string error)
+    private static bool ReadSecret(string path, string kind, out string secret, out string error)
     {
-        key = null;
+        secret = "";
         string text;
         try { text = File.ReadAllText(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            error = $"cannot read the key file {path}: {e.Message}";
+            error = $"cannot read the {kind} file {path}: {e.Message}";
             return false;
         }
 
-        string line = text.Split('\n')[0].Trim();
-        if (line.Length == 0) { error = $"the key file {path} is empty (its first line is the room key)"; return false; }
-        key = RoomKey.FromText(line);
+        secret = text.Split('\n')[0].Trim();
+        if (secret.Length == 0) { error = $"the {kind} file {path} is empty"; return false; }
         error = "";
         return true;
     }

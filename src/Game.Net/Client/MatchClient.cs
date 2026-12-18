@@ -24,6 +24,7 @@ namespace Kunio.Game.Net.Client
         private bool _resyncPending;
         private long _inputAt;
         private bool _resendInput;
+        private readonly bool _repeatInputs;
 
         /// <summary>The newest Input goes out once more this long after it, when no newer one went out (E25.o).</summary>
         public const int ResendMs = 25;
@@ -33,12 +34,14 @@ namespace Kunio.Game.Net.Client
         /// <param name="timing">The link estimate, already fed with the lobby's Ping replies.</param>
         /// <param name="nowMs">The local time now (Start just arrived).</param>
         /// <param name="send">Sends a message to the server.</param>
-        public MatchClient(INetMatch match, Start start, int human, ClientTiming timing, long nowMs, Action<Message> send)
+        /// <param name="repeatInputs">Repeat the latest input for datagram loss recovery.</param>
+        public MatchClient(INetMatch match, Start start, int human, ClientTiming timing, long nowMs, Action<Message> send, bool repeatInputs = true)
         {
             if (match is null) throw new ArgumentNullException(nameof(match));
             if (start is null) throw new ArgumentNullException(nameof(start));
             Timing = timing ?? throw new ArgumentNullException(nameof(timing));
             _send = send ?? throw new ArgumentNullException(nameof(send));
+            _repeatInputs = repeatInputs;
             if (match.Hash() != start.StartStateHash) throw new InvalidOperationException("The match is not the server's start state.");
             Session = new RollbackSession(match, human, timing.InputDelay);
 
@@ -94,7 +97,7 @@ namespace Kunio.Game.Net.Client
                 {
                     _send(input);
                     _inputAt = nowMs;
-                    _resendInput = true;
+                    _resendInput = _repeatInputs;
                 }
             }
 
