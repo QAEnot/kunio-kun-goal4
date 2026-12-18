@@ -54,6 +54,7 @@ namespace Kunio.Game.Core
                     // B96F
                     if ((ram[VxHi + x] | ram[VxLo + x]) == 0) return;
                     ClassicSoundEffects.Request(ram, 0x27, rom);
+                    ClassicStepState.Current?.Facts?.Add(new MatchFact(MatchAction.Frame, ram[0x4D6]));
                     Deflect(ram, x, rom);
                     ClassicShot.ClampSpeed(ram, x, rom);
                     ram[ShotTimer] = 0;
@@ -178,6 +179,7 @@ namespace Kunio.Game.Core
                 if (ram[XHi + x] == 0) return;
             }
             else team = ram[XHi + x] == 0 ? 1 : 0;
+            ClassicStepState.Current?.Facts?.Add(new MatchFact(MatchAction.Goal, ram[0x4D6], team));
 
             ram[0x52A + team] = 1;
             int score = (ram[0x52E + team] + 1) & 0xFF;

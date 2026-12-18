@@ -699,6 +699,7 @@ public partial class LobbyScreen : Control
             if (role.Reason.Length == 0) actions.Add(("role", role.Label));
             else lines.Add(new(role.Reason, UiColors.Used));
         }
+        if (lobby.Phase == LobbyPhase.Result && NetSession.CurrentReport) actions.Add(("stats", _text["stats.title"]));
         if (c.IsHost && lobby.Phase == LobbyPhase.Result)
         {
             actions.Add(("next", _text["net.next_game"]));
@@ -714,6 +715,7 @@ public partial class LobbyScreen : Control
         switch (id)
         {
             case "next": _client?.Edit(MenuEditKind.NextGame, 0); break;
+            case "stats" when _info != null: StatisticsView.Open(_info, NetSession.Reports.ToArray()); break;
             case "end": _client?.Edit(MenuEditKind.NextGame, 1); break;
             case "leave": LeaveRoom(); break;
             case "role": SwitchRole(); break;

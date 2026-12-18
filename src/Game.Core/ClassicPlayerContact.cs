@@ -98,6 +98,7 @@ namespace Kunio.Game.Core
             int team = ram[0x1E] ^ 1;
             ram[0x52A + team] |= 0x01;
             ram[0x5C] |= 0x60;
+            MatchFact.Foul(ram, x, y, variant);
             ClassicSoundEffects.Request(ram, 0x2D, rom);
         }
 

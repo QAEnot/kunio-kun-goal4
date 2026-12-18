@@ -54,12 +54,14 @@ public partial class FlowPilot : Node
     public static bool Shots { get; set; }
 
     private static string? ShotDir => System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
+    internal static string? ReportDirectory { get; private set; }
 
     // The locker room's left column: Тактика, Игроки, В игру and E20.d's Форма (the first locker room only: the tour starts with it).
     private static bool LeftColumn(int item) => item < 3 || item == (int)LockerRoomScreen.Item.Kit;
 
     public override void _Ready()
     {
+        if (ShotDir is { } dir) ReportDirectory = System.IO.Path.Combine(dir, "referee");
         _start = Time.GetTicksMsec();
         _flowConfig = MainMenuView.Chosen;
         if (Shots) foreach (var item in new[] { LockerRoomScreen.Item.Kit, LockerRoomScreen.Item.Tactics, LockerRoomScreen.Item.Weather, LockerRoomScreen.Item.Info, LockerRoomScreen.Item.Music }) _tour.Enqueue(item);
@@ -119,6 +121,14 @@ public partial class FlowPilot : Node
                 System.IO.Directory.CreateDirectory(shots);
                 results.Redraw();
                 results.SavePng(System.IO.Path.Combine(shots, "e14g-results.png"));
+                screen.Update([PadBits.Select, 0, 0, 0]);
+                if (results.GetChild(-1) is StatisticsView stats && stats.Screen is StatisticsScreen { Current: StatisticsScreen.Page.Match })
+                {
+                    stats.Redraw();
+                    stats.SavePng(System.IO.Path.Combine(shots, "e33-results.png"));
+                    GD.Print("KUNIO SMOKE MATCH ARCHIVE ok");
+                }
+                else { GD.PrintErr("Missing match archive"); ok = false; }
                 if (Shots) results.SavePng(System.IO.Path.Combine(shots, $"flow-{_shots++:D2}-{name}.png"));
             }
             string resets = (Resets ? $" resets={string.Join(",", _resets)}" : "") + (Escapes ? $" esc={string.Join(",", _escs)}" : "");

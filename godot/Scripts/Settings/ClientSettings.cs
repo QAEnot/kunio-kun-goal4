@@ -57,6 +57,8 @@ public sealed class ClientSettings
     /// hosted network match takes the host's value.</summary>
     public Kunio.Game.Core.Flow.SkillRule SkillRule { get; set; } = Kunio.Game.Core.Flow.SkillRule.Hack;
 
+    public bool Referee { get; set; }
+
     // kits
     /// <summary>E20.h: the kit each team was last given by a human (index: team id 0-13), in <c>KitPick</c>'s saved form ("0A3A":
     /// field then keeper kit byte), or "" for none yet (the side's default).</summary>

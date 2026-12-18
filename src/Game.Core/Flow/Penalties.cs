@@ -120,6 +120,7 @@ namespace Kunio.Game.Core.Flow
             }
 
             ram[0x5CC] = (byte)kicker;
+            state.Facts?.Add(new MatchFact(MatchAction.ShootoutKick, kicker, kick, other: keeper));
 
             for (int x = 0; x < 0x0C; x++)
             {

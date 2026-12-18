@@ -33,6 +33,7 @@ public sealed class ResultsScreen : UiScreen
 
     /// <summary>A or Start: the next game.</summary>
     public event Action? Next;
+    public event Action? Statistics;
 
     protected override void Build()
     {
@@ -42,7 +43,8 @@ public sealed class ResultsScreen : UiScreen
 
     protected override bool Handle(int pad, byte pressed)
     {
-        if ((pressed & (PadBits.A | PadBits.Start)) != 0) Next?.Invoke();
+        if ((pressed & PadBits.Select) != 0) Statistics?.Invoke();
+        else if ((pressed & (PadBits.A | PadBits.Start)) != 0) Next?.Invoke();
         return true;
     }
 
@@ -64,6 +66,7 @@ public sealed class ResultsScreen : UiScreen
             string result = _s.Winner < 0 ? t["results.draw"] : t.Format("results.winner", _s._teams[_s.Winner]);
             canvas.Centred(Y + 56, result, UiColors.Text);
             canvas.Centred(Y + 80, t.Format("results.series", _s._wins[0].ToString("00"), _s._wins[1].ToString("00")), UiColors.Other);
+            if (_s.Statistics != null) canvas.Centred(Y + 100, t["stats.results"], UiColors.Picked);
             canvas.Centred(Y + 120, t["results.next"], UiColors.Other);
         }
     }

@@ -7,6 +7,8 @@ using Kunio.Client.Loop;
 using Kunio.Client.Settings;
 using Kunio.Game.Content;
 using Kunio.Game.Content.Packs;
+using Kunio.Game.Content.Statistics;
+using StatsScreen = Kunio.Client.Ui.Screens.StatisticsScreen;
 using Kunio.Game.Presentation.Ppu;
 
 namespace Kunio.Client.Boot;
@@ -76,6 +78,7 @@ public partial class RomPicker : Control
                 case BootMenuScreen.Item.Play: GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.IntroView.ScenePath); break;   // E14.g, E18.q, E25.y
                 case BootMenuScreen.Item.Network: GetTree().ChangeSceneToFile(Kunio.Client.Net.JoinScreen.ScenePath); break;     // E5.m
                 case BootMenuScreen.Item.Options: GetTree().ChangeSceneToFile(OptionsScreen.ScenePath); break;                  // E4.7.c
+                case BootMenuScreen.Item.Stats: Kunio.Client.Ui.Screens.StatisticsView.Open(view); break;
                 case BootMenuScreen.Item.Classic: Play(); break;                                                                 // E4.8
                 case BootMenuScreen.Item.Rom: if (!_dialog.Visible) _dialog.PopupCentered(new Vector2I(900, 600)); break;
                 case BootMenuScreen.Item.Capture: if (!captureDialog.Visible) captureDialog.PopupCentered(new Vector2I(900, 600)); break;
@@ -305,6 +308,9 @@ public partial class RomPicker : Control
             Set("tap", tap ? 0 : 1);
             Set("shots", 1);
             Set("skills", 1);                                                    // E32.f
+            bool referee = !s.Referee;
+            Set("referee", referee ? 0 : 1);
+            if (s.Referee != referee) throw new InvalidOperationException("options: referee was not changed");
             bool video = s.WindowMode == WindowMode.Borderless && s.WindowWidth == 1280 && s.WindowHeight == 960 && s.IntegerScaling == integer
                 && s.Aspect == AspectMode.SquarePixels && s.Screen == ScreenFormat.Classic && s.Filter == ScreenFilter.Linear && s.VSync == vsync && s.FpsCap == 144
                 && s.SpriteLimit == limit && s.MasterVolume == 35 && s.TapBuffer == tap && s.ShotRule == Kunio.Game.Core.Flow.ShotRule.Original
@@ -1320,16 +1326,60 @@ public partial class RomPicker : Control
             void Tap(byte bits) { pads[0] = bits; menu.Update(pads); pads[0] = 0; menu.Update(pads); }
             Tap(PadBits.Up); Tap(PadBits.Up);
             Tap(PadBits.A);
-            bool walk = chosen == BootMenuScreen.Item.Play && menu.Items.Count == 6;
+            bool walk = chosen == BootMenuScreen.Item.Play && menu.Items.Count == 7;
             // E22.o: the boot screen made before the pack draws with the pack's font once it is loaded (Cyrillic, not boxes).
             bool font = _boot == null || KunioSession.Content == null || _boot.Canvas.Font.Covers("Ж");
             if (!before || !walk || !font) throw new InvalidOperationException($"boot menu: before={before} walk={walk} chosen={chosen} font={font}");
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e22m-boot.png")); }
+            Tap(PadBits.Down); Tap(PadBits.Down); Tap(PadBits.Down); Tap(PadBits.A);
+            if (chosen != BootMenuScreen.Item.Stats) throw new InvalidOperationException("No archive on boot menu");
+            StatisticsSmoke(view, shots);
             GD.Print("KUNIO SMOKE BOOT ok");
         }
         finally { view.QueueFree(); }
+    }
+
+    private static void StatisticsSmoke(BootView parent, string? shots)
+    {
+        var sides = new SideReport[] { new(0, 0, "a", "Метеор", 0, 2, new()), new(1, 1, "b", "Стрела", 1, 1, new()) };
+        var rows = Enumerable.Range(0, 12).Select(i => new Row(new Participant(i + 1, i % 2, i + 1,
+            "Игрок " + (i + 1), i / 2, i >= 10 ? "GK" : "MF", i / 2, i / 2 + 1, "Капитан"), true, new())).ToArray();
+        var match = new MatchReport("s", 1, "minibattle", "id", "finished", 10, 2, 0, false, sides, rows);
+        var entry = new ReviewEntry(new MatchReview(match, [new(4, 1, 74, "goal", 1, 3, "super", 0, false)]));
+        var text = parent.Menu.Text;
+        var archive = new StatsScreen(text, [entry], null);
+        archive.Update([PadBits.A, 0, 0, 0]);
+        if (archive.Current != StatsScreen.Page.Match) throw new InvalidOperationException("Archive");
+        parent.ReadPads = true;
+        Kunio.Client.Ui.Screens.StatisticsView.Open(parent, [entry]);
+        var view = parent.GetChild<Kunio.Client.Ui.Screens.StatisticsView>(-1);
+        var screen = (StatsScreen)view.Screen;
+        void Check(byte bit, StatsScreen.Page page)
+        {
+            screen.Update([bit, 0, 0, 0]);
+            screen.Update([0, 0, 0, 0]);
+            if (screen.Current != page || parent.ReadPads) throw new InvalidOperationException($"Statistics {page}");
+            view.Redraw();
+            if (shots != null) view.SavePng(Path.Combine(shots, $"e33-{page}.png"));
+        }
+        Check(0, StatsScreen.Page.Match);
+        for (int i = 0; i < 5; i++) Check(PadBits.Down, StatsScreen.Page.Match);
+        Check(PadBits.Right, StatsScreen.Page.Series);
+        Check(PadBits.A, StatsScreen.Page.Players);
+        Check(PadBits.Select, StatsScreen.Page.Players);
+        Check(PadBits.A, StatsScreen.Page.Card);
+        Check(PadBits.A, StatsScreen.Page.Pick);
+        Check(PadBits.A, StatsScreen.Page.Compare);
+        Check(PadBits.B, StatsScreen.Page.Pick);
+        Check(PadBits.B, StatsScreen.Page.Card);
+        Check(PadBits.B, StatsScreen.Page.Players);
+        Check(PadBits.Right, StatsScreen.Page.Timeline);
+        screen.Update([PadBits.B, 0, 0, 0]);
+        if (!parent.ReadPads) throw new InvalidOperationException("Statistics did not release input");
+        parent.ReadPads = false;
+        GD.Print("KUNIO SMOKE STATISTICS ok");
     }
 
     private void SetLoaded(bool loaded, bool network = false)

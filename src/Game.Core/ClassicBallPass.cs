@@ -34,6 +34,8 @@ namespace Kunio.Game.Core
                     flat = passes.Flat(ram);
                 }
                 else flat = ram[0x2B] == 0x10;
+                if ((ram[0x5C] & 0x40) == 0)
+                    ClassicStepState.Current?.Facts?.Add(new MatchFact(ram[0x465] == 0x85 ? MatchAction.PassShot : MatchAction.Pass, owner));
             }
             ClassicBallMotion.AnimateRoll(ram, x, rom);
             ClassicMotionIntegrator.Integrate(ram, x);

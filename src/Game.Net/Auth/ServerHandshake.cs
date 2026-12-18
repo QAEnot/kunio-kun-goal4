@@ -37,6 +37,7 @@ namespace Kunio.Game.Net.Authentication
 
         /// <summary>E30.g: the Hello's platform (<c>windows-x64</c>, <c>linux-x64</c>), null when not sent.</summary>
         public string? Platform { get; }
+        public bool AcceptsReports { get; internal set; }
 
         public ushort Protocol { get; }
         public ushort? SimulationVersion { get; }
@@ -70,6 +71,7 @@ namespace Kunio.Game.Net.Authentication
             public string GameVersion = "";
             public bool FloorOnly;
             public string? Platform;
+            public bool AcceptsReports;
             public ushort Protocol;
             public ushort? Simulation;
         }
@@ -190,6 +192,8 @@ namespace Kunio.Game.Net.Authentication
                     p.GameVersion = hello.GameVersion;
                     p.FloorOnly = other;
                     p.Platform = hello.Platform;
+                    var reports = hello.Tail.Get(Hello.ReportsField);
+                    p.AcceptsReports = reports != null && reports.Length == 1 && reports[0] == 1;
                     p.Protocol = hello.Protocol;
                     p.Simulation = hello.SimulationVersion;
                     p.ServerNonce = new byte[Challenge.NonceSize];
@@ -284,6 +288,7 @@ namespace Kunio.Game.Net.Authentication
             _peers.Remove(peer);
             var welcomed = new AuthenticatedPeer(peer, (byte)playerId, p.Name, token, role, p.GameVersion, p.FloorOnly, p.Platform,
                 p.Protocol, p.Simulation);
+            welcomed.AcceptsReports = p.AcceptsReports;
             _done[peer] = welcomed;
             Send(peer, new Welcome(playerId, _key.ServerProof(auth.ClientNonce, p.ServerNonce), token));
             Authenticated?.Invoke(welcomed);

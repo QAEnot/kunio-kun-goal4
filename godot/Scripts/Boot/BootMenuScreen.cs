@@ -15,7 +15,7 @@ namespace Kunio.Client.Boot;
 /// </summary>
 public sealed class BootMenuScreen : UiScreen
 {
-    public enum Item { Play, Network, Options, Classic, Rom, Capture }
+    public enum Item { Play, Network, Options, Stats, Classic, Rom, Capture }
 
     private const int Chars = 30, ItemX = 40, RowStep = 14;
     private readonly List<Item> _items;
@@ -23,10 +23,11 @@ public sealed class BootMenuScreen : UiScreen
 
     public BootMenuScreen(Strings text, bool developer) : base(text)
     {
-        _items = new List<Item> { Item.Play, Item.Network, Item.Options };
+        _items = new List<Item> { Item.Play, Item.Network, Item.Options, Item.Stats };
         if (developer) _items.AddRange(new[] { Item.Classic, Item.Rom, Item.Capture });
         Developer = developer;
         _enabled.Add(Item.Options);
+        _enabled.Add(Item.Stats);
         _enabled.Add(Item.Rom);
         Init();
     }
@@ -94,6 +95,7 @@ public sealed class BootMenuScreen : UiScreen
         Item.Play => "boot.play",
         Item.Network => "boot.network",
         Item.Options => "boot.options",
+        Item.Stats => "stats.title",
         Item.Classic => "boot.classic",
         Item.Rom => "boot.use_rom",
         _ => "boot.capture",

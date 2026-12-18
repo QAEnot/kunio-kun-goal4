@@ -51,6 +51,7 @@ namespace Kunio.Game.Net.Messages
                     MessageType.ModList => ModList.ReadBody(ref r),             // E7.w
                     MessageType.ModRequest => ModRequest.ReadBody(ref r),
                     MessageType.ModChunk => ModChunk.ReadBody(ref r),
+                    MessageType.ReportChunk => ReportChunk.ReadBody(ref r),
                     MessageType.Input => Input.ReadBody(ref r),
                     MessageType.Confirmed => Confirmed.ReadBody(ref r),
                     MessageType.Ping => Ping.ReadBody(ref r),

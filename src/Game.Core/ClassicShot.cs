@@ -23,6 +23,8 @@ namespace Kunio.Game.Core
             {
                 ClassicActionTransition.InitializeMovement(ram, x, movement);
                 ClassicCpuSpace.FarCallEffects(ram, rom, 0x21); ChooseSuper(ram, x, rom);
+                if ((ram[0x5C] & 0x40) == 0)
+                    ClassicStepState.Current?.Facts?.Add(new MatchFact(MatchAction.Shot, ram[0x4D6], ram[0x50F]));
             }
             if (ram[0x50F] < 0x80)
             {

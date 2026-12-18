@@ -20,7 +20,7 @@ namespace Kunio.Game.Net.Messages
         /// <summary>E30.b: the first protocol with the frozen handshake floor (docs/UPDATES.md §2).</summary>
         public const ushort FloorProtocol = 8;
 
-        public const byte SimulationField = 1, RoleField = 2, PlatformField = 3;
+        public const byte SimulationField = 1, RoleField = 2, PlatformField = 3, ReportsField = 4;
 
         /// <summary>E5.l: the game version a Hello carries; the dedicated server and the client (E5.m) use this one, so both builds
         /// of one commit match. E30.c (developer 2026-12-17): informational; the match's results are guarded by the protocol and

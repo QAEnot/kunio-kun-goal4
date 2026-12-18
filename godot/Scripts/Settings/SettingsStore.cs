@@ -37,6 +37,7 @@ public sealed class SettingsStore
         s.TapBuffer = (bool)c.GetValue("gameplay", "tap_buffer", s.TapBuffer);
         s.ShotRule = Enum<Kunio.Game.Core.Flow.ShotRule>(c, "gameplay", "super_shots", s.ShotRule);
         s.SkillRule = Enum<Kunio.Game.Core.Flow.SkillRule>(c, "gameplay", "skills", s.SkillRule);   // E32.f
+        s.Referee = (bool)c.GetValue("network", "referee", s.Referee);
         s.Language = c.GetValue("interface", "language", s.Language).AsString();
         string[] kits = c.GetValue("kits", "teams", "").AsString().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         for (int i = 0; i < kits.Length && i < ClientSettings.KitTeams; i++) s.Kits[i] = kits[i] == "-" ? "" : kits[i];
@@ -65,6 +66,7 @@ public sealed class SettingsStore
         c.SetValue("gameplay", "tap_buffer", s.TapBuffer);
         c.SetValue("gameplay", "super_shots", Name(s.ShotRule));
         c.SetValue("gameplay", "skills", Name(s.SkillRule));
+        c.SetValue("network", "referee", s.Referee);
         c.SetValue("interface", "language", s.Language);
         c.SetValue("kits", "teams", string.Join(" ", System.Array.ConvertAll(s.Kits, k => k.Length == 0 ? "-" : k)));   // E20.h: by team id
         Error e = c.Save(Path);
