@@ -46,6 +46,9 @@ namespace Kunio.Game.Core.Flow
         /// after 8 frames, so an A or B pressed at once after the A+B was lost; developer, 2026-12-18).</summary>
         private const int Waiting = 0x01;
 
+        /// <summary>E32.i: the waiting follow-up (<see cref="Pending"/>) is the A or B of <see cref="OnTheBall"/>, given to the jump.</summary>
+        private const int Jump = 0x80;
+
         /// <summary>E32.g: the lifted ball is in reach of the follow-up while it falls at this height or lower (`$0392`, high byte 0).
         /// Machine-free measurement in Core (tasks/E32-t358-skills/g-ball-shot-window/NOTES.md): after A+B ($0E) the kick $07 meets the
         /// falling ball when it starts at heights $28..$00, the pass $0D at $1D..$00.</summary>
@@ -89,7 +92,7 @@ namespace Kunio.Game.Core.Flow
             for (int i = 0; i < Pads; i++)
             {
                 int b = bytes[3 + i];
-                if (b != 0 && ((b & 0x9E) != 0 || (b & 0x60) == 0 || (b & Waiting) == 0))
+                if (b != 0 && ((b & 0x1E) != 0 || (b & 0x60) == 0 || (b & Waiting) == 0))
                     throw new ArgumentException("Unknown skill state.", nameof(bytes));
             }
             _volley = bytes[0] | bytes[1] << 8;
@@ -115,6 +118,7 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         internal void FollowUp(Span<byte> ram, int pad, int obj)
         {
+            if ((_pending[pad] & Jump) != 0) return;                     // E32.i: OnTheBall's press
             int edge = ram[0x570 + pad];
             bool lift = (ram[0x459 + 12] & 0x7F) == 0x0A && ram[0x4D6] == obj;
             if (!lift)
@@ -136,6 +140,36 @@ namespace Kunio.Game.Core.Flow
             if (!reach) return;
             ram[0x570 + pad] = (byte)(edge | pending & 0x60);
             _pending[pad] = 0;
+        }
+
+        /// <summary>
+        /// E32.i (developer, 2026-12-18; not in the ROM): a human holder on the ground (state $40, owner of the ball, team flag set) or a
+        /// player just in the jump with the ball (movement $30, state $C0) shoots from the ball with a lone A or B, without the A+B first.
+        /// Called after the router copied the pads (`$1D` held, `$1E` new, `$20` gestures). On the ground, a lone A ($40) / B ($20) of
+        /// `$20` becomes the ROM's A+B with up (the jump with the ball $30, held directions replaced by up for this route only) and is
+        /// kept; at the next route of the jump ($30, $C0) it is given back as a new press in `$1E`, so the ROM's follow-up picks the
+        /// action with the pad held then: B $37, B + forward $38, A $39, A held with a direction the pass-shot (ball $85). In the jump a
+        /// new press already does this in the ROM (raw presses, 04:B5CF).
+        /// </summary>
+        internal void OnTheBall(Span<byte> ram, int pad, int obj)
+        {
+            int pending = _pending[pad];
+            if ((pending & Jump) != 0)
+            {
+                _pending[pad] = 0;
+                if ((ram[0x459 + obj] & 0x7F) == 0x30 && ram[0x486 + obj] == 0xC0)
+                    ram[0x1E] |= (byte)((pending & 0x40) != 0 ? 0x80 : 0x40);
+                return;
+            }
+
+            int edge = ram[0x20];
+            int button = edge & 0x60;
+            if ((edge & 0x80) != 0 || (button != 0x20 && button != 0x40)) return;
+            if (obj >= Objects || ram[0x486 + obj] != 0x40 || ram[0x4D6] != obj || (ram[0x52A + (obj & 1)] & 0x80) == 0) return;
+            if (pending != 0) return;                                      // the lift's follow-up waits
+            ram[0x20] = (byte)(edge & ~0x60 | 0x80);
+            ram[0x1D] = (byte)(ram[0x1D] & 0x30 | 0xC8);
+            _pending[pad] = (byte)(button | Jump | Waiting);
         }
 
         /// <summary>12:`$89A0`, every field frame before the objects (the hack's list 12:`$8001`): `$0785` counts down to 0.</summary>

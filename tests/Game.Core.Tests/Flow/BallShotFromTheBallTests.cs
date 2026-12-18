@@ -40,7 +40,7 @@ public sealed class BallShotFromTheBallTests
     // (the probe's "ride" placement).
     private static byte[] Loose(ClassicPrgRom rom)
     {
-        var m = new ClassicMatch(rom, Holding(rom)) { Rules = new MatchRules(Config(SkillRule.Hack)) };
+        var m = new ClassicMatch(rom, Holding(rom)) { Rules = new MatchRules(Config(SkillRule.Original)) };   // E32.i: Hack would jump on B
         for (int s = 0; s < 400; s++)
         {
             m.Step(new byte[] { (byte)(s < 3 ? B : 0), 0, 0, 0 });
@@ -163,4 +163,44 @@ public sealed class BallShotFromTheBallTests
         Assert.InRange(pass, 5, 9);
         Assert.Equal(0x85, held.Ram[0x459 + Ball]);
     }
+
+    /// <summary>E32.i (developer, 2026-12-18): in Hack a holder on the ground ("standing or moving on the ball") shoots from the ball with
+    /// a lone B or A, no A+B first: the ROM's jump with the ball $30 starts and the press is its follow-up (B $37 and ball $14, B +
+    /// forward $38, A $39 and ball 4, A held with a direction the pass-shot ball $85). Original keeps the ground shot $09 / pass $0A.</summary>
+    [SkippableFact]
+    public void OnTheBallALoneButtonShootsFromTheBallInHack()
+    {
+        ClassicPrgRom rom = Rom();
+        byte[] state = Holding(rom);
+        Func<int, byte> Press(byte button, byte dir, int hold = 2) => s => (byte)(s < hold ? button | dir : 0);
+        Assert.Equal(-1, First(Match(rom, state, SkillRule.Original), Press(B, 0), 0, 0x37, 20));
+        Assert.InRange(First(Match(rom, state, SkillRule.Original), Press(B, 0), 0, 0x09, 20), 0, 6);
+        Assert.InRange(First(Match(rom, state, SkillRule.Original), Press(A, 0), 0, 0x0A, 20), 0, 6);
+        OnTheBallChain(rom, state);
+    }
+
+    /// <summary>E32.i: just landed from the jump with the ball (movement $02, state $40), a lone B / A shoots from the ball again (Hack).</summary>
+    [SkippableFact]
+    public void JustLandedOnTheBallALoneButtonShootsInHack()
+    {
+        ClassicPrgRom rom = Rom();
+        var m = Match(rom, Holding(rom), SkillRule.Hack);
+        for (int s = 0; s < 17; s++) m.Step(new byte[] { (byte)(s < 2 ? A | B | Up : 0), 0, 0, 0 });
+        Assert.Equal((0x02, 0x40), (m.Ram[0x459] & 0x7F, (int)m.Ram[0x486]));
+        OnTheBallChain(rom, m.SaveState());
+    }
+
+    private static void OnTheBallChain(ClassicPrgRom rom, byte[] state)
+    {
+        Func<int, byte> Press(byte button, byte dir, int hold = 2) => s => (byte)(s < hold ? button | dir : 0);
+        Assert.InRange(First(Match(rom, state, SkillRule.Hack), Press(B, 0), 0, 0x37, 20), 0, 8);
+        Assert.InRange(First(Match(rom, state, SkillRule.Hack), Press(B, 0), Ball, 0x14, 20), 0, 9);
+        Assert.InRange(First(Match(rom, state, SkillRule.Hack), Press(B, Right, 8), 0, 0x38, 20), 0, 8);   // forward still held at the follow-up
+        Assert.InRange(First(Match(rom, state, SkillRule.Hack), Press(A, 0), 0, 0x39, 20), 0, 8);
+        Assert.InRange(First(Match(rom, state, SkillRule.Hack), Press(A, 0), Ball, 0x04, 20), 0, 12);
+        var held = Match(rom, state, SkillRule.Hack);
+        Assert.InRange(First(held, Press(A, Right, 14), Ball, 0x05, 20), 0, 14);
+        Assert.Equal(0x85, held.Ram[0x459 + Ball]);
+    }
+
 }

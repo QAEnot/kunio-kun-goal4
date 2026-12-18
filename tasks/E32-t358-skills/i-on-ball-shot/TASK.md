@@ -1,7 +1,7 @@
 ---
 id: E32.i
 title: Hack - A/B on the ball shoot without the jump
-status: todo
+status: done
 estimate: 60m
 depends: E32.h
 scope: src/Game.Core/Flow/T358Skills.cs; src/Game.Core/ClassicPadRouter.cs; src/Game.Core/Flow/SimulationVersion.cs; tests/Game.Core.Tests/; docs/SKILLS.ru.md; docs/DECISIONS.md; research/notes/T358-SKILLS.md; tasks/E32-t358-skills/i-on-ball-shot/

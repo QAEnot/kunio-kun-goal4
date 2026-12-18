@@ -130,6 +130,11 @@ the same rules (lob / lift / jump). No Core difference was found; the developer'
 rises alone, an immediate B or A kicks the air in T358 and the original, and E32.g's 8-frame buffer dropped it in Hack). E32.h: the
 Hack buffer now waits for the whole lift, so "A+B, then at once B" kicks the falling ball (step 30, shot at 32).
 
+**E32.i (Hack only, not T358).** "On the ball" in Core is the ordinary holder: after the airborne pickup the player lands in
+$02 (state $40), then stands $01 / walks with state $40; a loose ball at the feet is picked up in one step. In Hack a lone A/B of a
+human holder on the ground (state $40, owner) becomes A+B + up for that route (the jump $30) and comes back as a new press at
+the next route ($30, $C0): B $37, B + forward $38, A $39, A held + direction ball $85 (Core tests, no machine run needed).
+
 **Frame windows (E32.g, Core with the ROM, object 0 holding the ball standing; tasks/E32-t358-skills/g-ball-shot-window/NOTES.md).**
 Lift ($0E, A+B alone): the player is in $0E for steps 0-3, the ball peaks at height $44 (step 16) and lands at step 34. The kick
 $07 meets the ball only when it starts at steps 27-34 (falling, height $28..$00): with the 2-frame A/B window a B tap has to come at
