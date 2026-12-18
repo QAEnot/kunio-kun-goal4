@@ -9,7 +9,8 @@ public sealed class T358PassesTests
 {
     private const int Ball = 12;
     private const byte A = 0x80, Up = 0x08, Down = 0x04, Left = 0x02, Right = 0x01;
-    private static readonly MatchConfig Config = new(1, 0, team0: 0, team1: 3);
+    // E32.g: Original skills, so the pass timing is the ROM's (Hack's 4-frame A/B window holds a lone A 2 steps longer: BallShotAssistTests).
+    private static readonly MatchConfig Config = new(1, 0, team0: 0, team1: 3, skillRule: SkillRule.Original);
 
     private static ClassicPrgRom Rom()
     {

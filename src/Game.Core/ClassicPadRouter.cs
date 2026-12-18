@@ -53,7 +53,13 @@ namespace Kunio.Game.Core
             if ((ram[PositionControl + obj] & 0x80) != 0) return;     // B4D4 BMI -> B724
             if ((ram[ActionNumber + obj] & 0x80) == 0) return;        // B4D9 BMI B4DE, else B724
 
-            ClassicPadGestures.Update(ram, pad, rom);                 // B4E0 JSR $C07A -> $FAEE
+            Flow.T358Skills? assist = ClassicStepState.CurrentSkills;
+            if (assist == null) ClassicPadGestures.Update(ram, pad, rom);   // B4E0 JSR $C07A -> $FAEE
+            else
+            {
+                ClassicPadGestures.Update(ram, pad, rom, Flow.T358Skills.PairWindow);   // E32.g: the input assist
+                assist.FollowUp(ram, pad, obj);
+            }
             ram[0x1D] = ram[0x04 + pad];
             ram[0x1E] = ram[0x08 + pad];
             ram[0x1F] = ram[0x56C + pad];

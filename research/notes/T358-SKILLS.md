@@ -118,6 +118,14 @@ stays on the ground ~16 frames); B or A afterwards = $07 / $0D, the ball already
 pickup, state $C0 in movement $30): B = **$37** (ball movement $14), A = **$39** (ball $04), then $45; A+B there does
 nothing. Which of these is the developer's "stand on the ball" is not settled.
 
+**Frame windows (E32.g, Core with the ROM, object 0 holding the ball standing; tasks/E32-t358-skills/g-ball-shot-window/NOTES.md).**
+Lift ($0E, A+B alone): the player is in $0E for steps 0-3, the ball peaks at height $44 (step 16) and lands at step 34. The kick
+$07 meets the ball only when it starts at steps 27-34 (falling, height $28..$00): with the 2-frame A/B window a B tap has to come at
+steps 25-32 (8 frames); earlier B kicks the air ($07 for 8 steps). The pass $0D meets it from step 29 (and a juggle at 25-26).
+Jump with the ball ($30, A+B with up/down): in the air B/A are raw presses (04:B5CF), so any new press at steps 1-15 gives
+$37/$39 at once; B still held from the A+B never gives an edge (nothing happens). Both buttons must be within 2 frames
+(07:FBA9) or the lone one fires first: A 3 frames before B = the pass $0A at step 2.
+
 ## Open
 - "Stand on the ball": the probe found the lift $0E and the airborne pickup ($37 / $39); ask the developer which one it is.
 - T1: the flip by `$57` bit 5 (second half?) for odd objects. T2: an AI dribbler's ball between touches (flags clear,

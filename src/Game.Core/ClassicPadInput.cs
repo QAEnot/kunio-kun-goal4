@@ -35,7 +35,12 @@ namespace Kunio.Game.Core
         private static readonly ClassicRomAddress PairWindow = ClassicRomAddress.Source(7, 0xFBA9);
         private static readonly ClassicRomAddress RepeatWindow = ClassicRomAddress.Source(7, 0xFBAA);
 
-        public static void Update(Span<byte> ram, int pad, ClassicPrgRom rom)
+        public static void Update(Span<byte> ram, int pad, ClassicPrgRom rom) => Update(ram, pad, rom, -1);
+
+        /// <summary>E32.g: <see cref="Update(Span{byte}, int, ClassicPrgRom)"/> with the A/B partner window
+        /// <paramref name="pairWindow"/> frames instead of the ROM byte 07:FBA9 (2); a negative value reads the ROM. The input assist of
+        /// <see cref="Flow.SkillRule.Hack"/> passes <see cref="Flow.T358Skills.PairWindow"/>.</summary>
+        public static void Update(Span<byte> ram, int pad, ClassicPrgRom rom, int pairWindow)
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             ClassicRam.Validate(ram);
@@ -52,7 +57,7 @@ namespace Kunio.Game.Core
                 a = ((a << 2) & 0xFF) & ram[0x04 + x];
                 if ((a & 0x80) == 0)
                 {
-                    PartnerWait(ram, x, rom);
+                    PartnerWait(ram, x, rom, pairWindow < 0 ? rom.ReadByte(PairWindow) : pairWindow);
                     return;
                 }
 
@@ -80,7 +85,7 @@ namespace Kunio.Game.Core
         }
 
         // FB36: one of A/B is held; wait for the partner up to the ROM window.
-        private static void PartnerWait(Span<byte> ram, int x, ClassicPrgRom rom)
+        private static void PartnerWait(Span<byte> ram, int x, ClassicPrgRom rom, int window)
         {
             int a = ram[0x1C] & ram[0x574 + x];
             if (a == 0)
@@ -93,7 +98,7 @@ namespace Kunio.Game.Core
             }
 
             ram[0x578 + x] = unchecked((byte)(ram[0x578 + x] + 1));
-            if (ram[0x578 + x] < rom.ReadByte(PairWindow))
+            if (ram[0x578 + x] < window)
             {
                 Repeat(ram, x, rom);
                 return;
