@@ -51,9 +51,14 @@ namespace Kunio.Game.Core
             if ((assigned & 0x80) != 0) return;                       // B4CE BMI -> B724
             int obj = assigned;
             if ((ram[PositionControl + obj] & 0x80) != 0) return;     // B4D4 BMI -> B724
-            if ((ram[ActionNumber + obj] & 0x80) == 0) return;        // B4D9 BMI B4DE, else B724
-
             Flow.T358Skills? assist = ClassicStepState.CurrentSkills;
+            bool stand = assist != null && Flow.T358Skills.StandingOnBall(ram, obj);
+            int queued = ram[ActionNumber + obj];
+            // B4D9 normally skips this poll. The transition from landing to idle can leave an idle
+            // or movement command queued for one step. Let a short tap on the ball take priority.
+            if (queued < 0x80 && !(stand && (queued == 0x01 || queued == 0x20 || queued == 0x21)
+                && ((ram[0x04 + pad] & 0xC0) != 0 || ram[0x574 + pad] != 0))) return;
+
             if (assist == null) ClassicPadGestures.Update(ram, pad, rom);   // B4E0 JSR $C07A -> $FAEE
             else
             {
@@ -65,7 +70,6 @@ namespace Kunio.Game.Core
             ram[0x1F] = ram[0x56C + pad];
             ram[0x20] = ram[0x570 + pad];
             ram[0x21] = ram[0x57C + pad];
-            assist?.OnTheBall(ram, pad, ram[Assignment + pad]);      // E32.i: A / B on the ball without the jump
             obj = ram[Assignment + pad];                              // B501 re-read
 
             int context = SelectContext(ram, obj);
@@ -76,6 +80,9 @@ namespace Kunio.Game.Core
 
             // B586: state class 0..3
             int state = ram[State + obj];
+            // E32.j: the first landing step still has the air flag. Use the same A/B gestures
+            // and A+B rules as on subsequent steps on the ball, without changing the physics.
+            if (stand) state &= 0x7F;
             ram[0x1C] = 0;
             if ((state & 0xB0) != 0)
             {
@@ -93,7 +100,8 @@ namespace Kunio.Game.Core
             ram[0x2D] = ReadMapped(ram, rom, classTable + ((y + 1) & 0xFF));
             int rules = ram[0x2C] | (ram[0x2D] << 8);
 
-            int? action = ChooseRule(ram, rom, obj, rules);
+            int? action = stand ? assist!.OnTheBall(ram, obj) : null;
+            action ??= ChooseRule(ram, rom, obj, rules, state);
             if (action is int chosen)
             {
                 ram[ActionNumber + obj] = (byte)chosen;               // B721
@@ -156,10 +164,9 @@ namespace Kunio.Game.Core
             ReadMapped(ram, rom, rules + index);
 
         // B5B0..B693: returns the action number, or null when execution reaches B696.
-        private static int? ChooseRule(Span<byte> ram, ClassicPrgRom rom, int obj, int rules)
+        private static int? ChooseRule(Span<byte> ram, ClassicPrgRom rom, int obj, int rules, int state)
         {
             int a;
-            int state = ram[State + obj];
             if (Negative(state))
             {
                 // B5B5

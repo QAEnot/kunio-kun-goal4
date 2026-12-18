@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 408 из 408 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 409 из 409 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -353,6 +353,7 @@
 | E32.g | &nbsp;&nbsp;&nbsp;&nbsp;[Input assist for the shot from the ball (wider A+B window, follow-up buffer) in Hack](tasks/E32-t358-skills/g-ball-shot-window/TASK.md) | ✅ | 60m | E32.f | → claude |
 | E32.h | &nbsp;&nbsp;&nbsp;&nbsp;[Shot from the ball does not lift the ball in Hack (fix against the T358 machine)](tasks/E32-t358-skills/h-ball-shot-fix/TASK.md) | ✅ | 90m | E32.g | → claude |
 | E32.i | &nbsp;&nbsp;&nbsp;&nbsp;[Hack - A/B on the ball shoot without the jump](tasks/E32-t358-skills/i-on-ball-shot/TASK.md) | ✅ | 60m | E32.h |  |
+| E32.j | &nbsp;&nbsp;&nbsp;&nbsp;[Hack - kick and pass while standing on the ball](tasks/E32-t358-skills/j-standing-on-ball/TASK.md) | ✅ | 60m | E32.i | → codex |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ✅ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |

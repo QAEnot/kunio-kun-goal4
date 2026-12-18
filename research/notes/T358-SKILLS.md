@@ -130,10 +130,14 @@ the same rules (lob / lift / jump). No Core difference was found; the developer'
 rises alone, an immediate B or A kicks the air in T358 and the original, and E32.g's 8-frame buffer dropped it in Hack). E32.h: the
 Hack buffer now waits for the whole lift, so "A+B, then at once B" kicks the falling ball (step 30, shot at 32).
 
-**E32.i (Hack only, not T358).** "On the ball" in Core is the ordinary holder: after the airborne pickup the player lands in
-$02 (state $40), then stands $01 / walks with state $40; a loose ball at the feet is picked up in one step. In Hack a lone A/B of a
-human holder on the ground (state $40, owner) becomes A+B + up for that route (the jump $30) and comes back as a new press at
-the next route ($30, $C0): B $37, B + forward $38, A $39, A held + direction ball $85 (Core tests, no machine run needed).
+**E32.j (Hack only, supersedes E32.i).** Core distinguishes an airborne pickup on ascent (ball at feet after
+landing, state $40) from landing on a rolling ball on descent. ClassicBallContact.FieldPlayer sets movement $02
+and ball $12 on descent. Ball8E21 changes $12 to $11 after landing. UpdateBallState adds $10 to the owner, and
+ClassicFieldMotion.AttachHeight puts the player above the ball. State $50 is the stand or walk, $58 the run.
+See BallShotStandingTests for a pad-only setup from kickoff. E32.i exercised only $40 and misidentified it.
+In Hack the stand now routes directly to $37 (neutral B), $38 (aimed B) or $39 (A), all with their own hop.
+At pass launch A still down selects $85, using the ordinary presets and the facing direction by default.
+These are developer-requested controls. No T358 comparison is implied for them.
 
 **Frame windows (E32.g, Core with the ROM, object 0 holding the ball standing; tasks/E32-t358-skills/g-ball-shot-window/NOTES.md).**
 Lift ($0E, A+B alone): the player is in $0E for steps 0-3, the ball peaks at height $44 (step 16) and lands at step 34. The kick
@@ -144,8 +148,6 @@ $37/$39 at once; B still held from the A+B never gives an edge (nothing happens)
 (07:FBA9) or the lone one fires first: A 3 frames before B = the pass $0A at step 2.
 
 ## Open
-- "Stand on the ball": both chains are confirmed step for step against Core (E32.h, below); which one the developer uses in T358 is
-  still to be asked (the description "the ball rises, foot / head with forward / pass / pass-shot" fits the jump with the ball).
 - T1: the flip by `$57` bit 5 (second half?) for odd objects. T2: an AI dribbler's ball between touches (flags clear,
   `own` kept) should give context 0 and the drill; not probed. T3: the `$73F8` hitbox effect. T4: 9EBF for a $5B jumper.
 - High jump: the human route to $30 with the ball (context 0/1 with state $40), if any. Lightning ($01) not run on the machine.

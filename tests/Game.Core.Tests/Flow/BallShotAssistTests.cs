@@ -64,8 +64,7 @@ public sealed class BallShotAssistTests
         Func<int, byte> late3Up = s => (byte)((s < 8 ? A | Up : 0) | (s >= 3 && s < 8 ? B : 0));
         Assert.Equal(3, First(Match(rom, state, SkillRule.Hack), late3Up, 0, 0x30, 20));        // the jump with the ball
         Func<int, byte> late5 = s => (byte)((s < 8 ? A : 0) | (s >= 5 && s < 8 ? B : 0));
-        Assert.Equal(4, First(Match(rom, state, SkillRule.Hack), late5, 0, 0x30, 20));          // a held lone A: 4 frames, not 2
-        // (E32.i: a lone A of a holder on the ground is the jump with the ball $30 and its pass $39 in Hack, no ground pass $0A)
+        Assert.Equal(4, First(Match(rom, state, SkillRule.Hack), late5, 0, 0x0A, 20));          // a held lone A: 4 frames, not 2
     }
 
     // A+B for 2 frames (the lift: ball movement $0A, falling back to the ground at step 34), then <button> tapped 3 frames at <k>.
@@ -146,9 +145,7 @@ public sealed class BallShotAssistTests
         int[] holds = { 1, 2, 3, 4, 5, 6, 8 };
         Assert.Equal(new[] { (5, 0x07), (6, 0x07), (6, 0x07), (6, 0x07), (6, 0x07), (6, 0x85), (6, 0x85) },
             Array.ConvertAll(holds, h => Pass(SkillRule.Original, h)));
-        // E32.i: in Hack the lone A is the jump with the ball, then its pass (ball 4) or, A held with the direction, the pass-shot $85.
-        var hack = Array.ConvertAll(holds, h => Pass(SkillRule.Hack, h));
-        Assert.All(hack, r => Assert.True(r.At > 0 && (r.Ball & 0x7F) is 4 or 5, $"{r}"));
-        Assert.Equal(0x85, hack[^1].Ball);
+        Assert.Equal(new[] { (5, 0x07), (6, 0x07), (7, 0x07), (8, 0x07), (8, 0x07), (8, 0x85), (8, 0x85) },
+            Array.ConvertAll(holds, h => Pass(SkillRule.Hack, h)));
     }
 }
