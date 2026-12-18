@@ -202,8 +202,15 @@ namespace Kunio.Game.Core.Flow
                 hold = ram[0x04 + pad];
             }
 
-            if (presses < ShotPresses) return;
             int direction = hold & 0x0F;
+            if (ClassicStepState.CurrentSkills?.IsStandPass(owner) == true)
+            {
+                // E32.j: read A at contact. The four-step counter can miss a release during the short hop.
+                // With no aim use the same facing fallback as ClassicPassSetup.
+                if ((hold & 0x80) == 0) return;
+                if (direction == 0) direction = ram[0x4A3 + owner] >= 0x80 ? 2 : 1;
+            }
+            else if (presses < ShotPresses) return;
             int preset = (ram[0x4B0 + owner] >= 0x80 ? DownOrLeft : UpOrRight)[direction];
             if (preset >= 0x80) return;
             int at = (preset >> 3) * 7;

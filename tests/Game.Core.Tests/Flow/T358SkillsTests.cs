@@ -55,9 +55,10 @@ public sealed class T358SkillsTests
         var back = new T358Skills();
         back.Load(bytes);
         Assert.True(back.Volley(11) && !back.Volley(0) && back.Spinner == 1 && back.Active);
-        Assert.Throws<ArgumentException>(() => back.Load(new byte[] { 0, 0x10, 0, 0, 0, 0, 0 }));
+        Assert.Throws<ArgumentException>(() => back.Load(new byte[] { 0, 0xD0, 0, 0, 0, 0, 0 })); // invalid stand passer
         Assert.Throws<ArgumentException>(() => back.Load(new byte[] { 0, 0, 0, 0x29, 0, 0, 0 }));   // E32.g: 9 frames
         Assert.Throws<ArgumentException>(() => back.Load(new byte[] { 0, 0, 0, 0x08, 0, 0, 0 }));   // no button
+        Assert.Throws<ArgumentException>(() => back.Load(new byte[] { 0, 0, 0, 0xA1, 0, 0, 0 }));   // obsolete E32.i jump
         Assert.Throws<ArgumentException>(() => back.Load(new byte[] { 0, 0, 2, 0, 0, 0, 0 }));
         back.Clear();
         Assert.False(back.Active);
@@ -197,9 +198,10 @@ public sealed class T358SkillsTests
         Assert.Equal(0, hack.Skills.Spinner);
         Assert.Equal(0x5C, Skill(rom, hack, Ram(10, 0x10, 0x00), 10, 0x41, 3));
         Assert.Equal(1, hack.Skills.Spinner);
-        hack.Skills.Tick();
+        var ram = new byte[ClassicMatch.StateSize];
+        hack.Skills.Tick(ram);
         Assert.Equal(0, hack.Skills.Spinner);
-        hack.Skills.Tick();
+        hack.Skills.Tick(ram);
         Assert.Equal(0, hack.Skills.Spinner);
     }
 

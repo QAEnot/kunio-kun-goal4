@@ -32,8 +32,9 @@ namespace Kunio.Game.Core.Flow
     /// </summary>
     public sealed class T358Skills
     {
-        /// <summary>Bytes of <see cref="Save"/>: the `$0740+X` flags of objects 0..11 (bit X, little endian), `$0785`, then the follow-up
-        /// buffer of pads 0..3 (<see cref="Pending"/>, E32.g).</summary>
+        /// <summary>Bytes of <see cref="Save"/>: the `$0740+X` flags of objects 0..11 (bits 0-11, little endian),
+        /// the passer standing on the ball (bits 12-15, object + 1), `$0785`, then the follow-up buffer of pads 0..3
+        /// (<see cref="Pending"/>, E32.g).</summary>
         public const int Size = 3 + Pads;
         private const int Objects = 12;
         private const int Pads = 4;
@@ -46,22 +47,20 @@ namespace Kunio.Game.Core.Flow
         /// after 8 frames, so an A or B pressed at once after the A+B was lost; developer, 2026-12-18).</summary>
         private const int Waiting = 0x01;
 
-        /// <summary>E32.i: the waiting follow-up (<see cref="Pending"/>) is the A or B of <see cref="OnTheBall"/>, given to the jump.</summary>
-        private const int Jump = 0x80;
-
         /// <summary>E32.g: the lifted ball is in reach of the follow-up while it falls at this height or lower (`$0392`, high byte 0).
         /// Machine-free measurement in Core (tasks/E32-t358-skills/g-ball-shot-window/NOTES.md): after A+B ($0E) the kick $07 meets the
         /// falling ball when it starts at heights $28..$00, the pass $0D at $1D..$00.</summary>
         internal const int ReachHeight = 0x1D;
 
         private int _volley;
+        private int _standPass; // Object + 1, zero outside a pass from the top of the ball.
         private readonly byte[] _pending = new byte[Pads];
 
         /// <summary>`$0785`: the keeper's ball contact is skipped while not 0 (T3).</summary>
         public byte Spinner { get; internal set; }
 
         /// <summary>Anything differs from <see cref="Clear"/> (the snapshot hash takes the bytes then).</summary>
-        public bool Active => _volley != 0 || Spinner != 0 || _pending[0] != 0 || _pending[1] != 0 || _pending[2] != 0 || _pending[3] != 0;
+        public bool Active => _volley != 0 || _standPass != 0 || Spinner != 0 || _pending[0] != 0 || _pending[1] != 0 || _pending[2] != 0 || _pending[3] != 0;
 
         /// <summary>E32.g: the follow-up waiting on pad <paramref name="pad"/>: the A ($40) / B ($20) bits of `$0570` | 1; 0: none.</summary>
         public byte Pending(int pad) => (uint)pad < Pads ? _pending[pad] : (byte)0;
@@ -79,7 +78,7 @@ namespace Kunio.Game.Core.Flow
         {
             if (bytes.Length < Size) throw new ArgumentException($"{Size} bytes.", nameof(bytes));
             bytes[0] = (byte)_volley;
-            bytes[1] = (byte)(_volley >> 8);
+            bytes[1] = (byte)(_volley >> 8 | _standPass << 4);
             bytes[2] = Spinner;
             for (int i = 0; i < Pads; i++) bytes[3 + i] = _pending[i];
         }
@@ -88,14 +87,15 @@ namespace Kunio.Game.Core.Flow
         public void Load(ReadOnlySpan<byte> bytes)
         {
             if (bytes.Length < Size) throw new ArgumentException($"{Size} bytes.", nameof(bytes));
-            if (bytes[1] > 0x0F || bytes[2] > 1) throw new ArgumentException("Unknown skill state.", nameof(bytes));
+            if ((bytes[1] >> 4) > Objects || bytes[2] > 1) throw new ArgumentException("Unknown skill state.", nameof(bytes));
             for (int i = 0; i < Pads; i++)
             {
                 int b = bytes[3 + i];
-                if (b != 0 && ((b & 0x1E) != 0 || (b & 0x60) == 0 || (b & Waiting) == 0))
+                if (b != 0 && b != (0x20 | Waiting) && b != (0x40 | Waiting) && b != (0x60 | Waiting))
                     throw new ArgumentException("Unknown skill state.", nameof(bytes));
             }
-            _volley = bytes[0] | bytes[1] << 8;
+            _volley = bytes[0] | (bytes[1] & 15) << 8;
+            _standPass = bytes[1] >> 4;
             Spinner = bytes[2];
             bytes.Slice(3, Pads).CopyTo(_pending);
         }
@@ -103,7 +103,7 @@ namespace Kunio.Game.Core.Flow
         /// <summary>The state of a new match.</summary>
         public void Clear()
         {
-            _volley = 0;
+            _volley = _standPass = 0;
             Spinner = 0;
             Array.Clear(_pending, 0, Pads);
         }
@@ -118,7 +118,6 @@ namespace Kunio.Game.Core.Flow
         /// </summary>
         internal void FollowUp(Span<byte> ram, int pad, int obj)
         {
-            if ((_pending[pad] & Jump) != 0) return;                     // E32.i: OnTheBall's press
             int edge = ram[0x570 + pad];
             bool lift = (ram[0x459 + 12] & 0x7F) == 0x0A && ram[0x4D6] == obj;
             if (!lift)
@@ -142,40 +141,45 @@ namespace Kunio.Game.Core.Flow
             _pending[pad] = 0;
         }
 
-        /// <summary>
-        /// E32.i (developer, 2026-12-18; not in the ROM): a human holder on the ground (state $40, owner of the ball, team flag set) or a
-        /// player just in the jump with the ball (movement $30, state $C0) shoots from the ball with a lone A or B, without the A+B first.
-        /// Called after the router copied the pads (`$1D` held, `$1E` new, `$20` gestures). On the ground, a lone A ($40) / B ($20) of
-        /// `$20` becomes the ROM's A+B with up (the jump with the ball $30, held directions replaced by up for this route only) and is
-        /// kept; at the next route of the jump ($30, $C0) it is given back as a new press in `$1E`, so the ROM's follow-up picks the
-        /// action with the pad held then: B $37, B + forward $38, A $39, A held with a direction the pass-shot (ball $85). In the jump a
-        /// new press already does this in the ROM (raw presses, 04:B5CF).
-        /// </summary>
-        internal void OnTheBall(Span<byte> ram, int pad, int obj)
+        /// <summary>E32.j: landing on a ground ball from above (ClassicBallContact.FieldPlayer) gives ball $12, then $11.
+        /// Player bit $10 ties the feet to its height. On the first landing step $02 still carries the airborne bit.
+        /// Exclude a jump away from the ball, which briefly retains the same possession bits.</summary>
+        internal static bool StandingOnBall(ReadOnlySpan<byte> ram, int obj)
         {
-            int pending = _pending[pad];
-            if ((pending & Jump) != 0)
-            {
-                _pending[pad] = 0;
-                if ((ram[0x459 + obj] & 0x7F) == 0x30 && ram[0x486 + obj] == 0xC0)
-                    ram[0x1E] |= (byte)((pending & 0x40) != 0 ? 0x80 : 0x40);
-                return;
-            }
-
-            int edge = ram[0x20];
-            int button = edge & 0x60;
-            if ((edge & 0x80) != 0 || (button != 0x20 && button != 0x40)) return;
-            if (obj >= Objects || ram[0x486 + obj] != 0x40 || ram[0x4D6] != obj || (ram[0x52A + (obj & 1)] & 0x80) == 0) return;
-            if (pending != 0) return;                                      // the lift's follow-up waits
-            ram[0x20] = (byte)(edge & ~0x60 | 0x80);
-            ram[0x1D] = (byte)(ram[0x1D] & 0x30 | 0xC8);
-            _pending[pad] = (byte)(button | Jump | Waiting);
+            if (obj >= Objects || ram[0x5C] != 0 || ram[0x4D6] != obj || (ram[0x52A + (obj & 1)] & 0x80) == 0) return false;
+            int state = ram[0x486 + obj];
+            int ball = ram[0x465] & 0x7F;
+            return (state & 0x50) == 0x50 && (ball == 0x11 || ball == 0x12)
+                && (state < 0x80 || (ram[0x459 + obj] & 0x7F) == 2);
         }
 
-        /// <summary>12:`$89A0`, every field frame before the objects (the hack's list 12:`$8001`): `$0785` counts down to 0.</summary>
-        internal void Tick()
+        /// <summary>The existing $37/$38/$39 handlers launch a short hop themselves. Jumping first would
+        /// release the ball (Ball8E21) or trigger High Jump. Leave A+B to the ordinary rules.</summary>
+        internal int? OnTheBall(ReadOnlySpan<byte> ram, int obj)
+        {
+            int edge = ram[0x20] & 0xE0;
+            if (edge == 0x40)
+            {
+                _standPass = obj + 1;
+                return 0x39;
+            }
+            if (edge != 0x20) return null;
+            // A short tap is dispatched on release. The previous angle remembers a direction released with B.
+            bool aimed = (ram[0x1D] & 0x0F) != 0 || ((ram[0x1D] & 0x40) == 0 && ram[0x4B0 + obj] != 0xFF);
+            return aimed ? 0x38 : 0x37;
+        }
+
+        internal bool IsStandPass(int owner) => _standPass == owner + 1;
+
+        /// <summary>12:$89A0 and the lifetime of the pass command, before the objects run.</summary>
+        internal void Tick(ReadOnlySpan<byte> ram)
         {
             if (Spinner != 0) Spinner--;
+            if (_standPass == 0) return;
+            int obj = _standPass - 1;
+            if (ram[0x4D6] != obj || (ram[0x486 + obj] & 0x40) == 0 ||
+                (ram[0x479 + obj] != 0x39 && (ram[0x459 + obj] & 0x7F) != 0x39))
+                _standPass = 0;
         }
 
         /// <summary>

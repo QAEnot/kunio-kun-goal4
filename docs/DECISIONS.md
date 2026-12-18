@@ -146,3 +146,6 @@ the linked file.
 - 2026-12-18: Hack skills: on the ball (a holder on the ground, also just landed) a lone B shoots, A passes, A held with a direction
   is the pass-shot, all from the ball without A+B (the jump with the ball $30 + its follow-up); the A+B jump stays; Original
   unchanged. [E32.i](../tasks/E32-t358-skills/i-on-ball-shot/NOTES.md)
+- 2026-12-18: Hack skills, standing on the ball (corrects E32.i): short hop with B for a foot shot, any direction
+  with B for a header, tap A to pass or hold A to shoot a pass. Aim as on the ground.
+  [E32.j](../tasks/E32-t358-skills/j-standing-on-ball/NOTES.md)

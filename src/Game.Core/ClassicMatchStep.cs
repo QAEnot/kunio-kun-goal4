@@ -487,7 +487,7 @@ namespace Kunio.Game.Core
             ClassicRam.Validate(ram);
             ClassicStepState.CurrentPasses?.Tick(ram);                  // E17.c: the T358 pass timers and press counters
             ClassicStepState.CurrentSupers?.Tick(ram);                  // E23.b: T358's aerial catch window (12:8EA0)
-            ClassicStepState.CurrentSkills?.Tick();                     // E32.c: T358's spinner counter (12:89A0, same list)
+            ClassicStepState.CurrentSkills?.Tick(ram);                  // E32.c/j: spinner counter and pass from a ball stand
             host.Leaf(0xABB3, 0, true); ClassicLinkedPlayers.CopyCommands(ram);
             if ((ram[0x57] & 0x20) == 0)
             {
