@@ -1,11 +1,11 @@
 ---
 id: E33.a
 title: Record match events, participation and statistics for broadcast
-status: in-progress
+status: done
 estimate: 60m
 depends: E32.j
 scope: src/Game.Core/; src/Game.Content/; src/Game.Server/; src/Game.Net/; tests/; godot/Scripts/; data/text/; docs/REFEREE.ru.md; scripts/obs/; tasks/E33-match-stats/
-owner: codex
+owner:
 assignee: codex
 needs:
 ---

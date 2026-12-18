@@ -34,6 +34,9 @@ A successful defence is an estimate based on continuing the incoming motion on s
 
 - RefereeTests covers final, unfinished, damaged and locked files, round-trip network decoding and a two-game side swap. RefereeHostTests drives two players and a spectator through a three-part report. MessageCodecTests covers invalid chunks and round trips. Godot smoke walks archive, match, series, selection, comparison, journal and back to the parent.
 - A concurrent Windows reader made MoveFileEx return access denied on current.json without delete sharing. Retry both transient Windows errors, coalesce intermediate updates and retain the independent journal. The repeated -Flow run with KUNIO_SCREENSHOTS wrote to the smoke folder, recorded both halves (7736 steps, 0-10), opened the right match via Select and survived 286 concurrent reads without a single unreadable snapshot.
+- The 354 events and 14 participation rows in the completed flow were exported to CSV. Sums by team matched the final JSON for goals, assists, shots, successful defences and possession frames. Verified glyph coverage for the new labels separately in both languages.
+- Integrated with E34.a/b. The server recognizes both Mednafen and referee options, and the listen host uses the same recorder factory over either transport. Real Mednafen runs require an external local relay.
+- Test-GodotClient.ps1 -Netplay passed on the integrated branch. All 71 state checks agreed, 69 for the spectator, including the half-time wait and vote. This smoke tests normal networking, the separate host tests cover final report delivery.
 - [x] Both server modes and offline recording, documented metrics, limits, player-facing results and OBS overlay.
 - [x] Focused checks and handoff recorded. The developer requested a separate follow-up for the old failures (E33.b).
 - [x] Use task.py finish to update ownership, board and status.
