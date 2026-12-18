@@ -1,7 +1,7 @@
 ---
 id: E32.h
 title: Shot from the ball does not lift the ball in Hack (fix against the T358 machine)
-status: todo
+status: done
 estimate: 90m
 depends: E32.g
 scope: src/Game.Core/ClassicPadInput.cs; src/Game.Core/ClassicPadRouter.cs; src/Game.Core/Flow/T358Skills.cs; src/Game.Core/ClassicMatch.cs; src/Game.Core/; godot/Scripts/; tests/Game.Core.Tests/; tests/Nes.Oracle.Tests/; research/notes/T358-SKILLS.md; docs/SKILLS.ru.md; tasks/E32-t358-skills/h-ball-shot-fix/
@@ -45,6 +45,6 @@ Developer, 2026-12-18, after E32.g: "Сейчас при выполнении м
 Game.Net.Tests "MessageCodecTests|ResyncTests".
 
 ## Done when
-- [ ] Lift and follow-ups match the T358 machine in Hack; Original unchanged.
-- [ ] `NOTES.md` written.
-- [ ] `status: done`, owner cleared, committed with `E32.h: …`.
+- [x] Lift and follow-ups match the T358 machine in Hack; Original unchanged.
+- [x] `NOTES.md` written.
+- [x] `status: done`, owner cleared, committed with `E32.h: …`.

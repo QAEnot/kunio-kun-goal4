@@ -72,11 +72,14 @@ public sealed class T358SkillsTests
         Assert.Equal(ClassicMatch.SnapshotSize, snapshot.Length);
         snapshot[ClassicMatch.SnapshotSize - 7] = 0x05;                          // objects 0 and 2 flagged
         snapshot[ClassicMatch.SnapshotSize - 5] = 0x01;                          // $0785
-        snapshot[ClassicMatch.SnapshotSize - 1] = 0x46;                          // E32.g: pad 3, A waiting 6 frames
+        snapshot[ClassicMatch.SnapshotSize - 1] = 0x41;                          // E32.g/h: pad 3, A waiting for the lifted ball
         ulong before = match.Hash();
         match.LoadState(snapshot);
         Assert.Equal(snapshot, match.SaveState());
         Assert.NotEqual(before, match.Hash());
+        snapshot[ClassicMatch.SnapshotSize - 1] = 0x46;                          // E32.h: no frame count any more
+        Assert.Throws<ArgumentException>(() => match.LoadState(snapshot));
+        snapshot[ClassicMatch.SnapshotSize - 1] = 0x41;
         snapshot[ClassicMatch.SnapshotSize - 5] = 0x02;
         Assert.Throws<ArgumentException>(() => match.LoadState(snapshot));
     }

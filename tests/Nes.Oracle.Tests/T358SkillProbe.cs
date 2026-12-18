@@ -16,6 +16,25 @@ public sealed class T358SkillProbe
 
     [SkippableTheory]
     [InlineData("explore")]
+    [InlineData("lift2-8-B-60-N")]
+    [InlineData("step-walk-B-3-F-F-6")]
+    [InlineData("step-walk-B-3-F-F-9")]
+    [InlineData("step-walk-B-3-F-F-12")]
+    [InlineData("step-walk-B-3-N-N-12")]
+    [InlineData("step-walk-B-3-F-UF-12")]
+    [InlineData("step-hold-none-0-N")]
+    [InlineData("step-hold-B-3-N")]
+    [InlineData("step-hold-B-26-N")]
+    [InlineData("step-hold-B-26-F")]
+    [InlineData("step-hold-A-28-N")]
+    [InlineData("step-hold-A-28-F")]
+    [InlineData("step-hold-B-3-N-U")]
+    [InlineData("step-hold-B-3-N-F")]
+    [InlineData("step-loose-none-0-N")]
+    [InlineData("step-loose-B-4-N")]
+    [InlineData("step-loose-B-4-F")]
+    [InlineData("step-loose-A-4-N")]
+    [InlineData("step-loose-AH-4-F")]
     [InlineData("hold-jump-00")]
     [InlineData("hold-jump-04")]
     [InlineData("hold-jump-00-ctx0")]
@@ -72,6 +91,8 @@ public sealed class T358SkillProbe
         switch (name)
         {
             case "explore": Explore(m, log); break;
+            case var n when n.StartsWith("lift2"): Lift2(m, log, name); break;
+            case var n when n.StartsWith("step"): Steps(m, log, name); break;
             default: Run(m, log, name); break;
         }
         Directory.CreateDirectory(dir!);
@@ -101,6 +122,110 @@ public sealed class T358SkillProbe
             {
                 log.AppendLine(Common(m));
                 for (int o = 0; o < 12; o++) log.AppendLine("  " + Obj(m, o));
+            }
+        }
+    }
+
+    // E32.h: holder standing (object 0), A+B for <ab> frames, then <button> (B/A/AH = A held) with <dir> (N/F = right/forward,
+    // U = up) after <delay> frames; per-frame log with the router entry count (09:B4C9).
+    private static void Lift2(T358Machine m, StringBuilder log, string name)
+    {
+        string[] part = name.Split('-');
+        int ab = int.Parse(part[1]), delay = int.Parse(part[3]);
+        string button = part[2];
+        byte dir = part[4] switch { "F" => Right, "U" => Up, "B" => Left, _ => 0 };
+        byte abDir = part.Length > 5 && part[5] == "ABF" ? Right : (byte)0;
+        T358Menus.ToMatch(m, 8, 12);
+        for (int i = 0; i < 30; i++) m.RunFrame();
+        int routes = 0;
+        m.OnStep = mm => { if (mm.Cpu.PC == 0xB4C9 && mm.PrgBank(1) == 0x09) routes++; };
+        int phase = 0, t0 = 0;
+        bool wasLoose = false;
+        for (int r = 0; r < 900; r++)
+        {
+            if (Loose(m)) wasLoose = true;
+            m.Poke(0x4F1, 0);
+            byte p0 = 0;
+            if (phase == 0) { p0 = B; if (r >= 1) phase = 1; }
+            else if (phase == 1)
+            {
+                bool ready = wasLoose && m.Ram[0x4D6] == 0 && (m.Ram[0x52A] & 0x80) != 0 && (m.Ram[0x459] & 0x7F) is 0x01 or 0x0B;
+                if (!ready && Loose(m) && Z(m, 12) == 0) Place(m, 0, X(m, 12), Y(m, 12));
+                if (ready) { phase = 2; t0 = r + 1; routes = 0; log.AppendLine($"ready r{r}"); }
+            }
+            else
+            {
+                int k = r - t0;
+                if (k < ab) p0 = (byte)(A | B | abDir);
+                int hold = button == "AH" ? 40 : 8;
+                if (k >= ab + delay && k < ab + delay + hold) p0 |= (byte)((button == "B" ? B : A) | dir);
+                if (k > 400) break;
+            }
+            m.Pads[0] = p0;
+            m.RunFrame();
+            if (phase == 2)
+                log.AppendLine($"k{r - t0} rt={routes} pad={p0:X2} mv0={m.Ram[0x459]:X2} st0={m.Ram[0x486]:X2} act0={m.Ram[0x479]:X2} ball={m.Ram[0x465]:X2} " +
+                               $"h={m.Ram[0x392]:X2} z={Z(m, 12)} own={m.Ram[0x4D6]:X2} 52A={m.Ram[0x52A]:X2} 570={m.Ram[0x570]:X2} 04={m.Ram[0x04]:X2} 08={m.Ram[0x08]:X2}");
+        }
+    }
+
+    /// <summary>E32.h: the script of a "step-..." scenario by logic step (the machine runs one field step every 4 frames):
+    /// A+B (with <c>abDir</c>) at steps 0-1, then <c>button</c> (B, A, AH = A held 12 steps) with <c>dir</c> from step <c>at</c>.</summary>
+    public static byte StepPad(string name, int step)
+    {
+        string[] part = name.Split('-');
+        string button = part[2];
+        int at = int.Parse(part[3]);
+        byte dir = part[4] switch { "F" => Right, "U" => Up, "K" => Left, _ => 0 };
+        byte abDir = part.Length > 5 ? part[5] switch { "F" => Right, "U" => Up, "UF" => (byte)(Up | Right), _ => (byte)0 } : (byte)0;
+        byte p = step < 2 ? (byte)(A | B | abDir) : (byte)0;
+        int hold = button == "AH" ? 12 : 2;
+        if (button != "none" && step >= at && step < at + hold) p |= (byte)((button == "B" ? B : A) | dir);
+        return p;
+    }
+
+    // E32.h: "step-<hold|loose>-<button>-<at>-<dir>[-<abDir>]", per logic step (router entry 09:B4C9 count / 12).
+    private static void Steps(T358Machine m, StringBuilder log, string name)
+    {
+        bool loose = name.Split('-')[1] == "loose";   // "walk": holder, walks right for the last number of steps first
+        T358Menus.ToMatch(m, 8, 12);
+        for (int i = 0; i < 30; i++) m.RunFrame();
+        int routes = 0;
+        m.OnStep = mm => { if (mm.Cpu.PC == 0xB4C9 && mm.PrgBank(1) == 0x09) routes++; };
+        int phase = 0, base0 = 0, lastStep = -1;
+        bool wasLoose = false;
+        for (int r = 0; r < 2400; r++)
+        {
+            if (Loose(m)) wasLoose = true;
+            m.Poke(0x4F1, 0);
+            byte p0 = 0;
+            if (phase == 0) { p0 = B; if (r >= 1) phase = 1; }
+            else if (phase == 1)
+            {
+                bool ready;
+                if (!loose)
+                {
+                    ready = wasLoose && m.Ram[0x4D6] == 0 && (m.Ram[0x52A] & 0x80) != 0 && (m.Ram[0x459] & 0x7F) is 0x01 or 0x0B;
+                    if (!ready && Loose(m) && Z(m, 12) == 0) Place(m, 0, X(m, 12), Y(m, 12));
+                }
+                else ready = r > 30 && (m.Ram[0x459] & 0x7F) == 1 && Loose(m) && Z(m, 12) == 0 && (m.Ram[0x465] & 0x7F) is 0x03 or 0x07 or 0x09;
+                if (ready && routes % 12 == 0 && routes > 0)
+                {
+                    phase = 2; base0 = routes / 12;
+                    if (loose) Place(m, 0, X(m, 12) - 4, Y(m, 12));
+                    log.AppendLine($"ready r{r} ball mv={m.Ram[0x465]:X2}");
+                }
+            }
+            int step = phase == 2 ? routes / 12 - base0 : -1;
+            int walk = name.Contains("walk") ? int.Parse(name.Split('-')[^1]) : 0;
+            if (phase == 2) { p0 = step < walk ? Right : StepPad(name, step - walk); if (step > 45 + walk) break; }
+            m.Pads[0] = p0;
+            m.RunFrame();
+            int now = phase == 2 ? routes / 12 - base0 : -1;
+            if (phase == 2 && now != lastStep)
+            {
+                lastStep = now;
+                log.AppendLine($"s{now - 1} pad={p0:X2} mv0={m.Ram[0x459]:X2} st0={m.Ram[0x486]:X2} act0={m.Ram[0x479]:X2} ball={m.Ram[0x465]:X2} z={Z(m, 12)} pz={Z(m, 0)} own={m.Ram[0x4D6]:X2} 52A={m.Ram[0x52A]:X2}");
             }
         }
     }

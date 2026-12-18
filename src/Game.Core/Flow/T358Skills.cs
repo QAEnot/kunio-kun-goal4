@@ -42,8 +42,9 @@ namespace Kunio.Game.Core.Flow
         /// A+B. A lone A or B held down reaches the router 4 frames after the press instead of 2 (a shorter tap on its release).</summary>
         public const int PairWindow = 4;
 
-        /// <summary>E32.g: frames an early follow-up A or B waits for the lifted ball (<see cref="FollowUp"/>).</summary>
-        public const int FollowUpFrames = 8;
+        /// <summary>E32.h: the low bits of a waiting follow-up (<see cref="Pending"/>): it waits as long as the lift lasts (E32.g dropped it
+        /// after 8 frames, so an A or B pressed at once after the A+B was lost; developer, 2026-12-18).</summary>
+        private const int Waiting = 0x01;
 
         /// <summary>E32.g: the lifted ball is in reach of the follow-up while it falls at this height or lower (`$0392`, high byte 0).
         /// Machine-free measurement in Core (tasks/E32-t358-skills/g-ball-shot-window/NOTES.md): after A+B ($0E) the kick $07 meets the
@@ -59,8 +60,7 @@ namespace Kunio.Game.Core.Flow
         /// <summary>Anything differs from <see cref="Clear"/> (the snapshot hash takes the bytes then).</summary>
         public bool Active => _volley != 0 || Spinner != 0 || _pending[0] != 0 || _pending[1] != 0 || _pending[2] != 0 || _pending[3] != 0;
 
-        /// <summary>E32.g: the follow-up waiting on pad <paramref name="pad"/>: the A ($40) / B ($20) bits of `$0570` and the frames left
-        /// (low 4 bits); 0: none.</summary>
+        /// <summary>E32.g: the follow-up waiting on pad <paramref name="pad"/>: the A ($40) / B ($20) bits of `$0570` | 1; 0: none.</summary>
         public byte Pending(int pad) => (uint)pad < Pads ? _pending[pad] : (byte)0;
 
         /// <summary>`$0740+X`: the next jump volley check of object <paramref name="x"/> passes.</summary>
@@ -89,7 +89,7 @@ namespace Kunio.Game.Core.Flow
             for (int i = 0; i < Pads; i++)
             {
                 int b = bytes[3 + i];
-                if (b != 0 && ((b & 0x90) != 0 || (b & 0x60) == 0 || (b & 0x0F) == 0 || (b & 0x0F) > FollowUpFrames))
+                if (b != 0 && ((b & 0x9E) != 0 || (b & 0x60) == 0 || (b & Waiting) == 0))
                     throw new ArgumentException("Unknown skill state.", nameof(bytes));
             }
             _volley = bytes[0] | bytes[1] << 8;
@@ -109,8 +109,9 @@ namespace Kunio.Game.Core.Flow
         /// E32.g, the follow-up buffer (not in the ROM; the router after <see cref="ClassicPadGestures.Update(Span{byte}, int, ClassicPrgRom, int)"/>
         /// of pad <paramref name="pad"/>, object <paramref name="obj"/>): while the ball is the object's lift (ball movement $0A, owner
         /// `$04D6` = the object; A+B standing, $0E), a lone A or B (`$0570` $40 / $20 without $80) that comes before the falling ball is in
-        /// reach (<see cref="ReachHeight"/>) is taken out of `$0570` and given back on the first routed frame the ball is in reach, at
-        /// most <see cref="FollowUpFrames"/> frames later; then, or when the lift ends, it is dropped.
+        /// reach (<see cref="ReachHeight"/>) is taken out of `$0570` and given back on the first routed frame the ball is in reach; it is
+        /// dropped when the lift ends first. E32.h: it waits for the whole lift (E32.g: 8 frames), so "A+B, then at once B" kicks the
+        /// falling ball (T358 and the original kick the air there; the T358 machine matches Core step for step otherwise: NOTES of E32.h).
         /// </summary>
         internal void FollowUp(Span<byte> ram, int pad, int obj)
         {
@@ -125,19 +126,16 @@ namespace Kunio.Game.Core.Flow
             bool reach = ram[0x43A] >= 0x80 && ram[0x3A5] == 0 && ram[0x392] <= ReachHeight;
             if ((edge & 0x80) == 0 && (edge & 0x60) != 0 && !reach)
             {
-                _pending[pad] = (byte)(edge & 0x60 | FollowUpFrames);
+                _pending[pad] = (byte)(edge & 0x60 | Waiting);
                 ram[0x570 + pad] = (byte)(edge & ~0x60);
                 return;
             }
 
             int pending = _pending[pad];
             if (pending == 0) return;
-            if (reach)
-            {
-                ram[0x570 + pad] = (byte)(edge | pending & 0x60);
-                _pending[pad] = 0;
-            }
-            else _pending[pad] = (pending & 0x0F) > 1 ? (byte)(pending - 1) : (byte)0;
+            if (!reach) return;
+            ram[0x570 + pad] = (byte)(edge | pending & 0x60);
+            _pending[pad] = 0;
         }
 
         /// <summary>12:`$89A0`, every field frame before the objects (the hack's list 12:`$8001`): `$0785` counts down to 0.</summary>
