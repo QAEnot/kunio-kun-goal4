@@ -29,6 +29,7 @@ public static partial class NetSession
 
     public static NetClient? Client { get; private set; }
     public static ServerThread? Host { get; private set; }
+    public static bool Mednafen { get; private set; }
 
     /// <summary>The tap of <see cref="Client"/>'s running match (the picture's source), null outside a match.</summary>
     public static TappedNetMatch? Tap { get; private set; }
@@ -48,7 +49,7 @@ public static partial class NetSession
     public static string GameplayHashText => KunioSession.Content?.GameplayHash ?? "";
 
     /// <summary>Starts the in-client host on <paramref name="port"/> (0: a free one) with the loaded pack.</summary>
-    public static ServerThread StartHost(int port, string key, string roomName)
+    public static ServerThread StartHost(int port, string key, string roomName, string? mednafenAddress = null, string password = "")
     {
         StopHost();
         var prg = KunioSession.Prg ?? throw new InvalidOperationException("No game data loaded.");
@@ -56,7 +57,7 @@ public static partial class NetSession
         var settings = new Kunio.Client.Settings.SettingsStore().Load();
         var text = Kunio.Client.Settings.ClientText.For(settings);
         var teams = KunioSession.Content?.Teams.Entries;
-        Host = ServerThread.Start(port, clock => new ServerOptions(RoomKey.FromText(key), Hello.CurrentGameVersion, hash, clock,
+        ServerOptions Options(Func<long> clock) => new ServerOptions(RoomKey.FromText(key), Hello.CurrentGameVersion, hash, clock,
             (config, seed) => ClassicNetMatch.Create(prg, config, seed))
         {
             RoomName = roomName,
@@ -64,7 +65,7 @@ public static partial class NetSession
             TeamLooks = KunioSession.Content?.Teams.Looks(),
             // E30.u: RoomInfo names a mod team as this host does (a classic one: by its number, in the reader's language).
             TeamName = n => teams != null && n >= 0 && n < teams.Count && !teams[n].IsClassic ? teams[n].Name(text) : null,
-            Mods = OwnMods(),                                                   // E7.w: offered to the clients
+            Mods = mednafenAddress == null ? OwnMods() : null,
             TeamMatchFactory = KunioSession.Content is { } content
                 ? (config, seed, mod0, mod1) => ClassicNetMatch.Create(prg, config, seed, content.Teams.MatchRecords(config, prg, mod0, mod1))
                 : null,
@@ -72,10 +73,12 @@ public static partial class NetSession
             Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: settings.ShotRule, skillRule: settings.SkillRule),
             KitTable = KunioSession.SpriteImage is { } image ? Kunio.Game.Net.Lobbies.KitTable.From(image) : null,   // E20.k: T358's kit table
             UpdateRate = ServerOptions.ListenUpdateRate,                        // E30.q: the packages come later (PrepareOwnUpdates)
-        });
+        };
+        var relay = mednafenAddress == null ? null : MednafenTransport.Host(mednafenAddress, port, key, password);
+        Host = ServerThread.Start(port, Options, relay);
         Host.Hashed += (step, h) => { lock (HostHashes) HostHashes[step] = h; };
-        AddLog($"hosting on UDP {Host.Port}");
-        PrepareOwnUpdates(Host);
+        AddLog(relay == null ? $"hosting on UDP {Host.Port}" : $"hosting via Mednafen TCP {Host.Port}");
+        if (relay == null) PrepareOwnUpdates(Host);
         return Host;
     }
 
@@ -158,19 +161,24 @@ public static partial class NetSession
     }
 
     /// <summary>The last room joined and its reconnect token (E5.k: the slot is kept 5 minutes after a drop), for "Reconnect".</summary>
-    public static (string Address, int Port, string Key, string Name, byte[] Token, HelloRole Role)? LastRoom { get; private set; }
+    public static (string Address, int Port, string Key, string Name, byte[] Token, HelloRole Role, bool Mednafen, string Password)? LastRoom { get; private set; }
 
     /// <summary>Connects <see cref="Client"/> to <paramref name="address"/>:<paramref name="port"/>; with <paramref name="token"/> it asks for
     /// its kept slot back (§10). E30.d: <paramref name="role"/> is the join screen's Играть / Смотреть (the Hello role wish).</summary>
-    public static NetClient Join(string address, int port, string key, string name, byte[]? token = null, HelloRole role = HelloRole.Play)
+    public static NetClient Join(string address, int port, string key, string name, byte[]? token = null, HelloRole role = HelloRole.Play,
+        bool mednafen = false, string password = "")
     {
         Leave(stopHost: false);
-        NetClient client = Connect(address, port, key, name, token, role);
+        Mednafen = mednafen;
+        ITransport? transport = mednafen ? Host?.Relay?.LocalClient ?? MednafenTransport.Connect(address, port, key, password) : null;
+        NetClient client = Connect(address, port, key, name, token, role, connection: transport);
         Client = client;
+        if (token == null) LastRoom = null;
         JoinedAddress = $"{address}:{port}";
         client.LobbyChanged += () =>
         {
-            if (client.ReconnectToken.Length > 0) LastRoom = (address, port, key, name, client.ReconnectToken, role);
+            if (client.ReconnectToken.Length > 0 && Host == null)
+                LastRoom = (address, port, key, name, client.ReconnectToken, role, mednafen, password);
         };
         return client;
     }
@@ -190,14 +198,14 @@ public static partial class NetSession
     /// <see cref="LagTransport"/>); <paramref name="tapped"/> false gives it the bare <see cref="ClassicNetMatch"/> (a bot is never drawn:
     /// no tap recording every step, and <see cref="PadBot"/> reads the match).</summary>
     private static NetClient Connect(string address, int port, string key, string name, byte[]? token = null, HelloRole role = HelloRole.Play,
-        Func<ITransport, ITransport>? wrap = null, bool tapped = true)
+        Func<ITransport, ITransport>? wrap = null, bool tapped = true, ITransport? connection = null)
     {
         var prg = KunioSession.Prg ?? throw new InvalidOperationException("No game data loaded.");
         byte[] hash = Convert.FromHexString(GameplayHashText);
         var hashes = new Dictionary<int, ulong>();
         ClientHashes.Add(hashes);
         NetClient? client = null;
-        ITransport transport = LiteNetTransport.Connect(address, port);
+        ITransport transport = connection ?? LiteNetTransport.Connect(address, port);
         if (wrap != null) transport = wrap(transport);
         client = new NetClient(transport, RoomKey.FromText(key), Hello.CurrentGameVersion, name, hash,
             KunioSession.Content?.PackList ?? "", () => Now, start =>
@@ -212,6 +220,8 @@ public static partial class NetSession
         client.Log += line => AddLog($"{name}: {line}");
         client.Other += m =>                                                    // E7.w: the server's mods
         {
+            if (Mednafen && m is ModList or ModChunk or PackageChunk) return;
+            if (Mednafen && m is UpdateOffer { Packages.Count: > 0 }) return;
             if (m is ModList list) BeginDownload(client, list);
             else if (m is ModChunk chunk && ReferenceEquals(client, s_downloadClient)) OnChunk(client, chunk);
             else if (m is UpdateOffer offer && ReferenceEquals(client, Client))   // E30.h: the server's version
@@ -266,6 +276,7 @@ public static partial class NetSession
         Client?.Quit();
         Client?.Dispose();
         Client = null;
+        Mednafen = false;
         Tap = null;
         foreach (NetClient c in Extra) { c.Quit(); c.Dispose(); }
         Extra.Clear();

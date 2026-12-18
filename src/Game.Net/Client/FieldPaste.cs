@@ -21,21 +21,21 @@ namespace Kunio.Game.Net.Client
 
     /// <summary>
     /// E31.b (developer 2026-12-17): the clipboard text for a typed field of the network screen, checked before it reaches the field.
-    /// The field numbers are those of the screen (<see cref="ConfigName"/> .. <see cref="PlayerName"/>). Only the first line counts,
+    /// The field numbers are those of the screen (<see cref="ConfigName"/> .. <see cref="Password"/>). Only the first line counts,
     /// trimmed; control characters refuse the paste. Адрес: letters, digits and <c>. - : [ ]</c> (a host name, IPv4, IPv6, with
     /// <c>:port</c> split off when there is exactly one colon or after <c>]</c>); Порт: digits 1-65535; the names and the key: printable
     /// text within the field's limit (Имя игрока at most 32 UTF-8 bytes). Null: nothing valid to paste.
     /// </summary>
     public static class FieldPaste
     {
-        public const int ConfigName = 0, Address = 1, Port = 2, Key = 3, PlayerName = 4;
+        public const int ConfigName = 0, Address = 1, Port = 2, Key = 3, PlayerName = 4, Password = 5;
 
         /// <summary>The fields' length limits in characters (the player name also in UTF-8 bytes), as the screen types them.</summary>
-        public static readonly int[] Limits = { 32, 64, 5, 32, 32 };
+        public static readonly int[] Limits = { 32, 64, 5, 32, 32, 64 };
 
         public static PastedText? Clean(int field, string? clipboard)
         {
-            if (field < ConfigName || field > PlayerName) throw new ArgumentOutOfRangeException(nameof(field));
+            if (field < ConfigName || field > Password) throw new ArgumentOutOfRangeException(nameof(field));
             if (string.IsNullOrEmpty(clipboard)) return null;
             string text = clipboard!;
             int end = text.IndexOfAny(new[] { '\r', '\n' });

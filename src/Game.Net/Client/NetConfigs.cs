@@ -12,6 +12,7 @@ namespace Kunio.Game.Net.Client
         public string Port { get; set; } = "";
         public string Key { get; set; } = "";
         public string PlayerName { get; set; } = "";
+        public bool Mednafen { get; set; }
 
         /// <summary>E30.d: the role wish Смотреть (else Играть).</summary>
         public bool Watch { get; set; }
@@ -20,7 +21,7 @@ namespace Kunio.Game.Net.Client
 
         public bool SameAs(NetConfig other) =>
             Name == other.Name && Address == other.Address && Port == other.Port && Key == other.Key && PlayerName == other.PlayerName
-            && Watch == other.Watch;
+            && Watch == other.Watch && Mednafen == other.Mednafen;
     }
 
     /// <summary>
@@ -84,6 +85,7 @@ namespace Kunio.Game.Net.Client
                 {
                     ["name"] = c.Name, ["address"] = c.Address, ["port"] = c.Port, ["key"] = c.Key, ["player"] = c.PlayerName,
                     ["watch"] = c.Watch ? "true" : "false",
+                    ["mednafen"] = c.Mednafen ? "true" : "false",
                 };
             }
             sections[StateSection] = new Dictionary<string, string> { ["current"] = Current.ToString(CultureInfo.InvariantCulture) };
@@ -100,6 +102,7 @@ namespace Kunio.Game.Net.Client
                 {
                     Name = Get(s, "name"), Address = Get(s, "address"), Port = Get(s, "port"), Key = Get(s, "key"),
                     PlayerName = Get(s, "player"), Watch = Flag(Get(s, "watch")),
+                    Mednafen = Flag(Get(s, "mednafen")),
                 });
             if (configs.Count == 0 && sections.TryGetValue(OldSection, out var old))
             {

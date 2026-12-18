@@ -105,9 +105,13 @@ public partial class LobbyScreen : Control
         if (_client.Stage == NetClientStage.Closed)
         {
             _leaving = true;
-            JoinScreen.Notice = _text.Format("net.closed", _client.CloseReason switch                    // E29.i: Banned, Locked
+            const string relayPrefix = "disconnected: ";
+            JoinScreen.Notice = NetSession.Mednafen && _client.CloseText is { } why && why.StartsWith(relayPrefix + "net.med.", System.StringComparison.Ordinal)
+                ? _text.Get(why[relayPrefix.Length..])
+                : _text.Format("net.closed", _client.CloseReason switch                    // E29.i: Banned, Locked
             {
                 CloseReason.Banned => _text.Get("net.reason.banned"),
+                CloseReason.ServerShutdown when NetSession.Mednafen => _text.Get("net.med.left"),
                 CloseReason.Locked => _text.Get("net.reason.locked"),
                 _ => _client.CloseText ?? "",
             });
@@ -634,6 +638,7 @@ public partial class LobbyScreen : Control
         if (c.Lobby is not { } lobby)
         {
             info.Title = _text["net.menu_title"];
+            if (NetSession.Mednafen) lines.Add(new("Mednafen", UiColors.Other));
             if (NetSession.Update is { Optional: false } floor)                 // E30.h: another protocol or simulation: watches
                 lines.Add(new(_text.Format("net.update.watching", floor.Offer.GameVersion), UiColors.Text));
             else lines.Add(new(c.Stage == NetClientStage.Connecting ? _text["net.connecting"] : _text["net.waiting_lobby"], UiColors.Text));
@@ -646,7 +651,8 @@ public partial class LobbyScreen : Control
         info.Title = lobby.RoomName;
         string phase = _text[$"net.phase.{(int)lobby.Phase}"];
         lines.Add(new(_text.Format("net.room", lobby.RoomName, phase, c.PlayerId), UiColors.Other));
-        if (NetSession.Host != null) lines.Add(new(_text.Format("net.hosting", NetSession.Host.Port), UiColors.Other));
+        if (NetSession.Mednafen) lines.Add(new(_text[NetSession.Host != null ? "net.med.hosting" : "net.med.guest"], UiColors.Other));
+        else if (NetSession.Host != null) lines.Add(new(_text.Format("net.hosting", NetSession.Host.Port), UiColors.Other));
         if (!c.SameGameplay)                                                    // E25.v: both hashes, to compare with the others'
         {
             string own = NetSession.GameplayHashText, roomHash = System.Convert.ToHexString(lobby.GameplayHash);

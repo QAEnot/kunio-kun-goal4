@@ -10,13 +10,12 @@ using Kunio.Game.Net.Update;
 namespace Kunio.Game.Net.Server
 {
     /// <summary>
-    /// E5.m: the in-client host (NETPLAY.md §11): a <see cref="ServerCore"/> on a UDP port, ticked every millisecond on its own
-    /// background thread (the game's frame loop is too coarse for the step deadline). The client joins it over loopback like any other
-    /// server. Everything of the core stays on that thread; the log lines are queued for the owner (<see cref="TryTakeLog"/>).
+    /// The in-client host ticks ServerCore on its own thread. The local client joins over UDP loopback
+    /// or, in Mednafen mode, through the relay's local endpoint.
     /// </summary>
     public sealed class ServerThread : IDisposable
     {
-        private readonly LiteNetTransport _transport;
+        private readonly ITransport _transport;
         private readonly ServerCore _core;
         private readonly Thread _thread;
         private readonly ConcurrentQueue<string> _log = new ConcurrentQueue<string>();
@@ -24,8 +23,9 @@ namespace Kunio.Game.Net.Server
         private volatile bool _stop;
         private volatile bool _closed;
 
-        private ServerThread(LiteNetTransport transport, ServerCore core)
+        private ServerThread(ITransport transport, ServerCore core, int port)
         {
+            Port = port;
             _transport = transport;
             _core = core;
             _core.Log += line => _log.Enqueue(line);
@@ -35,18 +35,24 @@ namespace Kunio.Game.Net.Server
 
         /// <summary>Listens on <paramref name="port"/> (0: a free port, see <see cref="Port"/>) and starts the thread. The options'
         /// <see cref="ServerOptions.Clock"/> is replaced by this thread's stopwatch.</summary>
-        public static ServerThread Start(int port, Func<Func<long>, ServerOptions> options)
+        public static ServerThread Start(int port, Func<Func<long>, ServerOptions> options, MednafenTransport? relay = null)
         {
             if (options is null) throw new ArgumentNullException(nameof(options));
             Stopwatch watch = Stopwatch.StartNew();
-            ServerOptions o = options(() => watch.ElapsedMilliseconds);
-            LiteNetTransport transport = LiteNetTransport.Listen(port);
-            var server = new ServerThread(transport, new ServerCore(transport, o));
-            server._thread.Start();
-            return server;
+            ITransport transport = (ITransport?)relay ?? LiteNetTransport.Listen(port);
+            try
+            {
+                ServerOptions o = options(() => watch.ElapsedMilliseconds);
+                var server = new ServerThread(transport, new ServerCore(transport, o),
+                    transport is LiteNetTransport udp ? udp.LocalPort : port);
+                server._thread.Start();
+                return server;
+            }
+            catch { transport.Dispose(); throw; }
         }
 
-        public int Port => _transport.LocalPort;
+        public int Port { get; }
+        public MednafenTransport? Relay => _transport as MednafenTransport;
 
         /// <summary>The room closed (everybody gone, E5.q) or <see cref="Dispose"/> ran.</summary>
         public bool Closed => _closed;
