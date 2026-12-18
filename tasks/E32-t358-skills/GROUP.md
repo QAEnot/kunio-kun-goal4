@@ -15,4 +15,4 @@ equal the original's, so packs do not change. Editor flags: E7.y.
 Assumption to confirm with the developer when E32.b starts: the T358 skill rules apply to matches with `MatchRules` (the new
 game); the classic flow (original menus) keeps the original's, as for supers (E23).
 
-Leaves: a (research of the T358 flags, machine probes) -> b (Core) ; c (document) after E7.y names, independent of a/b.
+Leaves: a static model -> b machine probe -> c Core skill check -> d Core moves + shot from the ball; e document after E7.y.
