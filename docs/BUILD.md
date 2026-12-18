@@ -31,12 +31,12 @@
 3. публикует `Kunio.Updater.exe` (E30.i, `src/Kunio.Updater`: один самодостаточный файл ≈ 10 МБ, `win-x64`) рядом с `Kunio.exe`;
    он входит в манифест клиента и ставит скачанную версию рядом (`versions/<v>/`), см. ниже; затем публикует сервер одним файлом
    для `win-x64` и `linux-x64`;
-4. раскладывает всё по папкам `game/` и `server/`, кладёт пак в обе, `server.conf`, `run-server.cmd/.sh`, `README.txt` (по-русски,
+4. раскладывает всё по папкам `game/` и `server/`, кладёт пак в обе, `server.conf` и его нетронутую копию `server.default.conf`, `run-server.cmd/.sh`, `README.txt` (по-русски,
    шаблон `deploy/release/README.ru.txt`) и `BUILD-INFO.txt` (версия, коммит, пак);
 5. пишет манифесты компонентов (E30.f, `docs/UPDATES.md` §3): `game/manifest.json` (клиент: `game/` без `packs/`, `mods/` и двух
    файлов редактора), `game/manifest.editor.json` (`KunioTeamEditor.exe` и `.pck`), `server/manifest.server-windows-x64.json` и
-   `server/manifest.server-linux-x64.json` (исполняемый файл, `run-server.cmd/.sh`, `server.conf`, `DEPLOY.md`; паки и `key.txt`
-   никогда). В каждом: версия игры, протокол, версия симуляции, список файлов с размером и SHA-256, пустой `signatures`;
+   `server/manifest.server-linux-x64.json` (исполняемый файл, `run-server.cmd/.sh`, `server.default.conf`, `DEPLOY.md`; паки, `key.txt`
+   и `server.conf` никогда: его правит владелец сервера, E30.v; `run-server` создаёт его из `server.default.conf`, если его нет). В каждом: версия игры, протокол, версия симуляции, список файлов с размером и SHA-256, пустой `signatures`;
 6. упаковывает в `artifacts/release/kunio-<дата>-<коммит>.zip` (папка рядом остаётся для проверки).
 
 Время: 10–15 минут. Размер: около 165 МБ в архиве (360 МБ распакованным).

@@ -25,18 +25,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E30.v: E30.v: a server with an edited server.conf offers all its packages: the server manifests hold server.default.conf, run-server.cmd/.sh create server.conf from it when missing (never overwrite); run-server.cmd starts the exe by full path (2026-12-18)
 - E30.u: E30.u: Watch overlay: whole footer, mod teams by their own name, the teams' figures; small downloads in KB; empty PrepareOwnUpdates removed (2026-12-17)
 - E30.t: E30.t: Build-Release.ps1 ends with its work (77-85 s): the Godot export keeps no idle MSBuild nodes its console wrapper would wait for (2026-12-17)
 - E30.s: E30.s: update download at the server's limit: 2.72 -> 3.79 MiB/s on localhost, 0.8 -> 3.7 at 50 ms (8 LiteNetLib channels, adaptive request window, requests during the local copies) (2026-12-17)
 - E30.r: E30.r: the update dialog shows what will really travel (estimate 47.3 MB, received 48.7 MB), progress in the same measure (2026-12-17)
 - E30.p: E30.p: release check of an update over real UDP (two builds, offer, download, Kunio.Updater, --join, newest start): scripts/Test-UpdateRelease.ps1 passes, 46 MiB in 18-24 s (2026-12-17)
-- E31.e: E31.e, E31.f: local netplay debug mode: screen with 1-11 bots and per-bot ping/jitter/loss (saved), bots as real clients over LagTransport with PadBot, names + _b; the player decides for everybody in the lobby (NetSession.Acting follows the captain the room waits for, Tab switches), lag panel in the lobby, bot captains end the half break; --smoke-netdebug by pad presses; 11 tests (2026-12-17)
 
 ## In progress
 - none
 
 ## Ready for claude
-- E30.v 45m: ["A server with an edited server.conf still offers its own packages: ship server.default.conf in the manifest, create server.conf on the first run"](E30-updates-spectators/v-server-conf-package/TASK.md)
+- none
 
 ## Waiting on the developer (needs: user)
 - none

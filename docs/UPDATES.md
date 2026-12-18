@@ -240,6 +240,9 @@ load the pack, it rebuilds it from the ROM path in the settings (E8).
   again, never stored). Nothing is deleted: the old version stays (rollback = start it). Settings → «Версии» lists the installed
   ones; the game started from `<root>/game/` starts the newest installed one unless the player chose another there.
 - The server components are only downloaded (into `versions/<v>/server/`); a server operator starts them by hand.
+  Their manifests list `server.default.conf`, never `server.conf` (E30.v): the operator edits `server.conf` (also to switch
+  `update ..` on), which would leave the package out, and it is theirs, never sent. `run-server.cmd/.sh` create `server.conf`
+  from `server.default.conf` when there is none.
 
 As built (E30.i, `src/Kunio.Updater`, `Kunio.Game.Update.UpdateInstaller`, `VersionStart`, `UpdaterCommand`; Godot
 `Boot/VersionLauncher`):
