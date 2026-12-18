@@ -150,6 +150,7 @@ $versions = (& dotnet run --no-build --project (Join-Path $repo 'tools/Kunio.Rel
 $readme = [System.IO.File]::ReadAllText((Join-Path $repo 'deploy/release/README.ru.txt'), [System.Text.Encoding]::UTF8)
 $readme = $readme.Replace('{VERSION}', $Version).Replace('{COMMIT}', $commit).Replace('{PACK}', "$packInfo")
 [System.IO.File]::WriteAllText((Join-Path $root 'README.txt'), ($readme -replace "(?<!`r)`n", "`r`n"), (New-Object System.Text.UTF8Encoding $true))
+Copy-Item -LiteralPath (Join-Path $repo 'docs/SKILLS.ru.md') -Destination (Join-Path $root 'SKILLS.ru.md')  # E32.e: skills for players
 @(
     "version  $Version",
     "commit   $(& git -C $repo rev-parse HEAD)",
