@@ -18,14 +18,14 @@ Before you start: read `tasks/README.md` and `AGENTS.md`.
 `ClassicAirMovement.Skill` follows T358 under `MatchRules`: no wind grant, `$0740`, the reduced $08 table, the $02 conditions, `$0785`; with the flag writers.
 
 ## Context
-E32 (GROUP.md): the developer wants the skills as in T358. Registry: `research/notes/T358-SKILLS.md`. Pattern of a T358 rule in Core: `T358Bots`. Classic flow keeps the original (confirm with the developer, GROUP.md).
+E32 (GROUP.md): the developer wants the skills as in T358. Registry: `research/notes/T358-SKILLS.md`. Pattern of a T358 rule in Core: `T358Bots`. Switched by a Core option like `T358Supers` (the setting comes in E32.f); classic flow keeps the original (GROUP.md).
 
 ## Read first
 - `src/Game.Core/ClassicAirMovement.cs` (`Skill`).
 - E32.a/b `NOTES.md`.
 
 ## Steps
-1. A `T358Skills` switch from `MatchRules`.
+1. A `T358Skills` switch (pattern `src/Game.Core/Flow/T358Supers.cs`, its snapshot bytes in `ClassicMatch`), default on in `MatchRules` matches.
 2. Literal ports of A03F and the flag writers.
 3. Tests per bit, set and clear, and per T358-only condition.
 

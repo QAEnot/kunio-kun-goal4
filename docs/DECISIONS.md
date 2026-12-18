@@ -137,3 +137,5 @@ the linked file.
   legally doubtful parts before sharing. [docs/BUILD.md](BUILD.md)
 - 2026-12-18: character skills behave as in T358 (not the original); the shot from the ball needs no separate work after that;
   a simple document of all skills is wanted. [E32](../tasks/E32-t358-skills/GROUP.md)
+- 2026-12-18: skill rules are a game setting "Original / Hack (T358)", default Hack, host's value in netplay (as E23).
+  [E32](../tasks/E32-t358-skills/GROUP.md)

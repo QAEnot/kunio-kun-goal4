@@ -12,7 +12,8 @@ The developer: "По навыкам наша игра должна повтор�
 Registry and the T358 differences: `research/notes/T358-SKILLS.md`. Skills stay the roster byte 3 (`$04F1`), T358's values
 equal the original's, so packs do not change. Editor flags: E7.y.
 
-Assumption to confirm with the developer when E32.b starts: the T358 skill rules apply to matches with `MatchRules` (the new
-game); the classic flow (original menus) keeps the original's, as for supers (E23).
+Developer, same day: the skill rules are a **game setting "Original / Hack (T358)", default Hack**, like the supers (E23):
+general settings, the host's value in netplay (`MatchConfig`), a dedicated-server option. Core takes a `T358Skills` switch
+(pattern `T358Supers`), on by the setting. The classic flow (original menus, no `MatchRules`) keeps the original's, as E23.
 
-Leaves: a static model -> b machine probe -> c Core skill check -> d Core moves + shot from the ball; e document after E7.y.
+Leaves: a static -> b machine probe -> c Core skill check -> d Core moves + shot from the ball -> f setting and netplay; e document after E7.y.
