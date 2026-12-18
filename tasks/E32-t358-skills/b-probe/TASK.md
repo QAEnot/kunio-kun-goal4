@@ -1,7 +1,7 @@
 ---
 id: E32.b
 title: T358 skills on the machine - probe of the seven skills
-status: todo
+status: done
 estimate: 60m
 depends: E32.a
 scope: tests/Nes.Oracle.Tests/; research/notes/T358-SKILLS.md; tasks/E32-t358-skills/b-probe/
