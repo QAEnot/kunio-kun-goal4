@@ -15,6 +15,7 @@ public class SimulationVersionTests(ITestOutputHelper output)
     {
         [1] = 0xA5F09BEA7FFD1D24UL,
         [2] = 0xA5F09BEA7FFD1D24UL, // E32.c-g: Hack skill rules and input assist; the golden match runs without MatchRules
+        [3] = 0xA5F09BEA7FFD1D24UL, // E32.i: Hack A/B on the ball (after v0.3.1); the golden match runs without MatchRules
     };
 
     [SkippableFact]

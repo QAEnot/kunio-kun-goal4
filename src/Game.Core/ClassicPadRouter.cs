@@ -65,6 +65,7 @@ namespace Kunio.Game.Core
             ram[0x1F] = ram[0x56C + pad];
             ram[0x20] = ram[0x570 + pad];
             ram[0x21] = ram[0x57C + pad];
+            assist?.OnTheBall(ram, pad, ram[Assignment + pad]);      // E32.i: A / B on the ball without the jump
             obj = ram[Assignment + pad];                              // B501 re-read
 
             int context = SelectContext(ram, obj);

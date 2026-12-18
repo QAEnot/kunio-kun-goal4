@@ -143,3 +143,6 @@ the linked file.
   follow-up A/B waits up to 8 frames for the lifted ball; Original stays ROM-exact. [E32.g](../tasks/E32-t358-skills/g-ball-shot-window/NOTES.md)
 - 2026-12-18: the early follow-up after the lift waits for the whole lift ("A+B, then at once B" kicks the falling ball); Core matches
   the T358 machine step for step in the lift and the jump with the ball. [E32.h](../tasks/E32-t358-skills/h-ball-shot-fix/NOTES.md)
+- 2026-12-18: Hack skills: on the ball (a holder on the ground, also just landed) a lone B shoots, A passes, A held with a direction
+  is the pass-shot, all from the ball without A+B (the jump with the ball $30 + its follow-up); the A+B jump stays; Original
+  unchanged. [E32.i](../tasks/E32-t358-skills/i-on-ball-shot/NOTES.md)
