@@ -135,3 +135,5 @@ the linked file.
 - 2026-12-10: release archive: after a milestone or on request, one zip with the game and team editor (Windows), the dedicated
   server (Windows, Linux), the current classic pack and Russian instructions (`scripts/Build-Release.ps1`); the developer strips
   legally doubtful parts before sharing. [docs/BUILD.md](BUILD.md)
+- 2026-12-18: character skills behave as in T358 (not the original); the shot from the ball needs no separate work after that;
+  a simple document of all skills is wanted. [E32](../tasks/E32-t358-skills/GROUP.md)
