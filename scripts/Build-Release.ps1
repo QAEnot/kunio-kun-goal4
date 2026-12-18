@@ -106,6 +106,8 @@ $packInfo = & dotnet run --project (Join-Path $repo 'tools/Kunio.PackBuilder') -
 & (Join-Path $PSScriptRoot 'Export-Client.ps1') -Out $root -Version 'game' -NoZip | Out-Null
 $game = Join-Path $root 'game'
 Move-Item -LiteralPath (Join-Path $root 'kunio-game') -Destination $game
+# The standalone export's preview instructions say the pack is missing. This zip has its own README and both packs.
+Remove-Item -LiteralPath (Join-Path $game 'README.txt')
 Copy-Item -LiteralPath $pack -Destination (Join-Path $game 'packs/classic') -Recurse
 Remove-Item -LiteralPath (Join-Path $root 'export.log') -ErrorAction SilentlyContinue
 if ($Mods -ne '') { Get-ChildItem -LiteralPath $Mods -Directory | Copy-Item -Destination (Join-Path $game 'mods') -Recurse }
@@ -148,9 +150,19 @@ $versions = (& dotnet run --no-build --project (Join-Path $repo 'tools/Kunio.Rel
 
 # 4. Instructions and build info.
 $readme = [System.IO.File]::ReadAllText((Join-Path $repo 'deploy/release/README.ru.txt'), [System.Text.Encoding]::UTF8)
+$gameVersion = (Get-Content -LiteralPath (Join-Path $game 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
+$readme = $readme.Replace('{GAME_VERSION}', $gameVersion)
 $readme = $readme.Replace('{VERSION}', $Version).Replace('{COMMIT}', $commit).Replace('{PACK}', "$packInfo")
 [System.IO.File]::WriteAllText((Join-Path $root 'README.txt'), ($readme -replace "(?<!`r)`n", "`r`n"), (New-Object System.Text.UTF8Encoding $true))
-Copy-Item -LiteralPath (Join-Path $repo 'docs/SKILLS.ru.md') -Destination (Join-Path $root 'SKILLS.ru.md')  # E32.e: skills for players
+foreach ($guide in @('SKILLS.ru.md', 'REFEREE.ru.md', 'MEDNAFEN.ru.md')) {
+    Copy-Item -LiteralPath (Join-Path $repo "docs/$guide") -Destination $root
+}
+# Keep the paths used in REFEREE.ru.md. Only ship the runtime files, outside the four component manifests.
+$obs = Join-Path $root 'scripts/obs'
+New-Item -ItemType Directory -Force -Path $obs | Out-Null
+foreach ($file in @('referee.py', 'overlay.html', 'export.py')) {
+    Copy-Item -LiteralPath (Join-Path $repo "scripts/obs/$file") -Destination $obs
+}
 @(
     "version  $Version",
     "commit   $(& git -C $repo rev-parse HEAD)",

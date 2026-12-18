@@ -32,7 +32,9 @@
    он входит в манифест клиента и ставит скачанную версию рядом (`versions/<v>/`), см. ниже; затем публикует сервер одним файлом
    для `win-x64` и `linux-x64`;
 4. раскладывает всё по папкам `game/` и `server/`, кладёт пак в обе, `server.conf` и его нетронутую копию `server.default.conf`, `run-server.cmd/.sh`, `README.txt` (по-русски,
-   шаблон `deploy/release/README.ru.txt`) и `BUILD-INFO.txt` (версия, коммит, пак);
+   шаблон `deploy/release/README.ru.txt`) и `BUILD-INFO.txt` (версия, коммит, пак). В корень архива также попадают
+   `SKILLS.ru.md`, `REFEREE.ru.md`, `MEDNAFEN.ru.md` и `scripts/obs/` для трансляций и экспорта CSV.
+   Эти файлы доступны в полном архиве и не входят в обновления компонентов через сервер.
 5. пишет манифесты компонентов (E30.f, `docs/UPDATES.md` §3): `game/manifest.json` (клиент: `game/` без `packs/`, `mods/` и двух
    файлов редактора), `game/manifest.editor.json` (`KunioTeamEditor.exe` и `.pck`), `server/manifest.server-windows-x64.json` и
    `server/manifest.server-linux-x64.json` (исполняемый файл, `run-server.cmd/.sh`, `server.default.conf`, `DEPLOY.md`; паки, `key.txt`
