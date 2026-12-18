@@ -25,12 +25,12 @@ the base move done by a player who has the bit. The AI reads some bits to choose
 |---|---|---|---|---|---|
 | $80 | 0 | $24 -> $2F (06:85DE) | none | dodge on a double tap while running: profile 3, Y speed halved; AI uses it as "Dodge" (03:8EDF) next to a tackler (developer: **confirmed**, Germany and England dodge differently) | none |
 | $40 | 1 | $19 -> $58 (06:8A58) | none | **jumping knee** at the ball carrier (B while running): sound $38, launch 9; AI: tackle order with the bit and the carrier close -> $19 (confirmed by the developer: Kunio, Horibata) | none |
-| $20 | 2 | $32 -> $4C, $33/$34 -> $48 (06:8943, launch 3) | running jump (state $08); **also every player in wind** (`$05FC` >= 2, or 1 while running) | special volley in the air on a loose ball; working name **"Jump volley" (Удар в прыжке)**, chosen by Claude at the developer's request (move itself **hypothesis**; Sadzhi has it and no knee: developer) | wind grant removed (NOPs at A056); needs the one-shot flag `$0740+X` (set by 3D:`$6EE9`/08:`$BD45`, cleared at use); $32 -> $48, $34 -> $4C, $33 no longer; state $08 no longer checked |
-| $10 | 3 | $41 -> $5C (06:8ADF) | keeper only ($41 is a keeper action) | **"Spinner" (Вертушка)**: keeper, a direction held + B, jumps forward and up spinning (developer) | also `$0785` = 1 (12:`$89A0` counts it down; `$73B3` reads it for a keeper in $5C) |
-| $08 | 4 | $31/$22 -> $4A, $23 -> $51 (06:8930); $3B -> $50, $42 -> $4E (06:8959) | running (state $08) | **"Drill" (Сверло)**: B while running with a direction at the ball carrier, the player spins towards him (developer: Mexico) = $22 -> $4A; also slide $23 -> $51 and air attacks $3B -> $50, $42 -> $4E (variants **hypothesis**); AI without the bit uses $22 | drill **confirmed in T358** as described (developer). A03F keeps only $31 -> $4A and $42 -> $4E, so T358's drill comes from $31: the action-store hook 09:`$BD2B` (before `JMP $B712`) keeps a $31 only when `$7A40+X` != 0, else $11; the loose-ball B rule [$0B] is $07 instead of $31 (the only change of the rule tables). How B at the carrier becomes $31 (context, `$7A40`): not traced |
+| $20 | 2 | $32 -> $4C, $33/$34 -> $48 (06:8943, launch 3) | running jump (state $08); **also every player in wind** (`$05FC` >= 2, or 1 while running) | special volley in the air on a loose ball; working name **"Jump volley" (Удар в прыжке)**, chosen by Claude at the developer's request (move itself **hypothesis**; Sadzhi has it and no knee: developer) | **all players**, by `$0740` (T1) |
+| $10 | 3 | $41 -> $5C (06:8ADF) | keeper only ($41 is a keeper action) | **"Spinner" (Вертушка)**: keeper, a direction held + B, jumps forward and up spinning (developer) | contact window and hitbox (T3) |
+| $08 | 4 | $31/$22 -> $4A, $23 -> $51 (06:8930); $3B -> $50, $42 -> $4E (06:8959) | running (state $08) | **"Drill" (Сверло)**: B while running with a direction at the ball carrier, the player spins towards him (developer: Mexico) = $22 -> $4A; also slide $23 -> $51 and air attacks $3B -> $50, $42 -> $4E (variants **hypothesis**); AI without the bit uses $22 | only $31 -> $4A, $42 -> $4E; Drill route T2 |
 | $04 | 5 | $30 -> $57 (06:87DF) | holding the ball (state $40) | **jump with the ball** (launch $0A, sound $2B, angle = facing &#124; $40); **high jump** (developer: **confirmed**, Eritsune and whole teams; Germany and England have neither high jump nor knee) | none |
-| $02 | 6 | $30/$52 -> $5B (06:8A40) | the ball is the other team's; `$5C` bit 6 clear; owner a field player or a keeper with `$0690` bit 7 | **"Krutyshka" (Крутышка)** (developer's name): jump at the carrier facing the attack (launch 4, sound $38), then the one-touch shot (ball movement 5); AI: tackle order with the bit and the carrier close -> $30 | owner check removed, `JSR $9B60` added; the handler gains `JSR $9EBF` (landing on another object) and loses the team facing (A00C), the shot is aimed by `$0776` instead (T358-SUPERS.md) |
-| $01 | - | (not A03F) | set at half time by condition bit $40 (01:BCBA) | no slip: action 6 is skipped in weather `$0466` = 1 (ClassicActionTransition) | loader $16:`$9500` has no condition step (**not checked** whether T358 sets it elsewhere) |
+| $02 | 6 | $30/$52 -> $5B (06:8A40) | the ball is the other team's; `$5C` bit 6 clear; owner a field player or a keeper with `$0690` bit 7 | **"Krutyshka" (Крутышка)** (developer's name): jump at the carrier facing the attack (launch 4, sound $38), then the one-touch shot (ball movement 5); AI: tackle order with the bit and the carrier close -> $30 | conditions and handler (T4) |
+| $01 | - | (not A03F) | set at half time by condition bit $40 (01:BCBA) | no slip: action 6 is skipped in weather `$0466` = 1 (ClassicActionTransition) | never set (T5) |
 
 ## Not a skill: the shot from the ball (developer, 2026-12-18)
 Every character can do it: stand on the ball, jump (A+B), then at once B (kick) or A (pass / pass-shot). It is a
@@ -53,7 +53,44 @@ general mechanic, not a bit of `$04F1`; the editor needs no flag for it.
 
 $10 works only for the keeper (slot 5): Geney, Karlos, Dzhovanni (Italy), Igita (Argentina).
 
+## T358 patches (E32.a, 2026-12-18, static; addresses: 8 KiB bank:CPU address, 3D = RAM code at $6000)
+
+**T1. Jump volley ($20) = flag `$0740+X`.** A03F with Y = 2 falls through the NOPs at 0D:`$A056` into the dispatch, so the
+roster bit $20 is **not needed**; handler 0D:`$A09B` requires `$0740+X` != 0, clears it (`$A0E5`), then $32 -> $48,
+$34 -> $4C (others: no skill). No state check there.
+- The flag is set only on the human pad path: T358 replaced the router's store of a rule action (04:B721 STA `$0479,X`) by
+  `JMP $BD25` (09): `$BD2B` (the $31 hook, below), STA `$0479,X`, `$BD45`, then the angle store B712 (so a rule action also
+  sets `$04B0` from the pad, unlike the original). AI actions never pass here: **bots never get the jump volley** (static).
+- `$BD45`: only for actions $32-$35, $42, $3B (else `$0740` untouched). Wind `$05FC` = 0: only T358 team id 0 roster 2
+  (Sadzhi, **hard-coded**, `$BDA5`); wind 1: needs state $08 (running); wind >= 2: anyone. Then all of: pad `$1D & $0F` is
+  1 or 2 (left or right alone), `$6710` bit 0 = 0 (the direction test of pad rule 9: object parity EOR pad, flipped for odd
+  objects when `$57` bit 5), state bit 7 (in the air). Pass: action $42/$35 -> $34, $32/$33/$34/$3B -> $32, `$0740` = 1;
+  fail: `$0740` = 0.
+- 3D:`$6EE0..$6F0D` is an older copy (STA `$0740` not indexed); nothing jumps to `$6EE0`: dead code.
+
+**T2. Drill ($08) route.** A03F Y = 4 keeps only $31 -> $4A and $42 -> $4E (state $08 still required). B at the carrier
+gives $31 through the loose-ball rules (context 0): T358 hook 08:`$8820` (replaces the B+up/down branch at 04:B673): when
+rule 8 is $07 and a direction is held, action = $31 if the object is on screen (`$7A40+X`, the sprite on-screen flag,
+T358-SPRITES.md), else $11; the same test at 09:`$BD2B` for every $31. Context 0 = neither side has `$052A/B` bit 7, i.e.
+a dribbled ball counts as loose (**hypothesis**, E32.b). Rule [$0B] (movement $02) is $07 instead of $31.
+Context selection also changed (04:B529 -> 08:`$8870`: the team's active object `$7800[$7BDA[side] & $0F]`), not skill-specific.
+
+**T3. Spinner ($10).** 0D:`$A0B6`: $41 -> $5C and `$0785` = 1. 12:`$89A0` (in the list 12:`$8040`) decrements it to 0.
+Ball contact 06:B3A0 (`ClassicBallCollision`, X = ball, Y = candidate) calls 3D:`$7390`: when the candidate is a keeper
+($0A/$0B) in $5C: `$0785` != 0 -> the contact is skipped (PLA x4, CLC); else, if the keeper's facing `$04A3` equals
+`$73F4[side]` ($80 side 0, $00 side 1; side 1 for both when `$57` bit 5), the hitbox pointer $AB in `$2E/$30/$32` becomes
+3D:`$73F8` (bytes 0C 0C 0A 20 00).
+
+**T4. Krutyshka ($02).** 0D:`$A109`: base $30/$52, opposite side owns the ball, `$5C` bit 6 clear; the original's
+"owner is a field player or a keeper with `$0690` bit 7" is gone; `JSR $9B60` with A = 1 (vertical launch, profile 1)
+before movement $5B. Handler 06:8A40: `JSR $9EBF` (LandOnTeammate, T358 version, branches for both sides) every frame
+before the fresh check; no A00C (team facing); launch 4 on the first frame as before (it overwrites the launch 1, so
+launch 1 lasts at most one frame). The shot direction comes from `$0776` (T358-SUPERS.md).
+
+**T5. No slip ($01).** T358's loader $16:`$9500` sets the condition to 8 and never touches bit $01; the only other store to
+`$04F1` is the pause code (FE:`$CBB2`, all $FF). So in T358 every player slips (action 6) in weather `$0466` = 1.
+
 ## Open
 - The $20 move is not seen on the machine (name is a working one).
-- The drill's route in T358 (`$7A40`, context selection).
-- T358's `$0740` conditions (3D:`$6EE9`, 08:`$BD45`, wind), `$9B60` in the $02 path, `$0785`.
+- E32.b: T1 direction meaning ($6710 per side and half), T2 context at a dribbler, T3 the $73F8 hitbox effect, T4 what
+  9EBF does for a $5B jumper (stand on an opponent?).

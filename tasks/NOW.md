@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E32.a: E32.a: static model of T358 skill patches (T358-SKILLS.md T1-T5: $0740 jump volley without the bit, Drill via $31 loose-ball hook, Spinner $0785 contact skip and hitbox, Krutyshka changes, $01 never set) (2026-12-18)
 - E7.y: E7.y: team editor skills as 8 named flags (popup check list, RU/EN names and tips) (2026-12-18)
 - E30.v: E30.v: a server with an edited server.conf offers all its packages: the server manifests hold server.default.conf, run-server.cmd/.sh create server.conf from it when missing (never overwrite); run-server.cmd starts the exe by full path (2026-12-18)
 - E30.u: E30.u: Watch overlay: whole footer, mod teams by their own name, the teams' figures; small downloads in KB; empty PrepareOwnUpdates removed (2026-12-17)
 - E30.t: E30.t: Build-Release.ps1 ends with its work (77-85 s): the Godot export keeps no idle MSBuild nodes its console wrapper would wait for (2026-12-17)
 - E30.s: E30.s: update download at the server's limit: 2.72 -> 3.79 MiB/s on localhost, 0.8 -> 3.7 at 50 ms (8 LiteNetLib channels, adaptive request window, requests during the local copies) (2026-12-17)
-- E30.r: E30.r: the update dialog shows what will really travel (estimate 47.3 MB, received 48.7 MB), progress in the same measure (2026-12-17)
 
 ## In progress
 - none
