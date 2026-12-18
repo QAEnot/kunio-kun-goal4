@@ -123,3 +123,10 @@ nothing. Which of these is the developer's "stand on the ball" is not settled.
 - T1: the flip by `$57` bit 5 (second half?) for odd objects. T2: an AI dribbler's ball between touches (flags clear,
   `own` kept) should give context 0 and the drill; not probed. T3: the `$73F8` hitbox effect. T4: 9EBF for a $5B jumper.
 - High jump: the human route to $30 with the ball (context 0/1 with state $40), if any. Lightning ($01) not run on the machine.
+
+## Developer answers after the probe (2026-12-18)
+- Knee $40: done as the probe found (B at landing after a jump near the carrier) — confirmed.
+- High jump $04: A+B **with a diagonal** while holding the ball. Fits the pad rules: in context 2 the A+B rule with
+  up/down held (rule 1, checked before left/right) is $30 -> skill $57; A+B with only left/right is $10 (lob), alone $0E.
+- Drill $08: done in several ways, not only on a loose ball, for every owner of the bit. Fits T358's reduced table:
+  $31 -> $4A (B with a direction, running, loose-ball rules) and $42 -> $4E (A in the air when the other team has the ball).
