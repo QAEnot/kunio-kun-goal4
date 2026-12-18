@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 398 из 398 листовых задач (отложенные не считаются). Свободны и готовы к старту: 0.
+Готово 399 из 404 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -343,6 +343,12 @@
 | E31.d | &nbsp;&nbsp;&nbsp;&nbsp;["PadBot: a simple pad AI for a network client (run to the ball, dribble, shoot, pass)"](tasks/E31-net-menu/d-pad-bot/TASK.md) | ✅ | 90m |  | → claude |
 | E31.e | &nbsp;&nbsp;&nbsp;&nbsp;["Debug mode screen: bots (1-11) with per-bot ping, jitter and loss; start a local room with them"](tasks/E31-net-menu/e-debug-start/TASK.md) | ✅ | 90m | E31.a, E31.c, E31.d | → claude |
 | E31.f | &nbsp;&nbsp;&nbsp;&nbsp;["Debug room: the player decides for everybody in the lobby; ping and loss changed in the lobby"](tasks/E31-net-menu/f-debug-control/TASK.md) | ✅ | 90m | E31.e | → claude |
+| E32 | **[Character skills as in T358](tasks/E32-t358-skills/GROUP.md)** | ◐ |  | E12, E7 |  |
+| E32.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 skill patches - static model of the flags](tasks/E32-t358-skills/a-static/TASK.md) | ✅ | 60m |  |  |
+| E32.b | &nbsp;&nbsp;&nbsp;&nbsp;[T358 skills on the machine - probe of the seven skills](tasks/E32-t358-skills/b-probe/TASK.md) | ☐ | 60m | E32.a |  |
+| E32.c | &nbsp;&nbsp;&nbsp;&nbsp;[Core - T358 skill check (A03F) and its flags](tasks/E32-t358-skills/c-core-check/TASK.md) | ☐ | 60m | E32.b |  |
+| E32.d | &nbsp;&nbsp;&nbsp;&nbsp;[Core - T358 skill moves (Drill hook, Krutyshka handler) and the shot from the ball](tasks/E32-t358-skills/d-core-moves/TASK.md) | ☐ | 60m | E32.c |  |
+| E32.e | &nbsp;&nbsp;&nbsp;&nbsp;[A simple document of all character skills (Russian, for players)](tasks/E32-t358-skills/e-skills-doc/TASK.md) | ☐ | 30m | E7.y |  |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ✅ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |
@@ -425,7 +431,7 @@
 | E6.g | &nbsp;&nbsp;&nbsp;&nbsp;[Controller changes during a match as step commands](tasks/E6-twelve-players/g-commands/TASK.md) | ✅ | 60m | E6.d | → claude |
 | E6.h | &nbsp;&nbsp;&nbsp;&nbsp;[Client: extended line-ups with local pads; markers for every human](tasks/E6-twelve-players/h-client/TASK.md) | ✅ | 60m | E6.d | → claude |
 | E6.i | &nbsp;&nbsp;&nbsp;&nbsp;[Soak: 12-human matches to the end, determinism and snapshot round trips](tasks/E6-twelve-players/i-soak/TASK.md) | ✅ | 60m | E6.e, E6.f, E6.g | → claude |
-| E7 | **[Content packs and mods: team editor, custom teams, supers, graphics](tasks/E7-content-mods/GROUP.md)** | ✅ |  |  |  |
+| E7 | **[Content packs and mods: team editor, custom teams, supers, graphics](tasks/E7-content-mods/GROUP.md)** | ◐ |  |  |  |
 | E7.a | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack format specification](tasks/E7-content-mods/a-pack-format/TASK.md) | ✅ | 60m |  | → claude |
 | E7.b | &nbsp;&nbsp;&nbsp;&nbsp;[Content pack loader and validator](tasks/E7-content-mods/b-pack-loader/TASK.md) | ✅ | 60m | E7.a, E8.b | → claude |
 | E7.c | &nbsp;&nbsp;&nbsp;&nbsp;[Survey: every table indexed by the team id, the id's behaviour bits, per-side team record](tasks/E7-content-mods/c-team-data-survey/TASK.md) | ✅ | 60m | E8.a | → claude |
@@ -449,6 +455,7 @@
 | E7.v | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor: graphics tab (pixel tools on frames and tiles, colours, template export/import)](tasks/E7-content-mods/v-editor-graphics/TASK.md) | ✅ | 60m | E7.u | → claude |
 | E7.w | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay: mod transfer server to client (mod list, missing files, cache, hash check)](tasks/E7-content-mods/w-net-transfer/TASK.md) | ✅ | 60m | E7.m | → claude |
 | E7.x | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay UI: mod teams in the network team select and screens; smoke with a new team](tasks/E7-content-mods/x-net-ui/TASK.md) | ✅ | 60m | E7.m, E7.w | → claude |
+| E7.y | &nbsp;&nbsp;&nbsp;&nbsp;[Team editor - skills as named flags instead of a raw byte](tasks/E7-content-mods/y-editor-skill-flags/TASK.md) | ☐ ▶ | 45m | E7.l |  |
 | E8 | **[Game data without the ROM at run time](tasks/E8-rom-free-data/GROUP.md)** | ✅ |  |  |  |
 | E8.a | &nbsp;&nbsp;&nbsp;&nbsp;[Inventory of every ROM byte the game code reads](tasks/E8-rom-free-data/a-read-inventory/TASK.md) | ✅ | 60m |  | → claude |
 | E8.b | &nbsp;&nbsp;&nbsp;&nbsp;[ClassicPrgRom built from byte ranges (no full ROM needed)](tasks/E8-rom-free-data/b-sparse-rom/TASK.md) | ✅ | 60m | E8.a | → claude |

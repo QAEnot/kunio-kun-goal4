@@ -1,7 +1,7 @@
 ---
 id: E32.a
 title: T358 skill patches - static model of the flags
-status: todo
+status: done
 estimate: 60m
 depends: 
 scope: research/notes/T358-SKILLS.md; tasks/E32-t358-skills/a-static/
