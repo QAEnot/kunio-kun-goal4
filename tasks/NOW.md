@@ -12,7 +12,7 @@ The top part is written by hand by the coordinator; the part below the marker is
   players into positions; E24.a asks the open points of its GROUP.md first), then E22.l.
 
 - Server administration (developer 2026-12-16): **E29** web panel + CLI, access through an SSH tunnel; chain E29.a → l.
-- Versions, updates through the server, spectator role, waiting screens: **E30** a–u done (2026-12-17), released as v0.3.0; left: E30.v (a server with an edited `server.conf` offers no server packages).
+- Versions, updates through the server, spectator role, waiting screens: **E30** done, a–v (2026-12-18); v0.3.0 released before E30.v.
 
 ## Open questions for the developer
 - (none: E30 answered 2026-12-16; package signing deferred.)
