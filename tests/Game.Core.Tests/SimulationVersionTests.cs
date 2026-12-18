@@ -14,6 +14,7 @@ public class SimulationVersionTests(ITestOutputHelper output)
     private static readonly Dictionary<ushort, ulong> Golden = new()
     {
         [1] = 0xA5F09BEA7FFD1D24UL,
+        [2] = 0xA5F09BEA7FFD1D24UL, // E32.c-g: Hack skill rules and input assist; the golden match runs without MatchRules
     };
 
     [SkippableFact]
