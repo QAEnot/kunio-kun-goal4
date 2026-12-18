@@ -36,6 +36,8 @@ public partial class TeamEditorView : Control
     private Button _newButton = null!, _saveButton = null!, _hideButton = null!, _deleteButton = null!;
     private GridContainer _fields = null!;
     private Tree _characters = null!;
+    private PopupMenu _skillsMenu = null!;                                       // E7.y: the skill flags of a character
+    private TreeItem? _skillsRow;
     private SupersView _supers = null!;
     private ArtEditorView _artView = null!;
     private RosterView _roster = null!;
@@ -156,11 +158,20 @@ public partial class TeamEditorView : Control
             _characters.SetColumnTitleTooltipText(c, Tip($"editor.col.{Columns[c]}"));   // E27.l
             _characters.SetColumnExpand(c, c == ColSuper);
         }
-        foreach ((int col, int width) in new[] { (0, 40), (1, 110), (2, 110), (3, 60), (4, 80), (5, 80), (6, 50), (7, 70), (8, 90), (ColSuper, 300), (10, 60) })
+        foreach ((int col, int width) in new[] { (0, 40), (1, 110), (2, 110), (3, 60), (4, 80), (5, 80), (6, 50), (7, 160), (8, 90), (ColSuper, 300), (10, 60) })
             _characters.SetColumnCustomMinimumWidth(col, width);
         _characters.ItemSelected += ShowSuper;
         _characters.ItemEdited += CharacterEdited;
+        _characters.CustomPopupEdited += _ => ShowSkillsMenu();                  // E7.y
         right.AddChild(_characters);
+        _skillsMenu = new PopupMenu { HideOnCheckableItemSelection = false };
+        for (int b = 0; b < SkillMasks.Length; b++)
+        {
+            _skillsMenu.AddCheckItem($"${SkillMasks[b]:X2} {_text[SkillKey(SkillMasks[b])]}", SkillMasks[b]);
+            _skillsMenu.SetItemTooltip(b, Wrap(_text[SkillKey(SkillMasks[b]) + ".tip"]));
+        }
+        _skillsMenu.IdPressed += SkillToggled;
+        AddChild(_skillsMenu);
 
         _confirm = new ConfirmationDialog { Title = _text["editor.title"] };
         _confirm.Confirmed += () => { Action? a = _confirmed; _confirmed = null; a?.Invoke(); };
@@ -299,7 +310,7 @@ public partial class TeamEditorView : Control
             Range(row, ColSpeed, "A,B,C,D", c.SpeedClass, 3, edit);
             Range(row, ColContact, Options(TeamSheet.ContactStrengths.Select(v => v.ToString(CultureInfo.InvariantCulture))), c.Contact, 3, edit);
             Range(row, ColAi, Options(AiIcons), c.AiClass, 3, edit);
-            Range(row, ColSkills, null, c.Skills, 255, edit);
+            SkillsCell(row, c.Skills, edit);
             for (int col = 0; col < Columns.Length; col++) row.SetTooltipText(col, Tip($"editor.col.{Columns[col]}"));   // E27.l
             row.SetTooltipText(ColSkills, SkillsTip(c.Skills));
             row.SetText(8, $"${c.Extra1:X2} ${c.Extra2:X2}");
@@ -410,9 +421,50 @@ public partial class TeamEditorView : Control
         return box;
     }
 
-    // E27.l: the skills tooltip with the bits that are on, e.g. "Now: 00000100 ($04)".
+    // E7.y: the bits of roster byte 3, high to low (research/notes/T358-SKILLS.md "Registry").
+    private static readonly int[] SkillMasks = { 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01 };
+
+    private static string SkillKey(int mask) => $"editor.skill.{mask:X2}";
+
+    // E7.y: the names of the skills that are on, empty for 0.
+    private string SkillNames(int skills) =>
+        string.Join(", ", SkillMasks.Where(m => (skills & m) != 0).Select(m => _text[SkillKey(m)]));
+
+    // E27.l, E7.y: the skills tooltip: the byte, then how each skill that is on is done.
     private string SkillsTip(int skills) =>
-        _text.Format("editor.col.skills.now", Convert.ToString(skills, 2).PadLeft(8, '0') + $" (${skills:X2})") + "\n" + Tip("editor.col.skills");
+        string.Join("\n", new[] { _text.Format("editor.col.skills.now", $"${skills:X2}") }
+            .Concat(SkillMasks.Where(m => (skills & m) != 0).Select(m => Wrap(_text[SkillKey(m) + ".tip"])))
+            .Append(Tip("editor.col.skills")));
+
+    // E7.y: a custom cell (a click opens the flags popup) showing the names of the skills that are on.
+    private void SkillsCell(TreeItem row, int skills, bool edit)
+    {
+        if (edit) row.SetCellMode(ColSkills, TreeItem.TreeCellMode.Custom);
+        row.SetText(ColSkills, SkillNames(skills));
+        row.SetEditable(ColSkills, edit);
+    }
+
+    private void ShowSkillsMenu()
+    {
+        if (Draft is null || _characters.GetEdited() is not { } row || _characters.GetEditedColumn() != ColSkills) return;
+        _skillsRow = row;
+        int skills = Draft.Characters[row.GetIndex()].Skills;
+        for (int b = 0; b < SkillMasks.Length; b++) _skillsMenu.SetItemChecked(b, (skills & SkillMasks[b]) != 0);
+        Rect2 rect = _characters.GetCustomPopupRect();
+        _skillsMenu.ResetSize();
+        _skillsMenu.Popup(new Rect2I((Vector2I)(_characters.GetScreenTransform() * (rect.Position + new Vector2(0, rect.Size.Y))), Vector2I.Zero));
+    }
+
+    private void SkillToggled(long id)
+    {
+        if (Draft is null || _skillsRow is not { } row) return;
+        CharacterDraft c = Draft.Characters[row.GetIndex()];
+        c.Skills ^= (int)id;
+        _skillsMenu.SetItemChecked(_skillsMenu.GetItemIndex((int)id), (c.Skills & (int)id) != 0);
+        row.SetText(ColSkills, SkillNames(c.Skills));
+        row.SetTooltipText(ColSkills, SkillsTip(c.Skills));
+        Changed();
+    }
 
     private static void Cell(TreeItem row, int col, string text, bool edit)
     {
@@ -456,7 +508,7 @@ public partial class TeamEditorView : Control
             case ColSpeed: c.SpeedClass = v; break;
             case ColContact: c.Contact = v; break;
             case ColAi: c.AiClass = v; break;
-            case ColSkills: c.Skills = v; row.SetTooltipText(col, SkillsTip(v)); break;
+            case ColSkills: return;                                              // E7.y: edited by the flags popup
             case ColSuper:
                 if (v < SuperIds.Length) { c.SuperId = SuperIds[v]; c.SuperRef = null; }
                 else c.SuperRef = CustomSupers[v - SuperIds.Length].StableId;                           // E27.h
