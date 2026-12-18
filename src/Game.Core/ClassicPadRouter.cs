@@ -90,6 +90,11 @@ namespace Kunio.Game.Core
             if (action is int chosen)
             {
                 ram[ActionNumber + obj] = (byte)chosen;               // B721
+                if (ClassicStepState.CurrentSkills is { } skills)     // E32.c: T358's JMP $BD25 instead of the store
+                {
+                    skills.Gate(ram, obj);                            // $BD45: the jump volley flag
+                    ram[NewAngle + obj] = rom.ReadByte(AngleTable.Offset(ram[0x1D] & 0x0F));   // JMP $B712
+                }
                 if (obj >= 0x0A && IsDive(chosen) && (ram[0x1D] & 0x0C) != 0 && ClassicStepState.Current is { Rules: { } })
                     ram[NewAngle + obj] = rom.ReadByte(AngleTable.Offset(ram[0x1D] & 0x0C));   // E25.h: the dive follows up/down
                 return;

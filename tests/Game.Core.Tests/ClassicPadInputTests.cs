@@ -132,7 +132,9 @@ public class ClassicPadInputRomTests
     {
         var (_, prg) = Setup();
         var random = new Random(0x8A27);
-        var state = new ClassicStepState { Rules = new Kunio.Game.Core.Flow.MatchRules(new Kunio.Game.Core.Flow.MatchConfig(1, 1)) };
+        var c = new Kunio.Game.Core.Flow.MatchConfig(1, 1);
+        var state = new ClassicStepState { Rules = new Kunio.Game.Core.Flow.MatchRules(c.HalfSeconds, c.Overtime, c.OvertimeSeconds, c.Penalties,
+            skillRule: Kunio.Game.Core.Flow.SkillRule.Original) };
         byte[] initial = new byte[0x800];
         int dives = 0;
         for (int i = 0; i < 40_000; i++)
@@ -158,6 +160,51 @@ public class ClassicPadInputRomTests
         }
         _output.WriteLine($"{dives} dives with up/down held");
         Assert.True(dives > 50, $"only {dives} dives");
+    }
+
+    /// <summary>E32.c: with the T358 skills the router's rule store is the hack's JMP $BD25: $BD45 (the jump volley flag and
+    /// action), then the angle from the d-pad (B712), then E25.h's dive angle; everything else as the ROM.</summary>
+    [SkippableFact]
+    public void T358SkillsRouterHookAgainstRom()
+    {
+        var (_, prg) = Setup();
+        var random = new Random(0xBD25);
+        var state = new ClassicStepState { Rules = new Kunio.Game.Core.Flow.MatchRules(new Kunio.Game.Core.Flow.MatchConfig(1, 1)) };
+        byte[] initial = new byte[0x800];
+        int rules = 0, flags = 0;
+        for (int i = 0; i < 8_000; i++)
+        {
+            random.NextBytes(initial);
+            int pad = random.Next(4);
+            byte obj = (byte)random.Next(0x0C);
+            initial[0x568 + pad] = obj;
+            initial[0x650 + obj] &= 0x7F;
+            initial[0x479 + obj] |= 0x80;
+            if (random.Next(2) == 0) initial[0x486 + obj] |= 0x80;
+            if (random.Next(2) == 0) initial[0x04 + pad] = (byte)(initial[0x04 + pad] & 0xF0 | random.Next(1, 3));   // left or right alone
+            byte[] classic = (byte[])initial.Clone(), hack = (byte[])initial.Clone();
+            try { ClassicPadRouter.Route(classic, pad, prg); }
+            catch (Exception e) when (e is ClassicRomHangException or NotSupportedException) { continue; }
+            state.Skills.Clear();
+            using (ClassicStepState.Enter(state)) ClassicPadRouter.Route(hack, pad, prg);
+            byte angle = prg.ReadByte(ClassicRomAddress.Source(4, (ushort)(0xB727 + (classic[0x1D] & 0x0F))));
+            bool rule = classic[0x479 + obj] != initial[0x479 + obj] && classic[0x4B0 + obj] == initial[0x4B0 + obj];
+            if (classic[0x479 + obj] != initial[0x479 + obj] && classic[0x4B0 + obj] == initial[0x4B0 + obj] && initial[0x4B0 + obj] == angle) continue;   // rule or fixed?
+            var expected = new Kunio.Game.Core.Flow.T358Skills();
+            if (rule)
+            {
+                rules++;
+                expected.Gate(classic, obj);
+                classic[0x4B0 + obj] = angle;
+                if (obj >= 0x0A && ClassicPadRouter.IsDive(classic[0x479 + obj]) && (classic[0x1D] & 0x0C) != 0)
+                    classic[0x4B0 + obj] = prg.ReadByte(ClassicRomAddress.Source(4, (ushort)(0xB727 + (classic[0x1D] & 0x0C))));
+            }
+            if (expected.Volley(obj)) flags++;
+            Assert.Equal(expected.Volley(obj), state.Skills.Volley(obj));
+            Assert.Equal(classic, hack);
+        }
+        _output.WriteLine($"{rules} rule actions, {flags} jump volley flags");
+        Assert.True(rules > 1000 && flags > 0, $"only {rules} rule actions, {flags} flags");
     }
 
     [SkippableFact]

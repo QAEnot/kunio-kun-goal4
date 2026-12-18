@@ -1,7 +1,7 @@
 ---
 id: E32.c
 title: Core - T358 skill check (A03F) and its flags
-status: todo
+status: done
 estimate: 60m
 depends: E32.b
 scope: src/Game.Core/; tests/Game.Core.Tests/; tasks/E32-t358-skills/c-core-check/

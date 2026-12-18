@@ -52,6 +52,9 @@ namespace Kunio.Game.Core
         /// <summary>E23.b: the T358 hack's super shot state in a match with <see cref="Flow.ShotRule.Hack"/> (<see cref="Flow.T358Supers"/>).</summary>
         public Flow.T358Supers Supers { get; } = new Flow.T358Supers();
 
+        /// <summary>E32.c: the T358 hack's skill state in a match with <see cref="Flow.SkillRule.Hack"/> (<see cref="Flow.T358Skills"/>).</summary>
+        public Flow.T358Skills Skills { get; } = new Flow.T358Skills();
+
         /// <summary>E7.i: the team records of the two sides (index 0 left, 1 right; research/notes/TEAM_DATA.md); null: the original's
         /// team-indexed tables are read. A setting of the match, not changed by the steps, not in snapshots.</summary>
         public TeamRecord[]? Teams
@@ -76,6 +79,10 @@ namespace Kunio.Game.Core
         /// <summary>E23.b: the T358 super shot state of the step running on this thread, when its match has rules with
         /// <see cref="Flow.ShotRule.Hack"/>; null otherwise.</summary>
         internal static Flow.T358Supers? CurrentSupers => t_current is { Rules: { ShotRule: Flow.ShotRule.Hack } } state ? state.Supers : null;
+
+        /// <summary>E32.c: the T358 skill state of the step running on this thread, when its match has rules with
+        /// <see cref="Flow.SkillRule.Hack"/>; null otherwise (the original's skills).</summary>
+        internal static Flow.T358Skills? CurrentSkills => t_current is { Rules: { SkillRule: Flow.SkillRule.Hack } } state ? state.Skills : null;
 
         /// <summary>X high byte ($0327+X, the 256 px page) of the object behind each footprint queue slot $05E8/$05EC
         /// written this step (07:D7FA). The queue's PPU address keeps only the column inside a 32-column name table;

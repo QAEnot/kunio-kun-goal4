@@ -83,7 +83,7 @@ namespace Kunio.Game.Core
             int c = ram[0x1C];
             if (c == 0) return;
             if (c >= 0x80) ram[0x4D7 + x] |= 0x80;
-            if ((c & 0x40) != 0) ram[0x4F1 + x] |= 0x01;
+            if ((c & 0x40) != 0 && ClassicStepState.CurrentSkills == null) ram[0x4F1 + x] |= 0x01;   // E32.c: T358 never sets it (T5)
             ram[0x4E4 + x] += Bank01(rom, 0xBCFC + ((c >> 4) & 0x03));
         }
 
