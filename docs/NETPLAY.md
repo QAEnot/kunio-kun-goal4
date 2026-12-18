@@ -57,7 +57,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 
 | Type | Name | Dir | Ch | Layout (after type) | Size |
 |---|---|---|---|---|---|
-| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32) } | ≤ 70 + tail |
+| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 9 from E32.f, floor 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32) } | ≤ 70 + tail |
 | 0x02 | Challenge | S→C | 0 | 16 B server nonce, U32 room id | 21 |
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..64, E30.b), H32 server proof, 16 B reconnect token | 50 |

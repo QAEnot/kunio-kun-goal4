@@ -15,7 +15,7 @@ namespace Kunio.Game.Net.Messages
     public sealed class Hello : FrozenMessage
     {
         /// <summary>Protocol 1 of NETPLAY.md.</summary>
-        public const ushort CurrentProtocol = 8;                         // E30.b: the frozen floor, update and spectator messages (E29.i: 7, ServerNotice, Banned/Locked; E25.s: 6, captains' music; E7.w: 5, mod transfer; E7.m: 4, mod teams; E24: 3, the captains' draft; E20.k: 2, kit picks)
+        public const ushort CurrentProtocol = 9;                         // E32.f: 9, MatchConfig v4 (skill rule) in Start and LobbyState; E30.b: 8, the frozen floor, update and spectator messages (E29.i: 7, ServerNotice, Banned/Locked; E25.s: 6, captains' music; E7.w: 5, mod transfer; E7.m: 4, mod teams; E24: 3, the captains' draft; E20.k: 2, kit picks)
 
         /// <summary>E30.b: the first protocol with the frozen handshake floor (docs/UPDATES.md §2).</summary>
         public const ushort FloorProtocol = 8;
@@ -25,7 +25,7 @@ namespace Kunio.Game.Net.Messages
         /// <summary>E5.l: the game version a Hello carries; the dedicated server and the client (E5.m) use this one, so both builds
         /// of one commit match. E30.c (developer 2026-12-17): informational; the match's results are guarded by the protocol and
         /// <see cref="Kunio.Game.Core.SimulationVersion"/>, so another game version may play.</summary>
-        public const string CurrentGameVersion = "0.3.0";   // the release's tag without "v" (docs/BUILD.md): updates and the newest start compare it
+        public const string CurrentGameVersion = "0.3.1";   // the release's tag without "v" (docs/BUILD.md): updates and the newest start compare it
 
         public Hello(ushort protocol, string gameVersion, string playerName, ushort? simulationVersion = null, HelloRole? role = null,
             string? platform = null, MessageTail? tail = null) : base(tail)
