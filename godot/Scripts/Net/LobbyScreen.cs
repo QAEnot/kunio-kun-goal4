@@ -586,7 +586,7 @@ public partial class LobbyScreen : Control
     // The fields the settings screen edits (ConfigEdit.Settings takes them; the people and teams stay the room's).
     private static bool SameSettings(Kunio.Game.Core.Flow.MatchConfig a, Kunio.Game.Core.Flow.MatchConfig b) =>
         a.Mode == b.Mode && a.Overtime == b.Overtime && a.Penalties == b.Penalties && a.HalfSeconds == b.HalfSeconds && a.BotSpeed == b.BotSpeed &&
-        a.Humidity == b.Humidity && a.ViewRule == b.ViewRule && a.ShotRule == b.ShotRule;
+        a.Humidity == b.Humidity && a.ViewRule == b.ViewRule && a.ShotRule == b.ShotRule && a.SkillRule == b.SkillRule;
 
     // E20.m: the host starts the match once every human is ready and the kits do not clash (once per LobbyState).
     private void StartWhenReady()
@@ -654,6 +654,8 @@ public partial class LobbyScreen : Control
         }
         string shots = _text[lobby.Config.ShotRule == Kunio.Game.Core.Flow.ShotRule.Hack ? "options.super_shots.hack" : "options.super_shots.original"];
         lines.Add(new(_text.Format("net.super_shots", shots), UiColors.Other));   // E23: the host's rule
+        string skills = _text[lobby.Config.SkillRule == Kunio.Game.Core.Flow.SkillRule.Hack ? "options.super_shots.hack" : "options.super_shots.original"];
+        lines.Add(new(_text.Format("net.skills", skills), UiColors.Other));       // E32.f: the host's rule
         Kunio.Game.Core.Flow.MatchConfig room = lobby.Config;                   // E5.s: the room's match settings
         string viewName = _text[room.ViewRule == Kunio.Game.Core.ClassicViewRule.Classic ? "net.settings.view.classic" : "net.settings.view.wide"];
         lines.Add(new(_text.Format("net.settings.summary", room.HalfSeconds / 60, viewName, _text[$"match.bot.{room.BotSpeed.ToString().ToLowerInvariant()}"]),

@@ -24,6 +24,21 @@ public sealed class ClassicNetMatchTests
         Assert.Equal(ClassicViewRule.Wide, new MatchConfig(humans0: 1, humans1: 1).ViewRule);   // the default room
     }
 
+    /// <summary>E32.f: a guest plays the room's skill rule: the config of the Start message it receives makes the match's rules.</summary>
+    [SkippableTheory]
+    [InlineData(SkillRule.Original)]
+    [InlineData(SkillRule.Hack)]
+    public void TheGuestsMatchTakesTheRoomsSkillRule(SkillRule rule)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var room = new MatchConfig(humans0: 1, humans1: 1, team0: 3, team1: 5, skillRule: rule);
+        var start = (Kunio.Game.Net.Messages.Start)Kunio.Game.Net.Messages.MessageCodec.Read(
+            Kunio.Game.Net.Messages.MessageCodec.ToBytes(new Kunio.Game.Net.Messages.Start(room, new Series(1), 0x1234, 0, 0)));
+        ClassicNetMatch net = ClassicNetMatch.Create(rom, start.Config, 0x1234);
+        Assert.Equal((rule, ShotRule.Hack), (net.Match.Rules!.SkillRule, net.Match.Rules.ShotRule));
+    }
+
     [SkippableFact]
     public void TheMusicCommandSetsTheTune()
     {

@@ -68,8 +68,8 @@ public static partial class NetSession
             TeamMatchFactory = KunioSession.Content is { } content
                 ? (config, seed, mod0, mod1) => ClassicNetMatch.Create(prg, config, seed, content.Teams.MatchRecords(config, prg, mod0, mod1))
                 : null,
-            // E23: the room's super shots are the host's setting.
-            Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: settings.ShotRule),
+            // E23, E32.f: the room's super shots and skills are the host's settings.
+            Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: settings.ShotRule, skillRule: settings.SkillRule),
             KitTable = KunioSession.SpriteImage is { } image ? Kunio.Game.Net.Lobbies.KitTable.From(image) : null,   // E20.k: T358's kit table
             UpdateRate = ServerOptions.ListenUpdateRate,                        // E30.q: the packages come later (PrepareOwnUpdates)
         });

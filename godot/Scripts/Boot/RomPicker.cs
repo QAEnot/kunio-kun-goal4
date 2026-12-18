@@ -304,9 +304,11 @@ public partial class RomPicker : Control
             Set("volume", 7);
             Set("tap", tap ? 0 : 1);
             Set("shots", 1);
+            Set("skills", 1);                                                    // E32.f
             bool video = s.WindowMode == WindowMode.Borderless && s.WindowWidth == 1280 && s.WindowHeight == 960 && s.IntegerScaling == integer
                 && s.Aspect == AspectMode.SquarePixels && s.Screen == ScreenFormat.Classic && s.Filter == ScreenFilter.Linear && s.VSync == vsync && s.FpsCap == 144
-                && s.SpriteLimit == limit && s.MasterVolume == 35 && s.TapBuffer == tap && s.ShotRule == Kunio.Game.Core.Flow.ShotRule.Original;
+                && s.SpriteLimit == limit && s.MasterVolume == 35 && s.TapBuffer == tap && s.ShotRule == Kunio.Game.Core.Flow.ShotRule.Original
+                && s.SkillRule == Kunio.Game.Core.Flow.SkillRule.Original;
             if (shots != null) { Directory.CreateDirectory(shots); options.Redraw(); options.SavePng(Path.Combine(shots, "e22e-settings.png")); }
 
             Focus("controls");

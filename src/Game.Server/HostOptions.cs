@@ -31,6 +31,9 @@ public sealed class HostOptions
 
     /// <summary>E23: the super shots of the room's matches (default Hack).</summary>
     public Kunio.Game.Core.Flow.ShotRule Shots { get; private set; } = Kunio.Game.Core.Flow.ShotRule.Hack;
+
+    /// <summary>E32.f: the character skills of the room's matches (default Hack).</summary>
+    public Kunio.Game.Core.Flow.SkillRule Skills { get; private set; } = Kunio.Game.Core.Flow.SkillRule.Hack;
     public bool Help { get; private set; }
 
     /// <summary>E29.e (docs/ADMIN.md §1): the admin API's TCP port; null: no admin API.</summary>
@@ -73,6 +76,7 @@ Runs a dedicated netplay server. Clients need the server's address, port and roo
   --admin <name>      the player who joins with this name is the host (default: the first player)
   --name <text>       the room name shown in the lobby (default Kunio)
   --shots <rule>      super shots: hack (T358's, default) or original
+  --skills <rule>     character skills: hack (T358's, default) or original
   --log <file>        also append the log to this file
   --update <dir>      an unpacked release (game/, server/ with their manifests): clients of another version are offered
                       its client, editor and the server for their platform; files are deflated once at start
@@ -139,7 +143,7 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
     }
 
     private static bool Known(string name) =>
-        name is "port" or "key-file" or "allow" or "max-players" or "max-spectators" or "pack" or "mods" or "admin" or "log" or "name" or "config" or "shots"
+        name is "port" or "key-file" or "allow" or "max-players" or "max-spectators" or "pack" or "mods" or "admin" or "log" or "name" or "config" or "shots" or "skills"
             or "admin-port" or "admin-token-file" or "admin-bind" or "update" or "update-rate";
 
     private bool Set(string name, string value, string? folder, out string error)
@@ -195,6 +199,11 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
                 if (value == "hack") Shots = Kunio.Game.Core.Flow.ShotRule.Hack;
                 else if (value == "original") Shots = Kunio.Game.Core.Flow.ShotRule.Original;
                 else { error = $"--shots: '{value}' is not hack or original"; return false; }
+                return true;
+            case "skills":
+                if (value == "hack") Skills = Kunio.Game.Core.Flow.SkillRule.Hack;
+                else if (value == "original") Skills = Kunio.Game.Core.Flow.SkillRule.Original;
+                else { error = $"--skills: '{value}' is not hack or original"; return false; }
                 return true;
             default: error = $"unknown option '--{name}'"; return false;
         }

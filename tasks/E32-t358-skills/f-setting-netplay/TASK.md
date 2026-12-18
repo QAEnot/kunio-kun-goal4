@@ -1,7 +1,7 @@
 ---
 id: E32.f
 title: The "Skills: Original / Hack" game setting, the host's value in netplay
-status: todo
+status: done
 estimate: 60m
 depends: E32.d
 scope: docs/SKILLS.ru.md; godot/Scripts/Settings/; godot/Scripts/Ui/; godot/locale/; data/text/; src/Game.Net/; src/Game.Server/; tests/Game.Net.Tests/; tasks/E32-t358-skills/f-setting-netplay/
@@ -41,5 +41,5 @@ Developer, 2026-12-18 (E32 GROUP.md). The same path exists for the supers: E23.c
 `python scripts/task.py test Game.Net.Tests "<MatchConfig filter>"`; client smoke by `task.py finish`.
 
 ## Done when
-- [ ] Setting works offline and hosted; server option documented.
-- [ ] `NOTES.md` written; committed `E32.f: …`.
+- [x] Setting works offline and hosted; server option documented.
+- [x] `NOTES.md` written; committed `E32.f: …`.

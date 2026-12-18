@@ -338,7 +338,7 @@
     ["overtimeSeconds", 30, 600, 30], ["penalties", "bool"], ["botSpeed", ["normal", "medium", "hard"]], ["humidity", 0, 100, 20],
     ["rain", 0, 4, 1], ["wind", 0, 4, 1], ["surface", ["grass", "ground", "sand"]], ["lightning", 0, 3, 1], ["tornado", 0, 3, 1],
     ["autoban", "bool"], ["autobanCount", 0, 10, 1], ["captainMayMoveHumans", "bool"], ["allowSameTeam", "bool"],
-    ["view", ["classic", "wide", "fill"]], ["shots", ["original", "hack"]],
+    ["view", ["classic", "wide", "fill"]], ["shots", ["original", "hack"]], ["skills", ["original", "hack"]],
   ];
   let settingsTouched = false;
 

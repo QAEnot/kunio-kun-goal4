@@ -99,14 +99,15 @@ namespace Kunio.Game.Core.Flow
     /// allowed); 5-6 overtime half seconds; 7-8 half seconds;
     /// 9 bot speed; 10 humidity percent; 11 rain; 12 wind; 13 surface; 14 lightning; 15 tornado; 16-17 team ids; 18 autoban
     /// count; then per team 14 bytes: formation, 6 characters, 6 controllers, captain; then the view rule (<see cref="ClassicViewRule"/>:
-    /// 0 Classic, 1 Wide, 2 Fill); then the shot rule (<see cref="ShotRule"/>: 0 Original, 1 Hack; version 3, E23). Versions 1 and 2 are rejected: peers of one build send one version.
+    /// 0 Classic, 1 Wide, 2 Fill); then the shot rule (<see cref="ShotRule"/>: 0 Original, 1 Hack; version 3, E23); then the skill rule
+    /// (<see cref="SkillRule"/>: 0 Original, 1 Hack; version 4, E32.f). Versions 1-3 are rejected: peers of one build send one version.
     /// </remarks>
     public sealed class MatchConfig
     {
-        public const byte Version = 3;
+        public const byte Version = 4;
         private const int LineupSize = 2 + 2 * TeamLineup.Positions, LineupStart = 19, ViewRuleAt = LineupStart + 2 * LineupSize,
-            ShotRuleAt = ViewRuleAt + 1;
-        public const int Size = ShotRuleAt + 1;
+            ShotRuleAt = ViewRuleAt + 1, SkillRuleAt = ShotRuleAt + 1;
+        public const int Size = SkillRuleAt + 1;
 
         /// <summary>Twelve national teams of the original campaign, with Japan split in two: 12 + 2 (developer); see <see cref="Teams"/>.</summary>
         public const int TeamCount = 14;
@@ -128,7 +129,7 @@ namespace Kunio.Game.Core.Flow
             int rain = 0, int wind = 0, FieldSurface surface = FieldSurface.Ground, int lightning = 0, int tornado = 0,
             int team0 = 0, int team1 = 1, bool autoban = false, int autobanCount = 0,
             bool captainMayMoveHumans = false, bool allowSameTeam = false, ClassicViewRule viewRule = ClassicViewRule.Wide,
-            TeamLineup? lineup0 = null, TeamLineup? lineup1 = null, ShotRule shotRule = ShotRule.Hack)
+            TeamLineup? lineup0 = null, TeamLineup? lineup1 = null, ShotRule shotRule = ShotRule.Hack, SkillRule skillRule = SkillRule.Hack)
         {
             Range(humans0, 0, 6, nameof(humans0));
             Range(humans1, 0, 6, nameof(humans1));
@@ -151,6 +152,7 @@ namespace Kunio.Game.Core.Flow
             Range(autobanCount, autoban ? 1 : 0, autoban ? MaxAutoban : 0, nameof(autobanCount));
             Range((int)viewRule, 0, 2, nameof(viewRule));
             Range((int)shotRule, 0, 1, nameof(shotRule));
+            Range((int)skillRule, 0, 1, nameof(skillRule));
             TeamLineup a = lineup0 ?? TeamLineup.Default(0, humans0), b = lineup1 ?? TeamLineup.Default(1, humans1);
             if (a.Check(0, humans0) is string e0) throw new ArgumentException($"Invalid line-up: {e0}.", nameof(lineup0));
             if (b.Check(1, humans1) is string e1) throw new ArgumentException($"Invalid line-up: {e1}.", nameof(lineup1));
@@ -177,6 +179,7 @@ namespace Kunio.Game.Core.Flow
             AllowSameTeam = allowSameTeam;
             ViewRule = viewRule;
             ShotRule = shotRule;
+            SkillRule = skillRule;
         }
 
         public MatchMode Mode { get; }
@@ -222,6 +225,9 @@ namespace Kunio.Game.Core.Flow
         /// <summary>E23: the super shots, the original's or the T358 hack's (developer, 2026-12-09: a game setting, default Hack).</summary>
         public ShotRule ShotRule { get; }
 
+        /// <summary>E32.f: the character skills, the original's or the T358 hack's (developer, 2026-12-18: a game setting, default Hack).</summary>
+        public SkillRule SkillRule { get; }
+
         /// <summary>Human players of a team, 0 = CPU.</summary>
         public int Humans(int team) => _humans[team];
 
@@ -264,6 +270,7 @@ namespace Kunio.Game.Core.Flow
 
             target[ViewRuleAt] = (byte)ViewRule;
             target[ShotRuleAt] = (byte)ShotRule;
+            target[SkillRuleAt] = (byte)SkillRule;
             return Size;
         }
 
@@ -292,7 +299,7 @@ namespace Kunio.Game.Core.Flow
                     source[16], source[17], (flags & 16) != 0, source[18],
                     (flags & 32) != 0, (flags & 128) != 0, (ClassicViewRule)source[ViewRuleAt],
                     ReadLineup(source.Slice(LineupStart, LineupSize)), ReadLineup(source.Slice(LineupStart + LineupSize, LineupSize)),
-                    (ShotRule)source[ShotRuleAt]);
+                    (ShotRule)source[ShotRuleAt], (SkillRule)source[SkillRuleAt]);
             }
             catch (ArgumentException e)
             {
