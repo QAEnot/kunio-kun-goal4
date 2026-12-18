@@ -1,7 +1,7 @@
 ---
 id: E7.y
 title: Team editor - skills as named flags instead of a raw byte
-status: todo
+status: done
 estimate: 45m
 depends: E7.l
 scope: godot/Scripts/TeamEditor/; data/text/en.json; data/text/ru.json; tasks/E7-content-mods/y-editor-skill-flags/
@@ -46,6 +46,6 @@ Open the editor, toggle bits on a Japan 1 character, save, reopen: the byte equa
 (Kunio $40, Geney $90 unchanged when nothing is toggled).
 
 ## Done when
-- [ ] Flags edit the byte; reopen keeps it.
-- [ ] RU/EN strings for 8 bits.
-- [ ] `NOTES.md` written; `status: done`, committed with `E7.y: …`.
+- [x] Flags edit the byte; reopen keeps it.
+- [x] RU/EN strings for 8 bits.
+- [x] `NOTES.md` written; `status: done`, committed with `E7.y: …`.
