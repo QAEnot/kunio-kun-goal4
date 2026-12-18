@@ -116,7 +116,19 @@ placing it on the loose ball). PC hooks: 09:`$BD45` (rule action), `$BD7A` ($671
 **The shot from the ball.** A holder standing: A+B = rule $0E (the ball goes straight up, ball movement $0A, the player
 stays on the ground ~16 frames); B or A afterwards = $07 / $0D, the ball already above. A jump onto the loose ball (airborne
 pickup, state $C0 in movement $30): B = **$37** (ball movement $14), A = **$39** (ball $04), then $45; A+B there does
-nothing. Which of these is the developer's "stand on the ball" is not settled.
+nothing. Both are the developer's "shot from the ball" chains (E32.h check below); controls: docs/SKILLS.ru.md.
+
+**Step-for-step check against the T358 machine (E32.h, 2026-12-18; probe scenarios `step-*` in T358SkillProbe, Core
+BallShotFromTheBallTests).** The machine runs one field step every 4 frames (router entry 09:B4C9 counted: 12 calls a step; the
+coarse CPU timing, not the hack's speed), so the pads were held per step and compared with Core steps. Same actions in Core (both
+skill modes) and T358 for: holder standing A+B = $0E, ball $0A to height 68, team flag cleared, player on the ground; then B in reach
+(step 26) = $07 and the shot (ball 5); A at 28 = $0D (juggle; with a direction a pass); B with forward held = walk $20 first, then
+$07. Holder A+B + up (or up-right) = $30 with the ball (state $C0), B = **$37** (ball $14), B + forward = **$38**, A = **$39** (ball 4),
+A held with a direction = the held-pass shot (ball $85). A+B + forward = the lob $10. Loose ball at the feet: A+B = $30 with the
+airborne pickup (state $C0, `$052A` = $80 at the next step), then the same $37 / $38 / $39 / $85. Walking with the ball, then A+B:
+the same rules (lob / lift / jump). No Core difference was found; the developer's "the ball does not rise" fits the lift (the ball
+rises alone, an immediate B or A kicks the air in T358 and the original, and E32.g's 8-frame buffer dropped it in Hack). E32.h: the
+Hack buffer now waits for the whole lift, so "A+B, then at once B" kicks the falling ball (step 30, shot at 32).
 
 **Frame windows (E32.g, Core with the ROM, object 0 holding the ball standing; tasks/E32-t358-skills/g-ball-shot-window/NOTES.md).**
 Lift ($0E, A+B alone): the player is in $0E for steps 0-3, the ball peaks at height $44 (step 16) and lands at step 34. The kick
@@ -127,7 +139,8 @@ $37/$39 at once; B still held from the A+B never gives an edge (nothing happens)
 (07:FBA9) or the lone one fires first: A 3 frames before B = the pass $0A at step 2.
 
 ## Open
-- "Stand on the ball": the probe found the lift $0E and the airborne pickup ($37 / $39); ask the developer which one it is.
+- "Stand on the ball": both chains are confirmed step for step against Core (E32.h, below); which one the developer uses in T358 is
+  still to be asked (the description "the ball rises, foot / head with forward / pass / pass-shot" fits the jump with the ball).
 - T1: the flip by `$57` bit 5 (second half?) for odd objects. T2: an AI dribbler's ball between touches (flags clear,
   `own` kept) should give context 0 and the drill; not probed. T3: the `$73F8` hitbox effect. T4: 9EBF for a $5B jumper.
 - High jump: the human route to $30 with the ball (context 0/1 with state $40), if any. Lightning ($01) not run on the machine.

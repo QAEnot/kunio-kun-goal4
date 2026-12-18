@@ -7,7 +7,7 @@ namespace Kunio.Game.Core.Tests.Flow;
 
 /// <summary>E32.g: the input assist of <see cref="SkillRule.Hack"/> for the shot from the ball (developer, 2026-12-18): A and B up to
 /// <see cref="T358Skills.PairWindow"/> frames apart are A+B, and a follow-up A or B that comes while the lifted ball is still high waits
-/// up to <see cref="T358Skills.FollowUpFrames"/> frames for it. Original keeps the ROM's 2-frame window and no buffer. Frame numbers of the
+/// for it (E32.h: as long as the lift lasts). Original keeps the ROM's 2-frame window and no buffer. Frame numbers of the
 /// measurement: tasks/E32-t358-skills/g-ball-shot-window/NOTES.md.</summary>
 public sealed class BallShotAssistTests
 {
@@ -94,15 +94,16 @@ public sealed class BallShotAssistTests
         Assert.True(First(Match(rom, state, SkillRule.Hack), Lift(A, 20), 0, 0x0D) == 30);  // A (pass $0D) waits the same way
     }
 
-    /// <summary>Presses too early for the buffer (8 frames) and late ones: B at 12 is lost in Hack (the original kicks the air), B at 28
-    /// still shoots in both.</summary>
+    /// <summary>E32.h: the buffer lasts the whole lift (E32.g: 8 frames, B at 12 was lost): B at 12 kicks at 30 in Hack (the original kicks
+    /// the air at 14); B at 28 still shoots in both.</summary>
     [SkippableFact]
-    public void TheBufferIsShortAndLatePressesStillShoot()
+    public void EarlyPressesWaitTheWholeLiftAndLatePressesStillShoot()
     {
         ClassicPrgRom rom = Rom();
         byte[] state = InPlay(rom);
-        Assert.Equal(-1, First(Match(rom, state, SkillRule.Hack), Lift(B, 12), 0, 0x07, 33));
-        Assert.Equal(-1, First(Match(rom, state, SkillRule.Hack), Lift(B, 12), Ball, 0x05));
+        Assert.Equal(30, First(Match(rom, state, SkillRule.Hack), Lift(B, 12), 0, 0x07, 33));
+        Assert.Equal(32, First(Match(rom, state, SkillRule.Hack), Lift(B, 12), Ball, 0x05));
+        Assert.Equal(-1, First(Match(rom, state, SkillRule.Original), Lift(B, 12), Ball, 0x05));
         foreach (SkillRule rule in new[] { SkillRule.Original, SkillRule.Hack })
             Assert.InRange(First(Match(rom, state, rule), Lift(B, 28), Ball, 0x05), 31, 34);
     }
