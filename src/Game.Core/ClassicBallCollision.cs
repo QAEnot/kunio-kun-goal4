@@ -225,6 +225,7 @@ namespace Kunio.Game.Core
         {
             int x = ram[0x43], y = ram[0x44];
             if ((ram[0x5C] & 0x0C) == 0 && (ram[0xD9 + x] == 0 || ram[0xD9 + y] == 0)) return false;
+            if (ClassicStepState.CurrentSkills is { } skills && !skills.Contact(ram)) return false;   // E32.d: T358 06:B3B6 JSR $7390
 
             // Y axis: fixed offset 2 into both hitboxes.
             if (!AxisPass(ram, rom, 0x34D, 0x360, x, y, 2, 2, 2, 2, 0xE0, firstUsesCarry: true)) return false;
@@ -303,7 +304,11 @@ namespace Kunio.Game.Core
             return negative || (d >> 8 == 0 && (d & mask) == 0);
         }
 
-        private static byte Indirect(Span<byte> ram, ClassicPrgRom rom, int zp, int y) =>
-            ClassicCpuSpace.Read(ram, rom, (ram[zp] | ram[zp + 1] << 8) + y);
+        private static byte Indirect(Span<byte> ram, ClassicPrgRom rom, int zp, int y)
+        {
+            int address = (ram[zp] | ram[zp + 1] << 8) + y;
+            return Flow.T358Skills.HitboxByte(address, out byte value) && ClassicStepState.CurrentSkills != null ? value   // E32.d: T358's RAM hitbox
+                : ClassicCpuSpace.Read(ram, rom, address);
+        }
     }
 }

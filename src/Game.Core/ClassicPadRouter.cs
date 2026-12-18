@@ -92,6 +92,7 @@ namespace Kunio.Game.Core
                 ram[ActionNumber + obj] = (byte)chosen;               // B721
                 if (ClassicStepState.CurrentSkills is { } skills)     // E32.c: T358's JMP $BD25 instead of the store
                 {
+                    if (chosen == 0x31 && ram[0xD9 + obj] == 0) ram[ActionNumber + obj] = 0x11;   // E32.d: $BD2B, off screen
                     skills.Gate(ram, obj);                            // $BD45: the jump volley flag
                     ram[NewAngle + obj] = rom.ReadByte(AngleTable.Offset(ram[0x1D] & 0x0F));   // JMP $B712
                 }
@@ -221,10 +222,11 @@ namespace Kunio.Game.Core
             a = (a << 1) & 0xFF;
             if (!Negative(a)) return null;
 
+            Flow.T358Skills? hack = ClassicStepState.CurrentSkills;
             if ((ram[MoveNumber + obj] & 0x7F) == 0x02)
             {
-                int r = Rule(ram, rom, rules, 0x0B);
-                if (!Negative(r)) return r;
+                int r = hack != null && rules == Flow.T358Skills.LooseBallRules ? 0x07 : Rule(ram, rom, rules, 0x0B);   // E32.d: T358's table
+                if (!Negative(r)) return hack != null ? Flow.T358Skills.LandingRule(ram, r) : r;                         // T358 $7400
             }
 
             if ((ram[0x1D] & 0x0F) == 0)
@@ -236,6 +238,7 @@ namespace Kunio.Game.Core
             if ((ram[0x1D] & 0x0C) != 0)
             {
                 int r = Rule(ram, rom, rules, 8);
+                if (hack != null && r == 0x07) return ram[0xD9 + obj] != 0 ? 0x31 : 0x11;   // E32.d: T358 08:$8820 (`$7A40` = $D9)
                 if (!Negative(r)) return r;
             }
 

@@ -52,10 +52,17 @@ namespace Kunio.Game.Core
                 case 0x23: Handler23(ram, x, rom, fresh, raw); break;
                 case 0x58: Handler58(ram, x, rom, fresh, raw); break;
                 case 0x5B:
+                    bool hack5B = ClassicStepState.CurrentSkills != null;
+                    if (hack5B)
+                    {
+                        ClassicPlayerContact.LandOnTeammate(ram, x, rom);         // E32.d: T358 8A40 JSR $9EBF every frame,
+                        raw = ram[Movement + x];                                  // then 8A43 reads the movement again
+                        fresh = raw < 0x80;
+                    }
                     if (fresh)                                                   // 8A40
                     {
                         ClassicActionTransition.InitializeMovement(ram, x, (byte)raw);
-                        ClassicPlayerBallAction.SetTeamFacing(ram, x, rom);
+                        if (!hack5B) ClassicPlayerBallAction.SetTeamFacing(ram, x, rom);   // T358: no A00C
                         ClassicSoundEffects.Request(ram, 0x38, rom);
                         ClassicVerticalMotion.Launch(ram, x, 4, rom);
                     }

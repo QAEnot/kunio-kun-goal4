@@ -234,4 +234,157 @@ public sealed class T358SkillsTests
                 Assert.Equal(rule == null, (ram[0x4F1 + x] & 0x01) != 0);
         }
     }
+    // E32.d ------------------------------------------------------------------------------------------------------------------
+
+    // Pad 0 routes object <obj> (human) with <hold> held; returns the stored action ($0479 bit 7 set: nothing stored).
+    private static byte Route(ClassicPrgRom rom, ClassicStepState state, byte[] ram, int obj, byte hold)
+    {
+        ram[0x568] = (byte)obj;
+        ram[0x650 + obj] = 0x08;
+        ram[0x479 + obj] = 0x80;
+        ram[0x04] = hold;
+        ram[0x08] = hold;
+        for (int frame = 0; frame < 10 && ram[0x479 + obj] >= 0x80; frame++)   // a lone A or B waits for its partner (A+B window)
+        {
+            using (ClassicStepState.Enter(state)) ClassicPadRouter.Route(ram, 0, rom);
+            ram[0x08] = 0;
+        }
+        return ram[0x479 + obj];
+    }
+
+    // Object 0 holding the ball on the ground (context 2: its side's $052A bit 7; class 0), on screen.
+    private static byte[] Holder()
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        ram[0x4D6] = 0;
+        ram[0x52A] = 0x80;
+        ram[0x67A] = 0x0F;
+        ram[0x486] = 0x40;
+        ram[0x459] = 0x81;
+        ram[0xD9] = 1;
+        return ram;
+    }
+
+    /// <summary>Developer, 2026-12-18: the high jump is A+B with a diagonal while holding the ball: pad rule 1 (A+B with up/down)
+    /// of the holder's table 04:B7AD gives $30, and A03F Y = 5 turns it into $57 for bit $04; A+B with left/right alone is $10.</summary>
+    [SkippableFact]
+    public void HighJumpIsAPlusBWithUpOrDownWhileHoldingTheBall()
+    {
+        ClassicPrgRom rom = Rom();
+        foreach (SkillRule? rule in new SkillRule?[] { null, SkillRule.Hack })
+        {
+            Assert.Equal(0x30, Route(rom, State(rule), Holder(), 0, (byte)(A | B | Up | Right)));
+            Assert.Equal(0x30, Route(rom, State(rule), Holder(), 0, (byte)(A | B | Up)));
+            Assert.Equal(0x10, Route(rom, State(rule), Holder(), 0, (byte)(A | B | Right)));
+            Assert.Equal(0x57, Skill(rom, State(rule), Ram(0, 0x04, 0x40), 0, 0x30, 5));
+        }
+    }
+
+    /// <summary>Probe: running on a loose ball, B + up: rule $31 (T358 08:$8820 from rule 8 = $07) -> A03F Y = 4 -> $4A; the
+    /// original gives $07 there. Off screen ($D9 = 0, T358's `$7A40`) the hack gives $11.</summary>
+    [SkippableFact]
+    public void DrillFromTheLooseBallWithUpOrDown()
+    {
+        ClassicPrgRom rom = Rom();
+        byte[] Runner(bool onScreen)
+        {
+            var ram = new byte[ClassicMatch.StateSize];
+            ram[0x4D6] = 0x0C;
+            ram[0x67A] = 0x0F;                                                     // context 0: nobody holds the ball
+            ram[0x486] = 0x08;
+            ram[0x459] = 0x88;
+            ram[0xD9] = onScreen ? (byte)1 : (byte)0;
+            return ram;
+        }
+        Assert.Equal(0x07, Route(rom, State(null), Runner(true), 0, (byte)(B | Up)));
+        Assert.Equal(0x07, Route(rom, State(SkillRule.Original), Runner(true), 0, (byte)(B | Up)));
+        Assert.Equal(0x31, Route(rom, State(SkillRule.Hack), Runner(true), 0, (byte)(B | Up)));
+        Assert.Equal(0x11, Route(rom, State(SkillRule.Hack), Runner(false), 0, (byte)(B | Up)));
+        Assert.Equal(0x31, Route(rom, State(SkillRule.Hack), Runner(true), 0, (byte)(B | Right)));   // towards: rule 9, as the original
+        Assert.Equal(0x11, Route(rom, State(SkillRule.Hack), Runner(false), 0, (byte)(B | Right)));  // $BD2B
+        Assert.Equal(0x31, Route(rom, State(null), Runner(false), 0, (byte)(B | Right)));
+        // Landing ($02): T358's entry $0B is $07, the original's $31.
+        byte[] landing = Runner(true); landing[0x459] = 0x82; landing[0x486] = 0x08;
+        Assert.Equal(0x31, Route(rom, State(null), (byte[])landing.Clone(), 0, B));
+        Assert.Equal(0x07, Route(rom, State(SkillRule.Hack), landing, 0, B));
+    }
+
+    [Fact]
+    public void KeeperLandingRuleNeedsLeftOrRightAlone()
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        foreach (var (pad, expected) in new[] { (0, 0x22), (Left, 0x41), (Right, 0x41), (Up, 0x28), (Left | Up, 0x28), (B, 0x22) })
+        {
+            ram[0x1D] = (byte)pad;
+            Assert.Equal(expected, T358Skills.LandingRule(ram, 0x41));
+            Assert.Equal(0x22, T358Skills.LandingRule(ram, 0x22));
+        }
+    }
+
+    // A fresh movement <movement> for object 0 (running, the skill bits <skills>): the movement after one handler run.
+    private static int Handler(ClassicPrgRom rom, ClassicStepState state, int movement, byte skills, byte objState)
+    {
+        byte[] ram = Ram(0, skills, objState);
+        ram[0x459] = (byte)movement;
+        ram[0x4B0] = 0xFF;
+        using (ClassicStepState.Enter(state)) ClassicAirMovement.RunHandler(ram, 0, rom);
+        return ram[0x459];
+    }
+
+    /// <summary>Developer: the drill works in several ways: $31 (loose ball) -> $4A and $42 (a running jump at the carrier's side)
+    /// -> $4E are both kept in T358; the original's $3B -> $50 is gone.</summary>
+    [SkippableFact]
+    public void DrillHandlersReplaceTheMovement()
+    {
+        ClassicPrgRom rom = Rom();
+        ClassicStepState hack = State(SkillRule.Hack);
+        Assert.Equal(0x4A, Handler(rom, hack, 0x31, 0x08, 0x88));
+        Assert.Equal(0x4E, Handler(rom, hack, 0x42, 0x08, 0x88));
+        Assert.Equal(0x50, Handler(rom, State(null), 0x3B, 0x08, 0x88));
+        Assert.NotEqual(0x50, Handler(rom, hack, 0x3B, 0x08, 0x88) & 0x7F);
+        Assert.Equal(0xB1, Handler(rom, hack, 0x31, 0x00, 0x88));                 // no bit: the plain $31 runs
+    }
+
+    /// <summary>T358 8A40: no team facing (A00C) on the krutyshka's first frame; LandOnTeammate (9EBF) before it.</summary>
+    [SkippableFact]
+    public void KrutyshkaHandlerKeepsTheFacing()
+    {
+        ClassicPrgRom rom = Rom();
+        byte[] Jumper() { byte[] r = Ram(0, 0x02, 0x88); r[0x459] = 0x5B; r[0x4A3] = 0x80; r[0x4B0] = 0xFF; r[0x4D6] = 3; r[0x5C] = 0x40; return r; }
+        byte[] original = Jumper(), hack = Jumper();
+        ClassicAirMovement.RunHandler(original, 0, rom);
+        using (ClassicStepState.Enter(State(SkillRule.Hack))) ClassicAirMovement.RunHandler(hack, 0, rom);
+        Assert.Equal(0xDB, hack[0x459]);
+        Assert.Equal(0x80, hack[0x4A3]);
+        Assert.NotEqual(original[0x4A3], hack[0x4A3]);
+    }
+
+    // The contact hook $7390 for ball 12 and candidate <y>.
+    private static (bool Contact, int P30, int P2E) Contact(T358Skills skills, int y, int movement, byte facing, byte mode = 0)
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        ram[0x43] = 12; ram[0x44] = (byte)y;
+        ram[0x459 + y] = (byte)movement;
+        ram[0x4A3 + y] = facing;
+        ram[0x57] = mode;
+        ram[0x2E] = 0xAB; ram[0x2F] = 0xB5; ram[0x30] = 0xAB; ram[0x31] = 0xB6;
+        bool contact = skills.Contact(ram);
+        return (contact, ram[0x30] | ram[0x31] << 8, ram[0x2E] | ram[0x2F] << 8);
+    }
+
+    [Fact]
+    public void SpinnerSkipsTheContactThenWidensTheHitbox()
+    {
+        var s = new T358Skills { Spinner = 1 };
+        Assert.Equal((false, 0xB6AB, 0xB5AB), Contact(s, 10, 0xDC, 0x80));         // $0785 set: no contact
+        Assert.Equal((true, 0xB6AB, 0xB5AB), Contact(s, 10, 0xD4, 0x80));          // not $5C: untouched
+        Assert.Equal((true, 0xB6AB, 0xB5AB), Contact(s, 3, 0xDC, 0x80));           // not a keeper
+        s.Spinner = 0;
+        Assert.Equal((true, 0x73F8, 0xB5AB), Contact(s, 10, 0xDC, 0x80));          // side 0 facing $80: $30 first
+        Assert.Equal((true, 0xB6AB, 0xB5AB), Contact(s, 10, 0xDC, 0x00));
+        Assert.Equal((true, 0x73F8, 0xB5AB), Contact(s, 11, 0xDC, 0x00));          // side 1 facing $00
+        Assert.Equal((true, 0xB6AB, 0xB5AB), Contact(s, 10, 0xDC, 0x80, mode: 0x20));   // `$57` bit 5: side 1 for both
+        Assert.True(T358Skills.HitboxByte(0x73F8 + 3, out byte b) && b == 0x20);
+        Assert.False(T358Skills.HitboxByte(0x73FD, out _));
+    }
 }

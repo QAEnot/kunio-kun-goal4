@@ -163,7 +163,9 @@ public class ClassicPadInputRomTests
     }
 
     /// <summary>E32.c: with the T358 skills the router's rule store is the hack's JMP $BD25: $BD45 (the jump volley flag and
-    /// action), then the angle from the d-pad (B712), then E25.h's dive angle; everything else as the ROM.</summary>
+    /// action), then the angle from the d-pad (B712), then E25.h's dive angle; everything else as the ROM. E32.d: rule 8 = $07 with
+    /// up/down becomes the drill $31 on screen ($D9+X, T358's `$7A40`) or $11 off it (08:$8820), every $31 off screen $11 ($BD2B).
+    /// The landing rule $0B (movement $02, T358's table and $7400) is left to <c>T358SkillsTests</c>.</summary>
     [SkippableFact]
     public void T358SkillsRouterHookAgainstRom()
     {
@@ -171,7 +173,7 @@ public class ClassicPadInputRomTests
         var random = new Random(0xBD25);
         var state = new ClassicStepState { Rules = new Kunio.Game.Core.Flow.MatchRules(new Kunio.Game.Core.Flow.MatchConfig(1, 1)) };
         byte[] initial = new byte[0x800];
-        int rules = 0, flags = 0;
+        int rules = 0, flags = 0, drills = 0, off = 0;
         for (int i = 0; i < 8_000; i++)
         {
             random.NextBytes(initial);
@@ -182,6 +184,9 @@ public class ClassicPadInputRomTests
             initial[0x479 + obj] |= 0x80;
             if (random.Next(2) == 0) initial[0x486 + obj] |= 0x80;
             if (random.Next(2) == 0) initial[0x04 + pad] = (byte)(initial[0x04 + pad] & 0xF0 | random.Next(1, 3));   // left or right alone
+            else if (random.Next(2) == 0) initial[0x04 + pad] = (byte)(initial[0x04 + pad] & 0xF0 | random.Next(1, 3) << 2);   // up or down
+            if ((initial[0x459 + obj] & 0x7F) == 0x02) initial[0x459 + obj] ^= 0x01;
+            initial[0xD9 + obj] = (byte)random.Next(2);                                                         // on screen or not
             byte[] classic = (byte[])initial.Clone(), hack = (byte[])initial.Clone();
             try { ClassicPadRouter.Route(classic, pad, prg); }
             catch (Exception e) when (e is ClassicRomHangException or NotSupportedException) { continue; }
@@ -194,6 +199,10 @@ public class ClassicPadInputRomTests
             if (rule)
             {
                 rules++;
+                int a = classic[0x479 + obj];
+                if (a == 0x07 && (classic[0x1D] & 0x0C) != 0) { a = classic[0xD9 + obj] != 0 ? 0x31 : 0x11; drills++; }
+                if (a == 0x31 && classic[0xD9 + obj] == 0) { a = 0x11; off++; }
+                classic[0x479 + obj] = (byte)a;
                 expected.Gate(classic, obj);
                 classic[0x4B0 + obj] = angle;
                 if (obj >= 0x0A && ClassicPadRouter.IsDive(classic[0x479 + obj]) && (classic[0x1D] & 0x0C) != 0)
@@ -203,8 +212,8 @@ public class ClassicPadInputRomTests
             Assert.Equal(expected.Volley(obj), state.Skills.Volley(obj));
             Assert.Equal(classic, hack);
         }
-        _output.WriteLine($"{rules} rule actions, {flags} jump volley flags");
-        Assert.True(rules > 1000 && flags > 0, $"only {rules} rule actions, {flags} flags");
+        _output.WriteLine($"{rules} rule actions, {flags} jump volley flags, {drills} drills from rule 8, {off} off screen");
+        Assert.True(rules > 1000 && drills > 0 && off > 0, $"only {rules} rule actions, {flags} flags, {drills} drills, {off} off screen");
     }
 
     [SkippableFact]
