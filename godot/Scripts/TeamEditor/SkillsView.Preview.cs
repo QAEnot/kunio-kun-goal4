@@ -15,7 +15,8 @@ public partial class SkillsView
 {
     private const int Width = SkillPhase.Width, Height = SkillPhase.Height;
     private Label _counter = null!;
-    private readonly List<(int Phase, Vector2 Position)> _path = new();
+    private readonly List<(int Phase, Vector2 Position, int Height, int Action)> _path = new();
+    internal int PreviewHeight => _path.Count == 0 ? 0 : _path[_tick].Height;
     private Vector2 _centre, _extent;
     private double _elapsed;
     private int _tick;
@@ -30,20 +31,44 @@ public partial class SkillsView
         _tick = 0;
         var ram = new byte[ClassicMatch.StateSize];
         Vector2 min = Vector2.Zero, max = Vector2.Zero;
+        int height = 0, action = 0x20;
+        if (_skill!.InAir && KunioSession.Prg is { } source)
+        {
+            // An example press one step into a normal jump. In a match the player's
+            // existing vertical velocity and height are carried through unchanged.
+            CustomSkillState.Launch(ram, 0, SkillJump.Normal, source);
+            ClassicMotionIntegrator.Integrate(ram, 0);
+            height = ram[0x386];
+            action = 0x30;
+        }
         for (int i = 0; i < _skill!.Phases.Count; i++)
         {
             var p = _skill.Phases[i];
             if (i == _phase) _tick = _path.Count;
             for (int j = 0; j < p.Steps; j++)
             {
-                if (KunioSession.Prg is { } rom)
+                if (KunioSession.Prg is { } rom && (!_skill.InAir || height > 0))
                 {
+                    if (height == 0 && j == 0 && p.Jump != SkillJump.None)
+                    {
+                        CustomSkillState.Launch(ram, 0, p.Jump, rom);
+                        action = p.Jump == SkillJump.High ? 0x57 : 0x30;
+                    }
                     CustomSkillState.ApplyVelocity(ram, 0, p.Direction, p.Speed, 0, rom);
+                    if (action != 0x20) ClassicShot.ClampSpeed(ram, 0, rom);
                     ClassicMotionIntegrator.Integrate(ram, 0);
+                    height = (short)(ram[0x386] | ram[0x399] << 8);
+                    if (height <= 0 && action != 0x20)
+                    {
+                        height = 0;
+                        action = 0x20;
+                        ram[0x373] = ram[0x386] = ram[0x399] = 0;
+                        ClassicVerticalMotion.Stop(ram, 0);
+                    }
                 }
                 var pos = new Vector2((short)(ram[0x314] | ram[0x327] << 8), (short)(ram[0x34D] | ram[0x360] << 8));
-                _path.Add((i, pos));
-                min = min.Min(pos);
+                _path.Add((i, pos, height, action));
+                min = min.Min(pos - new Vector2(0, height));
                 max = max.Max(pos);
             }
         }
@@ -80,6 +105,8 @@ public partial class SkillsView
         if (_phase != _path[_tick].Phase) ShowPhase(_path[_tick].Phase);
         _play.Text = _t[_playing ? "editor.anim.pause" : "editor.anim.play"];
         _counter.Text = _t.Format("editor.moves.playhead", _path[_tick].Phase + 1, _tick + 1, _path.Count);
+        if (_skill!.InAir || _skill.Phases.Any(p => p.Jump != SkillJump.None))
+            _counter.Text += " · " + (_skill.InAir && PreviewHeight == 0 ? T("landed") : _t.Format("editor.moves.altitude", PreviewHeight));
         _canvas.QueueRedraw();
     }
 
@@ -91,7 +118,7 @@ public partial class SkillsView
         int pose = p.Pose;
         if (pose < 0)
         {
-            var frames = art.Animations.States.FirstOrDefault(s => s.Index == 0x20)?.Frames;
+            var frames = art.Animations.States.FirstOrDefault(s => s.Index == _path[_tick].Action)?.Frames;
             if (frames is not { Count: > 0 }) return [];
             pose = frames[_tick % frames.Count];
         }
@@ -108,19 +135,25 @@ public partial class SkillsView
         var size = _canvas.Size;
         _canvas.DrawRect(new Rect2(Vector2.Zero, size), new Color("204839"));
         var centre = size / 2 + new Vector2(0, 30);
-        float scale = Math.Min(3, Math.Min((size.X - 160) / Math.Max(1, _extent.X), (size.Y - 146) / Math.Max(1, _extent.Y)));
+        float scale = Math.Clamp(Math.Min((size.X - 160) / Math.Max(1, _extent.X), (size.Y - 146) / Math.Max(1, _extent.Y)), 0, 3);
         Vector2 PositionOf(Vector2 pos) => (centre + (pos - _centre) * scale).Round();
-        var last = PositionOf(Vector2.Zero);
+        var last = PositionOf(_skill.InAir ? new Vector2(0, -_path[0].Height) : Vector2.Zero);
         for (int i = 0; i < _path.Count; i++)
         {
-            var point = PositionOf(_path[i].Position);
+            var point = PositionOf(_path[i].Position - new Vector2(0, _path[i].Height));
             if (last != point) _canvas.DrawLine(last, point, i <= _tick ? new Color("ffdb68") : new Color("88c9a8"), 2);
             if (i == 0 || _path[i - 1].Phase != _path[i].Phase) _canvas.DrawCircle(last, 3, Colors.White);
             last = point;
         }
         var active = _path[_tick];
-        var pixels = Frame(_skill.Phases[active.Phase]);
-        var at = PositionOf(active.Position);
+        var pixels = _skill.InAir && active.Height == 0 ? Array.Empty<byte>() : Frame(_skill.Phases[active.Phase]);
+        var ground = PositionOf(active.Position);
+        var at = PositionOf(active.Position - new Vector2(0, active.Height));
+        if (active.Height > 0)
+        {
+            _canvas.DrawLine(ground - new Vector2(14, 0), ground + new Vector2(14, 0), new Color("112d24"), 5);
+            _canvas.DrawLine(ground, at, new Color("88c9a8"), 1);
+        }
         for (int i = 0; i < pixels.Length; i++)
         {
             int v = pixels[i];
@@ -128,7 +161,7 @@ public partial class SkillsView
             var point = new Vector2(SkillPhase.AnchorX - 1 - i % Width, i / Width - SkillPhase.AnchorY);
             _canvas.DrawRect(new Rect2(at + point * 2, new Vector2(2, 2)), Slot(v));
         }
-        if (_skill.WithBall)
+        if (_skill.WithBall && (!_skill.InAir || active.Height > 0))
         {
             var ball = at + new Vector2(19, -6);
             _canvas.DrawCircle(ball, 9, Colors.Black);

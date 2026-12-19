@@ -756,10 +756,22 @@ public partial class RomPicker : Control
                 if (!view.Skills.ImportPng(png) || view.Skills.ImportPng([0, 1]))
                     throw new InvalidOperationException("Skill PNG round trip");
             }
+            if (!view.Skills.NewSkill(Kunio.Client.TeamEditor.SkillsView.Preset.Jump)) throw new InvalidOperationException("New jump");
+            view.Skills.Assign(0, true);
+            view.Skills.SelectPhase(1);
+            if (view.Skills.PreviewHeight != 4) throw new InvalidOperationException("Jump takeoff preview");
+            view.Skills.DuplicatePhase();
+            if (view.Draft!.CustomSkills[1].Phases[2].Jump != Kunio.Game.Core.Flow.SkillJump.Normal)
+                throw new InvalidOperationException("Duplicate takeoff phase");
+            view.Skills.RemovePhase();
+            if (!view.Skills.NewSkill(Kunio.Client.TeamEditor.SkillsView.Preset.Air)) throw new InvalidOperationException("New air skill");
+            view.Skills.Assign(0, true);
+            if (view.Skills.PreviewHeight <= 4) throw new InvalidOperationException("Air preview");
             bool stored = view.Save();
             var made = view.Entry;
-            if (made?.Record.CustomSkills is not [{ Characters: 5, Phases.Count: 3 } move] ||
-                KunioSession.SpriteImage != null && move.Phases[1].Pixels.IsEmpty || view.Draft!.CustomSkills.Count != 1)
+            if (made?.Record.CustomSkills is not [{ Characters: 5, Phases.Count: 3 } move, { Phases.Count: 3 } leap, { InAir: true }] ||
+                leap.Phases[1].Jump != Kunio.Game.Core.Flow.SkillJump.Normal ||
+                KunioSession.SpriteImage != null && move.Phases[1].Pixels.IsEmpty || view.Draft!.CustomSkills.Count != 3)
                 throw new InvalidOperationException("Skill was not reloaded: " + view.Status);
             CustomSkillSmoke(made.Record);
             ok &= stored && view.Teams.Count == 16 && made?.StableId == "my-teams/team-1" && made.ClassicIndex == 5
@@ -767,7 +779,7 @@ public partial class RomPicker : Control
                 && art && (KunioSession.SpriteImage == null || made.ArtData != null && KunioSession.ArtTeam(made) >= Kunio.Game.Core.Sprites.T358SpriteImage.Teams);
             string superSteps = OwnSuperSmoke(view, mods, shot!, out bool superOk);       // E27.h: a custom super made, saved, given, refused deletion
             ok &= superOk;
-            ok &= view.Entry?.Record.CustomSkills.Count == 1;
+            ok &= view.Entry?.Record.CustomSkills.Count == 3;
             bool deleted = view.Delete();
             ok &= deleted && view.Teams.Count == 15;
             bool superGone = view.Supers.SelectCustom("my-teams/super-1") && view.Supers.DeleteCustom() && KunioSession.Content!.Teams.Supers.Count == 0;
@@ -804,6 +816,7 @@ public partial class RomPicker : Control
         var state = new Kunio.Game.Core.ClassicStepState { Teams = teams };
         var ram = new byte[Kunio.Game.Core.ClassicMatch.StateSize];
         byte forward = match.Ram[0x4A3] >= 128 ? (byte)2 : (byte)1;
+        var holding = match.SaveState();
         for (int step = 0; step <= skill.Duration; step++)
         {
             pads[0] = step == 0 ? (byte)(192 | forward) : forward;
@@ -814,6 +827,17 @@ public partial class RomPicker : Control
         }
         if ((ram[0x459] & 127) != 0x21 || ram[0x4D6] != 0) throw new InvalidOperationException("Run after custom skill");
         GD.Print($"KUNIO SMOKE CUSTOM SKILLS ok, {skill.Duration} steps, PNG={!skill.Phases[1].Pixels.IsEmpty}, run with ball");
+        match.LoadState(holding);
+        for (int step = 0; step < 13; step++)
+        {
+            pads[0] = (byte)(forward | (step == 0 ? 0xC8 : step == 6 ? 0x40 : 0));
+            match.Step(pads);
+            Kunio.Game.Core.ClassicMatch.LoadSnapshot(match.SaveState(), ram, state);
+            var expected = step < 6 ? team.CustomSkills[1].At(step) : team.CustomSkills[2].At(step - 6);
+            if (state.Moves.Frame(teams, 0) != expected || (step >= 3 && ram[0x386] == 0))
+                throw new InvalidOperationException($"Jump and air skill at step {step}, action {ram[0x459]:X2}, height {ram[0x386]}");
+        }
+        GD.Print("KUNIO SMOKE AIR SKILLS ok, run-up, jump, midair redirect and free flight");
     }
 
     // E27.h: "+ Новый" from Brazil's $1D (same flight as the original), a phase changed, exported and imported back with own art, saved

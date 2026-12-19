@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E35.b: Add jumping and airborne team skills with same-step interruption on native contact (2026-12-19)
 - E35.a: Team editor for custom multi-phase skills with deterministic movement, poses and PNG frames (2026-12-19)
 - E34.c: Automatic Mednafen Play and authenticated listen host migration from confirmed match state (2026-12-19)
 - E10.d: Release v0.4.0 with match statistics, Mednafen and updated ball controls (2026-12-18)
 - E33.a: Optional match referee, statistics archive, player comparisons, room reports and OBS export (2026-12-18)
 - E34.b: Mednafen v2 signed confirmations, match diagnostics and dedicated relay hosting (2026-12-18)
-- E34.a: Experimental Mednafen rooms in the network menu with protected host sessions, 6v6, spectators and reconnect (2026-12-18)
 
 ## In progress
 - none
