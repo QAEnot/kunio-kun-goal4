@@ -139,6 +139,7 @@ public partial class SkillsView : ScrollContainer
             ShowTeam(_team, true);
             Edited?.Invoke();
         };
+        var focus = Put(title, new CheckBox { Text = T("focus") });
         ButtonOf(title, _t["editor.delete"], () =>
         {
             _confirm.DialogText = _t.Format("editor.moves.confirm", _skill!.Name);
@@ -175,13 +176,18 @@ public partial class SkillsView : ScrollContainer
         _down = ButtonOf(order, "↓", () => Move(1));
         _up.SizeFlagsHorizontal = _down.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 
-        var motion = Put(_form, new HFlowContainer());
-        _steps = Number(motion, "steps", 1, SkillPhase.MaxSteps, n => Phase.Steps = n);
+        var parameters = Put(_form, new VBoxContainer());
+        focus.Toggled += on =>
+        {
+            trigger.Visible = context.Visible = parameters.Visible = !on;
+            _phases.CustomMinimumSize = new Vector2(327, on ? 107 : 133);
+        };
+        var motion = Put(parameters, new HFlowContainer());
         Put(motion, new Label { Text = T("motion") });
         _travel = Choices(motion, Directions.Select(d => T("dir" + d)), i => { Phase.Direction = Directions[i]; Change(); });
         _travel.TooltipText = T("facing");
         _speed = Number(Put(motion, new HBoxContainer()), "speed", 0, 15, n => Phase.Speed = n);
-        var launch = Put(_form, new HBoxContainer());
+        var launch = Put(parameters, new HBoxContainer());
         Put(launch, new Label { Text = T("takeoff") });
         _jump = Choices(launch, [T("jump0"), T("jump1"), T("jump2")], i =>
         {
@@ -190,7 +196,7 @@ public partial class SkillsView : ScrollContainer
             Change();
         });
         Put(launch, new Label { Text = T("jump_hint"), Modulate = EditorTheme.Muted });
-        var contact = Put(_form, new HBoxContainer());
+        var contact = Put(parameters, new HBoxContainer());
         Put(contact, new Label { Text = T("attack") });
         _attack = Choices(contact, [T("none"), T("hit"), T("power"), T("slide")], i =>
         {
@@ -202,12 +208,12 @@ public partial class SkillsView : ScrollContainer
         _attack.TooltipText = T("attack_hint");
         _guard = Put(contact, new CheckBox { Text = T("guard"), TooltipText = T("guard_hint") });
         _guard.Toggled += on => { if (!_filling) { Phase.Protected = on; Change(); } };
-        _bounds = Put(_form, new HBoxContainer());
+        _bounds = Put(parameters, new HBoxContainer());
         _reach = Number(_bounds, "reach", 0, 31, n => Phase.Reach = n);
         _widthY = Number(_bounds, "width_y", 0, 31, n => Phase.WidthY = n);
         _reach.TooltipText = _widthY.TooltipText = T("area_hint");
         Put(_bounds, new Label { Text = T("auto_area"), Modulate = EditorTheme.Muted });
-        var cues = Put(_form, new HBoxContainer());
+        var cues = Put(parameters, new HBoxContainer());
         Put(cues, new Label { Text = T("sound") });
         _sound = Choices(cues, [T("auto"), T("takeoff"), T("swing"), T("hit"), T("power")],
             i => { Phase.Sound = (SkillSound)i; Change(); });
@@ -221,21 +227,25 @@ public partial class SkillsView : ScrollContainer
         _pose = Choices(art, [], i => SetPose(i));
         ButtonOf(art, "›", () => NextPose(1));
         ButtonOf(art, _t["editor.art.paint_frame"], OpenPainter);
+        _who = Choices(art, [], i => { _character = i; _canvas.QueueRedraw(); InvalidateFrames(); });
         _import = Dialog(FileDialog.FileModeEnum.OpenFile, ImportFile);
         _export = Dialog(FileDialog.FileModeEnum.SaveFile, ExportFile);
         var png = Put(poseRow, new HBoxContainer());
         ButtonOf(png, T("import"), () => ChoosePng(_import)).TooltipText = T("format");
         ButtonOf(png, T("export"), () => ChoosePng(_export)).TooltipText = T("format");
+        var copy = Put(poseRow, new HBoxContainer());
+        ButtonOf(copy, T("frame_copy"), () => CopyFrame()).TooltipText = T("transfer_hint");
+        _pasteFrame = ButtonOf(copy, T("frame_paste"), () => PasteFrame());
+        _pasteFrame.TooltipText = T("transfer_hint");
+        _pasteFrame.Disabled = true;
+        foreach (var group in new[] { png, copy })
+            foreach (var button in group.GetChildren().OfType<Button>()) button.AddThemeFontSizeOverride("font_size", 15);
+        BuildTimeline();
         _canvas = Put(_form, new Control { CustomMinimumSize = new Vector2(480, 232), SizeFlagsHorizontal = SizeFlags.ExpandFill });
         _canvas.Draw += DrawPreview;
-        var play = Put(_form, new HBoxContainer());
-        _play = ButtonOf(play, _t["editor.anim.play"], Toggle);
-        ButtonOf(play, T("step"), StepPreview);
-        _who = Choices(play, [], i => { _character = i; _canvas.QueueRedraw(); });
-        _counter = Put(play, new Label());
         _airPreview = Put(_form, new Label { Text = T("air_preview"), Modulate = EditorTheme.Muted, AutowrapMode = TextServer.AutowrapMode.WordSmart });
         Put(_form, new Label { Text = T("format"), Modulate = EditorTheme.Muted, AutowrapMode = TextServer.AutowrapMode.WordSmart });
-        VisibilityChanged += () => { if (IsVisibleInTree()) _canvas.QueueRedraw(); };
+        VisibilityChanged += () => { _dragFrom = _dropAt = -1; _canvas.QueueRedraw(); InvalidateFrames(); };
     }
 
     public void SetDirty(bool dirty) => _save.Disabled = !_editable || !dirty;
@@ -260,6 +270,8 @@ public partial class SkillsView : ScrollContainer
 
     private void SelectSkill(int index)
     {
+        _dragFrom = _dropAt = -1;
+        _first = 0;
         _skill = index >= 0 ? _team!.CustomSkills[index] : null;
         _form.Visible = _skill != null && _editable;
         _hint.Visible = !_form.Visible;
@@ -439,6 +451,7 @@ public partial class SkillsView : ScrollContainer
     private void ShowPhase(int index)
     {
         _phase = index;
+        RevealPhase();
         _filling = true;
         _phases.Select(index);
         _phases.EnsureCurrentIsVisible();
@@ -500,10 +513,5 @@ public partial class SkillsView : ScrollContainer
         Reorder(Math.Min(_phase, _skill.Phases.Count - 1));
     }
 
-    private void Move(int d)
-    {
-        var list = _skill!.Phases;
-        (list[_phase], list[_phase + d]) = (list[_phase + d], list[_phase]);
-        Reorder(_phase + d);
-    }
+    private void Move(int d) => MovePhase(_phase, _phase + d);
 }

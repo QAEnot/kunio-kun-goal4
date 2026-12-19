@@ -10,6 +10,7 @@ using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.Statistics;
 using StatsScreen = Kunio.Client.Ui.Screens.StatisticsScreen;
 using MovePreset = Kunio.Client.TeamEditor.SkillsView.Preset;
+using ArtTool = Kunio.Client.TeamEditor.ArtEditorView.Tool;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Presentation.Ppu;
 
@@ -765,6 +766,9 @@ public partial class RomPicker : Control
                 paint.ClearFrame();
                 if (view.Skills.ApplyPainting() || !paint.Undo() || !paint.FramePixels!.SequenceEqual(previous))
                     throw new InvalidOperationException("Empty frame or undo");
+                DrawingSmoke(paint);
+                if (!view.Skills.PreparePainter() || !paint.FramePixels!.SequenceEqual(previous))
+                    throw new InvalidOperationException("Cancelled drawing leaked into phase");
                 paint.Choose(11);
                 paint.Paint(0);
                 paint.Paint(1);
@@ -778,6 +782,7 @@ public partial class RomPicker : Control
                     throw new InvalidOperationException("Frame working copy");
                 if (!artView.Undo() || artView.Character != paint.Character || !artView.Redo())
                     throw new InvalidOperationException("Skill palette undo target");
+                if (!view.Skills.CopyFrame()) throw new InvalidOperationException("Copy skill frame");
             }
             if (!view.Skills.NewSkill(Kunio.Client.TeamEditor.SkillsView.Preset.Jump)) throw new InvalidOperationException("New jump");
             view.Skills.Assign(0, true);
@@ -787,6 +792,18 @@ public partial class RomPicker : Control
             if (view.Draft!.CustomSkills[1].Phases[2].Jump != Kunio.Game.Core.Flow.SkillJump.Normal)
                 throw new InvalidOperationException("Duplicate takeoff phase");
             view.Skills.RemovePhase();
+            if (KunioSession.SpriteImage != null)
+            {
+                var phases = view.Draft.CustomSkills[1].Phases;
+                var jump = phases[1];
+                byte[] original = view.Draft.CustomSkills[0].Phases[1].Pixels!;
+                int duration = jump.Steps, speed = jump.Speed;
+                if (!view.Skills.MovePhase(1, 0) || phases[0] != jump || !view.Skills.PasteFrame() ||
+                    jump.Steps != duration || jump.Speed != speed || jump.Jump != SkillJump.Normal ||
+                    jump.Pixels == null || jump.Pixels == original || !jump.Pixels.SequenceEqual(original) ||
+                    !view.Skills.MovePhase(0, 1) || phases[1] != jump || view.Skills.MovePhase(1, 3))
+                    throw new InvalidOperationException("Timeline move or frame-only transfer");
+            }
             if (!view.Skills.NewSkill(Kunio.Client.TeamEditor.SkillsView.Preset.Air)) throw new InvalidOperationException("New air skill");
             view.Skills.Assign(0, true);
             if (view.Skills.PreviewHeight <= 4) throw new InvalidOperationException("Air preview");
@@ -813,11 +830,13 @@ public partial class RomPicker : Control
             if (KunioSession.SpriteImage != null)
             {
                 if (move.Phases[1].Pixels[0] != 11 || move.Phases[1].Pixels[1] != 11 ||
+                    !leap.Phases[1].Pixels.SequenceEqual(move.Phases[1].Pixels) ||
                     artView.Colour(2 * 16 + 11) != new Color("318af7") ||
                     artView.Colour(7) != new Color("3c8dd7") || artView.Colour(16 + 7) != new Color("3c8dd7") ||
                     artView.Colour(Kunio.Game.Content.TeamFiles.TeamArtSheet.EmblemIndex + 3) != new Color("ec813d"))
                     throw new InvalidOperationException("Saved art or frame changed after reload");
                 GD.Print("KUNIO SMOKE PALETTE ok, preview, HEX, cancel, undo, picker, copy, emblem and skill frame reloaded");
+                GD.Print("KUNIO SMOKE DRAWING ok, shapes, replace, selection, flip, move, paste, phase order and frame transfer");
             }
             CustomSkillSmoke(made.Record);
             ok &= stored && view.Teams.Count == 16 && made?.StableId == "my-teams/team-1" && made.ClassicIndex == 5
@@ -841,6 +860,45 @@ public partial class RomPicker : Control
             (KunioSession.Prg, KunioSession.Rom, KunioSession.RomPath, KunioSession.SourceName) = (savedPrg, savedRom, savedRomPath, savedSource);
             try { System.IO.Directory.Delete(mods, true); } catch (System.IO.IOException) { }
         }
+    }
+
+    private static void DrawingSmoke(Kunio.Client.TeamEditor.ArtEditorView paint)
+    {
+        paint.ClearFrame();
+        int w = paint.PictureWidth;
+        var pixels = paint.FramePixels!;
+        paint.Choose(9);
+        paint.SelectTool(ArtTool.Line);
+        paint.DrawShape(new Vector2I(1, 1), new Vector2I(3, 3), false);
+        if (pixels.Count(p => p == 9) != 3 || pixels[2 * w + 2] != 9) throw new InvalidOperationException("Line");
+        paint.SelectTool(ArtTool.Select);
+        paint.SelectArea(new Rect2I(1, 1, 3, 3));
+        paint.CopyArea();
+        paint.Flip(true);
+        if (pixels[w + 1] != 0 || pixels[w + 3] != 9) throw new InvalidOperationException("Horizontal flip");
+        paint.Flip(false);
+        if (pixels[w + 1] != 9 || !paint.Place(new Vector2I(2, 1)) || pixels[w + 1] != 0 || pixels[w + 2] != 9 ||
+            paint.Place(new Vector2I(w - 1, 1)) || pixels[3 * w + 4] != 9)
+            throw new InvalidOperationException("Move and clipping");
+        paint.BeginPaste();
+        if (!paint.Place(new Vector2I(20, 1)) || pixels.Count(p => p == 9) != 6 ||
+            !paint.Undo() || pixels.Count(p => p == 9) != 3 || !paint.Redo())
+            throw new InvalidOperationException("Paste and history");
+        paint.SelectTool(ArtTool.Replace);
+        paint.Choose(10);
+        paint.Paint(w + 2);
+        paint.FinishStroke();
+        if (pixels.Count(p => p == 10) != 6 || !paint.Undo() || pixels.Count(p => p == 9) != 6)
+            throw new InvalidOperationException("Replace disconnected pixels");
+        paint.SelectTool(ArtTool.Rectangle);
+        paint.DrawShape(new Vector2I(4, 10), new Vector2I(10, 14), true);
+        if (pixels.Count(p => p == 10) != 16 || pixels[12 * w + 6] != 0)
+            throw new InvalidOperationException("Square");
+        paint.SelectTool(ArtTool.Ellipse);
+        paint.DrawShape(new Vector2I(10, 10), new Vector2I(18, 14), false);
+        if (pixels[12 * w + 10] != 10 || pixels[10 * w + 14] != 10 || pixels[12 * w + 14] != 0)
+            throw new InvalidOperationException("Ellipse");
+        paint.SelectTool(ArtTool.Pencil);
     }
 
     private static void PaletteSmoke(Kunio.Client.TeamEditor.ArtEditorView art)

@@ -15,7 +15,7 @@ namespace Kunio.Client.TeamEditor;
 /// </summary>
 public partial class ArtEditorView : VBoxContainer
 {
-    public enum Tool { Pencil, Eraser, Fill, Picker }
+    public enum Tool { Pencil, Eraser, Fill, Picker, Line, Rectangle, Ellipse, Select, Replace }
 
     private const int UndoLimit = 64;
 
@@ -39,7 +39,6 @@ public partial class ArtEditorView : VBoxContainer
     private Tool _returnTool;
     private Button _undoButton = null!, _redoButton = null!, _importButton = null!, _save = null!;
     private CheckBox _grid = null!, _closeUp = null!;
-    private ScrollContainer _viewport = null!;
     private ArtCanvas _canvas = null!;
     private FileDialog _export = null!, _import = null!;
     private bool _canSave, _inStroke;
@@ -80,11 +79,11 @@ public partial class ArtEditorView : VBoxContainer
         _character.ItemSelected += _ => SwitchTarget();
         Put(bar, new Label { Text = T("frame"), Visible = !_frameMode });
         _frame = Put(bar, new SpinBox { MinValue = 0, MaxValue = 0, Step = 1, Visible = !_frameMode });
-        _frame.ValueChanged += _ => Redraw();
+        _frame.ValueChanged += _ => { ResetSelection(); Redraw(); };
         _frameId = Put(bar, new Label { Visible = !_frameMode });
         Put(bar, new Label { Text = T("zoom") });
-        _zoom = Put(bar, new SpinBox { MinValue = 2, MaxValue = 12, Value = 6, Step = 1 });
-        _zoom.ValueChanged += _ => Redraw();
+        _zoom = Put(bar, new SpinBox { MinValue = 2, MaxValue = 32, Value = 6, Step = 1 });
+        _zoom.ValueChanged += _ => _canvas.Fit();
         _grid = Put(bar, new CheckBox { Text = T("grid"), ButtonPressed = true });
         _grid.Toggled += _ => _canvas.QueueRedraw();
         _save = Button(bar, "editor.moves.save", () => SaveRequested?.Invoke());
@@ -95,26 +94,29 @@ public partial class ArtEditorView : VBoxContainer
         {
             string key = T(t.ToString().ToLowerInvariant());
             var b = Put(tools, new Button { Text = key, ToggleMode = true, ButtonGroup = group, ButtonPressed = t == Current,
-                TooltipText = $"{key}  [{"BEGI"[(int)t]}]" });
+                TooltipText = $"{key}  [{"BEGILROMD"[(int)t]}]" });
+            b.AddThemeFontSizeOverride("font_size", 15);
             b.Pressed += () => SelectTool(t);
             _tools[t] = b;
         }
-        _undoButton = Button(tools, "editor.art.undo", () => Undo());
+        var options = Put(this, new HFlowContainer());
+        BuildOptions(options);
+        _undoButton = Button(options, "editor.art.undo", () => Undo());
         _undoButton.TooltipText = "Ctrl+Z";
-        _redoButton = Button(tools, "editor.art.redo", () => Redo());
+        _redoButton = Button(options, "editor.art.redo", () => Redo());
         _redoButton.TooltipText = "Ctrl+Y";
-        _closeUp = Put(tools, new CheckBox { Text = T("focus_head"), ButtonPressed = !_frameMode, TooltipText = T("focus_tip") });
+        _closeUp = Put(options, new CheckBox { Text = T("focus_head"), ButtonPressed = !_frameMode, TooltipText = T("focus_tip") });
         _closeUp.Toggled += _ => Redraw();
-        if (_frameMode) Button(tools, "editor.art.reset_frame", ClearFrame);
+        if (_frameMode) BuildFrameTools(options);
         var work = Put(this, new HFlowContainer());
         work.AddThemeConstantOverride("h_separation", 14);
         var pair = Put(work, new HBoxContainer());
         pair.AddThemeConstantOverride("separation", 12);
         var left = Put(pair, new VBoxContainer());
-        _viewport = Put(left, new ScrollContainer { CustomMinimumSize = new Vector2(432, 384) });
-        var centre = Put(_viewport, new CenterContainer { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        _canvas = Put(centre, new ArtCanvas(this));
-        if (!_frameMode) BuildStrip(left);
+        var clip = Put(left, new Control { CustomMinimumSize = new Vector2(432, 384), ClipContents = true });
+        _canvas = Put(clip, new ArtCanvas(this) { CustomMinimumSize = clip.CustomMinimumSize });
+        if (_frameMode) BuildOnion(left);
+        else BuildStrip(left);
         _cursor = Put(left, new Label { Text = T("sample_hint"), Modulate = EditorTheme.Muted });
         _cursor.AddThemeFontSizeOverride("font_size", 14);
         _hint = Put(left, new Label { Modulate = EditorTheme.Muted, AutowrapMode = TextServer.AutowrapMode.WordSmart,
@@ -135,8 +137,9 @@ public partial class ArtEditorView : VBoxContainer
         }
         VisibilityChanged += () =>
         {
-            if (IsVisibleInTree()) return;
+            if (IsVisibleInTree()) { UpdateOptions(); return; }
             _canvas.EndStroke();
+            CancelPaste();
             _hover = 0;
             if (_editing) EndColour(false);
         };
@@ -166,6 +169,7 @@ public partial class ArtEditorView : VBoxContainer
         _importButton.Disabled = !CanPaint;
         _save.Disabled = !CanPaint || !_canSave;
         _character.Disabled = _frameMode || _editing;
+        UpdateOptions();
     }
 
     public void ShowArt(T358SpriteImage? image, TeamArt? art, int bodyTeam, bool editable)
@@ -184,6 +188,7 @@ public partial class ArtEditorView : VBoxContainer
 
     internal void OpenFrame(ArtEditorView source, int character, byte[] pixels)
     {
+        _clipboard = source._clipboard;
         FramePixels = pixels.ToArray();
         _character.Select(character);
         ShowArt(source.Image, source.Art!.Clone(), source.Body, true);
@@ -192,6 +197,7 @@ public partial class ArtEditorView : VBoxContainer
     internal void ClearFrame()
     {
         if (!CanPaint || FramePixels == null || !FramePixels.Any(p => p != 0)) return;
+        ResetSelection();
         Push();
         Array.Clear(FramePixels);
         Edited();
@@ -206,23 +212,24 @@ public partial class ArtEditorView : VBoxContainer
 
     private void SwitchTarget()
     {
-        _canvas.EndStroke();
+        ResetSelection();
         _info.Text = "";
         _hover = 0;
         Redraw();
     }
+
+    private string BaseHint() => Art == null ? T("no_image") : !_editable ? T("readonly")
+        : T(_frameMode ? "frame_hint" : Emblem ? "emblem_hint" : "hint");
 
     internal void Redraw()
     {
         _frame.MaxValue = Math.Max(0, _frames.Count - 1);
         _frame.Editable = !Emblem;
         _frameId.Text = Emblem || FrameId < 0 ? "" : $"${FrameId:X2}";
-        _hint.Text = Art == null ? T("no_image") : !_editable ? T("readonly") : T(_frameMode ? "frame_hint" : Emblem ? "emblem_hint" : "hint");
         if (Art != null && _image != null) TeamArtSheet.Palette(_image, Art).CopyTo(_palette, 0);
         _closeUp.Visible = !Emblem && !_frameMode;
         _zoom.Editable = !CloseUp;
-        _zoom.TooltipText = CloseUp ? T("focus_tip") : "";
-        _canvas.CustomMinimumSize = CloseUp ? _viewport.CustomMinimumSize : new Vector2(PictureWidth, PictureHeight) * Zoom;
+        _zoom.TooltipText = _zoom.GetLineEdit().TooltipText = CloseUp ? T("focus_tip") : T("pan");
         if (Animations != null) Animations.Visible = !Emblem;
         if (!_frameMode)
         {
@@ -297,6 +304,7 @@ public partial class ArtEditorView : VBoxContainer
     {
         if (Art == null || from.Count == 0 || !CanPaint || _inStroke) return false;
         var snap = from[^1];
+        ResetSelection();
         _character.Select(snap.Character);
         _frame.Value = snap.Frame;
         to.Add(Capture(snap.Character));
@@ -324,10 +332,12 @@ public partial class ArtEditorView : VBoxContainer
     internal void SelectTool(Tool tool)
     {
         if (!CanPaint) return;
-        _canvas.EndStroke();
-        if (tool == Tool.Picker && Current != Tool.Picker) _returnTool = Current == Tool.Fill ? Tool.Fill : Tool.Pencil;
+        ResetSelection();
+        if (tool == Tool.Picker && Current != Tool.Picker)
+            _returnTool = Current is Tool.Eraser or Tool.Select ? Tool.Pencil : Current;
         Current = tool;
         _tools[tool].ButtonPressed = true;
+        UpdateOptions();
     }
 
     internal bool OpenPixel(int k) => Emblem || _frameMode || _cell?.Head[k] >= 0;
@@ -356,38 +366,31 @@ public partial class ArtEditorView : VBoxContainer
 
     internal void FinishStroke() => _inStroke = false;
 
-    // Snapshot only the first real change. Empty clicks and sampling keep the redo stack.
     internal void Paint(int k)
     {
-        if (!CanPaint || k < 0 || k >= PictureWidth * PictureHeight) return;
+        if (!CanPaint || !Inside(k)) return;
         if (Current == Tool.Picker) { Pick(k); return; }
         if (!OpenPixel(k))
         {
             if (!_inStroke) _info.Text = T("locked");
             return;
         }
-        int slot = Current == Tool.Eraser ? 0 : Slot;
-        int Get(int i) => IndexAt(i) & 15;
-        if (slot == Get(k)) return;
-        bool first = !_inStroke;
-        if (first) { Push(); _inStroke = true; }
-        void Set(int i, int v)
+        int source = IndexAt(k) & 15;
+        if (Current == Tool.Replace)
         {
-            if (_frameMode) FramePixels![i] = (byte)v;
-            else if (Emblem) Art!.Emblem[i] = (byte)v;
-            else
-            {
-                int h = _cell!.Head[i];
-                Art!.SetHeadPixel(Character, h >> 6, h >> 3 & 7, h & 7, v);
-            }
+            var changes = new Dictionary<int, int>();
+            for (int i = 0; i < PictureWidth * PictureHeight; i++)
+                if (OpenPixel(i) && (IndexAt(i) & 15) == source) changes[i] = Slot;
+            CommitPixels(changes, stroke: true);
         }
-        if (Current == Tool.Fill) Flood(k % PictureWidth, k / PictureWidth, PictureWidth, PictureHeight, Get, Set, OpenPixel, slot);
-        else Set(k, slot);
-        ArtDirty = true;
-        RedrawPicture();
-        if (!first) return;
-        UpdateTools();
-        Changed?.Invoke();
+        else if (Current == Tool.Fill)
+        {
+            var changes = new Dictionary<int, int>();
+            Flood(k % PictureWidth, k / PictureWidth, PictureWidth, PictureHeight, i => IndexAt(i) & 15,
+                (i, v) => changes[i] = v, OpenPixel, Slot);
+            CommitPixels(changes, stroke: true);
+        }
+        else PaintSegment(k, k);
     }
 
     // 4-way flood fill of the pixels equal to the start's (read before writing: a tile shown twice in a frame stays consistent).
