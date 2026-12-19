@@ -11,7 +11,7 @@ namespace Kunio.Game.Presentation.Modern
     {
         public SpritePart(int x, int y, byte tile, byte attributes)
         {
-            X = x; Y = y; Tile = tile; Attributes = attributes; Chr = -1; Row = 0; _owner = 0; Phase = null;
+            X = x; Y = y; Tile = tile; Attributes = attributes; Chr = -1; Row = 0; _owner = 0; Image = default;
         }
 
         /// <summary>E16.a: a part of player object <paramref name="owner"/> (0-11) drawn from the PPU's CHR, coloured by its kit.</summary>
@@ -20,10 +20,10 @@ namespace Kunio.Game.Presentation.Modern
             _owner = owner + 1;
         }
 
-        internal readonly Kunio.Game.Core.Flow.SkillPhase? Phase;
-        internal SpritePart(int x, int y, int chr, byte attributes, byte row, Kunio.Game.Core.Flow.SkillPhase? phase = null)
+        internal readonly ReadOnlyMemory<byte> Image;
+        internal SpritePart(int x, int y, int chr, byte attributes, byte row, ReadOnlyMemory<byte> image = default)
         {
-            Phase = phase;
+            Image = image;
             X = x; Y = y; Tile = 0; Attributes = attributes; Chr = chr; Row = row; _owner = 0;
         }
 
@@ -322,8 +322,8 @@ namespace Kunio.Game.Presentation.Modern
                             int x = left8 + dx;
                             if (x < 0 || x >= width || line[x] != 0 || (hideLeft && x < 8)) continue;
                             int col = flipX ? 7 - dx : dx;
-                            int slot = p.Phase == null ? players.Pixel(p.Chr, r8, col)
-                                : p.Phase.Pixels[p.Chr + r8 * Kunio.Game.Core.Flow.SkillPhase.Width + col];
+                            int slot = p.Image.IsEmpty ? players.Pixel(p.Chr, r8, col)
+                                : p.Image.Span[p.Chr + r8 * Kunio.Game.Core.Flow.SkillPhase.Width + col];
                             if (slot == 0) continue;
                             line[x] = (ushort)(0x200 | (p.Attributes & 0x20) << 3 | (T358Players.FirstColour + p.Row * 16 + slot));
                             any = true;

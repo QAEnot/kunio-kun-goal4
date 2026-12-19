@@ -8,6 +8,7 @@ using Kunio.Client.Boot;
 using Kunio.Game.Content.TeamFiles;
 using Kunio.Game.Core;
 using Kunio.Game.Core.Flow;
+using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.TeamEditor;
 
@@ -15,7 +16,7 @@ public partial class SkillsView
 {
     private const int Width = SkillPhase.Width, Height = SkillPhase.Height;
     private Label _counter = null!;
-    private readonly List<(int Phase, Vector2 Position, int Height, int Action)> _path = new();
+    private readonly List<(int Phase, Vector2 Position, int Height, int Action, int Step)> _path = new();
     internal int PreviewHeight => _path.Count == 0 ? 0 : _path[_tick].Height;
     private Vector2 _centre, _extent;
     private double _elapsed;
@@ -67,7 +68,7 @@ public partial class SkillsView
                     }
                 }
                 var pos = new Vector2((short)(ram[0x314] | ram[0x327] << 8), (short)(ram[0x34D] | ram[0x360] << 8));
-                _path.Add((i, pos, height, action));
+                _path.Add((i, pos, height, action, j));
                 min = min.Min(pos - new Vector2(0, height));
                 max = max.Max(pos);
             }
@@ -146,7 +147,10 @@ public partial class SkillsView
             last = point;
         }
         var active = _path[_tick];
-        var pixels = _skill.InAir && active.Height == 0 ? Array.Empty<byte>() : Frame(_skill.Phases[active.Phase]);
+        if (_skill.InAir && active.Height == 0) return;
+        var phase = _skill.Phases[active.Phase];
+        var pixels = Frame(phase);
+        var effect = SkillEffects.Frame(phase.Effect, active.Step).Span;
         var ground = PositionOf(active.Position);
         var at = PositionOf(active.Position - new Vector2(0, active.Height));
         if (active.Height > 0)
@@ -154,14 +158,25 @@ public partial class SkillsView
             _canvas.DrawLine(ground - new Vector2(14, 0), ground + new Vector2(14, 0), new Color("112d24"), 5);
             _canvas.DrawLine(ground, at, new Color("88c9a8"), 1);
         }
-        for (int i = 0; i < pixels.Length; i++)
+        if (phase.Attack != SkillAttack.None && (phase.Attack != SkillAttack.Slide || active.Height == 0)
+            && KunioSession.Prg is { } rom)
         {
-            int v = pixels[i];
+            var area = ClassicBallCollision.AttackBounds(phase.Compile(), rom);
+            var rect = new Rect2(at - new Vector2(area.Rear * 2, area.Side * 2),
+                new Vector2((area.Rear + area.Front) * 2, area.Side * 4));
+            _canvas.DrawRect(rect, new Color("ff654447"));
+            _canvas.DrawRect(rect, new Color("ff9170"), false, 2);
+        }
+        if (phase.Protected)
+            _canvas.DrawArc(at + new Vector2(0, -29), 39, 0, Mathf.Tau, 48, new Color("78eaff"), 2);
+        for (int i = 0; i < Math.Max(pixels.Length, effect.Length); i++)
+        {
+            int v = i < effect.Length && effect[i] != 0 ? effect[i] : i < pixels.Length ? pixels[i] : 0;
             if (v == 0) continue;
             var point = new Vector2(SkillPhase.AnchorX - 1 - i % Width, i / Width - SkillPhase.AnchorY);
             _canvas.DrawRect(new Rect2(at + point * 2, new Vector2(2, 2)), Slot(v));
         }
-        if (_skill.WithBall && (!_skill.InAir || active.Height > 0))
+        if (_skill.WithBall)
         {
             var ball = at + new Vector2(19, -6);
             _canvas.DrawCircle(ball, 9, Colors.Black);

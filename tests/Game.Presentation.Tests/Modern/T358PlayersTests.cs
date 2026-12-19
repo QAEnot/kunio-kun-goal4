@@ -18,8 +18,12 @@ public sealed class T358PlayersTests
         return File.Exists(path) ? T358SpriteImage.Parse(T358Sprites.PackFile(File.ReadAllBytes(path))) : null;
     }
 
-    [SkippableFact]
-    public void CustomSkillFrameUsesTheCharacterPaletteAndMirrorsAtTheFeet()
+    [SkippableTheory]
+    [InlineData(SkillEffect.None)]
+    [InlineData(SkillEffect.Speed)]
+    [InlineData(SkillEffect.Spark)]
+    [InlineData(SkillEffect.Shield)]
+    public void CustomSkillFrameUsesTheCharacterPaletteAndMirrorsAtTheFeet(SkillEffect effect)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         var image = Image();
@@ -29,7 +33,7 @@ public sealed class T358PlayersTests
         var teams = MatchStarter.Records(config, rom);
         var pixels = new byte[SkillPhase.Width * SkillPhase.Height];
         pixels[SkillPhase.AnchorY * SkillPhase.Width + SkillPhase.AnchorX] = 7;
-        teams[0].SetCustomSkills([new CustomSkill("Dash", 1, 192, 1, true, true, [new(4, 1, 6, pixels: pixels)])]);
+        teams[0].SetCustomSkills([new CustomSkill("Dash", 1, 192, 1, true, true, [new(4, 1, 6, pixels: pixels, effect: effect)])]);
         var step = new ClassicStepState { Teams = teams };
         var ram = MatchStarter.Start(config, rom, 0x1234).Ram.ToArray();
         var snapshot = new byte[ClassicMatch.SnapshotSize + CustomSkillState.Size];
@@ -48,7 +52,13 @@ public sealed class T358PlayersTests
             players.Emit(ram, 0, 100, 100, 0xFF, 0, parts, true);
             var colours = new byte[256 * 224];
             SpriteLayer.Render(ppu, parts, 0, 256, 224, colours, new bool[colours.Length], false, players);
-            Assert.Equal(1, colours.Count(c => c != 0));
+            var overlay = SkillEffects.Frame(effect, 0).ToArray();
+            if (effect != SkillEffect.None)
+            {
+                Assert.Contains(overlay, c => c != 0);
+                Assert.NotEqual(overlay, SkillEffects.Frame(effect, 1).ToArray());
+            }
+            Assert.Equal(1 + overlay.Count(c => c != 0), colours.Count(c => c != 0));
             Assert.Equal(T358Players.FirstColour + 7, colours[101 * 256 + (facing == 0 ? 99 : 100)]);
         }
     }

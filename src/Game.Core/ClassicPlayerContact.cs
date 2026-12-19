@@ -22,11 +22,16 @@ namespace Kunio.Game.Core
         private const int Hp = 0x4E4, Movement = 0x459, State = 0x486;
 
         /// <summary>06:9D65.</summary>
-        public static void Collide(Span<byte> ram, int objectIndex, ClassicPrgRom rom)
+        public static void Collide(Span<byte> ram, int objectIndex, ClassicPrgRom rom) =>
+            Collide(ram, objectIndex, rom, null);
+
+        // The attacking phase substitutes a contact profile only. Keep the actual movement for
+        // flight, knockdowns and the next step. True means a hit was resolved (including a loss).
+        internal static bool Collide(Span<byte> ram, int objectIndex, ClassicPrgRom rom, Flow.SkillPhase? phase)
         {
             int x = objectIndex;
-            int y = ClassicBallCollision.FindOpponentContact(ram, x, rom);
-            if (y < 0) return;
+            int y = ClassicBallCollision.FindOpponentContact(ram, x, rom, phase);
+            if (y < 0) return false;
             ram[0x1C] = (byte)x;
             ram[0x1D] = (byte)y;
             int defence = ram[Hp + y];
@@ -37,16 +42,16 @@ namespace Kunio.Game.Core
             }
             ram[0x20] = (byte)defence;
 
-            int movement = ram[Movement + x] & 0x7F;
+            int movement = phase == null ? ram[Movement + x] & 0x7F : phase.ContactMovement;
             if (movement == 0x23)
             {
                 // 9DE2
                 y = ram[0x1D];
-                if ((ram[State + y] & 0x08) == 0) return;
+                if ((ram[State + y] & 0x08) == 0) return false;
                 ClassicSoundEffects.Request(ram, 0x36, rom);              // the driver preserves X/Y
                 SetMovement(ram, y, 0x2D);
                 Finish(ram, x, y);
-                return;
+                return true;
             }
 
             int kind = movement == 0x22 || movement == 0x3B || movement == 0x42 ? 0 : 1;
@@ -65,16 +70,17 @@ namespace Kunio.Game.Core
                 // 9E54: the attacker loses.
                 KnockDown(ram, ram[0x1C]);
                 y = ram[0x1D];
-                if (y >= 0x0A) return;
+                if (y >= 0x0A) return true;
                 KnockDown(ram, y);
                 Finish(ram, x, y);
-                return;
+                return true;
             }
 
             // 9DF8: the attacker wins.
             if (x < 0x0A) GoalEvent(ram, x, rom);
             SetMovement(ram, ram[0x1D], 0x3C);
             Finish(ram, x, ram[0x1D]);
+            return true;
         }
 
         // 9DFC..9E47

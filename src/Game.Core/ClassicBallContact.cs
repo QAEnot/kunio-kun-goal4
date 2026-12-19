@@ -24,7 +24,7 @@ namespace Kunio.Game.Core
             int x = ballIndex, y = playerIndex;
             ram[0x1D] = (byte)y;
             ram[0x1C] = (byte)(y >= 0x0A && ram[0x67C + y] < 0x80 ? 1 : 0);
-            int index = (((ram[0x459 + y] << 1) & 0xFF) + ram[0x1C]) & 0xFF;
+            int index = (((ClassicBallCollision.BallContactMovement(ram, y) << 1) & 0xFF) + ram[0x1C]) & 0xFF;
             int category = ClassicCpuSpace.Bank06(rom, 0xB097 + index);
             if (category >= 0x80) return index;
             if (category >= Targets.Length) throw new NotSupportedException($"AD41 jump index {category} is outside the original table.");
@@ -68,7 +68,7 @@ namespace Kunio.Game.Core
             if (Block(ram, x, rom)) return ram[0x1D];
             int y = ram[0x1D];
             int ball = ram[0x465] & 0x7F;
-            int movement = ram[0x459 + y] & 0x7F;
+            int movement = ClassicBallCollision.BallContactMovement(ram, y) & 0x7F;
             switch (ball)
             {
                 case 9: return y;

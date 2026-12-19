@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 416 из 417 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 417 из 418 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -365,6 +365,7 @@
 | E35 | **[Phase-based custom character skills](tasks/E35-custom-skills/GROUP.md)** | ✅ |  | E32, E27 |  |
 | E35.a | &nbsp;&nbsp;&nbsp;&nbsp;[Create phase-based skills in the team editor and play them in a match](tasks/E35-custom-skills/a-editor/TASK.md) | ✅ | 60m | E32.j, E27.h | → codex |
 | E35.b | &nbsp;&nbsp;&nbsp;&nbsp;[Jump phases, aerial skills and interruption by player contact](tasks/E35-custom-skills/b-air/TASK.md) | ✅ | 55m | E35.a | → codex |
+| E35.c | &nbsp;&nbsp;&nbsp;&nbsp;[Author attack and protection phases, bot actions, sounds and visual effects](tasks/E35-custom-skills/c-contact/TASK.md) | ✅ | 55m | E35.b | → codex |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ✅ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |

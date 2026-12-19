@@ -13,7 +13,8 @@ public sealed class ClassicNetMatchTests
     [InlineData(SkillJump.None, false)]
     [InlineData(SkillJump.Normal, false)]
     [InlineData(SkillJump.High, true)]
-    public void CustomSkillStateReachesAReconnectingPeerMidMove(SkillJump jump, bool midair)
+    [InlineData(SkillJump.None, false, true)]
+    public void CustomSkillStateReachesAReconnectingPeerMidMove(SkillJump jump, bool midair, bool strike = false)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
@@ -22,7 +23,8 @@ public sealed class ClassicNetMatchTests
         {
             var teams = MatchStarter.Records(config, rom);
             teams[0].SetCustomSkills([
-                new CustomSkill("Dash", 1, 192, 1, true, true, [new(4, 1, 6, jump: jump), new(3, 8, 4), new(2, 1, 3)]),
+                new CustomSkill("Dash", 1, 192, 1, true, true, [new(4, 1, 6, jump: jump,
+                    attack: strike ? SkillAttack.Power : SkillAttack.None), new(3, 8, 4), new(2, 1, 3)]),
                 new CustomSkill("Air", 1, 64, 0, true, false, [new(5, 8, 3)], inAir: true)
             ]);
             return ClassicNetMatch.Create(rom, config, 0x2468, teams);
@@ -35,9 +37,26 @@ public sealed class ClassicNetMatchTests
             host.Step(pads);
         }
         int size = host.SaveState().Length;
+        if (strike)
+        {
+            var ready = host.SaveState();
+            foreach (int a in new[] { 0x301, 0x314, 0x327, 0x33A, 0x34D, 0x360 }) ready[a + 1] = ready[a];
+            ready[0x45A] = 0x81;
+            ready[0x487] = 0;
+            ready[0x47A] = 0xFF;
+            ready[0xD9] = ready[0xDA] = 1;
+            ready[0x4E4] = 200;
+            ready[0x4E5] = 50;
+            host.LoadState(ready);
+        }
         pads[0] = (byte)(host.Match.Ram[0x4A3] >= 128 ? 0xC2 : 0xC1);
         host.Step(pads);
         Assert.Equal(size + CustomSkillState.Size, host.SaveState().Length);
+        if (strike)
+        {
+            Assert.Equal(48, host.Match.Ram[0x4E5]);
+            Assert.Equal(64, host.SaveState()[size + 12] & 64);
+        }
         if (midair)
         {
             pads[0] = 0;

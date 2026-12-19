@@ -490,6 +490,7 @@ namespace Kunio.Game.Core
             ClassicStepState.CurrentSupers?.Tick(ram);                  // E23.b: T358's aerial catch window (12:8EA0)
             ClassicStepState.CurrentSkills?.Tick(ram);                  // E32.c/j: spinner counter and pass from a ball stand
             host.Leaf(0xABB3, 0, true); ClassicLinkedPlayers.CopyCommands(ram);
+            if (ClassicStepState.Current is { Rules: { }, Teams: { } records } current) current.Moves.BeforeContacts(ram, records);
             if ((ram[0x57] & 0x20) == 0)
             {
                 for (int x = 0; x < 12; x++) Player(ram, rom, host, x);
@@ -541,6 +542,7 @@ namespace Kunio.Game.Core
                 if (flight) ClassicAirMovement.Flight(ram, x, rom);
                 else run!(ram, x, rom);
             }
+            if (ClassicStepState.Current is { Rules: { }, Teams: { } records } current) current.Moves.Attack(ram, x, records, rom);
             host.Leaf(0xB2A4, x, true); ClassicBallCollision.TouchWeather(ram, x, rom);
             host.Leaf(0xEB8C, x, true); ClassicSpriteOrder.Append(ram, x, rom);
         }

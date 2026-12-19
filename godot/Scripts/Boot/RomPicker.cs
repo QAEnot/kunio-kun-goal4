@@ -9,6 +9,8 @@ using Kunio.Game.Content;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.Statistics;
 using StatsScreen = Kunio.Client.Ui.Screens.StatisticsScreen;
+using MovePreset = Kunio.Client.TeamEditor.SkillsView.Preset;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Presentation.Ppu;
 
 namespace Kunio.Client.Boot;
@@ -767,11 +769,25 @@ public partial class RomPicker : Control
             if (!view.Skills.NewSkill(Kunio.Client.TeamEditor.SkillsView.Preset.Air)) throw new InvalidOperationException("New air skill");
             view.Skills.Assign(0, true);
             if (view.Skills.PreviewHeight <= 4) throw new InvalidOperationException("Air preview");
+            foreach (var preset in new[] { MovePreset.Strike, MovePreset.Slide, MovePreset.Knee })
+            {
+                if (!view.Skills.NewSkill(preset)) throw new InvalidOperationException($"New attack {preset}");
+                view.Skills.Assign(0, true);
+                view.Skills.SelectPhase(1);
+                view.Skills.DuplicatePhase();
+                var phases = view.Draft!.CustomSkills[^1].Phases;
+                if (phases[1].Attack != phases[2].Attack || phases[1].Effect != phases[2].Effect)
+                    throw new InvalidOperationException("Duplicate attack phase");
+                view.Skills.RemovePhase();
+            }
             bool stored = view.Save();
             var made = view.Entry;
-            if (made?.Record.CustomSkills is not [{ Characters: 5, Phases.Count: 3 } move, { Phases.Count: 3 } leap, { InAir: true }] ||
-                leap.Phases[1].Jump != Kunio.Game.Core.Flow.SkillJump.Normal ||
-                KunioSession.SpriteImage != null && move.Phases[1].Pixels.IsEmpty || view.Draft!.CustomSkills.Count != 3)
+            if (made?.Record.CustomSkills is not [{ Characters: 5, Phases.Count: 3 } move, { Phases.Count: 3 } leap, { InAir: true },
+                    var strike, var slide, var knee] || leap.Phases[1].Jump != SkillJump.Normal ||
+                strike.Phases[0].Sound != SkillSound.Swing || strike.Phases[1].Attack != SkillAttack.Power ||
+                slide.Phases[1] is not { Attack: SkillAttack.Slide, Effect: SkillEffect.Speed } ||
+                knee.Phases[1] is not { Attack: SkillAttack.Strike, Jump: SkillJump.Normal, Effect: SkillEffect.Spark } ||
+                KunioSession.SpriteImage != null && move.Phases[1].Pixels.IsEmpty || view.Draft!.CustomSkills.Count != 6)
                 throw new InvalidOperationException("Skill was not reloaded: " + view.Status);
             CustomSkillSmoke(made.Record);
             ok &= stored && view.Teams.Count == 16 && made?.StableId == "my-teams/team-1" && made.ClassicIndex == 5
@@ -779,7 +795,7 @@ public partial class RomPicker : Control
                 && art && (KunioSession.SpriteImage == null || made.ArtData != null && KunioSession.ArtTeam(made) >= Kunio.Game.Core.Sprites.T358SpriteImage.Teams);
             string superSteps = OwnSuperSmoke(view, mods, shot!, out bool superOk);       // E27.h: a custom super made, saved, given, refused deletion
             ok &= superOk;
-            ok &= view.Entry?.Record.CustomSkills.Count == 3;
+            ok &= view.Entry?.Record.CustomSkills.Count == 6;
             bool deleted = view.Delete();
             ok &= deleted && view.Teams.Count == 15;
             bool superGone = view.Supers.SelectCustom("my-teams/super-1") && view.Supers.DeleteCustom() && KunioSession.Content!.Teams.Supers.Count == 0;
@@ -838,6 +854,22 @@ public partial class RomPicker : Control
                 throw new InvalidOperationException($"Jump and air skill at step {step}, action {ram[0x459]:X2}, height {ram[0x386]}");
         }
         GD.Print("KUNIO SMOKE AIR SKILLS ok, run-up, jump, midair redirect and free flight");
+        holding[0x4D6] = 2;
+        holding[0x486] &= 0xBF;
+        holding[0x488] |= 0x40;
+        foreach (var attack in team.CustomSkills.Skip(3))
+        {
+            match.LoadState(holding);
+            for (int step = 0; step < 3; step++)
+            {
+                pads[0] = (byte)(forward | (attack.Direction & 8) | (step == 0 ? attack.Buttons : 0));
+                match.Step(pads);
+            }
+            Kunio.Game.Core.ClassicMatch.LoadSnapshot(match.SaveState(), ram, state);
+            if (state.Moves.Frame(teams, 0) != attack.Phases[1] || attack.Jumps != (ram[0x386] > 0))
+                throw new InvalidOperationException($"Attack {attack.Name} did not reach its active phase");
+        }
+        GD.Print("KUNIO SMOKE ATTACK SKILLS ok, power, slide and jumping strike");
     }
 
     // E27.h: "+ Новый" from Brazil's $1D (same flight as the original), a phase changed, exported and imported back with own art, saved

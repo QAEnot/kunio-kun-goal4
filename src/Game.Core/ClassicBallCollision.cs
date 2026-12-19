@@ -24,7 +24,7 @@ namespace Kunio.Game.Core
             {
                 int player = ram[0x44];
                 if (player > 12) throw new NotSupportedException("Contact candidate index is outside the object table.");
-                y = SelectTable(ram, rom, 0xB54B, ram[0x459 + player]);
+                y = SelectTable(ram, rom, 0xB54B, BallContactMovement(ram, player));
                 if (Lookup(ram, player, ref y, rom))
                 {
                     LoadPointer(ram, rom, y, 0x30);
@@ -58,7 +58,7 @@ namespace Kunio.Game.Core
             {
                 int candidate = ram[0x44];
                 if (candidate != ram[0x4D6] && ((ram[0x4D6] ^ candidate) & 1) == 0) continue;
-                y = SelectTable(ram, rom, 0xB54B, ram[0x459 + candidate]);
+                y = SelectTable(ram, rom, 0xB54B, BallContactMovement(ram, candidate));
                 if (!Lookup(ram, candidate, ref y, rom)) continue;
                 LoadPointer(ram, rom, y, 0x30);
                 if (!Overlaps(ram, rom))
@@ -119,17 +119,20 @@ namespace Kunio.Game.Core
         public static int FindOpponentContact(Span<byte> ram, int objectIndex, ClassicPrgRom rom) =>
             FindPairContact(ram, objectIndex, rom, opponents: true);
 
+        internal static int FindOpponentContact(Span<byte> ram, int x, ClassicPrgRom rom, Flow.SkillPhase? attack) =>
+            FindPairContact(ram, x, rom, opponents: true, attack);
+
         /// <summary>06:B19A: as B151 for teammates (same parity, below $0A), without the state test.</summary>
         public static int FindTeammateContact(Span<byte> ram, int objectIndex, ClassicPrgRom rom) =>
             FindPairContact(ram, objectIndex, rom, opponents: false);
 
-        private static int FindPairContact(Span<byte> ram, int objectIndex, ClassicPrgRom rom, bool opponents)
+        private static int FindPairContact(Span<byte> ram, int objectIndex, ClassicPrgRom rom, bool opponents, Flow.SkillPhase? attack = null)
         {
             ClassicActionTransition.Validate(ram, objectIndex);
             int x = objectIndex;
             ram[0x43] = (byte)x;
             ram[0x44] = (byte)(opponents ? (x & 1) ^ 1 : x & 1);
-            int y = (SelectTable(ram, rom, 0xB54B, ram[0x459 + x]) + 1) & 0xFF;
+            int y = (SelectTable(ram, rom, 0xB54B, attack?.ContactMovement ?? ram[0x459 + x]) + 1) & 0xFF;
             if (!Lookup(ram, x, ref y, rom)) return -1;
             LoadPointer(ram, rom, y, 0x2E);
             int limit = opponents ? 0x0C : 0x0A;
@@ -138,18 +141,29 @@ namespace Kunio.Game.Core
                 int candidate = ram[0x44];
                 bool skip = candidate == x;
                 if (opponents && ram[0x486 + x] < 0x80 && ram[0x486 + candidate] >= 0x80) skip = true;
+                if (opponents && ClassicStepState.Current?.Moves.Protected(candidate) == true) skip = true;
                 if (!skip)
                 {
                     y = (SelectTable(ram, rom, 0xB54B, ram[0x459 + candidate]) + 1) & 0xFF;
                     if (Lookup(ram, candidate, ref y, rom))
                     {
                         LoadPointer(ram, rom, y, 0x30);
-                        if (Overlaps(ram, rom)) return ram[0x44];
+                        if (Overlaps(ram, rom, attack)) return ram[0x44];
                     }
                 }
                 ram[0x44] += 2;
             } while (ram[0x44] < limit);
             return -1;
+        }
+
+        // A ground slide challenges the ball using $23's primary box and strength, even when
+        // the carrier isn't running. Attacking reach only affects player-to-player contact.
+        internal static byte BallContactMovement(ReadOnlySpan<byte> ram, int y)
+        {
+            byte movement = ram[0x459 + y];
+            if ((movement & 127) == 0x20 && y != ram[0x4D6] && ClassicStepState.Current is { Rules: { } } step &&
+                step.Moves.Frame(step.Teams, y)?.Attack == Flow.SkillAttack.Slide) return 0x23;
+            return movement;
         }
 
         /// <summary>B4E9: carry set when the challenger's B508 strength exceeds the owner's.</summary>
@@ -166,7 +180,7 @@ namespace Kunio.Game.Core
             if (y > 12) throw new NotSupportedException("Strength lookup index is outside the object table.");
             int index;
             if (y >= 0x0A && ram[0x67C + y] < 0x80) index = 9;
-            else if ((ram[0x459 + y] & 0x7F) == 0x23) index = 8;
+            else if ((BallContactMovement(ram, y) & 0x7F) == 0x23) index = 8;
             else
             {
                 int s = (ram[0x486 + y] & 0x98) >> 3;
@@ -221,19 +235,19 @@ namespace Kunio.Game.Core
         }
 
         /// <summary>B3A0..B4E8 for X=$43 (ball), Y=$44 (candidate), hitboxes at ($2E) and ($30).</summary>
-        private static bool Overlaps(Span<byte> ram, ClassicPrgRom rom)
+        private static bool Overlaps(Span<byte> ram, ClassicPrgRom rom, Flow.SkillPhase? attack = null)
         {
             int x = ram[0x43], y = ram[0x44];
             if ((ram[0x5C] & 0x0C) == 0 && (ram[0xD9 + x] == 0 || ram[0xD9 + y] == 0)) return false;
             if (ClassicStepState.CurrentSkills is { } skills && !skills.Contact(ram)) return false;   // E32.d: T358 06:B3B6 JSR $7390
 
             // Y axis: fixed offset 2 into both hitboxes.
-            if (!AxisPass(ram, rom, 0x34D, 0x360, x, y, 2, 2, 2, 2, 0xE0, firstUsesCarry: true)) return false;
+            if (!AxisPass(ram, rom, 0x34D, 0x360, x, y, 2, 2, 2, 2, 0xE0, firstUsesCarry: true, attack)) return false;
 
             ram[0x1D] = ram[0x1F] = 0; ram[0x1E] = ram[0x20] = 1;
             if (ram[0x4A3 + x] >= 0x80) { ram[0x1D]++; ram[0x1E]--; }
             if (ram[0x4A3 + y] >= 0x80) { ram[0x1F]++; ram[0x20]--; }
-            if (!AxisPass(ram, rom, 0x314, 0x327, x, y, ram[0x1D], ram[0x20], ram[0x1E], ram[0x1F], 0xE0, firstUsesCarry: false)) return false;
+            if (!AxisPass(ram, rom, 0x314, 0x327, x, y, ram[0x1D], ram[0x20], ram[0x1E], ram[0x1F], 0xE0, firstUsesCarry: false, attack)) return false;
 
             // Z axis: offsets 4/3, the reverse test swaps hitbox order.
             return AxisPassZ(ram, rom, x, y);
@@ -245,13 +259,13 @@ namespace Kunio.Game.Core
         /// both reverse tests branch on the sign flag with the carry chained between subtractions.
         /// </summary>
         private static bool AxisPass(Span<byte> ram, ClassicPrgRom rom, int lo, int hi, int x, int y,
-            int forwardBall, int forwardPlayer, int reverseBall, int reversePlayer, int mask, bool firstUsesCarry)
+            int forwardBall, int forwardPlayer, int reverseBall, int reversePlayer, int mask, bool firstUsesCarry, Flow.SkillPhase? attack)
         {
             if (!Difference(ram, lo, hi, x, y, mask, out bool negative)) return false;
             if (!negative)
             {
                 bool carry = true;
-                int r = ClassicCpuSpace.Sbc(ram[0x34], Indirect(ram, rom, 0x2E, forwardBall), ref carry);
+                int r = ClassicCpuSpace.Sbc(ram[0x34], Extent(ram, rom, forwardBall, attack), ref carry);
                 bool toReverse = firstUsesCarry ? !carry : r >= 0x80;
                 if (!toReverse)
                 {
@@ -263,10 +277,32 @@ namespace Kunio.Game.Core
             if (!Difference(ram, lo, hi, y, x, mask, out negative)) return false;
             if (negative) return true;
             bool c = true;
-            int s = ClassicCpuSpace.Sbc(ram[0x34], Indirect(ram, rom, 0x2E, reverseBall), ref c);
+            int s = ClassicCpuSpace.Sbc(ram[0x34], Extent(ram, rom, reverseBall, attack), ref c);
             if (s >= 0x80) return true;
             s = ClassicCpuSpace.Sbc(s, Indirect(ram, rom, 0x30, reversePlayer), ref c);
             return s >= 0x80;
+        }
+
+        private static byte Extent(Span<byte> ram, ClassicPrgRom rom, int index, Flow.SkillPhase? attack)
+        {
+            if (attack != null)
+            {
+                if (index == 1 && attack.Reach > 0) return (byte)attack.Reach;
+                if (index == 2 && attack.WidthY > 0) return (byte)attack.WidthY;
+            }
+            return Indirect(ram, rom, 0x2E, index);
+        }
+
+        /// <summary>Plan view of the attacking box for the editor. Use the same B54B and B545 lookups as the match.</summary>
+        public static (int Rear, int Front, int Side) AttackBounds(Flow.SkillPhase phase, ClassicPrgRom rom)
+        {
+            if (phase.Attack == Flow.SkillAttack.None) return default;
+            Span<byte> ram = stackalloc byte[ClassicMatch.StateSize];
+            ram.Clear();
+            int y = SelectTable(ram, rom, 0xB54B, phase.ContactMovement) + 1;
+            if (!Lookup(ram, 0, ref y, rom)) return default;
+            LoadPointer(ram, rom, y, 0x2E);
+            return (Extent(ram, rom, 0, phase), Extent(ram, rom, 1, phase), Extent(ram, rom, 2, phase));
         }
 
         /// <summary>Z axis (B486..B4E0): offsets 4/3; the reverse test reads ($30) before ($2E).</summary>
