@@ -333,33 +333,44 @@ public partial class ArtEditorView
         return true;
     }
 
+    // Escape cancels the active edit. Closing the frame is an explicit action.
+    public override void _Input(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true, Keycode: Key.Escape } || !IsVisibleInTree()) return;
+        if (_editing) EndColour(false);
+        else if (HasSelection || Pasting || _canvas.Dragging) ResetSelection();
+        else return;
+        GetViewport().SetInputAsHandled();
+    }
+
     public override void _ShortcutInput(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true, Echo: false } key || !IsVisibleInTree() || !_editable) return;
-        if (_editing)
+        if (_editing) return;
+        if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit || key.AltPressed) return;
+        Key code = key.PhysicalKeycode == Key.None ? key.Keycode : key.PhysicalKeycode;
+        if (key.CtrlPressed || key.MetaPressed)
         {
-            if (key.Keycode != Key.Escape) return;
-            EndColour(false);
+            if (code == Key.C && HasSelection) CopyArea();
+            else if (code == Key.V && _clipboard.Content != null) BeginPaste();
+            else if (code == Key.Y || code == Key.Z && key.ShiftPressed) Redo();
+            else if (code == Key.Z) Undo();
+            else return;
         }
-        else
+        else switch (code)
         {
-            if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit || key.AltPressed) return;
-            Key code = key.PhysicalKeycode == Key.None ? key.Keycode : key.PhysicalKeycode;
-            if (key.CtrlPressed || key.MetaPressed)
-            {
-                if (code == Key.Y || code == Key.Z && key.ShiftPressed) Redo();
-                else if (code == Key.Z) Undo();
-                else return;
-            }
-            else switch (code)
-            {
-                case Key.X: Swap(); break;
-                case Key.B: SelectTool(Tool.Pencil); break;
-                case Key.E: SelectTool(Tool.Eraser); break;
-                case Key.G: SelectTool(Tool.Fill); break;
-                case Key.I: SelectTool(Tool.Picker); break;
-                default: return;
-            }
+            case Key.Delete when HasSelection: EraseArea(); break;
+            case Key.L: SelectTool(Tool.Line); break;
+            case Key.R: SelectTool(Tool.Rectangle); break;
+            case Key.O: SelectTool(Tool.Ellipse); break;
+            case Key.M: SelectTool(Tool.Select); break;
+            case Key.D: SelectTool(Tool.Replace); break;
+            case Key.X: Swap(); break;
+            case Key.B: SelectTool(Tool.Pencil); break;
+            case Key.E: SelectTool(Tool.Eraser); break;
+            case Key.G: SelectTool(Tool.Fill); break;
+            case Key.I: SelectTool(Tool.Picker); break;
+            default: return;
         }
         GetViewport().SetInputAsHandled();
     }

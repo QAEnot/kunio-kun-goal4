@@ -26,6 +26,7 @@ public partial class SkillsView
     // Replay the movement profiles on a flat pitch with no weather or other players.
     private void Restart()
     {
+        InvalidateFrames();
         _path.Clear();
         _playing = false;
         _elapsed = 0;
@@ -80,7 +81,9 @@ public partial class SkillsView
 
     private void Toggle()
     {
+        if (!_playing && !_loop.ButtonPressed && _tick + 1 == _path.Count) _tick = 0;
         _playing = !_playing;
+        _elapsed = 0;
         Redraw();
     }
 
@@ -94,10 +97,21 @@ public partial class SkillsView
     public override void _Process(double delta)
     {
         if (!_playing || !IsVisibleInTree() || _skill == null) return;
-        _elapsed += delta;
-        if (_elapsed < 0.1) return;
-        _elapsed %= 0.1;
-        _tick = (_tick + 1) % _path.Count;
+        Advance(delta);
+    }
+
+    private void Advance(double delta)
+    {
+        _elapsed += delta * Rates[_rate.Selected];
+        int steps = (int)_elapsed;
+        if (steps < 1) return;
+        _elapsed -= steps;
+        if (!_loop.ButtonPressed && _tick + steps >= _path.Count)
+        {
+            _tick = _path.Count - 1;
+            _playing = false;
+        }
+        else _tick = (_tick + steps) % _path.Count;
         Redraw();
     }
 
@@ -109,9 +123,10 @@ public partial class SkillsView
         if (_skill!.InAir || _skill.Phases.Any(p => p.Jump != SkillJump.None))
             _counter.Text += " · " + (_skill.InAir && PreviewHeight == 0 ? T("landed") : _t.Format("editor.moves.altitude", PreviewHeight));
         _canvas.QueueRedraw();
+        _timeline.QueueRedraw();
     }
 
-    private byte[] Frame(PhaseDraft p)
+    private byte[] Frame(PhaseDraft p, int tick = -1)
     {
         if (p.Pixels != null) return p.Pixels;
         var art = _editor.ArtView;
@@ -119,9 +134,10 @@ public partial class SkillsView
         int pose = p.Pose;
         if (pose < 0)
         {
-            var frames = art.Animations.States.FirstOrDefault(s => s.Index == _path[_tick].Action)?.Frames;
+            if (tick < 0) tick = _tick;
+            var frames = art.Animations.States.FirstOrDefault(s => s.Index == _path[tick].Action)?.Frames;
             if (frames is not { Count: > 0 }) return [];
-            pose = frames[_tick % frames.Count];
+            pose = frames[tick % frames.Count];
         }
         var cell = TeamArtSheet.Layout(art.Image, art.Art, art.Body, _character, pose, _character == 5);
         for (int i = 0; i < cell.Index.Length; i++) cell.Index[i] &= 15;
@@ -191,7 +207,8 @@ public partial class SkillsView
         dialog.PopupCentered(new Vector2I(800, 500));
     }
 
-    private ConfirmationDialog? _paintDialog;
+    private Window? _paintDialog;
+    private Button _acceptFrame = null!;
     private Label _paintTitle = null!;
     internal ArtEditorView? Painter { get; private set; }
     private byte[] _initial = [];
@@ -210,29 +227,36 @@ public partial class SkillsView
         if (_playing) Toggle();
         if (_paintDialog == null)
         {
-            _paintDialog = new ConfirmationDialog
+            // ConfirmationDialog consumes Esc before the canvas can cancel a selection or a colour preview.
+            _paintDialog = new Window
             {
-                Exclusive = true, Borderless = true, DialogHideOnOk = false, OkButtonText = _t["editor.art.accept_frame"],
-                CancelButtonText = _t["editor.art.cancel"], Theme = _editor.Theme
+                Exclusive = true, Transient = true, Borderless = true, Visible = false, Theme = _editor.Theme
             };
             AddChild(_paintDialog);
-            var scroll = new ScrollContainer();
-            _paintDialog.AddChild(scroll);
-            Painter = new ArtEditorView(_t, frameMode: true) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            scroll.AddChild(Painter);
+            var background = new ColorRect { Color = EditorTheme.Panel };
+            _paintDialog.AddChild(background);
+            background.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            var layout = Put(background, new VBoxContainer());
+            layout.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, margin: 10);
+            var scroll = Put(layout, new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill });
+            Painter = Put(scroll, new ArtEditorView(_t, frameMode: true) { SizeFlagsHorizontal = SizeFlags.ExpandFill });
             _paintTitle = new Label { Modulate = EditorTheme.Accent };
             Painter.AddChild(_paintTitle);
             Painter.MoveChild(_paintTitle, 0);
-            Painter.PreviewChanged += () => _paintDialog.GetOkButton().Disabled = Painter.EditingColour;
-            _paintDialog.Confirmed += () => { if (ApplyPainting()) _paintDialog.Hide(); };
-            _paintDialog.Canceled += () => Painter.EndColour(false);
+            var buttons = Put(layout, new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center });
+            buttons.AddThemeConstantOverride("separation", 20);
+            _acceptFrame = ButtonOf(buttons, _t["editor.art.accept_frame"], () => { if (ApplyPainting()) _paintDialog.Hide(); });
+            ButtonOf(buttons, _t["editor.art.cancel"], _paintDialog.Hide);
+            _paintDialog.CloseRequested += _paintDialog.Hide;
+            Painter.PreviewChanged += () => _acceptFrame.Disabled = Painter.EditingColour;
         }
         _paintDialog.Title = _t.Format("editor.art.edit_frame", _phase + 1);
         _paintTitle.Text = _paintDialog.Title;
-        _paintDialog.GetOkButton().Disabled = false;
+        _acceptFrame.Disabled = false;
         _initial = Frame(Phase);
         if (_initial.Length == 0) _initial = new byte[Width * Height];
         Painter!.OpenFrame(_editor.ArtView, _character, _initial);
+        Painter.SetNeighbours(PhaseFrame(_phase - 1, last: true), PhaseFrame(_phase + 1));
         return true;
     }
 
