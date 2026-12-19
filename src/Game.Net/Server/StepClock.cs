@@ -18,6 +18,8 @@ namespace Kunio.Game.Net.Server
         /// <param name="t0Ms">The due time of step 0, in milliseconds of the server's clock.</param>
         public StepClock(long t0Ms) => Rebase(t0Ms);
 
+        internal StepClock(long t0Ms, int step) : this(t0Ms) => Step = step;
+
         /// <summary>The step whose due time is <see cref="DueUnits"/>.</summary>
         public int Step { get; private set; }
 

@@ -74,6 +74,38 @@ namespace Kunio.Game.Net.Lobbies
         }
 
         public string RoomName { get; private set; }
+
+        // Start with an empty roster. Only fresh authenticated connections can reclaim a
+        // controller. A draft interrupted before kickoff restarts with the room's settings.
+        internal void Restore(LobbyState previous)
+        {
+            RoomName = previous.RoomName;
+            Series = previous.Series;
+            if (previous.Phase == LobbyPhase.Match || previous.Phase == LobbyPhase.Result)
+            {
+                Phase = previous.Phase;
+                Config = previous.Config;
+                Kits = previous.Kits;
+                for (int side = 0; side < 2; side++)
+                {
+                    _mod[side] = previous.ModTeams[side];
+                    _picks[side] = previous.Pick(side);
+                    _music[side] = previous.Music[side];
+                }
+            }
+            else Config = ConfigEdit.Humans(previous.Config, 0, 0);
+            Changed();
+        }
+
+        internal void ReplaceMissingCaptains()
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                int n = Config.Lineup(side).Captain;
+                if (n != 0 && HolderOf(n) == 0) Succeed(n);
+            }
+            Changed();
+        }
         public ushort Revision { get; private set; }
         public LobbyPhase Phase { get; private set; }
         public MatchConfig Config { get; private set; }

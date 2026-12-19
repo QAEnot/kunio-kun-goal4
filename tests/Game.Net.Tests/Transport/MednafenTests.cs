@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Messages;
@@ -34,6 +35,11 @@ public sealed class MednafenTests
         private readonly TcpClient _tcp;
         private readonly NetworkStream _stream;
         public byte[] Login { get; }
+        public void RosterEcho(ITransport endpoint)
+        {
+            Until(() => _tcp.Available >= 6, endpoint.Poll);
+            Assert.Equal(new byte[] { 0x94, 1, 0, 0, 0, 1 }, Read(6));
+        }
         public byte[] Nick { get; }
 
         public Wire(TcpListener server, ITransport endpoint)
@@ -132,7 +138,11 @@ public sealed class MednafenTests
         server.Poll();
         Assert.Empty(ids);
         host.Write(h[3..].Concat(Wire.Frame(0x81, [])).Concat(a.Player(0xa0)).Concat(b.Player(0xa0)).ToArray());
-        a.Write(host.Player(0xa0).Concat(a.Player(0xb0)).ToArray());
+        // The relay can put us in a free slot before the host, even with a fragmented list.
+        a.Write(a.Player(0xb0));
+        a.RosterEcho(first);
+        Assert.Null(first.Failure);
+        a.Write(host.Player(0xa0).Concat(Wire.Frame(0x94, [1])).ToArray());
         b.Write(host.Player(0xa0).Concat(a.Player(0xa0)).Concat(b.Player(0xb0)).ToArray());
         void Pump() { server.Poll(); first.Poll(); second.Poll(); }
         Until(() => ids.Count == 3 && one >= 0 && two >= 0, Pump);
@@ -203,8 +213,214 @@ public sealed class MednafenTests
         string? failure = null;
         guest.Disconnected += (_, why) => failure = why;
         wire.Write(oversized ? new byte[] { 255, 255, 255, 255, 128 } : wire.Player(0xb0));
+        if (!oversized)
+        {
+            wire.RosterEcho(guest);
+            wire.Write(Wire.Frame(0x94, [1]));
+        }
         Until(() => failure != null, guest.Poll);
         Assert.Equal(expected, failure);
+    }
+
+    [SkippableFact]
+    public void MednafenRestoreKeepsTheScoreClockAndConfirmedStep()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var config = new MatchConfig(humans0: 1, humans1: 1);
+        var match = ClassicNetMatch.Create(rom, config, 17);
+        var series = new Series(21);
+        var start = new Start(config, series, 17, match.Hash(), 0);
+        var lobby = new LobbyState(12, new LobbySlot[12], 1, new byte[32], config, series, LobbyPhase.Match, "room");
+        for (int i = 0; i < 50; i++) match.Step(new byte[12]);
+        byte[] snapshot = match.SaveState();
+        // Non-zero BCD score fixture at the two HUD bytes used by ClassicNetMatch.Clock.
+        snapshot[0x52E] = 3;
+        snapshot[0x52F] = 2;
+        match.LoadState(snapshot);
+        var session = new Kunio.Game.Net.Client.Rollback.RollbackSession(match, 2);
+        session.Resync(50, snapshot);
+        ulong confirmed = match.Hash();
+        var clock = match.Clock;
+        Assert.True(session.TryAdvance()); // unconfirmed local prediction must not become the authority
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var relay = MednafenTransport.Host(Address, ((IPEndPoint)listener.LocalEndpoint).Port, "room");
+        relay.Recovery = new MednafenRecovery(lobby, start, session.CaptureConfirmed());
+        using var server = new ServerCore(relay, new ServerOptions(RoomKey.FromText("room"), Hello.CurrentGameVersion,
+            new byte[32], () => 0, (cfg, seed) => ClassicNetMatch.Create(rom, cfg, seed)));
+        Assert.Equal(50, server.NextStep);
+        Assert.Equal(confirmed, server.Match!.Hash());
+        Assert.Equal(clock, server.Match.Clock);
+        Assert.Equal(5, server.Match.Clock!.Value.Score0 + server.Match.Clock.Value.Score1);
+    }
+
+    [Fact]
+    public void AutomaticMednafenDoesNotCreateOnRefusal()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var room = new MednafenRoom(Address, ((IPEndPoint)listener.LocalEndpoint).Port, "room", "", true,
+            _ => throw new InvalidOperationException("unexpected creation"));
+        using var wire = new Wire(listener, room);
+        string? failure = null;
+        room.Disconnected += (_, why) => failure = why;
+        wire.Write(Wire.Frame(0x93, Encoding.ASCII.GetBytes("refused")));
+        Until(() => failure != null, room.Poll);
+        Assert.Equal("net.med.refused", failure);
+        Assert.Null(room.Host);
+        Assert.False(listener.Pending());
+    }
+
+    [SkippableFact]
+    public void AutomaticMednafenLobbyTransfersBeforeKickoff()
+    {
+        Skip.IfNot(int.TryParse(Environment.GetEnvironmentVariable("KUNIO_MEDNAFEN_TEST_PORT"), out int port),
+            "Set KUNIO_MEDNAFEN_TEST_PORT for a local Mednafen-Server.");
+        var watch = Stopwatch.StartNew();
+        string secret = Guid.NewGuid().ToString("N");
+        var key = RoomKey.FromText(secret);
+        byte[] hash = new byte[32];
+        MednafenRoom Room() => new(Address, port, secret, "", true,
+            now => new ServerOptions(key, Hello.CurrentGameVersion, hash, now, (_, _) => throw new InvalidOperationException()));
+        NetClient Client(MednafenRoom room, string name) => new(room, key, Hello.CurrentGameVersion, name, hash,
+            "classic", () => watch.ElapsedMilliseconds, _ => throw new InvalidOperationException());
+        void WaitFor(string stage, Func<bool> ready, params NetClient[] clients)
+        {
+            long deadline = watch.ElapsedMilliseconds + 4000;
+            while (!ready())
+            {
+                if (watch.ElapsedMilliseconds >= deadline || clients.Any(c => c.Stage == NetClientStage.Closed))
+                    throw new TimeoutException(stage + " " + string.Join(", ", clients.Select(c =>
+                        $"{c.Name}/{c.Stage}/{c.IsHost}/{c.PlayerId}/{c.Players?.Entries.Count}/{c.Lobby?.Draft.Captain(1)}/{c.CloseText}")));
+                foreach (var client in clients) client.Tick(0);
+                Thread.Sleep(1);
+            }
+        }
+        using var first = Client(Room(), "first");
+        WaitFor("create", () => first.IsHost, first);
+        using var room = Room();
+        using var second = Client(room, "second");
+        WaitFor("join", () => second.Lobby?.Draft.Captain(1) == second.PlayerId && second.SameGameplay, first, second);
+        var token = second.ReconnectToken;
+        first.Dispose();
+        WaitFor("takeover", () => room.Host != null && second.IsHost && second.SameGameplay, second);
+        Assert.False(token.SequenceEqual(second.ReconnectToken));
+        using var third = Client(Room(), "third");
+        WaitFor("after", () => third.SameGameplay && second.Players?.Entries.Count == 2, second, third);
+        Assert.False(third.IsHost);
+    }
+
+    [SkippableFact]
+    public void AutomaticMednafenRoomSurvivesTwoHostChanges()
+    {
+        Skip.IfNot(int.TryParse(Environment.GetEnvironmentVariable("KUNIO_MEDNAFEN_TEST_PORT"), out int port),
+            "Set KUNIO_MEDNAFEN_TEST_PORT for a local Mednafen-Server 0.5.2.");
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        string secret = Guid.NewGuid().ToString("N");
+        var key = RoomKey.FromText(secret);
+        var clock = Stopwatch.StartNew();
+        byte[] hash = new byte[32];
+        var clients = new List<NetClient>();
+        var rooms = new Dictionary<NetClient, MednafenRoom>();
+        var hashes = new Dictionary<NetClient, Dictionary<int, ulong>>();
+        var restored = new Dictionary<NetClient, (int Step, ulong Hash)>();
+        NetClient Join(string name, bool watch = false)
+        {
+            var room = new MednafenRoom(Address, port, secret, "", !watch,
+                now => new ServerOptions(key, Hello.CurrentGameVersion, hash, now,
+                    (config, seed) => ClassicNetMatch.Create(rom, config, seed)) { StartDelayMs = 250 });
+            var c = new NetClient(room, key, Hello.CurrentGameVersion, name, hash, "classic", () => clock.ElapsedMilliseconds,
+                start => ClassicNetMatch.Create(rom, start.Config, start.Seed), role: watch ? HelloRole.Watch : HelloRole.Play);
+            rooms.Add(c, room);
+            hashes[c] = new();
+            c.MatchStarted += m =>
+            {
+                if (m.Session.ConfirmedSteps > 0) restored[c] = (m.Session.ConfirmedSteps, m.Session.Match.Hash());
+                m.Session.StepConfirmed += (k, h) => hashes[c][k] = h;
+            };
+            clients.Add(c);
+            return c;
+        }
+        void Wait(Func<bool> done, Action? step = null)
+        {
+            long until = clock.ElapsedMilliseconds + 10000;
+            while (!done())
+            {
+                if (clock.ElapsedMilliseconds > until)
+                    throw new TimeoutException(string.Join(", ", clients.Select(c =>
+                        $"{c.Name}/{c.Stage}/{c.IsHost}/{c.Lobby?.Phase}/{c.HumanNumber}/{c.Match?.Session.ConfirmedSteps}/{rooms[c].Migrating}")));
+                foreach (var c in clients)
+                {
+                    c.Tick((byte)(1 + (clock.ElapsedMilliseconds / 160 + c.PlayerId) % 4));
+                    Assert.True(c.Stage != NetClientStage.Closed, c.Name + " " + c.CloseText);
+                }
+                step?.Invoke();
+                Thread.Sleep(2);
+            }
+        }
+
+        try
+        {
+            using (var alone = Join("watch", true))
+            {
+                Until(() => alone.Stage == NetClientStage.Closed, () => alone.Tick(0));
+                Assert.Contains("net.med.absent", alone.CloseText);
+                Assert.Null(rooms[alone].Host);
+                clients.Remove(alone);
+            }
+            Join("one");
+            Join("two");
+            Join("three");
+            Wait(() => clients.All(c => c.SameGameplay && c.Players?.Entries.Count == 3 && c.Players.Entries.All(p => p.Matches)));
+            var host = Assert.Single(clients.Where(c => rooms[c].Host != null));
+            Assert.True(host.IsHost);
+            var players = clients.OrderBy(c => c.PlayerId).ToArray();
+            Assert.Same(host, players[0]);
+            Assert.Equal(host.PlayerId, host.Lobby!.Draft.Captain(0));
+            var next = players[1];
+            var last = players[2];
+            host.Request(LobbyAction.Select, last.PlayerId);
+            Wait(() => clients.All(c => c.Lobby!.Draft.Selected(0) == last.PlayerId));
+            host.Request(LobbyAction.Place, 0, 1);
+            Wait(() => clients.All(c => c.Lobby!.Draft.Place(last.PlayerId) == (0, 1)));
+            var pilots = players.Select((c, i) => new LobbyPilot(c, i + 1, i == 1 ? 5 : 3)).ToArray();
+            Wait(() => clients.All(c => c.Match != null), () => { foreach (var p in pilots) p.Step(); });
+            var spectator = Join("viewer", true);
+            Wait(() => clients.All(c => c.Match?.Session.ConfirmedSteps >= 35));
+            var seed = host.LastStart!.Seed;
+            var old = next.Match!;
+            var token = last.ReconnectToken;
+            int before = old.Session.ConfirmedSteps;
+            clients.Remove(host);
+            host.Dispose(); // socket loss without Leave
+            Wait(() => next.IsHost && clients.All(c => c.Match?.Session.ConfirmedSteps >= before + 30));
+            Assert.NotSame(old, next.Match);
+            Assert.True(restored[next].Step >= before);
+            Assert.Equal(hashes[next][restored[next].Step - 1], restored[next].Hash);
+            Assert.Equal(restored[next], restored[last]);
+            Assert.Equal(2, next.HumanNumber);
+            Assert.Equal(3, last.HumanNumber);
+            Assert.False(token.SequenceEqual(last.ReconnectToken));
+            Assert.True(spectator.IsSpectator);
+            foreach (var c in clients)
+            {
+                Assert.Equal(seed, c.LastStart!.Seed);
+                Assert.Equal(hashes[next][before + 25], hashes[c][before + 25]);
+                Assert.Equal(0, c.Match!.ResyncRequests);
+            }
+            clients.Remove(next);
+            next.Quit();
+            next.Dispose();
+            Wait(() => last.IsHost && clients.All(c => c.Match?.Session.ConfirmedSteps >= before + 65));
+            Assert.Equal(3, last.HumanNumber);
+            Assert.True(restored[last].Step >= before + 30);
+            Assert.Equal(hashes[last][restored[last].Step - 1], restored[last].Hash);
+            Assert.Equal(hashes[last][before + 60], hashes[spectator][before + 60]);
+            Assert.True(spectator.IsSpectator);
+        }
+        finally { foreach (var c in clients) c.Dispose(); }
     }
 
     [SkippableFact]

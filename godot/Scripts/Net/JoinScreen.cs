@@ -272,10 +272,10 @@ public partial class JoinScreen : UiScreenView
             if (hosting)
             {
                 NetSession.Leave();
-                string room = relay ? _text.Format("net.med.room_name", name) : name + "'s room";
+                string room = name + "'s room";
                 if (System.Text.Encoding.UTF8.GetByteCount(room) > 32) room = name;
-                NetSession.StartHost(port, key, room, relay ? address : null, password);
-                if (!relay) address = "127.0.0.1";
+                NetSession.StartHost(port, key, room);
+                address = "127.0.0.1";
             }
             NetSession.Join(address, port, key, name, role: role, mednafen: relay, password: password);
         }

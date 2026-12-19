@@ -108,6 +108,13 @@ namespace Kunio.Game.Net.Server
                 Thread.Sleep(1);
             }
 
+            if (Relay?.Automatic == true)
+            {
+                // Closing the authority socket triggers the relay's ordered departure event.
+                // ServerShutdown would tell the remaining clients to discard their match.
+                _core.Dispose();
+                return;
+            }
             _core.Shutdown();
             var linger = Stopwatch.StartNew();
             while (linger.ElapsedMilliseconds < ServerHandshake.LingerMs + 200)

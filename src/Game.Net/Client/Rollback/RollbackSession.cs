@@ -231,6 +231,15 @@ namespace Kunio.Game.Net.Client.Rollback
             return true;
         }
 
+        // The relay has delivered its last ordered confirmation. Drain only confirmed steps,
+        // then discard any local prediction by taking the snapshot before that prediction.
+        internal State CaptureConfirmed()
+        {
+            while (_confirmed.ContainsKey(Present) && TryAdvance()) { }
+            return new State(ConfirmedSteps, Present == ConfirmedSteps
+                ? Match.SaveState() : _slots[Mod(ConfirmedSteps)].Snapshot!);
+        }
+
         /// <summary>Simulates step <see cref="Present"/>; false (nothing happens) while the window is full.</summary>
         public bool TryAdvance()
         {

@@ -196,6 +196,8 @@ namespace Kunio.Game.Net.Authentication
                     p.AcceptsReports = reports != null && reports.Length == 1 && reports[0] == 1;
                     p.Protocol = hello.Protocol;
                     p.Simulation = hello.SimulationVersion;
+                    if (!other && _transport is MednafenTransport relay && hello.Tail.Get(Hello.MednafenField) is byte[] candidate)
+                        relay.OfferSuccession(peer, candidate);
                     p.ServerNonce = new byte[Challenge.NonceSize];
                     _random(p.ServerNonce);
                     p.Stage = Stage.AwaitAuth;

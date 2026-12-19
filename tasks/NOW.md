@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E34.c: Automatic Mednafen Play and authenticated listen host migration from confirmed match state (2026-12-19)
 - E10.d: Release v0.4.0 with match statistics, Mednafen and updated ball controls (2026-12-18)
 - E33.a: Optional match referee, statistics archive, player comparisons, room reports and OBS export (2026-12-18)
 - E34.b: Mednafen v2 signed confirmations, match diagnostics and dedicated relay hosting (2026-12-18)
 - E34.a: Experimental Mednafen rooms in the network menu with protected host sessions, 6v6, spectators and reconnect (2026-12-18)
 - E32.j: Hack: short hop, foot shot, directional header and aimed tap or held pass from a real ball stand. Restore ground actions at the feet. SimulationVersion 4. (2026-12-18)
-- E32.i: E32.i: Hack: on the ball (holder on the ground, also just landed) a lone B/A shoots from the ball without A+B: the jump with the ball $30 plus its follow-up (B $37, forward+B $38, A $39, A held + direction pass-shot $85); SimulationVersion 3; tests, docs (2026-12-18)
 
 ## In progress
 - none

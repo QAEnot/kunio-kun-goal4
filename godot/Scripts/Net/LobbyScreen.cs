@@ -638,7 +638,7 @@ public partial class LobbyScreen : Control
         if (c.Lobby is not { } lobby)
         {
             info.Title = _text["net.menu_title"];
-            if (NetSession.Mednafen) lines.Add(new("Mednafen", UiColors.Other));
+            if (NetSession.Mednafen) lines.Add(new(NetSession.Migrating ? _text["net.med.migrating"] : "Mednafen", UiColors.Other));
             if (NetSession.Update is { Optional: false } floor)                 // E30.h: another protocol or simulation: watches
                 lines.Add(new(_text.Format("net.update.watching", floor.Offer.GameVersion), UiColors.Text));
             else lines.Add(new(c.Stage == NetClientStage.Connecting ? _text["net.connecting"] : _text["net.waiting_lobby"], UiColors.Text));

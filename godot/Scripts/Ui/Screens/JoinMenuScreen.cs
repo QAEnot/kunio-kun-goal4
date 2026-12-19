@@ -90,7 +90,9 @@ public sealed class JoinMenuScreen : UiScreen
     {
         var rows = new List<Row> { Row.ConfigName, Row.Transport, Row.Address, Row.Port };
         if (Mednafen) rows.Add(Row.Password);
-        rows.AddRange(new[] { Row.Key, Row.Name, Row.Role, Row.Save, Row.Delete, Row.Host, Row.Join });
+        rows.AddRange(new[] { Row.Key, Row.Name, Row.Role, Row.Save, Row.Delete });
+        if (!Mednafen) rows.Add(Row.Host);
+        rows.Add(Row.Join);
         if (ReconnectText != null) rows.Add(Row.Reconnect);
         rows.Add(Row.Back);
         rows.Add(Row.Debug);
@@ -112,7 +114,9 @@ public sealed class JoinMenuScreen : UiScreen
         if (!keepPassword) _values[(int)Row.Password] = "";
         Mednafen = c.Mednafen;
         Watch = c.Watch;
-        Cursor = Rows().IndexOf(selected == Row.Password && !Mednafen ? Row.Key : selected);
+        if (selected == Row.Password && !Mednafen) selected = Row.Key;
+        if (selected == Row.Host && Mednafen) selected = Row.Join;
+        Cursor = Rows().IndexOf(selected);
     }
 
     /// <summary>Opens <see cref="Prompt"/>; <paramref name="yes"/> or <paramref name="no"/> runs when it is answered.</summary>
@@ -310,6 +314,7 @@ public sealed class JoinMenuScreen : UiScreen
                         Row.Save => _s.Text["net.save_config"],
                         Row.Delete => _s.Text["net.delete_config"],
                         Row.Host => _s.Text["net.host_game"],
+                        Row.Join when _s.Mednafen => _s.Text[_s.Watch ? "net.role.watch" : "net.role.play"],
                         Row.Join => _s.Text["net.join_game"],
                         Row.Reconnect => _s.ReconnectText!,
                         Row.Debug => _s.Text["net.debug"],
@@ -328,8 +333,7 @@ public sealed class JoinMenuScreen : UiScreen
                 Row.Transport => _s.Text["net.direct.hint"],
                 Row.Password => _s.Text["net.med.secret"],
                 Row.Key when _s.Mednafen => _s.Text["net.med.room"],
-                Row.Host when _s.Mednafen => _s.Text["net.med.create"],
-                Row.Join when _s.Mednafen => _s.Text["net.med.enter"],
+                Row.Join when _s.Mednafen => _s.Text[_s.Watch ? "net.med.watch" : "net.med.enter"],
                 _ => "",
             });
             int line = 0;

@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 413 из 414 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 414 из 415 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -361,6 +361,7 @@
 | E34 | **[Experimental Mednafen rooms for native clients](tasks/E34-mednafen/GROUP.md)** | ✅ |  | E31, E30 |  |
 | E34.a | &nbsp;&nbsp;&nbsp;&nbsp;[Experimental native netplay via Mednafen-Server in the network menu](tasks/E34-mednafen/a-relay/TASK.md) | ✅ | 60m | E31, E30 | → codex |
 | E34.b | &nbsp;&nbsp;&nbsp;&nbsp;[Reduce Mednafen traffic and support a dedicated room authority](tasks/E34-mednafen/b-host/TASK.md) | ✅ | 60m | E34.a | → codex |
+| E34.c | &nbsp;&nbsp;&nbsp;&nbsp;[Single Mednafen play action and listen host succession](tasks/E34-mednafen/c-play/TASK.md) | ✅ | 60m | E34.b | → codex |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ✅ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |

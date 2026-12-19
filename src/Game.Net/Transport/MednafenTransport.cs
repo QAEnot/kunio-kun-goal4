@@ -12,7 +12,7 @@ namespace Kunio.Game.Net.Transport
 {
     /// <summary>Experimental native rooms over Mednafen-Server. The host runs ServerCore
     /// with an optional local player. Each remote participant opens one TCP connection.</summary>
-    public sealed class MednafenTransport : ITransport
+    public sealed partial class MednafenTransport : ITransport
     {
         public const int DefaultPort = 4046;
         private const int Local = 1;
@@ -29,14 +29,17 @@ namespace Kunio.Game.Net.Transport
         public int LateInputs => _late;
         public string? Failure => _failure;
         public bool Ready => _joined && !_disposed;
+        internal bool IsLocalHost(int peer) => Automatic && _local != null && peer == Local;
         private readonly Dictionary<int, MednafenSession> _links = new Dictionary<int, MednafenSession>();
         private readonly Dictionary<ulong, int> _routes = new Dictionary<ulong, int>();
         private readonly Dictionary<string, int> _players = new Dictionary<string, int>();
         private readonly Queue<int> _closed = new Queue<int>();
+        private readonly Dictionary<int, (int Channel, byte[] Data)> _earlyHello = new Dictionary<int, (int, byte[])>();
+        internal bool LocalAdmitted { get; set; }
         private readonly Stopwatch _time = Stopwatch.StartNew();
         private int _next = Local;
         private long _lastHostMessage;
-        private bool _joined, _disposed;
+        private bool _joined, _disposed, _readingRoster;
         private string? _failure;
 
         public static MednafenTransport Host(string address, int port, string key, string password = "") =>
@@ -50,13 +53,14 @@ namespace Kunio.Game.Net.Transport
 
         public ITransport LocalClient => _local ?? throw new InvalidOperationException("Only a host has a local client.");
 
-        private MednafenTransport(string address, int port, string key, string password, bool hosting, bool dedicated = false)
+        internal MednafenTransport(string address, int port, string key, string password, bool hosting, bool dedicated = false,
+            MednafenIdentity? identity = null)
         {
             if (string.IsNullOrWhiteSpace(address) || string.IsNullOrWhiteSpace(key) || port < 1 || port > 65535)
                 throw new ArgumentException("Expected a Mednafen address, port and room key.");
             _hosting = hosting;
             if (hosting && !dedicated) _local = new LocalEndpoint();
-            _identity = new MednafenIdentity(key, hosting);
+            _identity = identity ?? new MednafenIdentity(key, hosting);
             try { _wire = new MednafenWire(address, port, _identity, password); }
             catch { _identity.Dispose(); throw; }
         }
@@ -110,7 +114,10 @@ namespace Kunio.Game.Net.Transport
         public void Poll()
         {
             if (_disposed) return;
-            if ((!_joined || !_hosting) && _time.ElapsedMilliseconds - _lastHostMessage >= 8000)
+            // A silent host may still occupy the relay until its idle timeout (30 s on 0.5.2).
+            // Wait for the ordered departure. MednafenWire still detects a dead relay in 8 s.
+            int timeout = _successor != null && ChangingHost != null ? 45000 : 8000;
+            if ((!_joined || !_hosting) && _time.ElapsedMilliseconds - _lastHostMessage >= timeout)
                 _failure ??= "net.med.timeout";
             if (_failure == null)
             {
@@ -129,6 +136,12 @@ namespace Kunio.Game.Net.Transport
                     }
                     if (_local != null && _joined)
                         while (_local.ToHost.TryTake(out var m)) Received?.Invoke(Local, m.Channel, m.Data);
+                    if (LocalAdmitted && _earlyHello.Count > 0)
+                    {
+                        foreach (int peer in new List<int>(_earlyHello.Keys))
+                            if (_earlyHello.Remove(peer, out var hello))
+                                Received?.Invoke(peer, hello.Channel, hello.Data);
+                    }
                     _wire.Flush();
                 }
                 catch (SocketException) { _failure ??= _joined ? "net.med.lost" : "net.med.server"; }
@@ -140,8 +153,18 @@ namespace Kunio.Game.Net.Transport
             if (_failure == null) return;
 
             if (_local != null) _local.Failed = _failure;
-            else if (!_hosting) Disconnected?.Invoke(_joined ? Local : -1, _failure);
+            else if (!_hosting) Disconnected?.Invoke(_joined && _expectedHost == null ? Local : -1, _failure);
             Dispose();
+        }
+
+        private void FinishRoster()
+        {
+            _readingRoster = false;
+            if (!_hosting && !_links.ContainsKey(Local)) { _failure = "net.med.absent"; return; }
+            _joined = true;
+            _lastHostMessage = _time.ElapsedMilliseconds;
+            if (!_hosting || _local != null) Connected?.Invoke(Local);
+            if (_local != null) _local.Ready = true;
         }
 
         private void OnFrame(byte command, ReadOnlySpan<byte> body)
@@ -151,6 +174,7 @@ namespace Kunio.Game.Net.Transport
             {
                 case 0: case 0x81: return;  // port sample and emulator state request, handled by our own Start/State
                 case 0x94:
+                    if (_readingRoster && body.Length == 1 && body[0] == 1) { FinishRoster(); return; }
                     if (_awaitingEcho && body.Length == 8 && BinaryPrimitives.ReadInt64LittleEndian(body) == _echoAt)
                     {
                         _awaitingEcho = false;
@@ -165,19 +189,27 @@ namespace Kunio.Game.Net.Transport
                     string name = Encoding.ASCII.GetString(body.Slice(8));
                     if (command == 0xb0)
                     {
-                        if (_joined || name != _identity.Name || BinaryPrimitives.ReadUInt32LittleEndian(body) != 0)
+                        if (_joined || _readingRoster || name != _identity.Name || BinaryPrimitives.ReadUInt32LittleEndian(body) != 0)
                         { _failure = "net.med.protocol"; return; }
-                        if (!_hosting && !_links.ContainsKey(Local)) { _failure = "net.med.absent"; return; }
-                        _joined = true;
-                        _lastHostMessage = _time.ElapsedMilliseconds;
-                        if (!_hosting || _local != null) Connected?.Invoke(Local);
-                        if (_local != null) _local.Ready = true;
+                        // SendPlayerList walks slots, so YOUJOINED can precede PLAYERJOINED.
+                        // The echo response is ordered after the entire initial roster.
+                        if ((!_hosting && !_links.ContainsKey(Local)) || (Automatic && Recovery == null))
+                        {
+                            _readingRoster = true;
+                            _wire.Enqueue(new byte[] { 0x94, 1, 0, 0, 0, 1 });
+                        }
+                        else FinishRoster();
                     }
                     else if (command == 0xa0) Announce(name);
-                    else if (_players.TryGetValue(name, out int peer)) Remove(peer);
+                    else if (_players.TryGetValue(name, out int peer))
+                    {
+                        if (!_hosting && _joined && _successor != null && ChangingHost != null)
+                            BeginHandoff(peer);
+                        else Remove(peer);
+                    }
                     return;
                 case 0x80:
-                    if (!_joined || body.Length < MednafenSession.Overhead) return;
+                    if ((!_joined && !(_hosting && _readingRoster)) || body.Length < MednafenSession.Overhead) return;
                     if (body[8] == MednafenBroadcast.Direction)
                     {
                         if (!_hosting && _broadcast?.Read(body) is byte[] plain)
@@ -194,12 +226,24 @@ namespace Kunio.Game.Net.Transport
                     if (data == null) return;
                     if (data.Length == 0) { Remove(from); return; }
                     if (!_hosting) _lastHostMessage = _time.ElapsedMilliseconds;
+                    if (body[9] == SuccessionChannel)
+                    {
+                        ReadSuccession(data);
+                        return;
+                    }
                     if (body[9] == MednafenBroadcast.KeysChannel)
                     {
                         _broadcast?.Dispose();
                         _broadcast = MednafenBroadcast.Open(data);
                         CryptographicOperations.ZeroMemory(data);
                         if (_broadcast == null) _failure = "net.med.protocol";
+                        return;
+                    }
+                    // Guests can send Hello even before our roster echo. Admit the local player
+                    // first so it owns the first captain slot. Only Hello precedes Challenge.
+                    if (Automatic && !LocalAdmitted)
+                    {
+                        if (!_earlyHello.TryAdd(from, (body[9], data))) Disconnect(from);
                         return;
                     }
                     Received?.Invoke(from, body[9], data);
@@ -218,10 +262,12 @@ namespace Kunio.Game.Net.Transport
             {
                 // A second host sees the existing authority in the initial roster.
                 using var previous = _identity.Open(name, remoteHost: true);
-                if (previous != null) _failure = "net.med.taken";
-                return;
+                if (previous != null) { _failure = "net.med.taken"; return; }
+                // A probing guest may still be waiting for its roster echo when we arrive.
+                // It can see our announcement and send Hello on that same socket.
+                if (!Automatic) return;
             }
-            if (!_hosting && (_joined || _links.Count > 0)) return;
+            if (!_hosting && ((_joined && name != _expectedHost) || _links.Count > 0)) return;
             MednafenSession? link = _identity.Open(name, remoteHost: !_hosting);
             if (link == null) return;
             if (_routes.ContainsKey(link.Id) || _links.Count >= 31) { link.Dispose(); return; }
@@ -230,6 +276,12 @@ namespace Kunio.Game.Net.Transport
             _links.Add(peer, link);
             _routes.Add(link.Id, peer);
             if (_hosting) Connected?.Invoke(peer);
+            else if (_joined)
+            {
+                _expectedHost = null;
+                _lastHostMessage = _time.ElapsedMilliseconds;
+                Connected?.Invoke(Local);
+            }
         }
 
         public void Disconnect(int peer)
@@ -247,6 +299,8 @@ namespace Kunio.Game.Net.Transport
             MednafenSession link = _links[peer];
             _routes.Remove(link.Id);
             _links.Remove(peer);
+            _earlyHello.Remove(peer);
+            _candidates.Remove(peer);
             foreach (var pair in _players)
                 if (pair.Value == peer) { _players.Remove(pair.Key); break; }
             link.Dispose();
