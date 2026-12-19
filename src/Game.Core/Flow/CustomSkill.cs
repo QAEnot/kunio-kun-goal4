@@ -15,6 +15,8 @@ namespace Kunio.Game.Core.Flow
         public const int Width = 72, Height = 64, AnchorX = 32, AnchorY = 48;
         public const int MaxSteps = 120;
         private readonly byte[]? _pixels;
+        private readonly byte[]? _layers;
+        public ReadOnlySpan<byte> Layers => _layers;
         public int Steps { get; }
         public int Direction { get; }
         public int Speed { get; }
@@ -36,7 +38,7 @@ namespace Kunio.Game.Core.Flow
 
         public SkillPhase(int steps, int direction, int speed, int pose = -1, byte[]? pixels = null, SkillJump jump = SkillJump.None,
             SkillAttack attack = SkillAttack.None, bool protectedFromHits = false, int reach = 0, int widthY = 0,
-            SkillSound sound = SkillSound.None, SkillEffect effect = SkillEffect.None)
+            SkillSound sound = SkillSound.None, SkillEffect effect = SkillEffect.None, byte[]? layers = null)
         {
             if (steps < 1 || steps > MaxSteps || !CustomSkill.ValidDirection(direction) ||
                 speed < 0 || speed > 15 || pose < -1 || pose > 255 || (uint)jump > (uint)SkillJump.High)
@@ -51,6 +53,13 @@ namespace Kunio.Game.Core.Flow
                 if (pose != -1 || pixels.Length != Width * Height || Array.Exists(pixels, p => p > 15) || !Array.Exists(pixels, p => p != 0))
                     throw new ArgumentException("Invalid skill frame.");
                 _pixels = (byte[])pixels.Clone();
+            }
+            if (layers != null)
+            {
+                var drawing = Sprites.PixelLayers.DecodeFrame(layers);
+                if (pixels == null || !drawing.Flatten().AsSpan().SequenceEqual(pixels))
+                    throw new ArgumentException("Skill frame and layers differ.");
+                _layers = (byte[])layers.Clone();
             }
             Steps = steps;
             Direction = direction;

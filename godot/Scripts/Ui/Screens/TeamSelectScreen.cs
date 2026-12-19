@@ -60,7 +60,7 @@ public sealed class TeamSelectScreen : UiScreen
     /// <summary>E7.o: a row of the list: the classic team <paramref name="Look"/> (0-13) the match plays as and shows until E7.g, and for a
     /// mod team its stable id and name (null: the classic team itself). E7.x: <paramref name="Number"/> is the team's registry number in a
     /// network lobby (TeamPick, NETPLAY.md §5), -1: the look.</summary>
-    public sealed record TeamRow(int Look, string? StableId = null, string? Name = null, int Number = -1)
+    public sealed record TeamRow(int Look, string? StableId = null, string? Name = null, int Number = -1, int Art = -1)
     {
         /// <summary>E7.x: the number a network pick sends.</summary>
         public int Pick => Number >= 0 ? Number : Look;
@@ -506,6 +506,8 @@ public sealed class TeamSelectScreen : UiScreen
                     keeper = kit.Keeper;
                 }
                 int fx = side == 0 ? 96 : 168, kx = side == 0 ? 56 : 208;
+                var shown = _s.Series.Pick(side) < 0 ? _s.UnderRow(side) : _s._picked[side];
+                if (shown is { Art: >= 0 } && shown.Look == team) team = shown.Art;
                 canvas.Objects.Add(new UiObject(T358SpriteImage.PlayerType, 0, fx, 200 - 7, team, 0, Kit: field, Facing: side == 1));
                 canvas.Objects.Add(new UiObject(T358SpriteImage.PlayerType, 0x50, kx, 216 - 7, team, TeamLineup.Goalkeeper,
                     Keeper: true, Kit: keeper, Facing: side == 1));

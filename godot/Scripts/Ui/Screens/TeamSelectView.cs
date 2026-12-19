@@ -61,7 +61,8 @@ public partial class TeamSelectView : UiScreenView
         foreach (int t in TeamSelectScreen.Order)
             if (!hidden.Contains(content.Teams.ClassicId(t))) rows.Add(new TeamSelectScreen.TeamRow(t));
         foreach (var e in content.Teams.ModTeams)
-            if (!hidden.Contains(e.StableId)) rows.Add(new TeamSelectScreen.TeamRow(e.ClassicIndex, e.StableId, e.Name(text)));
+            if (!hidden.Contains(e.StableId))
+                rows.Add(new TeamSelectScreen.TeamRow(e.ClassicIndex, e.StableId, e.Name(text), Art: KunioSession.ArtTeam(e)));
         return rows;
     }
 

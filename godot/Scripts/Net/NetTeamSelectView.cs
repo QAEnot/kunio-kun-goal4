@@ -68,7 +68,8 @@ public partial class NetTeamSelectView : UiScreenView
         foreach (int t in TeamSelectScreen.Order) rows.Add(new TeamSelectScreen.TeamRow(t, Number: t));
         var entries = content.Teams.Entries;
         for (int n = MatchConfig.TeamCount; n < entries.Count; n++)
-            rows.Add(new TeamSelectScreen.TeamRow(entries[n].ClassicIndex, entries[n].StableId, entries[n].Name(text), n));
+            rows.Add(new TeamSelectScreen.TeamRow(entries[n].ClassicIndex, entries[n].StableId, entries[n].Name(text), n,
+                KunioSession.ArtTeam(entries[n])));
         return rows;
     }
 

@@ -255,7 +255,7 @@ public partial class SkillsView
         _acceptFrame.Disabled = false;
         _initial = Frame(Phase);
         if (_initial.Length == 0) _initial = new byte[Width * Height];
-        Painter!.OpenFrame(_editor.ArtView, _character, _initial);
+        Painter!.OpenFrame(_editor.ArtView, _character, _initial, Phase.Layers);
         Painter.SetNeighbours(PhaseFrame(_phase - 1, last: true), PhaseFrame(_phase + 1));
         return true;
     }
@@ -266,9 +266,11 @@ public partial class SkillsView
         if (Painter.EditingColour) { Painter.Notify(_t["editor.art.finish_colour"]); return false; }
         if (!pixels.Any(v => v != 0)) { Painter.Notify(_t["editor.art.empty_frame"]); return false; }
         _editor.ArtView.SetPlayerColours(_character, Painter.Art.Colours[_character]);
-        if (!pixels.AsSpan().SequenceEqual(_initial))
+        var layers = Painter.FrameLayers;
+        if (!pixels.AsSpan().SequenceEqual(_initial) || !layers.AsSpan().SequenceEqual(Phase.Layers))
         {
             Phase.Pixels = pixels.ToArray();
+            Phase.Layers = layers;
             Phase.Pose = -1;
             SelectPhase(_phase);
             Change();
@@ -320,6 +322,7 @@ public partial class SkillsView
         }
         if (!pixels.Any(v => v != 0)) return false;
         Phase.Pixels = pixels;
+        Phase.Layers = null;
         Phase.Pose = -1;
         SelectPhase(_phase);
         Change();

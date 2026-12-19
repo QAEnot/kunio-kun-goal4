@@ -744,7 +744,7 @@ public partial class RomPicker : Control
                 && artView.Import(Kunio.Game.Content.TeamFiles.TeamArtSheet.Export(image, a0, 5))
                 && a0.ToBytes().AsSpan().SequenceEqual(Kunio.Game.Core.Sprites.TeamArt.FromImage(image, 5).ToBytes());
             artView.Art?.SetHeadPixel(0, 0, 0, 0, artView.Art.HeadPixel(0, 0, 0, 0) ^ 1);
-            if (artView.Art != null) PaletteSmoke(artView);
+            if (artView.Art != null) { PaletteSmoke(artView); LayerSmoke(artView); }
             int states = artView.Animations.States.Count;                           // E7.r: the match states with their frames
             art &= KunioSession.SpriteImage == null || states >= 20 && artView.Animations.States.All(s => s.Frames.Count > 0);
             if (!view.Skills.NewSkill()) throw new InvalidOperationException("New custom skill");
@@ -769,6 +769,8 @@ public partial class RomPicker : Control
                 DrawingSmoke(paint);
                 if (!view.Skills.PreparePainter() || !paint.FramePixels!.SequenceEqual(previous))
                     throw new InvalidOperationException("Cancelled drawing leaked into phase");
+                paint.AddLayer();
+                paint.RenameLayer("Stripe");
                 paint.Choose(11);
                 paint.Paint(0);
                 paint.Paint(1);
@@ -782,6 +784,12 @@ public partial class RomPicker : Control
                     throw new InvalidOperationException("Frame working copy");
                 if (!artView.Undo() || artView.Character != paint.Character || !artView.Redo())
                     throw new InvalidOperationException("Skill palette undo target");
+                if (!view.Skills.PreparePainter() || paint.FrameLayers == null || paint.FramePixels![1] != 11)
+                    throw new InvalidOperationException("Reopening painted layers");
+                paint.SelectLayer(0);
+                paint.SetLayerVisibility(false);
+                if (!paint.FramePixels.SequenceEqual(previous) || !paint.Undo() || paint.FramePixels[0] != 11)
+                    throw new InvalidOperationException("Original skill frame underneath layer");
                 if (!view.Skills.CopyFrame()) throw new InvalidOperationException("Copy skill frame");
             }
             if (!view.Skills.NewSkill(Kunio.Client.TeamEditor.SkillsView.Preset.Jump)) throw new InvalidOperationException("New jump");
@@ -837,6 +845,24 @@ public partial class RomPicker : Control
                     throw new InvalidOperationException("Saved art or frame changed after reload");
                 GD.Print("KUNIO SMOKE PALETTE ok, preview, HEX, cancel, undo, picker, copy, emblem and skill frame reloaded");
                 GD.Print("KUNIO SMOKE DRAWING ok, shapes, replace, selection, flip, move, paste, phase order and frame transfer");
+                var registered = KunioSession.ArtTeam(made);
+                var cell = KunioSession.SpriteImage.PaintedFrame(registered, 0, 0, false).Span;
+                if (cell.IsEmpty || cell[0] != 5 || cell[1] != 4 ||
+                    !KunioSession.SpriteImage.PaintedFrame(registered, 0, 0, true).IsEmpty ||
+                    artView.Art!.Drawing(0, 0, false)?.Layers.Single().Name != "Stripe" ||
+                    artView.Art.BadgeLayers.Layers.Single().Pixels[0] != 10 ||
+                    move.Phases[1].Layers.IsEmpty || !leap.Phases[1].Layers.SequenceEqual(move.Phases[1].Layers) ||
+                    view.Draft.CustomSkills[1].Phases[1].Layers == null)
+                    throw new InvalidOperationException("Layered team lost its editable art");
+                GD.Print("KUNIO SMOKE LAYERS ok, body, keeper, emblem, skill layers and registered match art reloaded");
+                if (Kunio.Client.Ui.MenuSprites.Create(KunioSession.SpriteImage) is { } menu)
+                {
+                    var rgb = new byte[SkillPhase.Width * SkillPhase.Height * 3];
+                    var player = new Kunio.Client.Ui.UiObject(0, 0, SkillPhase.AnchorX, SkillPhase.AnchorY, registered, Facing: true);
+                    menu.Draw(rgb, SkillPhase.Width, SkillPhase.Height, new[] { player });
+                    if (!rgb.AsSpan(6, 3).SequenceEqual(artView.Art.Colours[0].AsSpan(0, 3)))
+                        throw new InvalidOperationException("Layered menu sprite did not use the player's palette");
+                }
             }
             CustomSkillSmoke(made.Record);
             ok &= stored && view.Teams.Count == 16 && made?.StableId == "my-teams/team-1" && made.ClassicIndex == 5
@@ -860,6 +886,49 @@ public partial class RomPicker : Control
             (KunioSession.Prg, KunioSession.Rom, KunioSession.RomPath, KunioSession.SourceName) = (savedPrg, savedRom, savedRomPath, savedSource);
             try { System.IO.Directory.Delete(mods, true); } catch (System.IO.IOException) { }
         }
+    }
+
+    private static void LayerSmoke(Kunio.Client.TeamEditor.ArtEditorView art)
+    {
+        art.SelectTarget(0);
+        if (!art.ShowFrame(0)) throw new InvalidOperationException("Player pose 0");
+        art.EditBody();
+        art.Choose(5);
+        art.Paint(0);
+        art.FinishStroke();
+        art.ResetBody();
+        if (art.IndexAt(0) != 0 || !art.Undo() || (art.IndexAt(0) & 15) != 5)
+            throw new InvalidOperationException("Body reset or undo");
+        art.SelectRole(true);
+        if (art.IndexAt(0) != 0) throw new InvalidOperationException("Body changed goalkeeper");
+        art.SelectRole(false);
+        art.AddLayer();
+        art.RenameLayer("Stripe");
+        art.Choose(4);
+        art.Paint(1);
+        art.FinishStroke();
+        art.Choose(7);
+        art.Paint(2);
+        art.FinishStroke();
+        art.AddLayer(true);
+        art.Choose(9);
+        art.Paint(1);
+        art.FinishStroke();
+        art.MoveLayer(-1);
+        if (art.IndexAt(1) != 4) throw new InvalidOperationException("Layer order");
+        art.MoveLayer(1);
+        art.MergeLayer();
+        if (art.IndexAt(1) != 9 || !art.Undo()) throw new InvalidOperationException("Merge layers");
+        art.DeleteLayer();
+        if (art.IndexAt(1) != 4 || art.Art!.Drawing(0, 0, false)?.Layers.Count != 1)
+            throw new InvalidOperationException("Delete layer");
+        art.SelectTarget(6);
+        art.AddLayer();
+        art.Choose(10);
+        art.Paint(0);
+        art.FinishStroke();
+        if ((art.IndexAt(0) & 15) != 10) throw new InvalidOperationException("Emblem overlay");
+        art.SelectTarget(0);
     }
 
     private static void DrawingSmoke(Kunio.Client.TeamEditor.ArtEditorView paint)

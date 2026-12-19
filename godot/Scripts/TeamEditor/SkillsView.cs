@@ -485,6 +485,7 @@ public partial class SkillsView : ScrollContainer
         if (i > _frames.Length) return;
         Phase.Pose = i == 0 ? -1 : _frames[i - 1];
         Phase.Pixels = null;
+        Phase.Layers = null;
         _pose.Select(i);
         _pose.SetItemDisabled(_frames.Length + 1, true);
         Change();

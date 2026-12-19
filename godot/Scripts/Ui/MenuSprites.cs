@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Core.Sprites;
 
 namespace Kunio.Client.Ui;
@@ -55,6 +56,25 @@ public sealed class MenuSprites
     {
         if (!_image.ObjectFrame(o.Type, o.Frame, _pieces)) return;
         Colours(o);
+        if (o.Type is T358SpriteImage.PlayerType or 4 || o.Type == T358SpriteImage.MenuType && o.Frame >= T358SpriteImage.MenuOwnFrames)
+        {
+            var painted = _image.PaintedFrame(o.Team, o.Character, o.Frame, o.Keeper).Span;
+            if (!painted.IsEmpty)
+            {
+                if (o.Block == 0) Array.Copy(_sets, 0, _row, 36, 12);
+                for (int i = 0; i < painted.Length; i++)
+                {
+                    if (painted[i] == 0) continue;
+                    int dx = i % SkillPhase.Width - SkillPhase.AnchorX;
+                    int x = o.Facing ? o.X + dx : o.X - dx - 1;
+                    if (WrapX) x &= 255;
+                    int y = o.Y + i / SkillPhase.Width - SkillPhase.AnchorY;
+                    if ((uint)x >= width || (uint)y >= height) continue;
+                    _row.AsSpan(3 * painted[i], 3).CopyTo(rgb.AsSpan(3 * (y * width + x)));
+                }
+                return;
+            }
+        }
         for (int k = _pieces.Count - 1; k >= 0; k--)
         {
             T358Piece p = _pieces[k];
@@ -90,7 +110,7 @@ public sealed class MenuSprites
         Stage(0x31, row.Slice(3));
         Stage(0x32, row.Slice(6));
         _image.KitColours(o.Kit, row.Slice(9, 12));
-        if (o.Team >= 0 && o.Team < T358SpriteImage.Teams && o.Character >= 0 && o.Character < T358SpriteImage.PlayersPerTeam)
+        if (o.Team >= 0 && o.Team < _image.TeamCount && o.Character >= 0 && o.Character < T358SpriteImage.PlayersPerTeam)
             _image.CharacterColours(o.Team, o.Character, row.Slice(21, 15));
         if (o.Block == 0) return;
         Span<byte> block = stackalloc byte[39];

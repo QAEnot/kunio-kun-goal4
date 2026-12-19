@@ -142,6 +142,12 @@ namespace Kunio.Game.Presentation.Modern
             if (!_image.PlayerFrame(m, _pieces)) return;
             (int team, int character) = Who(ram, o & 1, o);
             bool keeper = o >= 10;
+            var painted = _image.PaintedFrame(team, character, m, keeper);
+            if (!painted.IsEmpty)
+            {
+                EmitCell(painted, ram, o, x, lifted, limit, flip, facing, parts, full);
+                return;
+            }
             for (int k = 0; k < _pieces.Count; k++)
             {
                 T358Piece p = _pieces[k];
@@ -159,14 +165,14 @@ namespace Kunio.Game.Presentation.Modern
         }
 
         private static void EmitCell(ReadOnlyMemory<byte> image, Span<byte> ram, int o, int x, int lifted, int limit,
-            int flip, int facing, List<SpritePart> parts, bool full)
+            int flip, int facing, List<SpritePart> parts, bool full, bool stadium = false)
         {
             for (int cy = 0; cy < SkillPhase.Height; cy += 8)
             {
                 int dy = cy - SkillPhase.AnchorY;
                 if (limit != 0xFF && (byte)dy >= limit) continue;
                 int y = full ? lifted + dy : (dy + lifted) & 255;
-                if (!full && y >= ram[0x56]) continue;
+                if (!full && !stadium && y >= ram[0x56]) continue;
                 for (int cx = 0; cx < SkillPhase.Width; cx += 8)
                 {
                     int start = cy * SkillPhase.Width + cx;
@@ -237,6 +243,13 @@ namespace Kunio.Game.Presentation.Modern
                 int x = (ram[0x314 + o] | ram[0x327 + o] << 8) - camera, lifted = ram[0x3C2 + o];
                 bool mirrored = ram[0x74 + o] < 0x80;
                 int flip = mirrored ? 0x40 : 0;
+                var painted = _image.PaintedFrame(team, c, m, false);
+                if (!painted.IsEmpty)
+                {
+                    EmitCell(painted, ram, slot, x, lifted, 0xFF, flip, mirrored ? 0 : 128, parts, false, stadium: true);
+                    any = true;
+                    continue;
+                }
                 for (int k = 0; k < _pieces.Count; k++)
                 {
                     T358Piece p = _pieces[k];

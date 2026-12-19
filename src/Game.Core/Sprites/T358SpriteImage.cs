@@ -73,12 +73,13 @@ namespace Kunio.Game.Core.Sprites
         public const int ArtBase = 0x40000000;
 
         private readonly List<(TeamArt Art, int Body)> _art = new List<(TeamArt, int)>();
+        private readonly Dictionary<(int Team, int Character, int Frame, bool Keeper), byte[]> _cells =
+            new Dictionary<(int, int, int, bool), byte[]>();
 
         /// <summary>E7.u: the teams the image draws: the 14 classic teams, then the art added with <see cref="AddArt"/>.</summary>
         public int TeamCount => Teams + _art.Count;
 
-        /// <summary>E7.u: adds a team's own art; the result is the team number to draw it with (14, 15, …). Bodies, flags and the
-        /// vehicle stay those of classic team <paramref name="classicTeam"/> (its template).</summary>
+        /// <summary>Registers a loaded team's artwork. Unmodified poses use the template's body.</summary>
         public int AddArt(TeamArt art, int classicTeam)
         {
             if (art is null) throw new ArgumentNullException(nameof(art));
@@ -88,7 +89,27 @@ namespace Kunio.Game.Core.Sprites
         }
 
         /// <summary>E7.u: removes every added art.</summary>
-        public void ClearArt() => _art.Clear();
+        public void ClearArt() { _art.Clear(); _cells.Clear(); }
+
+        /// <summary>Precompose only poses with custom paint, once per loaded team and role.</summary>
+        public ReadOnlyMemory<byte> PaintedFrame(int team, int character, int frame, bool keeper)
+        {
+            var art = Art(team);
+            if (art == null) return default;
+            var key = (team, character, frame, keeper);
+            if (_cells.TryGetValue(key, out var cached)) return cached;
+            var drawing = art.Drawing(character, frame, keeper);
+            if (drawing == null) return default;
+            if (drawing.Base == null && !drawing.Layers.Any(l => l.Visible && l.Pixels.Any(s => s != 0)))
+            {
+                _cells.Add(key, Array.Empty<byte>());
+                return default;
+            }
+            var slots = new PlayerCell(this, art, Classic(team), character, frame, keeper).Index;
+            for (int i = 0; i < slots.Length; i++) slots[i] &= 15;
+            _cells.Add(key, slots);
+            return slots;
+        }
 
         /// <summary>E7.u: the art of team <paramref name="team"/>, null for a classic team.</summary>
         public TeamArt? Art(int team) => team >= Teams && team < TeamCount ? _art[team - Teams].Art : null;
@@ -524,7 +545,8 @@ namespace Kunio.Game.Core.Sprites
 
         private static int VersusCell(int index) => 0x1C14 + 2 * (index % 6) + 0x20 * (index / 6);
 
-        private const int MenuOuter = 1, MenuOwnFrames = 0x10;
+        private const int MenuOuter = 1;
+        public const int MenuOwnFrames = 0x10;
 
         private static readonly int[] MenuBanks = { 0x54, 0x55, 0x56, 0x57, 0x58, 0x59 };
 
@@ -589,7 +611,12 @@ namespace Kunio.Game.Core.Sprites
             if (rgb.Length < EmblemSize * EmblemSize * 3) throw new ArgumentException("Too small.", nameof(rgb));
             var slots = new byte[EmblemSize * EmblemSize];
             var own = new byte[39];
-            if (Art(team) is { } art) { art.Emblem.CopyTo(slots, 0); art.EmblemColours.CopyTo(own, 0); }
+            if (Art(team) is { } art)
+            {
+                art.Emblem.CopyTo(slots, 0);
+                art.BadgeLayers.Overlay(slots);
+                art.EmblemColours.CopyTo(own, 0);
+            }
             else if (!EmblemSlots(team, slots, own)) return false;
             Span<byte> colours = stackalloc byte[16 * 3];
             if (!StageColour(0x31, colours.Slice(3, 3)) || !StageColour(0x32, colours.Slice(6, 3))) return false;

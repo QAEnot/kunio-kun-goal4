@@ -492,8 +492,20 @@ their tiles with these.
 system (research/notes/SPRITE_TEMPLATE.md, `TeamArt`). "KTEAMAR1"; per character 0-5: 8 192 bytes of heads (256 tiles of 32 bytes,
 planar, the layout of the image's head banks) and 15 bytes (five RGB, palette slots 7-11); the emblem's 56 × 56 colour slots (0-15,
 one byte each); its 39 colour bytes (RGB of slots 3-15). Size 52 425 bytes.
-- The new modes draw the team's players (match, kit, tactics, locker room) with these heads and colours and the versus screen with
-  this emblem; bodies, flags and the vehicle stay the template's. The classic game is unchanged.
+- The new modes draw the team's players with these heads and colours and show its emblem on the versus screen.
+  The template supplies bodies by default, flags and the vehicle. The classic game is unchanged.
+- E27.t writes `KTEAMAR2` when body overrides or paint layers are present. After the same fixed payload comes a little-endian
+  16-bit record count and that many records. Each starts with a strictly increasing little-endian 16-bit key
+  `character * 512 + (keeper ? 256 : 0) + pose` for poses 0–255. Key 3072 denotes the emblem. Each key is followed by a layer stack.
+  Removing all additions restores the original file format.
+- A stack starts with one byte. Its low seven bits give the number of layers (0–8) and bit 7 indicates a replacement base
+  immediately following the byte. A player base represents the unmirrored body without the head. An emblem keeps its original
+  base in the fixed payload. Layers follow from bottom to top. Each has a byte with visibility in bit 7 and UTF-8 name length
+  in bits 0–6 (up to 96 bytes), then the name bytes and the layer pixels. Pixel grids are 72×64 for poses or 56×56 for the emblem,
+  row major, two 4-bit colour slots per byte, low nibble first. Slot 0 is transparent.
+- A skill phase with editable layers also carries a base64 `layers` field with a 72×64 stack including its base.
+  The loader checks that visible layers over the base reproduce the phase's `pixels` exactly. The game uses those pixels.
+  The existing 4 MiB limit on team JSON still applies.
 - The editor writes it (template PNG export/import, E7.v); the loader never reads the PNG. The editor exports the compact template v2
   (E27.b: a shared block once, per character only its 26 distinct heads, 936 x 384 with T358's image) and imports v2 and the old v1
   (864 x 4672), research/notes/SPRITE_TEMPLATE.md.

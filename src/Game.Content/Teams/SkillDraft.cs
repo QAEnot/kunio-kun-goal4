@@ -38,7 +38,8 @@ public sealed class SkillDraft
         {
             Steps = p.Steps, Direction = p.Direction, Speed = p.Speed, Pose = p.Pose, Jump = p.Jump,
             Attack = p.Attack, Protected = p.Protected, Reach = p.Reach, WidthY = p.WidthY, Sound = p.Sound, Effect = p.Effect,
-            Pixels = p.Pixels.IsEmpty ? null : p.Pixels.ToArray()
+            Pixels = p.Pixels.IsEmpty ? null : p.Pixels.ToArray(),
+            Layers = p.Layers.IsEmpty ? null : p.Layers.ToArray()
         }).ToList()
     };
 
@@ -100,14 +101,16 @@ public sealed class PhaseDraft
     public int Speed { get; set; } = 4;
     public int Pose { get; set; } = -1;
     public byte[]? Pixels { get; set; }
+    public byte[]? Layers { get; set; }
 
     public SkillPhase Compile() => new(Steps, Direction, Speed, Pose, Pixels, Jump,
-        Attack, Protected, Reach, WidthY, Sound, Effect);
+        Attack, Protected, Reach, WidthY, Sound, Effect, Layers);
 
     public PhaseDraft Copy()
     {
         var copy = (PhaseDraft)MemberwiseClone();
         copy.Pixels = Pixels?.ToArray();
+        copy.Layers = Layers?.ToArray();
         return copy;
     }
 }

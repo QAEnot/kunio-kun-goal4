@@ -13,7 +13,7 @@ public partial class SkillsView
     private CheckBox _loop = null!;
     private OptionButton _rate = null!;
     private static readonly int[] Rates = [5, 10, 20, 30, 60];
-    private byte[]? _frameCopy;
+    private byte[]? _frameCopy, _copiedLayers;
     private readonly byte[]?[] _thumbnails = new byte[CustomSkill.MaxPhases][];
     private void InvalidateFrames()
     {
@@ -159,6 +159,7 @@ public partial class SkillsView
         byte[] source = Frame(Phase);
         if (!source.Any(v => v != 0)) return false;
         _frameCopy = source.ToArray();
+        _copiedLayers = Phase.Layers?.ToArray();
         _pasteFrame.Disabled = false;
         _status.Text = T("frame_copied");
         return true;
@@ -167,8 +168,10 @@ public partial class SkillsView
     internal bool PasteFrame()
     {
         if (!_editable || _skill == null || _frameCopy == null) return false;
-        if (Phase.Pixels != null && Phase.Pixels.AsSpan().SequenceEqual(_frameCopy)) return false;
+        if (Phase.Pixels != null && Phase.Pixels.AsSpan().SequenceEqual(_frameCopy) &&
+            Phase.Layers.AsSpan().SequenceEqual(_copiedLayers)) return false;
         Phase.Pixels = _frameCopy.ToArray();
+        Phase.Layers = _copiedLayers?.ToArray();
         Phase.Pose = -1;
         SelectPhase(_phase);
         Change();
