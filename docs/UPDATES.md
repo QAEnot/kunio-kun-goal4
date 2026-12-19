@@ -8,7 +8,7 @@ the reason and the whole path.
 
 | Layer | What | Where | Must match to |
 |---|---|---|---|
-| Game version | the build (`Hello.CurrentGameVersion`, `0.4.0` now) | Hello | nothing: a different one is offered the update, not required (developer 2026-12-17) |
+| Game version | the build (`Hello.CurrentGameVersion`, `0.5.0` now) | Hello | nothing: a different one is offered the update, not required (developer 2026-12-17) |
 | Protocol | message layouts (`Hello.CurrentProtocol`: **9** from E32.f; the floor is 8, E30.b) | Hello | play or watch fully (anything above the floor, §2) |
 | Simulation version | deterministic results of Game.Core (`Kunio.Game.Core.SimulationVersion`, 6) | Hello tail (§2) | play or watch fully |
 | Content | the gameplay hash (pack + mods, E7.w) | PeerInfo | play; already handled (mods come from the server, the base pack never) |
