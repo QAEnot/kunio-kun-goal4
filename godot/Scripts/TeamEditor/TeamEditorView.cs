@@ -117,6 +117,7 @@ public partial class TeamEditorView : Control
         tabs.AddChild(artScroll);
         _artView = new ArtEditorView(_text) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _artView.Changed += Changed;
+        _artView.SaveRequested += () => { Save(); _artView.Notify(Status); };
         _artView.Message += m => _status.Text = m;
         artScroll.AddChild(_artView);
         _supers = new SupersView(_text, _artView, _settings.ShotRule == ShotRule.Hack) { Name = _text["editor.tab.supers"] };   // E27.c
@@ -594,6 +595,7 @@ public partial class TeamEditorView : Control
         _newButton.Disabled = Entry is null;
         _saveButton.Disabled = !loaded || !Editable || !Dirty;
         Skills.SetDirty(Dirty);
+        _artView.SetDirty(Dirty);
         _hideButton.Disabled = Entry is null;
         _deleteButton.Disabled = Entry is null || Entry.IsClassic;
         if (Entry is { } e)

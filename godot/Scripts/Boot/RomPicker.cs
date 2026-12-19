@@ -723,6 +723,7 @@ public partial class RomPicker : Control
                 && wolves != null && wolves.Characters.All(c => c.Hp == 0x77);
             view.Select(5);
             if (view.Skills.NewSkill()) throw new InvalidOperationException("Classic team skills must be read only");
+            if (view.ArtView.BeginColour()) throw new InvalidOperationException("Classic palette must be read only");
             ok &= view.Entry?.StableId == "classic/brazil" && !view.Save();                 // a classic team is read-only
             var shot = view.Preview;                                                // E7.q: Brazil's bouncing super, run by Core
             ok &= shot != null && shot.Super == 0x1D && shot.Chain.Count > 1 && shot.End == Kunio.Game.Core.Shots.ShotEnd.Goal;
@@ -742,6 +743,7 @@ public partial class RomPicker : Control
                 && artView.Import(Kunio.Game.Content.TeamFiles.TeamArtSheet.Export(image, a0, 5))
                 && a0.ToBytes().AsSpan().SequenceEqual(Kunio.Game.Core.Sprites.TeamArt.FromImage(image, 5).ToBytes());
             artView.Art?.SetHeadPixel(0, 0, 0, 0, artView.Art.HeadPixel(0, 0, 0, 0) ^ 1);
+            if (artView.Art != null) PaletteSmoke(artView);
             int states = artView.Animations.States.Count;                           // E7.r: the match states with their frames
             art &= KunioSession.SpriteImage == null || states >= 20 && artView.Animations.States.All(s => s.Frames.Count > 0);
             if (!view.Skills.NewSkill()) throw new InvalidOperationException("New custom skill");
@@ -757,6 +759,25 @@ public partial class RomPicker : Control
                 byte[] png = view.Skills.ExportPng();
                 if (!view.Skills.ImportPng(png) || view.Skills.ImportPng([0, 1]))
                     throw new InvalidOperationException("Skill PNG round trip");
+                if (!view.Skills.PreparePainter() || view.Skills.Painter is not { } paint)
+                    throw new InvalidOperationException("Open skill frame painter");
+                var previous = view.Draft!.CustomSkills[0].Phases[1].Pixels!.ToArray();
+                paint.ClearFrame();
+                if (view.Skills.ApplyPainting() || !paint.Undo() || !paint.FramePixels!.SequenceEqual(previous))
+                    throw new InvalidOperationException("Empty frame or undo");
+                paint.Choose(11);
+                paint.Paint(0);
+                paint.Paint(1);
+                paint.FinishStroke();
+                if (!paint.BeginColour()) throw new InvalidOperationException("Frame palette");
+                paint.PreviewHex("318AF7");
+                paint.EndColour(true);
+                artView.SelectTarget(6); // Graphics may still be showing the emblem while editing a skill.
+                if (!previous.SequenceEqual(view.Draft.CustomSkills[0].Phases[1].Pixels!) ||
+                    !view.Skills.ApplyPainting() || view.Draft.CustomSkills[0].Phases[1].Pixels![0] != 11)
+                    throw new InvalidOperationException("Frame working copy");
+                if (!artView.Undo() || artView.Character != paint.Character || !artView.Redo())
+                    throw new InvalidOperationException("Skill palette undo target");
             }
             if (!view.Skills.NewSkill(Kunio.Client.TeamEditor.SkillsView.Preset.Jump)) throw new InvalidOperationException("New jump");
             view.Skills.Assign(0, true);
@@ -789,6 +810,15 @@ public partial class RomPicker : Control
                 knee.Phases[1] is not { Attack: SkillAttack.Strike, Jump: SkillJump.Normal, Effect: SkillEffect.Spark } ||
                 KunioSession.SpriteImage != null && move.Phases[1].Pixels.IsEmpty || view.Draft!.CustomSkills.Count != 6)
                 throw new InvalidOperationException("Skill was not reloaded: " + view.Status);
+            if (KunioSession.SpriteImage != null)
+            {
+                if (move.Phases[1].Pixels[0] != 11 || move.Phases[1].Pixels[1] != 11 ||
+                    artView.Colour(2 * 16 + 11) != new Color("318af7") ||
+                    artView.Colour(7) != new Color("3c8dd7") || artView.Colour(16 + 7) != new Color("3c8dd7") ||
+                    artView.Colour(Kunio.Game.Content.TeamFiles.TeamArtSheet.EmblemIndex + 3) != new Color("ec813d"))
+                    throw new InvalidOperationException("Saved art or frame changed after reload");
+                GD.Print("KUNIO SMOKE PALETTE ok, preview, HEX, cancel, undo, picker, copy, emblem and skill frame reloaded");
+            }
             CustomSkillSmoke(made.Record);
             ok &= stored && view.Teams.Count == 16 && made?.StableId == "my-teams/team-1" && made.ClassicIndex == 5
                 && made.Record.Roster(Kunio.Game.Core.Flow.Teams.FirstCharacter(5), 0) == 0x42 && KunioSession.Content!.Teams.Find("my-teams/team-1") != null
@@ -811,6 +841,62 @@ public partial class RomPicker : Control
             (KunioSession.Prg, KunioSession.Rom, KunioSession.RomPath, KunioSession.SourceName) = (savedPrg, savedRom, savedRomPath, savedSource);
             try { System.IO.Directory.Delete(mods, true); } catch (System.IO.IOException) { }
         }
+    }
+
+    private static void PaletteSmoke(Kunio.Client.TeamEditor.ArtEditorView art)
+    {
+        art.SelectTarget(0);
+        art.Choose(2);
+        if (art.BeginColour()) throw new InvalidOperationException("Shared palette is editable");
+        art.Choose(7, secondary: true);
+        art.Swap();
+        if (art.Slot != 7 || art.Secondary != 2 || !art.BeginColour())
+            throw new InvalidOperationException("Swap palette colours");
+        var saved = art.Art!.ToBytes();
+        art.PreviewHex("#3C8DD7");
+        if (art.Colour(7) != new Color("3c8dd7") || !saved.SequenceEqual(art.Art.ToBytes()))
+            throw new InvalidOperationException("Colour preview changed the draft");
+        art.EndColour(false);
+        if (!art.BeginColour()) throw new InvalidOperationException("Cancel palette preview");
+        art.PreviewHex("broken");
+        art.EndColour(true);
+        if (!art.EditingColour) throw new InvalidOperationException("Invalid HEX accepted");
+        art.PreviewHex("3c8dd7");
+        art.EndColour(true);
+        if (!art.Undo() || !saved.SequenceEqual(art.Art.ToBytes()) || !art.Redo())
+            throw new InvalidOperationException("Undo colour edit");
+        art.CopyPalette();
+        art.SelectTarget(1);
+        if (!art.PastePalette() || !art.Art.Colours[0].SequenceEqual(art.Art.Colours[1]) || art.PastePalette() ||
+            !art.Undo() || !art.Redo()) throw new InvalidOperationException("Copy palette");
+        art.SelectTarget(6);
+        art.Choose(3);
+        if (!art.BeginColour()) throw new InvalidOperationException("Edit emblem colour");
+        art.PreviewHex("ec813d");
+        art.EndColour(true);
+        var before = art.Art.Emblem.ToArray();
+        art.Choose(before[0] == 3 ? 5 : 3);
+        int brush = art.Slot;
+        art.Paint(0);
+        art.Paint(1);
+        art.FinishStroke();
+        art.Choose(1);
+        art.Pick(0);
+        if (art.Slot != brush || !art.Undo() || !art.Art.Emblem.SequenceEqual(before))
+            throw new InvalidOperationException("Sample colour or undo whole stroke");
+        art.SelectTarget(0);
+        if (art.Slot != 7 || art.Secondary != 2) throw new InvalidOperationException("Independent palettes");
+        int k = Array.FindIndex(art.Cell!.Head, h => h >= 0);
+        var initial = art.Art.ToBytes();
+        art.Choose((art.IndexAt(k) & 15) == 7 ? 8 : 7);
+        int chosen = art.Slot;
+        art.Paint(k);
+        art.FinishStroke();
+        if ((art.IndexAt(k) & 15) != chosen || !art.Undo() || !initial.SequenceEqual(art.Art.ToBytes()))
+            throw new InvalidOperationException("Head paint undo");
+        art.Paint(0); // locked background cannot discard redo
+        art.FinishStroke();
+        if (!art.Redo() || !art.Undo()) throw new InvalidOperationException("Locked pixel consumed history");
     }
 
     // Use the reloaded team and the pack ROM for kickoff and all three phases, including the imported frame.
