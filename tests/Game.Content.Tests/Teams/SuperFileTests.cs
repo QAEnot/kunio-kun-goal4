@@ -98,6 +98,18 @@ public sealed class SuperFileTests : IDisposable
         var faster = Save();
         Assert.NotEqual(repainted.GameplayHash, faster.GameplayHash);
         Assert.Equal(repainted.PresentationHash, faster.PresentationHash);
+        dash.Phases[0].Jump = SkillJump.High;
+        var jumping = Save();
+        Assert.NotEqual(faster.GameplayHash, jumping.GameplayHash);
+        var savedJump = TeamDraft.Of(jumping.Teams.Find("my-teams/wolves")!, text, "classic");
+        Assert.Equal(SkillJump.High, savedJump.CustomSkills[0].Phases[0].Jump);
+        dash.Phases[0].Jump = SkillJump.None;
+        dash.InAir = true;
+        var aerial = Save();
+        Assert.NotEqual(faster.GameplayHash, aerial.GameplayHash);
+        Assert.True(aerial.Teams.MatchRecords("my-teams/wolves", "classic/italy")[0].CustomSkills[0].InAir);
+        dash.Phases[0].Jump = SkillJump.Normal;
+        Assert.Throws<PackValidationException>(() => Save());
         team.CustomSkills.Clear();
         Assert.Empty(Save().Teams.Find("my-teams/wolves")!.Record.CustomSkills);
     }
@@ -105,6 +117,8 @@ public sealed class SuperFileTests : IDisposable
     [Theory]
     [InlineData("{\"steps\":0}")]
     [InlineData("{\"speed\":16}")]
+    [InlineData("{\"jump\":3}")]
+    [InlineData("{\"jump\":-1}")]
     [InlineData("{\"direction\":3}")]
     [InlineData("{\"pixels\":\"AA==\"}")]
     [InlineData("{\"pixels\":\"bad\"}")]

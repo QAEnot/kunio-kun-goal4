@@ -520,6 +520,7 @@ namespace Kunio.Game.Core
             int afterPalette = ClassicSpritePalette.SelectForBall(ram, ball, rom); // D0D5 can leave X = 16/32
             host.Leaf(0xB2A4, afterPalette, true); ClassicBallCollision.TouchWeather(ram, afterPalette, rom);
             host.Leaf(0xABDE, afterPalette, true); ClassicLinkedPlayers.SyncPositions(ram);
+            if (ClassicStepState.Current is { Rules: { }, Teams: { } sides } step) step.Moves.AfterContacts(ram, sides);
         }
 
         /// <summary>06:BE32.</summary>
@@ -527,7 +528,7 @@ namespace Kunio.Game.Core
         {
             host.Leaf(0xAA19, x, true); ClassicActionTransition.ApplyPending(ram, x, rom);
             CallFar(ram, rom, host, 0x02, x);
-            if (ClassicStepState.Current is { Rules: { }, Teams: { } teams } step) step.Moves.Advance(ram, x, teams);
+            bool flight = ClassicStepState.Current is { Rules: { }, Teams: { } teams } step && step.Moves.Advance(ram, x, teams, rom);
             byte lo = ram[0x2C], hi = ram[0x2D];
             ushort handler = ClassicActionTransition.ResolveHandler(ram, x, rom);
             ram[0x2C] = lo; ram[0x2D] = hi; // 802D's pointer writes belong after the schedule boundary
@@ -537,7 +538,8 @@ namespace Kunio.Game.Core
             else
             {
                 ClassicActionTransition.ResolveHandler(ram, x, rom);
-                run!(ram, x, rom);
+                if (flight) ClassicAirMovement.Flight(ram, x, rom);
+                else run!(ram, x, rom);
             }
             host.Leaf(0xB2A4, x, true); ClassicBallCollision.TouchWeather(ram, x, rom);
             host.Leaf(0xEB8C, x, true); ClassicSpriteOrder.Append(ram, x, rom);

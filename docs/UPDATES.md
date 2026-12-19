@@ -10,7 +10,7 @@ the reason and the whole path.
 |---|---|---|---|
 | Game version | the build (`Hello.CurrentGameVersion`, `0.4.0` now) | Hello | nothing: a different one is offered the update, not required (developer 2026-12-17) |
 | Protocol | message layouts (`Hello.CurrentProtocol`: **9** from E32.f; the floor is 8, E30.b) | Hello | play or watch fully (anything above the floor, §2) |
-| Simulation version | deterministic results of Game.Core (`Kunio.Game.Core.SimulationVersion`, 4) | Hello tail (§2) | play or watch fully |
+| Simulation version | deterministic results of Game.Core (`Kunio.Game.Core.SimulationVersion`, 5) | Hello tail (§2) | play or watch fully |
 | Content | the gameplay hash (pack + mods, E7.w) | PeerInfo | play; already handled (mods come from the server, the base pack never) |
 
 The simulation version is bumped whenever a gameplay change alters a result. A golden test fixes the hash of a reference match

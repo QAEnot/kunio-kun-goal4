@@ -9,8 +9,11 @@ namespace Kunio.Game.Net.Tests.Simulation;
 
 public sealed class ClassicNetMatchTests
 {
-    [SkippableFact]
-    public void CustomSkillStateReachesAReconnectingPeerMidMove()
+    [SkippableTheory]
+    [InlineData(SkillJump.None, false)]
+    [InlineData(SkillJump.Normal, false)]
+    [InlineData(SkillJump.High, true)]
+    public void CustomSkillStateReachesAReconnectingPeerMidMove(SkillJump jump, bool midair)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
@@ -18,7 +21,10 @@ public sealed class ClassicNetMatchTests
         ClassicNetMatch Create()
         {
             var teams = MatchStarter.Records(config, rom);
-            teams[0].SetCustomSkills([new CustomSkill("Dash", 1, 192, 1, true, true, [new(4, 1, 6), new(3, 8, 4), new(2, 1, 3)])]);
+            teams[0].SetCustomSkills([
+                new CustomSkill("Dash", 1, 192, 1, true, true, [new(4, 1, 6, jump: jump), new(3, 8, 4), new(2, 1, 3)]),
+                new CustomSkill("Air", 1, 64, 0, true, false, [new(5, 8, 3)], inAir: true)
+            ]);
             return ClassicNetMatch.Create(rom, config, 0x2468, teams);
         }
         var host = Create();
@@ -32,12 +38,20 @@ public sealed class ClassicNetMatchTests
         pads[0] = (byte)(host.Match.Ram[0x4A3] >= 128 ? 0xC2 : 0xC1);
         host.Step(pads);
         Assert.Equal(size + CustomSkillState.Size, host.SaveState().Length);
-        var packet = MessageCodec.ToBytes(new State(191, host.SaveState()));
+        if (midair)
+        {
+            pads[0] = 0;
+            host.Step(pads);
+            pads[0] = 64;
+            host.Step(pads);
+            Assert.Equal(2, host.SaveState()[size]);
+        }
+        var packet = MessageCodec.ToBytes(new State(midair ? 193 : 191, host.SaveState()));
         var guest = Create();
         guest.LoadState(Assert.IsType<State>(MessageCodec.Read(packet)).Snapshot);
         Assert.Equal(host.Hash(), guest.Hash());
         pads[0] &= 3;
-        for (int i = 0; i < 12; i++)
+        for (int i = 0; i < 30; i++)
         {
             host.Step(pads);
             guest.Step(pads);

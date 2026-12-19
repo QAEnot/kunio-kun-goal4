@@ -12,6 +12,7 @@ namespace Kunio.Client.TeamEditor;
 /// <summary>Edits the selected team's draft. Save and discard use the same path as the roster.</summary>
 public partial class SkillsView : ScrollContainer
 {
+    public enum Preset { Dash, Jump, Air }
     private static readonly int[] Directions = [0, 1, 2, 8, 4, 9, 5, 10, 6];
     private static readonly int[] Buttons = [128, 64, 192];
     private readonly TeamEditorView _editor;
@@ -23,11 +24,13 @@ public partial class SkillsView : ScrollContainer
     private bool _editable, _filling;
     private ItemList _skills = null!, _phases = null!;
     private VBoxContainer _form = null!;
-    private Label _status = null!, _hint = null!;
+    private Label _status = null!, _hint = null!, _airPreview = null!;
     private LineEdit _name = null!;
     private Button _new = null!, _save = null!, _play = null!, _remove = null!, _add = null!, _up = null!, _down = null!;
     private OptionButton _buttons = null!, _direction = null!, _travel = null!, _pose = null!, _who = null!;
     private CheckBox _ball = null!, _run = null!;
+    private Button _newJump = null!, _newAir = null!;
+    private OptionButton _start = null!, _jump = null!;
     private SpinBox _steps = null!, _speed = null!;
     private readonly List<CheckBox> _assigned = new();
     private Control _canvas = null!;
@@ -74,6 +77,8 @@ public partial class SkillsView : ScrollContainer
         var outer = Put(this, new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         var tools = Put(outer, new HBoxContainer());
         _new = ButtonOf(tools, T("new"), () => NewSkill());
+        _newJump = ButtonOf(tools, T("new_jump"), () => NewSkill(Preset.Jump));
+        _newAir = ButtonOf(tools, T("new_air"), () => NewSkill(Preset.Air));
         _save = ButtonOf(tools, T("save"), () =>
         {
             string? name = _skill?.Name;
@@ -135,7 +140,15 @@ public partial class SkillsView : ScrollContainer
         _direction.TooltipText = T("facing");
         _ball = Put(trigger, new CheckBox { Text = T("ball"), TooltipText = T("condition") });
         _ball.Toggled += on => { if (!_filling) { _skill!.WithBall = on; Change(); } };
-        _run = Put(trigger, new CheckBox { Text = T("run") });
+        var context = Put(_form, new HBoxContainer());
+        Put(context, new Label { Text = T("start") });
+        _start = Choices(context, [T("ground"), T("air")], i =>
+        {
+            _skill!.InAir = i == 1;
+            UpdateJumpOptions();
+            Change();
+        });
+        _run = Put(context, new CheckBox { Text = T("run"), TooltipText = T("exit_hint") });
         _run.Toggled += on => { if (!_filling) { _skill!.RunOut = on; Change(); } };
 
         var strip = Put(_form, new HBoxContainer());
@@ -155,6 +168,15 @@ public partial class SkillsView : ScrollContainer
         _travel = Choices(motion, Directions.Select(d => T("dir" + d)), i => { Phase.Direction = Directions[i]; Change(); });
         _travel.TooltipText = T("facing");
         _speed = Number(motion, "speed", 0, 15, n => Phase.Speed = n);
+        var launch = Put(_form, new HBoxContainer());
+        Put(launch, new Label { Text = T("takeoff") });
+        _jump = Choices(launch, [T("jump0"), T("jump1"), T("jump2")], i =>
+        {
+            Phase.Jump = (SkillJump)i;
+            UpdateJumpOptions();
+            Change();
+        });
+        Put(launch, new Label { Text = T("jump_hint"), Modulate = EditorTheme.Muted });
         var art = Put(_form, new HBoxContainer());
         Put(art, new Label { Text = T("pose") });
         ButtonOf(art, "‹", () => NextPose(-1));
@@ -164,13 +186,14 @@ public partial class SkillsView : ScrollContainer
         _export = Dialog(FileDialog.FileModeEnum.SaveFile, ExportFile);
         ButtonOf(art, T("import"), () => ChoosePng(_import)).TooltipText = T("format");
         ButtonOf(art, T("export"), () => ChoosePng(_export)).TooltipText = T("format");
-        _canvas = Put(_form, new Control { CustomMinimumSize = new Vector2(480, 186), SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        _canvas = Put(_form, new Control { CustomMinimumSize = new Vector2(480, 232), SizeFlagsHorizontal = SizeFlags.ExpandFill });
         _canvas.Draw += DrawPreview;
         var play = Put(_form, new HBoxContainer());
         _play = ButtonOf(play, _t["editor.anim.play"], Toggle);
         ButtonOf(play, T("step"), StepPreview);
         _who = Choices(play, [], i => { _character = i; _canvas.QueueRedraw(); });
         _counter = Put(play, new Label());
+        _airPreview = Put(_form, new Label { Text = T("air_preview"), Modulate = EditorTheme.Muted, AutowrapMode = TextServer.AutowrapMode.WordSmart });
         Put(_form, new Label { Text = T("format"), Modulate = EditorTheme.Muted });
         VisibilityChanged += () => { if (IsVisibleInTree()) _canvas.QueueRedraw(); };
     }
@@ -181,7 +204,7 @@ public partial class SkillsView : ScrollContainer
     {
         _team = team;
         _editable = editable;
-        _new.Disabled = !editable || team.CustomSkills.Count >= CustomSkill.MaxSkills;
+        _new.Disabled = _newJump.Disabled = _newAir.Disabled = !editable || team.CustomSkills.Count >= CustomSkill.MaxSkills;
         SetDirty(_editor.Dirty);
         _skills.Clear();
         foreach (var s in team.CustomSkills) _skills.AddItem(s.Name);
@@ -211,6 +234,7 @@ public partial class SkillsView : ScrollContainer
         _direction.Select(Array.IndexOf(Directions, _skill.Direction));
         _buttons.Select(Array.IndexOf(Buttons, _skill.Buttons));
         _ball.ButtonPressed = _skill.WithBall;
+        _start.Select(_skill.InAir ? 1 : 0);
         _run.ButtonPressed = _skill.RunOut;
         _filling = false;
         _phase = 0;
@@ -236,27 +260,52 @@ public partial class SkillsView : ScrollContainer
         _filling = false;
     }
 
-    public bool NewSkill()
+    public bool NewSkill(Preset preset = Preset.Dash)
     {
         if (!_editable || _team == null || _team.CustomSkills.Count >= CustomSkill.MaxSkills) return false;
         int n = 1;
         string name;
-        do name = T("dash") + " " + n++; while (_team.CustomSkills.Any(s => s.Name == name));
+        string prefix = T(preset switch { Preset.Jump => "leap", Preset.Air => "air_move", _ => "dash" });
+        do name = prefix + " " + n++; while (_team.CustomSkills.Any(s => s.Name == name));
         int Pose(int action, int index)
         {
             var frames = _editor.ArtView.Animations.States.FirstOrDefault(s => s.Index == action)?.Frames;
             return frames != null && index < frames.Count && _frames.Contains((int)frames[index]) ? frames[index] : -1;
         }
-        // An editable example, not a change to any classic move.
-        var skill = new SkillDraft { Name = name, Phases =
-        [
-            new() { Steps = 4, Direction = 1, Speed = 6, Pose = Pose(0x21, 0) },
-            new() { Steps = 3, Direction = 8, Speed = 4, Pose = Pose(0x2F, 0) },
-            new() { Steps = 2, Direction = 1, Speed = 3, Pose = Pose(0x21, 1) }
-        ] };
+        var skill = new SkillDraft { Name = name };
+        if (preset == Preset.Jump)
+        {
+            skill.Direction = 9;
+            skill.Phases =
+            [
+                new() { Steps = 3, Direction = 1, Speed = 5, Pose = Pose(0x21, 0) },
+                new() { Steps = 8, Direction = 1, Speed = 4, Jump = SkillJump.Normal, Pose = Pose(0x30, 0) },
+                new() { Steps = 9, Direction = 1, Speed = 3, Pose = Pose(0x30, 1) }
+            ];
+        }
+        else if (preset == Preset.Air)
+        {
+            skill.InAir = true;
+            skill.RunOut = false;
+            skill.Buttons = 64;
+            skill.Phases =
+            [
+                new() { Steps = 3, Direction = 9, Speed = 5, Pose = Pose(0x57, 0) },
+                new() { Steps = 3, Direction = 1, Speed = 4, Pose = Pose(0x30, 1) }
+            ];
+        }
+        else
+        {
+            skill.Phases =
+            [
+                new() { Steps = 4, Direction = 1, Speed = 6, Pose = Pose(0x21, 0) },
+                new() { Steps = 3, Direction = 8, Speed = 4, Pose = Pose(0x2F, 0) },
+                new() { Steps = 2, Direction = 1, Speed = 3, Pose = Pose(0x21, 1) }
+            ];
+        }
         _team.CustomSkills.Add(skill);
         _skills.AddItem(name);
-        _new.Disabled = _team.CustomSkills.Count >= CustomSkill.MaxSkills;
+        _new.Disabled = _newJump.Disabled = _newAir.Disabled = _team.CustomSkills.Count >= CustomSkill.MaxSkills;
         SelectSkill(_team.CustomSkills.Count - 1);
         Change();
         return true;
@@ -276,7 +325,8 @@ public partial class SkillsView : ScrollContainer
     {
         var p = _skill!.Phases[i];
         string pose = p.Pixels != null ? "PNG" : p.Pose < 0 ? T("auto") : $"${p.Pose:X2}";
-        return $"{i + 1}.    {p.Steps} × {T("dir" + p.Direction)}    /    {T("speed")} {p.Speed}    /    {pose}";
+        string jump = p.Jump == SkillJump.None ? "" : "  /  " + T("jump" + (int)p.Jump);
+        return $"{i + 1}.  {p.Steps} × {T("dir" + p.Direction)}  /  {T("speed")} {p.Speed}  /  {pose}{jump}";
     }
 
     private void Change()
@@ -289,7 +339,19 @@ public partial class SkillsView : ScrollContainer
     }
 
     private bool Conflict() => _team!.CustomSkills.Any(s => s != _skill && (s.Name == _skill!.Name ||
-        (s.Characters & _skill.Characters) != 0 && s.Buttons == _skill.Buttons && s.Direction == _skill.Direction && s.WithBall == _skill.WithBall));
+        (s.Characters & _skill.Characters) != 0 && s.Buttons == _skill.Buttons && s.Direction == _skill.Direction &&
+        s.WithBall == _skill.WithBall && s.InAir == _skill.InAir));
+
+    private void UpdateJumpOptions()
+    {
+        bool launch = _skill!.Phases.Any(p => p.Jump != SkillJump.None);
+        _start.SetItemDisabled(1, launch);
+        _start.TooltipText = T(launch ? "clear_jump" : "air_hint");
+        _jump.Disabled = _skill.InAir;
+        _run.Visible = !_skill.InAir;
+        _airPreview.Visible = _skill.InAir;
+        _jump.TooltipText = T(_skill.InAir ? "air_hint" : "jump_hint");
+    }
 
     private void RebuildPhases()
     {
@@ -312,6 +374,8 @@ public partial class SkillsView : ScrollContainer
         _steps.Value = Phase.Steps;
         _travel.Select(Array.IndexOf(Directions, Phase.Direction));
         _speed.Value = Phase.Speed;
+        _jump.Select((int)Phase.Jump);
+        UpdateJumpOptions();
         int last = _skill!.Phases.Count - 1;
         _up.Disabled = index == 0;
         _down.Disabled = index == last;
@@ -346,7 +410,7 @@ public partial class SkillsView : ScrollContainer
         if (_skill == null || _skill.Phases.Count >= CustomSkill.MaxPhases) return;
         var p = Phase;
         _skill.Phases.Insert(_phase + 1, new PhaseDraft { Steps = p.Steps, Speed = p.Speed, Direction = p.Direction,
-            Pose = p.Pose, Pixels = p.Pixels?.ToArray() });
+            Jump = p.Jump, Pose = p.Pose, Pixels = p.Pixels?.ToArray() });
         Reorder(_phase + 1);
     }
 

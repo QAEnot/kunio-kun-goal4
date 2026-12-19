@@ -23,16 +23,18 @@ public sealed class SkillDraft
     public int Buttons { get; set; } = 192;
     public int Direction { get; set; } = 1;
     public bool WithBall { get; set; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool InAir { get; set; }
     public bool RunOut { get; set; } = true;
     public List<PhaseDraft> Phases { get; set; } = new();
 
     public static SkillDraft Of(CustomSkill s) => new()
     {
         Name = s.Name, Characters = s.Characters, Buttons = s.Buttons, Direction = s.Direction,
-        WithBall = s.WithBall, RunOut = s.RunOut,
+        WithBall = s.WithBall, RunOut = s.RunOut, InAir = s.InAir,
         Phases = s.Phases.Select(p => new PhaseDraft
         {
-            Steps = p.Steps, Direction = p.Direction, Speed = p.Speed, Pose = p.Pose,
+            Steps = p.Steps, Direction = p.Direction, Speed = p.Speed, Pose = p.Pose, Jump = p.Jump,
             Pixels = p.Pixels.IsEmpty ? null : p.Pixels.ToArray()
         }).ToList()
     };
@@ -42,7 +44,7 @@ public sealed class SkillDraft
         if (Phases == null || Phases.Count > CustomSkill.MaxPhases || Phases.Exists(p => p == null))
             throw new ArgumentException("Invalid skill phases.");
         return new CustomSkill(Name, Characters, Buttons, Direction, WithBall, RunOut,
-            Phases.Select(p => new SkillPhase(p.Steps, p.Direction, p.Speed, p.Pose, p.Pixels)));
+            Phases.Select(p => new SkillPhase(p.Steps, p.Direction, p.Speed, p.Pose, p.Pixels, p.Jump)), InAir);
     }
 
     // Include each pose or indexed frame in the presentation hash in team and phase order.
@@ -76,6 +78,8 @@ public sealed class SkillDraft
 
 public sealed class PhaseDraft
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public SkillJump Jump { get; set; }
     public int Steps { get; set; } = 4;
     public int Direction { get; set; } = 1;
     public int Speed { get; set; } = 4;
