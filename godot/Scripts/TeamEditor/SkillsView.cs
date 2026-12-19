@@ -1,0 +1,366 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Kunio.Client.Boot;
+using Kunio.Game.Content.TeamFiles;
+using Kunio.Game.Content.Text;
+using Kunio.Game.Core.Flow;
+
+namespace Kunio.Client.TeamEditor;
+
+/// <summary>Edits the selected team's draft. Save and discard use the same path as the roster.</summary>
+public partial class SkillsView : ScrollContainer
+{
+    private static readonly int[] Directions = [0, 1, 2, 8, 4, 9, 5, 10, 6];
+    private static readonly int[] Buttons = [128, 64, 192];
+    private readonly TeamEditorView _editor;
+    private readonly Strings _t;
+    private TeamDraft? _team;
+    private SkillDraft? _skill;
+    private int _phase, _character;
+    private PhaseDraft Phase => _skill!.Phases[_phase];
+    private bool _editable, _filling;
+    private ItemList _skills = null!, _phases = null!;
+    private VBoxContainer _form = null!;
+    private Label _status = null!, _hint = null!;
+    private LineEdit _name = null!;
+    private Button _new = null!, _save = null!, _play = null!, _remove = null!, _add = null!, _up = null!, _down = null!;
+    private OptionButton _buttons = null!, _direction = null!, _travel = null!, _pose = null!, _who = null!;
+    private CheckBox _ball = null!, _run = null!;
+    private SpinBox _steps = null!, _speed = null!;
+    private readonly List<CheckBox> _assigned = new();
+    private Control _canvas = null!;
+    private FileDialog _import = null!, _export = null!;
+    private ConfirmationDialog _confirm = null!;
+    private int[] _frames = [];
+    public event Action? Edited;
+
+    public SkillsView(TeamEditorView editor, Strings text) { _editor = editor; _t = text; }
+
+    private string T(string key) => _t["editor.moves." + key];
+
+    private static TControl Put<TControl>(Control parent, TControl item) where TControl : Control
+    {
+        parent.AddChild(item);
+        return item;
+    }
+
+    private static Button ButtonOf(Control parent, string title, Action run)
+    {
+        var b = Put(parent, new Button { Text = title });
+        b.Pressed += run;
+        return b;
+    }
+
+    private OptionButton Choices(Control parent, IEnumerable<string> labels, Action<int> set)
+    {
+        var choice = Put(parent, new OptionButton());
+        foreach (string s in labels) choice.AddItem(s);
+        choice.ItemSelected += i => { if (!_filling) set((int)i); };
+        return choice;
+    }
+
+    private SpinBox Number(Control parent, string key, int min, int max, Action<int> set)
+    {
+        Put(parent, new Label { Text = T(key) });
+        var number = Put(parent, new SpinBox { MinValue = min, MaxValue = max, Step = 1, CustomMinimumSize = new Vector2(82, 0) });
+        number.ValueChanged += n => { if (!_filling) { set((int)n); Change(); } };
+        return number;
+    }
+
+    public override void _Ready()
+    {
+        var outer = Put(this, new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        var tools = Put(outer, new HBoxContainer());
+        _new = ButtonOf(tools, T("new"), () => NewSkill());
+        _save = ButtonOf(tools, T("save"), () =>
+        {
+            string? name = _skill?.Name;
+            int phase = _phase, character = _character;
+            bool saved = _editor.Save();
+            int index = saved && name != null ? _team!.CustomSkills.FindIndex(s => s.Name == name) : -1;
+            if (index >= 0)
+            {
+                SelectSkill(index);
+                _character = character;
+                _who.Select(character);
+                SelectPhase(phase);
+            }
+            _status.Text = _editor.Status;
+        });
+        _status = Put(outer, new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(600, 0) });
+        var body = Put(outer, new HBoxContainer());
+        var left = Put(body, new VBoxContainer { CustomMinimumSize = new Vector2(192, 0) });
+        Put(left, new Label { Text = T("list") });
+        _skills = Put(left, new ItemList { CustomMinimumSize = new Vector2(186, 168) });
+        _skills.ItemSelected += i => SelectSkill((int)i);
+        Put(left, new Label { Text = T("assign") });
+        for (int i = 0; i < TeamFile.Characters; i++)
+        {
+            int n = i;
+            var box = Put(left, new CheckBox());
+            box.Toggled += on => { if (!_filling) Assign(n, on); };
+            _assigned.Add(box);
+        }
+        _form = Put(body, new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        _hint = Put(body, new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) });
+        var title = Put(_form, new HBoxContainer());
+        _name = Put(title, new LineEdit { MaxLength = 40, SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        _name.TextChanged += name =>
+        {
+            if (_filling || _skill == null) return;
+            _skill.Name = name;
+            _skills.SetItemText(_team!.CustomSkills.IndexOf(_skill), name);
+            Change();
+        };
+        _confirm = new ConfirmationDialog();
+        AddChild(_confirm);
+        _confirm.Confirmed += () =>
+        {
+            if (!_editable || _skill == null) return;
+            _team!.CustomSkills.Remove(_skill);
+            ShowTeam(_team, true);
+            Edited?.Invoke();
+        };
+        ButtonOf(title, _t["editor.delete"], () =>
+        {
+            _confirm.DialogText = _t.Format("editor.moves.confirm", _skill!.Name);
+            _confirm.PopupCentered();
+        });
+        var trigger = Put(_form, new HBoxContainer());
+        Put(trigger, new Label { Text = T("trigger") });
+        _buttons = Choices(trigger, ["A", "B", "A+B"], i => { _skill!.Buttons = Buttons[i]; Change(); });
+        _direction = Choices(trigger, Directions.Select(d => T("dir" + d)), i => { _skill!.Direction = Directions[i]; Change(); });
+        _direction.TooltipText = T("facing");
+        _ball = Put(trigger, new CheckBox { Text = T("ball"), TooltipText = T("condition") });
+        _ball.Toggled += on => { if (!_filling) { _skill!.WithBall = on; Change(); } };
+        _run = Put(trigger, new CheckBox { Text = T("run") });
+        _run.Toggled += on => { if (!_filling) { _skill!.RunOut = on; Change(); } };
+
+        var strip = Put(_form, new HBoxContainer());
+        _phases = Put(strip, new ItemList { CustomMinimumSize = new Vector2(327, 133), SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        _phases.ItemSelected += i => SelectPhase((int)i);
+        var commands = Put(strip, new VBoxContainer());
+        _add = ButtonOf(commands, T("add"), DuplicatePhase);
+        _remove = ButtonOf(commands, T("remove"), RemovePhase);
+        var order = Put(commands, new HBoxContainer());
+        _up = ButtonOf(order, "↑", () => Move(-1));
+        _down = ButtonOf(order, "↓", () => Move(1));
+        _up.SizeFlagsHorizontal = _down.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+
+        var motion = Put(_form, new HBoxContainer());
+        _steps = Number(motion, "steps", 1, SkillPhase.MaxSteps, n => Phase.Steps = n);
+        Put(motion, new Label { Text = T("motion") });
+        _travel = Choices(motion, Directions.Select(d => T("dir" + d)), i => { Phase.Direction = Directions[i]; Change(); });
+        _travel.TooltipText = T("facing");
+        _speed = Number(motion, "speed", 0, 15, n => Phase.Speed = n);
+        var art = Put(_form, new HBoxContainer());
+        Put(art, new Label { Text = T("pose") });
+        ButtonOf(art, "‹", () => NextPose(-1));
+        _pose = Choices(art, [], i => SetPose(i));
+        ButtonOf(art, "›", () => NextPose(1));
+        _import = Dialog(FileDialog.FileModeEnum.OpenFile, ImportFile);
+        _export = Dialog(FileDialog.FileModeEnum.SaveFile, ExportFile);
+        ButtonOf(art, T("import"), () => ChoosePng(_import)).TooltipText = T("format");
+        ButtonOf(art, T("export"), () => ChoosePng(_export)).TooltipText = T("format");
+        _canvas = Put(_form, new Control { CustomMinimumSize = new Vector2(480, 186), SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        _canvas.Draw += DrawPreview;
+        var play = Put(_form, new HBoxContainer());
+        _play = ButtonOf(play, _t["editor.anim.play"], Toggle);
+        ButtonOf(play, T("step"), StepPreview);
+        _who = Choices(play, [], i => { _character = i; _canvas.QueueRedraw(); });
+        _counter = Put(play, new Label());
+        Put(_form, new Label { Text = T("format"), Modulate = EditorTheme.Muted });
+        VisibilityChanged += () => { if (IsVisibleInTree()) _canvas.QueueRedraw(); };
+    }
+
+    public void SetDirty(bool dirty) => _save.Disabled = !_editable || !dirty;
+
+    public void ShowTeam(TeamDraft team, bool editable)
+    {
+        _team = team;
+        _editable = editable;
+        _new.Disabled = !editable || team.CustomSkills.Count >= CustomSkill.MaxSkills;
+        SetDirty(_editor.Dirty);
+        _skills.Clear();
+        foreach (var s in team.CustomSkills) _skills.AddItem(s.Name);
+        _frames = _editor.ArtView.Image is { } img ? TeamArtSheet.EditorFrames(img).ToArray() : [];
+        _pose.Clear();
+        _pose.AddItem(T("auto"));
+        foreach (int m in _frames) _pose.AddItem($"${m:X2}");
+        _pose.AddItem("PNG");
+        _status.Text = editable ? T("help") : _t["editor.classic_readonly"];
+        _character = 0;
+        SelectSkill(team.CustomSkills.Count > 0 ? 0 : -1);
+    }
+
+    private void SelectSkill(int index)
+    {
+        _skill = index >= 0 ? _team!.CustomSkills[index] : null;
+        _form.Visible = _skill != null && _editable;
+        _hint.Visible = !_form.Visible;
+        _hint.Text = _editable ? T("empty") : T("copy");
+        if (_skill != null && _skill.Characters != 0 && (_skill.Characters & (1 << _character)) == 0)
+            _character = Enumerable.Range(0, TeamFile.Characters).First(i => (_skill.Characters & (1 << i)) != 0);
+        RefreshPlayers();
+        if (_skill == null) return;
+        _skills.Select(index);
+        _filling = true;
+        _name.Text = _skill.Name;
+        _direction.Select(Array.IndexOf(Directions, _skill.Direction));
+        _buttons.Select(Array.IndexOf(Buttons, _skill.Buttons));
+        _ball.ButtonPressed = _skill.WithBall;
+        _run.ButtonPressed = _skill.RunOut;
+        _filling = false;
+        _phase = 0;
+        RebuildPhases();
+        SelectPhase(0);
+    }
+
+    public void RefreshPlayers()
+    {
+        if (_team == null) return;
+        _filling = true;
+        _who.Clear();
+        for (int i = 0; i < _assigned.Count; i++)
+        {
+            var c = _team.Characters[i];
+            string name = (i + 1) + "  " + (_t.Language == "ru" ? c.NameRu : c.NameEn);
+            _assigned[i].Text = name;
+            _assigned[i].Disabled = !_editable || _skill == null;
+            _assigned[i].ButtonPressed = _skill != null && (_skill.Characters & 1 << i) != 0;
+            _who.AddItem(name);
+        }
+        _who.Select(_character);
+        _filling = false;
+    }
+
+    public bool NewSkill()
+    {
+        if (!_editable || _team == null || _team.CustomSkills.Count >= CustomSkill.MaxSkills) return false;
+        int n = 1;
+        string name;
+        do name = T("dash") + " " + n++; while (_team.CustomSkills.Any(s => s.Name == name));
+        int Pose(int action, int index)
+        {
+            var frames = _editor.ArtView.Animations.States.FirstOrDefault(s => s.Index == action)?.Frames;
+            return frames != null && index < frames.Count && _frames.Contains((int)frames[index]) ? frames[index] : -1;
+        }
+        // An editable example, not a change to any classic move.
+        var skill = new SkillDraft { Name = name, Phases =
+        [
+            new() { Steps = 4, Direction = 1, Speed = 6, Pose = Pose(0x21, 0) },
+            new() { Steps = 3, Direction = 8, Speed = 4, Pose = Pose(0x2F, 0) },
+            new() { Steps = 2, Direction = 1, Speed = 3, Pose = Pose(0x21, 1) }
+        ] };
+        _team.CustomSkills.Add(skill);
+        _skills.AddItem(name);
+        _new.Disabled = _team.CustomSkills.Count >= CustomSkill.MaxSkills;
+        SelectSkill(_team.CustomSkills.Count - 1);
+        Change();
+        return true;
+    }
+
+    public void Assign(int i, bool on)
+    {
+        if (!_editable || _skill == null || (uint)i >= _assigned.Count) return;
+        int bit = 1 << i;
+        _skill.Characters = on ? _skill.Characters | bit : _skill.Characters & ~bit;
+        if (on) _character = i;
+        RefreshPlayers();
+        Change();
+    }
+
+    private string Row(int i)
+    {
+        var p = _skill!.Phases[i];
+        string pose = p.Pixels != null ? "PNG" : p.Pose < 0 ? T("auto") : $"${p.Pose:X2}";
+        return $"{i + 1}.    {p.Steps} × {T("dir" + p.Direction)}    /    {T("speed")} {p.Speed}    /    {pose}";
+    }
+
+    private void Change()
+    {
+        if (_filling || _skill == null) return;
+        _phases.SetItemText(_phase, Row(_phase));
+        _status.Text = Conflict() ? T("conflict") : _skill.Characters == 0 ? T("unassigned") : T("dirty");
+        Restart();
+        Edited?.Invoke();
+    }
+
+    private bool Conflict() => _team!.CustomSkills.Any(s => s != _skill && (s.Name == _skill!.Name ||
+        (s.Characters & _skill.Characters) != 0 && s.Buttons == _skill.Buttons && s.Direction == _skill.Direction && s.WithBall == _skill.WithBall));
+
+    private void RebuildPhases()
+    {
+        _phases.Clear();
+        for (int i = 0; i < _skill!.Phases.Count; i++) _phases.AddItem(Row(i));
+    }
+
+    public void SelectPhase(int index)
+    {
+        ShowPhase(index);
+        Restart();
+    }
+
+    private void ShowPhase(int index)
+    {
+        _phase = index;
+        _filling = true;
+        _phases.Select(index);
+        _phases.EnsureCurrentIsVisible();
+        _steps.Value = Phase.Steps;
+        _travel.Select(Array.IndexOf(Directions, Phase.Direction));
+        _speed.Value = Phase.Speed;
+        int last = _skill!.Phases.Count - 1;
+        _up.Disabled = index == 0;
+        _down.Disabled = index == last;
+        _remove.Disabled = last == 0;
+        _add.Disabled = last + 1 >= CustomSkill.MaxPhases;
+        _pose.SetItemDisabled(_frames.Length + 1, Phase.Pixels == null);
+        _pose.Select(Phase.Pixels != null ? _frames.Length + 1 : Array.IndexOf(_frames, Phase.Pose) + 1);
+        _filling = false;
+    }
+
+    private void SetPose(int i)
+    {
+        if (i > _frames.Length) return;
+        Phase.Pose = i == 0 ? -1 : _frames[i - 1];
+        Phase.Pixels = null;
+        _pose.Select(i);
+        _pose.SetItemDisabled(_frames.Length + 1, true);
+        Change();
+    }
+
+    private void NextPose(int d) => SetPose((_pose.Selected + d + _frames.Length + 1) % (_frames.Length + 1));
+
+    private void Reorder(int index)
+    {
+        RebuildPhases();
+        SelectPhase(index);
+        Change();
+    }
+
+    public void DuplicatePhase()
+    {
+        if (_skill == null || _skill.Phases.Count >= CustomSkill.MaxPhases) return;
+        var p = Phase;
+        _skill.Phases.Insert(_phase + 1, new PhaseDraft { Steps = p.Steps, Speed = p.Speed, Direction = p.Direction,
+            Pose = p.Pose, Pixels = p.Pixels?.ToArray() });
+        Reorder(_phase + 1);
+    }
+
+    public void RemovePhase()
+    {
+        if (_skill == null || _skill.Phases.Count <= 1) return;
+        _skill.Phases.RemoveAt(_phase);
+        Reorder(Math.Min(_phase, _skill.Phases.Count - 1));
+    }
+
+    private void Move(int d)
+    {
+        var list = _skill!.Phases;
+        (list[_phase], list[_phase + d]) = (list[_phase + d], list[_phase]);
+        Reorder(_phase + d);
+    }
+}

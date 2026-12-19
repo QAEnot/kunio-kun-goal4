@@ -37,6 +37,17 @@ namespace Kunio.Game.Core
 
         public static void Update(Span<byte> ram, int pad, ClassicPrgRom rom) => Update(ram, pad, rom, -1);
 
+        // A custom move consumed this poll. Record the held combo (FAEE/FB19), with no new
+        // edge or pending partner. Otherwise keeping A+B down triggers a jump on exit.
+        internal static void Consume(Span<byte> ram, int pad, ClassicPrgRom rom)
+        {
+            int held = ram[0x04 + pad];
+            ram[0x56C + pad] = (held & 0xC0) == 0 ? (byte)0 :
+                (byte)((held >> 1) | ((held & 0xC0) == 0xC0 ? 0x80 : 0));
+            ram[0x570 + pad] = ram[0x574 + pad] = ram[0x578 + pad] = 0;
+            Repeat(ram, pad, rom);
+        }
+
         /// <summary>E32.g: <see cref="Update(Span{byte}, int, ClassicPrgRom)"/> with the A/B partner window
         /// <paramref name="pairWindow"/> frames instead of the ROM byte 07:FBA9 (2); a negative value reads the ROM. The input assist of
         /// <see cref="Flow.SkillRule.Hack"/> passes <see cref="Flow.T358Skills.PairWindow"/>.</summary>

@@ -57,6 +57,7 @@ namespace Kunio.Game.Core
 
         /// <summary>E32.c: the T358 hack's skill state in a match with <see cref="Flow.SkillRule.Hack"/> (<see cref="Flow.T358Skills"/>).</summary>
         public Flow.T358Skills Skills { get; } = new Flow.T358Skills();
+        public Flow.CustomSkillState Moves { get; } = new Flow.CustomSkillState();
 
         /// <summary>E7.i: the team records of the two sides (index 0 left, 1 right; research/notes/TEAM_DATA.md); null: the original's
         /// team-indexed tables are read. A setting of the match, not changed by the steps, not in snapshots.</summary>

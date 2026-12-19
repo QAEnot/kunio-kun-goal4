@@ -1,5 +1,6 @@
 using Kunio.Game.Core;
 using Kunio.Game.Core.Flow;
+using Kunio.Game.Net.Messages;
 using Kunio.Game.Net.Simulation;
 using Kunio.Nes.Oracle;
 using Xunit;
@@ -8,6 +9,43 @@ namespace Kunio.Game.Net.Tests.Simulation;
 
 public sealed class ClassicNetMatchTests
 {
+    [SkippableFact]
+    public void CustomSkillStateReachesAReconnectingPeerMidMove()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var config = new MatchConfig(1, 0, team0: 0, team1: 3);
+        ClassicNetMatch Create()
+        {
+            var teams = MatchStarter.Records(config, rom);
+            teams[0].SetCustomSkills([new CustomSkill("Dash", 1, 192, 1, true, true, [new(4, 1, 6), new(3, 8, 4), new(2, 1, 3)])]);
+            return ClassicNetMatch.Create(rom, config, 0x2468, teams);
+        }
+        var host = Create();
+        var pads = new byte[12];
+        for (int step = 0; step < 190; step++)
+        {
+            pads[0] = (byte)(step >= 120 && step < 125 ? 128 : 0);
+            host.Step(pads);
+        }
+        int size = host.SaveState().Length;
+        pads[0] = (byte)(host.Match.Ram[0x4A3] >= 128 ? 0xC2 : 0xC1);
+        host.Step(pads);
+        Assert.Equal(size + CustomSkillState.Size, host.SaveState().Length);
+        var packet = MessageCodec.ToBytes(new State(191, host.SaveState()));
+        var guest = Create();
+        guest.LoadState(Assert.IsType<State>(MessageCodec.Read(packet)).Snapshot);
+        Assert.Equal(host.Hash(), guest.Hash());
+        pads[0] &= 3;
+        for (int i = 0; i < 12; i++)
+        {
+            host.Step(pads);
+            guest.Step(pads);
+            Assert.Equal(host.Hash(), guest.Hash());
+        }
+        Assert.Equal(size, guest.SaveState().Length);
+    }
+
     /// <summary>E5.r: the network match runs under the room's view rule (Wide by default), so the clients' pictures are wide and the
     /// shared state says so; a Classic room stays the ROM's.</summary>
     [SkippableTheory]

@@ -56,6 +56,7 @@ namespace Kunio.Game.Content.TeamFiles
 
         /// <summary>The team sheet's path in its own pack (§3.7, E7.g); kept when a mod team is saved back.</summary>
         public string? ArtFile { get; set; }
+        public List<SkillDraft> CustomSkills { get; } = new();
 
         public int Palette0 { get; set; }
         public int Palette1 { get; set; }
@@ -90,6 +91,7 @@ namespace Kunio.Game.Content.TeamFiles
                 Palette1 = r.Palette1,
                 ArtFile = e.IsClassic ? null : e.ArtFile,
             };
+            d.CustomSkills.AddRange(r.CustomSkills.Select(SkillDraft.Of));
             TeamSheet sheetRu = TeamSheet.Of(e, ru), sheetEn = TeamSheet.Of(e, en);
             for (int i = 0; i < TeamFile.Characters; i++)
             {
@@ -156,6 +158,11 @@ namespace Kunio.Game.Content.TeamFiles
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
+                if (CustomSkills.Count > 0)
+                {
+                    w.WritePropertyName("customSkills");
+                    JsonSerializer.Serialize(w, CustomSkills, SkillDraft.Json);
+                }
                 if (ArtFile != null) { w.WriteStartObject("art"); w.WriteString("file", ArtFile); w.WriteEndObject(); }
                 w.WriteEndObject();
             }

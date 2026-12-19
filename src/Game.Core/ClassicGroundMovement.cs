@@ -35,6 +35,11 @@ namespace Kunio.Game.Core
                 case 0x20:
                     if (fresh) ClassicActionTransition.InitializeMovement(ram, x, ram[0x459 + x]);
                     ClassicPlayerAnimation.SelectSubtype(ram, x, 0, dispatchY, rom);
+                    if (ClassicStepState.Current is { Rules: { }, Teams: { } teams } step && step.Moves.Frame(teams, x) is { } phase)
+                    {
+                        step.Moves.Velocity(ram, x, phase, rom);
+                        break;
+                    }
                     ClassicPlanarMotion.UpdateAngle(ram, x);
                     ClassicPlanarMotion.SetVelocity(ram, x, rom);
                     ClassicPlanarMotion.UpdateAnimationFacing(ram, x);

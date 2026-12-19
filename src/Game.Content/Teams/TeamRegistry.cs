@@ -205,6 +205,7 @@ namespace Kunio.Game.Content.TeamFiles
         {
             int classic = template?.ClassicIndex ?? Teams.Japan1;
             TeamRecord r = template?.Record.Clone() ?? TeamRecord.FromClassic(rom, Teams.EngineTeam(classic));
+            if (f.CustomSkills != null) r.SetCustomSkills(f.CustomSkills);
             if (f.AiSet is { } ai) r.AiGroup = (byte)ai;
             if (f.ForceFormation1 is { } ff) r.ForceFormation1 = ff;
             if (f.ScriptPose is { } sp) r.ScriptPose = sp;

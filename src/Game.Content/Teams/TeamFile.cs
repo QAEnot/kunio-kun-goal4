@@ -54,6 +54,7 @@ namespace Kunio.Game.Content.TeamFiles
         public int[]? Palettes { get; private set; }
         public IReadOnlyList<CharacterFile>? Roster { get; private set; }
         public string? ArtFile { get; private set; }
+        public IReadOnlyList<Kunio.Game.Core.Flow.CustomSkill>? CustomSkills { get; private set; }
 
         /// <summary>Super ids of format 1: the original's 0-$2B and T358's $2C, $2E-$30 (§3.6).</summary>
         public static bool IsSuper(int id) => id >= 0 && id <= 0x30 && id != 0x2D;
@@ -70,7 +71,7 @@ namespace Kunio.Game.Content.TeamFiles
             {
                 var r = new Reader(packId, path);
                 JsonElement root = doc.RootElement;
-                r.Fields(root, "", "id", "template", "names", "behaviour", "environment", "series", "palettes", "characters", "art");
+                r.Fields(root, "", "id", "template", "names", "behaviour", "environment", "series", "palettes", "characters", "art", "customSkills");
                 var t = new TeamFile { Path = path };
                 string? id = r.String(root, "", "id");
                 if (id == null || !IdPattern.IsMatch(id)) throw r.Invalid("/id", "must match ^[a-z0-9][a-z0-9-]{0,31}$");
@@ -111,6 +112,14 @@ namespace Kunio.Game.Content.TeamFiles
                     t.Roster = roster;
                 }
                 else if (all) throw r.Missing("", "characters");
+                if (root.TryGetProperty("customSkills", out var skills))
+                {
+                    try { t.CustomSkills = SkillDraft.Parse(skills); }
+                    catch (Exception error) when (error is ArgumentException or JsonException or FormatException)
+                    {
+                        throw r.Invalid("/customSkills", error.Message);
+                    }
+                }
                 if (r.Object(root, "", "art", false) is { } art)
                 {
                     r.Fields(art, "/art", "file");

@@ -79,6 +79,7 @@ public partial class TeamEditorView : Control
 
     /// <summary>E27.c: the supers tab.</summary>
     public SupersView Supers => _supers;
+    public SkillsView Skills { get; private set; } = null!;
 
     private bool Editable => Draft != null && (IsNew || Entry is { IsClassic: false });
 
@@ -123,6 +124,9 @@ public partial class TeamEditorView : Control
         _supers.Message += m => _status.Text = m;
         _supers.ContentChanged += ReloadKeepingDraft;                           // E27.h: a super saved or deleted
         _supers.Assign += AssignSuper;
+        Skills = new SkillsView(this, _text) { Name = _text["editor.tab.skills"] };
+        tabs.AddChild(Skills);
+        Skills.Edited += UpdateSkills;
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
         scroll.AddChild(right);
 
@@ -183,6 +187,7 @@ public partial class TeamEditorView : Control
         FillList(at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
         if (Array.IndexOf(args, "--art") >= 0) Callable.From(() => tabs.CurrentTab = 1).CallDeferred();   // E7.v: open on the graphics tab
         if (Array.IndexOf(args, "--supers") >= 0) Callable.From(() => tabs.CurrentTab = 2).CallDeferred();   // E27.c: the supers tab
+        if (Array.IndexOf(args, "--skills") >= 0) Callable.From(() => tabs.CurrentTab = 3).CallDeferred();
         if (Array.IndexOf(args, "--new-super") >= 0) Callable.From(() => { tabs.CurrentTab = 2; _supers.NewSuper(); }).CallDeferred();   // E27.h
     }
 
@@ -320,6 +325,8 @@ public partial class TeamEditorView : Control
         _artView.ShowArt(KunioSession.SpriteImage, _art, Entry?.ClassicIndex ?? ClassicOf(d.Template), edit);
         ShowRoster();
         _supers.ShowTeam(d, Entry?.ClassicIndex ?? ClassicOf(d.Template));
+        Skills.ShowTeam(d, edit);
+        UpdateSkills();
         root.GetFirstChild()?.Select(0);                                         // previews the first character's super
         _filling = false;
         UpdateButtons();
@@ -448,6 +455,13 @@ public partial class TeamEditorView : Control
     {
         if (Draft is null || _characters.GetEdited() is not { } row || _characters.GetEditedColumn() != ColSkills) return;
         _skillsRow = row;
+        while (_skillsMenu.ItemCount > SkillMasks.Length) _skillsMenu.RemoveItem(_skillsMenu.ItemCount - 1);
+        for (int i = 0; i < Draft.CustomSkills.Count; i++)
+        {
+            SkillDraft skill = Draft.CustomSkills[i];
+            _skillsMenu.AddCheckItem("★ " + skill.Name, 256 + i);
+            _skillsMenu.SetItemChecked(SkillMasks.Length + i, (skill.Characters & (1 << row.GetIndex())) != 0);
+        }
         int skills = Draft.Characters[row.GetIndex()].Skills;
         for (int b = 0; b < SkillMasks.Length; b++) _skillsMenu.SetItemChecked(b, (skills & SkillMasks[b]) != 0);
         Rect2 rect = _characters.GetCustomPopupRect();
@@ -459,10 +473,32 @@ public partial class TeamEditorView : Control
     {
         if (Draft is null || _skillsRow is not { } row) return;
         CharacterDraft c = Draft.Characters[row.GetIndex()];
+        if (id >= 256)
+        {
+            var skill = Draft.CustomSkills[(int)id - 256];
+            int bit = 1 << row.GetIndex();
+            skill.Characters ^= bit;
+            _skillsMenu.SetItemChecked(_skillsMenu.GetItemIndex((int)id), (skill.Characters & bit) != 0);
+            Skills.RefreshPlayers();
+            UpdateSkills();
+            return;
+        }
         c.Skills ^= (int)id;
         _skillsMenu.SetItemChecked(_skillsMenu.GetItemIndex((int)id), (c.Skills & (int)id) != 0);
-        row.SetText(ColSkills, SkillNames(c.Skills));
-        row.SetTooltipText(ColSkills, SkillsTip(c.Skills));
+        UpdateSkills();
+    }
+
+    private void UpdateSkills()
+    {
+        if (Draft == null) return;
+        for (var row = _characters.GetRoot()?.GetFirstChild(); row != null; row = row.GetNext())
+        {
+            int i = row.GetIndex();
+            int flags = Draft.Characters[i].Skills;
+            var custom = Draft.CustomSkills.Where(s => (s.Characters & (1 << i)) != 0).Select(s => "★ " + s.Name).ToList();
+            row.SetText(ColSkills, string.Join(", ", custom.Prepend(SkillNames(flags)).Where(n => n.Length > 0)));
+            row.SetTooltipText(ColSkills, string.Join("\n", custom.Append(SkillsTip(flags))));
+        }
         Changed();
     }
 
@@ -519,6 +555,7 @@ public partial class TeamEditorView : Control
         if (col is ColNameRu or ColNameEn) ShowRoster();
         if (col == ColSuper) { row.Select(0); ShowSuper(); }
         if (col is ColNameRu or ColNameEn) _supers.ShowTeam(Draft, Entry?.ClassicIndex ?? ClassicOf(Draft.Template));
+        if (col is ColNameRu or ColNameEn) Skills.RefreshPlayers();
     }
 
     private static string Fit(string s, int max) => s.Length <= max ? s : s.Substring(0, max);
@@ -556,6 +593,7 @@ public partial class TeamEditorView : Control
         bool loaded = Draft != null;
         _newButton.Disabled = Entry is null;
         _saveButton.Disabled = !loaded || !Editable || !Dirty;
+        Skills.SetDirty(Dirty);
         _hideButton.Disabled = Entry is null;
         _deleteButton.Disabled = Entry is null || Entry.IsClassic;
         if (Entry is { } e)

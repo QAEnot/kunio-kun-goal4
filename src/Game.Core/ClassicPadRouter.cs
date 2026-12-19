@@ -51,6 +51,8 @@ namespace Kunio.Game.Core
             if ((assigned & 0x80) != 0) return;                       // B4CE BMI -> B724
             int obj = assigned;
             if ((ram[PositionControl + obj] & 0x80) != 0) return;     // B4D4 BMI -> B724
+            if (obj < 12 && ClassicStepState.Current is { Rules: { }, Teams: { } teams } step &&
+                step.Moves.Route(ram, pad, obj, teams, rom)) return;
             Flow.T358Skills? assist = ClassicStepState.CurrentSkills;
             bool stand = assist != null && Flow.T358Skills.StandingOnBall(ram, obj);
             int queued = ram[ActionNumber + obj];

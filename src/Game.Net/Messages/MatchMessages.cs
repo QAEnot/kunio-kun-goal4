@@ -259,7 +259,7 @@ namespace Kunio.Game.Net.Messages
 
     /// <summary>
     /// 0x31 S→C: I32 step, U16 length, the snapshot deflate-compressed (NETPLAY.md §7.3). The snapshot is
-    /// <see cref="ClassicMatch.SnapshotSize"/> or <see cref="ClassicMatch.ExtendedSnapshotSize"/> bytes.
+    /// a classic or extended match snapshot with an optional custom move suffix (<see cref="ClassicMatch.IsSnapshotSize"/>).
     /// </summary>
     public sealed class State : Message
     {
@@ -268,8 +268,8 @@ namespace Kunio.Game.Net.Messages
         public State(int step, ReadOnlySpan<byte> snapshot)
         {
             Wire.Range(step, 0, int.MaxValue, nameof(step));
-            if (snapshot.Length != ClassicMatch.SnapshotSize && snapshot.Length != ClassicMatch.ExtendedSnapshotSize)
-                throw new ArgumentException($"A snapshot is {ClassicMatch.SnapshotSize} or {ClassicMatch.ExtendedSnapshotSize} bytes.", nameof(snapshot));
+            if (!ClassicMatch.IsSnapshotSize(snapshot.Length))
+                throw new ArgumentException("Unexpected match snapshot size.", nameof(snapshot));
             Step = step;
             _snapshot = snapshot.ToArray();
             _packed = Compress(_snapshot);
@@ -314,7 +314,7 @@ namespace Kunio.Game.Net.Messages
         /// <summary>Inflates at most one byte more than the largest snapshot (a bomb stops there); bad data throws.</summary>
         private static byte[] Decompress(byte[] packed)
         {
-            var buffer = new byte[ClassicMatch.ExtendedSnapshotSize + 1];
+            var buffer = new byte[ClassicMatch.MaxSnapshotSize + 1];
             int total = 0;
             try
             {
