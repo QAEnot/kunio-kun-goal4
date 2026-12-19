@@ -56,7 +56,7 @@ public partial class ArtEditorView
         for (int j = 0; j < PageSize && _page + j < _frames.Count; j++)
         {
             int m = _frames[_page + j];
-            var cell = _thumbnails[j] ??= TeamArtSheet.Layout(_image, Art, _body, Character, m);
+            var cell = _thumbnails[j] ??= TeamArtSheet.Layout(_image, Art, _body, Character, m, Keeper);
             var box = new Rect2(j * Pitch, 0, Pitch - 1, TeamArtSheet.CellHeight + 2);
             _film.DrawRect(box, EditorTheme.Background);
             for (int k = 0; k < cell.Index.Length; k++)

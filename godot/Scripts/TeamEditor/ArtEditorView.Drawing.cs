@@ -109,7 +109,7 @@ public partial class ArtEditorView
             Tool.Ellipse or Tool.Rectangle => T("square_hint"),
             _ => BaseHint()
         };
-        if (_frameMode) _clearFrame.Disabled = !CanPaint;
+        if (_frameMode) _clearFrame.Disabled = !CanPaint || LayerHidden;
     }
 
     // One history entry per gesture. Resolve repeated head tiles before writing any pixels.
@@ -120,21 +120,21 @@ public partial class ArtEditorView
         foreach (var (k, slot) in changes)
         {
             if (!Inside(k) || !OpenPixel(k)) continue;
-            int pixel = _frameMode || Emblem ? k : _cell!.Head[k];
+            int pixel = Head ? _cell!.Head[k] : k;
             // A linked tile may be both the cleared source and the visible destination of a move.
             if (slot == 0 && writes.ContainsKey(pixel)) continue;
             writes[pixel] = slot;
         }
         bool opened = false;
+        var plane = Plane;
         foreach (var (i, slot) in writes)
         {
-            int old = _frameMode ? FramePixels![i] : Emblem ? Art!.Emblem[i]
-                : Art!.HeadPixel(Character, i >> 6, i >> 3 & 7, i & 7);
+            int old = plane == null ? Art!.HeadPixel(Character, i >> 6, i >> 3 & 7, i & 7) : plane[i];
             if (old == slot) continue;
             if (!opened && !_inStroke) Push();
             opened = true;
-            if (_frameMode) FramePixels![i] = (byte)slot;
-            else if (Emblem) Art!.Emblem[i] = (byte)slot;
+            if (_layer == BodyLayer && _drawing.Base == null) _drawing.Base = plane;
+            if (plane != null) plane[i] = (byte)slot;
             else Art!.SetHeadPixel(Character, i >> 6, i >> 3 & 7, i & 7, slot);
         }
         if (!opened) return;
@@ -235,7 +235,7 @@ public partial class ArtEditorView
         for (int i = 0; i < pixels.Length; i++)
         {
             int k = Index(Selection.Position + new Vector2I(i % size.X, i / size.X));
-            if (OpenPixel(k)) pixels[i] = (byte)(IndexAt(k) & 15);
+            if (OpenPixel(k)) pixels[i] = (byte)LayerSlot(k);
         }
         return new Fragment(size, pixels);
     }

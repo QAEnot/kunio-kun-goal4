@@ -84,7 +84,7 @@ public partial class ArtCanvas : Control
         for (int k = 0; k < w * h; k++)
         {
             int x = k % w, y = k / w, v = _view.IndexAt(k);
-            bool locked = !_view.OpenPixel(k);
+            bool locked = !_view.LayerHidden && !_view.OpenPixel(k);
             if (locked && v == 0) continue;
             if (!locked && overlay != null && overlay.TryGetValue(k, out int ink)) v = _view.InkIndex(ink);
             Color c = v == 0 ? ((x + y) % 2 == 0 ? Even : Odd) : _view.Colour(v);

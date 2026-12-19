@@ -10,7 +10,7 @@ using Kunio.Game.Core.Sprites;
 namespace Kunio.Client.TeamEditor;
 
 /// <summary>
-/// Edits shared head tiles and the team emblem, or a private copy of a single skill frame.
+/// Edits shared head tiles, individual player bodies, emblems and private skill frames with indexed paint layers.
 /// See research/notes/SPRITE_TEMPLATE.md for the indexed palette and PNG layout.
 /// </summary>
 public partial class ArtEditorView : VBoxContainer
@@ -42,7 +42,7 @@ public partial class ArtEditorView : VBoxContainer
     private ArtCanvas _canvas = null!;
     private FileDialog _export = null!, _import = null!;
     private bool _canSave, _inStroke;
-    private sealed record Snapshot(int Character, int Frame, byte[] Bytes);
+    private sealed record Snapshot(int Character, int Frame, int Layer, bool Keeper, byte[] Bytes);
 
     public ArtEditorView(Strings text, bool frameMode = false) { _text = text; _frameMode = frameMode; }
 
@@ -108,6 +108,7 @@ public partial class ArtEditorView : VBoxContainer
         _closeUp = Put(options, new CheckBox { Text = T("focus_head"), ButtonPressed = !_frameMode, TooltipText = T("focus_tip") });
         _closeUp.Toggled += _ => Redraw();
         if (_frameMode) BuildFrameTools(options);
+        BuildLayers();
         var work = Put(this, new HFlowContainer());
         work.AddThemeConstantOverride("h_separation", 14);
         var pair = Put(work, new HBoxContainer());
@@ -163,13 +164,14 @@ public partial class ArtEditorView : VBoxContainer
 
     private void UpdateTools()
     {
-        foreach (var b in _tools.Values) b.Disabled = !CanPaint;
+        foreach (var b in _tools.Values) b.Disabled = !CanPaint || LayerHidden;
         _undoButton.Disabled = !CanPaint || _undo.Count == 0;
         _redoButton.Disabled = !CanPaint || _redo.Count == 0;
         _importButton.Disabled = !CanPaint;
         _save.Disabled = !CanPaint || !_canSave;
         _character.Disabled = _frameMode || _editing;
         UpdateOptions();
+        UpdateLayerButtons();
     }
 
     public void ShowArt(T358SpriteImage? image, TeamArt? art, int bodyTeam, bool editable)
@@ -186,8 +188,9 @@ public partial class ArtEditorView : VBoxContainer
         SwitchTarget();
     }
 
-    internal void OpenFrame(ArtEditorView source, int character, byte[] pixels)
+    internal void OpenFrame(ArtEditorView source, int character, byte[] pixels, byte[]? layers = null)
     {
+        _skillLayers = layers == null ? new PixelLayers { Base = pixels.ToArray() } : PixelLayers.DecodeFrame(layers);
         _clipboard = source._clipboard;
         FramePixels = pixels.ToArray();
         _character.Select(character);
@@ -196,11 +199,8 @@ public partial class ArtEditorView : VBoxContainer
 
     internal void ClearFrame()
     {
-        if (!CanPaint || FramePixels == null || !FramePixels.Any(p => p != 0)) return;
-        ResetSelection();
-        Push();
-        Array.Clear(FramePixels);
-        Edited();
+        if (!CanPaint || LayerHidden || FramePixels == null || Plane is not { } pixels || !pixels.Any(p => p != 0)) return;
+        AlterLayers(() => Array.Clear(pixels));
     }
 
     internal void SelectTarget(int character)
@@ -212,6 +212,9 @@ public partial class ArtEditorView : VBoxContainer
 
     private void SwitchTarget()
     {
+        _keeper.SetPressedNoSignal(Character == TeamArt.Characters - 1);
+        _solo.SetPressedNoSignal(false);
+        _layer = BaseLayer;
         ResetSelection();
         _info.Text = "";
         _hover = 0;
@@ -219,7 +222,8 @@ public partial class ArtEditorView : VBoxContainer
     }
 
     private string BaseHint() => Art == null ? T("no_image") : !_editable ? T("readonly")
-        : T(_frameMode ? "frame_hint" : Emblem ? "emblem_hint" : "hint");
+        : T(LayerHidden ? "hidden_hint" : Active != null ? "overlay_hint" : _layer == BodyLayer ? "body_hint"
+            : _frameMode ? "frame_hint" : Emblem ? "emblem_hint" : "hint");
 
     internal void Redraw()
     {
@@ -227,7 +231,8 @@ public partial class ArtEditorView : VBoxContainer
         _frame.Editable = !Emblem;
         _frameId.Text = Emblem || FrameId < 0 ? "" : $"${FrameId:X2}";
         if (Art != null && _image != null) TeamArtSheet.Palette(_image, Art).CopyTo(_palette, 0);
-        _closeUp.Visible = !Emblem && !_frameMode;
+        RefreshLayers();
+        _closeUp.Visible = Head;
         _zoom.Editable = !CloseUp;
         _zoom.TooltipText = _zoom.GetLineEdit().TooltipText = CloseUp ? T("focus_tip") : T("pan");
         if (Animations != null) Animations.Visible = !Emblem;
@@ -244,7 +249,8 @@ public partial class ArtEditorView : VBoxContainer
 
     private void RedrawPicture()
     {
-        _cell = Emblem || FrameId < 0 || _image == null || Art == null ? null : TeamArtSheet.Layout(_image, Art, _body, Character, FrameId);
+        _cell = Emblem || FrameId < 0 || _image == null || Art == null ? null : TeamArtSheet.Layout(_image, Art, _body, Character, FrameId, Keeper, bodies: !Head || !_solo.ButtonPressed);
+        RefreshComposite();
         _canvas.QueueRedraw();
         Animations?.Refresh();
         if (!_frameMode) RefreshThumbnails();
@@ -257,7 +263,7 @@ public partial class ArtEditorView : VBoxContainer
     internal ArtCell? Cell => _cell;
 
     internal float Zoom => (float)(_zoom?.Value ?? 6);
-    internal bool CloseUp => !Emblem && !_frameMode && _closeUp.ButtonPressed;
+    internal bool CloseUp => Head && _closeUp.ButtonPressed;
 
     internal bool Emblem => Character == TeamArt.Characters;
 
@@ -282,13 +288,15 @@ public partial class ArtEditorView : VBoxContainer
     private void Push(int? character = null)
     {
         _undo.Add(Capture(character ?? Character));
-        if (_undo.Count > UndoLimit) _undo.RemoveAt(0);
+        while (_undo.Count > 1 && (_undo.Count > UndoLimit || _undo.Sum(s => (long)s.Bytes.Length) > 32L * 1024 * 1024))
+            _undo.RemoveAt(0);
         _redo.Clear();
         _info.Text = "";
     }
 
-    private Snapshot Capture(int character) => new(character, (int)_frame.Value, _frameMode
-        ? FramePixels!.Concat(Art!.Colours[character]).ToArray() : Art!.ToBytes());
+    private Snapshot Capture(int character) => new(character, (int)_frame.Value,
+        character == Character ? _layer : BaseLayer, character == Character ? Keeper : character == TeamArt.Characters - 1,
+        _frameMode ? _skillLayers.EncodeFrame().Concat(Art!.Colours[character]).ToArray() : Art!.ToBytes());
 
     private void Edited()
     {
@@ -306,27 +314,21 @@ public partial class ArtEditorView : VBoxContainer
         var snap = from[^1];
         ResetSelection();
         _character.Select(snap.Character);
-        _frame.Value = snap.Frame;
-        to.Add(Capture(snap.Character));
+        _frame.SetValueNoSignal(snap.Frame);
+        to.Add(Capture(snap.Character) with { Keeper = snap.Keeper });
+        _keeper.SetPressedNoSignal(snap.Keeper);
+        _layer = snap.Layer;
         if (_frameMode)
         {
-            int length = FramePixels!.Length;
-            snap.Bytes.AsSpan(0, length).CopyTo(FramePixels);
+            int length = snap.Bytes.Length - TeamArt.ColourBytes;
+            _skillLayers = PixelLayers.DecodeFrame(snap.Bytes.AsSpan(0, length));
             snap.Bytes.AsSpan(length).CopyTo(Art.Colours[Character]);
         }
-        else Restore(snap.Bytes);
+        else Art.Restore(snap.Bytes);
         from.RemoveAt(from.Count - 1);
         _info.Text = "";
         Edited();
         return true;
-    }
-
-    private void Restore(byte[] bytes)
-    {
-        TeamArt a = TeamArt.Parse(bytes);
-        for (int c = 0; c < TeamArt.Characters; c++) { a.Heads[c].CopyTo(Art!.Heads[c], 0); a.Colours[c].CopyTo(Art.Colours[c], 0); }
-        a.Emblem.CopyTo(Art!.Emblem, 0);
-        a.EmblemColours.CopyTo(Art!.EmblemColours, 0);
     }
 
     internal void SelectTool(Tool tool)
@@ -340,12 +342,13 @@ public partial class ArtEditorView : VBoxContainer
         UpdateOptions();
     }
 
-    internal bool OpenPixel(int k) => Emblem || _frameMode || _cell?.Head[k] >= 0;
+    internal bool OpenPixel(int k) => !LayerHidden && (!Head || _cell?.Head[k] >= 0);
 
     internal int IndexAt(int k)
     {
-        if (_frameMode) return FramePixels![k] == 0 ? 0 : Offset + FramePixels[k];
-        if (Emblem) return Art!.Emblem[k] == 0 ? 0 : Offset + Art.Emblem[k];
+        if (_solo.Visible && _solo.ButtonPressed && !LayerHidden) return InkIndex(LayerSlot(k));
+        if (_frameMode) return FramePixels == null ? 0 : InkIndex(FramePixels[k]);
+        if (Emblem) return InkIndex(_badgePreview[k]);
         return _cell?.Index[k] ?? 0;
     }
 
@@ -372,21 +375,21 @@ public partial class ArtEditorView : VBoxContainer
         if (Current == Tool.Picker) { Pick(k); return; }
         if (!OpenPixel(k))
         {
-            if (!_inStroke) _info.Text = T("locked");
+            if (!_inStroke) _info.Text = T(LayerHidden ? "hidden_hint" : "locked");
             return;
         }
-        int source = IndexAt(k) & 15;
+        int source = LayerSlot(k);
         if (Current == Tool.Replace)
         {
             var changes = new Dictionary<int, int>();
             for (int i = 0; i < PictureWidth * PictureHeight; i++)
-                if (OpenPixel(i) && (IndexAt(i) & 15) == source) changes[i] = Slot;
+                if (OpenPixel(i) && LayerSlot(i) == source) changes[i] = Slot;
             CommitPixels(changes, stroke: true);
         }
         else if (Current == Tool.Fill)
         {
             var changes = new Dictionary<int, int>();
-            Flood(k % PictureWidth, k / PictureWidth, PictureWidth, PictureHeight, i => IndexAt(i) & 15,
+            Flood(k % PictureWidth, k / PictureWidth, PictureWidth, PictureHeight, LayerSlot,
                 (i, v) => changes[i] = v, OpenPixel, Slot);
             CommitPixels(changes, stroke: true);
         }
@@ -440,7 +443,7 @@ public partial class ArtEditorView : VBoxContainer
             return false;
         }
         Push();
-        Restore(result.ToBytes());
+        Art.Restore(result.ToBytes());
         Edited();
         Notify(_text["editor.art.imported"]);
         return true;

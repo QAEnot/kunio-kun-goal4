@@ -35,20 +35,10 @@ namespace Kunio.Game.Content.TeamFiles
     /// (byte offset of the tile × 64 + row × 8 + column, else -1). A pixel belongs to the topmost piece that is opaque there, else to
     /// the topmost piece covering it.
     /// </summary>
-    public sealed class ArtCell
+    public sealed class ArtCell : PlayerCell
     {
-        internal ArtCell(int frame) { Frame = frame; }
-
-        public int Frame { get; }
-        public byte[] Index { get; } = new byte[TeamArtSheet.CellWidth * TeamArtSheet.CellHeight];
-        public int[] Head { get; } = Fill(TeamArtSheet.CellWidth * TeamArtSheet.CellHeight);
-
-        private static int[] Fill(int n)
-        {
-            var a = new int[n];
-            a.AsSpan().Fill(-1);
-            return a;
-        }
+        internal ArtCell(T358SpriteImage image, TeamArt art, int bodyTeam, int character, int frame, bool keeper, bool bodies, bool custom)
+            : base(image, art, bodyTeam, character, frame, keeper, bodies, custom) { }
     }
 
     /// <summary>
@@ -61,7 +51,7 @@ namespace Kunio.Game.Content.TeamFiles
             Width = CellWidth * Columns, BlockHeight = CellHeight * RowsPerCharacter, EmblemTop = BlockHeight * TeamArt.Characters,
             Height = EmblemTop + CellHeight, EmblemX = 4, EmblemY = EmblemTop + 4;
 
-        public const byte EmblemIndex = 96, HeadPreview = 112, BodyIndex = 128, Label = 253, Grid = 254;
+        public const byte EmblemIndex = 96, HeadPreview = 112, BodyIndex = PlayerCell.BodyIndex, Label = 253, Grid = 254;
 
         /// <summary>E27.b: the v2 template's width in shared cells (<see cref="CellWidth"/> each) and its row header for the character
         /// number.</summary>
@@ -107,39 +97,8 @@ namespace Kunio.Game.Content.TeamFiles
         /// <summary>Frame <paramref name="m"/> of <paramref name="character"/> with <paramref name="art"/>'s heads and the bodies of
         /// classic team <paramref name="bodyTeam"/> (E7.r: a goalkeeper's bodies with <paramref name="keeper"/>; E27.b: the head pieces
         /// alone without <paramref name="bodies"/>, so that no body piece hides a head pixel).</summary>
-        public static ArtCell Layout(T358SpriteImage image, TeamArt art, int bodyTeam, int character, int m, bool keeper = false, bool bodies = true)
-        {
-            if (image is null) throw new ArgumentNullException(nameof(image));
-            if (art is null) throw new ArgumentNullException(nameof(art));
-            var cell = new ArtCell(m);
-            var pieces = new List<T358Piece>();
-            if (!image.PlayerFrame(m, pieces)) return cell;
-            var opaque = new bool[cell.Index.Length];
-            for (int i = pieces.Count - 1; i >= 0; i--)    // topmost first: the first opaque piece owns the pixel
-            {
-                T358Piece p = pieces[i];
-                bool head = p.Tile < 0x80;
-                if (!head && !bodies) continue;
-                int chr = head ? image.HeadOffset(m, p.Tile) : image.PlayerTile(bodyTeam, character, m, p.Tile, keeper);
-                for (int row = 0; row < 8; row++)
-                    for (int column = 0; column < 8; column++)
-                    {
-                        int x = AnchorX + p.Dx + column, y = AnchorY + p.Dy + row;
-                        if (x < 1 || y < 1 || x >= CellWidth || y >= CellHeight) continue;
-                        int k = y * CellWidth + x;
-                        if (opaque[k]) continue;
-                        int tr = (p.Attributes & 0x80) != 0 ? 7 - row : row, tc = (p.Attributes & 0x40) != 0 ? 7 - column : column;
-                        int slot = head ? art.HeadPixel(character, chr, tr, tc) : image.Pixel(chr, tr, tc);
-                        if (head && cell.Head[k] < 0 && cell.Index[k] == 0) cell.Head[k] = chr << 6 | tr << 3 | tc;
-                        if (slot == 0) continue;
-                        opaque[k] = true;
-                        cell.Head[k] = head ? chr << 6 | tr << 3 | tc : -1;
-                        cell.Index[k] = (byte)(head || slot >= 7 && slot <= 11 ? 16 * character + slot : BodyIndex + slot);
-                    }
-            }
-
-            return cell;
-        }
+        public static ArtCell Layout(T358SpriteImage image, TeamArt art, int bodyTeam, int character, int m, bool keeper = false,
+            bool bodies = true, bool custom = true) => new ArtCell(image, art, bodyTeam, character, m, keeper, bodies, custom);
 
         /// <summary>E27.b: the template PNG of <paramref name="art"/> (bodies of classic team <paramref name="bodyTeam"/>), layout v2
         /// (<see cref="Geometry"/>): the shared block, one row of head cells per character, the emblem.</summary>
@@ -193,7 +152,7 @@ namespace Kunio.Game.Content.TeamFiles
             for (int c = 0; c < TeamArt.Characters; c++)
                 for (int i = 0; i < frames.Count; i++)
                 {
-                    ArtCell cell = Layout(image, art, bodyTeam, c, frames[i]);
+                    ArtCell cell = Layout(image, art, bodyTeam, c, frames[i], custom: false);
                     int left = i % Columns * CellWidth, top = c * BlockHeight + i / Columns * CellHeight;
                     for (int y = 0; y < CellHeight; y++)
                         for (int x = 0; x < CellWidth; x++)
@@ -294,7 +253,7 @@ namespace Kunio.Game.Content.TeamFiles
                 }
                 if (v1)
                     for (int i = 0; i < frames.Count; i++)
-                        Read(Layout(image, baseline, bodyTeam, c, frames[i]), i % Columns * CellWidth, c * BlockHeight + i / Columns * CellHeight,
+                        Read(Layout(image, baseline, bodyTeam, c, frames[i], custom: false), i % Columns * CellWidth, c * BlockHeight + i / Columns * CellHeight,
                             1, 1, CellWidth, CellHeight);
                 else
                     for (int i = 0; i < g.Groups.Count; i++)

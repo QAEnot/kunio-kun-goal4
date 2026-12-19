@@ -18,6 +18,46 @@ public sealed class T358PlayersTests
         return File.Exists(path) ? T358SpriteImage.Parse(T358Sprites.PackFile(File.ReadAllBytes(path))) : null;
     }
 
+    [SkippableFact]
+    public void PaintedBodyAndOverlayMirrorTogetherAndOnlyReplaceTheEditedPoseAndRole()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var image = Image();
+        Skip.If(image is null, "Private T358 ROM not available.");
+        var art = TeamArt.FromImage(image!, 0);
+        var pose = art.EditDrawing(0, 0, false);
+        pose.Base = new byte[PixelLayers.FrameSize];
+        int foot = SkillPhase.AnchorY * SkillPhase.Width + SkillPhase.AnchorX;
+        pose.Base[foot] = 4;
+        pose.Base[foot + 1] = 6;
+        var stripe = new PixelLayer("Stripe", new byte[PixelLayers.FrameSize]);
+        stripe.Pixels[foot + 1] = 9;
+        pose.Layers.Add(stripe);
+        int team = image.AddArt(TeamArt.Parse(art.ToBytes()), 0);
+        Assert.True(image.PaintedFrame(team, 0, 0, true).IsEmpty);
+        Assert.True(image.PaintedFrame(team, 1, 0, false).IsEmpty);
+        Assert.True(image.PaintedFrame(team, 0, 1, false).IsEmpty);
+        Assert.True(image.PaintedFrame(0, 0, 0, false).IsEmpty);
+        var players = new T358Players(image, new byte[192]);
+        players.SetArtTeam(0, team);
+        var ram = new byte[ClassicMatch.StateSize];
+        var ppu = new PpuState(LocalAssets.Rom!.Chr) { Mask = 0x18 };
+        foreach (byte facing in new byte[] { 0, 128 })
+        {
+            ram[0x4A3] = facing;
+            var parts = new List<SpritePart>();
+            players.Emit(ram, 0, 100, 100, 0xFF, 0, parts, true);
+            var colours = new byte[256 * 224];
+            SpriteLayer.Render(ppu, parts, 0, 256, 224, colours, new bool[colours.Length], false, players);
+            Assert.Equal(T358Players.FirstColour + 4, colours[101 * 256 + (facing == 0 ? 99 : 100)]);
+            Assert.Equal(T358Players.FirstColour + 9, colours[101 * 256 + (facing == 0 ? 98 : 101)]);
+            Assert.Contains(colours, v => v == T358Players.FirstColour + 7);
+        }
+        image.ClearArt();
+        Assert.Equal(team, image.AddArt(new TeamArt(), 0));
+        Assert.True(image.PaintedFrame(team, 0, 0, false).IsEmpty);
+    }
+
     [SkippableTheory]
     [InlineData(SkillEffect.None)]
     [InlineData(SkillEffect.Speed)]

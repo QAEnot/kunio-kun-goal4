@@ -21,6 +21,34 @@ public sealed class TeamArtSheetTests
     }
 
     [SkippableFact]
+    public void BodyBaseRetainsOriginalDepthAndTemplateImportPreservesPaint()
+    {
+        var image = Image();
+        var art = TeamArt.FromImage(image, 0);
+        foreach (bool keeper in new[] { false, true })
+            foreach (int m in TeamArtSheet.EditorFrames(image))
+            {
+                var before = TeamArtSheet.Layout(image, art, 0, 0, m, keeper);
+                var drawing = art.EditDrawing(0, m, keeper);
+                drawing.Base = before.Body;
+                var after = TeamArtSheet.Layout(image, art, 0, 0, m, keeper);
+                Assert.Equal(before.Index, after.Index);
+                drawing.Base = null;
+            }
+        var custom = art.EditDrawing(0, 0, false);
+        custom.Base = new byte[PixelLayers.FrameSize];
+        custom.Base[8] = 3;
+        custom.Layers.Add(new PixelLayer("帽子", new byte[PixelLayers.FrameSize]));
+        custom.Layers[0].Pixels[9] = 15;
+        var cell = TeamArtSheet.Layout(image, art, 0, 0, 0);
+        Assert.Equal(3, cell.Index[8] & 15);
+        Assert.Equal(15, cell.Index[9] & 15);
+        var png = TeamArtSheet.Export(image, art, 0);
+        var imported = TeamArtSheet.Import(image, art, 0, png, new List<ArtProblem>());
+        Assert.Equal(art.ToBytes(), imported!.ToBytes());
+    }
+
+    [SkippableFact]
     public void HeadGroupsCoverEveryFrameOnce()
     {
         T358SpriteImage image = Image();

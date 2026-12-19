@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 420 из 421 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 421 из 422 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -264,6 +264,7 @@
 | E27.q | &nbsp;&nbsp;&nbsp;&nbsp;[Team tab: the super column's list picks the wrong super with the mouse](tasks/E27-editor-review/q-super-list-mouse/TASK.md) | ✅ | 30m | E27.h | → claude |
 | E27.r | &nbsp;&nbsp;&nbsp;&nbsp;[Direct colour selection, reversible palette previews and in-editor skill frame painting](tasks/E27-editor-review/r-palette/TASK.md) | ✅ | 55m | E27.q, E35.c | → codex |
 | E27.s | &nbsp;&nbsp;&nbsp;&nbsp;[Pixel tools, selection and skill animation timeline](tasks/E27-editor-review/s-animation/TASK.md) | ✅ | 55m | E27.r | → codex |
+| E27.t | &nbsp;&nbsp;&nbsp;&nbsp;[Editable player bodies and persistent pixel layers](tasks/E27-editor-review/t-layers/TASK.md) | ✅ | 55m | E27.s | → codex |
 | E28 | **[Bot levels Medium and Hard (T358's bot speed $070B)](tasks/E28-bot-levels/GROUP.md)** | ✅ |  | E14 |  |
 | E28.a | &nbsp;&nbsp;&nbsp;&nbsp;[Medium and Hard bots: T358's bot speed patches in Core, names](tasks/E28-bot-levels/a-medium-hard/TASK.md) | ✅ | 60m | E14.d | → claude |
 | E28.b | &nbsp;&nbsp;&nbsp;&nbsp;[Client weather smoke: refused start by a computer formation, play with Hard bots](tasks/E28-bot-levels/b-smoke-refusal/TASK.md) | ✅ | 10m | E28.a | → claude |

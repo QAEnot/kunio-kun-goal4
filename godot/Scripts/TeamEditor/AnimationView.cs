@@ -26,7 +26,6 @@ public partial class AnimationView : VBoxContainer
     private readonly List<State> _states = new();
     private OptionButton _state = null!;
     private SpinBox _direction = null!;
-    private CheckBox _keeper = null!;
     private Button _play = null!;
     private Label _info = null!;
     private PreviewCanvas _canvas = null!;
@@ -54,9 +53,6 @@ public partial class AnimationView : VBoxContainer
         _direction.ValueChanged += _ => Restart();
         row.AddChild(_direction);
         AddChild(row);
-        _keeper = new CheckBox { Text = _text["editor.anim.keeper"] };
-        _keeper.Toggled += _ => _canvas.QueueRedraw();
-        AddChild(_keeper);
         var buttons = new HBoxContainer();
         _play = new Button { Text = _text["editor.anim.pause"] };
         _play.Pressed += () => { _playing = !_playing; _play.Text = _text[_playing ? "editor.anim.pause" : "editor.anim.play"]; };
@@ -149,7 +145,7 @@ public partial class AnimationView : VBoxContainer
 
     internal ArtCell? Cell() =>
         _image != null && _art.Art is { } art && _frame >= 0 && !_art.Emblem
-            ? TeamArtSheet.Layout(_image, art, _art.Body, _art.Character, _frame, _keeper.ButtonPressed) : null;
+            ? TeamArtSheet.Layout(_image, art, _art.Body, _art.Character, _frame, _art.Keeper) : null;
 
     internal Color Colour(int index) => _art.Colour(index);
 
