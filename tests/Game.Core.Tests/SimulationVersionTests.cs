@@ -18,6 +18,7 @@ public class SimulationVersionTests(ITestOutputHelper output)
         [3] = 0xA5F09BEA7FFD1D24UL, // E32.i: Hack A/B on the ball (after v0.3.1); the golden match runs without MatchRules
         [4] = 0xA5F09BEA7FFD1D24UL, // E32.j: ball stand actions in Hack only
         [5] = 0xA5F09BEA7FFD1D24UL, // E35.b: contact ends authored skills in the same step. No skills in this match.
+        [6] = 0xA5F09BEA7FFD1D24UL, // E35.c: the skill cursor carries the resolved hit. No skills in this match.
     };
 
     [SkippableFact]

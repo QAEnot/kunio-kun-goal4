@@ -110,6 +110,26 @@ public sealed class SuperFileTests : IDisposable
         Assert.True(aerial.Teams.MatchRecords("my-teams/wolves", "classic/italy")[0].CustomSkills[0].InAir);
         dash.Phases[0].Jump = SkillJump.Normal;
         Assert.Throws<PackValidationException>(() => Save());
+        dash.Phases[0].Jump = SkillJump.None;
+        dash.Phases[0].Attack = SkillAttack.Strike;
+        var attacking = Save();
+        Assert.NotEqual(aerial.GameplayHash, attacking.GameplayHash);
+        dash.AllowBots = true;
+        dash.Phases[0].Reach = 26;
+        dash.Phases[0].WidthY = 12;
+        dash.Phases[0].Protected = true;
+        dash.Phases[0].Sound = SkillSound.Swing;
+        var guarded = Save();
+        Assert.NotEqual(attacking.GameplayHash, guarded.GameplayHash);
+        Assert.Equal(aerial.PresentationHash, guarded.PresentationHash);
+        dash.Phases[0].Effect = SkillEffect.Spark;
+        var spark = Save();
+        Assert.NotEqual(guarded.PresentationHash, spark.PresentationHash);
+        Assert.Equal(guarded.GameplayHash, spark.GameplayHash);
+        var savedAttack = TeamDraft.Of(spark.Teams.Find("my-teams/wolves")!, text, "classic").CustomSkills.Single();
+        Assert.True(savedAttack.AllowBots);
+        Assert.True(savedAttack.Phases[0] is { Attack: SkillAttack.Strike, Reach: 26, WidthY: 12, Protected: true,
+            Sound: SkillSound.Swing, Effect: SkillEffect.Spark });
         team.CustomSkills.Clear();
         Assert.Empty(Save().Teams.Find("my-teams/wolves")!.Record.CustomSkills);
     }
@@ -119,6 +139,12 @@ public sealed class SuperFileTests : IDisposable
     [InlineData("{\"speed\":16}")]
     [InlineData("{\"jump\":3}")]
     [InlineData("{\"jump\":-1}")]
+    [InlineData("{\"attack\":4}")]
+    [InlineData("{\"attack\":1,\"reach\":32}")]
+    [InlineData("{\"attack\":3,\"widthY\":-1}")]
+    [InlineData("{\"reach\":7}")]
+    [InlineData("{\"effect\":-1}")]
+    [InlineData("{\"sound\":5}")]
     [InlineData("{\"direction\":3}")]
     [InlineData("{\"pixels\":\"AA==\"}")]
     [InlineData("{\"pixels\":\"bad\"}")]

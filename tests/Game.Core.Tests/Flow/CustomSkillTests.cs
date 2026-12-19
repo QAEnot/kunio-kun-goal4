@@ -294,6 +294,247 @@ public class CustomSkillTests
         Assert.Equal(ready.Length, m.SaveState().Length);
     }
 
+    private static byte[] Target(ClassicMatch m, int dx = 0, int dy = 0, bool running = false)
+    {
+        var s = m.SaveState();
+        PlaceAttacker(s, 0, false);
+        s[0x45A] = running ? (byte)0xA1 : (byte)0x81;
+        s[0x487] = running ? (byte)8 : (byte)0;
+        s[0x651] &= 0x7F;
+        s[0x4E4] = 200;
+        s[0x4E5] = 50;
+        s[0x4A4] = (byte)(s[0x4A3] ^ 128);
+        int x = (s[0x314] | s[0x327] << 8) + dx;
+        s[0x315] = (byte)x;
+        s[0x328] = (byte)(x >> 8);
+        s[0x34E] += (byte)dy;
+        return s;
+    }
+
+    [SkippableTheory]
+    [InlineData(SkillAttack.Power, 199, SkillJump.None)]
+    [InlineData(SkillAttack.Strike, 200, SkillJump.None)]
+    [InlineData(SkillAttack.Strike, 200, SkillJump.Normal)]
+    public void AttackUsesNativeHpAndOnlyHitsOncePerPhaseEvenAfterRestore(SkillAttack attack, int hp, SkillJump jump)
+    {
+        var m = Start();
+        m.Teams![0].SetCustomSkills([new CustomSkill("Strike", 1, 192, 1, true, true,
+            [new(2, 0, 0, attack: attack, jump: jump), new(2, 0, 0, attack: attack)])]);
+        m.LoadState(Target(m));
+        Press(m, 0xC1);
+        Assert.Equal(48, m.Ram[0x4E5]);
+        Assert.Equal(hp, m.Ram[0x4E4]);
+        Assert.Contains(m.Ram[0x45A] & 127, new[] { 0x3C, 0x3D });
+        var spent = Target(m);
+        Assert.Equal(64, spent[ClassicMatch.SnapshotSize + 12] & 64);
+        m.LoadState(spent);
+        Press(m, 0);
+        Assert.Equal(50, m.Ram[0x4E5]);
+        var snapshot = m.SaveState();
+        m.LoadState(spent);
+        Press(m, 0);
+        Assert.Equal(snapshot, m.SaveState());
+        m.LoadState(Target(m));
+        Press(m, 0);
+        Assert.Equal(48, m.Ram[0x4E5]);
+    }
+
+    [SkippableTheory]
+    [InlineData(28, 0, 0, 0, false, false)]
+    [InlineData(28, 0, 27, 0, false, true)]
+    [InlineData(-28, 0, 27, 0, false, false)]
+    [InlineData(-28, 0, 27, 0, true, true)]
+    [InlineData(0, 20, 0, 0, false, false)]
+    [InlineData(0, 20, 0, 19, false, true)]
+    public void AttackAreaUsesFacingAndSideDistance(int dx, int dy, int reach, int width, bool left, bool hits)
+    {
+        var m = Start(left: left);
+        var phase = new SkillPhase(3, 0, 0, attack: SkillAttack.Strike, reach: reach, widthY: width);
+        m.Teams![0].SetCustomSkills([new CustomSkill("Strike", 1, 192, 1, true, true, [phase])]);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        Assert.Equal((4, reach == 0 ? 18 : reach, width == 0 ? 6 : width), ClassicBallCollision.AttackBounds(phase, rom));
+        m.LoadState(Target(m, dx, dy));
+        Press(m, left ? (byte)0xC2 : (byte)0xC1);
+        Assert.Equal(hits ? 48 : 50, m.Ram[0x4E5]);
+    }
+
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SlideOnlyTripsARunnerAndDoesNotDrainHp(bool running)
+    {
+        var m = Start();
+        m.Teams![0].SetCustomSkills([new CustomSkill("Slide", 1, 192, 1, true, true,
+            [new(3, 0, 0, attack: SkillAttack.Slide)])]);
+        m.LoadState(Target(m, running: running));
+        Press(m, 0xC1);
+        Assert.Equal(running, (m.Ram[0x45A] & 127) is 0x2D or 0x2E);
+        Assert.Equal(50, m.Ram[0x4E5]);
+    }
+
+    [SkippableTheory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void GuardProtectsExactlyTheSelectedStepsRegardlessOfObjectOrder(int target)
+    {
+        var m = Start(extended: true);
+        m.Humans!.SetObject(1, (byte)target);
+        m.Teams![0].SetCustomSkills([new CustomSkill("Dodge", 63, 64, 0, target == 0, false,
+            [new(2, 0, 0, protectedFromHits: true), new(2, 0, 0, effect: SkillEffect.Shield)])]);
+        for (int step = 0; step < 3; step++)
+        {
+            var s = m.SaveState();
+            if (step == 0 && target == 2)
+            {
+                s[0x45B] = 0x81;
+                s[0x47B] = 0xFF;
+                s[0x488] = 0;
+                s[0x652] &= 0x7F;
+            }
+            PlaceAttacker(s, target, false);
+            m.LoadState(s);
+            Press(m, step == 0 ? (byte)64 : (byte)0);
+            Assert.Equal(step < 2 ? 50 : 48, m.Ram[0x4E4 + target]);
+        }
+    }
+
+    [SkippableTheory]
+    [InlineData(false, 0x22, false)]
+    [InlineData(true, 0x22, true)]
+    [InlineData(true, 0x21, false)]
+    public void BotOnlySubstitutesAnOptedInChallenge(bool enabled, byte order, bool expected)
+    {
+        var m = Start();
+        m.Teams![1].SetCustomSkills([new CustomSkill("Slide", 63, 128, 1, false, false,
+            [new(2, 0, 0), new(3, 1, 4, attack: SkillAttack.Slide)], allowBots: enabled)]);
+        var s = m.SaveState();
+        s[0x651] |= 128;
+        s[0x45A] = 0x81;
+        s[0x487] = 0;
+        s[0x47A] = order;
+        m.LoadState(s);
+        Press(m, 0);
+        Assert.Equal(expected, m.SaveState().Length > s.Length);
+        if (!expected) return;
+        for (int i = 1; i < 5; i++)
+        {
+            // The CPU can keep issuing the same challenge while the windup is in progress.
+            var repeated = m.SaveState();
+            repeated[0x47A] = order;
+            m.LoadState(repeated);
+            Press(m, 0);
+        }
+        var frame = m.SaveState();
+        Assert.Equal(s.Length + CustomSkillState.Size, frame.Length);
+        Assert.Equal(5, frame[s.Length + 24 + 1]);
+    }
+
+    [SkippableFact]
+    public void LosingAChallengeStopsTheCustomSkillEvenIfTheNextPhaseWouldProtectIt()
+    {
+        var m = Start();
+        m.Teams![0].SetCustomSkills([new CustomSkill("Strike", 1, 192, 1, true, true,
+            [new(1, 0, 0, attack: SkillAttack.Strike), new(3, 0, 0, protectedFromHits: true)])]);
+        var s = Target(m);
+        s[0x4E4] = 30;
+        s[0x4E5] = 200;
+        m.LoadState(s);
+        Press(m, 0xC1);
+        Assert.Equal(198, m.Ram[0x4E5]);
+        Assert.Contains(m.Ram[0x459] & 127, new[] { 0x2D, 0x2E });
+        Assert.Equal(s.Length, m.SaveState().Length);
+    }
+
+    [SkippableFact]
+    public void SkillSoundIsRequestedOnceAtTheStartOfEachPhase()
+    {
+        var m = Start();
+        m.Teams![0].SetCustomSkills([new CustomSkill("Swing", 1, 192, 1, true, true,
+            [new(2, 0, 0, sound: SkillSound.Swing), new(2, 0, 0, sound: SkillSound.Hit)])]);
+        Press(m, 0xC1);
+        Assert.Equal(0x3B, m.Ram[0x7FF]);
+        var s = m.SaveState();
+        s[0x7FF] = 0;
+        m.LoadState(s);
+        Press(m, 0);
+        Assert.Equal(0, m.Ram[0x7FF]);
+        Press(m, 0);
+        Assert.Equal(0x36, m.Ram[0x7FF]);
+    }
+
+    [SkippableTheory]
+    [InlineData(0x30, true, false)]
+    [InlineData(0x30, false, true)]
+    [InlineData(0x21, false, false)]
+    public void BotCanUseAJumpAirMoveOrSprint(byte order, bool jump, bool inAir)
+    {
+        var m = Start();
+        m.Teams![1].SetCustomSkills([new CustomSkill("Move", 63, 128, 1, false, false,
+            [new(4, 1, 4, jump: jump ? SkillJump.Normal : SkillJump.None)], inAir: inAir, allowBots: true)]);
+        var s = m.SaveState();
+        s[0x651] |= 128;
+        s[0x45A] = 0x81;
+        s[0x487] = 0;
+        s[0x47A] = order;
+        m.LoadState(s);
+        Press(m, 0);
+        Press(m, 0);
+        var frame = m.SaveState();
+        Assert.Equal(s.Length + CustomSkillState.Size, frame.Length);
+        Assert.Equal(inAir ? 1 : 2, frame[s.Length + 24 + 1]);
+        Assert.Equal(jump || inAir, m.Ram[0x387] > 0);
+    }
+
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BotSlideCanTakeTheBallFromAStandingOwnerLikeTheBuiltInSlide(bool custom)
+    {
+        var m = Start();
+        m.Teams![1].SetCustomSkills([new CustomSkill("Slide", 63, 128, 1, false, false,
+            [new(5, 1, 4, attack: SkillAttack.Slide)], allowBots: custom)]);
+        var s = Target(m, dx: 10);
+        s[0x651] |= 128;
+        s[0x47A] = 0x23;
+        s[0x459] = 0x81;
+        s[0x486] = 0x40;
+        m.LoadState(s);
+        Press(m, 0);
+        Assert.Equal(1, m.Ram[0x4D6]);
+        Assert.Equal(200, m.Ram[0x4E4]);
+        Assert.Equal(s.Length, m.SaveState().Length);
+    }
+
+    [SkippableTheory]
+    [InlineData(SkillAttack.Strike, true, true)]
+    [InlineData(SkillAttack.Strike, false, false)]
+    [InlineData(SkillAttack.Slide, true, false)]
+    public void MidairAttackChecksAltitudeAndKeepsTheJumpArc(SkillAttack attack, bool sameHeight, bool hit)
+    {
+        var m = Start();
+        m.Teams![0].SetCustomSkills([Leap(SkillJump.High), new CustomSkill("Air", 1, 64, 0, true, false,
+            [new(4, 0, 0, attack: attack)], inAir: true)]);
+        Press(m, 0xC1);
+        for (int step = 1; step < 8; step++) Press(m, 0);
+        Assert.True(Height(m) > 30);
+        var s = Target(m, running: true);
+        if (sameHeight)
+        {
+            s[0x45A] = 0xB0;
+            s[0x487] |= 128;
+            s[0x387] = s[0x386];
+        }
+        m.LoadState(s);
+        Press(m, 0);
+        int height = Height(m);
+        m.LoadState(s);
+        Press(m, 64);
+        Assert.Equal(2, m.SaveState()[ClassicMatch.SnapshotSize]);
+        Assert.Equal(height, Height(m));
+        Assert.Equal(hit ? 48 : 50, m.Ram[0x4E5]);
+        Assert.Equal(hit, (m.SaveState()[ClassicMatch.SnapshotSize + 12] & 64) != 0);
+    }
+
     private static void PlaceAttacker(byte[] s, int target, bool airHit)
     {
         foreach (int a in new[] { 0x301, 0x314, 0x327, 0x33A, 0x34D, 0x360 }) s[a + 1] = s[a + target];

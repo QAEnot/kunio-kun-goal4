@@ -4,6 +4,9 @@ using System.Collections.Generic;
 namespace Kunio.Game.Core.Flow
 {
     public enum SkillJump { None, Normal, High }
+    public enum SkillAttack { None, Strike, Power, Slide }
+    public enum SkillSound { None, Jump, Swing, Hit, HeavyHit }
+    public enum SkillEffect { None, Speed, Spark, Shield }
 
     /// <summary>A movement phase. Direction is relative to the facing at launch.
     /// Speed is the 4-bit profile of 06:99EB. A replacement image uses player palette slots 0..15.</summary>
@@ -17,13 +20,32 @@ namespace Kunio.Game.Core.Flow
         public int Speed { get; }
         public int Pose { get; }
         public SkillJump Jump { get; }
+        public SkillAttack Attack { get; }
+        public bool Protected { get; }
+        public int Reach { get; }
+        public int WidthY { get; }
+        public SkillSound Sound { get; }
+        public SkillEffect Effect { get; }
+        internal byte ContactMovement => Attack switch
+        {
+            SkillAttack.Strike => 0x22, SkillAttack.Power => 0x19, SkillAttack.Slide => 0x23,
+            _ => throw new InvalidOperationException("No attack on this phase.")
+        };
         public ReadOnlySpan<byte> Pixels => _pixels;
+        public ReadOnlyMemory<byte> Image => _pixels;
 
-        public SkillPhase(int steps, int direction, int speed, int pose = -1, byte[]? pixels = null, SkillJump jump = SkillJump.None)
+        public SkillPhase(int steps, int direction, int speed, int pose = -1, byte[]? pixels = null, SkillJump jump = SkillJump.None,
+            SkillAttack attack = SkillAttack.None, bool protectedFromHits = false, int reach = 0, int widthY = 0,
+            SkillSound sound = SkillSound.None, SkillEffect effect = SkillEffect.None)
         {
             if (steps < 1 || steps > MaxSteps || !CustomSkill.ValidDirection(direction) ||
                 speed < 0 || speed > 15 || pose < -1 || pose > 255 || (uint)jump > (uint)SkillJump.High)
                 throw new ArgumentException("Invalid skill phase.");
+            // B3A0 only considers distances below 32 on X and Y. Zero retains the native dimension.
+            if ((uint)attack > (uint)SkillAttack.Slide || (uint)reach > 31 || (uint)widthY > 31 ||
+                (attack == SkillAttack.None && (reach != 0 || widthY != 0)) ||
+                (uint)sound > (uint)SkillSound.HeavyHit || (uint)effect > (uint)SkillEffect.Shield)
+                throw new ArgumentException("Invalid skill interaction or effect.");
             if (pixels != null)
             {
                 if (pose != -1 || pixels.Length != Width * Height || Array.Exists(pixels, p => p > 15) || !Array.Exists(pixels, p => p != 0))
@@ -35,6 +57,12 @@ namespace Kunio.Game.Core.Flow
             Speed = speed;
             Pose = pose;
             Jump = jump;
+            Attack = attack;
+            Protected = protectedFromHits;
+            Reach = reach;
+            WidthY = widthY;
+            Sound = sound;
+            Effect = effect;
         }
     }
 
@@ -49,11 +77,14 @@ namespace Kunio.Game.Core.Flow
         public bool WithBall { get; }
         public bool InAir { get; }
         public bool RunOut { get; }
+        public bool AllowBots { get; }
+        public bool Attacks { get; }
+        public bool Jumps { get; }
         public IReadOnlyList<SkillPhase> Phases { get; }
         public int Duration { get; }
 
         public CustomSkill(string name, int characters, int buttons, int direction, bool withBall, bool runOut,
-            IEnumerable<SkillPhase> phases, bool inAir = false)
+            IEnumerable<SkillPhase> phases, bool inAir = false, bool allowBots = false)
         {
             if (string.IsNullOrWhiteSpace(name) || name.Length > 40 || Array.Exists(name.ToCharArray(), char.IsControl) ||
                 characters < 0 || characters > 63 || (buttons != 64 && buttons != 128 && buttons != 192) || !ValidDirection(direction))
@@ -70,6 +101,9 @@ namespace Kunio.Game.Core.Flow
             WithBall = withBall;
             InAir = inAir;
             RunOut = runOut;
+            AllowBots = allowBots;
+            Attacks = list.Exists(p => p.Attack != SkillAttack.None);
+            Jumps = list.Exists(p => p.Jump != SkillJump.None);
             Phases = list.AsReadOnly();
             foreach (var phase in list) Duration += phase.Steps;
         }
@@ -110,9 +144,14 @@ namespace Kunio.Game.Core.Flow
             // Names and artwork do not change simulation.
             // Use previously zero bits so existing ground-only definitions keep their canonical bytes.
             b.AddRange(new[] { (byte)Characters, (byte)Buttons, (byte)Direction, (byte)((WithBall ? 1 : 0) | (InAir ? 2 : 0)),
-                (byte)(RunOut ? 1 : 0), (byte)Phases.Count });
+                (byte)((RunOut ? 1 : 0) | (AllowBots ? 2 : 0)), (byte)Phases.Count });
             foreach (var p in Phases)
-                b.AddRange(new[] { (byte)p.Steps, (byte)p.Direction, (byte)(p.Speed | (int)p.Jump << 4) });
+            {
+                // Sound requests update driver RAM. Purely visual effects belong to the artwork hash.
+                bool extra = p.Attack != SkillAttack.None || p.Protected || p.Sound != SkillSound.None;
+                b.AddRange(new[] { (byte)p.Steps, (byte)p.Direction, (byte)(p.Speed | (int)p.Jump << 4 | (extra ? 128 : 0)) });
+                if (extra) b.AddRange(new[] { (byte)p.Attack, (byte)(p.Protected ? 1 : 0), (byte)p.Reach, (byte)p.WidthY, (byte)p.Sound });
+            }
         }
     }
 }

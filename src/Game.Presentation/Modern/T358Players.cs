@@ -33,6 +33,7 @@ namespace Kunio.Game.Presentation.Modern
         private readonly int[] _key = new int[Objects], _step = new int[Objects], _timer = new int[Objects];
         private readonly byte[] _frame = new byte[Objects];
         private readonly SkillPhase?[] _poses = new SkillPhase?[Objects];
+        private readonly int[] _phaseSteps = new int[Objects];
         private readonly List<T358Piece> _pieces = new List<T358Piece>();
 
         /// <param name="image">The pack's sprite image.</param>
@@ -71,6 +72,7 @@ namespace Kunio.Game.Presentation.Modern
             for (int x = 0; x < Objects; x++)
             {
                 _poses[x] = stepState?.Moves.Frame(stepState.Teams, x);
+                if (_poses[x] != null && stepState != null) _phaseSteps[x] = stepState.Moves.PhaseStep(stepState.Teams, x);
                 int index = ram[0x459 + x], direction = ram[0x46C + x];
                 int key = (index & 0x7F) << 8 | direction;
                 int script = _image.PlayerScript(index, direction);
@@ -128,23 +130,11 @@ namespace Kunio.Game.Presentation.Modern
             int flip = (((facing & 0x80) ^ 0x80) >> 1) | flag;
             if (_poses[o] is { } phase)
             {
+                if (phase.Effect != SkillEffect.None)
+                    EmitCell(SkillEffects.Frame(phase.Effect, _phaseSteps[o]), ram, o, x, lifted, limit, flip, facing, parts, full);
                 if (!phase.Pixels.IsEmpty)
                 {
-                    // Same origin, facing, clipping, sprite order and kit palette as the team art sheet.
-                    for (int cy = 0; cy < SkillPhase.Height; cy += 8)
-                    {
-                        int dy = cy - SkillPhase.AnchorY;
-                        if (limit != 0xFF && (byte)dy >= limit) continue;
-                        int y = full ? lifted + dy : (dy + lifted) & 255;
-                        if (!full && y >= ram[0x56]) continue;
-                        for (int cx = 0; cx < SkillPhase.Width; cx += 8)
-                        {
-                            int start = cy * SkillPhase.Width + cx;
-                            int dx = cx - SkillPhase.AnchorX;
-                            if ((facing & 128) == 0) dx = -dx - 8;
-                            parts.Add(new SpritePart(x + dx, y, start, (byte)flip, (byte)o, phase));
-                        }
-                    }
+                    EmitCell(phase.Image, ram, o, x, lifted, limit, flip, facing, parts, full);
                     return;
                 }
                 if (phase.Pose >= 0 && _image.PlayerFrame(phase.Pose, _pieces) && _pieces.Count > 0) m = (byte)phase.Pose;
@@ -165,6 +155,28 @@ namespace Kunio.Game.Presentation.Modern
                 int attribute = p.Attributes ^ flip;
                 int row = (p.Attributes & 0x0F) != 0 ? p.Attributes & 0x0F : o;
                 parts.Add(SpritePart.T358(x + sdx, y, _image.PlayerTile(team, character, m, p.Tile, keeper), (byte)(attribute & 0xE0), (byte)row));
+            }
+        }
+
+        private static void EmitCell(ReadOnlyMemory<byte> image, Span<byte> ram, int o, int x, int lifted, int limit,
+            int flip, int facing, List<SpritePart> parts, bool full)
+        {
+            for (int cy = 0; cy < SkillPhase.Height; cy += 8)
+            {
+                int dy = cy - SkillPhase.AnchorY;
+                if (limit != 0xFF && (byte)dy >= limit) continue;
+                int y = full ? lifted + dy : (dy + lifted) & 255;
+                if (!full && y >= ram[0x56]) continue;
+                for (int cx = 0; cx < SkillPhase.Width; cx += 8)
+                {
+                    int start = cy * SkillPhase.Width + cx;
+                    int row = 0;
+                    while (row < 8 && BitConverter.ToUInt64(image.Span.Slice(start + row * SkillPhase.Width, 8)) == 0) row++;
+                    if (row == 8) continue;
+                    int dx = cx - SkillPhase.AnchorX;
+                    if ((facing & 128) == 0) dx = -dx - 8;
+                    parts.Add(new SpritePart(x + dx, y, start, (byte)flip, (byte)o, image));
+                }
             }
         }
 
