@@ -130,6 +130,8 @@ namespace Kunio.Game.Net.Server
             _transport.Connected += _handshake.OnConnected;
             _transport.Received += OnReceived;
             _transport.Disconnected += OnDisconnected;
+            if (transport is MednafenTransport relay && relay.Recovery is MednafenRecovery recovery)
+                RestoreRoom(recovery);
         }
 
         public Lobby Lobby { get; }
@@ -143,7 +145,7 @@ namespace Kunio.Game.Net.Server
         /// <summary>The next step to confirm (the number of confirmed steps of the running match).</summary>
         public int NextStep => _clock?.Step ?? 0;
 
-        /// <summary>The confirmed steps of the running (or the last) match, from step 0.</summary>
+        /// <summary>Steps confirmed by this server, starting at its takeover step after a migration.</summary>
         public IReadOnlyList<ConfirmedStep> History => _history;
 
         /// <summary>Input bytes of held human numbers that arrived after their step was confirmed with the prediction (dropped); counts
@@ -215,6 +217,7 @@ namespace Kunio.Game.Net.Server
                 _closing.RemoveAt(i);
             }
 
+            if (_recovering && !ResumeRoom(now)) { Flush(); return; }
             if (Match != null) Run(now);
             ExpireSessions(now);
             Flush();
@@ -370,6 +373,11 @@ namespace Kunio.Game.Net.Server
             _peerOfPlayer[p.PlayerId] = p.Peer;
             _sessions.Add(p);
             Lobby.Join(p.PlayerId, p.Name, spectator: p.Role == HelloRole.Watch);
+            if (_transport is MednafenTransport room && room.IsLocalHost(p.Peer))
+            {
+                room.LocalAdmitted = true;
+                if (Lobby.Host != p.PlayerId) Lobby.SetHost(p.PlayerId);
+            }
             _joinedAt[p.PlayerId] = _options.Clock();
             if (_options.AdminName is string admin && admin.Length > 0 && p.Name == admin && Lobby.Host != p.PlayerId)
             {
@@ -506,7 +514,7 @@ namespace Kunio.Game.Net.Server
         // reconnect, E5.k), once its game data is the room's (after PeerInfo, so mods are loaded first).
         private void SendMatchToSpectator(int peer, int player)
         {
-            if (Match == null || _start == null || !Lobby.IsSpectator(player) || !Lobby.Matches(player) || !_watching.Add(player)) return;
+            if (_recovering || Match == null || _start == null || !Lobby.IsSpectator(player) || !Lobby.Matches(player) || !_watching.Add(player)) return;
             Flush();
             Send(peer, _start);
             Send(peer, new State(NextStep, Match.SaveState()));
@@ -819,6 +827,7 @@ namespace Kunio.Game.Net.Server
                     break;
                 case PeerInfo info:
                     Lobby.SetPeerInfo(player, info.GameplayHash);
+                    if (_recovering && Lobby.Matches(player)) RestoreSeat(peer, player);
                     if (!Lobby.Matches(player))                                         // E25.v: why a player only watches
                         Log?.Invoke($"player {player} ({Lobby.NameOf(player)}): other gameplay hash {Hex(info.GameplayHash)} (room "
                             + $"{Hex(_options.GameplayHash)}), packs '{info.PackList}': may only watch");
@@ -901,12 +910,84 @@ namespace Kunio.Game.Net.Server
             return reason;
         }
 
-        private void Begin(INetMatch match, ushort seed)
+        private bool _recovering, _localReady;
+        private long _resumeBy;
+        private readonly HashSet<int> _returning = new HashSet<int>();
+
+        private void RestoreRoom(MednafenRecovery recovery)
+        {
+            Lobby.Restore(recovery.Lobby);
+            _recovering = true;
+            _resumeBy = _options.Clock() + ServerHandshake.TimeoutMs;
+            if (Lobby.Phase == LobbyPhase.Room) return;
+            foreach (int number in recovery.Seats.Values) if (number != 0) _returning.Add(number);
+            if (recovery.LocalNumber != 0) _returning.Add(recovery.LocalNumber);
+            if (Lobby.Phase != LobbyPhase.Match) return;
+
+            var start = recovery.Start ?? throw new InvalidOperationException("Missing match start.");
+            var state = recovery.State ?? throw new InvalidOperationException("Missing confirmed state.");
+            int a = start.ModTeams[0], b = start.ModTeams[1];
+            var match = _options.TeamMatchFactory != null && (a >= 0 || b >= 0)
+                ? _options.TeamMatchFactory(start.Config, start.Seed, a, b) : _options.MatchFactory(start.Config, start.Seed);
+            if (match.Hash() != start.StartStateHash) throw new InvalidOperationException("Incompatible match start.");
+            match.LoadState(state.Snapshot);
+            _start = start;
+            PrepareMatch(match, _options.Clock(), state.Step);
+            LateInputs = recovery.LateInputs;
+            for (int n = 1; n <= Humans; n++)
+            {
+                if (recovery.Lobby.Slots[n - 1].PlayerId == 0 && match.PositionOf(n) < 0) continue;
+                var health = new PlayerHealth(_options.Clock());
+                health.Drop();
+                _health[n - 1] = health;
+                if (recovery.Taken.Length == Humans && match.PositionOf(n) < 0)
+                    _taken[n - 1] = recovery.Taken[n - 1];
+            }
+        }
+
+        private void RestoreSeat(int peer, int player)
+        {
+            var relay = (MednafenTransport)_transport;
+            if (relay.IsLocalHost(peer)) _localReady = true;
+            int number = relay.RecoveryNumber(peer);
+            if (number == 0 || !_returning.Contains(number) || !Lobby.Reclaim(player, number, out _)) return;
+            _returning.Remove(number);
+            if (Match != null) _health[number - 1] = new PlayerHealth(_options.Clock());
+        }
+
+        private bool ResumeRoom(long now)
+        {
+            if (!_localReady) return false;
+            if (_returning.Count != 0 && now < _resumeBy) return false;
+            _recovering = false;
+            var relay = (MednafenTransport)_transport;
+            relay.Recovery = null;
+            if (Lobby.Phase == LobbyPhase.Match || Lobby.Phase == LobbyPhase.Result) Lobby.ReplaceMissingCaptains();
+            if (Match == null || _start == null) return true;
+            long due = now + _options.StartDelayMs;
+            _clock!.Rebase(due);
+            for (int n = 1; n <= Humans; n++)
+                if (Lobby.HolderOf(n) != 0) _health[n - 1] = new PlayerHealth(due);
+            _start = new Start(_start.Config, _start.Series, _start.Seed, _start.StartStateHash, (uint)due,
+                _start.Kits, new[] { _start.Pick(0), _start.Pick(1) }) { ModTeams = _start.ModTeams };
+            Flush();
+            var state = new State(NextStep, Match.SaveState());
+            foreach (var pair in _playerOfPeer)
+            {
+                if (!Lobby.Matches(pair.Value) || (Lobby.HumanNumberOf(pair.Value) == 0 && !Lobby.IsSpectator(pair.Value))) continue;
+                _watching.Add(pair.Value);
+                Send(pair.Key, state);
+                Send(pair.Key, _start); // NetClient applies the snapshot before raising MatchStarted.
+            }
+            Log?.Invoke($"relay host resumed at step {NextStep}");
+            return true;
+        }
+
+        private void PrepareMatch(INetMatch match, long t0, int step)
         {
             Match = match;
             _finalClock = null;
-            long t0 = _options.Clock() + _options.StartDelayMs;
-            _clock = new StepClock(t0);
+            _clock = new StepClock(t0, step);
             _resend = null;
             _history.Clear();
             _pending.Clear();
@@ -924,7 +1005,12 @@ namespace Kunio.Game.Net.Server
             }
             for (int h = 0; h < Humans; h++)
                 for (int i = 0; i < InputWindow; i++) _inputStep[h, i] = _predicted[h, i] = -1;
+        }
 
+        private void Begin(INetMatch match, ushort seed)
+        {
+            long t0 = _options.Clock() + _options.StartDelayMs;
+            PrepareMatch(match, t0, 0);
             byte tune = Lobby.TakeMusic(n => (int)(Seed() % (uint)n));
             if (tune != 0) _pending.Enqueue(MatchCommands.Music(tune));                 // E25.s: before step 0, as offline's start state
             ulong hash = match.Hash();
@@ -1318,7 +1404,8 @@ namespace Kunio.Game.Net.Server
 
             int first = _transport is MednafenTransport ? k : Math.Max(0, k + 1 - Confirmed.MaxSteps);
             StepHash? carried = _lastHash.HasValue && _lastHash.Value.Step >= first ? _lastHash : null;
-            var confirmed = new Confirmed(first, _history.GetRange(first, k + 1 - first), carried);
+            int count = k + 1 - first;
+            var confirmed = new Confirmed(first, _history.GetRange(_history.Count - count, count), carried);
             if (_transport is MednafenTransport relay)
             {
                 // One ordered TCP stream. No separate UDP loss recovery copy.
@@ -1422,6 +1509,7 @@ namespace Kunio.Game.Net.Server
 
         private void Flush()
         {
+            bool rosterChanged = _playersChanged || _sentRevision != Lobby.Revision;
             if (_playersChanged)
             {
                 _playersChanged = false;
@@ -1450,6 +1538,8 @@ namespace Kunio.Game.Net.Server
                 _sentRevision = Lobby.Revision;
                 Broadcast(Lobby.State);
             }
+            if (rosterChanged && _transport is MednafenTransport relay)
+                relay.UpdateSuccession(Lobby, _playerOfPeer, _taken);
         }
 
         private void Broadcast(Message message)

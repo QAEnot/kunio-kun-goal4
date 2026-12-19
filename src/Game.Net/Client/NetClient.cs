@@ -35,8 +35,8 @@ namespace Kunio.Game.Net.Client
         private string _packList;
         private readonly Func<long> _clock;
         private readonly Func<Start, INetMatch> _matchFactory;
-        private readonly byte[]? _reconnectToken;
-        private readonly HelloRole _role;
+        private byte[]? _reconnectToken;
+        private HelloRole _role;
         private readonly string? _platform;
         private ClientHandshake? _handshake;
         private int _server = -1;
@@ -68,6 +68,7 @@ namespace Kunio.Game.Net.Client
             _transport.Connected += OnConnected;
             _transport.Disconnected += OnDisconnected;
             _transport.Received += OnReceived;
+            if (transport is MednafenRoom room) room.Handoff = BeginHandoff;
         }
 
         public string Name { get; }
@@ -89,7 +90,7 @@ namespace Kunio.Game.Net.Client
         public Players? Players { get; private set; }
         public Start? LastStart { get; private set; }
         public MatchClient? Match { get; private set; }
-        public ClientTiming Timing { get; } = new ClientTiming();
+        public ClientTiming Timing { get; private set; } = new ClientTiming();
 
         /// <summary>The own human number (1-12) in the newest LobbyState, 0 = none (a spectator).</summary>
         public int HumanNumber
@@ -244,6 +245,30 @@ namespace Kunio.Game.Net.Client
             _transport.Dispose();
         }
 
+        private MednafenRecovery? BeginHandoff(bool elected)
+        {
+            if (Stage == NetClientStage.Closed || Lobby == null) return null;
+            MednafenRecovery? recovery = null;
+            if (elected && SameGameplay && (Lobby.Phase != LobbyPhase.Match || Match != null))
+                recovery = new MednafenRecovery(Lobby, LastStart, Match?.Session.CaptureConfirmed());
+            _role = IsSpectator ? HelloRole.Watch : HelloRole.Play;
+            bool playing = Match != null;
+            _server = -1;
+            _handshake = null;
+            _reconnectToken = null;
+            _early = null;
+            _lastPing = -ClientTiming.PingIntervalMs;
+            Timing = new ClientTiming();
+            Match = null;
+            Lobby = null;
+            Players = null;
+            LastStart = null;
+            Stage = NetClientStage.Connecting;
+            if (playing) MatchEnded?.Invoke();
+            LobbyChanged?.Invoke();
+            return recovery;
+        }
+
         private void OnConnected(int peer)
         {
             if (_server >= 0) return;
@@ -269,6 +294,13 @@ namespace Kunio.Game.Net.Client
         private void OnDisconnected(int peer, string reason)
         {
             if (peer != _server) return;
+            if (reason == "net.med.left" && _handshake?.State == HandshakeState.AwaitChallenge &&
+                _transport is MednafenRoom room && room.RetryLogin())
+            {
+                _server = -1;
+                _handshake = null;
+                return;
+            }
             _handshake?.OnDisconnected(peer);
             if (Stage != NetClientStage.Closed) Close(CloseReason != null ? $"server left: {CloseReason}" : $"disconnected: {reason}", CloseReason);
         }
@@ -338,7 +370,8 @@ namespace Kunio.Game.Net.Client
             LastStart = start;
             INetMatch match = _matchFactory(start);
             MatchClient client;
-            try { client = new MatchClient(match, start, HumanNumber, Timing, now, Send, repeatInputs: !(_transport is MednafenTransport)); }
+            try { client = new MatchClient(match, start, HumanNumber, Timing, now, Send,
+                repeatInputs: !(_transport is MednafenTransport || _transport is MednafenRoom)); }
             catch (InvalidOperationException e)
             {
                 Log?.Invoke("start refused: " + e.Message);

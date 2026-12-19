@@ -71,6 +71,8 @@ namespace Kunio.Game.Net.Authentication
             State = HandshakeState.AwaitChallenge;
             _deadline = _clock() + TimeoutMs;
             var tail = new MessageTail(new[] { MessageTail.Field(Hello.ReportsField, new byte[] { 1 }) });
+            if (_transport is MednafenRoom room && room.Candidate is string candidate)
+                tail = tail.With(new[] { MessageTail.Field(Hello.MednafenField, System.Text.Encoding.ASCII.GetBytes(candidate)) });
             Send(new Hello(_protocol, _gameVersion, _name, _simulation, _role, _platform, tail));
         }
 

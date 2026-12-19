@@ -29,9 +29,12 @@ public static partial class NetSession
     public static long Now => s_watch.ElapsedMilliseconds;
 
     public static NetClient? Client { get; private set; }
-    public static ServerThread? Host { get; private set; }
-    public static bool Mednafen { get; private set; }
-    public static MednafenTransport? Relay { get; private set; }
+    private static ServerThread? s_directHost;
+    private static MednafenRoom? s_room;
+    public static ServerThread? Host => s_room?.Host ?? s_directHost;
+    public static bool Mednafen => s_room != null;
+    public static MednafenTransport? Relay => s_room?.Relay;
+    public static bool Migrating => s_room?.Migrating == true;
 
     /// <summary>The tap of <see cref="Client"/>'s running match (the picture's source), null outside a match.</summary>
     public static TappedNetMatch? Tap { get; private set; }
@@ -53,9 +56,18 @@ public static partial class NetSession
     public static string GameplayHashText => KunioSession.Content?.GameplayHash ?? "";
 
     /// <summary>Starts the in-client host on <paramref name="port"/> (0: a free one) with the loaded pack.</summary>
-    public static ServerThread StartHost(int port, string key, string roomName, string? mednafenAddress = null, string password = "")
+    public static ServerThread StartHost(int port, string key, string roomName)
     {
         StopHost();
+        s_directHost = ServerThread.Start(port, clock => Options(clock, key, roomName, false));
+        s_directHost.Hashed += (step, h) => { lock (HostHashes) HostHashes[step] = h; };
+        AddLog($"hosting on UDP {s_directHost.Port}");
+        PrepareOwnUpdates(s_directHost);
+        return s_directHost;
+    }
+
+    private static ServerOptions Options(Func<long> clock, string key, string roomName, bool relay)
+    {
         var prg = KunioSession.Prg ?? throw new InvalidOperationException("No game data loaded.");
         byte[] hash = Convert.FromHexString(GameplayHashText);
         var settings = new Kunio.Client.Settings.SettingsStore().Load();
@@ -63,7 +75,13 @@ public static partial class NetSession
         var registry = KunioSession.Content?.Teams;
         var teams = registry?.Entries;
         string? stats = settings.Referee && SmokeSeconds == 0 ? ProjectSettings.GlobalizePath("user://referee") : null;
-        ServerOptions Options(Func<long> clock) => new ServerOptions(RoomKey.FromText(key), Hello.CurrentGameVersion, hash, clock,
+        if (relay)
+        {
+            string label = text.Format("net.med.room_name", roomName);
+            if (System.Text.Encoding.UTF8.GetByteCount(label) <= 32) roomName = label;
+        }
+        if (stats != null) AddLog($"referee: {stats}");
+        return new ServerOptions(RoomKey.FromText(key), Hello.CurrentGameVersion, hash, clock,
             (config, seed) => ClassicNetMatch.Create(prg, config, seed))
         {
             RoomName = roomName,
@@ -74,7 +92,7 @@ public static partial class NetSession
             TeamLooks = KunioSession.Content?.Teams.Looks(),
             // E30.u: RoomInfo names a mod team as this host does (a classic one: by its number, in the reader's language).
             TeamName = n => teams != null && n >= 0 && n < teams.Count && !teams[n].IsClassic ? teams[n].Name(text) : null,
-            Mods = mednafenAddress == null ? OwnMods() : null,
+            Mods = relay ? null : OwnMods(),
             TeamMatchFactory = KunioSession.Content is { } content
                 ? (config, seed, mod0, mod1) => ClassicNetMatch.Create(prg, config, seed, content.Teams.MatchRecords(config, prg, mod0, mod1))
                 : null,
@@ -83,13 +101,6 @@ public static partial class NetSession
             KitTable = KunioSession.SpriteImage is { } image ? Kunio.Game.Net.Lobbies.KitTable.From(image) : null,   // E20.k: T358's kit table
             UpdateRate = ServerOptions.ListenUpdateRate,                        // E30.q: the packages come later (PrepareOwnUpdates)
         };
-        var relay = mednafenAddress == null ? null : MednafenTransport.Host(mednafenAddress, port, key, password);
-        Host = ServerThread.Start(port, Options, relay);
-        Host.Hashed += (step, h) => { lock (HostHashes) HostHashes[step] = h; };
-        AddLog(relay == null ? $"hosting on UDP {Host.Port}" : $"hosting via Mednafen TCP {Host.Port}");
-        if (stats != null) AddLog($"referee: {stats}");
-        if (relay == null) PrepareOwnUpdates(Host);
-        return Host;
     }
 
     /// <summary>E30.h: the platform sent in Hello (the server offers its server package for it).</summary>
@@ -178,18 +189,18 @@ public static partial class NetSession
     public static NetClient Join(string address, int port, string key, string name, byte[]? token = null, HelloRole role = HelloRole.Play,
         bool mednafen = false, string password = "")
     {
-        Leave(stopHost: false);
-        Mednafen = mednafen;
-        ITransport? transport = mednafen ? Host?.Relay?.LocalClient ?? MednafenTransport.Connect(address, port, key, password) : null;
-        Relay = mednafen ? Host?.Relay ?? transport as MednafenTransport : null;
-        NetClient client = Connect(address, port, key, name, token, role, connection: transport);
+        Leave(stopHost: mednafen);
+        if (mednafen) s_room = new MednafenRoom(address, port, key, password, token == null && role == HelloRole.Play,
+            clock => Options(clock, key, name, true));
+        NetClient client = Connect(address, port, key, name, token, role, connection: s_room);
         Client = client;
         if (token == null) LastRoom = null;
         JoinedAddress = $"{address}:{port}";
         client.LobbyChanged += () =>
         {
-            if (client.ReconnectToken.Length > 0 && Host == null)
-                LastRoom = (address, port, key, name, client.ReconnectToken, role, mednafen, password);
+            if (Migrating || Host != null) LastRoom = null;
+            else if (client.ReconnectToken.Length > 0)
+                LastRoom = (address, port, key, name, client.ReconnectToken, client.WishedRole, mednafen, password);
         };
         return client;
     }
@@ -299,8 +310,7 @@ public static partial class NetSession
         Client?.Quit();
         Client?.Dispose();
         Client = null;
-        Mednafen = false;
-        Relay = null;
+        s_room = null;
         Tap = null;
         foreach (NetClient c in Extra) { c.Quit(); c.Dispose(); }
         Extra.Clear();
@@ -373,8 +383,8 @@ public static partial class NetSession
 
     private static void StopHost()
     {
-        Host?.Dispose();
-        Host = null;
+        s_directHost?.Dispose();
+        s_directHost = null;
         DisposeOwnUpdates();
     }
 
