@@ -151,7 +151,7 @@ public partial class SkillsView : ScrollContainer
         _direction.TooltipText = T("facing");
         _ball = Put(trigger, new CheckBox { Text = T("ball"), TooltipText = T("condition") });
         _ball.Toggled += on => { if (!_filling) { _skill!.WithBall = on; Change(); } };
-        var context = Put(_form, new HBoxContainer());
+        var context = Put(_form, new HFlowContainer());
         Put(context, new Label { Text = T("start") });
         _start = Choices(context, [T("ground"), T("air")], i =>
         {
@@ -175,12 +175,12 @@ public partial class SkillsView : ScrollContainer
         _down = ButtonOf(order, "↓", () => Move(1));
         _up.SizeFlagsHorizontal = _down.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 
-        var motion = Put(_form, new HBoxContainer());
+        var motion = Put(_form, new HFlowContainer());
         _steps = Number(motion, "steps", 1, SkillPhase.MaxSteps, n => Phase.Steps = n);
         Put(motion, new Label { Text = T("motion") });
         _travel = Choices(motion, Directions.Select(d => T("dir" + d)), i => { Phase.Direction = Directions[i]; Change(); });
         _travel.TooltipText = T("facing");
-        _speed = Number(motion, "speed", 0, 15, n => Phase.Speed = n);
+        _speed = Number(Put(motion, new HBoxContainer()), "speed", 0, 15, n => Phase.Speed = n);
         var launch = Put(_form, new HBoxContainer());
         Put(launch, new Label { Text = T("takeoff") });
         _jump = Choices(launch, [T("jump0"), T("jump1"), T("jump2")], i =>
@@ -214,15 +214,18 @@ public partial class SkillsView : ScrollContainer
         Put(cues, new Label { Text = T("effect") });
         _effect = Choices(cues, [T("none"), T("trail"), T("spark"), T("shield")],
             i => { Phase.Effect = (SkillEffect)i; Change(); });
-        var art = Put(_form, new HBoxContainer());
+        var poseRow = Put(_form, new HFlowContainer());
+        var art = Put(poseRow, new HBoxContainer());
         Put(art, new Label { Text = T("pose") });
         ButtonOf(art, "‹", () => NextPose(-1));
         _pose = Choices(art, [], i => SetPose(i));
         ButtonOf(art, "›", () => NextPose(1));
+        ButtonOf(art, _t["editor.art.paint_frame"], OpenPainter);
         _import = Dialog(FileDialog.FileModeEnum.OpenFile, ImportFile);
         _export = Dialog(FileDialog.FileModeEnum.SaveFile, ExportFile);
-        ButtonOf(art, T("import"), () => ChoosePng(_import)).TooltipText = T("format");
-        ButtonOf(art, T("export"), () => ChoosePng(_export)).TooltipText = T("format");
+        var png = Put(poseRow, new HBoxContainer());
+        ButtonOf(png, T("import"), () => ChoosePng(_import)).TooltipText = T("format");
+        ButtonOf(png, T("export"), () => ChoosePng(_export)).TooltipText = T("format");
         _canvas = Put(_form, new Control { CustomMinimumSize = new Vector2(480, 232), SizeFlagsHorizontal = SizeFlags.ExpandFill });
         _canvas.Draw += DrawPreview;
         var play = Put(_form, new HBoxContainer());
@@ -231,7 +234,7 @@ public partial class SkillsView : ScrollContainer
         _who = Choices(play, [], i => { _character = i; _canvas.QueueRedraw(); });
         _counter = Put(play, new Label());
         _airPreview = Put(_form, new Label { Text = T("air_preview"), Modulate = EditorTheme.Muted, AutowrapMode = TextServer.AutowrapMode.WordSmart });
-        Put(_form, new Label { Text = T("format"), Modulate = EditorTheme.Muted });
+        Put(_form, new Label { Text = T("format"), Modulate = EditorTheme.Muted, AutowrapMode = TextServer.AutowrapMode.WordSmart });
         VisibilityChanged += () => { if (IsVisibleInTree()) _canvas.QueueRedraw(); };
     }
 

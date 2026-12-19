@@ -191,6 +191,68 @@ public partial class SkillsView
         dialog.PopupCentered(new Vector2I(800, 500));
     }
 
+    private ConfirmationDialog? _paintDialog;
+    private Label _paintTitle = null!;
+    internal ArtEditorView? Painter { get; private set; }
+    private byte[] _initial = [];
+
+    private void OpenPainter()
+    {
+        if (!PreparePainter()) return;
+        _paintDialog!.PopupCenteredClamped(new Vector2I(862, 675), 0.96f);
+    }
+
+    // Work on a private copy. Cancel leaves the source pose, its shared head and the team untouched.
+    internal bool PreparePainter()
+    {
+        if (!_editable || _skill == null) return false;
+        if (_editor.ArtView.Art == null) { _status.Text = _t["editor.art.no_image"]; return false; }
+        if (_playing) Toggle();
+        if (_paintDialog == null)
+        {
+            _paintDialog = new ConfirmationDialog
+            {
+                Exclusive = true, Borderless = true, DialogHideOnOk = false, OkButtonText = _t["editor.art.accept_frame"],
+                CancelButtonText = _t["editor.art.cancel"], Theme = _editor.Theme
+            };
+            AddChild(_paintDialog);
+            var scroll = new ScrollContainer();
+            _paintDialog.AddChild(scroll);
+            Painter = new ArtEditorView(_t, frameMode: true) { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            scroll.AddChild(Painter);
+            _paintTitle = new Label { Modulate = EditorTheme.Accent };
+            Painter.AddChild(_paintTitle);
+            Painter.MoveChild(_paintTitle, 0);
+            Painter.PreviewChanged += () => _paintDialog.GetOkButton().Disabled = Painter.EditingColour;
+            _paintDialog.Confirmed += () => { if (ApplyPainting()) _paintDialog.Hide(); };
+            _paintDialog.Canceled += () => Painter.EndColour(false);
+        }
+        _paintDialog.Title = _t.Format("editor.art.edit_frame", _phase + 1);
+        _paintTitle.Text = _paintDialog.Title;
+        _paintDialog.GetOkButton().Disabled = false;
+        _initial = Frame(Phase);
+        if (_initial.Length == 0) _initial = new byte[Width * Height];
+        Painter!.OpenFrame(_editor.ArtView, _character, _initial);
+        return true;
+    }
+
+    internal bool ApplyPainting()
+    {
+        if (!_editable || _skill == null || Painter?.Art == null || Painter.FramePixels is not { } pixels) return false;
+        if (Painter.EditingColour) { Painter.Notify(_t["editor.art.finish_colour"]); return false; }
+        if (!pixels.Any(v => v != 0)) { Painter.Notify(_t["editor.art.empty_frame"]); return false; }
+        _editor.ArtView.SetPlayerColours(_character, Painter.Art.Colours[_character]);
+        if (!pixels.AsSpan().SequenceEqual(_initial))
+        {
+            Phase.Pixels = pixels.ToArray();
+            Phase.Pose = -1;
+            SelectPhase(_phase);
+            Change();
+        }
+        _canvas.QueueRedraw();
+        return true;
+    }
+
     private FileDialog Dialog(FileDialog.FileModeEnum mode, Action<string> selected)
     {
         var dialog = new FileDialog { FileMode = mode, Access = FileDialog.AccessEnum.Filesystem, Filters = ["*.png"] };
