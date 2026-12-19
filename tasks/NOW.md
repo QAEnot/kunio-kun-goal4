@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E10.f: Release v0.5.1 with the drawing tools, layers and player body editor (2026-12-19)
 - E27.t: Add editable player bodies and persistent paint layers for poses, emblems and skills (2026-12-19)
 - E27.s: Add pixel selection, drawing tools and a skill animation timeline with onion skins (2026-12-19)
 - E27.r: Add direct colour swatches, live palette previews and in-editor skill frame painting (2026-12-19)
 - E10.e: Release v0.5.0 with custom team skills and automatic Mednafen host migration (2026-12-19)
 - E35.c: Add attack phases, guard timing, bot decisions and audiovisual effects to team skills (2026-12-19)
-- E35.b: Add jumping and airborne team skills with same-step interruption on native contact (2026-12-19)
 
 ## In progress
 - none
