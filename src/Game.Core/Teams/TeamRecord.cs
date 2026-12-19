@@ -24,6 +24,14 @@ namespace Kunio.Game.Core
         private byte[] _roster = new byte[Rows * RowSize];
         private byte[] _supers = new byte[Rows * 2];
         private Shots.CustomSuper?[] _custom = new Shots.CustomSuper?[Rows];
+        public IReadOnlyList<Flow.CustomSkill> CustomSkills { get; private set; } = Array.Empty<Flow.CustomSkill>();
+
+        public void SetCustomSkills(IEnumerable<Flow.CustomSkill> skills)
+        {
+            var list = new List<Flow.CustomSkill>(skills);
+            Flow.CustomSkill.ValidateSet(list);
+            CustomSkills = list.AsReadOnly();
+        }
 
         /// <summary>The original's team id written to the low nibble of <c>$052C/$052D</c>.</summary>
         public byte EngineId { get; private set; }
@@ -185,6 +193,12 @@ namespace Kunio.Game.Core
                 SecondHalfFormation, Palette0, Palette1, (byte)(ScriptPose ? 1 : 0), FieldGroup, Stadium, WeatherRow, Music });
             for (int row = 0; row < Rows; row++)
                 if (_custom[row] is { } s) { b.Add((byte)row); b.AddRange(s.Canonical()); }    // E27.f: nothing for a classic record
+            if (CustomSkills.Count > 0)
+            {
+                b.Add(0xFF); // outside the range of custom super roster rows
+                b.Add((byte)CustomSkills.Count);
+                foreach (var skill in CustomSkills) skill.Canonical(b);
+            }
             return b.ToArray();
         }
 

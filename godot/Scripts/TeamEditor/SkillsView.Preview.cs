@@ -1,0 +1,218 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Godot;
+using Kunio.Client.Boot;
+using Kunio.Game.Content.TeamFiles;
+using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
+
+namespace Kunio.Client.TeamEditor;
+
+public partial class SkillsView
+{
+    private const int Width = SkillPhase.Width, Height = SkillPhase.Height;
+    private Label _counter = null!;
+    private readonly List<(int Phase, Vector2 Position)> _path = new();
+    private Vector2 _centre, _extent;
+    private double _elapsed;
+    private int _tick;
+    private bool _playing;
+
+    // Replay the movement profiles on a flat pitch with no weather or other players.
+    private void Restart()
+    {
+        _path.Clear();
+        _playing = false;
+        _elapsed = 0;
+        _tick = 0;
+        var ram = new byte[ClassicMatch.StateSize];
+        Vector2 min = Vector2.Zero, max = Vector2.Zero;
+        for (int i = 0; i < _skill!.Phases.Count; i++)
+        {
+            var p = _skill.Phases[i];
+            if (i == _phase) _tick = _path.Count;
+            for (int j = 0; j < p.Steps; j++)
+            {
+                if (KunioSession.Prg is { } rom)
+                {
+                    CustomSkillState.ApplyVelocity(ram, 0, p.Direction, p.Speed, 0, rom);
+                    ClassicMotionIntegrator.Integrate(ram, 0);
+                }
+                var pos = new Vector2((short)(ram[0x314] | ram[0x327] << 8), (short)(ram[0x34D] | ram[0x360] << 8));
+                _path.Add((i, pos));
+                min = min.Min(pos);
+                max = max.Max(pos);
+            }
+        }
+        _centre = (max + min) / 2;
+        _extent = max - min;
+        Redraw();
+    }
+
+    private void Toggle()
+    {
+        _playing = !_playing;
+        Redraw();
+    }
+
+    public void StepPreview()
+    {
+        _playing = false;
+        _tick = (_tick + 1) % _path.Count;
+        Redraw();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!_playing || !IsVisibleInTree() || _skill == null) return;
+        _elapsed += delta;
+        if (_elapsed < 0.1) return;
+        _elapsed %= 0.1;
+        _tick = (_tick + 1) % _path.Count;
+        Redraw();
+    }
+
+    private void Redraw()
+    {
+        if (_phase != _path[_tick].Phase) ShowPhase(_path[_tick].Phase);
+        _play.Text = _t[_playing ? "editor.anim.pause" : "editor.anim.play"];
+        _counter.Text = _t.Format("editor.moves.playhead", _path[_tick].Phase + 1, _tick + 1, _path.Count);
+        _canvas.QueueRedraw();
+    }
+
+    private byte[] Frame(PhaseDraft p)
+    {
+        if (p.Pixels != null) return p.Pixels;
+        var art = _editor.ArtView;
+        if (art.Image == null || art.Art == null) return [];
+        int pose = p.Pose;
+        if (pose < 0)
+        {
+            var frames = art.Animations.States.FirstOrDefault(s => s.Index == 0x20)?.Frames;
+            if (frames is not { Count: > 0 }) return [];
+            pose = frames[_tick % frames.Count];
+        }
+        var cell = TeamArtSheet.Layout(art.Image, art.Art, art.Body, _character, pose, _character == 5);
+        for (int i = 0; i < cell.Index.Length; i++) cell.Index[i] &= 15;
+        return cell.Index;
+    }
+
+    private Color Slot(int i) => _editor.ArtView.Colour(_character * 16 + i);
+
+    private void DrawPreview()
+    {
+        if (_skill == null || _path.Count == 0 || _editor.ArtView.Art == null) return;
+        var size = _canvas.Size;
+        _canvas.DrawRect(new Rect2(Vector2.Zero, size), new Color("204839"));
+        var centre = size / 2 + new Vector2(0, 30);
+        float scale = Math.Min(3, Math.Min((size.X - 160) / Math.Max(1, _extent.X), (size.Y - 146) / Math.Max(1, _extent.Y)));
+        Vector2 PositionOf(Vector2 pos) => (centre + (pos - _centre) * scale).Round();
+        var last = PositionOf(Vector2.Zero);
+        for (int i = 0; i < _path.Count; i++)
+        {
+            var point = PositionOf(_path[i].Position);
+            if (last != point) _canvas.DrawLine(last, point, i <= _tick ? new Color("ffdb68") : new Color("88c9a8"), 2);
+            if (i == 0 || _path[i - 1].Phase != _path[i].Phase) _canvas.DrawCircle(last, 3, Colors.White);
+            last = point;
+        }
+        var active = _path[_tick];
+        var pixels = Frame(_skill.Phases[active.Phase]);
+        var at = PositionOf(active.Position);
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            int v = pixels[i];
+            if (v == 0) continue;
+            var point = new Vector2(SkillPhase.AnchorX - 1 - i % Width, i / Width - SkillPhase.AnchorY);
+            _canvas.DrawRect(new Rect2(at + point * 2, new Vector2(2, 2)), Slot(v));
+        }
+        if (_skill.WithBall)
+        {
+            var ball = at + new Vector2(19, -6);
+            _canvas.DrawCircle(ball, 9, Colors.Black);
+            _canvas.DrawCircle(ball, 7, Colors.White);
+            _canvas.DrawCircle(ball, 3, Colors.Black);
+        }
+    }
+
+    private void ChoosePng(FileDialog dialog)
+    {
+        if (_playing) Toggle();
+        dialog.PopupCentered(new Vector2I(800, 500));
+    }
+
+    private FileDialog Dialog(FileDialog.FileModeEnum mode, Action<string> selected)
+    {
+        var dialog = new FileDialog { FileMode = mode, Access = FileDialog.AccessEnum.Filesystem, Filters = ["*.png"] };
+        dialog.FileSelected += path => selected(path);
+        AddChild(dialog);
+        return dialog;
+    }
+
+    private void ImportFile(string path)
+    {
+        try
+        {
+            if (new FileInfo(path).Length > 1024 * 1024 || !ImportPng(File.ReadAllBytes(path))) _status.Text = T("badpng");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _status.Text = e.Message; }
+    }
+
+    public bool ImportPng(byte[] bytes)
+    {
+        if (!_editable || _skill == null || _editor.ArtView.Art == null || bytes.Length is < 33 or > 1024 * 1024 ||
+            BinaryPrimitives.ReadUInt64BigEndian(bytes) != 0x89504E470D0A1A0AUL ||
+            BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(16)) != Width ||
+            BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(20)) != Height) return false;
+        using var img = new Image();
+        if (img.LoadPngFromBuffer(bytes) != Error.Ok || img.GetWidth() != Width || img.GetHeight() != Height) return false;
+        var palette = Enumerable.Range(1, 15).Select(Slot).ToArray();
+        var pixels = new byte[Width * Height];
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            var c = img.GetPixel(i % Width, i / Width);
+            if (c.A < 0.5f) continue;
+            float best = float.MaxValue;
+            for (int j = 0; j < palette.Length; j++)
+            {
+                Color diff = c - palette[j];
+                float distance = diff.R * diff.R + diff.G * diff.G + diff.B * diff.B;
+                if (distance >= best) continue;
+                best = distance;
+                pixels[i] = (byte)(j + 1);
+            }
+        }
+        if (!pixels.Any(v => v != 0)) return false;
+        Phase.Pixels = pixels;
+        Phase.Pose = -1;
+        SelectPhase(_phase);
+        Change();
+        return true;
+    }
+
+    public byte[] ExportPng()
+    {
+        if (_skill == null || _editor.ArtView.Art == null) return [];
+        var pixels = Frame(Phase);
+        if (pixels.Length == 0) return [];
+        using var image = Image.CreateEmpty(Width, Height, false, Image.Format.Rgba8);
+        image.Fill(Colors.Transparent);
+        for (int i = 0; i < pixels.Length; i++)
+            if (pixels[i] != 0) image.SetPixel(i % Width, i / Width, Slot(pixels[i]));
+        return image.SavePngToBuffer();
+    }
+
+    private void ExportFile(string path)
+    {
+        try
+        {
+            var data = ExportPng();
+            if (data.Length == 0) { _status.Text = T("badpng"); return; }
+            File.WriteAllBytes(path, data);
+            _status.Text = path;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _status.Text = e.Message; }
+    }
+}

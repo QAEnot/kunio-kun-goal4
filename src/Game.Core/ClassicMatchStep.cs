@@ -65,6 +65,7 @@ namespace Kunio.Game.Core
             {
                 if (Flow.MatchRules.Held(state)) throw new InvalidOperationException("The break between halves is held: end it with MatchRules.EndBreak first (E14.n).");
                 state.HalfBreak = false;
+                if (ram[0x59] != 2 && state.Moves.Active) state.Moves.Clear();
             }
             if (state is { Pad3Freeze: true })
             {
@@ -526,6 +527,7 @@ namespace Kunio.Game.Core
         {
             host.Leaf(0xAA19, x, true); ClassicActionTransition.ApplyPending(ram, x, rom);
             CallFar(ram, rom, host, 0x02, x);
+            if (ClassicStepState.Current is { Rules: { }, Teams: { } teams } step) step.Moves.Advance(ram, x, teams);
             byte lo = ram[0x2C], hi = ram[0x2D];
             ushort handler = ClassicActionTransition.ResolveHandler(ram, x, rom);
             ram[0x2C] = lo; ram[0x2D] = hi; // 802D's pointer writes belong after the schedule boundary

@@ -720,6 +720,7 @@ public partial class RomPicker : Control
             bool ok = view.Teams.Count == 15 && skipped.Count == 1 && view.Entry?.StableId == "smoke/wolves"
                 && wolves != null && wolves.Characters.All(c => c.Hp == 0x77);
             view.Select(5);
+            if (view.Skills.NewSkill()) throw new InvalidOperationException("Classic team skills must be read only");
             ok &= view.Entry?.StableId == "classic/brazil" && !view.Save();                 // a classic team is read-only
             var shot = view.Preview;                                                // E7.q: Brazil's bouncing super, run by Core
             ok &= shot != null && shot.Super == 0x1D && shot.Chain.Count > 1 && shot.End == Kunio.Game.Core.Shots.ShotEnd.Goal;
@@ -741,13 +742,32 @@ public partial class RomPicker : Control
             artView.Art?.SetHeadPixel(0, 0, 0, 0, artView.Art.HeadPixel(0, 0, 0, 0) ^ 1);
             int states = artView.Animations.States.Count;                           // E7.r: the match states with their frames
             art &= KunioSession.SpriteImage == null || states >= 20 && artView.Animations.States.All(s => s.Frames.Count > 0);
+            if (!view.Skills.NewSkill()) throw new InvalidOperationException("New custom skill");
+            view.Skills.Assign(0, true);
+            view.Skills.Assign(2, true);
+            view.Skills.SelectPhase(1);
+            view.Skills.DuplicatePhase();
+            view.Skills.RemovePhase();
+            view.Skills.SelectPhase(1);
+            view.Skills.StepPreview();
+            if (KunioSession.SpriteImage != null)
+            {
+                byte[] png = view.Skills.ExportPng();
+                if (!view.Skills.ImportPng(png) || view.Skills.ImportPng([0, 1]))
+                    throw new InvalidOperationException("Skill PNG round trip");
+            }
             bool stored = view.Save();
             var made = view.Entry;
+            if (made?.Record.CustomSkills is not [{ Characters: 5, Phases.Count: 3 } move] ||
+                KunioSession.SpriteImage != null && move.Phases[1].Pixels.IsEmpty || view.Draft!.CustomSkills.Count != 1)
+                throw new InvalidOperationException("Skill was not reloaded: " + view.Status);
+            CustomSkillSmoke(made.Record);
             ok &= stored && view.Teams.Count == 16 && made?.StableId == "my-teams/team-1" && made.ClassicIndex == 5
                 && made.Record.Roster(Kunio.Game.Core.Flow.Teams.FirstCharacter(5), 0) == 0x42 && KunioSession.Content!.Teams.Find("my-teams/team-1") != null
                 && art && (KunioSession.SpriteImage == null || made.ArtData != null && KunioSession.ArtTeam(made) >= Kunio.Game.Core.Sprites.T358SpriteImage.Teams);
             string superSteps = OwnSuperSmoke(view, mods, shot!, out bool superOk);       // E27.h: a custom super made, saved, given, refused deletion
             ok &= superOk;
+            ok &= view.Entry?.Record.CustomSkills.Count == 1;
             bool deleted = view.Delete();
             ok &= deleted && view.Teams.Count == 15;
             bool superGone = view.Supers.SelectCustom("my-teams/super-1") && view.Supers.DeleteCustom() && KunioSession.Content!.Teams.Supers.Count == 0;
@@ -763,6 +783,37 @@ public partial class RomPicker : Control
             (KunioSession.Prg, KunioSession.Rom, KunioSession.RomPath, KunioSession.SourceName) = (savedPrg, savedRom, savedRomPath, savedSource);
             try { System.IO.Directory.Delete(mods, true); } catch (System.IO.IOException) { }
         }
+    }
+
+    // Use the reloaded team and the pack ROM for kickoff and all three phases, including the imported frame.
+    private static void CustomSkillSmoke(Kunio.Game.Core.TeamRecord team)
+    {
+        var rom = KunioSession.Prg!;
+        var config = new Kunio.Game.Core.Flow.MatchConfig(1, 0, team0: 5, team1: 3);
+        var teams = Kunio.Game.Core.Flow.MatchStarter.Records(config, rom);
+        teams[0] = team;
+        var start = Kunio.Game.Core.Flow.MatchStarter.Start(config, rom, 0x2468, teams);
+        var match = start.Match(rom, new Kunio.Game.Core.Flow.MatchRules(config));
+        var pads = new byte[4];
+        for (int step = 0; step < 190; step++)
+        {
+            pads[0] = (byte)(step >= 120 && step < 125 ? 128 : 0);
+            match.Step(pads);
+        }
+        var skill = team.CustomSkills[0];
+        var state = new Kunio.Game.Core.ClassicStepState { Teams = teams };
+        var ram = new byte[Kunio.Game.Core.ClassicMatch.StateSize];
+        byte forward = match.Ram[0x4A3] >= 128 ? (byte)2 : (byte)1;
+        for (int step = 0; step <= skill.Duration; step++)
+        {
+            pads[0] = step == 0 ? (byte)(192 | forward) : forward;
+            match.Step(pads);
+            Kunio.Game.Core.ClassicMatch.LoadSnapshot(match.SaveState(), ram, state);
+            if (state.Moves.Frame(teams, 0) != skill.At(step))
+                throw new InvalidOperationException($"Custom skill step {step}, owner {ram[0x4D6]}, character {ram[0x532]}, action {ram[0x459]:X2}");
+        }
+        if ((ram[0x459] & 127) != 0x21 || ram[0x4D6] != 0) throw new InvalidOperationException("Run after custom skill");
+        GD.Print($"KUNIO SMOKE CUSTOM SKILLS ok, {skill.Duration} steps, PNG={!skill.Phases[1].Pixels.IsEmpty}, run with ball");
     }
 
     // E27.h: "+ Новый" from Brazil's $1D (same flight as the original), a phase changed, exported and imported back with own art, saved

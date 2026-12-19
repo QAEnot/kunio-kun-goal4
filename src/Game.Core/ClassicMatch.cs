@@ -28,6 +28,10 @@ namespace Kunio.Game.Core
 
         /// <summary>The snapshot of a match with <see cref="Humans"/>: <see cref="SnapshotSize"/>, then <see cref="Flow.HumanControl.Size"/> bytes.</summary>
         public const int ExtendedSnapshotSize = SnapshotSize + Flow.HumanControl.Size;
+        public const int MaxSnapshotSize = ExtendedSnapshotSize + Flow.CustomSkillState.Size;
+
+        public static bool IsSnapshotSize(int length) => length == SnapshotSize || length == ExtendedSnapshotSize ||
+            length == SnapshotSize + Flow.CustomSkillState.Size || length == MaxSnapshotSize;
 
         /// <summary>
         /// Creates the state of the first match step ($58 = $59 = 0 at 07:C478, before kickoff setup) for menu inputs:
@@ -183,10 +187,12 @@ namespace Kunio.Game.Core
         private byte Flags => (byte)((_state.Pad3Freeze ? 1 : 0) | (_state.ViewRule == ClassicViewRule.Wide ? 2 : 0) | (_state.HalfBreak ? 4 : 0)
             | (_state.ViewRule == ClassicViewRule.Fill ? 8 : 0));
 
-        /// <summary>The RAM and the step-state flags (<see cref="SnapshotSize"/> bytes; <see cref="ExtendedSnapshotSize"/> with <see cref="Humans"/>).</summary>
+        /// <summary>The RAM and logic state (<see cref="SnapshotSize"/> bytes, <see cref="ExtendedSnapshotSize"/> with
+        /// <see cref="Humans"/>), followed by <see cref="Flow.CustomSkillState.Size"/> bytes only while a custom move plays.</summary>
         public byte[] SaveState()
         {
-            byte[] snapshot = new byte[_state.Humans != null ? ExtendedSnapshotSize : SnapshotSize];
+            int size = _state.Humans != null ? ExtendedSnapshotSize : SnapshotSize;
+            byte[] snapshot = new byte[size + (_state.Moves.Active ? Flow.CustomSkillState.Size : 0)];
             _ram.CopyTo(snapshot, 0);
             snapshot[StateSize] = Flags;
             snapshot[StateSize + 1] = _state.Pause;
@@ -195,6 +201,7 @@ namespace Kunio.Game.Core
             _state.Supers.Save(snapshot.AsSpan(SupersAt));
             _state.Skills.Save(snapshot.AsSpan(SkillsAt));
             _state.Humans?.Save(snapshot.AsSpan(SnapshotSize));
+            if (snapshot.Length > size) _state.Moves.Save(snapshot.AsSpan(size));
             return snapshot;
         }
 
@@ -211,9 +218,17 @@ namespace Kunio.Game.Core
         {
             if (ram.Length != StateSize) throw new ArgumentException($"The RAM is {StateSize} bytes.", nameof(ram));
             if (stepState is null) throw new ArgumentNullException(nameof(stepState));
+            bool moves = state.Length == SnapshotSize + Flow.CustomSkillState.Size || state.Length == MaxSnapshotSize;
+            var cursors = ReadOnlySpan<byte>.Empty;
+            if (moves)
+            {
+                int size = state.Length - Flow.CustomSkillState.Size;
+                cursors = state.Slice(size);
+                state = state.Slice(0, size);
+            }
             if (state.Length != StateSize && state.Length != StateSize + 2 && state.Length != StateSize + 3 && state.Length != SnapshotSize
                 && state.Length != ExtendedSnapshotSize)
-                throw new ArgumentException($"A state is {StateSize} bytes of RAM or a {SnapshotSize}- or {ExtendedSnapshotSize}-byte snapshot.", nameof(state));
+                throw new ArgumentException($"Unexpected match state size ({state.Length} bytes).", nameof(state));
             if (state.Length > StateSize)
             {
                 if ((state[StateSize] & ~0x0F) != 0 || (state[StateSize] & 0x0A) == 0x0A || state[StateSize + 1] > Flow.PauseFlow.Last
@@ -228,6 +243,8 @@ namespace Kunio.Game.Core
             }
             var humans = state.Length == ExtendedSnapshotSize ? new Flow.HumanControl() : null;
             humans?.Load(state.Slice(SnapshotSize));
+            if (moves) stepState.Moves.Load(cursors);
+            else stepState.Moves.Clear();
 
             state.Slice(0, StateSize).CopyTo(ram);
             if (state.Length > StateSize)
@@ -263,7 +280,7 @@ namespace Kunio.Game.Core
         /// set, the kick number while it is set; the pass state while it differs from a new match's (E17.c), the super shot state too while it does (E23.b; a match that never
         /// used it hashes as before), the skill state too while it does (E32.c); the whole
         /// <see cref="ExtendedSnapshotSize"/>-byte snapshot while <see cref="Humans"/> is set (E6.b).</summary>
-        public ulong Hash() => _state.Humans != null || _state.Skills.Active ? Hash(SaveState())
+        public ulong Hash() => _state.Humans != null || _state.Skills.Active || _state.Moves.Active ? Hash(SaveState())
             : _state.Supers.Active ? Hash(SaveState().AsSpan(0, SkillsAt))
             : _state.Passes.Active ? Hash(SaveState().AsSpan(0, SupersAt))
             : _state.Kick != 0 ? Hash(SaveState().AsSpan(0, StateSize + 3))

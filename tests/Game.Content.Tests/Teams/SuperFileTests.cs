@@ -3,6 +3,7 @@ using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.TeamFiles;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Core.Shots;
 using Kunio.Nes.Oracle;
 
@@ -59,6 +60,61 @@ public sealed class SuperFileTests : IDisposable
     }
 
     private static PackError Fails(Func<object> action) => Assert.Throws<PackValidationException>(action).Code;
+
+    [SkippableFact]
+    public void CustomSkillSurvivesEditorSaveAndHasSeparateArtworkAndGameplayHashes()
+    {
+        string classic = Classic(), mods = Path.Combine(_root, "mods");
+        var plain = ContentPack.LoadSet(classic);
+        var text = Strings.Create("ru", plain.Text);
+        var team = TeamDraft.NewFrom(plain.Teams.Find("classic/brazil")!, text, "classic", "wolves", "Волки", "Wolves");
+        var pixels = new byte[SkillPhase.Width * SkillPhase.Height];
+        pixels[42] = 9;
+        var dash = new SkillDraft { Name = "Рывок", Characters = 5, Phases =
+            [new() { Pose = 15 }, new() { Steps = 3, Direction = 8, Pixels = pixels }, new() { Steps = 2 }] };
+        team.CustomSkills.Add(dash);
+        ResolvedContent Save(bool first = false)
+        {
+            ModWriter.SaveTeam(mods, ModWriter.EditorPackId, "My teams", "classic", "1.0.0", team, isNew: first);
+            var result = ModSet.Load(classic, mods, null, out var errors);
+            Assert.Empty(errors);
+            return result;
+        }
+        var loaded = Save(true);
+        var roster = loaded.Teams.MatchRecords("classic/italy", "my-teams/wolves");
+        Assert.Empty(roster[0].CustomSkills);
+        var move = Assert.Single(roster[1].CustomSkills);
+        Assert.Equal(("Рывок", 5, 9), (move.Name, move.Characters, move.Duration));
+        Assert.Equal(15, move.At(3)!.Pose);
+        Assert.True(move.At(4)!.Pixels.SequenceEqual(pixels));
+        Assert.Null(move.At(9));
+        var draft = TeamDraft.Of(loaded.Teams.Find("my-teams/wolves")!, text, "classic");
+        Assert.Equal(pixels, Assert.Single(draft.CustomSkills).Phases[1].Pixels);
+        pixels[42] = 3;
+        var repainted = Save();
+        Assert.Equal(loaded.GameplayHash, repainted.GameplayHash);
+        Assert.NotEqual(loaded.PresentationHash, repainted.PresentationHash);
+        dash.Phases[0].Speed++;
+        var faster = Save();
+        Assert.NotEqual(repainted.GameplayHash, faster.GameplayHash);
+        Assert.Equal(repainted.PresentationHash, faster.PresentationHash);
+        team.CustomSkills.Clear();
+        Assert.Empty(Save().Teams.Find("my-teams/wolves")!.Record.CustomSkills);
+    }
+
+    [Theory]
+    [InlineData("{\"steps\":0}")]
+    [InlineData("{\"speed\":16}")]
+    [InlineData("{\"direction\":3}")]
+    [InlineData("{\"pixels\":\"AA==\"}")]
+    [InlineData("{\"pixels\":\"bad\"}")]
+    [InlineData("{\"unknown\":1}")]
+    [InlineData("null")]
+    public void CustomSkillRejectsInvalidPhaseInTeamFile(string phase)
+    {
+        string json = "{\"id\":\"a\",\"template\":\"classic/brazil\",\"customSkills\":[{\"name\":\"Dash\",\"phases\":[" + phase + "]}]}";
+        Assert.Equal(PackError.InvalidValue, Fails(() => TeamFile.Parse(Encoding.UTF8.GetBytes(json), "p", "a.team.json")));
+    }
 
     // E27.p: the editor writes // comments (its language) into super files; the loader skips them, and comments or trailing commas a
     // modder adds by hand. The commented file is the same super (canonical bytes, hence the gameplay hash).

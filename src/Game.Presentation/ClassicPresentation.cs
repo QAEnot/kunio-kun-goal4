@@ -342,7 +342,7 @@ namespace Kunio.Game.Presentation
             ClassicPrgRom rom = _rom ?? throw new InvalidOperationException("Execute outside Step.");
             if (routine == ClassicMatchStep.Far(0x01))
             {
-                Sprites?.Players?.Update(ram, rom, State);                      // E16.c: T358's frames and colours of this frame
+                Sprites?.Players?.Update(ram, rom, State, StepState);           // E16.c: T358's frames and colours of this frame
                 if (Sprites != null) Sprites.FullHeight = StepState.ViewRule == ClassicViewRule.Fill;
                 if (Sprites != null) Sprites.HideSlotMarkers = StepState.Humans != null;   // E25.k: the humans' numbers instead
                 if (Sprites != null) Sprites.Supers = StepState.CustomSupers;               // E27.i: whose ball art

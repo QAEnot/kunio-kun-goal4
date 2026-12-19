@@ -32,6 +32,7 @@ namespace Kunio.Game.Presentation.Modern
         private readonly Dictionary<int, bool> _sameShape = new Dictionary<int, bool>();
         private readonly int[] _key = new int[Objects], _step = new int[Objects], _timer = new int[Objects];
         private readonly byte[] _frame = new byte[Objects];
+        private readonly SkillPhase?[] _poses = new SkillPhase?[Objects];
         private readonly List<T358Piece> _pieces = new List<T358Piece>();
 
         /// <param name="image">The pack's sprite image.</param>
@@ -60,7 +61,7 @@ namespace Kunio.Game.Presentation.Modern
         public byte Frame(int o) => _frame[o];
 
         /// <summary>Advances the frames and the colours but the kit's; once per frame, before the parts are built.</summary>
-        public void Update(Span<byte> ram, ClassicPrgRom rom, PpuState ppu)
+        public void Update(Span<byte> ram, ClassicPrgRom rom, PpuState ppu, ClassicStepState? stepState = null)
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (ppu is null) throw new ArgumentNullException(nameof(ppu));
@@ -69,6 +70,7 @@ namespace Kunio.Game.Presentation.Modern
             if (!InPlay(ram)) return;
             for (int x = 0; x < Objects; x++)
             {
+                _poses[x] = stepState?.Moves.Frame(stepState.Teams, x);
                 int index = ram[0x459 + x], direction = ram[0x46C + x];
                 int key = (index & 0x7F) << 8 | direction;
                 int script = _image.PlayerScript(index, direction);
@@ -122,9 +124,32 @@ namespace Kunio.Game.Presentation.Modern
         public void Emit(Span<byte> ram, int o, int x, int lifted, int limit, int flag, List<SpritePart> parts, bool full)
         {
             byte m = _frame[o];
-            if (!_image.PlayerFrame(m, _pieces)) return;
             int facing = T358SpriteImage.Facing(ram, o);
             int flip = (((facing & 0x80) ^ 0x80) >> 1) | flag;
+            if (_poses[o] is { } phase)
+            {
+                if (!phase.Pixels.IsEmpty)
+                {
+                    // Same origin, facing, clipping, sprite order and kit palette as the team art sheet.
+                    for (int cy = 0; cy < SkillPhase.Height; cy += 8)
+                    {
+                        int dy = cy - SkillPhase.AnchorY;
+                        if (limit != 0xFF && (byte)dy >= limit) continue;
+                        int y = full ? lifted + dy : (dy + lifted) & 255;
+                        if (!full && y >= ram[0x56]) continue;
+                        for (int cx = 0; cx < SkillPhase.Width; cx += 8)
+                        {
+                            int start = cy * SkillPhase.Width + cx;
+                            int dx = cx - SkillPhase.AnchorX;
+                            if ((facing & 128) == 0) dx = -dx - 8;
+                            parts.Add(new SpritePart(x + dx, y, start, (byte)flip, (byte)o, phase));
+                        }
+                    }
+                    return;
+                }
+                if (phase.Pose >= 0 && _image.PlayerFrame(phase.Pose, _pieces) && _pieces.Count > 0) m = (byte)phase.Pose;
+            }
+            if (!_image.PlayerFrame(m, _pieces)) return;
             (int team, int character) = Who(ram, o & 1, o);
             bool keeper = o >= 10;
             for (int k = 0; k < _pieces.Count; k++)

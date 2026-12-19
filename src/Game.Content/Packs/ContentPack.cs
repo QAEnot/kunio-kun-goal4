@@ -328,9 +328,13 @@ namespace Kunio.Game.Content.Packs
             byte[]? stadium = order.Select(p => p.StadiumImageFile).LastOrDefault(f => f != null);
             var kits = order.SelectMany(p => p.KitFiles).ToList();
             var sheets = order.SelectMany(p => p.SpriteSheetFiles).ToList();
+            var artwork = order.SelectMany(p => p.TeamArtFiles).Concat(order.SelectMany(p => p.SuperArtFiles)).Select(a => a.Bytes).ToList();
+            if (registry.IsValueCreated)
+                foreach (var team in registry.Value.ModTeams)
+                    if (team.Record.CustomSkills.Count > 0) artwork.Add(SkillDraft.Artwork(team.Record.CustomSkills));
             string presentation = PresentationHash(palette, chr, basePack.DmcSamples, text, fonts.Select(f => f.Bytes).ToList(), sound, sprites,
                 kits.Select(k => k.Bytes).ToList(), sheets.Select(s => (s.Sheet.FirstTile, s.Bytes)).ToList(), title, intro, stadium,
-                order.SelectMany(p => p.TeamArtFiles).Concat(order.SelectMany(p => p.SuperArtFiles)).Select(a => a.Bytes).ToList());   // E27.g: + super art
+                artwork);
             string list = string.Join(", ", order.Select(p => $"{p.Manifest.Id}@{p.Manifest.Version}"));
             return new ResolvedContent(rom, chr, palette, gameplay, presentation, list, warnings, basePack.DmcSamples, text.Select(t => t.Table).ToList())
             {

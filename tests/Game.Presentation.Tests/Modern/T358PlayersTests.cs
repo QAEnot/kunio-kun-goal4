@@ -19,6 +19,41 @@ public sealed class T358PlayersTests
     }
 
     [SkippableFact]
+    public void CustomSkillFrameUsesTheCharacterPaletteAndMirrorsAtTheFeet()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var image = Image();
+        Skip.If(image is null, "Private T358 ROM not available.");
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var config = new MatchConfig(1, 0, team0: 0, team1: 3);
+        var teams = MatchStarter.Records(config, rom);
+        var pixels = new byte[SkillPhase.Width * SkillPhase.Height];
+        pixels[SkillPhase.AnchorY * SkillPhase.Width + SkillPhase.AnchorX] = 7;
+        teams[0].SetCustomSkills([new CustomSkill("Dash", 1, 192, 1, true, true, [new(4, 1, 6, pixels: pixels)])]);
+        var step = new ClassicStepState { Teams = teams };
+        var ram = MatchStarter.Start(config, rom, 0x1234).Ram.ToArray();
+        var snapshot = new byte[ClassicMatch.SnapshotSize + CustomSkillState.Size];
+        ram.CopyTo(snapshot, 0);
+        snapshot[0x59] = 2;
+        snapshot[ClassicMatch.SnapshotSize] = 1;
+        snapshot[ClassicMatch.SnapshotSize + 24] = 1;
+        ClassicMatch.LoadSnapshot(snapshot, ram, step);
+        var players = new T358Players(image!, new byte[192]);
+        var ppu = new PpuState(LocalAssets.Rom.Chr) { Mask = 0x18 };
+        foreach (byte facing in new byte[] { 0, 128 })
+        {
+            ram[0x4A3] = facing;
+            players.Update(ram, rom, ppu, step);
+            var parts = new List<SpritePart>();
+            players.Emit(ram, 0, 100, 100, 0xFF, 0, parts, true);
+            var colours = new byte[256 * 224];
+            SpriteLayer.Render(ppu, parts, 0, 256, 224, colours, new bool[colours.Length], false, players);
+            Assert.Equal(1, colours.Count(c => c != 0));
+            Assert.Equal(T358Players.FirstColour + 7, colours[101 * 256 + (facing == 0 ? 99 : 100)]);
+        }
+    }
+
+    [SkippableFact]
     public void AnyMovementIndexAndDirectionIsDrawnWithoutReadingOutsideTheRom()
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
