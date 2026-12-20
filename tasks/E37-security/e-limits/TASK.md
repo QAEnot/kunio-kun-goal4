@@ -1,12 +1,12 @@
 ---
 id: E37.e
 title: Check server resource limits and cleanup with local tests
-status: todo
+status: done
 estimate: 55m
 depends: E37.a
 scope: tasks/E37-security/e-limits/; tests/Game.Net.Tests/Server/ResourceLimitTests.cs; tests/Game.Net.Tests/Auth/HandshakeTests.cs
 owner:
-assignee: claude
+assignee: codex
 needs:
 ---
 
@@ -39,6 +39,6 @@ python scripts/tasks.py --check
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] Each lifecycle case has a repeatable local check.
-- [ ] The inventory distinguishes tested caps from open capacity questions.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] Each lifecycle case has a repeatable local check.
+- [x] The inventory distinguishes tested caps from open capacity questions.
+- [x] Record evidence, open questions and verification in `NOTES.md`.
