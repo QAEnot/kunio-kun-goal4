@@ -122,6 +122,10 @@ public sealed class CommentaryTests
                 Wind = text["hud.wind"], Humidity = text["hud.humidity"], Rain = text["hud.rain"], Storm = text["hud.storm"], Tornado = text["hud.tornado"]
             }, sprites, text.Get);
             var hud = Create();
+            var series = new Series(7);
+            series.SetWins(0, 2);
+            series.SetWins(1, 1);
+            hud.SetSeries(config, series);
             start.PadHumans.CopyTo(hud.PadHumans);
             ModernView.Attach(p, hud);
             var pads = new byte[start.Extended ? 12 : 4];

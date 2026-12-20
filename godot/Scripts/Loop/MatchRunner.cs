@@ -628,8 +628,7 @@ public partial class MatchRunner : Node
             if (KunioSession.Config is { } c)
             {
                 KunioSession.PadHumans.AsSpan(0, 4).CopyTo(_match.Hud.PadHumans);
-                if (Kunio.Client.Ui.Screens.TeamSelectView.Series is { } series && c.Mode == MatchMode.Minibattle)
-                    _match.Hud.SeriesWins = c.HostTeam == 0 ? new[] { series.Wins(0), series.Wins(1) } : new[] { series.Wins(1), series.Wins(0) };
+                _match.Hud.SetSeries(c, Kunio.Client.Ui.Screens.TeamSelectView.Series);
             }
         }
     }

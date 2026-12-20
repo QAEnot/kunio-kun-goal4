@@ -1,6 +1,7 @@
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Core.Sprites;
 using Kunio.Game.Presentation.Modern;
 using Kunio.Game.Presentation.Ppu;
@@ -62,6 +63,34 @@ public sealed class HudTests
         hud.SeriesWins = new[] { 2, 1 };
         (c, _) = Render(hud, _ => { });
         Assert.Equal("M 2-1", Read(c, Lx, Ly + 36, 6));
+    }
+
+    [Fact]
+    public void SeriesFollowsTheHostAndStaysSeparateFromPenaltyGoals()
+    {
+        var series = new Series(7);
+        series.SetWins(0, 2);
+        series.SetWins(1, 1);
+        var hud = NewHud();
+        hud.SetSeries(new MatchConfig(), series);
+        Assert.Equal("M 2-1", Read(Render(hud, _ => { }).Canvas, Lx, Ly + 36, 6));
+
+        hud.SetSeries(new MatchConfig(mode: MatchMode.PenaltyTournament, hostTeam: 1), series);
+        var (wide, ram) = Render(hud, r => { r[0x57] = MatchStarter.TournamentMode; r[0x52E] = 3; r[0x52F] = 2; });
+        Assert.Equal("G 3-2", Read(wide, Lx, Ly + 27, 6));
+        Assert.Equal("M 1-2", Read(wide, Lx, Ly + 36, 6));
+        const int width = ModernView.ClassicWidth;
+        var compact = new byte[width * Hud.Height];
+        hud.Render(ram, new ClassicStepState(), compact, width, 0);
+        Assert.Equal("G 3-2", Read(compact, 3, 18, 6, width: width));
+        Assert.Equal("M 1-2", Read(compact, 3, 26, 6, width: width));
+
+        hud.SetSeries(new MatchConfig(mode: MatchMode.PenaltyTraining), series);
+        Assert.Null(hud.SeriesWins);
+        hud.SetSeries(new MatchConfig(), new Series(7));
+        Assert.Equal("M 0-0", Read(Render(hud, _ => { }).Canvas, Lx, Ly + 36, 6));
+        hud.SetSeries(new MatchConfig(), null);
+        Assert.Null(hud.SeriesWins);
     }
 
     [Fact]

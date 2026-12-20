@@ -29,8 +29,7 @@ namespace Kunio.Game.Presentation.Modern
     /// E14.f: the bottom panel of the 16:9 view (416 × 50, under the field), after T358's HUD (screenshot gbCl9D9pjH, research/notes/T358-MATCH.md):
     /// <list type="bullet">
     /// <item>left: "Время" (paused: "Пауза" and the human number of the player who paused; in the countdown the digit 4-3-2-1 after "Время"),
-    /// the half 1-4 in a box and the clock m:ss ($05C1, $05C0, $05BF), "Счёт", the game's score ($052E-$052F) and the minibattle's (series wins,
-    /// when the host gives them);</item>
+    /// the half 1-4 in a box and the clock m:ss ($05C1, $05C0, $05BF), "Счёт", the game's score ($052E-$052F) and series wins when available;</item>
     /// <item>centre: the field at 1/8 (one pixel a tile: 128 × 46), the humans' numbers on their players, dots for the bots, the ball;</item>
     /// <item>left with the clock: wind direction, humidity, rain, storm and tornado. Right: live commentary.</item>
     /// </list>
@@ -99,8 +98,16 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>Human number (1-12) of each of the four pads; 0 = none. Default: pad n plays human n + 1.</summary>
         public byte[] PadHumans { get; } = { 1, 2, 3, 4 };
 
-        /// <summary>Minibattle wins of the left and the right side; null: no series (the line stays empty).</summary>
+        /// <summary>Series wins of the left and the right side in game score order. Null hides the line.</summary>
         public int[]? SeriesWins { get; set; }
+
+        /// <summary>RAM side zero is the host. A training session has no match result.</summary>
+        public void SetSeries(MatchConfig config, Series? series)
+        {
+            SeriesWins = series == null || config.Mode == MatchMode.PenaltyTraining
+                ? null
+                : new[] { series.Wins(config.HostTeam), series.Wins(config.HostTeam ^ 1) };
+        }
 
         /// <summary>The map's background, one colour a field tile (<see cref="MapWidth"/> × <see cref="MapHeight"/>).</summary>
         public ReadOnlySpan<byte> Map => _map;
