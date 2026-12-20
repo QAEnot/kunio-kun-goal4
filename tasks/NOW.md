@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E37.a: Track security priorities for online play and executable updates (2026-12-20)
 - E36.c: Complete classic season setup, solo and local co-op, forecast, music, cup draw, history and endings (2026-12-20)
 - E36.b: Add player cards, gifts, equipment, calls and persistent bench effects (2026-12-20)
 - E36.a: Add the offline Japan career with cup, locker room, player conversations, tactics and autosave (2026-12-20)
 - E10.k: Prepare v0.5.3 with compact HUD, transitions and faster startup (2026-12-20)
 - E22.t: Overlap pack loading with startup and warm the first offline kickoff during versus (2026-12-20)
-- E22.s: Profile startup and first kickoff and document runtime requirements (2026-12-20)
 
 ## In progress
 - none
