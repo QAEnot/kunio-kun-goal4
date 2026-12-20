@@ -151,3 +151,5 @@ the linked file.
   [E32.j](../tasks/E32-t358-skills/j-standing-on-ball/NOTES.md)
 - 2026-12-20: Hack skills keep the running juggle. Its timer no longer cancels a human shot, pass or pass-shot.
   Opponents can still intervene. Original keeps the ROM timing. [E32.l](../tasks/E32-t358-skills/l-juggle-release/NOTES.md)
+- 2026-12-20: Hack human knee input is a fresh A press with optional aim during an elbow strike or slide.
+  Original and AI keep their previous triggers. [E32.m](../tasks/E32-t358-skills/m-knee-input/NOTES.md)

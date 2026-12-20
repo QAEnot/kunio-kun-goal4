@@ -141,6 +141,15 @@ namespace Kunio.Game.Core.Flow
             _pending[pad] = 0;
         }
 
+        // E32.m: only an initialized elbow or slide. Holding the slide button is not
+        // a second press. A newly pressed A can follow an elbow while B is still held.
+        internal static bool KneeFollowUp(ReadOnlySpan<byte> ram, int pad, int obj)
+        {
+            if (ram[0x5C] != 0 || (ram[0x57] & 0x20) != 0 || (ram[0x08 + pad] & 0xC0) != 0x80) return false;
+            int move = ram[0x459 + obj];
+            return (move == 0xA2 || move == 0xA3) && (ram[0x4F1 + obj] & 0x40) != 0;
+        }
+
         // E32.l: the animation requests the pass or shot only if the player still owns the
         // ball at release. Settle into ordinary possession when the juggle would expire
         // during the swing or while the router is still waiting for a possible A+B.
@@ -307,7 +316,7 @@ namespace Kunio.Game.Core.Flow
             switch (bit)
             {
                 case 0: return c == 0x24 ? 0x2F : -1;
-                case 1: return c == 0x19 ? 0x58 : -1;
+                case 1: return c == 0x19 && ram[0x650 + x] >= 0x80 ? 0x58 : -1; // E32.m: AI tackle order
                 case 2:                                                                   // $A09B
                     if (!Volley(x)) return -1;
                     SetVolley(x, false);                                                  // $A0E5

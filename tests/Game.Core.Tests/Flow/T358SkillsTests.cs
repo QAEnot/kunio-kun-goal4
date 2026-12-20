@@ -93,7 +93,9 @@ public sealed class T358SkillsTests
         {
             Assert.Equal(0x2F, Skill(rom, State(rule), Ram(0, 0x80, 0x48), 0, 0x24, 0));   // dodge
             Assert.Equal(-1, Skill(rom, State(rule), Ram(0, 0x7F, 0x48), 0, 0x24, 0));
-            Assert.Equal(0x58, Skill(rom, State(rule), Ram(0, 0x40, 0x80), 0, 0x19, 1));   // knee
+            var bot = Ram(0, 0x40, 0x80);
+            bot[0x650] = 0x80;
+            Assert.Equal(0x58, Skill(rom, State(rule), bot, 0, 0x19, 1));   // AI knee
             Assert.Equal(-1, Skill(rom, State(rule), Ram(0, 0xBF, 0x80), 0, 0x19, 1));
             Assert.Equal(0x57, Skill(rom, State(rule), Ram(0, 0x04, 0x40), 0, 0x30, 5));   // high jump
             Assert.Equal(-1, Skill(rom, State(rule), Ram(0, 0x04, 0x08), 0, 0x30, 5));
