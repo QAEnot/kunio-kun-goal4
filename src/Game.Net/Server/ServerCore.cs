@@ -379,11 +379,6 @@ namespace Kunio.Game.Net.Server
                 if (Lobby.Host != p.PlayerId) Lobby.SetHost(p.PlayerId);
             }
             _joinedAt[p.PlayerId] = _options.Clock();
-            if (_options.AdminName is string admin && admin.Length > 0 && p.Name == admin && Lobby.Host != p.PlayerId)
-            {
-                Lobby.SetHost(p.PlayerId);                                              // §5: the dedicated server's --admin
-                Log?.Invoke($"player {p.PlayerId} ({p.Name}) is the host (admin)");
-            }
             _playersChanged = true;
             _sentRevision = -1;                                                         // the new player needs the state
             if (_options.Mods is { } mods && mods.List.Mods.Count > 0) Send(p.Peer, mods.List);   // E7.w: what a client may download

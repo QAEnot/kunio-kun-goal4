@@ -22,7 +22,6 @@ public sealed class HostOptions
     public int MaxSpectators { get; private set; } = Kunio.Game.Net.Lobbies.Lobby.DefaultMaxSpectators;
     public string Pack { get; private set; } = DefaultPack;
     public IReadOnlyList<string> Mods { get; private set; } = Array.Empty<string>();
-    public string? Admin { get; private set; }
     public string? LogFile { get; private set; }
     public string? RefereeDir { get; private set; }
     public string RoomName { get; private set; } = "Kunio";
@@ -80,7 +79,7 @@ Runs a dedicated netplay server. Clients need the server's address, port and roo
   --max-spectators <n> spectators, apart from the players (0..32, default 16)
   --pack <dir>        the base content pack (default packs/classic); never part of the server build
   --mods <a,b>        mods in load order: paths, or names of folders next to the base pack
-  --admin <name>      the player who joins with this name is the host (default: the first player)
+  Lobby host          first player by default. Change with the authenticated admin host <id> command.
   --name <text>       the room name shown in the lobby (default Kunio)
   --shots <rule>      super shots: hack (T358's, default) or original
   --skills <rule>     character skills: hack (T358's, default) or original
@@ -218,9 +217,11 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
                     .Select(m => LooksLikePath(m) ? PathFrom(folder, m) : m).ToArray();
                 return true;
             case "admin":
+                error = "Remove --admin <name> or the admin line in server.conf. Use authenticated admin host <id> instead.";
+                return false;
             case "name":
                 if (System.Text.Encoding.UTF8.GetByteCount(value) > MaxNameBytes) { error = $"--{name}: at most {MaxNameBytes} UTF-8 bytes"; return false; }
-                if (name == "admin") Admin = value; else RoomName = value;
+                RoomName = value;
                 return true;
             case "shots":
                 if (value == "hack") Shots = Kunio.Game.Core.Flow.ShotRule.Hack;

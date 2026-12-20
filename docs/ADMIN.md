@@ -6,6 +6,13 @@ IP and by name kept across restarts; live config without rewriting `server.conf`
 cards: [E29](../tasks/E29-server-admin/GROUP.md). The netplay protocol is [NETPLAY.md](NETPLAY.md); this file adds an operator
 channel next to it and changes nothing for the players except §9 (notices, new close reasons).
 
+E37 removes the old `--admin <name>` option. Delete it from the launch command or remove the
+`admin <name>` line from server.conf before starting the server. Legacy configs stop with a migration
+message. The first player is initially the lobby host. To transfer control, enable the loopback API,
+use `Kunio.Game.Server admin players`, verify the player ID with the intended person and run
+`Kunio.Game.Server admin host <id>`. Duplicate display names do not affect host selection.
+The host role never grants API access. The `--admin-port` and token settings still work.
+
 The listen server (in-client host) has no admin port; its host keeps the in-game host controls.
 
 ## 1. Options and files
