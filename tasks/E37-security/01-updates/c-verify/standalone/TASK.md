@@ -1,7 +1,7 @@
 ---
 id: E37.1.c.1
 title: Recheck the signed client entry in the standalone updater
-status: todo
+status: done
 estimate: 25m
 depends: E37.1.c
 scope: tasks/E37-security/01-updates/c-verify/standalone/; src/Kunio.Updater/Program.cs; tests/Game.Update.Tests/UpdaterTests.cs
@@ -36,5 +36,5 @@ python scripts/task.py test Game.Update.Tests "UpdaterTests"
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] The updater launches only a verified target entry.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] The updater launches only a verified target entry.
+- [x] Record evidence, open questions and verification in `NOTES.md`.
