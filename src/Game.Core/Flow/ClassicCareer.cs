@@ -29,6 +29,7 @@ namespace Kunio.Game.Core.Flow
         public CareerGame[] Games { get; }
         public bool Cup { get; }
         public byte[] Order { get; }
+        // Versions 1-2 stored only mood. From version 3 this is the whole $05D5 condition byte.
         public byte[] Mood { get; }
         public ushort Seed { get; }
         public byte Formation { get; }
@@ -47,6 +48,8 @@ namespace Kunio.Game.Core.Flow
         }
     }
 
+    public enum CareerItem { Shoes, Support, Drink, Boots, Towel, SecretTape, IdolBook, Teddy, Anime, Plum, Salmon, Love }
+    public enum CareerContact { Misako, League, Takashi, Hotline }
     public enum CareerEnd { None, Champion, RunnerUp, Eliminated, MissedQualification }
 
     /// <summary>Local Japan league, entry $81. Modern screens replace menus 2, 4, E and F. No network MatchConfig.</summary>
@@ -56,7 +59,7 @@ namespace Kunio.Game.Core.Flow
         private readonly ClassicPrgRom _rom;
         private readonly byte[] _league = new byte[ClassicMatch.StateSize];
         private readonly List<CareerGame> _games = new List<CareerGame>();
-        private readonly byte[] _order = new byte[12], _mood = new byte[12];
+        private readonly byte[] _order = new byte[12], _condition = new byte[12];
         private byte[]? _break;
         private int _playing = -1;
         private ushort _seed;
@@ -96,13 +99,13 @@ namespace Kunio.Game.Core.Flow
         public (byte Question, byte Reply) Talk(int player, byte frame)
         {
             RequireLocker();
-            if ((uint)player >= _mood.Length) throw new ArgumentOutOfRangeException(nameof(player));
+            if ((uint)player >= _condition.Length) throw new ArgumentOutOfRangeException(nameof(player));
             RestoreSeed(_league);
-            _league[0x5D5 + player] = _mood[player];
+            _league[0x5D5 + player] = _condition[player];
             ClassicMenuScreen0D.RandomChange(_league, _rom, player);
-            _mood[player] = _league[0x5D5 + player];
+            _condition[player] = _league[0x5D5 + player];
             _seed = SeedOf(_league);
-            return (ClassicMenuScreen0D.Question(_rom, frame), ClassicMenuScreen0D.Reply(_rom, player, _mood[player], frame));
+            return (ClassicMenuScreen0D.Question(_rom, frame), ClassicMenuScreen0D.Reply(_rom, player, _condition[player], frame));
         }
 
         public int Wins => _league[0x558];
@@ -118,7 +121,61 @@ namespace Kunio.Game.Core.Flow
         public CareerGame? Last => _games.Count == 0 ? null : _games[^1];
         public int Count => _games.Count;
         public int Player(int position) => _order[position];
-        public int Mood(int player) => _mood[player];
+        public int Mood(int player) => _condition[player] & 15;
+        public int FirstItem => ClassicMenuScreen0D.FirstItem(Wins);
+        public int BonusHp(int player) => ClassicTeamStats.EquipmentHp(_rom, _condition[player]);
+
+        public bool Equipped(int player, CareerItem item)
+        {
+            int flags = _condition[player];
+            switch (item)
+            {
+                case CareerItem.Shoes: return (flags & 0x80) != 0;
+                case CareerItem.Boots: return (flags & 0x40) != 0;
+                case CareerItem.Support: return (flags & 0x30) == 0x10;
+                case CareerItem.Drink: return (flags & 0x30) == 0x20;
+                case CareerItem.Towel: return (flags & 0x30) == 0x30;
+                default: return false;
+            }
+        }
+
+        // A preview reads only the reaction table. No RNG draw and no change to the player.
+        public int Preference(int player, CareerItem item)
+        {
+            CheckGift(player, item);
+            if (item < CareerItem.Towel) return 0;
+            Span<byte> scratch = stackalloc byte[0x21];
+            return ClassicMenuScreen0D.Reaction(scratch, _rom, (int)item - 4, player);
+        }
+
+        private static void CheckGift(int player, CareerItem item)
+        {
+            if ((uint)player >= 12) throw new ArgumentOutOfRangeException(nameof(player));
+            if ((uint)item > (uint)CareerItem.Love) throw new ArgumentOutOfRangeException(nameof(item));
+        }
+
+        public void Give(int player, CareerItem item)
+        {
+            RequireLocker();
+            CheckGift(player, item);
+            if ((int)item < FirstItem) throw new InvalidOperationException("Item locked.");
+            RestoreSeed(_league);
+            _league[0x5D5 + player] = _condition[player];
+            ClassicMenuScreen0D.Give(_league, _rom, player, (int)item);
+            _condition[player] = _league[0x5D5 + player];
+            _seed = SeedOf(_league);
+        }
+
+        public void Call(CareerContact contact)
+        {
+            RequireLocker();
+            if ((uint)contact > (uint)CareerContact.Hotline) throw new ArgumentOutOfRangeException(nameof(contact));
+            RestoreSeed(_league);
+            _condition.CopyTo(_league, 0x5D5);
+            ClassicMenuScreen0D.Call(_league, _rom, (int)contact);
+            Array.Copy(_league, 0x5D5, _condition, 0, _condition.Length);
+            _seed = SeedOf(_league);
+        }
         public (int Japan, int Rival) HalfScore => _break == null ? default : (DecimalScore(_break[0x52E]), DecimalScore(_break[0x52F]));
 
         private void RestoreSeed(Span<byte> ram)
@@ -174,7 +231,7 @@ namespace Kunio.Game.Core.Flow
             int n = 6;
             for (byte i = 0; i < 12; i++)
             {
-                _mood[i] = (byte)(ram[0x5D5 + i] & 15);
+                _condition[i] = ram[0x5D5 + i];
                 if (Array.IndexOf(_order, i, 0, 6) < 0) _order[n++] = i;
             }
         }
@@ -206,7 +263,7 @@ namespace Kunio.Game.Core.Flow
             else RestoreSeed(ram);
             ram[0x530] = (byte)Shape;
             ram[0x5D3] = Plan;
-            _mood.CopyTo(ram, 0x5D5);
+            _condition.CopyTo(ram, 0x5D5);
             for (int i = 0; i < 6; i++) ram[0x532 + 2 * i] = _order[i];
             ClassicStartTransition.Run(ram, _rom);
             MatchStarter.MenuRemains(ram);
@@ -268,24 +325,27 @@ namespace Kunio.Game.Core.Flow
         public CareerSave Save()
         {
             if (_playing >= 0) throw new InvalidOperationException("Save between games.");
-            return new CareerSave(2, _games.ToArray(), Cup, (byte[])_order.Clone(), (byte[])_mood.Clone(), _seed, (byte)Shape, Plan);
+            return new CareerSave(3, _games.ToArray(), Cup, (byte[])_order.Clone(), (byte[])_condition.Clone(), _seed, (byte)Shape, Plan);
         }
 
         public static ClassicCareer Load(ClassicPrgRom rom, CareerSave save)
         {
-            if (save == null || (save.Version != 1 && save.Version != 2) || save.Order?.Length != 12 || save.Mood?.Length != 12 ||
+            if (save == null || (save.Version < 1 || save.Version > 3) || save.Order?.Length != 12 || save.Mood?.Length != 12 ||
                 save.Games == null || save.Games.Length > 40)
                 throw new ArgumentException("Invalid career.");
             var c = new ClassicCareer(rom);
             for (byte i = 0; i < 12; i++)
-                if (Array.IndexOf(save.Order, i) < 0 || save.Mood[i] > 15) throw new ArgumentException("Invalid team.");
-            if (save.Version == 2)
+                if (Array.IndexOf(save.Order, i) < 0 || (save.Version < 3 && save.Mood[i] > 15)) throw new ArgumentException("Invalid team.");
+            if (save.Version >= 2)
                 c.SetTactics((Formation)save.Formation, save.Plan ?? throw new ArgumentException("Missing tactics."));
             foreach (CareerGame g in save.Games) c.Record(g);
             if (save.Cup && !c.Cup) c.JoinCup();
             if (save.Cup != c.Cup) throw new ArgumentException("Invalid stage.");
             save.Order.CopyTo(c._order, 0);
-            save.Mood.CopyTo(c._mood, 0);
+            save.Mood.CopyTo(c._condition, 0);
+            for (int i = 0; i < 12; i++)
+                for (int locked = 0; locked < c.FirstItem; locked++)
+                    if (c.Equipped(i, (CareerItem)locked)) throw new ArgumentException("Locked equipment.");
             c._seed = save.Seed;
             return c;
         }

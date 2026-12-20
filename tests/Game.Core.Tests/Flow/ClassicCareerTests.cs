@@ -170,6 +170,82 @@ public class ClassicCareerTests
     }
 
     [SkippableFact]
+    public void EachGiftAndCallUsesItsOwnTwoBitField()
+    {
+        var rom = Rom();
+        int Field(int player, int action)
+        {
+            var b = rom.ReadByte(ClassicRomAddress.Source(5, (ushort)(0xB084 + 3 * player + action / 4)));
+            return (b >> (6 - 2 * (action % 4))) & 3;
+        }
+        for (int action = 0; action < 12; action++)
+        {
+            var c = new ClassicCareer(rom);
+            if (action >= 8) c.Call((CareerContact)(action - 8));
+            for (int p = 0; p < 12; p++)
+            {
+                int field = Field(p, action);
+                if (action < 8)
+                {
+                    var item = (CareerItem)(action + 4);
+                    var before = c.Save();
+                    Assert.Equal(field, c.Preference(p, item));
+                    Assert.Equal(before.Seed, c.Save().Seed);
+                    Assert.Equal(8, c.Mood(p));
+                    c.Give(p, item);
+                }
+                if (field == 3) Assert.InRange(c.Mood(p), 4, 12);
+                else Assert.Equal(field == 0 ? 8 : field == 1 ? 10 : 6, c.Mood(p));
+            }
+            Assert.Equal(c.Save().Mood, Reload(rom, c).Save().Mood);
+        }
+    }
+
+    [SkippableFact]
+    public void AwardsUnlockAndOnlyParticipantsLoseEquipmentAtTheBreak()
+    {
+        var rom = Rom();
+        var c = new ClassicCareer(rom);
+        Assert.Throws<InvalidOperationException>(() => c.Give(1, CareerItem.Shoes));
+        var forged = c.Save();
+        forged.Mood[0] |= 0x80;
+        Assert.Throws<ArgumentException>(() => ClassicCareer.Load(rom, forged));
+        for (int i = 0; i < 16; i++)
+        {
+            Assert.Equal(4 - i / 4, c.FirstItem);
+            Play(c, i / 3, true);
+        }
+        Assert.Equal(0, c.FirstItem);
+        c.Give(0, CareerItem.Boots);
+        c.Give(0, CareerItem.Shoes);
+        c.Give(0, CareerItem.Drink);
+        Assert.Equal(15, c.BonusHp(0));
+        c.Give(0, CareerItem.Support);
+        Assert.False(c.Equipped(0, CareerItem.Drink));
+        Assert.Equal(20, c.BonusHp(0));
+        for (int i = 0; i < 8; i++) c.Give(10, CareerItem.Towel);
+        Assert.Equal(15, c.Mood(10));
+        Assert.Equal(10, c.BonusHp(10));
+        c.Talk(0, 0);
+        c = Reload(rom, c);
+        Assert.True(c.Equipped(0, CareerItem.Support));
+        var ram = c.StartHalf(7);
+        Assert.Equal(PlayerCards.Read(rom, 0, 0).Hp + 20, ram[0x4E4]);
+        Assert.Equal(0x80, ram[0x4D7] & 0x80);
+        Assert.Equal(1, ram[0x4F1] & 1);
+        Assert.Throws<InvalidOperationException>(() => c.Call(CareerContact.League));
+        ram[0x59] = 8;
+        ClassicMatchFlow.NextSubScreen(ram);
+        Assert.True(c.LeaveField(ram));
+        Assert.False(c.Equipped(0, CareerItem.Shoes));
+        Assert.Equal(0, c.BonusHp(0));
+        Assert.True(c.Equipped(10, CareerItem.Towel));
+        c.Swap(0, 10);
+        ram = c.StartHalf(7);
+        Assert.Equal(PlayerCards.Read(rom, 1, 4).Hp + 10, ram[0x4E4]);
+    }
+
+    [SkippableFact]
     public void ActualMatchWithHalfTimeSubstitution()
     {
         var rom = Rom();

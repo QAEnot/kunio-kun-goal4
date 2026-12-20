@@ -84,8 +84,11 @@ namespace Kunio.Game.Core
             if (c == 0) return;
             if (c >= 0x80) ram[0x4D7 + x] |= 0x80;
             if ((c & 0x40) != 0 && ClassicStepState.CurrentSkills == null) ram[0x4F1 + x] |= 0x01;   // E32.c: T358 never sets it (T5)
-            ram[0x4E4 + x] += Bank01(rom, 0xBCFC + ((c >> 4) & 0x03));
+            ram[0x4E4 + x] += EquipmentHp(rom, c);
         }
+
+        internal static byte EquipmentHp(ClassicPrgRom rom, int flags) =>
+            Bank01(rom, 0xBCFC + ((flags >> 4) & 3));
 
         private static byte Read(Span<byte> ram, ClassicPrgRom rom, int address)
         {
