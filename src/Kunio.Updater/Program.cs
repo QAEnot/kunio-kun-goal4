@@ -61,9 +61,12 @@ public static class UpdaterProgram
             return InstallFailed;
         }
         string exe = c.ExePath;
-        if (!File.Exists(exe))
+        var target = new DirectoryInfo(c.Target);
+        if (target.Parent?.Parent is not { } root ||
+            !UpdateInstaller.SamePath(Path.GetDirectoryName(exe)!, Path.Combine(target.FullName, InstallLayout.GameFolder)) ||
+            !new InstallLayout(root.FullName).CanLaunch(exe))
         {
-            host.Log($"nothing to start: {exe} is missing");
+            host.Log($"nothing to start: {exe} is missing or untrusted");
             return StartFailed;
         }
         List<string> start = VersionStart.StartArgs(Array.Empty<string>(), c.Join);

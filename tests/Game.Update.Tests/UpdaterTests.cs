@@ -276,6 +276,10 @@ public sealed class UpdaterTests : IDisposable
         var missing = new FakeHost();
         Assert.Equal(UpdaterProgram.StartFailed, UpdaterProgram.Run(
             new UpdaterCommand(1, staging, target, "game/Nothing.exe").ToArgs(), missing));
+        Assert.Equal(UpdaterProgram.StartFailed, UpdaterProgram.Run(
+            new UpdaterCommand(1, staging, target, "game/Kunio.Updater.exe").ToArgs(), missing));
+        File.AppendAllText(exe, "changed");
+        Assert.Equal(UpdaterProgram.StartFailed, UpdaterProgram.Run(cmd.ToArgs(), missing));
         Assert.Empty(missing.Started);
     }
 
@@ -295,7 +299,7 @@ public sealed class UpdaterTests : IDisposable
         string staging = layout.StagingDir("0.2.0"), target = layout.VersionDir("0.2.0");
         var files = Client("0.2.0");
         files["Kunio.cmd"] = "@echo %KUNIO_REDIRECTED% %*> \"%~dp0started.txt\"\r\n";
-        Package(staging, PackageManifest.Client, "0.2.0", files, mark: true);
+        Package(staging, PackageManifest.Client, "0.2.0", files, "Kunio.cmd", mark: true);
 
         using Process game = Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul") { CreateNoWindow = true, UseShellExecute = false })!;
         var cmd = new UpdaterCommand(game.Id, staging, target, "game/Kunio.cmd", Path.Combine(root, "game"), "127.0.0.1:7777");
