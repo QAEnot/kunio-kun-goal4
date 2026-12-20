@@ -108,12 +108,13 @@ public sealed class FontTests : IDisposable
         PixelFont font = PixelFont.Create(new[] { glyphs });
         string missing = string.Concat(Needed.Select(c => c.ToString()).Where(c => !font.Covers(c)));
         Assert.True(missing.Length == 0, $"no glyph for: {missing}");
-        // Text of the tables that this font cannot draw (the Options screen still uses Godot's font).
-        // E15.c, E22.m: the native file dialogs and the match's error line are Godot labels.
-        static bool GodotFont(string id) => id.StartsWith("boot.dialog.", StringComparison.Ordinal) ||   // E22.m: the native file dialogs
-             id.StartsWith("editor.", StringComparison.Ordinal) ||                                        // E7.k: the team editor's Godot controls
+        // JSON export comments are file content. The other exclusions use native or Godot controls.
+        static bool OutsidePixelUi(string id) =>
+             id.StartsWith("superjson.", StringComparison.Ordinal) ||
+             id.StartsWith("boot.dialog.", StringComparison.Ordinal) ||
+             id.StartsWith("editor.", StringComparison.Ordinal) ||
              id == "match.no_data" || id == "match.core_stopped";
-        var uncovered = Strings.BuiltIn.SelectMany(t => t.Strings.Where(s => !GodotFont(s.Key)).Select(s => s.Value)).SelectMany(v => v.Select(c => c.ToString())).Where(c => c != "\n" && !font.Covers(c)).Distinct();
+        var uncovered = Strings.BuiltIn.SelectMany(t => t.Strings.Where(s => !OutsidePixelUi(s.Key)).Select(s => s.Value)).SelectMany(v => v.Select(c => c.ToString())).Where(c => c != "\n" && !font.Covers(c)).Distinct();
         Assert.Equal(new[] { "{", "}" }, uncovered.OrderBy(c => c, StringComparer.Ordinal));   // placeholders, never drawn
         // As seen on the menus: Latin A and Cyrillic А are the same glyph.
         Assert.Equal(glyphs["A"], glyphs["А"]);

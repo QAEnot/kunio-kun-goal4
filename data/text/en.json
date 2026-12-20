@@ -869,7 +869,7 @@
         "net.med.room": "Share the room key with your players. Use a long random key.",
         "net.med.enter": "Join by room key. The first player opens the room automatically.",
         "net.med.watch": "Watch an existing game. Wait until a player opens the room.",
-        "net.med.migrating": "Changing host…",
+        "net.med.migrating": "Changing host...",
         "net.med.address": "Enter the Mednafen server address.",
         "net.med.hosting": "Mednafen — hosting",
         "net.med.guest": "Via Mednafen",
