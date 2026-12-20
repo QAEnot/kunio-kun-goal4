@@ -201,7 +201,7 @@ phase):
 | 3 Match | — (commands, §8) | steps |
 | 4 Result | host: 6 next game / end series | `Series` updated by the server from the result |
 
-- The **host** is the in-client host's player or, on the dedicated server, the first player or `--admin`. The **captain** of a team
+- The **host** is the in-client host's player or, on the dedicated server, the first player or a player assigned by the operator. The **captain** of a team
   is one human of it (`TeamLineup.Captain`); the role can be handed over (LobbyRequest 5, or by the captain in Tactics). A team
   without humans has no captain and the default line-up.
 - Every MenuEdit carries the LobbyState revision it was made on; the server applies edits in arrival order, rejects stale or
@@ -541,7 +541,7 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
 **Dedicated** (`Kunio.Game.Server`, .NET 8). Developer 2026-11-27: easy to deploy on any VDS or other hosting, near the players —
 one self-contained executable (Linux x64 and Windows x64) or a Docker image, minimal settings:
 ```
-Kunio.Game.Server host --port 7777 --key-file key.txt [--allow allow.txt] --pack packs/classic [--mods a,b] [--admin <name>] [--log <file>]
+Kunio.Game.Server host --port 7777 --key-file key.txt [--allow allow.txt] --pack packs/classic [--mods a,b] [--log <file>]
 ```
 `allow.txt`: one IPv4/IPv6 address or CIDR per line, `#` comments; reloaded on SIGHUP (Linux) or file change. The server builds the
 content pack's gameplay data itself and refuses clients with another hash. Docker image and a systemd unit (E5.l).
@@ -549,7 +549,7 @@ content pack's gameplay data itself and refuses clients with another hash. Docke
 Implementation (E5.l, `src/Game.Server`: `HostCommand`, `HostOptions`, `Allowlist`, `ProbeCommand`; `deploy/`): defaults port 7777,
 `key.txt` (its first line is the key), `packs/classic`; `--config <file>` reads `name value` lines (the command line wins);
 `--name` sets the room name, `--shots hack|original` the super shot rule of the room's matches (E23, default hack; an in-client host uses its own setting), `--skills hack|original` their character skill rule (E32.f, the same way), `--max-players` (1..32) caps the player ids (`ServerHandshake.MaxPlayers`, then `Reject(Full)`),
-`--admin` makes the player of that name the host when it joins (`ServerOptions.AdminName`). E30.g: `--update <dir>` (an unpacked
+Assign a host by player ID through the [admin API](ADMIN.md). E30.g: `--update <dir>` (an unpacked
 release with its manifests: `UpdateRelease` → `ServerOptions.Updates`) offers its packages to clients of another version, at
 `--update-rate <MB/s>` (default 4, a quarter of it during a match; `ServerOptions.UpdateRate`; docs/UPDATES.md §4). The game version of Hello is
 `Hello.CurrentGameVersion` for both server and client. The loop ticks `ServerCore` every 1 ms (Windows: `timeBeginPeriod(1)`).
