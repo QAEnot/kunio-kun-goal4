@@ -46,7 +46,7 @@ public partial class SettingsOverlay : Node
         bool f1 = key.Keycode == Key.F1 || key.PhysicalKeycode == Key.F1, esc = key.Keycode == Key.Escape || key.PhysicalKeycode == Key.Escape;
         if (!f1 && !(esc && !Kunio.Client.Ui.UiScreenView.MenuShown)) return;
         if (_view != null) return;                                              // the open view handles its own Esc
-        if (GetTree().CurrentScene is OptionsScreen || ResetKey.Instance?.Asking == true) return;
+        if (GetTree().CurrentScene is OptionsScreen or RomPicker { Loading: true } || ResetKey.Instance?.Asking == true) return;
         GetViewport().SetInputAsHandled();
         Open();
     }

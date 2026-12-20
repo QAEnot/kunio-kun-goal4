@@ -46,7 +46,7 @@ public partial class ResetKey : Node
     /// <summary>Ctrl+R: a reset, after a confirmation in a network game.</summary>
     public void Request()
     {
-        if (KunioSession.Prg == null) return;                                    // no game data yet: the boot screen stays
+        if (KunioSession.Prg == null || GetTree().CurrentScene is RomPicker { Loading: true }) return;
         if (NetSession.Client == null && NetSession.Host == null) { Reset(); return; }
         if (_confirm is { Visible: true }) return;
         Strings text = ClientText.For(new SettingsStore().Load());

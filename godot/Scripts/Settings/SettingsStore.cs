@@ -18,10 +18,13 @@ public sealed class SettingsStore
 
     public string Path { get; }
 
-    public ClientSettings Load()
+    public ClientSettings Load() => Load(out _);
+
+    // A scene can read its input bindings and boot paths from this same snapshot.
+    internal ClientSettings Load(out ConfigFile c)
     {
         var s = new ClientSettings();
-        var c = new ConfigFile();
+        c = new ConfigFile();
         if (c.Load(Path) != Error.Ok) return s;
         s.WindowMode = Enum<WindowMode>(c, "video", "window_mode", s.WindowMode);
         s.WindowWidth = (int)c.GetValue("video", "window_width", s.WindowWidth);

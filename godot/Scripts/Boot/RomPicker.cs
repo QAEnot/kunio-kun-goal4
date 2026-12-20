@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using Kunio.Client.Input;
 using Kunio.Client.Loop;
@@ -32,9 +34,13 @@ public partial class RomPicker : Control
     private const string SettingsPath = "user://settings.cfg";
 
     private Kunio.Game.Content.Text.Strings _text = null!;
-    private FileDialog _dialog = null!;
+    private FileDialog? _romDialog, _captureDialog;
     private BootMenuScreen _menu = null!;                                       // E22.m: the boot screen in the UI kit
     private BootView? _boot;
+    private Task<(ResolvedContent Content, IReadOnlyList<string> Skipped)>? _pending;
+    private string? _loadingPath;
+    private ulong _entered, _menuBuilt;
+    internal bool Loading => _pending != null;
 
     /// <summary>E25.y: the boot menu's view (the flow smoke presses Играть on it), null in the smoke run.</summary>
     internal BootView? BootMenu => _boot;
@@ -66,36 +72,50 @@ public partial class RomPicker : Control
 
     public override void _Ready()
     {
+        _entered = Time.GetTicksUsec();
+        SetProcess(false);
         if (!s_versionChecked)                                                  // E30.i: the root's game/ starts the newest installed version
         {
             s_versionChecked = true;
             if (VersionLauncher.TryRedirect(GetTree())) return;
             if (Kunio.Client.Net.UpdateReleaseSmoke.Boot(GetTree())) return;   // E30.p: test-only (KUNIO_SMOKE_UPDATE=boot)
         }
-        VideoApplier.ApplyWindow(new SettingsStore().Load());                  // E4.7.b: window, VSync, FPS from the start
+        ClientSettings settings = new SettingsStore().Load(out var config);
+        string[] args = OS.GetCmdlineUserArgs();
+        bool smoke = !s_smoked && (Array.IndexOf(args, "--smoke-rom") >= 0 || Array.IndexOf(args, "--smoke-pack") >= 0);
+        bool reuse = s_smoked && KunioSession.Prg != null;
+        if (!smoke && !reuse && FindPack((string)config.GetValue("pack", "path", "")) is { } pack)
+        {
+            // Overlap disk reads and validation with constructing the menu. Resolve all Godot paths here.
+            _loadingPath = pack;
+            string mods = ModsFolder();
+            string[] order = settings.Mods;
+            _pending = Task.Run(() =>
+            {
+                var content = ModSet.Load(pack, mods, order, out var skipped);
+                return (content, skipped);
+            });
+        }
+        VideoApplier.ApplyWindow(settings);
         ResetKey.Install(GetTree());                                            // E22.g: Ctrl+R from anywhere
         Kunio.Client.Video.SceneTransition.Install(GetTree());
         SettingsOverlay.Install(GetTree());                                     // E22.f: Esc opens the settings from anywhere
-        string[] args = OS.GetCmdlineUserArgs();
-        string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
-        if (!s_smoked && (Array.IndexOf(args, "--smoke-rom") >= 0 || Array.IndexOf(args, "--smoke-pack") >= 0))
+        if (smoke)
         {
+            string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
             s_smoked = true;
             RunSmokeTest(Arg("--smoke-pack"), Arg("--smoke-rom"), Arg("--smoke-capture"));
             return;
         }
-
-        _text = ClientText.For(new SettingsStore().Load());                      // E15.c: the boot screen's text
-        _dialog = GetNode<FileDialog>("%Dialog");
-        var captureDialog = GetNode<FileDialog>("%CaptureDialog");
-        _dialog.Title = _text["boot.dialog.rom"];
-        captureDialog.Title = _text["boot.dialog.capture"];
-        _dialog.FileSelected += Load;
-        captureDialog.FileSelected += StartFromCapture;
+        _text = ClientText.For(settings);
+        string romPath = (string)config.GetValue("rom", "path", "");
         // E22.m: the items in the game's UI kit; the developer's ones (the original game, a ROM, a capture) in debug builds only.
-        var view = new BootView { Create = settings => new BootMenuScreen(ClientText.For(settings), OS.IsDebugBuild()) };
+        var view = new BootView
+        {
+            InitialSettings = (settings, PadBindings.FromConfig(config)),
+            Create = s => new BootMenuScreen(ClientText.For(s), OS.IsDebugBuild())
+        };
         AddChild(view);
-        MoveChild(view, 0);                                                     // the file dialogs stay above it
         _menu = view.Menu;
         _boot = view;
         _menu.Chosen += item =>
@@ -107,26 +127,61 @@ public partial class RomPicker : Control
                 case BootMenuScreen.Item.Options: GetTree().ChangeSceneToFile(OptionsScreen.ScenePath); break;                  // E4.7.c
                 case BootMenuScreen.Item.Stats: Kunio.Client.Ui.Screens.StatisticsView.Open(view); break;
                 case BootMenuScreen.Item.Classic: Play(); break;                                                                 // E4.8
-                case BootMenuScreen.Item.Rom: if (!_dialog.Visible) _dialog.PopupCentered(new Vector2I(900, 600)); break;
-                case BootMenuScreen.Item.Capture: if (!captureDialog.Visible) captureDialog.PopupCentered(new Vector2I(900, 600)); break;
+                case BootMenuScreen.Item.Rom: ShowPicker(ref _romDialog, "boot.dialog.rom", "*.nes ; NES ROM", Load, romPath); break;
+                case BootMenuScreen.Item.Capture: ShowPicker(ref _captureDialog, "boot.dialog.capture", "*.start.txt ; Mesen capture start", StartFromCapture); break;
             }
         };
         SetLoaded(false);
 
-        var config = new ConfigFile();
-        config.Load(SettingsPath);
-        string romPath = (string)config.GetValue("rom", "path", "");
-        if (romPath.Length != 0) _dialog.CurrentPath = romPath;
-        string? pack = FindPack((string)config.GetValue("pack", "path", ""));
-        if (s_smoked && KunioSession.Prg != null)                               // E25.y: the flow smoke's reset: the smoke's data stays
+        _menuBuilt = Time.GetTicksUsec();
+        if (_pending != null)
+        {
+            if (_pending.IsCompleted) FinishPack(_pending);
+            else
+            {
+                view.Visible = false;
+                view.SetProcess(false);
+                SetProcess(true);
+            }
+            return;
+        }
+        if (reuse)                                                              // E25.y: the flow smoke's reset: the smoke's data stays
         {
             Show(_text.Format("boot.pack_loaded", KunioSession.Content?.PackList ?? "rom", (KunioSession.Content?.GameplayHash ?? "0000000000000000")[..16]), ok: true);
             SetLoaded(true, network: true);
             _menu.Select(BootMenuScreen.Item.Play);
         }
-        else if (pack != null) LoadPack(pack);
         else if (OS.IsDebugBuild() && romPath.Length != 0 && File.Exists(romPath)) Load(romPath);
         else Show(_text["boot.pack_missing"], ok: false);
+        LogStartup();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_pending is { IsCompleted: true } task) FinishPack(task);
+    }
+
+    private void LogStartup()
+    {
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--startup-log") >= 0)
+            GD.Print($"KUNIO STARTUP sceneMs={_entered / 1000} setupMs={(_menuBuilt - _entered) / 1000} finishMs={(Time.GetTicksUsec() - _menuBuilt) / 1000} play={_menu.IsEnabled(BootMenuScreen.Item.Play)}");
+    }
+
+    // FileDialog initializes filesystem access even when hidden. Only developer builds offer these actions.
+    private void ShowPicker(ref FileDialog? dialog, string title, string filter, FileDialog.FileSelectedEventHandler select, string path = "")
+    {
+        if (dialog == null)
+        {
+            dialog = new FileDialog
+            {
+                Title = _text[title], FileMode = FileDialog.FileModeEnum.OpenFile,
+                Access = FileDialog.AccessEnum.Filesystem, Filters = [filter]
+            };
+            dialog.FileSelected += select;
+            AddChild(dialog);
+            if (path.Length > 0) dialog.CurrentPath = path;
+        }
+        if (!dialog.Visible) dialog.PopupCentered(new Vector2I(900, 600));
     }
 
     /// <summary>The pack folder to use: the settings path, then packs/classic next to the executable, then (editor) ../artifacts/packs/classic.</summary>
@@ -172,12 +227,16 @@ public partial class RomPicker : Control
             : Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath()) ?? ".", "mods");
     }
 
-    private void LoadPack(string path)
+    private void FinishPack(Task<(ResolvedContent Content, IReadOnlyList<string> Skipped)> task)
     {
+        SetProcess(false);
+        _pending = null;
+        string path = _loadingPath!;
         try
         {
             // E7.k: with the mods of the mods folder; a mod that fails is skipped and named.
-            KunioSession.UsePack(ModSet.Load(path, ModsFolder(), new SettingsStore().Load().Mods, out var skipped));
+            var (content, skipped) = task.GetAwaiter().GetResult();
+            KunioSession.UsePack(content);
             s_packPath = path;
             string loaded = _text.Format("boot.pack_loaded", KunioSession.Content!.PackList, KunioSession.Content.GameplayHash[..16]);
             foreach (string s in skipped) loaded += "\n" + _text.Format("boot.mod_skipped", s);
@@ -197,6 +256,10 @@ public partial class RomPicker : Control
         {
             Show(_text.Format("boot.pack_invalid", path, e.Message), ok: false);
         }
+        _boot!.Redraw();
+        _boot.Visible = true;
+        _boot.SetProcess(true);
+        LogStartup();
     }
 
     private void Load(string path)
@@ -1650,6 +1713,34 @@ public partial class RomPicker : Control
         GD.Print($"KUNIO SMOKE HALF TIME ok: held after {steps} steps, second half {ram[0x58]:X2}/{ram[0x59]:X2}");
     }
 
+    // Only the smoke waits for preparation. Replaying a fixed kickoff alongside it must give the same RAM.
+    private static void KickoffSmoke()
+    {
+        var config = new MatchConfig(1, 0);
+        var rom = KunioSession.Prg!;
+        byte[] chr = KunioSession.Chr!;
+        var start = MatchStarter.Start(config, rom, 0x2468);
+        byte[] state = start.Ram.ToArray();
+        const Kunio.Game.Core.ClassicViewRule view = Kunio.Game.Core.ClassicViewRule.Classic;
+        using var match = new Video.PpuFrameSource(rom, chr, state, view) { Rules = new MatchRules(config, true) };
+        var warmup = new KickoffWarmup();
+        warmup.Start(rom, chr, state, view, config, null, null, new ClientSettings());
+        var pads = new byte[4];
+        for (int i = 0; i < KickoffWarmup.Steps; i++) { match.Step(pads); match.DropQueued(); }
+        if (!System.Threading.SpinWait.SpinUntil(() => warmup.Finished, 15000) || !warmup.Succeeded)
+            throw new InvalidOperationException($"Kickoff warm-up failed: {warmup.Result}");
+        using var replay = new Video.PpuFrameSource(rom, chr, start.Ram, view) { Rules = new MatchRules(config, true) };
+        for (int i = 0; i < KickoffWarmup.Steps; i++) { replay.Step(pads); replay.DropQueued(); }
+        if (!start.Ram.SequenceEqual(state) || !match.Ram.SequenceEqual(replay.Ram))
+            throw new InvalidOperationException("Warm-up changed kickoff RAM");
+        var skipped = new KickoffWarmup();
+        skipped.Cancel();
+        skipped.Start(rom, chr, state, view, config, null, null, new ClientSettings());
+        if (!System.Threading.SpinWait.SpinUntil(() => skipped.Finished, 5000) || skipped.Succeeded)
+            throw new InvalidOperationException("Kickoff warm-up failed to cancel");
+        GD.Print("KUNIO SMOKE KICKOFF ok");
+    }
+
     private static byte[] ReadCapture(string path)
     {
         foreach (string line in File.ReadLines(path))
@@ -1780,6 +1871,7 @@ public partial class RomPicker : Control
             SettingsSmoke();
             VideoApplier.Smoke();
             TransitionSmoke();
+            if (packPath != null) KickoffSmoke();
             OptionsSmoke();
             UiSmoke();
             MainMenuSmoke();

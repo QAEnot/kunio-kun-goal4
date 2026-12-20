@@ -29,11 +29,13 @@ public abstract partial class UiScreenView : Control
 
     public UiScreen Screen { get; private set; } = null!;
     public ClientSettings Settings { get; private set; } = null!;
+    internal (ClientSettings Settings, PadBindings Bindings)? InitialSettings { get; init; }
 
     /// <summary>False in the smoke test: the pads are not read (the test feeds <see cref="UiScreen.Update"/>).</summary>
     public bool ReadPads { get; set; } = true;
 
     private bool _reading;
+    private ulong _readyStarted, _readyEnded;
 
     // E25.aa: the menu screens shown (not the settings overlay): Esc is their B there, not the settings (SettingsOverlay).
     private static readonly System.Collections.Generic.List<UiScreenView> s_views = new();
@@ -63,7 +65,13 @@ public abstract partial class UiScreenView : Control
 
     public override void _Ready()
     {
-        Settings = new SettingsStore().Load();
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--startup-log") >= 0) _readyStarted = Time.GetTicksUsec();
+        static (ClientSettings, PadBindings) LoadSettings()
+        {
+            ClientSettings settings = new SettingsStore().Load(out var config);
+            return (settings, PadBindings.FromConfig(config));
+        }
+        (Settings, var bindings) = InitialSettings ?? LoadSettings();
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);                     // E22.n: also when added from code (the lobby's screens)
         _backdrop = new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1, MouseFilter = MouseFilterEnum.Ignore };
         AddChild(_backdrop);
@@ -76,7 +84,7 @@ public abstract partial class UiScreenView : Control
         UiColors.TitleRgb.CopyTo(_extra, (UiColors.TitleBlue - 64) * 3);      // E18.p
         _sprites = MenuSprites.Create(KunioSession.SpriteImage);              // E18.f: the hack's markers and figures
         _canvas.Sprites = _sprites != null;
-        _reader = new PadReader(PadBindings.Load()) { Overlay = Overlay, MenuKeys = true };
+        _reader = new PadReader(bindings) { Overlay = Overlay, MenuKeys = true };
         _reader.IgnoreHeld();                                                   // the press that opened this screen
         _rgb = new byte[_canvas.Width * _canvas.Height * 3];
         _image = Image.CreateEmpty(_canvas.Width, _canvas.Height, false, Image.Format.Rgb8);
@@ -90,10 +98,16 @@ public abstract partial class UiScreenView : Control
         Redraw();
         Resized += Layout;
         Layout();
+        if (_readyStarted != 0) _readyEnded = Time.GetTicksUsec();
     }
 
     public override void _Process(double delta)
     {
+        if (_readyEnded != 0)
+        {
+            GD.Print($"KUNIO STARTUP menu={Name} setupUs={_readyEnded - _readyStarted} toProcessUs={Time.GetTicksUsec() - _readyEnded}");
+            _readyEnded = 0;
+        }
         if (ReadPads)
         {
             if (!_reading) _reader.IgnoreHeld();                                // E25.aa: e.g. Esc or Enter that ended a text edit

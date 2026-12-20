@@ -37,9 +37,15 @@ public sealed class PadBindings
     /// <summary>Defaults, overridden by whatever the settings file has (unknown key names are ignored).</summary>
     public static PadBindings Load()
     {
-        PadBindings b = Defaults();
         var config = new ConfigFile();
-        if (config.Load(SettingsPath) != Error.Ok || !config.HasSection(Section))
+        config.Load(SettingsPath);
+        return FromConfig(config);
+    }
+
+    internal static PadBindings FromConfig(ConfigFile config)
+    {
+        PadBindings b = Defaults();
+        if (!config.HasSection(Section))
         {
             b.Save();                                                           // write the defaults once, so they can be edited
             return b;
