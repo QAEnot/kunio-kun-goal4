@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 447 из 453 листовых задач (отложенные не считаются). Свободны и готовы к старту: 5.
+Готово 448 из 453 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -400,7 +400,7 @@
 | E37.2.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Require protected direct sessions on all game endpoints](tasks/E37-security/02-transport/c-direct/TASK.md) | ✅ | 60m | E37.2.b | → codex |
 | E37.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Measure direct transport delivery under latency and packet loss](tasks/E37-security/02-transport/d-interop/TASK.md) | ✅ | 40m | E37.2.c | → codex |
 | E37.a | &nbsp;&nbsp;&nbsp;&nbsp;[Plan and prioritise defensive work for online play](tasks/E37-security/a-plan/TASK.md) | ✅ | 20m |  | → codex |
-| E37.b | &nbsp;&nbsp;&nbsp;&nbsp;[Keep player addresses private and test nickname limits](tasks/E37-security/b-privacy/TASK.md) | ☐ ▶ | 45m | E37.a | → claude |
+| E37.b | &nbsp;&nbsp;&nbsp;&nbsp;[Keep player addresses private and test nickname limits](tasks/E37-security/b-privacy/TASK.md) | ✅ | 45m | E37.a | → codex |
 | E37.c | &nbsp;&nbsp;&nbsp;&nbsp;[Separate lobby host assignment from display names](tasks/E37-security/c-host/TASK.md) | ☐ ▶ | 55m | E37.a | → claude |
 | E37.d | &nbsp;&nbsp;&nbsp;&nbsp;[Protect saved room keys and support forgetting them](tasks/E37-security/d-profiles/TASK.md) | ☐ ▶ | 60m | E37.a | → claude |
 | E37.e | &nbsp;&nbsp;&nbsp;&nbsp;[Check server resource limits and cleanup with local tests](tasks/E37-security/e-limits/TASK.md) | ☐ ▶ | 55m | E37.a | → claude |

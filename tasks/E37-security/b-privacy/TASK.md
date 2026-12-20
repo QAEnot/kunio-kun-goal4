@@ -1,12 +1,12 @@
 ---
 id: E37.b
 title: Keep player addresses private and test nickname limits
-status: todo
+status: done
 estimate: 45m
 depends: E37.a
 scope: tasks/E37-security/b-privacy/; tests/Game.Net.Tests/Server/PlayerPrivacyTests.cs; tests/Game.Net.Tests/Client/FieldPasteTests.cs; docs/NETPLAY.md
 owner:
-assignee: claude
+assignee: codex
 needs:
 ---
 
@@ -38,6 +38,6 @@ python scripts/task.py test Game.Net.Tests "PlayerPrivacyTests|FieldPasteTests|M
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] Tests cover both the accepted boundary and rejected names.
-- [ ] Public views and the separate server view are verified and documented.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] Tests cover both the accepted boundary and rejected names.
+- [x] Public views and the separate server view are verified and documented.
+- [x] Record evidence, open questions and verification in `NOTES.md`.

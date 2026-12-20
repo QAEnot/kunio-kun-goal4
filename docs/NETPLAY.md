@@ -148,6 +148,17 @@ The old actions "take / leave a human number" are gone: a human's number follows
 Bandwidth at 12 players: input ≈ 16 B × 20/s up per client; confirmed ≈ 120 B × 20/s down per client ⇒ server ≈ 29 KB/s up for 12
 clients; the half-step resends (E25.o) double both. Resync ≈ 2.3 KiB.
 
+### Address visibility and player names
+
+Direct UDP exposes a participant's connection address to the host. A dedicated operator can inspect it
+through the authenticated admin API. When a player hosts directly, guests also know the host address.
+With Mednafen the relay operator sees the connections and the game host receives relay identifiers.
+These limits apply to automatic network metadata. A person may still disclose information in a name.
+
+Players and full spectators see IDs, flags and names in Players. Info spectators see side, flags and names
+in the RoomInfo roster. Both omit endpoint addresses. Hello names are limited to 32 UTF-8 bytes at encoding
+and decoding. Invalid UTF-8 is refused. See PlayerPrivacyTests for the public and administrative contracts.
+
 ## 4. Handshake and authentication
 
 1. The server checks the source IP against the allowlist (dedicated server; the in-client host may run without a list) before
