@@ -14,6 +14,9 @@ namespace Kunio.Game.Net.Authentication
         private static readonly byte[] ClientDomain = Encoding.ASCII.GetBytes("KNNP1-C"), ServerDomain = Encoding.ASCII.GetBytes("KNNP1-S");
         private readonly byte[] _bytes;
 
+        // Bouncy Castle clears the supplied PSK after use. Never expose the backing bytes.
+        internal byte[] CopyForDtls() => (byte[])_bytes.Clone();
+
         private RoomKey(byte[] bytes) => _bytes = bytes;
 
         public static RoomKey FromText(string text)

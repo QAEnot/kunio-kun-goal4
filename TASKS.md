@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 444 из 453 листовых задач (отложенные не считаются). Свободны и готовы к старту: 6.
+Готово 445 из 453 листовых задач (отложенные не считаются). Свободны и готовы к старту: 6.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -396,8 +396,8 @@
 | E37.1.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Exercise signed and rejected updates across local release flows](tasks/E37-security/01-updates/d-integration/TASK.md) | ✅ | 50m | E37.1.c | → codex |
 | E37.2 | &nbsp;&nbsp;&nbsp;&nbsp;**[Protect direct client and server traffic](tasks/E37-security/02-transport/GROUP.md)** | ◐ |  | E37.a |  |
 | E37.2.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Select a protected transport for direct play and plan compatibility tests](tasks/E37-security/02-transport/a-design/TASK.md) | ✅ | 55m | E37.a | → codex |
-| E37.2.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Wrap UDP datagrams with maintained DTLS and test local sessions](tasks/E37-security/02-transport/b-dtls/TASK.md) | ☐ ▶ | 60m | E37.2.a | → codex |
-| E37.2.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Require protected direct sessions on all game endpoints](tasks/E37-security/02-transport/c-direct/TASK.md) | ☐ | 60m | E37.2.b | → codex |
+| E37.2.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Wrap UDP datagrams with maintained DTLS and test local sessions](tasks/E37-security/02-transport/b-dtls/TASK.md) | ✅ | 60m | E37.2.a | → codex |
+| E37.2.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Require protected direct sessions on all game endpoints](tasks/E37-security/02-transport/c-direct/TASK.md) | ☐ ▶ | 60m | E37.2.b | → codex |
 | E37.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Measure direct transport delivery under latency and packet loss](tasks/E37-security/02-transport/d-interop/TASK.md) | ☐ | 40m | E37.2.c | → codex |
 | E37.a | &nbsp;&nbsp;&nbsp;&nbsp;[Plan and prioritise defensive work for online play](tasks/E37-security/a-plan/TASK.md) | ✅ | 20m |  | → codex |
 | E37.b | &nbsp;&nbsp;&nbsp;&nbsp;[Keep player addresses private and test nickname limits](tasks/E37-security/b-privacy/TASK.md) | ☐ ▶ | 45m | E37.a | → claude |

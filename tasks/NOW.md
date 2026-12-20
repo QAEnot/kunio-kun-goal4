@@ -25,18 +25,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E37.2.b: Protect datagrams with bounded Bouncy Castle DTLS sessions (2026-12-20)
 - E37.2.a: Select managed DTLS for direct packet protection (2026-12-20)
 - E37.1.d: Exercise signed updates, refusal and future protocol compatibility (2026-12-20)
 - E37.1.c.1: Verify the target client again in the standalone updater (2026-12-20)
 - E37.1.c: Enforce trusted manifests at download, install and client launch (2026-12-20)
 - E37.1.b: Sign executable manifests with independent publisher keys (2026-12-20)
-- E37.1.a: Define community publisher trust and update verification tasks (2026-12-20)
 
 ## In progress
 - none
 
 ## Ready for codex
-- E37.2.b 60m: [Wrap UDP datagrams with maintained DTLS and test local sessions](E37-security/02-transport/b-dtls/TASK.md)
+- E37.2.c 60m: [Require protected direct sessions on all game endpoints](E37-security/02-transport/c-direct/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none
