@@ -554,7 +554,7 @@ public sealed class PpuFrameSource : IDisposable
             _facts.Clear();
             if (_referee != null || (field && Hud != null)) state.Facts = _facts;
             _presentation.Step(_ram, _rom, pads, Enqueue, _apu);
-            if (field && state.Pause == 0) Hud?.Advance(_ram, _facts);
+            if (field && state.Pause == 0) Hud?.Advance(_ram, _facts, state.Humans);
             if (_referee != null)
             {
                 try { _referee.Record(_ram, Humans, _facts); }

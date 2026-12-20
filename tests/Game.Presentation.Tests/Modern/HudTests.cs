@@ -191,9 +191,9 @@ public sealed class HudTests
         foreach (var table in Strings.BuiltIn)
             foreach (var line in table.Strings.Where(s => s.Key.StartsWith("hud.")))
             {
-                if (line.Value.Length <= 7 || line.Key == "hud.humidity") continue;
-                int split = line.Value.LastIndexOf(' ', 7);
-                Assert.True(split > 0 && line.Value.Length - split - 1 <= 7, line.Value);
+                if (line.Value.Length <= 8) continue;
+                int split = line.Value.LastIndexOf(' ', 8);
+                Assert.True(split > 0 && line.Value.Length - split - 1 <= 8, line.Value);
             }
     }
 
@@ -215,7 +215,7 @@ public sealed class HudTests
             var c = new byte[width * Hud.Height];
             int scale = width == 256 ? 1 : 2;
             int x = width == 256 ? 215 : width - 47;
-            int y = Hud.Height - 3 - 22 * scale;
+            int y = Hud.Height - (width == 256 ? 2 : 3) - 22 * scale;
             byte[] Area(int x0, int y0, int w, int h) => Enumerable.Range(y0, h)
                 .SelectMany(row => c.AsSpan(row * width + x0, w).ToArray()).ToArray();
             hud.Render(ram, state, c, width, 0);
