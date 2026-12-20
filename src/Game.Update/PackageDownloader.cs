@@ -90,6 +90,7 @@ namespace Kunio.Game.Update
         public const int RequestTimeout = 5000;
         /// <summary>E30.m: milliseconds without any chunk (requests in flight) after which the download fails.</summary>
         public const int StallTimeout = 30000;
+        public const string PublisherError = "untrusted update publisher";
         public const string StalledError = "the server stopped answering";
 
         private readonly InstallLayout _layout;
@@ -446,6 +447,8 @@ namespace Kunio.Game.Update
                 throw new InvalidDataException($"{p.Offer.Name}: bad manifest: {error}");
             if (m!.Component != p.Offer.Name || m.Version != p.Offer.Version)
                 throw new InvalidDataException($"{p.Offer.Name}: the manifest is {m.Component} {m.Version}");
+            if (m.Platform != p.Offer.Platform || !PublisherTrust.Allows(_layout.Root, m))
+                throw new InvalidDataException(PublisherError);
             var plan = new Plan(m, bytes.Length + m.Files.Sum(f => f.Size));
             for (int i = 0; i < m.Files.Count; i++)
             {

@@ -170,6 +170,7 @@ public sealed class UpdateFlow : IDisposable
     /// <summary>E30.m: the failure line of the dialog: the stalled server's own text (Скачать resumes), else the error.</summary>
     public string FailureText(Kunio.Game.Content.Text.Strings text) => Downloader is { Stalled: true }
         ? text["net.update.stalled"]
+        : Downloader?.Error == PackageDownloader.PublisherError ? text["net.update.untrusted"]
         : text.Format("net.update.failed", Downloader?.Error ?? "");
 
     /// <summary>E30.m: the download action's label: «Продолжить загрузку» after a failure that kept parts (a stall), else Скачать.</summary>

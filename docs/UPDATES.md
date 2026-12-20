@@ -281,6 +281,12 @@ The signed payload is the parsed manifest re-encoded by `PackageManifest.ToBytes
 It binds all component metadata, paths, sizes and SHA-256 digests. The offer still hashes the entire transmitted
 manifest. Consent and data-only mod restrictions remain independent of publisher trust.
 
+Unsigned archives remain playable as a manually installed root. Old unsigned side-by-side versions are excluded
+from automatic and in-game selection. Obtain a signed build or keep them as separate manual installations.
+After consent the downloader verifies each manifest before fetching component files. Refusing or cancelling
+leaves the running game available. Installation rechecks the local trust directory and all file digests.
+The launcher checks the installed client files before starting another version.
+
 ## 9. Leaves
 
 E30.b protocol 8 (frozen floor, tails, Hello extension, new messages, Players bit 4, ids 1..64, `SimulationVersion` + golden

@@ -61,6 +61,7 @@ public static class VersionLauncher
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PrintErr("versions: " + e.Message); return false; }
         if (target == null) return false;
         GD.Print($"KUNIO VERSIONS start {target.Version} ({target.EntryPath}) instead of {OwnDir}");
+        if (!layout.CanLaunch(target.EntryPath)) return false;
         if (!Start(target.EntryPath, VersionStart.StartArgs(OS.GetCmdlineUserArgs(), VersionStart.JoinOf(Args)))) return false;
         tree.Quit();
         return true;
@@ -70,6 +71,7 @@ public static class VersionLauncher
     /// quits; false (nothing done) when it cannot be started.</summary>
     public static bool Launch(string exe, string? join)
     {
+        if (Layout?.CanLaunch(exe) != true) return false;
         if (!Start(exe, VersionStart.StartArgs(Array.Empty<string>(), join))) return false;
         Quit();
         return true;
@@ -80,6 +82,7 @@ public static class VersionLauncher
     public static bool RunUpdater(InstalledPackage staged, string? join)
     {
         if (UpdaterPath is not { } updater || Layout is not { } layout) return false;
+        if (!PublisherTrust.Allows(layout.Root, staged.Manifest) || !layout.CanLaunch(updater, updater: true)) return false;
         string version = staged.Manifest.Version;
         string exe = InstallLayout.FolderOf(staged.Manifest.Component) + "/" + staged.Manifest.Entry;
         var command = new UpdaterCommand(System.Environment.ProcessId, layout.StagingDir(version), layout.VersionDir(version), exe, OwnDir,

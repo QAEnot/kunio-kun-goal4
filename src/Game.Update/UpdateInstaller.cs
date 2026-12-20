@@ -38,6 +38,11 @@ namespace Kunio.Game.Update
         {
             staging = Path.GetFullPath(staging);
             target = Path.GetFullPath(target);
+            var version = new DirectoryInfo(target);
+            if (version.Parent?.Name != InstallLayout.VersionsFolder || version.Parent.Parent == null
+                || !SamePath(staging, Path.Combine(target, InstallLayout.StagingFolder)))
+                throw new ArgumentException("Expected a versions/<version>/.staging install.");
+            string root = version.Parent.Parent.FullName;
             var result = new InstallResult();
             var ready = new List<(PackageManifest Manifest, string From, string To)>();
             if (Directory.Exists(staging))
@@ -49,6 +54,8 @@ namespace Kunio.Game.Update
                     { Skip(result, log, component, "bad manifest: " + (error ?? "another component")); continue; }
                     string marker = Path.Combine(staging, InstallLayout.CompletePrefix + component);
                     if (!File.Exists(marker) || File.ReadAllText(marker).Trim() != m.Sha256Hex) { Skip(result, log, component, "not marked complete"); continue; }
+                    if (m.Version != version.Name || !PublisherTrust.Allows(root, m))
+                    { Skip(result, log, component, PackageDownloader.PublisherError); continue; }
                     PackageCheck check = m.Verify(from);                      // checked once more: the staging folder could be touched
                     if (!check.Complete) { Skip(result, log, component, $"files differ ({check.Missing.Count} missing, {check.Wrong.Count} wrong)"); continue; }
                     ready.Add((m, from, Path.Combine(target, folder)));
