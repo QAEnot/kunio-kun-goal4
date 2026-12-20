@@ -19,12 +19,16 @@ public partial class CareerView : UiScreenView
         base._Process(delta);
     }
 
+    // The smoke uses a unique temporary slot and passes the live match directly, without changing KunioSession.
+    private string? _testSlot;
+    private ClassicCareer? _testMatch;
+
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
-        var career = KunioSession.Career;
+        var career = ReadPads ? KunioSession.Career : _testMatch;
         bool returning = career != null, badSave = false;
-        string path = ProjectSettings.GlobalizePath("user://classic-career.json");
-        if (ReadPads && career == null && File.Exists(path))
+        string? path = ReadPads ? ProjectSettings.GlobalizePath("user://classic-career.json") : _testSlot;
+        if (career == null && path != null && File.Exists(path))
         {
             try
             {
@@ -41,7 +45,7 @@ public partial class CareerView : UiScreenView
         }
         bool Save(ClassicCareer game)
         {
-            if (!ReadPads) return true;
+            if (path == null) return true;
             try
             {
                 File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(game.Save()));
@@ -55,6 +59,12 @@ public partial class CareerView : UiScreenView
             }
         }
         var screen = new CareerScreen(ClientText.For(settings), KunioSession.Prg!, career, returning, badSave, Save);
+        screen.ExtraMusic = KunioSession.SoundImage != null;
+        screen.Preview += tune =>
+        {
+            if (ReadPads) Audio.MenuMusic.Want(this, tune == 0 ? Audio.MenuMusic.Menu : tune);
+        };
+        screen.ChooseTune = (music, row) => MusicView.TuneOf(music, row, new RandomNumberGenerator());
         screen.Exit += () =>
         {
             if (!ReadPads) return;
@@ -74,7 +84,8 @@ public partial class CareerView : UiScreenView
     // Same menu actions as a player. Never read or replace a player's save from a smoke test.
     internal static void Smoke(Node parent, string? shots)
     {
-        var view = new CareerView { ReadPads = false };
+        string slot = Path.Combine(Path.GetTempPath(), $"kunio-career-{Guid.NewGuid():N}.json");
+        var view = new CareerView { ReadPads = false, _testSlot = slot };
         parent.AddChild(view);
         try
         {
@@ -89,11 +100,27 @@ public partial class CareerView : UiScreenView
             }
             Check(CareerScreen.Page.Home);
             Tap(PadBits.A);
+            Check(CareerScreen.Page.Setup);
+            Tap(PadBits.A);
             Check(CareerScreen.Page.League);
+            Tap(PadBits.Select);
+            Check(CareerScreen.Page.History);
+            Tap(PadBits.B);
             Tap(PadBits.Down);
             Tap(PadBits.A);
             Check(CareerScreen.Page.Locker);
+            Tap(PadBits.Right);
             Tap(PadBits.Down);
+            Tap(PadBits.A);
+            Check(CareerScreen.Page.Weather);
+            Tap(PadBits.B);
+            Tap(PadBits.Down);
+            Tap(PadBits.A);
+            Check(CareerScreen.Page.Music);
+            Tap(PadBits.Right);
+            Tap(PadBits.A);
+            Tap(PadBits.Left);
+            Tap(PadBits.Up);
             Tap(PadBits.A);
             Check(CareerScreen.Page.Squad);
             Tap(PadBits.A);
@@ -147,13 +174,26 @@ public partial class CareerView : UiScreenView
             if (kickoff == null || kickoff[0x532] != 6 || kickoff[0x57] != 0x81 || kickoff[0x530] != 1 || kickoff[0x5D3] != 0x54)
                 throw new InvalidOperationException("Career squad or match failed");
             var career = screen.Career!;
-            for (int half = 0; half < 2; half++)
+            void ReturnToMenu(ClassicCareer? match)
+            {
+                view.QueueFree();
+                view = new CareerView { ReadPads = false, _testSlot = slot, _testMatch = match };
+                parent.AddChild(view);
+                screen = (CareerScreen)view.Screen;
+                screen.Kickoff += state => kickoff = state;
+            }
+            void PlayHalf(int half)
             {
                 // Short fixture with a goal already scored. Use the actual pack and both field transitions.
-                kickoff[0x52E] = 1;
-                MatchStarter.SetClock(kickoff, 1);
-                using var field = new Video.PpuFrameSource(KunioSession.Prg!, KunioSession.Chr!, kickoff,
-                    Kunio.Game.Core.ClassicViewRule.Wide) { Hud = ClientText.Hud(view.Settings) };
+                byte[] state = kickoff ?? throw new InvalidOperationException("No career kickoff");
+                kickoff = null;
+                state[0x52E] = 1;
+                MatchStarter.SetClock(state, 1);
+                using var field = new Video.PpuFrameSource(KunioSession.Prg!, KunioSession.Chr!, state,
+                    Kunio.Game.Core.ClassicViewRule.Wide)
+                {
+                    Hud = ClientText.Hud(view.Settings), Sound = KunioSession.SoundImage
+                };
                 if (KunioSession.SpriteImage is { } art && KunioSession.Palette is { } palette)
                     field.UseT358Players(art, palette);
                 for (int i = 0; i < 2500 && field.Ram[0x58] == 0; i++)
@@ -164,29 +204,96 @@ public partial class CareerView : UiScreenView
                 }
                 if (!career.LeaveField(field.Ram) || career.HalfTime != (half == 0))
                     throw new InvalidOperationException($"Career half {half + 1} stalled");
+                ReturnToMenu(career);
+            }
+            if (kickoff[0x55A] != 3) throw new InvalidOperationException("Career tune not applied");
+            string saved = File.ReadAllText(slot);
+            for (int half = 0; half < 2; half++)
+            {
+                PlayHalf(half);
                 if (half == 0)
                 {
-                    screen = new CareerScreen(ClientText.For(view.Settings), KunioSession.Prg!, career, true, false,
-                        _ => throw new InvalidOperationException("Unexpected mid-match save"));
                     if (screen.Current != CareerScreen.Page.Locker) throw new InvalidOperationException("Half-time locker missing");
-                    screen.Kickoff += state => kickoff = state;
-                    Tap(PadBits.Up);
+                    Tap(PadBits.Right);
                     Tap(PadBits.Up);
                     Tap(PadBits.A);
                     Tap(PadBits.Right);
                     Tap(PadBits.A);
                     Tap(PadBits.Start);
-                    if (kickoff[0x530] != 2 || kickoff[0x5D3] != 0x54)
+                    if (saved != File.ReadAllText(slot) || kickoff == null || kickoff[0x530] != 2 || kickoff[0x5D3] != 0x54)
                         throw new InvalidOperationException("Second half lost tactics");
                 }
             }
-            var restored = ClassicCareer.Load(KunioSession.Prg!,
-                JsonSerializer.Deserialize<CareerSave>(JsonSerializer.Serialize(career.Save()))!);
+            Check(CareerScreen.Page.Result);
+            ReturnToMenu(null);
+            var restored = screen.Career ?? throw new InvalidOperationException("Cannot resume career from disk");
             if (restored.Count != 1 || restored.Meetings(1) != 1 || restored.Player(0) != 6 ||
                 restored.Shape != Formation.F221 || restored.Plan != 0x54)
                 throw new InvalidOperationException("Career save lost the team or result");
+            if (System.Environment.GetEnvironmentVariable("KUNIO_CAREER_SEASON") == "1")
+            {
+                career = restored;
+                Tap(PadBits.A);
+                while (career.End == CareerEnd.None)
+                {
+                    if (career.Count >= 40) throw new InvalidOperationException("Season did not end");
+                    if (!career.Cup)
+                    {
+                        if (career.Qualified) Tap(PadBits.A);
+                        else
+                        {
+                            int opponent = (career.Count + 1) % ClassicCareer.TeamsCount;
+                            for (int i = 0; i < opponent; i++) Tap(PadBits.Down);
+                            Tap(PadBits.A);
+                        }
+                    }
+                    if (career.Cup)
+                    {
+                        Check(CareerScreen.Page.Draw);
+                        Tap(PadBits.A);
+                    }
+                    Tap(PadBits.Start);
+                    PlayHalf(0);
+                    Tap(PadBits.Start);
+                    PlayHalf(1);
+                    Tap(PadBits.A);
+                }
+                Check(CareerScreen.Page.Ending);
+                if (career.End != CareerEnd.Champion) throw new InvalidOperationException("Cup not won");
+                Tap(PadBits.A);
+                Check(CareerScreen.Page.History);
+                Tap(PadBits.Right);
+                Tap(PadBits.B);
+                Tap(PadBits.Down);
+                Tap(PadBits.A);
+                Check(CareerScreen.Page.Draw);
+                ReturnToMenu(null);
+                Tap(PadBits.A);
+                Check(CareerScreen.Page.Ending);
+                Tap(PadBits.B);
+                Tap(PadBits.Down);
+                Tap(PadBits.A);
+                Check(CareerScreen.Page.Confirm);
+                Tap(PadBits.A);
+                if (screen.Career?.End != CareerEnd.Champion) throw new InvalidOperationException("Cancelled restart lost progress");
+                Tap(PadBits.Down);
+                Tap(PadBits.A);
+                Tap(PadBits.Down);
+                Tap(PadBits.A);
+                Tap(PadBits.Down);
+                Tap(PadBits.Right);
+                Tap(PadBits.Start);
+                ReturnToMenu(null);
+                if (screen.Career is not { Count: 0, Humans: 2 }) throw new InvalidOperationException("New co-op season failed");
+                GD.Print($"KUNIO SMOKE SEASON ok: {career.Count} games, champion, reload, restart");
+            }
             GD.Print("KUNIO SMOKE CAREER ok");
         }
-        finally { view.QueueFree(); }
+        finally
+        {
+            view.QueueFree();
+            File.Delete(slot);
+            File.Delete(slot + ".tmp");
+        }
     }
 }

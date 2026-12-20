@@ -27,6 +27,76 @@ public class ClassicCareerTests
         Assert.Equal(12, win ? c.Last!.Goals : c.Last!.Against);
     }
 
+    [SkippableTheory]
+    [InlineData(0, 1)]
+    [InlineData(1, 2)]
+    [InlineData(2, 2)]
+    public void SeasonOptionsAndForecastReachKickoff(int difficulty, int humans)
+    {
+        var rom = Rom();
+        for (int i = 0; i < 12; i++)
+        {
+            var c = Reload(rom, new ClassicCareer(rom, difficulty, humans));
+            Assert.Equal(humans, c.Humans);
+            Assert.Equal(difficulty, c.Difficulty);
+            var seed = c.Save().Seed;
+            var forecast = c.Forecast(i);
+            Assert.Equal(forecast, c.Forecast(i));
+            Assert.Equal(seed, c.Save().Seed);
+            Assert.InRange(forecast.Rain, 0, 4);
+            Assert.InRange(forecast.Wind, 0, 4);
+            Assert.InRange((int)forecast.Surface, 0, 2);
+            c.EnterLocker(i);
+            c.Talk(5, 0);
+            c = Reload(rom, c);
+            var postTalk = c.Save().Seed;
+            c.EnterLocker(i);
+            Assert.Equal(postTalk, c.Save().Seed);
+            Assert.Equal(forecast, c.Forecast(i));
+            var ram = c.StartHalf(i);
+            Assert.Equal(0x80 | difficulty, ram[0x57]);
+            Assert.Equal(forecast.Wetness, ram[0x5FB] >> 4);
+            Assert.Equal((int)forecast.Surface, ram[0x5FB] & 3);
+            Assert.Equal(forecast.Wind * 16 + forecast.Rain, ram[0x494]);
+            Assert.Equal(forecast.Tornado, (ram[0x495] >> 4) & 3);
+            Assert.Equal(forecast.Lightning, (ram[0x495] >> 2) & 3);
+            ClassicKickoffSetup.Run(ram, rom);
+            Assert.Equal(0, ram[0x568]);
+            Assert.Equal(humans == 2 ? 10 : 255, ram[0x569]);
+            Assert.Equal(humans == 2 ? 0 : 128, ram[0x65A] & 128);
+        }
+    }
+
+    [SkippableFact]
+    public void EasyCupAndVisibleBracketUseTheSameDrawAsTheNextMatch()
+    {
+        var rom = Rom();
+        var c = new ClassicCareer(rom, 0, 2);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ClassicCareer(rom, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ClassicCareer(rom, 1, 3));
+        for (int i = 0; !c.Qualified; i++) Play(c, i / 3, true);
+        if (!c.Cup) c.JoinCup();
+        while (c.End == CareerEnd.None)
+        {
+            c = Reload(rom, c);
+            var pairs = new[] { (4, 5), (1, 2), (3, 6), (7, 8), (0, 9) };
+            int team = c.Team(c.NextOpponent);
+            Assert.Contains(pairs, pair =>
+                (c.BracketTeam(pair.Item1) == 0 && c.BracketTeam(pair.Item2) == team) ||
+                (c.BracketTeam(pair.Item2) == 0 && c.BracketTeam(pair.Item1) == team));
+            if (c.CupRound < 3) Assert.Equal(-1, c.BracketTeam(9));
+            var ram = c.StartHalf(c.NextOpponent);
+            Assert.Equal(0x81, ram[0x57]);
+            Assert.Equal(2, ram[0x5D]);
+            ram[0x59] = 0x0A;
+            ram[0x52A] = ram[0x52E] = 1;
+            ClassicMatchFlow.NextSubScreen(ram);
+            Assert.True(c.LeaveField(ram));
+        }
+        Assert.Equal(CareerEnd.Champion, c.End);
+        Assert.Equal(0, Reload(rom, c).Difficulty);
+    }
+
     [SkippableFact]
     public void QualificationAndSave()
     {
@@ -155,7 +225,9 @@ public class ClassicCareerTests
         c.Talk(9, 0);
         Assert.Equal(7, c.Mood(9)); // seed 6 selects index 3, B07C[3] = -1
         c.SetTactics(Formation.F221, 0xAA);
+        var wet = c.Forecast(0).Wetness;
         ram = c.StartHalf(0);
+        Assert.Equal(wet, ram[0x5FB] >> 4);
         Assert.Equal(2, ram[0x530]);
         Assert.Equal(0xAA, ram[0x5D3]);
         Assert.Equal(9, ram[0x532]);
@@ -243,6 +315,35 @@ public class ClassicCareerTests
         c.Swap(0, 10);
         ram = c.StartHalf(7);
         Assert.Equal(PlayerCards.Read(rom, 1, 4).Hp + 10, ram[0x4E4]);
+    }
+
+    [SkippableTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ScorelessRegulationRunsTheLeagueShootout(int humans)
+    {
+        var rom = Rom();
+        var c = new ClassicCareer(rom, 1, humans);
+        var random = new Random(1989);
+        bool pk = false;
+        byte[] inputs = new byte[4];
+        for (int half = 0; half < 2; half++)
+        {
+            var ram = c.StartHalf(0);
+            MatchStarter.SetClock(ram, 1);
+            var match = new ClassicMatch(rom, ram);
+            for (int step = 0; step < 60000 && match.Ram[0x58] == 0; step++)
+            {
+                pk |= (match.Ram[0x57] & 0x20) != 0;
+                for (int i = 0; i < humans; i++)
+                    inputs[i] = step % 5 == 0 ? (byte)((random.Next(256) & 0x0F) | 0x80) : (byte)0;
+                match.Step(inputs);
+            }
+            Assert.True(c.LeaveField(match.Ram), $"Stalled at {match.Ram[0x59]:X2}, PK {match.Ram[0x5CC]:X2}");
+        }
+        Assert.True(pk);
+        Assert.NotEqual(c.Last!.Goals, c.Last.Against);
+        Assert.Equal(1, Reload(rom, c).Count);
     }
 
     [SkippableFact]

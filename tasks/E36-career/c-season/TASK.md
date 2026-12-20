@@ -1,7 +1,7 @@
 ---
 id: E36.c
 title: Finish the offline classic season from setup through the cup and endings
-status: todo
+status: done
 estimate: 60m
 depends: E36.b
 scope: tasks/E36-career/c-season/; src/Game.Core/; tests/Game.Core.Tests/; godot/Scripts/; godot/Scenes/Ui/; data/text/
@@ -33,5 +33,5 @@ Keep network and New Challenge separate. No assets, ROM changes or distribution.
 Run Game.Core.Tests filtered on ClassicCareer and affected menus, Game.Content.Tests TextTests|FontTests, then scripts/Test-GodotClient.ps1.
 
 ## Done when
-- [ ] Reachable from the career, covered by tests, localized and documented.
+- [x] Reachable from the career, covered by tests, localized and documented.
 
