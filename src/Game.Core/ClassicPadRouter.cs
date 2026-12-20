@@ -54,6 +54,16 @@ namespace Kunio.Game.Core
             if (obj < 12 && ClassicStepState.Current is { Rules: { }, Teams: { } teams } step &&
                 step.Moves.Route(ram, pad, obj, teams, rom)) return;
             Flow.T358Skills? assist = ClassicStepState.CurrentSkills;
+            // E32.m: use the fresh A edge while the attack is still active, before the
+            // A+B wait. A normal queued $58 cannot interrupt the higher priority $22/$23.
+            if (assist != null && Flow.T358Skills.KneeFollowUp(ram, pad, obj))
+            {
+                ram[MoveNumber + obj] = 0x58;
+                ram[ActionNumber + obj] = 0xFF;
+                ram[NewAngle + obj] = rom.ReadByte(AngleTable.Offset(ram[0x04 + pad] & 0x0F));
+                ClassicPadGestures.Consume(ram, pad, rom);
+                return;
+            }
             bool stand = assist != null && Flow.T358Skills.StandingOnBall(ram, obj);
             int queued = ram[ActionNumber + obj];
             // B4D9 normally skips this poll. The transition from landing to idle can leave an idle

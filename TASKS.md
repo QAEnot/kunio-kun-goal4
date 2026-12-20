@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 425 из 426 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 426 из 427 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -363,6 +363,7 @@
 | E32.j | &nbsp;&nbsp;&nbsp;&nbsp;[Hack - kick and pass while standing on the ball](tasks/E32-t358-skills/j-standing-on-ball/TASK.md) | ✅ | 60m | E32.i | → codex |
 | E32.k | &nbsp;&nbsp;&nbsp;&nbsp;[Investigate missed shots during high-ball reception](tasks/E32-t358-skills/k-reception/TASK.md) | ✅ | 45m | E32.j | → codex |
 | E32.l | &nbsp;&nbsp;&nbsp;&nbsp;[Complete human shots, passes and pass-shots during running reception in Hack](tasks/E32-t358-skills/l-juggle-release/TASK.md) | ✅ | 45m | E32.k | → codex |
+| E32.m | &nbsp;&nbsp;&nbsp;&nbsp;[Trigger the jumping knee with A during an elbow strike or slide in Hack](tasks/E32-t358-skills/m-knee-input/TASK.md) | ✅ | 45m | E32.l | → codex |
 | E33 | **[Match statistics and broadcast](tasks/E33-match-stats/GROUP.md)** | ◐ |  | E32 |  |
 | E33.a | &nbsp;&nbsp;&nbsp;&nbsp;[Record match events, participation and statistics for broadcast](tasks/E33-match-stats/a-referee/TASK.md) | ✅ | 60m | E32.j | → codex |
 | E33.b | &nbsp;&nbsp;&nbsp;&nbsp;[Triage seven pre-existing test failures reproduced during referee verification](tasks/E33-match-stats/b-baseline/TASK.md) | ☐ ▶ | 45m | E33.a | → claude |

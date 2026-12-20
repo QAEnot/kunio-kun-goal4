@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E32.m: Chain a jumping knee from an elbow or slide with a fresh A press in Hack (2026-12-20)
 - E32.l: Keep human shots, passes and pass-shots through running juggle expiry in Hack (2026-12-20)
 - E32.k: Document and test missed shots during running reception (2026-12-20)
 - E10.g: Update GitHub README for the native Windows game, team editor and dedicated servers (2026-12-20)
 - E10.f: Release v0.5.1 with the drawing tools, layers and player body editor (2026-12-19)
 - E27.t: Add editable player bodies and persistent paint layers for poses, emblems and skills (2026-12-19)
-- E27.s: Add pixel selection, drawing tools and a skill animation timeline with onion skins (2026-12-19)
 
 ## In progress
 - none
