@@ -42,7 +42,7 @@ public static class ClientText
             Time = t["hud.time"], Score = t["hud.score"], Game = t["hud.game"], Series = t["hud.series"], Pause = t["hud.pause"],
             Wind = t["hud.wind"], Humidity = t["hud.humidity"], Rain = t["hud.rain"], Storm = t["hud.storm"], Tornado = t["hud.tornado"],
         };
-        return new Hud(c => font.Glyph(c).ToArray(), labels);
+        return new Hud(c => font.Glyph(c).ToArray(), labels, KunioSession.SpriteImage, t.Get);
     }
 
     /// <summary>The strings for <paramref name="settings"/>.</summary>

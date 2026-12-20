@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using Kunio.Game.Core;
 using Kunio.Game.Core.Flow;
+using Kunio.Game.Core.Sprites;
 using Kunio.Game.Presentation.Ppu;
 
 namespace Kunio.Game.Presentation.Modern
@@ -31,16 +32,16 @@ namespace Kunio.Game.Presentation.Modern
     /// the half 1-4 in a box and the clock m:ss ($05C1, $05C0, $05BF), "Счёт", the game's score ($052E-$052F) and the minibattle's (series wins,
     /// when the host gives them);</item>
     /// <item>centre: the field at 1/8 (one pixel a tile: 128 × 46), the humans' numbers on their players, dots for the bots, the ball;</item>
-    /// <item>right: wind (with its direction), humidity, rain, storm, tornado, each a meter of 4 bars.</item>
+    /// <item>left with the clock: wind direction, humidity, rain, storm and tornado. Right: live commentary.</item>
     /// </list>
     /// Text is drawn with the interface font through <c>glyph</c> (8 bytes a character, bit 7 left). Engine-free; one instance per
     /// renderer thread.
     /// </summary>
-    public sealed class Hud
+    public sealed partial class Hud
     {
         public const int Width = ModernView.WideWidth, Height = ModernView.HudLines;
         public const int MapWidth = FieldLayer.Columns, MapHeight = FieldLayer.Rows;
-        public const int PanelWidth = 112, MapLeft = (Width - MapWidth) / 2, MapTop = 2;
+        public const int MapLeft = (Width - MapWidth) / 2, MapTop = 2;
 
         // NES colour indices.
         public const byte Backdrop = 0x0F, Frame = 0x30, Text = 0x30, MeterOn = 0x2A, MeterOff = 0x00, Ball = 0x30;
@@ -54,10 +55,12 @@ namespace Kunio.Game.Presentation.Modern
         private int _mapVersion = -1;
         private readonly byte[] _mapPalette = new byte[16];
 
-        public Hud(Func<string, byte[]> glyph, HudLabels labels)
+        public Hud(Func<string, byte[]> glyph, HudLabels labels, T358SpriteImage? image = null, Func<string, string>? translate = null)
         {
             _glyph = glyph ?? throw new ArgumentNullException(nameof(glyph));
             Labels = labels ?? throw new ArgumentNullException(nameof(labels));
+            _translate = translate;
+            if (image?.HasCommentator == true) LoadPortraits(image);
             for (int i = 0; i < _map.Length; i++) _map[i] = Backdrop;
         }
 
@@ -223,7 +226,8 @@ namespace Kunio.Game.Presentation.Modern
 
         /// <summary>Draws the panel into <paramref name="canvas"/> (classic width or at least <see cref="Width"/>) from line
         /// <paramref name="top"/>: <see cref="Height"/> lines.</summary>
-        public void Render(ReadOnlySpan<byte> ram, ClassicStepState state, Span<byte> canvas, int width, int top)
+        public void Render(ReadOnlySpan<byte> ram, ClassicStepState state, Span<byte> canvas, int width, int top,
+            StadiumArt? stadium = null, int goalFrame = 0)
         {
             if (ram.Length < ClassicMatch.StateSize) throw new ArgumentException("2 KiB of RAM are required.", nameof(ram));
             if (state is null) throw new ArgumentNullException(nameof(state));
@@ -232,18 +236,34 @@ namespace Kunio.Game.Presentation.Modern
             for (int y = top; y < top + Height; y++) canvas.Slice(y * width, width).Fill(Backdrop);
             // Keep the map and its markers pixel-for-pixel. In 4:3 each side has 62 px including the border.
             int map = (width - MapWidth) / 2;
-            int left = compact ? 0 : (width - Width) / 2 + 2;
-            int panel = compact ? map - 2 : PanelWidth;
-            int right = width - left - panel;
-            Box(canvas, width, left, top + 1, panel, Height - 2);
-            Box(canvas, width, right, top + 1, panel, Height - 2);
+            int left = compact ? 0 : 2;
+            int right = map + MapWidth + 2;
+            int clock = compact ? 62 : 68;
+            Box(canvas, width, left, top + 1, clock, Height - 2);
+            Box(canvas, width, right, top + 1, width - right - left, Height - 2);
             Box(canvas, width, map - 1, top + MapTop - 1, MapWidth + 2, MapHeight + 2);
-            Clock(ram, state, canvas, width, left + (compact ? 3 : 6), top + 4);
-            MiniMap(ram, state.Humans, canvas, width, map, top + MapTop);
-            Weather(ram, canvas, width, right + (compact ? 1 : 6), top + 4, right + panel - (compact ? 2 : 6) - 11);
+            Clock(ram, state, canvas, width, left + (compact ? 3 : 6), top + (compact ? 2 : 4));
+            if (!compact) Box(canvas, width, left + clock + 1, top + 1, map - 3 - left - clock, Height - 2);
+            Weather(ram, canvas, width, left + clock + 4, top + 4, map - 16);
+            if (goalFrame > 0 && stadium != null)
+            {
+                // StadiumArt rows 24..26 begin five lines into the band. Centre the lettering
+                // in the map so the full-width black strip cannot hide the score and reaction.
+                const int lines = 24;
+                Span<byte> banner = stackalloc byte[MapWidth * lines];
+                stadium.RenderBand(goalFrame, banner, MapWidth, 5, lines);
+                for (int r = 0; r < lines; r++)
+                    banner.Slice(r * MapWidth, MapWidth).CopyTo(canvas.Slice((top + (Height - lines) / 2 + r) * width + map, MapWidth));
+            }
+            else MiniMap(ram, state.Humans, canvas, width, map, top + MapTop);
+            Broadcast(canvas, width, right, top, width - right - left, compact);
         }
 
-        // Left panel: five rows 9 pixels apart.
+        // 07:DE83..DEAD checks all four LOSS bytes, including the fraction.
+        private static bool Loss(ReadOnlySpan<byte> ram) =>
+            (ram[0x57] & 0x20) == 0 && (ram[0x5C1] | ram[0x5C0] | ram[0x5BF]) == 0 &&
+            (ram[0x5C2] | ram[0x5C3] | ram[0x5C4] | ram[0x5C5]) != 0;
+
         private void Clock(ReadOnlySpan<byte> ram, ClassicStepState state, Span<byte> canvas, int width, int x, int y)
         {
             byte pause = state.Pause;
@@ -254,19 +274,28 @@ namespace Kunio.Game.Presentation.Modern
             {
                 first = Labels.Pause;
                 int human = owner >= 0 ? HumanMarkers.PadHuman(ram, state.Humans, PadHumans, owner) : 0;
-                if (human != 0) first += (width == ModernView.ClassicWidth && human >= 10 ? "" : " ") + human.ToString(CultureInfo.InvariantCulture);
+                if (human != 0) first += (human >= 10 ? "" : " ") + human.ToString(CultureInfo.InvariantCulture);
             }
+            bool compact = width == ModernView.ClassicWidth;
+            int step = compact ? 8 : 9;
             Draw(canvas, width, x, y, first, Text);
 
             int half = ram[0x559] + 1;
-            for (int r = 0; r < 8; r++) canvas.Slice((y + 9 + r) * width + x, 8).Fill(Text);       // the half in a box, as T358
-            Draw(canvas, width, x, y + 9, Digit(half), Backdrop);
-            Draw(canvas, width, x + 16, y + 9, $"{Digit(ram[0x5C1])}:{Digit(ram[0x5C0])}{Digit(ram[0x5BF])}", Text);
+            for (int r = 0; r < 8; r++) canvas.Slice((y + step + r) * width + x, 8).Fill(Text);
+            Draw(canvas, width, x, y + step, Digit(half), Backdrop);
+            if (Loss(ram)) Draw(canvas, width, x + 16, y + step, "LOSS", Accent);
+            else
+            {
+                string minutes = ram[0x5C1] == 10 ? "10" : Digit(ram[0x5C1]);
+                Draw(canvas, width, x + 16, y + step, $"{minutes}:{Digit(ram[0x5C0])}{Digit(ram[0x5BF])}", Text);
+            }
 
-            Draw(canvas, width, x + 8, y + 18, Labels.Score, Text);
-            Draw(canvas, width, x, y + 27, $"{Labels.Game} {Bcd(ram[0x52E])}-{Bcd(ram[0x52F])}", Text);
+            bool scoreLabel = !compact || SeriesWins?.Length != 2;
+            if (scoreLabel) Draw(canvas, width, x + 8, y + step * 2, Labels.Score, Text);
+            int scoreY = y + step * (scoreLabel ? 3 : 2);
+            Draw(canvas, width, x, scoreY, $"{Labels.Game} {Bcd(ram[0x52E])}-{Bcd(ram[0x52F])}", Text);
             if (SeriesWins is int[] wins && wins.Length == 2)
-                Draw(canvas, width, x, y + 36, $"{Labels.Series} {wins[0].ToString(CultureInfo.InvariantCulture)}-{wins[1].ToString(CultureInfo.InvariantCulture)}", Text);
+                Draw(canvas, width, x, scoreY + step, $"{Labels.Series} {wins[0].ToString(CultureInfo.InvariantCulture)}-{wins[1].ToString(CultureInfo.InvariantCulture)}", Text);
         }
 
         private static string Digit(int d) => d >= 0 && d <= 9 ? ((char)('0' + d)).ToString() : "0";
@@ -348,13 +377,13 @@ namespace Kunio.Game.Presentation.Modern
             for (int r = 0; r < size; r++) canvas.Slice((y0 + y + r) * width + x0 + x, size).Fill(colour);
         }
 
-        // Right panel: the current weather. Meters 0-4 (choices of E14.f, research/notes in NOTES.md):
+        // Current weather. Meters 0-4 (choices of E14.f, research/notes in NOTES.md):
         // wind: strength $05FD (0-9) -> (s + 1) / 2, at most 4; humidity: $05FB bits 4-6 (0-5, 20 % steps) -> * 4 / 5 rounded;
         // rain: while it rains ($0466 & $7F = 2) the rain level $0494 bits 0-3, else 0; storm, tornado: the levels of $0495 (0-3) -> 0, 1, 3, 4.
         private void Weather(ReadOnlySpan<byte> ram, Span<byte> canvas, int width, int x, int y, int meterX)
         {
             int strength = ram[0x5FD], humidity = (ram[0x5FB] >> 4) & 7;
-            int[] meters =
+            Span<int> meters = stackalloc int[]
             {
                 Clamp((strength + 1) / 2, 0, 4),
                 Clamp((humidity * 4 + 2) / 5, 0, 4),
@@ -362,17 +391,38 @@ namespace Kunio.Game.Presentation.Modern
                 Level((ram[0x495] >> 2) & 3),
                 Level((ram[0x495] >> 4) & 3),
             };
-            string[] names = { Labels.Wind, Labels.Humidity, Labels.Rain, Labels.Storm, Labels.Tornado };
-            bool compact = width == ModernView.ClassicWidth;
+            if (width == ModernView.ClassicWidth)
+            {
+                for (int i = 0; i < meters.Length; i++)
+                {
+                    int column = 3 + 12 * i;
+                    if (i == 0 && strength != 0) Arrow(canvas, width, column, y + 31, ram[0x5FE]);
+                    else Glyph(canvas, width, column, y + 31, WeatherIcons[i], Text);
+                    for (int bar = 0; bar < 4; bar++)
+                        for (int r = 0; r <= bar; r++)
+                            canvas.Slice((y + 42 - r) * width + column - 1 + bar * 3, 2).Fill(bar < meters[i] ? MeterOn : MeterOff);
+                }
+                return;
+            }
             for (int i = 0; i < 5; i++)
             {
-                string label = names[i];
-                if (compact && label.Length > 6) label = label.Substring(0, 5) + ".";
+                string label = i switch { 0 => Labels.Wind, 1 => Labels.Humidity, 2 => Labels.Rain, 3 => Labels.Storm, _ => Labels.Tornado };
+                int cells = (meterX - x - (i == 0 ? 11 : 0)) / 8;
+                if (label.Length > cells) label = label.Substring(0, cells - 1) + ".";
                 Draw(canvas, width, x, y + 9 * i, label, Text);
                 Meter(canvas, width, meterX, y + 9 * i, meters[i]);
             }
-            if (strength != 0) Arrow(canvas, width, meterX - (compact ? 8 : 11), y, ram[0x5FE]);
+            if (strength != 0) Arrow(canvas, width, meterX - 11, y, ram[0x5FE]);
         }
+
+        private static readonly byte[][] WeatherIcons =
+        {
+            new byte[] { 0x0C, 0x12, 0xFC, 0, 0x7E, 0, 0xFC, 0x04 }, // air
+            new byte[] { 0x10, 0x38, 0x38, 0x7C, 0x6C, 0x64, 0x38, 0 }, // drop
+            new byte[] { 0x38, 0x7C, 0xFF, 0xFF, 0, 0x49, 0x92, 0 }, // rain
+            new byte[] { 0x0E, 0x1C, 0x38, 0x7E, 0x1C, 0x38, 0x70, 0x40 }, // lightning
+            new byte[] { 0xFF, 0, 0x7E, 0, 0x3C, 0, 0x18, 0x10 }, // tornado
+        };
 
         private static int Level(int setting) => setting == 0 ? 0 : setting == 1 ? 1 : setting == 2 ? 3 : 4;
 
@@ -386,10 +436,12 @@ namespace Kunio.Game.Presentation.Modern
             }
         }
 
-        // The wind's direction $05FE (07:BC84 drift): $20 / $40 / $60 towards the right (up, level, down), $A0 / $C0 / $E0 towards the left.
+        // Direction of the force on the field, 04:B492 (ClassicWind.Update).
         // Our own 8 x 8 arrows.
         private static readonly Dictionary<int, byte[]> Arrows = new Dictionary<int, byte[]>
         {
+            [0x00] = new byte[] { 0x18, 0x3C, 0x7E, 0x18, 0x18, 0x18, 0x18, 0 },
+            [0x80] = new byte[] { 0, 0x18, 0x18, 0x18, 0x18, 0x7E, 0x3C, 0x18 },
             [0x40] = new byte[] { 0x00, 0x08, 0x0C, 0xFE, 0xFE, 0x0C, 0x08, 0x00 },
             [0xC0] = new byte[] { 0x00, 0x10, 0x30, 0x7F, 0x7F, 0x30, 0x10, 0x00 },
             [0x20] = new byte[] { 0x00, 0x1E, 0x06, 0x0A, 0x12, 0x20, 0x40, 0x00 },
@@ -400,8 +452,7 @@ namespace Kunio.Game.Presentation.Modern
 
         private static void Arrow(Span<byte> canvas, int width, int x, int y, byte direction)
         {
-            if (!Arrows.TryGetValue(direction, out byte[]? glyph)) return;
-            Glyph(canvas, width, x, y, glyph, Text);
+            Glyph(canvas, width, x, y, Arrows[direction & 0xE0], Accent);
         }
 
         private readonly byte[]?[] _ascii = new byte[128][];
