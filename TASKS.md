@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 427 из 428 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 428 из 429 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -66,6 +66,7 @@
 | E10.e | &nbsp;&nbsp;&nbsp;&nbsp;[Release v0.5.0 with the phase editor, skill interactions and Mednafen host migration](tasks/E10-release/e-release-050/TASK.md) | ✅ | 40m | E10.d, E34.c, E35.c | → codex |
 | E10.f | &nbsp;&nbsp;&nbsp;&nbsp;[Release v0.5.1 with the drawing tools, layers and player body editor](tasks/E10-release/f-release-051/TASK.md) | ✅ | 30m | E10.e, E27.t | → codex |
 | E10.g | &nbsp;&nbsp;&nbsp;&nbsp;[Update the GitHub README for the native Windows client and current releases](tasks/E10-release/g-github-readme/TASK.md) | ✅ | 15m | E10.f | → codex |
+| E10.h | &nbsp;&nbsp;&nbsp;&nbsp;[Release v0.5.2 with reception, knee and online input changes](tasks/E10-release/h-release-052/TASK.md) | ✅ | 30m | E10.g, E32.n | → codex |
 | E11 | **[Modern view: 16:9 widescreen, no sprite flicker or limits](tasks/E11-modern-view/GROUP.md)** | ✅ |  |  |  |
 | E11.a | &nbsp;&nbsp;&nbsp;&nbsp;[Research: field background streaming, OAM builder, camera limits](tasks/E11-modern-view/a-research/TASK.md) | ✅ | 60m | E4.12 | → claude |
 | E11.b | &nbsp;&nbsp;&nbsp;&nbsp;[Whole-field background layer for any view width](tasks/E11-modern-view/b-wide-background/TASK.md) | ✅ | 60m | E11.g | → claude |
