@@ -1,12 +1,12 @@
 ---
 id: E37.d
 title: Protect saved room keys and support forgetting them
-status: todo
+status: done
 estimate: 60m
 depends: E37.a
 scope: tasks/E37-security/d-profiles/; src/Game.Net/Client/NetConfigs.cs; godot/Scripts/Net/JoinScreen.cs; godot/Scripts/Net/RoomKeyStore.cs; tests/Game.Net.Tests/Client/NetConfigsTests.cs; docs/MEDNAFEN.ru.md
 owner:
-assignee: claude
+assignee: codex
 needs:
 ---
 
@@ -39,6 +39,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-GodotClient.ps1
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] Newly saved profiles contain no plaintext keys.
-- [ ] Migration, forgetting and storage failure have documented outcomes.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] Newly saved profiles contain no plaintext keys.
+- [x] Migration, forgetting and storage failure have documented outcomes.
+- [x] Record evidence, open questions and verification in `NOTES.md`.
