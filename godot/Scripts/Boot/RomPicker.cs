@@ -40,7 +40,8 @@ public partial class RomPicker : Control
     private Task<(ResolvedContent Content, IReadOnlyList<string> Skipped)>? _pending;
     private string? _loadingPath;
     private ulong _entered, _menuBuilt;
-    internal bool Loading => _pending != null;
+    private bool _checkingVersion;
+    internal bool Loading => _checkingVersion || _pending != null;
 
     /// <summary>E25.y: the boot menu's view (the flow smoke presses Играть on it), null in the smoke run.</summary>
     internal BootView? BootMenu => _boot;
@@ -70,14 +71,17 @@ public partial class RomPicker : Control
         GD.Print("KUNIO SMOKE TRANSITION ok");
     }
 
-    public override void _Ready()
+    public override async void _Ready()
     {
         _entered = Time.GetTicksUsec();
         SetProcess(false);
+        Kunio.Client.Video.SceneTransition.Install(GetTree());
         if (!s_versionChecked)                                                  // E30.i: the root's game/ starts the newest installed version
         {
             s_versionChecked = true;
-            if (VersionLauncher.TryRedirect(GetTree())) return;
+            _checkingVersion = true;
+            if (await VersionLauncher.TryRedirect(this) || !IsInstanceValid(this) || !IsInsideTree()) return;
+            _checkingVersion = false;
             if (Kunio.Client.Net.UpdateReleaseSmoke.Boot(GetTree())) return;   // E30.p: test-only (KUNIO_SMOKE_UPDATE=boot)
         }
         ClientSettings settings = new SettingsStore().Load(out var config);
@@ -98,7 +102,6 @@ public partial class RomPicker : Control
         }
         VideoApplier.ApplyWindow(settings);
         ResetKey.Install(GetTree());                                            // E22.g: Ctrl+R from anywhere
-        Kunio.Client.Video.SceneTransition.Install(GetTree());
         SettingsOverlay.Install(GetTree());                                     // E22.f: Esc opens the settings from anywhere
         if (smoke)
         {

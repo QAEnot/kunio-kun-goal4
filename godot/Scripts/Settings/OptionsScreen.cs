@@ -78,11 +78,11 @@ public partial class OptionsScreen : UiScreenView
             try { VersionStart.WriteChoice(layout, i == 0 ? null : clients[i - 1].Id); }
             catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { GD.PrintErr("versions: " + e.Message); }
         };
-        _menu.RunVersion += i =>
+        _menu.RunVersion += async i =>
         {
             if (!Live) return;
             Save();
-            Kunio.Client.Boot.VersionLauncher.Launch(clients[i].EntryPath, null);
+            await Kunio.Client.Boot.VersionLauncher.Launch(this, clients[i].EntryPath, null);
         };
     }
 
@@ -106,6 +106,7 @@ public partial class OptionsScreen : UiScreenView
     /// or Meta (Ctrl+R) are not taken.</summary>
     public bool Feed(InputEvent e)
     {
+        if (Busy) return true;
         if (e is InputEventKey { Pressed: true } k)
         {
             Key code = k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;
