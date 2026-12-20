@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E10.k: Prepare v0.5.3 with compact HUD, transitions and faster startup (2026-12-20)
 - E22.t: Overlap pack loading with startup and warm the first offline kickoff during versus (2026-12-20)
 - E22.s: Profile startup and first kickoff and document runtime requirements (2026-12-20)
 - E22.r: Fit the localized match HUD to 4:3, resize the window and animate scene gaps (2026-12-20)
 - E10.j: Adapt the Emu-Land invitation and setup guide for English-speaking players (2026-12-20)
 - E10.i: Prepare the Russian Emu-Land invitation and player setup guide (2026-12-20)
-- E10.h: Release v0.5.2 with reception, knee and online input fixes (2026-12-20)
 
 ## In progress
 - none
