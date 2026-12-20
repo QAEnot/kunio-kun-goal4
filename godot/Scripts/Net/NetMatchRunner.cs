@@ -125,6 +125,7 @@ public partial class NetMatchRunner : Node
         if (view != null)
         {
             _picture.Hud = ClientText.Hud(settings);
+            _picture.Hud.SetSeries(_config, client.LastStart.Series);
             tap.Inner.PadHumans.CopyTo(_picture.Hud.PadHumans);
             _picture.Hud.PlayerName = ActiveName;
         }
