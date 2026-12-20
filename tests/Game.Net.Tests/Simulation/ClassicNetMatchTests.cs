@@ -9,6 +9,37 @@ namespace Kunio.Game.Net.Tests.Simulation;
 
 public sealed class ClassicNetMatchTests
 {
+    [SkippableFact]
+    public void ReconnectedCarrierShootsWithAStaleTeamTarget()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var config = new MatchConfig(1, 0, team0: 0, team1: 3);
+        var host = ClassicNetMatch.Create(rom, config, 0x2468);
+        var pads = new byte[12];
+        for (int step = 0; step < 190; step++)
+        {
+            pads[0] = (byte)(step >= 120 && step < 125 ? 128 : 0);
+            host.Step(pads);
+        }
+        pads[0] = 0x40;
+        host.Step(pads);
+        var state = host.SaveState();
+        Assert.Equal((0, 64), ((int)state[0x4D6], state[0x492] & 64));
+        state[0x67A] = 2;
+        host.LoadState(state);
+        var guest = ClassicNetMatch.Create(rom, config, 0x2468);
+        guest.LoadState(host.SaveState());
+        pads[0] = 0;
+        for (int i = 0; i < 12; i++)
+        {
+            host.Step(pads);
+            guest.Step(pads);
+            if (i == 0) Assert.Equal(9, host.Match.Ram[0x459] & 127);
+            Assert.Equal(host.Hash(), guest.Hash());
+        }
+    }
+
     [SkippableTheory]
     [InlineData(SkillJump.None, false)]
     [InlineData(SkillJump.Normal, false)]

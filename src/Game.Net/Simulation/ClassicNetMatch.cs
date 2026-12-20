@@ -38,8 +38,7 @@ namespace Kunio.Game.Net.Simulation
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (config is null) throw new ArgumentNullException(nameof(config));
             MatchStart start = MatchStarter.Start(config, rom, seed, teams);
-            bool captains = config.Humans(0) + config.Humans(1) > 0;
-            ClassicMatch match = start.Match(rom, new MatchRules(config, captains));
+            ClassicMatch match = start.Match(rom, MatchRules.ForNetplay(config));
             match.ViewRule = config.ViewRule;                                   // E5.r: the room's visibility rule, as offline (E11.g, E19.c)
             return new ClassicNetMatch(match, config, start.PadHumans);
         }

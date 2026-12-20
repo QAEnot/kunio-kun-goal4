@@ -83,6 +83,7 @@ namespace Kunio.Game.Core
                     break;
             }
             ram[0x4D6] = (byte)y;
+            if (ClassicStepState.Current?.Rules?.PrioritizeBallOwner == true) EndCallOnPickup(ram, y, movement);
             if (ram[0x486 + y] >= 0x80)
             {
                 if (ram[0x492] < 0x80 && ram[0x42E + y] >= 0x80)
@@ -119,6 +120,20 @@ namespace Kunio.Game.Core
             SetMovement(ram, y, 0x0B);
             Sound(ram, 0x23, rom);
             return SetBall(ram, 9, rom);
+        }
+
+        // E32.n: contact follows this player's animation. Close a call made without
+        // the ball immediately, including the frame before a high reception starts.
+        private static void EndCallOnPickup(Span<byte> ram, int player, int movement)
+        {
+            if (ram[0x650 + player] >= 0x80 || (ram[0x5C] & 0x40) != 0) return;
+            int queued = ram[0x479 + player];
+            if (queued == 0x11) ram[0x479 + player] = 0xFF;
+            if (movement != 0x11) return;
+            ClassicActionTransition.InitializeMovement(ram, player, 1);
+            ram[0x74 + player] &= 0x80; // neutral frame, keep facing
+            // A queued idle/walk/run would skip the first pad poll with the ball.
+            if (queued == 1 || queued == 0x20 || queued == 0x21) ram[0x479 + player] = 0xFF;
         }
 
         /// <summary>AEAA..AF35.</summary>

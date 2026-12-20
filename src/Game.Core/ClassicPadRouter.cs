@@ -151,6 +151,10 @@ namespace Kunio.Game.Core
             }
 
             int owner = ram[0x4D6];
+            // E32.n: the team target can still be from before the pickup. The ball's
+            // possession bit distinguishes the current carrier from the last toucher.
+            if (owner == obj && (ram[0x492] & 0x40) != 0 && ClassicStepState.Current?.Rules?.PrioritizeBallOwner == true)
+                return 2;
             if (owner >= 0x0A && (ram[0x492] & 0x40) != 0 && (ram[0x67C + owner] & 0x80) == 0)
                 return 3;                                             // B527 BPL -> B536
 
