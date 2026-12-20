@@ -1,7 +1,7 @@
 ---
 id: E37.2.d
 title: Measure direct transport delivery under latency and packet loss
-status: todo
+status: done
 estimate: 40m
 depends: E37.2.c
 scope: tasks/E37-security/02-transport/d-interop/; tests/Game.Net.Tests/Transport/DirectDeliveryTests.cs; docs/NETPLAY.md
@@ -36,5 +36,5 @@ python scripts/task.py test Game.Net.Tests "DirectDeliveryTests|DtlsTests|LiteNe
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] Measurements and platform coverage are recorded.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] Measurements and platform coverage are recorded.
+- [x] Record evidence, open questions and verification in `NOTES.md`.

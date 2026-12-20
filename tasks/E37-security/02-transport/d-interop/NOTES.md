@@ -1,0 +1,3 @@
+# E37.2.d
+
+DirectDeliveryTests run two local Windows loopback pairs. A bounded local queue adds 4 ms each way and drops every eleventh post-connect datagram. Both delivered 32/32 ordered messages (48 bytes) and 32/32 bulk messages (4106 bytes). The test-only plain library pair took 109 ms to connect and 637 ms to deliver with 41 of 454 packets dropped and 28/32 unreliable messages received. DTLS took 592 ms and 691 ms respectively, 44/493 dropped and 29/32 received. Single cold run including JIT, wall clock scheduling and live UDP. This is a regression check, not a capacity estimate. No Linux host tested. 2/2 measurement cases passed. Integration and client smoke passed in E37.2.c.
