@@ -1,7 +1,7 @@
 ---
 id: E37.1.d
 title: Exercise signed and rejected updates across local release flows
-status: todo
+status: done
 estimate: 50m
 depends: E37.1.c
 scope: tasks/E37-security/01-updates/d-integration/; tests/Game.Net.Tests/Update/; tests/Game.Server.Tests/UpdateReleaseTests.cs; godot/Scripts/Net/UpdateReleaseSmoke.cs; scripts/Test-UpdateRelease.ps1; docs/UPDATES.md
@@ -37,5 +37,5 @@ python scripts/task.py test Game.Server.Tests "UpdateReleaseTests"
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] Integration evidence covers successful and rejected downloads.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] Integration evidence covers successful and rejected downloads.
+- [x] Record evidence, open questions and verification in `NOTES.md`.
