@@ -1,7 +1,7 @@
 ---
 id: E37.1.b
 title: Sign release manifests and verify community publisher keys
-status: todo
+status: done
 estimate: 55m
 depends: E37.1.a
 scope: tasks/E37-security/01-updates/b-sign/; src/Game.Update/PackageManifest.cs; src/Game.Update/PublisherTrust.cs; tests/Game.Update.Tests/PublisherTrustTests.cs; tools/Kunio.ReleaseManifest/; scripts/Build-Release.ps1; docs/UPDATES.md
@@ -38,5 +38,5 @@ dotnet build tools/Kunio.ReleaseManifest -c Release
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] Trusted signed manifests verify and untrusted ones fail closed.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] Trusted signed manifests verify and untrusted ones fail closed.
+- [x] Record evidence, open questions and verification in `NOTES.md`.

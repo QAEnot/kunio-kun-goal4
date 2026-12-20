@@ -11,6 +11,7 @@ param(
     [string]$Out = 'artifacts/release',
     [switch]$KeepPack,
     [string]$Mods = '',
+    [string]$SigningKey = '',
     [string]$ManifestsOnly = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -26,6 +27,12 @@ $repo = Split-Path $PSScriptRoot -Parent
 # or server.conf). E30.v: server.conf is the operator's (edited, also by 'update ..'), so the manifests hold the untouched
 # server.default.conf; run-server.cmd/.sh create server.conf from it when there is none (a server downloaded into versions/<v>/).
 function Write-Manifests([string]$release) {
+    if ($SigningKey) {
+        $keyPath = (Resolve-Path -LiteralPath $SigningKey).Path
+        if ($keyPath.StartsWith([IO.Path]::GetFullPath($release).TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'The signing key must be outside the release.'
+        }
+    }
     $tool = @('run', '--project', (Join-Path $repo 'tools/Kunio.ReleaseManifest'), '-c', 'Release', '--')
     & dotnet @tool versions | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'tools/Kunio.ReleaseManifest failed to build.' }
@@ -50,6 +57,7 @@ function Write-Manifests([string]$release) {
         $a = @('write', $r[0], '--component', $r[1], '--platform', $r[2], '--entry', $r[3])
         foreach ($f in $r[4]) { $a += @('--file', $f) }
         foreach ($x in $r[5]) { $a += @('--exclude', $x) }
+        if ($SigningKey) { $a += @('--sign-key', $keyPath) }
         & dotnet @tool @a
         if ($LASTEXITCODE -ne 0) { throw "Manifest of $($r[1]) failed." }
     }

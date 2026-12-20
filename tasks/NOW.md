@@ -25,18 +25,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E37.1.b: Sign executable manifests with independent publisher keys (2026-12-20)
 - E37.1.a: Define community publisher trust and update verification tasks (2026-12-20)
 - E37.a: Track security priorities for online play and executable updates (2026-12-20)
 - E36.c: Complete classic season setup, solo and local co-op, forecast, music, cup draw, history and endings (2026-12-20)
 - E36.b: Add player cards, gifts, equipment, calls and persistent bench effects (2026-12-20)
 - E36.a: Add the offline Japan career with cup, locker room, player conversations, tactics and autosave (2026-12-20)
-- E10.k: Prepare v0.5.3 with compact HUD, transitions and faster startup (2026-12-20)
 
 ## In progress
 - none
 
 ## Ready for codex
-- E37.1.b 55m: [Sign release manifests and verify community publisher keys](E37-security/01-updates/b-sign/TASK.md)
+- E37.1.c 60m: [Enforce publisher trust before staging, installation and client launch](E37-security/01-updates/c-verify/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none
