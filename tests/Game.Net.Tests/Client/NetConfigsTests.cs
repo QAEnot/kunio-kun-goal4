@@ -91,7 +91,9 @@ public sealed class NetConfigsTests
         w.Mednafen = true;
         c.Save(w);
         c.Previous();
-        var back = NetConfigs.FromSections(Read(c.ToSections()));
+        var sections = c.ToSections(k => k == "k" ? "opaque" : null);
+        Assert.DoesNotContain("key", sections["config.0"].Keys);
+        var back = NetConfigs.FromSections(Read(sections), s => s == "opaque" ? "k" : null);
         Assert.Equal(2, back.Count);
         Assert.Equal(0, back.Current);
         Assert.True(back[0].SameAs(c[0]));
@@ -100,6 +102,34 @@ public sealed class NetConfigsTests
         Assert.True(back[1].Mednafen);
         Assert.False(back[0].Mednafen);
         Assert.DoesNotContain("password", c.ToSections()["config.1"].Keys);
+    }
+
+    [Fact]
+    public void MigratesMultipleKeysAndPreservesLockedValuesUntilReplacedOrDeleted()
+    {
+        var c = NetConfigs.FromSections(Read(new()
+        {
+            ["config.0"] = new() { ["key"] = "legacy-room", ["password"] = "transient" },
+            ["config.1"] = new() { ["key"] = "another" },
+        }));
+        Assert.True(c.NeedsMigration);
+        Assert.Equal("legacy-room", c.Values.Key);
+        var blocked = c.ToSections(_ => null);
+        Assert.DoesNotContain(blocked.Values, v => v.ContainsKey("key") || v.ContainsKey("password") || v.ContainsKey("protectedKey"));
+        var encoded = c.ToSections(key => key == "legacy-room" ? "sealed1" : "sealed2");
+        var locked = NetConfigs.FromSections(Read(encoded), _ => null);
+        Assert.True(locked.HasLockedKey);
+        Assert.Empty(locked.Values.Key);
+        Assert.Equal("sealed1", locked.ToSections()["config.0"]["protectedKey"]);
+        Assert.True(locked.Delete());
+        Assert.Equal("sealed2", locked.ToSections()["config.0"]["protectedKey"]);
+        var open = NetConfigs.FromSections(Read(locked.ToSections()), _ => "another");
+        Assert.False(open.NeedsMigration);
+        Assert.Equal("another", open.Values.Key);
+        var forgotten = open.Values;
+        forgotten.Key = "";
+        open.Save(forgotten);
+        Assert.DoesNotContain("protectedKey", open.ToSections(_ => "should not be called")["config.0"].Keys);
     }
 
     [Fact]
@@ -117,6 +147,8 @@ public sealed class NetConfigsTests
         Assert.Equal("10.0.0.5", v.Address);
         Assert.Equal("7000", v.Port);
         Assert.Equal("room", v.Key);
+        Assert.True(c.NeedsMigration);
+        Assert.DoesNotContain("key", c.ToSections()["config.0"].Keys);
         Assert.Equal("Kunio", v.PlayerName);
         Assert.True(v.Watch);
         Assert.False(v.Mednafen);

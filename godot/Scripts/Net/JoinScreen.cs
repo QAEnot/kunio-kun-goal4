@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Godot;
@@ -14,7 +14,7 @@ namespace Kunio.Client.Net;
 
 /// <summary>
 /// Direct and Mednafen rooms share the same menu and profiles. The room key is visible
-/// and saved in user://netplay.cfg. The optional Mednafen server password is masked and transient.
+/// and protected with Windows DPAPI in user://netplay.cfg. The optional Mednafen server password is masked and transient.
 /// E22.l: drawn by <see cref="JoinMenuScreen"/> in the game's UI kit; while a field is typed into the keyboard goes to it (the pads
 /// are not read).
 /// <para>E30.d: Роль Играть / Смотреть is the Hello role wish (remembered too); the server may grant the other role when the wished one
@@ -48,7 +48,10 @@ public partial class JoinScreen : UiScreenView
             ? _text.Format("net.reconnect", last.Address, last.Port)
             : null;
         // Smoke pictures must never contain a saved address or key.
-        _menu = new JoinMenuScreen(_text, NetSession.SmokeSeconds > 0 ? new NetConfigs() : LoadConfigs(), reconnect);
+        var configs = IsSmoke ? new NetConfigs() : LoadConfigs();
+        _menu = new JoinMenuScreen(_text, configs, reconnect);
+        if (configs.NeedsMigration) SaveConfigs();
+        if (configs.HasLockedKey) _menu.Message = _text["net.no_key"];
         if (Missing() is { } missing) _menu.Message = missing;
         if (Notice != null) { _menu.Message = Notice; Notice = null; }
         _menu.EditChanged += editing =>
@@ -57,7 +60,7 @@ public partial class JoinScreen : UiScreenView
             if (editing) OfferPaste();                                          // E31.b: the clipboard offered when typing starts
         };
         _menu.Chosen += Choose;
-        _menu.Switched += SaveConfigs;                                          // E31.a: the config shown is remembered
+        _menu.Switched += () => SaveConfigs();                                          // E31.a: the config shown is remembered
         if (Prefill is { } join && Kunio.Game.Update.VersionStart.TrySplitAddress(join, out string host, out int port))
         {
             _menu.Fill(host, port.ToString(CultureInfo.InvariantCulture), key: "");
@@ -184,8 +187,7 @@ public partial class JoinScreen : UiScreenView
                 GetTree().ChangeSceneToFile("res://Scenes/Boot.tscn");
                 break;
             case JoinMenuScreen.Row.Save:
-                SaveShown();
-                _menu.Message = _text.Format("net.config_saved", _menu.Configs.Current + 1);
+                if (SaveShown()) _menu.Message = _text.Format("net.config_saved", _menu.Configs.Current + 1);
                 break;
             case JoinMenuScreen.Row.Delete when _menu.Configs.IsNew:
                 _menu.Message = _text["net.delete_new"];
@@ -196,8 +198,7 @@ public partial class JoinScreen : UiScreenView
                 {
                     _menu.Configs.Delete();
                     _menu.Load();
-                    SaveConfigs();
-                    _menu.Message = _text.Format("net.config_deleted", label);
+                    if (SaveConfigs()) _menu.Message = _text.Format("net.config_deleted", label);
                 });
                 break;
             case JoinMenuScreen.Row.Debug when Missing() is { } missing:
@@ -222,26 +223,58 @@ public partial class JoinScreen : UiScreenView
             foreach (string key in file.GetSectionKeys(section)) keys[key] = file.GetValue(section, key).ToString();
             sections[section] = keys;
         }
-        return NetConfigs.FromSections(sections);
+        return NetConfigs.FromSections(sections, RoomKeyStore.Unprotect);
     }
 
-    private void SaveConfigs()
+    private static bool IsSmoke => NetSession.SmokeSeconds > 0 || UpdateReleaseSmoke.On;
+
+    private bool SaveConfigs()
     {
+        if (IsSmoke) return true;
+        bool failed = false;
+        string? Protect(string key)
+        {
+            string? encoded = RoomKeyStore.Protect(key);
+            failed |= encoded == null;
+            return encoded;
+        }
+
         var file = new ConfigFile();
-        foreach (var section in _menu.Configs.ToSections())
+        foreach (var section in _menu.Configs.ToSections(Protect))
             foreach (var key in section.Value) file.SetValue(section.Key, key.Key, key.Value);
-        file.Save(ConfigPath);
+        // Keep the previous file intact if migration or the atomic replacement failed.
+        if (!failed)
+        {
+            string path = ProjectSettings.GlobalizePath(ConfigPath);
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                if (file.Save(temp) == Error.Ok)
+                {
+                    System.IO.File.Move(temp, path, overwrite: true);
+                    return true;
+                }
+            }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { }
+            finally
+            {
+                try { System.IO.File.Delete(temp); }
+                catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { }
+            }
+        }
+        _menu.Message = _text.Format("editor.save_failed", "netplay.cfg");
+        return false;
     }
 
     /// <summary>E31.a: stores the screen's values into the current config (the new one is appended); an empty config name becomes
     /// the address.</summary>
-    private void SaveShown()
+    private bool SaveShown()
     {
         NetConfig shown = _menu.Shown;
         if (shown.Name.Trim().Length == 0) shown.Name = shown.Address.Trim();
         _menu.Configs.Save(shown);
         _menu.Load(keepPassword: true);
-        SaveConfigs();
+        return SaveConfigs();
     }
 
     private string ConfigLabel(NetConfig config, int index) =>
