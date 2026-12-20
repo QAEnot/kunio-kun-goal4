@@ -1,0 +1,18 @@
+Japan lost 8–0 to Italy while I was taking screenshots for the Russian post. I switched the menus to English and we only lost 5–0.
+
+At this rate we’re two translations away from a win. :) [B]Who’s taking Japan for the rematch?[/B]
+
+I’m making a Windows remake of [B]Kunio-kun no Nekketsu Soccer League[/B], the NES game some of us grew up playing on a Dendy. You know the one. You could dribble past a defender, jump over him or elbow him in the ribs. Now all six players on each side can be human, right down to the keeper. Which means that defender can ask you what that was for.
+
+[B]You only need two people to kick off online.[/B] Pick a team each and let the bots fill in. If more people show up, the captains take turns picking sides, playground style. You can play up to 6v6 or drop in to watch a match in progress. Up to four people can play on one PC.
+
+[URL=https://github.com/QAEnot/kunio-kun-goal4/releases/latest]Download the game and team editor from GitHub[/URL] · Windows 10 or later, 64-bit
+Under Assets, grab [B]kunio-*.zip[/B]. Extract the whole archive and run [B]game\Kunio.exe[/B]. You won’t need an emulator, a separate ROM or a .NET install.
+
+For a warm-up, choose Play, then MINIBATTLE, 1 vs CPU. Use the arrow keys to move through menus, Space to confirm and Enter for Start. On the pitch, [B]X passes, Z shoots and X+Z jumps[/B]. Press F1 for options.
+
+Remember the T358 hack? Pick Kunio on Japan 1. When the other side has the ball, press Z to throw an elbow, then tap X mid-swing to follow up with a flying knee. Press F1 to switch Skills and Supershots between Hack and Original. Each has its own setting. If a move feels off, tell me which player you used, what you pressed and which version you remember it from.
+
+[B]Anyone up for putting together an Emu-Land XI?[/B] Well, an Emu-Land VI. Open [B]game\KunioTeamEditor.exe[/B] and you can put our forum names on the team sheet, draw a kit and build a custom shot. The preview says “goal (no keeper)”. Let’s see who’s willing to stand in the way.
+
+If you fancy a game, reply with your position, a time and your time zone. Something like [I]“Friday after 20:00 Moscow time (17:00 UTC). I’ll play in goal and I can host.”[/I] First-timers welcome. Send the address and room key by private message.

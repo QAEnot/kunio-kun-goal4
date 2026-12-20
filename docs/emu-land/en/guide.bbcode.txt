@@ -1,0 +1,66 @@
+[SPOILER=Your first match and the controls]
+[B]1. Get the game running[/B]
+Open [URL=https://github.com/QAEnot/kunio-kun-goal4/releases/latest]the latest release[/URL], expand Assets and download the ZIP that starts with kunio-. Skip the two Source code downloads. Extract the entire ZIP into a new folder. The game and editor run on 64-bit Windows 10 or later. Launch game\Kunio.exe and leave the packs folder next to it.
+
+If the menus open in Russian, press F1. The first row is Language. Use the left or right arrow to select English, then press Esc.
+
+[B]2. Get onto the pitch[/B]
+• Use the arrow keys to move through menus and change values. Space is A (confirm), Esc is B (back) and Enter is Start (continue).
+• Choose Play. After the intro, set TEAM 1 to 1 and TEAM 2 to CPU. Choose MINIBATTLE and press Enter. To play against a friend on the same PC, set both teams to 1.
+• At AUTOBAN? leave NO selected and press Space. Pick a team with ↑ or ↓ and press Space. Confirm the outfield kit first and the keeper’s kit second. Use ← → to change the shirt and ↑ ↓ to change the shorts.
+• If you’re playing solo, pick the CPU’s team too. In local versus play, Player 2 confirms their team with G (A on the second pad). If the kits clash, change one team’s colours.
+• Press Enter. Try two-minute halves and NORMAL bots for your first game. Press Enter to advance through the match and weather settings. In the locker room, choose PLAY and press A. In local versus play, both captains confirm in turn.
+
+[B]3. Default controls on the pitch[/B]
+Player 1 — arrow keys to move, X (A) to pass, Z (B) to shoot, X+Z to jump, Shift for Select and Enter for Start.
+Player 2 — WASD to move, G (A) to pass, F (B) to shoot, G+F to jump, R for Select and T for Start.
+When the other team has the ball, A is a slide tackle and B is an elbow. On an Xbox-style controller, use the D-pad or left stick to move. A maps to the game’s A button. Either B or X works as the game’s B button.
+[/SPOILER]
+
+[SPOILER=Options and controller setup (F1)]
+[B]Controls[/B]
+Open Controls, choose Pad 1–4, highlight the button you want to change and press the new key. To assign a controller, highlight Gamepad and press a button on that controller. You can click Reset controls with the mouse if you get stuck.
+
+[B]Picture and sound[/B]
+Choose Window → Full for full screen. Before kick-off, set Screen to 4:3, 16:9 or Fill to change how much of the pitch you see. For crisp pixels, try Scaling → Integer and Filter → Sharp. If players flicker in a crowd, set Sprites to All. Adjust the sound under Volume.
+
+[B]Rules[/B]
+Skills and Supershots both default to Hack (T358). Set either one to Original to use the corresponding rules from the Japanese NES game. The host chooses the rules online. The release includes a Russian move list in SKILLS.ru.md.
+
+[B]Match stats[/B]
+Turn on Referee before the match. Online, the host does this before creating the room. After an offline match, press Select on the results screen to see the stats. Open Statistics to browse past matches.
+
+[B]During a match[/B]
+Esc also opens Options. Offline play pauses while the menu is open. Online play continues. Ctrl+R returns to the opening menu. Online, you’ll be asked to confirm before leaving the room.
+[/SPOILER]
+
+[SPOILER=How to play online]
+For your first match, get everyone on the same release. Open Network game and set Connection to Direct.
+
+[B]Hosting[/B]
+1. Enter a UDP port (try 7777), pick a room key, enter your player name and set Role to Play. The host can leave Address blank.
+2. Select Host a game. Send the address, port and room key to the other players privately. Use your local IP address on the same LAN or a publicly reachable address for internet play.
+3. If friends can’t connect over the internet, check that the host’s firewall allows the game on that UDP port and that the router forwards it to the host PC. Another player can host if you can’t accept incoming connections.
+
+[B]Joining[/B]
+Enter the host’s address, port and room key, then your own name. Set Role to Play and select Join a game. To spectate, set Role to Watch. You can paste into fields with Ctrl+V. The room key is visible on screen, so keep it out of shared screenshots.
+
+[B]Picking sides[/B]
+The first two players are captains. On the draft screen, press A on a name in the middle, then A on a position on your side. GK is the goalkeeper. If there are just two of you and you’re both in position, select READY. The captains choose teams and kits, the host sets the match options, then each captain selects PLAY in the locker room.
+
+[B]Stuck as a spectator?[/B]
+Check your role, whether there’s a free spot and whether your game data matches the room. If you’re moving from v0.5.1 to v0.5.2, update all players and the dedicated server. Direct connections may offer an update from the host. Only accept one from a host you trust, or get the same release from GitHub.
+
+[B]Mednafen[/B]
+This experimental option lets you play without opening an incoming port on the host’s PC. You’ll need access to a separate Mednafen-Server. Everyone needs the same build and mods. Set Connection to Mednafen, enter the same server address, TCP port and room key, then have everyone select Play. The first player opens the room. You don’t need the emulator. The release includes a Russian guide in MEDNAFEN.ru.md.
+[/SPOILER]
+
+[SPOILER=Create a team and design a super shot]
+1. Run game\KunioTeamEditor.exe, pick a team as your starting point and click “+ New team”. The original roster stays intact.
+2. On the Team tab, keep the suggested ID or enter a unique one such as emu-land. Fill in Name (RU) and Name (EN), then edit player names, stats and skills. Click Save.
+3. Under Graphics, pick a player and a frame. Click Body to edit the kit or “+ Layer” to draw a separate detail. The keeper has a separate version. Save the team.
+4. Under Super shots, select a shot you like and click “+ New”. Change the speed or lift of one phase and watch the side view to see how the flight changes. Choose a Kicker, click Save super, then Give to player. Save the team again.
+5. Restart the game and look for the team in MINIBATTLE. To move it to another PC or a new release, copy the entire game\mods\my-teams folder. Back up any existing teams at the destination first.
+
+The release also includes Russian guides to drawing sprites and creating moves in ART_EDITOR.ru.md and CUSTOM_SKILLS.ru.md.
+[/SPOILER]
