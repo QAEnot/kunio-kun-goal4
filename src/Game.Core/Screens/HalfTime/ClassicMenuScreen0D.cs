@@ -97,7 +97,7 @@ namespace Kunio.Game.Core
                         RandomChange(ram, rom, ram[Player]);                    // B077
                         Conditions(ram, rom);                                   // B0A8
                         Name(ram, rom, ram[0x532]);                             // B233
-                        ram[0x606] = ClassicHalfTimeMenu.Bank05(rom, 0xA93C + (ram[0x300] & 3));
+                        ram[0x606] = Question(rom, ram[0x300]);
                         ram[State] = 7;
                         Accept(ram, rom);                                       // A92F
                     }
@@ -223,19 +223,21 @@ namespace Kunio.Game.Core
             if (ram[Cursor] != 0) return Continue(ram, rom);
             if (ram[0x605] >= 0x80) return Write(ram, rom);
             Name(ram, rom, ram[Player]);
-            int y = (ram[0x5D5 + ram[Player]] & 0x0F) >> 1;
-            int a = ClassicHalfTimeMenu.Bank05(rom, 0xAB88 + y);
-            if (a >= 0x80) a = (0x10 + ram[Player]) & 0xFF;                     // AB66 (BNE AB7A)
-            else a = 0;
-            if (a != 0) ram[0x606] = (byte)a;
-            else
-            {
-                ram[0x606] = ClassicHalfTimeMenu.Bank05(rom, 0xAB88 + y) >= 0x80 ? (byte)0 : ClassicHalfTimeMenu.Bank05(rom, 0xAB88 + y);
-                ram[0x606] = (byte)((ram[0x300] & 1) + ram[0x606]);             // AB6E
-            }
+            ram[0x606] = Reply(rom, ram[Player], ram[0x5D5 + ram[Player]], ram[0x300]);
             ram[0x604] = 0x80;
             ram[Cursor]++;
             return Write(ram, rom);
+        }
+
+        internal static byte Question(ClassicPrgRom rom, byte frame) =>
+            ClassicHalfTimeMenu.Bank05(rom, 0xA93C + (frame & 3));
+
+        // AB56..AB7A. High condition selects the player's own line. Other entries come in pairs.
+        internal static byte Reply(ClassicPrgRom rom, int player, byte condition, byte frame)
+        {
+            int line = ClassicHalfTimeMenu.Bank05(rom, 0xAB88 + ((condition & 15) >> 1));
+            if (line >= 0x80) return (byte)(0x10 + player);
+            return (byte)(line + (frame & 1));
         }
 
         // AB1B
@@ -623,7 +625,7 @@ namespace Kunio.Game.Core
         }
 
         // B077 (Y = player): a random change from 05:B07C[EE35 &amp; 7].
-        private static void RandomChange(Span<byte> ram, ClassicPrgRom rom, int player)
+        internal static void RandomChange(Span<byte> ram, ClassicPrgRom rom, int player)
         {
             ram[0x1D] = (byte)player;
             Adjust(ram, rom, NesRandom.Next(ram) & 7);

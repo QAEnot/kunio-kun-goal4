@@ -121,6 +121,8 @@ public sealed class LockerRoomScreen : UiScreen
     // E18.j: the half and the tactics board, as the hack's background tiles 02/84 draw them (columns 16-25, rows 5-14): a black edge, a
     // white band of 2 px, a black line, the green field with 2-px white lines (outline, halfway line, centre circle, two boxes), and two
     // legs with feet. Y is the half's line; the board starts 8 lines lower.
+    internal static void DrawPitch(UiCanvas canvas, int y) => Board.DrawPitch(canvas, y);
+
     private sealed class Board : UiElement
     {
         private const int Left = 128, Width = 80, Black = 0x0F;
@@ -141,8 +143,13 @@ public sealed class LockerRoomScreen : UiScreen
         {
             string half = _s.Text.Format("locker.half", _s._half);
             canvas.Text((Left + Width / 2 - UiCanvas.Measure(half) / 2) & ~7, Y, half, UiColors.Text);
+            DrawPitch(canvas, Y + 8);
+        }
+
+        internal static void DrawPitch(UiCanvas canvas, int y)
+        {
             byte white = UiColors.Text;
-            int x = Left, y = Y + 8;
+            int x = Left;
             canvas.Fill(x, y, Width, 56, Black);
             canvas.Fill(x + 1, y + 1, Width - 2, 54, white);
             canvas.Fill(x + 3, y + 3, Width - 6, 50, Black);

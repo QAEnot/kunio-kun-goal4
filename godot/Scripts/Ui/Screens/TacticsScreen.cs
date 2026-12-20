@@ -51,8 +51,8 @@ public sealed class TacticsScreen : UiScreen
     /// <summary>The original's tactics default (05:86ED): every row its middle value.</summary>
     public const byte DefaultPlan = 0x55;
 
-    private static readonly string[] RoleNames = { "tactics.role.gk", "tactics.role.df", "tactics.role.mf", "tactics.role.fw" };   // E15.c
-    private static readonly string[] FormationNames = { "2—1—2", "1—2—2", "2—2—1" };
+    internal static readonly string[] RoleNames = { "tactics.role.gk", "tactics.role.df", "tactics.role.mf", "tactics.role.fw" };   // E15.c
+    internal static readonly string[] FormationNames = { "2—1—2", "1—2—2", "2—2—1" };
 
     private readonly int _team;
 
@@ -220,12 +220,12 @@ public sealed class TacticsScreen : UiScreen
 
     /// <summary>E18.l: T358's menu object frames of 02/87 (type 5): the role labels GK, DF, MF, FW and a player's face (the head of the
     /// object's character).</summary>
-    private const int Face = 7;
-    private static readonly int[] LabelFrames = { 3, 4, 5, 6 };                // GK, DF, MF, FW (roles 0-3)
+    internal const int Face = 7;
+    internal static readonly int[] LabelFrames = { 3, 4, 5, 6 };                // GK, DF, MF, FW (roles 0-3)
 
     /// <summary>E18.l: the hack's x of each role's objects on 02/87 (GK, DF, MF, FW) and the y of one / two players of a role (hack y).</summary>
     public static readonly int[] RoleX = { 48, 80, 120, 160 };
-    private static readonly int[][] RoleY = { new[] { 87 }, new[] { 63, 111 } };
+    internal static readonly int[][] RoleY = { new[] { 87 }, new[] { 63, 111 } };
 
     // E18.l: the questions as the hack's rows 3 and 16: the text from column 1, Да at column 24, Нет at 27, both white; the marker of the
     // active question between them, ▶ before the answer of the others (the hack's "Да▶Нет").
@@ -240,6 +240,8 @@ public sealed class TacticsScreen : UiScreen
     }
 
     // The formation question, the board with the faces, the list.
+    internal static void DrawBoard(UiCanvas canvas, int y) => Top.Board(canvas, y);
+
     private sealed class Top : UiElement
     {
         private readonly TacticsScreen _s;
@@ -249,7 +251,7 @@ public sealed class TacticsScreen : UiScreen
         {
             Strings t = _s.Text;
             Question(canvas, Y + 16, t["tactics.formation"], _s.Current == Stage.FormationQuestion, _s.Yes, t);
-            Board(canvas);
+            Board(canvas, Y + 32);
             int[] roles = Roles[_s.Formation];
             for (int role = 0; role < 4; role++)
             {
@@ -285,9 +287,9 @@ public sealed class TacticsScreen : UiScreen
 
         // E18.l: the hack's board (02/87 background, tiles of row 1: white, green): 160 × 80 from (24, 32) with a 2-px white edge, the
         // halfway line at x 101, the goal box 26 wide from y 48 to 95, its side open from y 56 to 87.
-        private void Board(UiCanvas canvas)
+        internal static void Board(UiCanvas canvas, int y)
         {
-            int x = 24, y = Y + 32;
+            const int x = 24;
             canvas.Fill(x, y, 160, 80, UiColors.Text);
             canvas.Fill(x + 2, y + 2, 156, 76, UiColors.Board);
             canvas.Fill(x + 77, y, 2, 80, UiColors.Text);

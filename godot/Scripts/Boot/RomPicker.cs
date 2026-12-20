@@ -123,6 +123,10 @@ public partial class RomPicker : Control
             switch (item)
             {
                 case BootMenuScreen.Item.Play: GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.IntroView.ScenePath); break;   // E14.g, E18.q, E25.y
+                case BootMenuScreen.Item.Career:
+                    KunioSession.ResetGame();
+                    GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.CareerView.ScenePath);
+                    break;
                 case BootMenuScreen.Item.Network: GetTree().ChangeSceneToFile(Kunio.Client.Net.JoinScreen.ScenePath); break;     // E5.m
                 case BootMenuScreen.Item.Options: GetTree().ChangeSceneToFile(OptionsScreen.ScenePath); break;                  // E4.7.c
                 case BootMenuScreen.Item.Stats: Kunio.Client.Ui.Screens.StatisticsView.Open(view); break;
@@ -1773,15 +1777,18 @@ public partial class RomPicker : Control
             menu.Chosen += item => chosen = item;
             var pads = new byte[4];
             void Tap(byte bits) { pads[0] = bits; menu.Update(pads); pads[0] = 0; menu.Update(pads); }
-            Tap(PadBits.Up); Tap(PadBits.Up);
+            Tap(PadBits.Up); Tap(PadBits.Up); Tap(PadBits.Up);
             Tap(PadBits.A);
-            bool walk = chosen == BootMenuScreen.Item.Play && menu.Items.Count == 7;
+            bool walk = chosen == BootMenuScreen.Item.Play && menu.Items.Count == 8;
             // E22.o: the boot screen made before the pack draws with the pack's font once it is loaded (Cyrillic, not boxes).
             bool font = _boot == null || KunioSession.Content == null || _boot.Canvas.Font.Covers("Ж");
             if (!before || !walk || !font) throw new InvalidOperationException($"boot menu: before={before} walk={walk} chosen={chosen} font={font}");
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e22m-boot.png")); }
+            Tap(PadBits.Down); Tap(PadBits.A);
+            if (chosen != BootMenuScreen.Item.Career) throw new InvalidOperationException("No career on boot menu");
+            Kunio.Client.Ui.Screens.CareerView.Smoke(this, shots);
             Tap(PadBits.Down); Tap(PadBits.Down); Tap(PadBits.Down); Tap(PadBits.A);
             if (chosen != BootMenuScreen.Item.Stats) throw new InvalidOperationException("No archive on boot menu");
             StatisticsSmoke(view, shots);
@@ -1835,6 +1842,7 @@ public partial class RomPicker : Control
     {
         if (loaded && _boot?.IsInsideTree() == true) _boot.ReloadContent();              // E22.o: the pack's font (Cyrillic) once it is loaded
         _menu.Enable(BootMenuScreen.Item.Play, loaded);
+        _menu.Enable(BootMenuScreen.Item.Career, loaded);
         _menu.Enable(BootMenuScreen.Item.Classic, loaded);
         _menu.Enable(BootMenuScreen.Item.Capture, loaded);
         _menu.Enable(BootMenuScreen.Item.Network, network || _menu.IsEnabled(BootMenuScreen.Item.Network));
