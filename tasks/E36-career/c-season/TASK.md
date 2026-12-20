@@ -34,4 +34,3 @@ Run Game.Core.Tests filtered on ClassicCareer and affected menus, Game.Content.T
 
 ## Done when
 - [x] Reachable from the career, covered by tests, localized and documented.
-
