@@ -153,9 +153,10 @@ public sealed class CommentaryTests
     private static void CheckExpressions(Func<Hud> create, int width, byte[] palette, ClassicViewRule view)
     {
         int left = (width + Hud.MapWidth) / 2 + 2, box = width - left;
-        var sheet = new byte[3 * box * 3 * Hud.Height];
+        int height = Hud.HeightFor(width);
+        var sheet = new byte[3 * box * 3 * height];
         var ram = new byte[ClassicMatch.StateSize];
-        var canvas = new byte[width * Hud.Height];
+        var canvas = new byte[width * height];
         var state = new ClassicStepState();
         int index = 0;
         void Cell(MatchAction action, int detail, int age, bool repeat = false)
@@ -173,11 +174,12 @@ public sealed class CommentaryTests
             hud.Advance(ram, [fact]);
             for (int i = 0; i < age; i++) hud.Advance(ram, []);
             hud.Render(ram, state, canvas, width, 0);
-            for (int r = 1; r < Hud.Height - 1; r++)
+            int inset = width == ModernView.ClassicWidth ? 0 : 1;
+            for (int r = inset; r < height - inset; r++)
             {
                 Assert.Equal(Hud.Frame, canvas[r * width + left]);
                 Assert.Equal(Hud.Frame, canvas[r * width + width - (width == 256 ? 1 : 3)]);
-                canvas.AsSpan(r * width + left, box).CopyTo(sheet.AsSpan(((index / 3 * Hud.Height + r) * 3 + index % 3) * box, box));
+                canvas.AsSpan(r * width + left, box).CopyTo(sheet.AsSpan(((index / 3 * height + r) * 3 + index % 3) * box, box));
             }
             index++;
         }
@@ -190,7 +192,7 @@ public sealed class CommentaryTests
         Cell(MatchAction.Contact, 0x0F, 2, true);
         Cell(MatchAction.Pass, 0, 1, true);
         Cell(MatchAction.ThrowIn, 0, 6, true);
-        Save(sheet, 3 * box, 3 * Hud.Height, palette, $"{view}-expressions");
+        Save(sheet, 3 * box, 3 * height, palette, $"{view}-expressions");
     }
 
     private static void Save(byte[] canvas, int width, int height, byte[] palette, string name)

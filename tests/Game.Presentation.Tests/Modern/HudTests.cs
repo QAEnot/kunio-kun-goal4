@@ -80,10 +80,10 @@ public sealed class HudTests
         Assert.Equal("G 3-2", Read(wide, Lx, Ly + 27, 6));
         Assert.Equal("M 1-2", Read(wide, Lx, Ly + 36, 6));
         const int width = ModernView.ClassicWidth;
-        var compact = new byte[width * Hud.Height];
+        var compact = new byte[width * Hud.CompactHeight];
         hud.Render(ram, new ClassicStepState(), compact, width, 0);
-        Assert.Equal("G 3-2", Read(compact, 3, 18, 6, width: width));
-        Assert.Equal("M 1-2", Read(compact, 3, 26, 6, width: width));
+        Assert.Equal("G 3-2", Read(compact, 3, 21, 6, width: width));
+        Assert.Equal("M 1-2", Read(compact, 3, 30, 6, width: width));
 
         hud.SetSeries(new MatchConfig(mode: MatchMode.PenaltyTraining), series);
         Assert.Null(hud.SeriesWins);
@@ -188,7 +188,7 @@ public sealed class HudTests
             var (c, ram) = Render(hud, r => r[address] = 1);
             Assert.Equal("LOSS", Read(c, Lx + 16, Ly + 9, 4, 0x28));
             hud.Render(ram, new ClassicStepState(), c, 256, 0);
-            Assert.Equal("LOSS", Read(c, 19, 10, 4, 0x28, 256));
+            Assert.Equal("LOSS", Read(c, 19, 12, 4, 0x28, 256));
         }
         Assert.Equal("0:00", Read(Render(hud, _ => { }).Canvas, Lx + 16, Ly + 9, 4));
         Assert.Equal("0:01", Read(Render(hud, r => r[0x5BF] = r[0x5C3] = 1).Canvas, Lx + 16, Ly + 9, 4));
@@ -210,7 +210,7 @@ public sealed class HudTests
             Assert.True(arrows.Add(Convert.ToHexString(wide)));
             ram[0x5FE] |= 31;
             hud.Render(ram, new ClassicStepState(), c, 256, 0);
-            Assert.Equal(wide, Arrow(256, 3, 35));
+            Assert.Equal(wide, Arrow(256, 3, 40));
         }
     }
 
@@ -241,14 +241,15 @@ public sealed class HudTests
             var hud = new Hud(Glyph, new HudLabels(), image, Strings.Create("en").Get);
             var state = new ClassicStepState();
             var ram = new byte[ClassicMatch.StateSize];
-            var c = new byte[width * Hud.Height];
+            int height = Hud.HeightFor(width);
+            var c = new byte[width * height];
             int scale = width == 256 ? 1 : 2;
             int x = width == 256 ? 215 : width - 47;
-            int y = Hud.Height - (width == 256 ? 2 : 3) - 22 * scale;
+            int y = height - (width == 256 ? 4 : 3) - 22 * scale;
             byte[] Area(int x0, int y0, int w, int h) => Enumerable.Range(y0, h)
                 .SelectMany(row => c.AsSpan(row * width + x0, w).ToArray()).ToArray();
             hud.Render(ram, state, c, width, 0);
-            byte[] Map() => Area((width - Hud.MapWidth) / 2 - 1, 1, Hud.MapWidth + 2, Hud.MapHeight + 2);
+            byte[] Map() => Area((width - Hud.MapWidth) / 2 - 1, 0, Hud.MapWidth + 2, height);
             var map = Map();
             var faces = new HashSet<string>();
             foreach (MatchFact[] facts in new[] { Array.Empty<MatchFact>(), new[] { new MatchFact(MatchAction.Pass, 1) },
@@ -265,11 +266,11 @@ public sealed class HudTests
                 Assert.Equal(previous, c);
             }
             int left = (width - Hud.MapWidth) / 2;
-            byte[] boxes = Area(0, 0, left, Hud.Height).Concat(Area(left + Hud.MapWidth, 0, left, Hud.Height)).ToArray();
+            byte[] boxes = Area(0, 0, left, height).Concat(Area(left + Hud.MapWidth, 0, left, height)).ToArray();
             hud.Render(ram, state, c, width, 0, art, 16);
             Assert.NotEqual(map, Map());
             Assert.Contains((byte)0x37, Map());
-            Assert.Equal(boxes, Area(0, 0, left, Hud.Height).Concat(Area(left + Hud.MapWidth, 0, left, Hud.Height)));
+            Assert.Equal(boxes, Area(0, 0, left, height).Concat(Area(left + Hud.MapWidth, 0, left, height)));
         }
     }
 
@@ -323,21 +324,22 @@ public sealed class HudTests
         {
             r[0x52E] = 0x12; r[0x52F] = 0x34; r[0x5FD] = 9; r[0x5FE] = 0x40; r[0x327 + 12] = 2;
         }, pause: 2);
-        var c = new byte[width * Hud.Height];
+        var c = new byte[width * Hud.CompactHeight];
         hud.Render(ram, new ClassicStepState { Pause = 2 }, c, width, 0);
-        Assert.Equal("Пауза12", Read(c, 3, 2, 7, width: width));
-        Assert.Equal("G 12-34", Read(c, 3, 18, 7, width: width));
-        Assert.Equal("M 10-11", Read(c, 3, 26, 7, width: width));
-        Assert.Contains((byte)0x28, c.AsSpan(38 * width + 3, 8).ToArray());
-        Assert.Equal(Hud.MeterOn, c[46 * width + 11]);
-        Assert.Equal(Hud.MeterOff, c[46 * width + 23]);
-        Assert.Equal("LIVE", Read(c, 209, 20, 4, width: width));
-        for (int y = 1; y < Hud.Height - 1; y++)
+        Assert.Equal("Пауза12", Read(c, 3, 3, 7, width: width));
+        Assert.Equal("G 12-34", Read(c, 3, 21, 7, width: width));
+        Assert.Equal("M 10-11", Read(c, 3, 30, 7, width: width));
+        Assert.Contains((byte)0x28, c.AsSpan(43 * width + 3, 8).ToArray());
+        Assert.Equal(Hud.MeterOn, c[51 * width + 11]);
+        Assert.Equal(Hud.MeterOff, c[51 * width + 23]);
+        Assert.Equal("LIVE", Read(c, 209, 22, 4, width: width));
+        for (int y = 0; y < Hud.MapHeight; y++)
         {
-            Assert.True(wide.AsSpan((Top + y) * W + Hud.MapLeft - 1, Hud.MapWidth + 2)
-                .SequenceEqual(c.AsSpan(y * width + 63, Hud.MapWidth + 2)));
-            foreach (int x in new[] { 0, 61, 194, 255 }) Assert.Equal(Hud.Frame, c[y * width + x]);
+            Assert.True(wide.AsSpan((Top + Hud.MapTop + y) * W + Hud.MapLeft, Hud.MapWidth)
+                .SequenceEqual(c.AsSpan((5 + y) * width + 64, Hud.MapWidth)));
         }
+        for (int y = 0; y < Hud.CompactHeight; y++)
+            foreach (int x in new[] { 0, 61, 63, 192, 194, 255 }) Assert.Equal(Hud.Frame, c[y * width + x]);
     }
 
     /// <summary>On a real match the panel replaces the classic status bar and the map shows the field's lines. With KUNIO_SCREENSHOTS
@@ -368,7 +370,7 @@ public sealed class HudTests
         p.StepState.Facts = new List<MatchFact>();
         ModernView.Attach(p, hud);
         int width = ModernView.Width(rule), height = ModernView.Height(rule);
-        int panel = ClassicPresentation.FieldLines + (height - ModernView.WideHeight) / 2;
+        int panel = ClassicPresentation.FieldLines;
         var canvas = new byte[width * height];
         string? folder = Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
         byte[]? palette = pack?.SystemPalette;
@@ -388,9 +390,18 @@ public sealed class HudTests
                 ModernView.Compose(p, frame, canvas, hud);
                 if (!p.FieldViewRendered) return;
                 fieldFrames++;
-                Assert.Equal(Hud.Frame, canvas[(panel + 1) * width + 2]);
                 if (rule == ClassicViewRule.Classic)
-                    Assert.False(canvas.AsSpan((panel + Hud.Height) * width).ContainsAnyExcept(Hud.Backdrop));
+                {
+                    foreach (int x in (ReadOnlySpan<int>)[2, 128, 253])
+                    {
+                        Assert.Equal(Hud.Frame, canvas[panel * width + x]);
+                        Assert.Equal(Hud.Frame, canvas[(height - 1) * width + x]);
+                    }
+                    var ground = hud.Map.Slice(hud.Map.Length - Hud.MapWidth);
+                    Assert.True(ground.SequenceEqual(canvas.AsSpan((panel + 1) * width + 64, Hud.MapWidth)));
+                    Assert.True(ground.SequenceEqual(canvas.AsSpan((height - 2) * width + 64, Hud.MapWidth)));
+                }
+                else Assert.Equal(Hud.Frame, canvas[(panel + 1) * width + 2]);
                 for (int y = 0; y < ClassicPresentation.FieldLines; y++)
                     Assert.True(canvas.AsSpan(y * width, width).SequenceEqual(p.ViewPixels.AsSpan(y * width, width)));
                 // Lit field (palette $37 $0F $17 on ground): the lines are the light colour.

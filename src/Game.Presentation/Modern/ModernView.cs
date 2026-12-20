@@ -14,7 +14,7 @@ namespace Kunio.Game.Presentation.Modern
     /// HUD (E14.f) replaces it (the sides are black, NES colour $0F). Screens without a field view (menus, score sub-screens) are the console frame centred
     /// (pillarbox), lines 3-236.</item>
     /// <item><b>4:3</b> (<see cref="ClassicViewRule.Classic"/>): 256 × 240, the same layers through the original window:
-    /// field lines from <see cref="ClassicPresentation.ViewPixels"/>, the compact HUD centred below them.</item>
+    /// field lines from <see cref="ClassicPresentation.ViewPixels"/>, the compact HUD fills lines 184-239.</item>
     /// </list>
     /// Sprites keep their size: one canvas pixel is one NES pixel in both formats.
     /// </summary>
@@ -72,11 +72,8 @@ namespace Kunio.Game.Presentation.Modern
             presentation.ViewPixels.AsSpan().CopyTo(canvas);
             if (hud != null)
             {
-                int padding = (height - WideHeight) / 2;
-                canvas.Slice(ClassicPresentation.FieldLines * width, padding * width).Fill(backdrop);
-                hud.Render(presentation.FrameRam, presentation.StepState, canvas, width, ClassicPresentation.FieldLines + padding,
+                hud.Render(presentation.FrameRam, presentation.StepState, canvas, width, ClassicPresentation.FieldLines,
                     presentation.Stadium, presentation.GoalBandFrame);
-                canvas.Slice((height - padding) * width, padding * width).Fill(backdrop);
                 return;
             }
             else
