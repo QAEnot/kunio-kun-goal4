@@ -1,5 +1,11 @@
 # Dedicated server: deploy guide
 
+Direct play requires a DTLS-capable client and server. Upgrade legacy installations manually on both
+sides and use a strong unique room key. Remove legacy `admin <name>` lines from server.conf and
+`--admin <name>` arguments. The first player hosts initially. Use the authenticated CLI commands
+`admin players` and `admin host <id>` to change the host. Keep the API on loopback.
+
+
 The dedicated server (`Kunio.Game.Server host`, `docs/NETPLAY.md` §11) runs one netplay room on a UDP port. Players need its
 address, the port and the room key. It is meant for any small VDS: measured about 70 MB RAM with an open room (Windows build); the
 network plan is about 30 KB/s upload with 12 players (`docs/NETPLAY.md` §3).
@@ -125,7 +131,7 @@ CLI on the server (same API, reads the port and the token file from `server.conf
 
 ## Options
 
-`host --help` lists them: `--port`, `--key-file`, `--allow`, `--max-players`, `--pack`, `--mods`, `--admin`, `--name`, `--log`,
+`host --help` lists them: `--port`, `--key-file`, `--allow`, `--max-players`, `--pack`, `--mods`, `--name`, `--log`,
 `--config`, `--admin-port`, `--admin-token-file`, `--admin-bind`, `--max-spectators`, `--update`, `--update-rate`. Exit codes: 0 stopped, 1 cannot start (key, pack, port or allowlist), 2 bad arguments.
 
 - **Allowlist**: one IPv4 or IPv6 address or CIDR network per line (`203.0.113.7`, `198.51.100.0/24`, `2001:db8::/32`), `#`

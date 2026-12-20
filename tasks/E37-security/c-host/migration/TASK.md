@@ -1,7 +1,7 @@
 ---
 id: E37.c.1
 title: Remove retired name-based host options from deployment examples
-status: todo
+status: done
 estimate: 15m
 depends: E37.c
 scope: tasks/E37-security/c-host/migration/; docs/NETPLAY.md; deploy/README.md; deploy/server.conf; deploy/Dockerfile; src/Game.Net/Lobby/Lobby.cs
@@ -37,5 +37,5 @@ git diff --check
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] All usage examples reflect the new policy.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] All usage examples reflect the new policy.
+- [x] Record evidence, open questions and verification in `NOTES.md`.

@@ -113,7 +113,7 @@ namespace Kunio.Game.Net.Lobbies
         /// <summary>The live series (do not change it from outside).</summary>
         public Series Series { get; private set; }
 
-        /// <summary>The host's player id, 0 when the room is empty. The first player to join, or set by the server (`--admin`).</summary>
+        /// <summary>The host's player id, 0 when the room is empty. The first player to join, or assigned by the server operator.</summary>
         public int Host { get; private set; }
 
         /// <summary>E20.e/E20.k: the match's kits by screen side (side 0 the left: config team <see cref="MatchConfig.HostTeam"/>), from

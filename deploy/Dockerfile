@@ -30,5 +30,5 @@ EXPOSE 7777/udp
 EXPOSE 7780/tcp
 VOLUME ["/data"]
 # Defaults (relative to /data): key.txt, packs/classic, UDP 7777. More options follow the image name, e.g.
-#   docker run ... kunio-server --config server.conf      or      ... kunio-server --allow allow.txt --admin Kunio
+#   docker run ... kunio-server --config server.conf      or      ... kunio-server --allow allow.txt
 ENTRYPOINT ["dotnet", "/app/Kunio.Game.Server.dll", "host"]
