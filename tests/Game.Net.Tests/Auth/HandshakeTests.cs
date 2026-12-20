@@ -214,6 +214,42 @@ public sealed class HandshakeTests
     }
 
     [Fact]
+    public void ExpiryReclaimsOneOffAddressesWithoutASecondAttempt()
+    {
+        var limiter = new AttemptLimiter();
+        for (int i = 0; i < AttemptLimiter.MaxAddresses + 1; i++) limiter.Fail(i.ToString(), 10);
+        Assert.Equal(AttemptLimiter.MaxAddresses, limiter.Tracked);
+        Assert.True(limiter.Blocked("new", 10));
+        Assert.False(limiter.Blocked("new", 10 + limiter.WindowMs));
+        Assert.Equal(0, limiter.Tracked);
+        limiter.Fail("one", 100000);
+        limiter.Fail("one", 100001);
+        limiter.Fail("one", 100002);
+        Assert.True(limiter.Blocked("one", 159999));
+        Assert.False(limiter.Blocked("one", 160000));
+        Assert.Equal(1, limiter.Tracked);
+    }
+
+    [Fact]
+    public void PendingHandshakesAreBoundedAndExpire()
+    {
+        var room = new Room();
+        var active = room.Join();
+        room.Run(300);
+        Assert.Equal(HandshakeState.Welcomed, active.State);
+        for (int i = 0; i <= Welcome.MaxPlayerId; i++) room.Raw();
+        room.Run(300);
+        Assert.Single(room.Failures, s => s == "pending handshake limit");
+        room.Run(ServerHandshake.TimeoutMs);
+        Assert.Equal(Welcome.MaxPlayerId, room.Failures.Count(s => s == "timeout"));
+        Assert.Single(room.Handshake.Peers);
+        var next = room.Join();
+        room.Run(300);
+        Assert.Equal(HandshakeState.Welcomed, next.State);
+        Assert.Equal(2, room.Handshake.Peers.Count);
+    }
+
+    [Fact]
     public void RateLimit()
     {
         var room = new Room();

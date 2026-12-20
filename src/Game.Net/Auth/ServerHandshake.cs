@@ -149,8 +149,15 @@ namespace Kunio.Game.Net.Authentication
         /// <summary>The welcomed peers by peer id (until they disconnect).</summary>
         public IReadOnlyDictionary<int, AuthenticatedPeer> Peers => _done;
 
-        public void OnConnected(int peer) =>
+        public void OnConnected(int peer)
+        {
+            if (_peers.Count >= Welcome.MaxPlayerId)
+            {
+                Drop(peer, "pending handshake limit");
+                return;
+            }
             _peers[peer] = new Pending { Stage = Stage.AwaitHello, Deadline = _clock() + TimeoutMs };
+        }
 
         /// <summary>Handles a packet of a peer still in the handshake; false for welcomed or unknown peers (not the handshake's).</summary>
         public bool OnReceived(int peer, ReadOnlySpan<byte> data)

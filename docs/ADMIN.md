@@ -60,7 +60,10 @@ Files next to the config file (or the current folder without `--config`):
   applied action, and publishes it with `Volatile.Write`. HTTP threads only read the latest one.
 - **Actions.** An HTTP handler puts an `AdminRequest` (action + `TaskCompletionSource<AdminResult>`) into a `ConcurrentQueue`; the
   loop drains the queue after `core.Tick()` and completes each request on the loop thread. The handler waits at most 2 s (else 503
-  `timeout`; the action may still apply and is in the log). Actions are applied in arrival order.
+  `timeout`; the action may still apply and is in the log). Actions are applied in arrival order. At most 16 actions wait for a tick.
+  A full queue returns 503 immediately without enqueueing. Check the log before retrying a 503.
+  Authentication failure tracking expires unused addresses across the sliding window. At the 4096-address
+  limit, new sources wait for space. The same address budget applies independently to direct handshakes.
 - **Log.** `ServerLog` also writes into a ring buffer of 2 000 lines, each `{ seq, time, text }` (`seq` from 1, increasing for the
   life of the process; `time` UTC ISO-8601). Thread-safe (a lock; lines are short).
 - **Room reopen** (RoomClosed, restart, NETPLAY.md §11): the admin host keeps running and works on the new `ServerCore`; the

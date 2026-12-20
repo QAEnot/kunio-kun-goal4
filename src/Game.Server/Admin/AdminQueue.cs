@@ -11,12 +11,18 @@ namespace Kunio.Game.Server.Admin;
 public sealed class AdminQueue
 {
     public const int WaitMs = 2000;
+    private int _pending;
 
     private readonly ConcurrentQueue<(Func<ServerCore, string> Apply, TaskCompletionSource<string> Done)> _queue = new();
 
-    /// <summary>Queues <paramref name="apply"/> (empty when applied, else why not); null when the loop did not answer in time.</summary>
+    /// <summary>Queues <paramref name="apply"/> (empty when applied, else why not); null on saturation or timeout.</summary>
     public async Task<string?> Run(Func<ServerCore, string> apply, CancellationToken cancel = default)
     {
+        if (Interlocked.Increment(ref _pending) > AdminHost.MaxConnections)
+        {
+            Interlocked.Decrement(ref _pending);
+            return null;
+        }
         var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         _queue.Enqueue((apply, done));
         Task finished = await Task.WhenAny(done.Task, Task.Delay(WaitMs, cancel)).ConfigureAwait(false);
@@ -27,8 +33,10 @@ public sealed class AdminQueue
     public int Drain(ServerCore core)
     {
         int n = 0;
-        while (_queue.TryDequeue(out var r))
+        // Bound each tick even if more HTTP requests arrive while an action runs.
+        while (n < AdminHost.MaxConnections && _queue.TryDequeue(out var r))
         {
+            Interlocked.Decrement(ref _pending);
             try
             {
                 r.Done.TrySetResult(r.Apply(core));

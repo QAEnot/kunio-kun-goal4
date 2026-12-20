@@ -1,7 +1,7 @@
 ---
 id: E37.e.1
 title: Bound retained authentication state and pending admin commands
-status: todo
+status: done
 estimate: 55m
 depends: E37.e
 scope: tasks/E37-security/e-limits/bounds/; src/Game.Net/Auth/AttemptLimiter.cs; src/Game.Net/Auth/ServerHandshake.cs; src/Game.Net/Transport/DtlsLayer.cs; src/Game.Server/Admin/AdminQueue.cs; tests/Game.Net.Tests/Auth/HandshakeTests.cs; tests/Game.Server.Tests/Admin/AdminHostTests.cs; docs/ADMIN.md
@@ -38,5 +38,5 @@ python scripts/task.py test Game.Server.Tests "AdminHostTests|AdminActionTests"
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] Tests cover saturation and recovery with no loss of existing active state.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] Tests cover saturation and recovery with no loss of existing active state.
+- [x] Record evidence, open questions and verification in `NOTES.md`.

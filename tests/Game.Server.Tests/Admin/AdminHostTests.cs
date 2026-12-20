@@ -185,6 +185,21 @@ public sealed class AdminHostTests
     }
 
     [Fact]
+    public async Task AdminQueueBoundsOutstandingWorkAndRecovers()
+    {
+        var queue = new AdminQueue();
+        var room = new MemoryRoom();
+        var accepted = Enumerable.Range(0, AdminHost.MaxConnections)
+            .Select(i => queue.Run(_ => i.ToString())).ToArray();
+        Assert.Null(await queue.Run(_ => "overflow"));
+        Assert.Equal(AdminHost.MaxConnections, queue.Drain(room.Core));
+        Assert.Equal(Enumerable.Range(0, AdminHost.MaxConnections).Select(i => i.ToString()), await Task.WhenAll(accepted));
+        var after = queue.Run(_ => "ready");
+        Assert.Equal(1, queue.Drain(room.Core));
+        Assert.Equal("ready", await after);
+    }
+
+    [Fact]
     public async Task AdminQueueRunsOnTheLoopThread()
     {
         (AdminHost host, _, MemoryRoom room) = await Start();
