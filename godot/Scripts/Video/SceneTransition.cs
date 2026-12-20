@@ -36,9 +36,7 @@ public partial class SceneTransition : Control
     {
         if (field)
         {
-            int band = width == ModernView.ClassicWidth
-                ? ModernView.ClassicHeight - Kunio.Game.Presentation.ClassicPresentation.FieldLines : Hud.Height;
-            rgb = rgb[..^(width * 3 * band)];
+            rgb = rgb[..^(width * 3 * Hud.HeightFor(width))];
         }
         return !rgb.ContainsAnyExcept((byte)0);
     }

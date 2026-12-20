@@ -180,7 +180,7 @@ namespace Kunio.Game.Presentation.Modern
             if (portrait)
             {
                 int px = compact ? centre - PortraitWidth / 2 : right - 4 - PortraitWidth * scale;
-                int py = top + Height - (compact ? 2 : 3) - PortraitHeight * scale;
+                int py = top + HeightFor(width) - (compact ? 4 : 3) - PortraitHeight * scale;
                 for (int y = 0; y < PortraitHeight * scale; y++)
                 {
                     var row = canvas.Slice((py + y) * width + px - 3, PortraitWidth * scale + 6);
@@ -196,7 +196,7 @@ namespace Kunio.Game.Presentation.Modern
             string live = _translate?.Invoke("hud.live") ?? "LIVE";
             if (live.Length > 9) live = live.Substring(0, 9);
             if (ActorName != null)
-                DrawName(canvas, width, centre, top + (compact ? 2 : 5), compact ? 7 : 11);
+                DrawName(canvas, width, centre, top + (compact ? 3 : 5), compact ? 7 : 11);
             else if (!compact)
             {
                 int x = centre - live.Length * 4;
@@ -208,17 +208,15 @@ namespace Kunio.Game.Presentation.Modern
             {
                 string call = _translate?.Invoke(_commentary.Caption) ?? live;
                 int cells = compact ? 8 : 11;
-                int y = top + (compact ? (portrait ? 12 : 24) : 26);
-                if (compact && ActorName != null && portrait) y = top + 18;
+                int y = top + (compact && portrait ? (ActorName == null ? 15 : 21) : 26);
                 if (call.Length <= cells) CallLine(canvas, width, centre, y - 4, call, cells);
                 else
                 {
                     int split = call.LastIndexOf(' ', cells);
                     if (split < 1) split = cells;
                     string second = call.Substring(split).TrimStart();
-                    bool tight = compact && portrait && ActorName != null;
-                    CallLine(canvas, width, centre, y - (tight ? 8 : 9), call.Substring(0, split), cells);
-                    CallLine(canvas, width, centre, y + (tight ? 0 : 1), second, cells);
+                    CallLine(canvas, width, centre, y - 9, call.Substring(0, split), cells);
+                    CallLine(canvas, width, centre, y + 1, second, cells);
                 }
             }
             // In 4:3 the bars flank the smaller portrait.
@@ -227,7 +225,7 @@ namespace Kunio.Game.Presentation.Modern
                 for (int i = 0; i < count; i++)
                 {
                     int x = centre + side * ((compact ? 17 : 2) + i * (compact ? 3 : 4));
-                    int y = top + (compact && portrait ? 36 : !_commentary.Speaking && !compact ? 31 : 41);
+                    int y = top + (compact ? (portrait ? 40 : 45) : _commentary.Speaking ? 41 : 31);
                     int h = _commentary.Speaking ? (i * 3 + _commentary.Beat) % 5 : i % 2;
                     for (int dy = -h; dy <= h; dy++) canvas.Slice((y + dy) * width + x - 1, 2).Fill(MeterOn);
                 }

@@ -39,6 +39,8 @@ namespace Kunio.Game.Presentation.Modern
     public sealed partial class Hud
     {
         public const int Width = ModernView.WideWidth, Height = ModernView.HudLines;
+        public const int CompactHeight = ModernView.ClassicHeight - ClassicPresentation.FieldLines;
+        public static int HeightFor(int width) => width == ModernView.ClassicWidth ? CompactHeight : Height;
         public const int MapWidth = FieldLayer.Columns, MapHeight = FieldLayer.Rows;
         public const int MapLeft = (Width - MapWidth) / 2, MapTop = 2;
 
@@ -232,26 +234,29 @@ namespace Kunio.Game.Presentation.Modern
         public static byte Dim(byte c) => (c & 0x0F) >= 0x0D || c < 0x10 ? c : (byte)(c - 0x10);
 
         /// <summary>Draws the panel into <paramref name="canvas"/> (classic width or at least <see cref="Width"/>) from line
-        /// <paramref name="top"/>: <see cref="Height"/> lines.</summary>
+        /// <paramref name="top"/> for <see cref="HeightFor"/> lines.</summary>
         public void Render(ReadOnlySpan<byte> ram, ClassicStepState state, Span<byte> canvas, int width, int top,
             StadiumArt? stadium = null, int goalFrame = 0)
         {
             if (ram.Length < ClassicMatch.StateSize) throw new ArgumentException("2 KiB of RAM are required.", nameof(ram));
             if (state is null) throw new ArgumentNullException(nameof(state));
             bool compact = width == ModernView.ClassicWidth;
-            if ((!compact && width < Width) || canvas.Length < (top + Height) * width) throw new ArgumentException("The canvas is too small.", nameof(canvas));
-            for (int y = top; y < top + Height; y++) canvas.Slice(y * width, width).Fill(Backdrop);
+            int height = HeightFor(width);
+            if ((!compact && width < Width) || canvas.Length < (top + height) * width) throw new ArgumentException("The canvas is too small.", nameof(canvas));
+            canvas.Slice(top * width, height * width).Fill(Backdrop);
             // Keep the map and its markers pixel-for-pixel. In 4:3 each side has 62 px including the border.
             int map = (width - MapWidth) / 2;
             int left = compact ? 0 : 2;
             int right = map + MapWidth + 2;
             int clock = compact ? 62 : 68;
-            Box(canvas, width, left, top + 1, clock, Height - 2);
-            Box(canvas, width, right, top + 1, width - right - left, Height - 2);
-            Box(canvas, width, map - 1, top + MapTop - 1, MapWidth + 2, MapHeight + 2);
-            Clock(ram, state, canvas, width, left + (compact ? 3 : 6), top + (compact ? 2 : 4));
+            int inset = compact ? 0 : 1;
+            int mapOffset = (height - MapHeight) / 2;
+            Box(canvas, width, left, top + inset, clock, height - 2 * inset);
+            Box(canvas, width, right, top + inset, width - right - left, height - 2 * inset);
+            Box(canvas, width, map - 1, top + inset, MapWidth + 2, height - 2 * inset);
+            Clock(ram, state, canvas, width, left + (compact ? 3 : 6), top + (compact ? 3 : 4));
             if (!compact) Box(canvas, width, left + clock + 1, top + 1, map - 3 - left - clock, Height - 2);
-            Weather(ram, canvas, width, left + clock + 4, top + 4, map - 16);
+            Weather(ram, canvas, width, left + clock + 4, top + (compact ? 40 : 4), map - 16);
             if (goalFrame > 0 && stadium != null)
             {
                 // StadiumArt rows 24..26 begin five lines into the band. Centre the lettering
@@ -260,9 +265,20 @@ namespace Kunio.Game.Presentation.Modern
                 Span<byte> banner = stackalloc byte[MapWidth * lines];
                 stadium.RenderBand(goalFrame, banner, MapWidth, 5, lines);
                 for (int r = 0; r < lines; r++)
-                    banner.Slice(r * MapWidth, MapWidth).CopyTo(canvas.Slice((top + (Height - lines) / 2 + r) * width + map, MapWidth));
+                    banner.Slice(r * MapWidth, MapWidth).CopyTo(canvas.Slice((top + (height - lines) / 2 + r) * width + map, MapWidth));
             }
-            else MiniMap(ram, state.Humans, canvas, width, map, top + MapTop);
+            else
+            {
+                // The top edge includes a bright stadium strip. Extend the bare ground from the bottom
+                // into both margins before drawing markers, keeping the 1:8 map centred.
+                ReadOnlySpan<byte> ground = _map.AsSpan(_map.Length - MapWidth);
+                for (int row = inset + 1; row < mapOffset; row++)
+                {
+                    ground.CopyTo(canvas.Slice((top + row) * width + map, MapWidth));
+                    ground.CopyTo(canvas.Slice((top + height - 1 - row) * width + map, MapWidth));
+                }
+                MiniMap(ram, state.Humans, canvas, width, map, top + mapOffset);
+            }
             Broadcast(canvas, width, right, top, width - right - left, compact);
         }
 
@@ -284,7 +300,7 @@ namespace Kunio.Game.Presentation.Modern
                 if (human != 0) first += (human >= 10 ? "" : " ") + human.ToString(CultureInfo.InvariantCulture);
             }
             bool compact = width == ModernView.ClassicWidth;
-            int step = compact ? 8 : 9;
+            const int step = 9;
             Draw(canvas, width, x, y, first, Text);
 
             int half = ram[0x559] + 1;
@@ -403,11 +419,11 @@ namespace Kunio.Game.Presentation.Modern
                 for (int i = 0; i < meters.Length; i++)
                 {
                     int column = 3 + 12 * i;
-                    if (i == 0 && strength != 0) Arrow(canvas, width, column, y + 31, ram[0x5FE]);
-                    else Glyph(canvas, width, column, y + 31, WeatherIcons[i], Text);
+                    if (i == 0 && strength != 0) Arrow(canvas, width, column, y, ram[0x5FE]);
+                    else Glyph(canvas, width, column, y, WeatherIcons[i], Text);
                     for (int bar = 0; bar < 4; bar++)
                         for (int r = 0; r <= bar; r++)
-                            canvas.Slice((y + 42 - r) * width + column - 1 + bar * 3, 2).Fill(bar < meters[i] ? MeterOn : MeterOff);
+                            canvas.Slice((y + 11 - r) * width + column - 1 + bar * 3, 2).Fill(bar < meters[i] ? MeterOn : MeterOff);
                 }
                 return;
             }
