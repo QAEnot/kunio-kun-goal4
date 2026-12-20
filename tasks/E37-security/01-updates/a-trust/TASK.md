@@ -1,12 +1,12 @@
 ---
 id: E37.1.a
 title: Define publisher trust and plan signing and verification
-status: todo
+status: done
 estimate: 50m
 depends: E37.a
 scope: tasks/E37-security/01-updates/
 owner:
-assignee: claude
+assignee: codex
 needs:
 ---
 
@@ -41,6 +41,6 @@ python scripts/tasks.py --check
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] Each decision has an owner and a documented default or an open question.
-- [ ] The new cards cover package production, client enforcement and safe cancellation.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] Each decision has an owner and a documented default or an open question.
+- [x] The new cards cover package production, client enforcement and safe cancellation.
+- [x] Record evidence, open questions and verification in `NOTES.md`.
