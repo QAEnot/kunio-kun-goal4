@@ -141,6 +141,32 @@ namespace Kunio.Game.Core.Flow
             _pending[pad] = 0;
         }
 
+        // E32.l: the animation requests the pass or shot only if the player still owns the
+        // ball at release. Settle into ordinary possession when the juggle would expire
+        // during the swing or while the router is still waiting for a possible A+B.
+        internal static bool FinishingJuggle(ReadOnlySpan<byte> ram, int owner)
+        {
+            if (ram[0x5C] != 0 || ram[0x650 + owner] >= 0x80 || (ram[0x52A + (owner & 1)] & 0x80) == 0) return false;
+            int move = ram[0x459 + owner] & 0x7F;
+            if (move == 9 || move == 0x0A) return true;
+            if (move != 1 && move != 0x20 && move != 0x21 && move != 0x0F && move != 0x1D) return false;
+            int queued = ram[0x479 + owner]; // A turn can queue the action for one step.
+            if (queued == 9 || queued == 0x0A) return true;
+            // HumanWindow restores the resident pad after routing. For 12-player games
+            // read the owner's $0574 / $0578 gesture bytes from their own record.
+            if (ClassicStepState.Current?.Humans is { } humans)
+            {
+                int human = humans.HumanOf(owner);
+                if (human == 0) return false;
+                var record = humans.Record(human);
+                return (record[4] & 0x60) != 0 && record[5] < PairWindow;
+            }
+            for (int pad = 0; pad < Pads; pad++)
+                if (ram[0x568 + pad] == owner)
+                    return (ram[0x574 + pad] & 0x60) != 0 && ram[0x578 + pad] < PairWindow;
+            return false;
+        }
+
         /// <summary>E32.j: landing on a ground ball from above (ClassicBallContact.FieldPlayer) gives ball $12, then $11.
         /// Player bit $10 ties the feet to its height. On the first landing step $02 still carries the airborne bit.
         /// Exclude a jump away from the ball, which briefly retains the same possession bits.</summary>

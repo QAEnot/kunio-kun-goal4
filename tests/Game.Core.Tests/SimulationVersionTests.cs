@@ -19,6 +19,7 @@ public class SimulationVersionTests(ITestOutputHelper output)
         [4] = 0xA5F09BEA7FFD1D24UL, // E32.j: ball stand actions in Hack only
         [5] = 0xA5F09BEA7FFD1D24UL, // E35.b: contact ends authored skills in the same step. No skills in this match.
         [6] = 0xA5F09BEA7FFD1D24UL, // E35.c: the skill cursor carries the resolved hit. No skills in this match.
+        [7] = 0xA5F09BEA7FFD1D24UL, // E32.l: Hack only, keep possession through a running reception kick.
     };
 
     [SkippableFact]

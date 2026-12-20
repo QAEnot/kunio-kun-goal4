@@ -149,3 +149,5 @@ the linked file.
 - 2026-12-18: Hack skills, standing on the ball (corrects E32.i): short hop with B for a foot shot, any direction
   with B for a header, tap A to pass or hold A to shoot a pass. Aim as on the ground.
   [E32.j](../tasks/E32-t358-skills/j-standing-on-ball/NOTES.md)
+- 2026-12-20: Hack skills keep the running juggle. Its timer no longer cancels a human shot, pass or pass-shot.
+  Opponents can still intervene. Original keeps the ROM timing. [E32.l](../tasks/E32-t358-skills/l-juggle-release/NOTES.md)
