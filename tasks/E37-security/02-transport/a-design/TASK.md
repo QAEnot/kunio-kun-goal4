@@ -1,12 +1,12 @@
 ---
 id: E37.2.a
 title: Select a protected transport for direct play and plan compatibility tests
-status: todo
+status: done
 estimate: 55m
 depends: E37.a
 scope: tasks/E37-security/02-transport/
 owner:
-assignee: claude
+assignee: codex
 needs:
 ---
 
@@ -40,6 +40,6 @@ python scripts/tasks.py --check
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] The recommendation lists tradeoffs, supported platforms and pending decisions.
-- [ ] Scoped follow-ups include a successful protected session, rejected unauthenticated traffic and reconnect coverage.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] The recommendation lists tradeoffs, supported platforms and pending decisions.
+- [x] Scoped follow-ups include a successful protected session, rejected unauthenticated traffic and reconnect coverage.
+- [x] Record evidence, open questions and verification in `NOTES.md`.
