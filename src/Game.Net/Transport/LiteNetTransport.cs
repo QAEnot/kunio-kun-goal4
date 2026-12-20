@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
+using Kunio.Game.Net.Authentication;
 using LiteNetLib;
 using LiteNetLib.Utils;
 
@@ -8,8 +9,8 @@ namespace Kunio.Game.Net.Transport
 {
     /// <summary>
     /// <see cref="ITransport"/> over UDP with LiteNetLib (E5.b, NETPLAY.md §2). Channel 0 is <see cref="DeliveryMethod.ReliableOrdered"/>,
-    /// channel 1 <see cref="DeliveryMethod.Unreliable"/>, channel 2 (E30.g) <see cref="DeliveryMethod.ReliableUnordered"/>. LiteNetLib's connection key is not used (it travels in clear): every request
-    /// the allow callback admits is accepted with an empty key, and the application handshake (E5.d) authenticates. Peer ids are
+    /// channel 1 <see cref="DeliveryMethod.Unreliable"/>, channel 2 (E30.g) <see cref="DeliveryMethod.ReliableUnordered"/>. DTLS protects the entire UDP payload. Every request
+    /// the allow callback admits uses an empty LiteNetLib key. The application handshake (E5.d) runs inside DTLS. Peer ids are
     /// LiteNetLib's <see cref="NetPeer.Id"/>.
     /// <para>E30.s: LiteNetLib keeps at most 64 packets of about 1 KB unacknowledged per channel and sends the next ones only on its
     /// 15 ms tick, so one channel carries 64 KB per round trip + tick: 0.8 MiB/s at 50 ms. Bulk messages therefore go in turn over
@@ -36,11 +37,15 @@ namespace Kunio.Game.Net.Transport
         private readonly Func<IPEndPoint, bool>? _allow;
         private readonly bool _server;
 
-        private LiteNetTransport(bool server, Func<IPEndPoint, bool>? allow)
+        private readonly DtlsLayer _dtls;
+        private IPEndPoint? _connecting;
+
+        private LiteNetTransport(bool server, Func<RoomKey> key, Func<IPEndPoint, bool>? allow)
         {
             _server = server;
             _allow = allow;
-            _manager = new NetManager(_listener) { AutoRecycle = true, ChannelsCount = BulkChannels };
+            _dtls = new DtlsLayer(server, key, (ep, data) => DtlsLayer.SendRecord(_manager!, ep, data));
+            _manager = new NetManager(_listener, _dtls) { AutoRecycle = true, ChannelsCount = BulkChannels };
             _listener.ConnectionRequestEvent += OnRequest;
             _listener.PeerConnectedEvent += peer =>
             {
@@ -49,6 +54,7 @@ namespace Kunio.Game.Net.Transport
             };
             _listener.PeerDisconnectedEvent += (peer, info) =>
             {
+                _dtls.Forget(peer);
                 _peers.Remove(peer.Id);
                 _bulk.Remove(peer.Id);
                 Disconnected?.Invoke(peer.Id, info.Reason.ToString());
@@ -64,23 +70,24 @@ namespace Kunio.Game.Net.Transport
 
         /// <summary>A server on <paramref name="port"/> (0: any free port, see <see cref="LocalPort"/>). <paramref name="allow"/> decides
         /// each connection request by its endpoint before it is accepted (the dedicated server's allowlist); null: everyone.</summary>
-        public static LiteNetTransport Listen(int port, Func<IPEndPoint, bool>? allow = null)
+        public static LiteNetTransport Listen(int port, Func<RoomKey> key, Func<IPEndPoint, bool>? allow = null)
         {
-            var t = new LiteNetTransport(true, allow);
+            if (key == null) throw new ArgumentNullException(nameof(key));
+            var t = new LiteNetTransport(true, key, allow);
             if (!t._manager.Start(port)) { t.Dispose(); throw new InvalidOperationException($"Cannot listen on UDP port {port}."); }
             return t;
         }
 
         /// <summary>A client connecting to <paramref name="host"/>:<paramref name="port"/>; <see cref="Connected"/> follows when the
         /// server accepts, <see cref="Disconnected"/> when it rejects or does not answer.</summary>
-        public static LiteNetTransport Connect(string host, int port)
+        public static LiteNetTransport Connect(string host, int port, RoomKey key)
         {
-            var t = new LiteNetTransport(false, null);
+            if (key == null) throw new ArgumentNullException(nameof(key));
+            var remote = new IPEndPoint(NetUtils.ResolveAddress(host), port);
+            var t = new LiteNetTransport(false, () => key, null);
             if (!t._manager.Start()) { t.Dispose(); throw new InvalidOperationException("Cannot open a UDP socket."); }
-            var request = new NetDataWriter();
-            request.Put(string.Empty);                                                   // the key, as Connect(host, port, "")
-            request.Put((byte)BulkChannels);
-            t._manager.Connect(host, port, request);
+            t._connecting = remote;
+            t._dtls.Begin(remote);
             return t;
         }
 
@@ -109,7 +116,24 @@ namespace Kunio.Game.Net.Transport
             p.Send(data.ToArray(), channel == Channels.Reliable ? DeliveryMethod.ReliableOrdered : DeliveryMethod.Unreliable);
         }
 
-        public void Poll() => _manager.PollEvents();
+        public void Poll()
+        {
+            if (_connecting != null && (_dtls.Ready || _dtls.Failed))
+            {
+                var endpoint = _connecting;
+                _connecting = null;
+                if (_dtls.Failed)
+                {
+                    Disconnected?.Invoke(-1, "DTLS failed: check the room key and server version");
+                    return;
+                }
+                var request = new NetDataWriter();
+                request.Put(string.Empty);
+                request.Put((byte)BulkChannels);
+                _manager.Connect(endpoint, request);
+            }
+            _manager.PollEvents();
+        }
 
         public void Disconnect(int peer)
         {
@@ -120,7 +144,11 @@ namespace Kunio.Game.Net.Transport
 
         public int RoundTripMs(int peer) => _peers.TryGetValue(peer, out NetPeer? p) ? p.RoundTripTime : -1;
 
-        public void Dispose() => _manager.Stop();
+        public void Dispose()
+        {
+            _manager.Stop();
+            _dtls.Dispose();
+        }
 
         private void OnRequest(ConnectionRequest request)
         {

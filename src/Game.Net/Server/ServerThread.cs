@@ -39,10 +39,10 @@ namespace Kunio.Game.Net.Server
         {
             if (options is null) throw new ArgumentNullException(nameof(options));
             Stopwatch watch = Stopwatch.StartNew();
-            ITransport transport = (ITransport?)relay ?? LiteNetTransport.Listen(port);
+            ServerOptions o = options(() => watch.ElapsedMilliseconds);
+            ITransport transport = (ITransport?)relay ?? LiteNetTransport.Listen(port, () => o.Key);
             try
             {
-                ServerOptions o = options(() => watch.ElapsedMilliseconds);
                 var server = new ServerThread(transport, new ServerCore(transport, o),
                     transport is LiteNetTransport udp ? udp.LocalPort : port);
                 server._thread.Start();

@@ -97,7 +97,7 @@ public sealed class AdminSmokeTests
             var notices = new List<ServerNotice>();
             NetClient Bot(string name)
             {
-                var c = new NetClient(LiteNetTransport.Connect("127.0.0.1", udp), RoomKey.FromText("smoke-room-key"), Hello.CurrentGameVersion,
+                var c = new NetClient(LiteNetTransport.Connect("127.0.0.1", udp, RoomKey.FromText("smoke-room-key")), RoomKey.FromText("smoke-room-key"), Hello.CurrentGameVersion,
                     name, hash, content.PackList, () => clock.ElapsedMilliseconds, start => ClassicNetMatch.Create(content.Rom, start.Config, start.Seed));
                 c.NoticeReceived += n => { lock (notices) notices.Add(n); };
                 return c;

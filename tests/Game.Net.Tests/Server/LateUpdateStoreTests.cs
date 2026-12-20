@@ -100,7 +100,7 @@ public sealed class LateUpdateStoreTests
         using ServerThread host = ServerThread.Start(0, clock => new ServerOptions(RoomKey.FromText(ServerCoreTests.Key),
             ServerCoreTests.Version, ServerCoreTests.PackHash, clock, (_, _) => new ServerCoreTests.FakeMatch()));
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        using LiteNetTransport transport = LiteNetTransport.Connect("127.0.0.1", host.Port);
+        using LiteNetTransport transport = LiteNetTransport.Connect("127.0.0.1", host.Port, RoomKey.FromText(ServerCoreTests.Key));
         ClientHandshake? handshake = null;
         var offers = new List<UpdateOffer>();
         transport.Connected += peer =>

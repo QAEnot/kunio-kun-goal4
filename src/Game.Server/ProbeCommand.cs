@@ -60,7 +60,7 @@ Connects to a server like a client, authenticates with the room key and prints t
         }
 
         Stopwatch watch = Stopwatch.StartNew();
-        using LiteNetTransport transport = LiteNetTransport.Connect(host, port);
+        using LiteNetTransport transport = LiteNetTransport.Connect(host, port, RoomKey.FromText(key));
         int server = -1;
         ClientHandshake? handshake = null;
         LobbyState? lobby = null;

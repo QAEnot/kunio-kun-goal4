@@ -227,7 +227,7 @@ public static partial class NetSession
         var hashes = new Dictionary<int, ulong>();
         ClientHashes.Add(hashes);
         NetClient? client = null;
-        ITransport transport = connection ?? LiteNetTransport.Connect(address, port);
+        ITransport transport = connection ?? LiteNetTransport.Connect(address, port, RoomKey.FromText(key));
         if (wrap != null) transport = wrap(transport);
         client = new NetClient(transport, RoomKey.FromText(key), Hello.CurrentGameVersion, name, hash,
             KunioSession.Content?.PackList ?? "", () => Now, start =>
