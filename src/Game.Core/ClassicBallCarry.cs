@@ -281,7 +281,15 @@ namespace Kunio.Game.Core
             ram[0x360 + x] = (byte)(py >> 8);
             ClassicBallCollision.FindContact(ram, x, rom);
             ram[0x526]++;
-            if (ram[0x526] >= 0x0E) ram[0x459 + x] = 6;
+            if (ram[0x526] >= 0x0E)
+            {
+                // E32.l: settle at the feet for a pending kick. Preserve a new contact
+                // on the expiry step and let normal carrier checks handle movement 3.
+                if (ClassicStepState.CurrentSkills == null || !Flow.T358Skills.FinishingJuggle(ram, y))
+                    ram[0x459 + x] = 6;
+                else if (ram[0x459 + x] == 0x95 && ram[0x4D6] == y)
+                    ram[0x459 + x] = 3;
+            }
             ClassicBallPass.Land(ram, x, rom);
         }
 

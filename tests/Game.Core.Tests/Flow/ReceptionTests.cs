@@ -3,7 +3,7 @@ using Kunio.Nes.Oracle;
 
 namespace Kunio.Game.Core.Tests.Flow;
 
-/// <summary>E32.k. Offsets count field steps from the first input after a running reception.</summary>
+/// <summary>E32.k/l. Offsets count field steps from the first input after a running reception.</summary>
 public sealed class ReceptionTests
 {
     private const byte A = 0x80, B = 0x40, Right = 1;
@@ -88,18 +88,17 @@ public sealed class ReceptionTests
     }
 
     [SkippableTheory]
-    [InlineData(4, 6, 5)]
-    [InlineData(10, 9, 8)]
-    [InlineData(16, 11, 10)]
-    public void MissWindowDependsOnHeightAndInputDelay(int height, int originalStart, int hackStart)
+    [InlineData(4, 6)]
+    [InlineData(10, 9)]
+    [InlineData(16, 11)]
+    public void OriginalMissWindowDependsOnHeight(int height, int originalStart)
     {
         var rom = Rom();
         var state = Receive(rom, height);
-        foreach (var rule in new[] { SkillRule.Original, SkillRule.Hack })
         foreach (int dir in new[] { 0, (int)Right })
         for (int press = 0; press < 14; press++)
         {
-            var match = Match(rom, state, rule);
+            var match = Match(rom, state);
             match.Facts = [];
             bool shot = false;
             for (int i = 0; i < press + 20; i++)
@@ -110,17 +109,122 @@ public sealed class ReceptionTests
                 break;
             }
             // After expiry the same input can resolve as a loose-ball action.
-            bool miss = rule == SkillRule.Original ? press >= originalStart && press <= 11 : press >= hackStart && press <= 10;
-            Assert.True(shot != miss, $"{rule}, height {height}, direction {dir}, B at {press}, shot {shot}");
+            bool miss = press >= originalStart && press <= 11;
+            Assert.True(shot != miss, $"height {height}, direction {dir}, B at {press}, shot {shot}");
         }
     }
 
-    [SkippableFact]
-    public void WalkingReceptionSettlesAtFeetWhileRunningCanRepeatTheJuggle()
+    [SkippableTheory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(10)]
+    [InlineData(16)]
+    [InlineData(28)]
+    public void HackCompletesKicksThroughoutTheJuggle(int height)
     {
         var rom = Rom();
-        var walk = Match(rom, Receive(rom, 16, run: false));
-        var run = Match(rom, Receive(rom, 16));
+        var state = Receive(rom, height);
+        foreach (int dir in new[] { 0, 1, 2, 4, 8, 5, 6, 9, 10 })
+        foreach ((int button, int hold) in new[] { (A, 1), (A, 14), (B, 1), (B, 3), (B, 14) })
+        for (int press = 0; press < 14; press++)
+        {
+            var match = Match(rom, state, SkillRule.Hack);
+            match.Facts = [];
+            var expected = button == B ? MatchAction.Shot :
+                hold == 1 || dir == 0 ? MatchAction.Pass : MatchAction.PassShot;
+            MatchAction? actual = null;
+            for (int i = 0; i < press + 20 && actual == null; i++)
+            {
+                Step(match, (i < press ? Right : dir) | (i >= press && i < press + hold ? button : 0));
+                foreach (var fact in match.Facts)
+                    if (fact.Player == 0 && fact.Action is MatchAction.Shot or MatchAction.Pass or MatchAction.PassShot)
+                        actual = fact.Action;
+            }
+            Assert.True(actual == expected, $"height {height}, dir {dir}, press {press}, hold {hold}, expected {expected}, got {actual}");
+        }
+    }
+
+    [SkippableTheory]
+    [InlineData(13, 0x30)] // airborne interception at expiry
+    [InlineData(14, 0x23)] // tackle after the ball settles
+    public void OpponentCanStillTakeTheBallDuringASwing(int before, byte move)
+    {
+        var rom = Rom();
+        var match = Match(rom, Receive(rom, 10), SkillRule.Hack);
+        for (int i = 0; i < before; i++) Step(match, Right | (i == 11 ? B : 0));
+        Assert.Equal(9, match.Ram[0x459] & 127);
+        var state = match.SaveState();
+        int x = (state[0x320] | state[0x333] << 8) + 8;
+        state[0x315] = (byte)x;
+        state[0x328] = (byte)(x >> 8);
+        state[0x34E] = state[0x359];
+        state[0x361] = state[0x36C];
+        state[0x45A] = move;
+        state[0x47A] = 0xFF;
+        state[0x4A4] = 0x80;
+        state[0xDA] = 1;
+        state[0x651] &= 0x7F;
+        var contested = Match(rom, state, SkillRule.Hack);
+        contested.Facts = [];
+        Step(contested, Right);
+        Assert.Equal(1, contested.Ram[0x4D6]);
+        Assert.Equal(0, contested.Ram[0x486] & 0x40);
+        Assert.Equal(before == 13 ? 9 : 3, contested.Ram[0x465] & 127);
+        for (int i = 0; i < 10; i++)
+        {
+            Step(contested, Right);
+            Assert.DoesNotContain(contested.Facts, f => f.Player == 0 && f.Action == MatchAction.Shot);
+        }
+    }
+
+    [SkippableTheory]
+    [InlineData(0, 0)]
+    [InlineData(A, 1)]
+    [InlineData(A, 14)]
+    [InlineData(B, 1)]
+    public void LastStepReadsTheNonresidentOwnersGestureAndReplays(byte button, int hold)
+    {
+        var rom = Rom();
+        var state = Receive(rom, 10);
+        var humans = new HumanControl();
+        humans.SetObject(1, 2);
+        humans.SetObject(5, 4);
+        humans.SetObject(7, 0); // shares slot 2 with resident human 5
+        HumanSetup.Apply(state.AsSpan(0, ClassicMatch.StateSize), humans);
+        var match = Match(rom, state, SkillRule.Hack);
+        match.Humans = humans;
+        var pads = new byte[HumanControl.Humans];
+        pads[6] = Right;
+        for (int i = 0; i < 13; i++) match.Step(pads);
+        if (button == 0) pads[4] = B; // a teammate's gesture must not count
+        pads[6] |= button;
+        match.Step(pads);
+        Assert.Equal(button == 0 ? 6 : 3, match.Ram[0x465] & 127);
+        var replay = Match(rom, match.SaveState(), SkillRule.Hack);
+        match.Facts = [];
+        MatchAction? action = null;
+        for (int i = 1; i < 14; i++)
+        {
+            pads[6] = (byte)(Right | (i < hold ? button : 0));
+            match.Step(pads);
+            replay.Step(pads);
+            Assert.Equal(match.Hash(), replay.Hash());
+            foreach (var fact in match.Facts)
+                if (fact.Player == 0 && fact.Action is MatchAction.Shot or MatchAction.Pass or MatchAction.PassShot)
+                    action = fact.Action;
+        }
+        if (button == 0) Assert.Null(action);
+        else Assert.Equal(button == B ? MatchAction.Shot : hold == 1 ? MatchAction.Pass : MatchAction.PassShot, action);
+    }
+
+    [SkippableTheory]
+    [InlineData(SkillRule.Original)]
+    [InlineData(SkillRule.Hack)]
+    public void WalkingReceptionSettlesAtFeetWhileRunningCanRepeatTheJuggle(SkillRule rule)
+    {
+        var rom = Rom();
+        var walk = Match(rom, Receive(rom, 16, run: false), rule);
+        var run = Match(rom, Receive(rom, 16), rule);
         for (int i = 0; i < 15; i++)
         {
             Step(walk, Right);
