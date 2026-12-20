@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 453 из 456 листовых задач (отложенные не считаются). Свободны и готовы к старту: 3.
+Готово 454 из 456 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -406,7 +406,7 @@
 | E37.c.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Remove retired name-based host options from deployment examples](tasks/E37-security/c-host/migration/TASK.md) | ✅ | 15m | E37.c | → codex |
 | E37.d | &nbsp;&nbsp;&nbsp;&nbsp;[Protect saved room keys and support forgetting them](tasks/E37-security/d-profiles/TASK.md) | ✅ | 60m | E37.a | → codex |
 | E37.e | &nbsp;&nbsp;&nbsp;&nbsp;[Check server resource limits and cleanup with local tests](tasks/E37-security/e-limits/TASK.md) | ✅ | 55m | E37.a | → codex |
-| E37.e.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Bound retained authentication state and pending admin commands](tasks/E37-security/e-limits/bounds/TASK.md) | ☐ ▶ | 55m | E37.e | → codex |
+| E37.e.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Bound retained authentication state and pending admin commands](tasks/E37-security/e-limits/bounds/TASK.md) | ✅ | 55m | E37.e | → codex |
 | E37.f | &nbsp;&nbsp;&nbsp;&nbsp;[Summarise security evidence and outstanding release risks](tasks/E37-security/f-review/TASK.md) | ☐ ▶ | 40m | E37.1, E37.2, E37.b, E37.c, E37.d, E37.e | → claude |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ✅ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
