@@ -28,6 +28,13 @@ public static class ClientText
     /// <summary>The match HUD (E14.f) in the language of <paramref name="settings"/>, drawn with <see cref="Font"/>.</summary>
     public static Hud Hud(ClientSettings settings)
     {
+        var hud = CreateHud(settings);
+        hud.WarmUp();
+        return hud;
+    }
+
+    internal static Hud CreateHud(ClientSettings settings)
+    {
         Strings t = For(settings);
         PixelFont font = Font();
         var labels = new HudLabels
@@ -35,9 +42,7 @@ public static class ClientText
             Time = t["hud.time"], Score = t["hud.score"], Game = t["hud.game"], Series = t["hud.series"], Pause = t["hud.pause"],
             Wind = t["hud.wind"], Humidity = t["hud.humidity"], Rain = t["hud.rain"], Storm = t["hud.storm"], Tornado = t["hud.tornado"],
         };
-        var hud = new Hud(c => font.Glyph(c).ToArray(), labels);
-        hud.WarmUp();
-        return hud;
+        return new Hud(c => font.Glyph(c).ToArray(), labels);
     }
 
     /// <summary>The strings for <paramref name="settings"/>.</summary>

@@ -42,6 +42,9 @@ public partial class MatchRunner : Node
     private bool _versus;                                                     // E14.m: the versus screen runs before the match
     private Kunio.Client.Ui.VersusArt? _versusArt;                            // E18.o: the hack's presentation screen over it
     private long _versusFrames;                                               // E18.o: frames of the versus screen shown so far
+    private KickoffWarmup? _warmup;
+    private static bool s_fieldOpened;
+    private bool _startupLog, _firstFrame;
     private ClassicViewRule? _view;
     private bool _fill;                                                       // E19.g: a fill canvas that follows the window
     private ColorRect? _backdrop;
@@ -59,7 +62,7 @@ public partial class MatchRunner : Node
     private ImageTexture? _texture;
     private Image? _image;
     private Label _status = null!;
-    private long _elapsedUsec;
+    private long _elapsedUsec, _nextStatus;
     private bool _shown;
     private string? _stopped;
     private ulong _perfMax, _perfTotal;
@@ -75,6 +78,7 @@ public partial class MatchRunner : Node
 
     public override void _Ready()
     {
+        ulong entered = Time.GetTicksUsec();
         _status = GetNode<Label>("%Status");
         Kunio.Client.Audio.MenuMusic.Stop();                                    // E14.o: the match plays its own (the kickoff starts $055A)
         var screen = _screen = GetNode<TextureRect>("%Screen");
@@ -84,10 +88,10 @@ public partial class MatchRunner : Node
             Stop(ClientText.For(new SettingsStore().Load())["match.no_data"]);
             return;
         }
-        ClientSettings settings = new SettingsStore().Load();
+        ClientSettings settings = new SettingsStore().Load(out var inputConfig);
         if (KunioSession.SmokeScreen is { } smokeScreen) settings.Screen = smokeScreen;
         // The input smoke presses the default Right key, so it must not depend on the player's own bindings (E4.9).
-        _reader = new PadReader(KunioSession.SmokeInput ? PadBindings.Defaults() : PadBindings.Load()) { TapBuffer = settings.TapBuffer, FollowSaved = !KunioSession.SmokeInput };
+        _reader = new PadReader(KunioSession.SmokeInput ? PadBindings.Defaults() : PadBindings.FromConfig(inputConfig)) { TapBuffer = settings.TapBuffer, FollowSaved = !KunioSession.SmokeInput };
         _reader.IgnoreHeld();                                                   // Start or A of the screen that started the match
         if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
         // The screen format is the match's visibility rule (E11.g): it is fixed for the match. Without a palette the RAM
@@ -153,6 +157,8 @@ public partial class MatchRunner : Node
         // Headless smoke runs have no audio device: the synth runs and counts, nothing is played.
         _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless");
         AddChild(_audio);
+        _startupLog = Array.IndexOf(OS.GetCmdlineUserArgs(), "--startup-log") >= 0;
+        if (_startupLog) GD.Print($"KUNIO STARTUP versus={_versus} setupMs={(Time.GetTicksUsec() - entered) / 1000}");
         if (KunioSession.SmokeSkipSteps > 0)
         {
             // Fast-forward with the test input generator, so the game itself reaches a kickoff setup (which draws the
@@ -195,9 +201,22 @@ public partial class MatchRunner : Node
         // Godot's frame delta: the measured frame time when playing, exactly 1/fps in Movie Maker mode (--write-movie).
         long micros = (long)(delta * 1_000_000);
         ulong t0 = Time.GetTicksUsec();
-        int gc0 = GC.CollectionCount(0), gc1 = GC.CollectionCount(1), gc2 = GC.CollectionCount(2);   // E11.f: GC inside the frame
-        TimeSpan gcPause0 = GC.GetTotalPauseDuration();
+        int gc0 = 0, gc1 = 0, gc2 = 0;
+        TimeSpan gcPause0 = default;
+        if (KunioSession.SmokePerf)
+        {
+            gc0 = GC.CollectionCount(0); gc1 = GC.CollectionCount(1); gc2 = GC.CollectionCount(2);
+            gcPause0 = GC.GetTotalPauseDuration();
+        }
         _elapsedUsec += micros;
+        // Let the first versus frames settle. A quick skip must never block on preparation.
+        if (_versus && !s_fieldOpened && _warmup == null && _versusFrames >= 90 && _view is { } view
+            && KunioSession.StartState is { } start && KunioSession.Config is { } kickoff)
+        {
+            _warmup = new KickoffWarmup();
+            _warmup.Start(KunioSession.Prg!, KunioSession.Chr!, start, view, kickoff,
+                KunioSession.StartTeams, KunioSession.StartHumans, _settings);
+        }
         int frames = _clock.Advance(micros);
         if (_fill) FollowWindow();
         _reader.Sample();
@@ -272,6 +291,11 @@ public partial class MatchRunner : Node
         }
         _upload = Time.GetTicksUsec() - u0;
         ulong work = Time.GetTicksUsec() - t0;
+        if (_startupLog && !_firstFrame && frames > 0)
+        {
+            _firstFrame = true;
+            GD.Print($"KUNIO STARTUP versus={_versus} firstUs={work} waitUs={wait} uploadUs={_upload}");
+        }
         if (KunioSession.SmokePerf && _elapsedUsec > 1_000_000)
         {
             _perfFrames++;
@@ -292,11 +316,17 @@ public partial class MatchRunner : Node
         // --audio-log also reports host frames that took long (work) or came late (delta): E4.11.
         if (_audio!.Log && (work > 8000 || micros > 25000))
             GD.Print($"KUNIO HITCH t={_elapsedUsec / 1000} delta={micros / 1000.0:F1} work={work / 1000.0:F1} frames={frames} steps={_match.Steps - stepsBefore} queued={_match.Queued} screen={_match.Ram[0x58]:X2}/{_match.Ram[0x59]:X2} pause={_match.Ram[0x5C] >> 7}");
-        string text = $"step {_match.Steps}  screen {_match.Ram[0x58]}/{_match.Ram[0x59]:X2}  dropped frames {_clock.Dropped}" +
-            $"  audio drops {_audio!.DroppedFrames}/{_audio.Underruns}" +
-            (_palette == null ? "  (debug view: no palette in the content pack)" : "");
-        _status.Text = text;
-        GetWindow().Title = "Kunio — " + text;
+        // The diagnostic label and OS window title do not need a native update on every video frame.
+        if (_elapsedUsec >= _nextStatus)
+        {
+            _nextStatus = _elapsedUsec + 250_000;
+            var ram = _match.Ram;
+            string text = $"step {_match.Steps}  screen {ram[0x58]}/{ram[0x59]:X2}  dropped frames {_clock.Dropped}" +
+                $"  audio drops {_audio!.DroppedFrames}/{_audio.Underruns}" +
+                (_palette == null ? "  (debug view: no palette in the content pack)" : "");
+            _status.Text = text;
+            GetWindow().Title = "Kunio — " + text;
+        }
         if (KunioSession.SmokeMatchSeconds > 0 && _elapsedUsec >= (long)(KunioSession.SmokeMatchSeconds * 1e6)) SmokeEnd();
         else if (_versus) { if (MatchStarter.VersusOver(_match.Ram)) EndVersus(); }
         else if (KunioSession.Config is { } config && MatchRules.IsOver(_match.Ram)) Finish(config);
@@ -411,7 +441,11 @@ public partial class MatchRunner : Node
         GetTree().Quit(0);
     }
 
-    public override void _ExitTree() => _match?.Dispose();
+    public override void _ExitTree()
+    {
+        _warmup?.Cancel();
+        _match?.Dispose();
+    }
 
     // E16.c: KUNIO_MATCH_SHOTS="steps,steps,..." with KUNIO_SCREENSHOTS saves the match frame after those steps (the first match only).
     private static readonly System.Collections.Generic.Queue<long> s_shots = new(
@@ -539,6 +573,7 @@ public partial class MatchRunner : Node
 
     private void OpenMatch()
     {
+        if (KunioSession.Config != null) s_fieldOpened = true;
         byte[] chr = KunioSession.Chr!;
         _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg!, chr, _view) : new PpuFrameSource(KunioSession.Prg!, chr, KunioSession.StartState!, _view);
         _match.Ppu.SpriteLimit = _settings.SpriteLimit;                         // the console frame: menus and score screens
@@ -591,6 +626,9 @@ public partial class MatchRunner : Node
     /// scene opens again afterwards, without the versus state); with no human team the match starts at once.</summary>
     private void EndVersus()
     {
+        _warmup?.Cancel();
+        if (_startupLog) GD.Print($"KUNIO STARTUP warmup={_warmup?.Result ?? "unused"}");
+        _firstFrame = false;
         _match!.Dispose();
         _versus = false;
         KunioSession.VersusState = null;
