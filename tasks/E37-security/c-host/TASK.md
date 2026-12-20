@@ -1,12 +1,12 @@
 ---
 id: E37.c
 title: Separate lobby host assignment from display names
-status: todo
+status: done
 estimate: 55m
 depends: E37.a
 scope: tasks/E37-security/c-host/; src/Game.Net/Server/ServerCore.cs; src/Game.Net/Server/ServerOptions.cs; src/Game.Server/HostOptions.cs; src/Game.Server/HostCommand.cs; tests/Game.Net.Tests/Server/DedicatedOptionsTests.cs; tests/Game.Net.Tests/Server/Admin/AdminPlayerActionTests.cs; docs/ADMIN.md
 owner:
-assignee: claude
+assignee: codex
 needs:
 ---
 
@@ -39,6 +39,6 @@ python scripts/task.py test Game.Server.Tests "AdminHostTests|AdminActionTests"
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] A matching display name alone cannot override the host under the new policy.
-- [ ] Existing configs have a tested, documented migration path.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] A matching display name alone cannot override the host under the new policy.
+- [x] Existing configs have a tested, documented migration path.
+- [x] Record evidence, open questions and verification in `NOTES.md`.

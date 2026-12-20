@@ -1,5 +1,7 @@
 using System.Linq;
 using Kunio.Game.Net.Authentication;
+using Kunio.Game.Net.Server.Admin;
+using Kunio.Game.Server;
 using Kunio.Game.Net.Lobbies;
 using Kunio.Game.Net.Messages;
 using Xunit;
@@ -12,14 +14,34 @@ namespace Kunio.Game.Net.Tests.Server;
 public sealed class DedicatedOptionsTests
 {
     [Fact]
-    public void AdminBecomesTheHostWhenJoiningLater()
+    public void OnlyAnOperatorCanAssignHostAmongIdenticalNames()
     {
-        var room = new Room(setup: o => o.AdminName = "boss");
-        Peer a = room.Join("a");
-        Assert.Equal(a.PlayerId, room.Core.Lobby.Host);
-        Peer boss = room.Join("boss");
-        Assert.Equal(boss.PlayerId, room.Core.Lobby.Host);
-        Assert.Equal(boss.PlayerId, a.Got<LobbyState>().Last().HostPlayerId);
+        var room = new Room();
+        Peer first = room.Join("boss");
+        Peer other = room.Join("boss");
+        Assert.Equal(first.PlayerId, room.Core.Lobby.Host);
+        Assert.Equal("", room.Core.Admin(AdminAction.SetHost(other.PlayerId)));
+        room.Join("boss");
+        Assert.Equal(other.PlayerId, room.Core.Lobby.Host);
+        other.Transport.Disconnect(other.Server);
+        room.Pump(10);
+        Assert.Equal(first.PlayerId, room.Core.Lobby.Host);
+    }
+
+    [Fact]
+    public void LegacyAdminOptionExplainsMigration()
+    {
+        Assert.False(HostOptions.TryParse(new[] { "--admin", "boss" }, out _, out var error));
+        Assert.Contains("admin host <id>", error);
+        string file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, "admin boss");
+            Assert.False(HostOptions.TryParse(new[] { "--config", file }, out _, out error));
+            Assert.Contains("admin host <id>", error);
+        }
+        finally { File.Delete(file); }
+        Assert.True(HostOptions.TryParse(new[] { "--admin-port", "7780" }, out _, out _));
     }
 
     [Fact]

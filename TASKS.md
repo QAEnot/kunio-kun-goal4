@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 448 из 453 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
+Готово 449 из 454 листовых задач (отложенные не считаются). Свободны и готовы к старту: 4.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -401,7 +401,8 @@
 | E37.2.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Measure direct transport delivery under latency and packet loss](tasks/E37-security/02-transport/d-interop/TASK.md) | ✅ | 40m | E37.2.c | → codex |
 | E37.a | &nbsp;&nbsp;&nbsp;&nbsp;[Plan and prioritise defensive work for online play](tasks/E37-security/a-plan/TASK.md) | ✅ | 20m |  | → codex |
 | E37.b | &nbsp;&nbsp;&nbsp;&nbsp;[Keep player addresses private and test nickname limits](tasks/E37-security/b-privacy/TASK.md) | ✅ | 45m | E37.a | → codex |
-| E37.c | &nbsp;&nbsp;&nbsp;&nbsp;[Separate lobby host assignment from display names](tasks/E37-security/c-host/TASK.md) | ☐ ▶ | 55m | E37.a | → claude |
+| E37.c | &nbsp;&nbsp;&nbsp;&nbsp;[Separate lobby host assignment from display names](tasks/E37-security/c-host/TASK.md) | ✅ | 55m | E37.a | → codex |
+| E37.c.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Remove retired name-based host options from deployment examples](tasks/E37-security/c-host/migration/TASK.md) | ☐ ▶ | 15m | E37.c | → codex |
 | E37.d | &nbsp;&nbsp;&nbsp;&nbsp;[Protect saved room keys and support forgetting them](tasks/E37-security/d-profiles/TASK.md) | ☐ ▶ | 60m | E37.a | → claude |
 | E37.e | &nbsp;&nbsp;&nbsp;&nbsp;[Check server resource limits and cleanup with local tests](tasks/E37-security/e-limits/TASK.md) | ☐ ▶ | 55m | E37.a | → claude |
 | E37.f | &nbsp;&nbsp;&nbsp;&nbsp;[Summarise security evidence and outstanding release risks](tasks/E37-security/f-review/TASK.md) | ☐ | 40m | E37.1, E37.2, E37.b, E37.c, E37.d, E37.e | → claude |

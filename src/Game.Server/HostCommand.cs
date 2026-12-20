@@ -127,7 +127,7 @@ public static class HostCommand
             string endpoint = transport is LiteNetTransport udp ? $"listening on UDP {udp.LocalPort}"
                 : $"connecting to Mednafen {options.Mednafen}:{options.Port}";
             log.Write($"{endpoint}, game {Hello.CurrentGameVersion}, protocol {Hello.CurrentProtocol}, " +
-                      $"at most {options.MaxPlayers} players, {options.MaxSpectators} spectators" + (options.Admin != null ? $", admin '{options.Admin}'" : ""));
+                      $"at most {options.MaxPlayers} players, {options.MaxSpectators} spectators");
 
             uint roomId = 1;
             ServerCore core = OpenRoom(roomId);
@@ -240,7 +240,6 @@ public static class HostCommand
                     stats, content.Teams, Kunio.Game.Content.Text.Strings.Create("ru", content.Text), start.Config, start.ModTeams, names,
                     series, start.Series.Games + 1) : null,
                 RoomName = live.RoomName,                                           // E29.f: admin-state.json over server.conf
-                AdminName = options.Admin,
                 MaxPlayers = live.MaxPlayers,
                 MaxSpectators = options.MaxSpectators,                              // E30.c
                 KitTable = kitTable,

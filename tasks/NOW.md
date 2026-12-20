@@ -25,18 +25,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E37.c: Remove nickname-based promotion and explain migration to authenticated host assignment (2026-12-20)
 - E37.b: Lock down nickname and address privacy contracts with regression tests (2026-12-20)
 - E37.2.d: Measure direct UDP delivery with controlled loss and delay (2026-12-20)
 - E37.2.c: Require DTLS for direct hosts, clients and probes (2026-12-20)
 - E37.2.b: Protect datagrams with bounded Bouncy Castle DTLS sessions (2026-12-20)
 - E37.2.a: Select managed DTLS for direct packet protection (2026-12-20)
-- E37.1.d: Exercise signed updates, refusal and future protocol compatibility (2026-12-20)
 
 ## In progress
 - none
 
 ## Ready for codex
-- none
+- E37.c.1 15m: [Remove retired name-based host options from deployment examples](E37-security/c-host/migration/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none
