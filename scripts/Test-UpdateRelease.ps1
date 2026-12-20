@@ -43,7 +43,9 @@ $rootB = Join-Path $Work "build-b\kunio-e30p-b"
 # 1. The two builds (Build-Release.ps1 with the current pack; the zips are removed, the folders are the unpacked releases).
 function Build([string]$scripts, [string]$out, [string]$label) {
     $t = [System.Diagnostics.Stopwatch]::StartNew()
-    & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'Build-Release.ps1') -Version $label -Out $out -KeepPack | Select-Object -Last 1
+    $sign = @()
+    if ($label -eq 'e30p-b') { $sign = @('-SigningKey', $fixtureKey) }
+    & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'Build-Release.ps1') -Version $label -Out $out -KeepPack @sign | Select-Object -Last 1
     if ($LASTEXITCODE -ne 0) { Fail "Build-Release.ps1 ($label) exited $LASTEXITCODE" }
     Remove-Item -LiteralPath (Join-Path $out "kunio-$label.zip") -ErrorAction SilentlyContinue
     Write-Output "   built $label in $([int]$t.Elapsed.TotalSeconds) s"
@@ -63,7 +65,19 @@ if (-not ($Reuse -and (Test-Path -LiteralPath (Join-Path $rootB 'game/manifest.j
         $patched = $text.Replace("CurrentGameVersion = `"$verA`"", "CurrentGameVersion = `"$verB`"")
         if ($patched -eq $text) { Fail "CurrentGameVersion `"$verA`" not found in the worktree" }
         [System.IO.File]::WriteAllText($file, $patched, (New-Object System.Text.UTF8Encoding $false))
-        Build (Join-Path $src 'scripts') (Join-Path $Work 'build-b') 'e30p-b'
+        # Disposable publisher for this isolated release pair. Never bundle the private key.
+        $openssl = Get-Command openssl.exe -ErrorAction SilentlyContinue
+        if ($openssl) { $openssl = $openssl.Source }
+        else { $openssl = Join-Path $env:ProgramFiles 'Git\usr\bin\openssl.exe' }
+        $fixtureKey = Join-Path $Work ("smoke-" + [Guid]::NewGuid().ToString('N') + ".pem")
+        try {
+            & $openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 -out $fixtureKey
+            if ($LASTEXITCODE -ne 0) { Fail 'test publisher generation' }
+            Build (Join-Path $src 'scripts') (Join-Path $Work 'build-b') 'e30p-b'
+            & dotnet run --project (Join-Path $repo 'tools/Kunio.ReleaseManifest') -c Release -- publisher $fixtureKey (Join-Path $rootA 'trusted-publishers')
+            if ($LASTEXITCODE -ne 0) { Fail 'test publisher export' }
+        }
+        finally { if (Test-Path -LiteralPath $fixtureKey) { Remove-Item -LiteralPath $fixtureKey } }
     }
     finally {
         Invoke-RepoGit worktree remove --force $src | Out-Null
@@ -123,7 +137,7 @@ $serverLog = Join-Path $run 'server.log'
 $serverArgs = @('host', '--port', "$Port", '--key-file', "`"$(Join-Path $run 'key.txt')`"", '--pack', "`"$(Join-Path $rootB 'server/packs/classic')`"",
     '--update', "`"$rootB`"", '--name', 'e30p', '--log', "`"$serverLog`"")
 if ($Rate -gt 0) { $serverArgs += @('--update-rate', $Rate.ToString([System.Globalization.CultureInfo]::InvariantCulture)) }
-$server = Start-Process -FilePath (Join-Path $rootB 'server/Kunio.Game.Server.exe') -ArgumentList $serverArgs -NoNewWindow -PassThru `
+$server = Start-Process -FilePath (Join-Path $rootB 'server/Kunio.Game.Server.exe') -ArgumentList $serverArgs -WindowStyle Hidden -PassThru `
     -RedirectStandardOutput (Join-Path $run 'server.out') -RedirectStandardError (Join-Path $run 'server.err')
 $clients = @()
 try {
@@ -144,7 +158,7 @@ try {
         foreach ($k in $set.Keys) { $saved[$k] = [System.Environment]::GetEnvironmentVariable($k); [System.Environment]::SetEnvironmentVariable($k, $set[$k]) }
         try {
             $a = @('--headless', '--log-file', "`"$(Join-Path $run "$name.log")`"") + $extra
-            return Start-Process -FilePath (Join-Path $rootA 'game\Kunio.exe') -ArgumentList $a -PassThru `
+            return Start-Process -FilePath (Join-Path $rootA 'game\Kunio.exe') -ArgumentList $a -WindowStyle Hidden -PassThru `
                 -RedirectStandardOutput (Join-Path $run "$name.out") -RedirectStandardError (Join-Path $run "$name.err")
         }
         finally { foreach ($k in $saved.Keys) { [System.Environment]::SetEnvironmentVariable($k, $saved[$k]) } }

@@ -158,11 +158,15 @@ public sealed class UpdateSmokeTests : IDisposable
                 Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                 File.WriteAllBytes(full, bytes);
             }
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        string keys = Directory.CreateDirectory(Path.Combine(_dir, "install-of-taker", PublisherTrust.DirectoryName)).FullName;
+        File.WriteAllText(Path.Combine(keys, PublisherTrust.Fingerprint(key) + ".pem"), key.ExportSubjectPublicKeyInfoPem());
         PackageManifest Write(string folder, string component, string entry, IEnumerable<string> paths)
         {
             string root = Path.Combine(dir, folder);
             PackageManifest m = PackageManifest.FromFolder(root, component, Harness.Version, Hello.CurrentProtocol,
                 Kunio.Game.Core.SimulationVersion.Current, "windows-x64", entry, paths);
+            m = PublisherTrust.Sign(m, key);
             File.WriteAllBytes(Path.Combine(root, PackageManifest.FileName(component)), m.ToBytes());
             return m;
         }
@@ -189,6 +193,35 @@ public sealed class UpdateSmokeTests : IDisposable
     {
         using FileStream s = File.OpenRead(file);
         return PackageManifest.Hex(SHA256.HashData(s));
+    }
+
+    [Fact]
+    public void UpdateSmoke_NextProtocolGetsOnlyCompatibleOffers()
+    {
+        Room room = Server(Release().Dir, new List<string>());
+        var peer = UpdateTransferTests.Join(room, new UpdateTransferTests.Peer(room, "future",
+            protocol: checked((ushort)(Hello.CurrentProtocol + 1)), platform: "windows-x64"));
+        Assert.Equal(1, room.Core.FloorOnlyCount);
+        var offer = Assert.Single(peer.Got<UpdateOffer>());
+        Assert.False(offer.CanWatchFully);
+        Assert.Equal(new[] { "client", "editor", "server-windows-x64" }, offer.Packages.Select(p => p.Name));
+        Assert.All(peer.Received, m => Assert.Contains(m.Type, UpdateTransferTests.Floor));
+    }
+
+    [Fact]
+    public void UpdateSmoke_RejectsAnUntrustedPublisherBeforeDownload()
+    {
+        Room room = Server(Release().Dir, new List<string>());
+        (Human a, Human b) = room.Started();
+        Human[] players = { a, b };
+        Bot bot = Join(room, players, Array.Empty<Bot>(), new Bot(room, "other", OldVersion, OtherSimulation, HelloRole.Play, null));
+        var layout = new InstallLayout(Path.Combine(_dir, "untrusted"));
+        bot.Accept(layout, PackageManifest.Client);
+        var download = bot.Download!;
+        _owned.Add(download);
+        for (int i = 0; i < 100 && download.State == DownloadState.Running; i++) Run(room, 50, players, bot);
+        Assert.Equal(PackageDownloader.PublisherError, download.Error);
+        Assert.Empty(layout.Installed());
     }
 
     [Fact]

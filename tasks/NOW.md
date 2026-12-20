@@ -25,18 +25,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E37.1.d: Exercise signed updates, refusal and future protocol compatibility (2026-12-20)
 - E37.1.c.1: Verify the target client again in the standalone updater (2026-12-20)
 - E37.1.c: Enforce trusted manifests at download, install and client launch (2026-12-20)
 - E37.1.b: Sign executable manifests with independent publisher keys (2026-12-20)
 - E37.1.a: Define community publisher trust and update verification tasks (2026-12-20)
 - E37.a: Track security priorities for online play and executable updates (2026-12-20)
-- E36.c: Complete classic season setup, solo and local co-op, forecast, music, cup draw, history and endings (2026-12-20)
 
 ## In progress
 - none
 
 ## Ready for codex
-- E37.1.d 50m: [Exercise signed and rejected updates across local release flows](E37-security/01-updates/d-integration/TASK.md)
+- none
 
 ## Waiting on the developer (needs: user)
 - none
