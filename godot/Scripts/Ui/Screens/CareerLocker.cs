@@ -42,10 +42,11 @@ internal sealed partial class CareerScreen
                     else if (Run.Cup) Open(Page.Home);
                     else Open(Page.League, _opponent);
                 }
-                else if (dy != 0) _cursor = (_cursor + dy + 4) % 4;
+                else if (dy != 0) _cursor = (_cursor + dy + 5) % 5;
                 else if (start || choose && _cursor == 0) Kickoff?.Invoke(Run.StartHalf(_opponent));
                 else if (choose && _cursor == 1) Open(Page.Squad);
                 else if (choose && _cursor == 2) Open(Page.Talk);
+                else if (choose && _cursor == 4) Open(Page.Phone);
                 else if (choose)
                 {
                     _shape = Run.Shape;
@@ -61,11 +62,8 @@ internal sealed partial class CareerScreen
                 else if (dx != 0) _cursor = (_cursor + 6) % 12;
                 else if (choose && Current == Page.Talk)
                 {
-                    int player = Run.Player(_cursor);
-                    _beforeTalk = Run.Mood(player);
-                    (_question, _line) = Run.Talk(player, (byte)Frame);
-                    Open(Page.Reply, _cursor);
-                    KeepChanges();
+                    _slot = _cursor;
+                    Open(Page.Profile);
                 }
                 else if (choose && _picked < 0) _picked = _cursor;
                 else if (choose)
@@ -76,7 +74,14 @@ internal sealed partial class CareerScreen
                 }
                 break;
             case Page.Reply:
-                if (choose || back) Open(Page.Talk, _cursor);
+                if (choose || back) Open(Page.Profile);
+                break;
+            case Page.Profile:
+            case Page.Gifts:
+            case Page.Given:
+            case Page.Phone:
+            case Page.Call:
+                HandleMeeting(dx, dy, back, choose);
                 break;
             case Page.Tactics:
                 if (back) Open(Page.Locker, 3);
@@ -112,6 +117,11 @@ internal sealed partial class CareerScreen
     {
         if (Current == Page.Tactics) { PaintTactics(c); return; }
         if (Current == Page.Reply) { PaintReply(c); return; }
+        if (Current is Page.Profile or Page.Gifts or Page.Given or Page.Phone or Page.Call)
+        {
+            PaintMeeting(c, option);
+            return;
+        }
         if (Current == Page.Locker)
         {
             var score = Run.HalfScore;
@@ -124,10 +134,11 @@ internal sealed partial class CareerScreen
             c.Objects.Add(new UiObject(T358SpriteImage.MenuType, WaitingLayout.CaptainFrame(Frame), 60, 116,
                 captain / 6, captain % 6, Kit: T358SpriteImage.MenuKits[0]));
             c.Frame(24, 132, 208, 70, Blue);
-            option(140, 0, T(Run.HalfTime ? "resume" : "start"));
-            option(155, 1, T("lineup"));
-            option(170, 2, T("talk"));
-            option(185, 3, Text["locker.tactics"] + "  " + TacticsScreen.FormationNames[(int)Run.Shape]);
+            option(137, 0, T(Run.HalfTime ? "resume" : "start"));
+            option(150, 1, T("lineup"));
+            option(163, 2, T("meeting"));
+            option(176, 3, Text["locker.tactics"] + "  " + TacticsScreen.FormationNames[(int)Run.Shape]);
+            option(189, 4, T("phone"));
             c.Centred(208, Run.Cup ? T("round" + Run.CupRound) : T("league"), Blue);
             return;
         }
@@ -146,7 +157,7 @@ internal sealed partial class CareerScreen
             if (Run.Mood(p) != 0) c.Fill(x + 24, y + 9, 4 * Run.Mood(p), 2, Blue);
         }
         c.Centred(158, $"{Role(_cursor)}   {T("mood")} {Run.Mood(Run.Player(_cursor))}/15", Blue);
-        c.Centred(181, T(Current == Page.Talk ? "speak" : _picked >= 0 ? "replace" : "swap"), Gold);
+        c.Centred(181, T(Current == Page.Talk ? "profile" : _picked >= 0 ? "replace" : "swap"), Gold);
         c.Centred(204, "B — " + T(_picked >= 0 ? "cancel" : "back"), White);
     }
 

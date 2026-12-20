@@ -156,8 +156,7 @@ namespace Kunio.Game.Core
                     ram[0x5D0] = ram[Cursor];
                     ClassicMenuScreen7.Mark(ram, rom, 0, 0);
                     ram[Cursor] = 0x40;
-                    int a = (ram[0x5D0] + 8) & 0xFF;
-                    for (int y = 0; y < 0x0C; y++) Change(ram, rom, a, y);      // B009
+                    Call(ram, rom, ram[0x5D0]);
                     break;
                 case 4: Back(ram, rom, 0x34); break;
                 case 5:
@@ -167,6 +166,14 @@ namespace Kunio.Game.Core
             }
             return Next.Main;
         }
+
+        // AA38: a call selects one of the last four reaction fields for all twelve players.
+        internal static void Call(Span<byte> ram, ClassicPrgRom rom, int number)
+        {
+            for (int y = 0; y < 12; y++) Change(ram, rom, number + 8, y);
+        }
+
+        internal static int FirstItem(int wins) => wins >= 16 ? 0 : 4 - (wins >> 2);
 
         // AA93: an item for the player ($05E1 = first available item).
         private static Next Items(Span<byte> ram, ClassicPrgRom rom)
@@ -361,9 +368,8 @@ namespace Kunio.Game.Core
         // A7A4. Returns X as left by the last EFAD (the length of its second buffer).
         private static int Setup(Span<byte> ram, ClassicPrgRom rom)
         {
-            int a = 4 - (ram[0x558] >> 2);
             ram[0x1C] = (byte)(ram[0x558] >> 2);
-            ram[0x5E1] = (byte)(a < 0 ? 0 : a);
+            ram[0x5E1] = (byte)FirstItem(ram[0x558]);
             ram[0x61] = 5;
             ram[0x5AE] = ram[0x5AF] = ram[0x5B0] = ram[0x5B1] = 1;
             ram[0x55D] = ram[0x532];
@@ -530,7 +536,17 @@ namespace Kunio.Game.Core
             int item = ram[Cursor];
             if (item >= 5) return;
             ClassicHalfTimeMenu.Dispatch(ram, rom, 0xAF7F, item);
-            int y = ram[Player];
+            Equip(ram, ram[Player], item);
+        }
+
+        internal static void Give(Span<byte> ram, ClassicPrgRom rom, int player, int item)
+        {
+            if (item >= 4) Change(ram, rom, item - 4, player);
+            if (item < 5) Equip(ram, player, item);
+        }
+
+        private static void Equip(Span<byte> ram, int y, int item)
+        {
             byte c = ram[0x5D5 + y];
             switch (item)
             {
@@ -600,7 +616,7 @@ namespace Kunio.Game.Core
 
         // B009 (A = level slot, Y = player): a random level change of player Y from the 2-bit field
         // of 05:B084[Y·3] selected by A.
-        private static void Change(Span<byte> ram, ClassicPrgRom rom, int a, int player)
+        internal static int Reaction(Span<byte> ram, ClassicPrgRom rom, int a, int player)
         {
             ram[0x1C] = (byte)a;
             ram[0x1D] = (byte)player;
@@ -619,7 +635,12 @@ namespace Kunio.Game.Core
                     ram[0x1E] = (byte)(v >> 16); ram[0x1F] = (byte)(v >> 8); ram[0x20] = (byte)v;
                 }
             }
-            int field = ram[0x20] & 3;
+            return ram[0x20] & 3;
+        }
+
+        private static void Change(Span<byte> ram, ClassicPrgRom rom, int a, int player)
+        {
+            int field = Reaction(ram, rom, a, player);
             if (field == 0) return;
             Adjust(ram, rom, field == 3 ? NesRandom.Next(ram) & 7 : field);   // B043 / B048
         }

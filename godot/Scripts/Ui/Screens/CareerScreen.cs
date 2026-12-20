@@ -10,7 +10,7 @@ namespace Kunio.Client.Ui.Screens;
 
 internal sealed partial class CareerScreen : UiScreen
 {
-    internal enum Page { Home, Confirm, League, Locker, Squad, Talk, Reply, Tactics, Result, SaveError }
+    internal enum Page { Home, Confirm, League, Locker, Squad, Talk, Reply, Profile, Gifts, Given, Phone, Call, Tactics, Result, SaveError }
     internal Page Current { get; private set; }
     internal ClassicCareer? Career { get; private set; }
     private readonly ClassicPrgRom _rom;
@@ -144,7 +144,11 @@ internal sealed partial class CareerScreen : UiScreen
         {
             Page.League => T("league"),
             Page.Locker => Run.HalfTime ? T("half") : Text["locker.title"],
-            Page.Talk or Page.Reply => T("talk"),
+            Page.Talk => T("meeting"),
+            Page.Reply => T("talk"),
+            Page.Profile => Text["stats.card"],
+            Page.Gifts or Page.Given => T("gifts"),
+            Page.Phone or Page.Call => T("phone"),
             Page.Tactics => Text["locker.tactics"],
             Page.Squad => T("lineup"),
             Page.Result => T("result"),
