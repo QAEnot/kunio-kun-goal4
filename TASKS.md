@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 454 из 456 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 456 из 457 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -388,7 +388,7 @@
 | E36.a | &nbsp;&nbsp;&nbsp;&nbsp;[Start the single-player classic Japan career from the boot menu](tasks/E36-career/a-classic/TASK.md) | ✅ | 60m |  | → codex |
 | E36.b | &nbsp;&nbsp;&nbsp;&nbsp;[Add gifts, equipment, player profiles and meeting calls](tasks/E36-career/b-items/TASK.md) | ✅ | 60m | E36.a | → codex |
 | E36.c | &nbsp;&nbsp;&nbsp;&nbsp;[Finish the offline classic season from setup through the cup and endings](tasks/E36-career/c-season/TASK.md) | ✅ | 60m | E36.b | → codex |
-| E37 | **[Security hardening for online play and updates](tasks/E37-security/GROUP.md)** | ◐ |  |  |  |
+| E37 | **[Security hardening for online play and updates](tasks/E37-security/GROUP.md)** | ✅ |  |  |  |
 | E37.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Verify the origin of executable updates](tasks/E37-security/01-updates/GROUP.md)** | ✅ |  | E37.a |  |
 | E37.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Define publisher trust and plan signing and verification](tasks/E37-security/01-updates/a-trust/TASK.md) | ✅ | 50m | E37.a | → codex |
 | E37.1.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sign release manifests and verify community publisher keys](tasks/E37-security/01-updates/b-sign/TASK.md) | ✅ | 55m | E37.1.a | → codex |
@@ -407,7 +407,8 @@
 | E37.d | &nbsp;&nbsp;&nbsp;&nbsp;[Protect saved room keys and support forgetting them](tasks/E37-security/d-profiles/TASK.md) | ✅ | 60m | E37.a | → codex |
 | E37.e | &nbsp;&nbsp;&nbsp;&nbsp;[Check server resource limits and cleanup with local tests](tasks/E37-security/e-limits/TASK.md) | ✅ | 55m | E37.a | → codex |
 | E37.e.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Bound retained authentication state and pending admin commands](tasks/E37-security/e-limits/bounds/TASK.md) | ✅ | 55m | E37.e | → codex |
-| E37.f | &nbsp;&nbsp;&nbsp;&nbsp;[Summarise security evidence and outstanding release risks](tasks/E37-security/f-review/TASK.md) | ☐ ▶ | 40m | E37.1, E37.2, E37.b, E37.c, E37.d, E37.e | → claude |
+| E37.f | &nbsp;&nbsp;&nbsp;&nbsp;[Summarise security evidence and outstanding release risks](tasks/E37-security/f-review/TASK.md) | ✅ | 40m | E37.1, E37.2, E37.b, E37.c, E37.c.1, E37.d, E37.e, E37.e.1, E37.f.1 | → codex |
+| E37.f.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Verify Windows key protection and track the generated client UID](tasks/E37-security/f-review/windows/TASK.md) | ✅ | 15m | E37.d | → codex |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ✅ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |

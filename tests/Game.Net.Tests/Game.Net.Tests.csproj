@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- Standalone client OS adapter, no engine runtime required. -->
+    <Compile Include="../../godot/Scripts/Net/RoomKeyStore.cs" Link="Client/RoomKeyStore.cs" />
   </ItemGroup>
 
   <ItemGroup>
