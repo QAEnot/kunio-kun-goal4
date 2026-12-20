@@ -126,6 +126,7 @@ public partial class NetMatchRunner : Node
         {
             _picture.Hud = ClientText.Hud(settings);
             tap.Inner.PadHumans.CopyTo(_picture.Hud.PadHumans);
+            _picture.Hud.PlayerName = ActiveName;
         }
         _drawn = client.Match.Session.Present;
         tap.Take(0);
@@ -147,6 +148,19 @@ public partial class NetMatchRunner : Node
     {
         if (_client != null) _client.MatchEnded -= OnMatchEnded;
         _picture?.Dispose();
+    }
+
+    // Called synchronously by the network picture only when a new call starts. A slot
+    // can change hands during a match, and the room keeps the name of a dropped peer.
+    private string? ActiveName(int human)
+    {
+        if (_client.Lobby is not { } lobby || _client.Players is not { } players) return null;
+        int id = lobby.Slots[human - 1].PlayerId;
+        if (id == 0) return null;
+        foreach (PlayerEntry entry in players.Entries)
+            if (entry.PlayerId == id && entry.Matches && entry.Health == 0 && !entry.Waiting && !entry.Spectator)
+                return entry.Name;
+        return null;
     }
 
     public override void _Process(double delta)

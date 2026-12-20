@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Core.Sprites;
 
 namespace Kunio.Game.Presentation.Modern
@@ -12,6 +14,12 @@ namespace Kunio.Game.Presentation.Modern
         private readonly Func<string, string>? _translate;
         private const int PortraitWidth = 20, PortraitHeight = 22;
         private const byte Accent = 0x28, Studio = 0x1C;
+
+        /// <summary>Network-only lookup by human number. Null or an unmapped actor keeps the generic call.</summary>
+        public Func<int, string?>? PlayerName { get; set; }
+        internal string? ActorName { get; private set; }
+        internal string CurrentCall => _commentary.Caption;
+        private int[] _nameElements = Array.Empty<int>();
 
         // E33.c: local T358 CHR 1:$51, four 4-tile columns in a 16-tile stride.
         // Match the supplied sheet's top row, cropped above the skirt. Slot 0 shows the studio.
@@ -38,11 +46,130 @@ namespace Kunio.Game.Presentation.Modern
             Pose(Commentary.Expression.Speaking, 2);
             Pose(Commentary.Expression.Delighted, 1);
             Pose(Commentary.Expression.Surprised, 3);
+
+            // Authored at the original sprite scale. The rows below touch just the eyes,
+            // brows, mouth and cheeks. A blank leaves the underlying pose intact.
+            void Detail(Commentary.Expression expression, int column, int x, int y, params string[] rows)
+            {
+                Pose(expression, column);
+                byte[] pixels = _portraits[expression];
+                for (int r = 0; r < rows.Length; r++)
+                    for (int i = 0; i < rows[r].Length; i++)
+                    {
+                        char ink = rows[r][i];
+                        if (ink == ' ') continue;
+                        pixels[(y + r) * PortraitWidth + x + i] = ink switch
+                        {
+                            '#' => Backdrop, '*' => Accent, '+' => Text, '.' => 0x37, _ => 0x26
+                        };
+                    }
+            }
+            Detail(Commentary.Expression.Blinking, 0, 4, 8, "......", "##..##");
+            Detail(Commentary.Expression.Nervous, 0, 4, 8, "++..++", "+#..#+", "..##..", "..##..");
+            Detail(Commentary.Expression.Grinning, 0, 3, 7, " #    # ", "#.#..#.#", " ... .. ",
+                " rr..rr ", "  ++++  ", "   ##   ");
+            Detail(Commentary.Expression.Dazzled, 2, 3, 7, " *    * ", "*+*..*+*", " *    * ", "  .##.  ", "  .rr.  ");
+            Detail(Commentary.Expression.Furious, 0, 3, 7, "##    ##", " +#..#+ ", " +#..#+ ", "  ....  ", "  .##.  ", "  #..#  ");
         }
 
         /// <summary>Call once after a displayed, unpaused match step. Rendering multiple NMIs does not advance the face.</summary>
-        public void Advance(ReadOnlySpan<byte> ram, IReadOnlyList<MatchFact> facts) =>
-            _commentary.Advance(ram[0x559], Loss(ram), facts);
+        public void Advance(ReadOnlySpan<byte> ram, IReadOnlyList<MatchFact> facts, HumanControl? humans = null)
+        {
+            bool shootout = (ram[0x57] & 0x20) != 0;
+            var setup = Commentary.Restart.None;
+            if (ram[0x59] == 1)
+            {
+                if (shootout) setup = Commentary.Restart.Penalty;
+                else if (ram[0x55B] != 0) setup = Commentary.Restart.FreeKick;
+            }
+            _commentary.Advance(ram[0x559], Loss(ram), facts, setup, ram[0x5CC]);
+            if (_commentary.Speaking && _commentary.Age != 0) return;
+            ActorName = null;
+            int actor = _commentary.Actor;
+            if (PlayerName == null || (uint)actor >= 12 || (ram[0x650 + actor] & 0x80) != 0) return;
+            Span<int> owners = stackalloc int[12];
+            HumanMarkers.Fill(ram, humans, PadHumans, owners);
+            int human = owners[actor];
+            if (shootout && humans != null && (actor & 1) != (ram[0x5CC] & 1))
+                human = actor >= 10 ? Penalties.KeeperHuman(humans, actor & 1) : 0;
+            string? name = human == 0 ? null : PlayerName(human);
+            if (string.IsNullOrWhiteSpace(name)) return;
+            ActorName = name.Trim();
+            _nameElements = StringInfo.ParseCombiningCharacters(ActorName);
+        }
+
+        private void DrawName(Span<byte> canvas, int width, int centre, int y, int cells)
+        {
+            if (ActorName == null) return;
+            int count = Clamp(_nameElements.Length, 0, cells);
+            // Hold the beginning, then slide to the end. Never split a text element.
+            int start = (_nameElements.Length - count) * Clamp(_commentary.Age - 4, 0, 16) / 16;
+            int end = start + count == _nameElements.Length ? ActorName.Length : _nameElements[start + count];
+            Draw(canvas, width, centre - 4 * count, y, ActorName.Substring(_nameElements[start], end - _nameElements[start]), Accent);
+        }
+
+        private void CallLine(Span<byte> canvas, int width, int centre, int y, string line, int cells)
+        {
+            if (line.Length > cells) line = line.Substring(0, cells);
+            if (cells != 8 || line.Length != 8)
+            {
+                Draw(canvas, width, centre - 4 * line.Length, y, line, Text);
+                return;
+            }
+
+            // Eight cells in the 60 px compact box. Trim spare columns before
+            // narrowing a glyph, keeping a clear gap even beside wide letters like Ф.
+            Span<byte> strip = stackalloc byte[64 * 8];
+            strip.Clear();
+            Draw(strip, 64, 0, 0, line, Text);
+            Span<int> columns = stackalloc int[64];
+            int count = 0;
+            bool gap = false;
+            for (int x = 0; x < 64; x++)
+            {
+                bool blank = true;
+                for (int r = 0; r < 8; r++) blank &= strip[r * 64 + x] == 0;
+                if (!blank || !gap || count + 64 - x <= 58) columns[count++] = x;
+                gap = blank;
+            }
+            int length = count > 58 ? 58 : count;
+            for (int x = 0; x < length; x++)
+                for (int r = 0; r < 8; r++)
+                    if (strip[r * 64 + columns[x * count / length]] != 0)
+                        canvas[(y + r) * width + centre - length / 2 + x] = Text;
+        }
+
+        private void Accents(Span<byte> canvas, int width, int x, int y, int scale)
+        {
+            // The portrait has three extra studio pixels on either side. Each accent
+            // occupies a 5 × 5 cell and moves by one source pixel on a speech beat.
+            int dy = _commentary.Beat & 1;
+            switch (_commentary.Face)
+            {
+                case Commentary.Expression.Nervous:
+                    Stamp(canvas, width, x + 12 * scale, y + (5 + dy) * scale, scale, 0x3C, stackalloc byte[] { 4, 4, 14, 14, 4 });
+                    break;
+                case Commentary.Expression.Dazzled:
+                case Commentary.Expression.Surprised:
+                    Stamp(canvas, width, x - 3, y + (1 + dy) * scale, scale, Accent, stackalloc byte[] { 4, 4, 31, 4, 4 });
+                    break;
+                case Commentary.Expression.Furious:
+                    Stamp(canvas, width, x + 11 * scale, y + dy * scale, scale, 0x26, stackalloc byte[] { 10, 27, 0, 27, 10 });
+                    break;
+                case Commentary.Expression.Grinning:
+                case Commentary.Expression.Delighted:
+                    Stamp(canvas, width, x + 15 * scale + 3, y + dy * scale, scale, 0x26, stackalloc byte[] { 10, 31, 31, 14, 4 });
+                    break;
+            }
+        }
+
+        private static void Stamp(Span<byte> canvas, int width, int x, int y, int scale, byte ink, ReadOnlySpan<byte> rows)
+        {
+            for (int r = 0; r < rows.Length * scale; r++)
+                for (int i = 0; i < 5; i++)
+                    if ((rows[r / scale] & (16 >> i)) != 0)
+                        canvas.Slice((y + r) * width + x + scale * i, scale).Fill(ink);
+        }
 
         private void Broadcast(Span<byte> canvas, int width, int left, int top, int size, bool compact)
         {
@@ -53,7 +180,7 @@ namespace Kunio.Game.Presentation.Modern
             if (portrait)
             {
                 int px = compact ? centre - PortraitWidth / 2 : right - 4 - PortraitWidth * scale;
-                int py = top + Height - 3 - PortraitHeight * scale;
+                int py = top + Height - (compact ? 2 : 3) - PortraitHeight * scale;
                 for (int y = 0; y < PortraitHeight * scale; y++)
                 {
                     var row = canvas.Slice((py + y) * width + px - 3, PortraitWidth * scale + 6);
@@ -61,13 +188,16 @@ namespace Kunio.Game.Presentation.Modern
                     for (int x = 0; x < PortraitWidth * scale; x++)
                         row[x + 3] = pixels![(y / scale) * PortraitWidth + x / scale];
                 }
+                Accents(canvas, width, px, py, scale);
                 if (!compact) centre = (left + px - 3) / 2;
             }
 
             // A live light and level bars frame the caption. Older packs keep the calls without a portrait.
             string live = _translate?.Invoke("hud.live") ?? "LIVE";
             if (live.Length > 9) live = live.Substring(0, 9);
-            if (!compact)
+            if (ActorName != null)
+                DrawName(canvas, width, centre, top + (compact ? 2 : 5), compact ? 7 : 11);
+            else if (!compact)
             {
                 int x = centre - live.Length * 4;
                 int y = top + (_commentary.Speaking ? 6 : 17);
@@ -77,17 +207,18 @@ namespace Kunio.Game.Presentation.Modern
             if (_commentary.Speaking || compact)
             {
                 string call = _translate?.Invoke(_commentary.Caption) ?? live;
-                int cells = compact ? 7 : 11;
+                int cells = compact ? 8 : 11;
                 int y = top + (compact ? (portrait ? 12 : 24) : 26);
-                if (call.Length <= cells) Draw(canvas, width, centre - 4 * call.Length, y - 4, call, Text);
+                if (compact && ActorName != null && portrait) y = top + 18;
+                if (call.Length <= cells) CallLine(canvas, width, centre, y - 4, call, cells);
                 else
                 {
                     int split = call.LastIndexOf(' ', cells);
                     if (split < 1) split = cells;
                     string second = call.Substring(split).TrimStart();
-                    if (second.Length > cells) second = second.Substring(0, cells);
-                    Draw(canvas, width, centre - 4 * split, y - 9, call.Substring(0, split), Text);
-                    Draw(canvas, width, centre - 4 * second.Length, y + 1, second, Text);
+                    bool tight = compact && portrait && ActorName != null;
+                    CallLine(canvas, width, centre, y - (tight ? 8 : 9), call.Substring(0, split), cells);
+                    CallLine(canvas, width, centre, y + (tight ? 0 : 1), second, cells);
                 }
             }
             // In 4:3 the bars flank the smaller portrait.
