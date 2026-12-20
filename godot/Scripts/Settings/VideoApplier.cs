@@ -34,12 +34,22 @@ public static class VideoApplier
             default:
                 if (DisplayServer.WindowGetMode() != DisplayServer.WindowMode.Windowed)
                     DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
-                var size = new Vector2I(settings.WindowWidth, settings.WindowHeight);
+                var (width, height) = WindowSize(settings.Screen, settings.WindowWidth, settings.WindowHeight);
+                var size = new Vector2I(width, height);
                 DisplayServer.WindowSetSize(size);
                 int screen = DisplayServer.WindowGetCurrentScreen();
                 DisplayServer.WindowSetPosition(DisplayServer.ScreenGetPosition(screen) + (DisplayServer.ScreenGetSize(screen) - size) / 2);
                 break;
         }
+    }
+
+    /// <summary>Keep the selected height when switching formats. Fill retains the player's free window size.</summary>
+    public static (int W, int H) WindowSize(ScreenFormat screen, int width, int height)
+    {
+        if (screen == ScreenFormat.Fill) return (width, height);
+        var (w, h) = screen == ScreenFormat.Classic ? (4, 3) : (16, 9);
+        height = Math.Min(height, ClientSettings.MaxSize * h / w);
+        return ((height * w + h / 2) / h, height);
     }
 
     /// <summary>The picture size for the settings: 416 × 234 in 16:9, 256 × 240 in 4:3 (E11.e).</summary>
@@ -145,6 +155,10 @@ public static class VideoApplier
     /// <summary>Headless self-check of <see cref="Layout"/> for the smoke test; throws on a wrong rectangle.</summary>
     public static void Smoke()
     {
+        if (WindowSize(ScreenFormat.Classic, 1280, 720) != (960, 720)
+            || WindowSize(ScreenFormat.Wide, 1024, 720) != (1280, 720)
+            || WindowSize(ScreenFormat.Fill, 1024, 720) != (1024, 720))
+            throw new InvalidOperationException("Window format mismatch.");
         Expect(Layout(1024, 720, true, true), (73, 0, 878, 720));         // k = 3: round(3·256·8/7 = 877.7)
         Expect(Layout(1024, 720, true, false), (128, 0, 768, 720));
         Expect(Layout(1920, 1080, true, true), (375, 60, 1170, 960));     // k = 4: round(1170.3)

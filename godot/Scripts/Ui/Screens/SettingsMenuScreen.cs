@@ -145,8 +145,10 @@ public sealed class SettingsMenuScreen : UiScreen
         });
         AddValue("window", t["settings.window"], new[] { t["options.window_mode.windowed"], t["settings.window.fullscreen"], t["settings.window.borderless"] },
             Array.IndexOf(WindowModes, Settings.WindowMode), i => { Settings.WindowMode = WindowModes[i]; WindowChanged?.Invoke(); });
-        List<(int W, int H)> sizes = SizesWith(Settings.WindowWidth, Settings.WindowHeight);
-        AddValue("size", t["options.window_size"], sizes.Select(s => $"{s.W}x{s.H}"), sizes.IndexOf((Settings.WindowWidth, Settings.WindowHeight)), i =>
+        var size = VideoApplier.WindowSize(Settings.Screen, Settings.WindowWidth, Settings.WindowHeight);
+        var sizes = SizesWith(Settings.WindowWidth, Settings.WindowHeight)
+            .Select(s => VideoApplier.WindowSize(Settings.Screen, s.W, s.H)).Distinct().OrderBy(s => s.W * s.H).ToList();
+        AddValue("size", t["options.window_size"], sizes.Select(s => $"{s.W}x{s.H}"), sizes.IndexOf(size), i =>
         {
             (Settings.WindowWidth, Settings.WindowHeight) = sizes[i];
             WindowChanged?.Invoke();
@@ -154,7 +156,7 @@ public sealed class SettingsMenuScreen : UiScreen
         AddValue("integer", t["settings.scaling"], new[] { t["settings.scaling.integer"], t["settings.scaling.any"] }, Settings.IntegerScaling ? 0 : 1,
             i => Settings.IntegerScaling = i == 0);
         AddValue("screen", t["options.screen"], new[] { "16:9", "4:3", t["settings.screen.fill"] }, Array.IndexOf(Screens, Settings.Screen),
-            i => Settings.Screen = Screens[i]);
+            i => { Settings.Screen = Screens[i]; Relabel(Text); WindowChanged?.Invoke(); });
         AddValue("aspect", t["settings.aspect"], new[] { "8:7", "1:1" }, Array.IndexOf(Aspects, Settings.Aspect), i => Settings.Aspect = Aspects[i]);
         AddValue("filter", t["options.filter"], new[] { t["settings.filter.nearest"], t["settings.filter.linear"] }, Array.IndexOf(Filters, Settings.Filter),
             i => Settings.Filter = Filters[i]);

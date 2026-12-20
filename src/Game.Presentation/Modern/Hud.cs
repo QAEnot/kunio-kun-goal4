@@ -221,21 +221,26 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>One brightness row darker ($2A -> $1A); the darkest row and black stay.</summary>
         public static byte Dim(byte c) => (c & 0x0F) >= 0x0D || c < 0x10 ? c : (byte)(c - 0x10);
 
-        /// <summary>Draws the panel into <paramref name="canvas"/> (<paramref name="width"/> pixels a row, at least <see cref="Width"/>) from line
+        /// <summary>Draws the panel into <paramref name="canvas"/> (classic width or at least <see cref="Width"/>) from line
         /// <paramref name="top"/>: <see cref="Height"/> lines.</summary>
         public void Render(ReadOnlySpan<byte> ram, ClassicStepState state, Span<byte> canvas, int width, int top)
         {
             if (ram.Length < ClassicMatch.StateSize) throw new ArgumentException("2 KiB of RAM are required.", nameof(ram));
             if (state is null) throw new ArgumentNullException(nameof(state));
-            if (width < Width || canvas.Length < (top + Height) * width) throw new ArgumentException("The canvas is too small.", nameof(canvas));
+            bool compact = width == ModernView.ClassicWidth;
+            if ((!compact && width < Width) || canvas.Length < (top + Height) * width) throw new ArgumentException("The canvas is too small.", nameof(canvas));
             for (int y = top; y < top + Height; y++) canvas.Slice(y * width, width).Fill(Backdrop);
-            int left = (width - Width) / 2;
-            Box(canvas, width, left + 2, top + 1, PanelWidth, Height - 2);
-            Box(canvas, width, left + Width - 2 - PanelWidth, top + 1, PanelWidth, Height - 2);
-            Box(canvas, width, left + MapLeft - 1, top + MapTop - 1, MapWidth + 2, MapHeight + 2);
-            Clock(ram, state, canvas, width, left + 8, top + 4);
-            MiniMap(ram, state.Humans, canvas, width, left + MapLeft, top + MapTop);
-            Weather(ram, canvas, width, left + Width - 2 - PanelWidth + 6, top + 4);
+            // Keep the map and its markers pixel-for-pixel. In 4:3 each side has 62 px including the border.
+            int map = (width - MapWidth) / 2;
+            int left = compact ? 0 : (width - Width) / 2 + 2;
+            int panel = compact ? map - 2 : PanelWidth;
+            int right = width - left - panel;
+            Box(canvas, width, left, top + 1, panel, Height - 2);
+            Box(canvas, width, right, top + 1, panel, Height - 2);
+            Box(canvas, width, map - 1, top + MapTop - 1, MapWidth + 2, MapHeight + 2);
+            Clock(ram, state, canvas, width, left + (compact ? 3 : 6), top + 4);
+            MiniMap(ram, state.Humans, canvas, width, map, top + MapTop);
+            Weather(ram, canvas, width, right + (compact ? 1 : 6), top + 4, right + panel - (compact ? 2 : 6) - 11);
         }
 
         // Left panel: five rows 9 pixels apart.
@@ -249,7 +254,7 @@ namespace Kunio.Game.Presentation.Modern
             {
                 first = Labels.Pause;
                 int human = owner >= 0 ? HumanMarkers.PadHuman(ram, state.Humans, PadHumans, owner) : 0;
-                if (human != 0) first += " " + human.ToString(CultureInfo.InvariantCulture);
+                if (human != 0) first += (width == ModernView.ClassicWidth && human >= 10 ? "" : " ") + human.ToString(CultureInfo.InvariantCulture);
             }
             Draw(canvas, width, x, y, first, Text);
 
@@ -346,7 +351,7 @@ namespace Kunio.Game.Presentation.Modern
         // Right panel: the current weather. Meters 0-4 (choices of E14.f, research/notes in NOTES.md):
         // wind: strength $05FD (0-9) -> (s + 1) / 2, at most 4; humidity: $05FB bits 4-6 (0-5, 20 % steps) -> * 4 / 5 rounded;
         // rain: while it rains ($0466 & $7F = 2) the rain level $0494 bits 0-3, else 0; storm, tornado: the levels of $0495 (0-3) -> 0, 1, 3, 4.
-        private void Weather(ReadOnlySpan<byte> ram, Span<byte> canvas, int width, int x, int y)
+        private void Weather(ReadOnlySpan<byte> ram, Span<byte> canvas, int width, int x, int y, int meterX)
         {
             int strength = ram[0x5FD], humidity = (ram[0x5FB] >> 4) & 7;
             int[] meters =
@@ -358,13 +363,15 @@ namespace Kunio.Game.Presentation.Modern
                 Level((ram[0x495] >> 4) & 3),
             };
             string[] names = { Labels.Wind, Labels.Humidity, Labels.Rain, Labels.Storm, Labels.Tornado };
-            int meterX = x + PanelWidth - 12 - 11;
+            bool compact = width == ModernView.ClassicWidth;
             for (int i = 0; i < 5; i++)
             {
-                Draw(canvas, width, x, y + 9 * i, names[i], Text);
+                string label = names[i];
+                if (compact && label.Length > 6) label = label.Substring(0, 5) + ".";
+                Draw(canvas, width, x, y + 9 * i, label, Text);
                 Meter(canvas, width, meterX, y + 9 * i, meters[i]);
             }
-            if (strength != 0) Arrow(canvas, width, meterX - 11, y, ram[0x5FE]);
+            if (strength != 0) Arrow(canvas, width, meterX - (compact ? 8 : 11), y, ram[0x5FE]);
         }
 
         private static int Level(int setting) => setting == 0 ? 0 : setting == 1 ? 1 : setting == 2 ? 3 : 4;

@@ -57,12 +57,15 @@ public partial class IntroView : UiScreenView
             for (int k = 0; k < 3; k++) extra[(IntroScreen.FirstColour - 64 + p) * 3 + k] = _intro.Rgb(set, p, k);
     }
 
+    internal bool BlankFrame { get; private set; } = true;
+
     protected override void Finish(byte[] rgb)
     {
         if (_intro == null) return;
         int level = _intro.Colours().Level;
-        if (level == T358Intro.Full) return;
-        for (int i = 0; i < rgb.Length; i++) rgb[i] = T358Intro.Dim(rgb[i], level);
+        if (level != T358Intro.Full)
+            for (int i = 0; i < rgb.Length; i++) rgb[i] = T358Intro.Dim(rgb[i], level);
+        BlankFrame = Video.SceneTransition.IsBlank(rgb, Canvas.Width);
     }
 
     // A black intro for the moment before the main menu opens.

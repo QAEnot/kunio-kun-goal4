@@ -42,6 +42,7 @@ public sealed class RoomSettingsScreen : UiScreen
 
     public UiOptionGrid ModeGrid { get; private set; } = null!;
     public UiOptionRow HalfRow { get; private set; } = null!;
+    public UiOptionRow ViewRow { get; private set; } = null!;
 
     /// <summary>The settings shown (a read-only screen follows the room's config; nothing happens when they are the same).</summary>
     public void Show(MatchConfig config)
@@ -88,7 +89,7 @@ public sealed class RoomSettingsScreen : UiScreen
         HalfRow = Row(96, t["net.settings.half"], Enumerable.Range(min, max - min + 1).Select(m => m.ToString()), Minutes - min, v => Minutes = v + min);
         Row(112, t["net.settings.bots"], new[] { t["match.bot.normal"], t["match.bot.medium"], t["match.bot.hard"] }, BotSpeed, v => BotSpeed = v);
         Row(128, t["net.settings.humidity"], Enumerable.Range(0, 6).Select(i => (i * 20).ToString()), Humidity, v => Humidity = v);
-        Row(144, t["net.settings.view"], new[] { t["net.settings.view.wide"], t["net.settings.view.classic"] }, View, v => View = v);
+        ViewRow = Row(144, t["net.settings.view"], new[] { t["net.settings.view.wide"], t["net.settings.view.classic"] }, View, v => View = v);
         Row(160, t["net.settings.shots"], new[] { t["net.settings.shots.original"], t["net.settings.shots.hack"] }, Shots, v => Shots = v);
         Row(176, t["net.settings.skills"], new[] { t["net.settings.shots.original"], t["net.settings.shots.hack"] }, Skills, v => Skills = v);
 

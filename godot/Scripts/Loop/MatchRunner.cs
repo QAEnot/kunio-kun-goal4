@@ -186,6 +186,8 @@ public partial class MatchRunner : Node
     /// <summary>E22.f: Godot frames this runner has processed (the smoke checks a pause stops them).</summary>
     public long Ticks { get; private set; }
 
+    internal bool BlankFrame { get; private set; } = true;
+
     public override void _Process(double delta)
     {
         Ticks++;
@@ -262,6 +264,7 @@ public partial class MatchRunner : Node
                 if (_versus) _versusArt?.DrawVehicle(_rgb, _width, _height);      // E25.af: over the bars, which FillPillarbox has just painted
             }
             else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
+            BlankFrame = _palette != null && SceneTransition.IsBlank(_rgb, _width, _match.TakenField);
             _image!.SetData(_width, _height, false, Image.Format.Rgb8, _rgb);
             SmokeShot();
             ScoreboardShot();
@@ -572,7 +575,7 @@ public partial class MatchRunner : Node
                 }
             }
         }
-        if (_view is ClassicViewRule.Wide or ClassicViewRule.Fill)
+        if (_view != null)
         {
             _match.Hud = ClientText.Hud(_settings);                             // E14.f
             if (KunioSession.Config is { } c)
@@ -648,6 +651,7 @@ public partial class MatchRunner : Node
 
     private void Stop(string message)
     {
+        BlankFrame = false;
         _stopped = message;
         _status.Text = message;
         GD.PrintErr(message);

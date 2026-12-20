@@ -14,8 +14,7 @@ namespace Kunio.Game.Presentation.Modern
     /// HUD (E14.f) replaces it (the sides are black, NES colour $0F). Screens without a field view (menus, score sub-screens) are the console frame centred
     /// (pillarbox), lines 3-236.</item>
     /// <item><b>4:3</b> (<see cref="ClassicViewRule.Classic"/>): 256 × 240, the same layers through the original window:
-    /// field lines from <see cref="ClassicPresentation.ViewPixels"/> (no flicker, no sprite limits), the rest from the
-    /// console frame.</item>
+    /// field lines from <see cref="ClassicPresentation.ViewPixels"/>, the compact HUD centred below them.</item>
     /// </list>
     /// Sprites keep their size: one canvas pixel is one NES pixel in both formats.
     /// </summary>
@@ -42,7 +41,7 @@ namespace Kunio.Game.Presentation.Modern
         /// (<see cref="Width"/> × <see cref="Height"/> indices). Call it from the frame callback.</summary>
         public static void Compose(ClassicPresentation presentation, PpuFrame frame, Span<byte> canvas) => Compose(presentation, frame, canvas, null);
 
-        /// <summary>As above; in 16:9 with a <paramref name="hud"/> the panel under the field is the new HUD (E14.f) instead of the
+        /// <summary>As above; with a <paramref name="hud"/> the panel under the field is the new HUD (E14.f) instead of the
         /// original's status bar. Its map follows the field through <see cref="Attach"/>.</summary>
         public static void Compose(ClassicPresentation presentation, PpuFrame frame, Span<byte> canvas, Hud? hud)
         {
@@ -53,10 +52,9 @@ namespace Kunio.Game.Presentation.Modern
             if (canvas.Length < width * height) throw new ArgumentException("The canvas is too small.", nameof(canvas));
             bool field = ComposedField(presentation);
             const byte backdrop = 0x0F;                                         // black around the HUD and the 4:3 frames
-            if (rule != ClassicViewRule.Wide)
+            if (rule != ClassicViewRule.Wide && !field)
             {
                 frame.Pixels.AsSpan(0, width * height).CopyTo(canvas);
-                if (field) presentation.ViewPixels.AsSpan().CopyTo(canvas);
                 GoalBand(presentation, canvas.Slice(StadiumArt.BandTop * width), width, height - StadiumArt.BandTop);
                 return;
             }
@@ -72,7 +70,13 @@ namespace Kunio.Game.Presentation.Modern
             }
 
             presentation.ViewPixels.AsSpan().CopyTo(canvas);
-            if (hud != null) hud.Render(presentation.FrameRam, presentation.StepState, canvas, width, ClassicPresentation.FieldLines);
+            if (hud != null)
+            {
+                int padding = (height - WideHeight) / 2;
+                canvas.Slice(ClassicPresentation.FieldLines * width, padding * width).Fill(backdrop);
+                hud.Render(presentation.FrameRam, presentation.StepState, canvas, width, ClassicPresentation.FieldLines + padding);
+                canvas.Slice((height - padding) * width, padding * width).Fill(backdrop);
+            }
             else
                 for (int y = ClassicPresentation.FieldLines; y < height; y++)
                 {
