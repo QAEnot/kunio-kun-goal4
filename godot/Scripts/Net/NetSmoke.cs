@@ -54,6 +54,7 @@ public static class NetSmoke
 
     public static void Start(SceneTree tree, double seconds)
     {
+        CheckBusyPanel();
         NetSession.SmokeSeconds = System.Math.Max(seconds, MatchCap);          // E30.o: ended by BreakFrame once the break is over
         UseModTeam();
         var host = NetSession.StartHost(0, Key, "smoke");
@@ -62,6 +63,34 @@ public static class NetSmoke
         tree.CallDeferred(SceneTree.MethodName.ChangeSceneToFile, LobbyScreen.ScenePath);
         if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") != null)
             tree.Root.CallDeferred(Node.MethodName.AddChild, new JoinScreen { ReadPads = false });   // E22.l: a picture of the join screen
+    }
+
+    private static void CheckBusyPanel()
+    {
+        var canvas = new UiCanvas(ClientText.Font());
+        int cancelled = 0;
+        var panel = new BusyPanel(canvas, Text["net.cancel_wait"], () => cancelled++) { Message = Text["net.rejoining"] };
+        var palette = new Video.NesPalette(KunioSession.Palette!);
+        var colours = new byte[192 * 3];
+        UiColors.TabRgb.CopyTo(colours, 3 * (UiColors.Tab - 64));
+        byte[] Picture()
+        {
+            var rgb = new byte[canvas.Width * canvas.Height * 3];
+            rgb[0] = 100;
+            panel.Draw(rgb, canvas.Width, palette, colours);
+            return rgb;
+        }
+        byte[] first = Picture();
+        var ball = new WaitingBall(KunioSession.Prg!, KunioSession.Chr!);
+        panel.Advance((ball.Period + 0.5) / 60);
+        if (first[0] != 50 || first.SequenceEqual(Picture())) throw new System.InvalidOperationException("Static or undimmed wait panel.");
+        panel.Pointer(0, 0, true);
+        panel.Pointer(canvas.Width / 2, canvas.Height / 2 + 27, true);
+        if (cancelled != 1 || panel.Handle(PadBits.Right) || !panel.Handle(PadBits.B) || cancelled != 2)
+            throw new System.InvalidOperationException("Connection cancellation failed.");
+        var checking = new BusyPanel(canvas, "", null);
+        if (checking.Handle(PadBits.Start)) throw new System.InvalidOperationException("Launch verification consumed Start as cancel.");
+        GD.Print("KUNIO SMOKE LOADER ok");
     }
 
     // Side 1's team: Brazil, or (E7.x) the registry number of the smoke mod's "wolves" (Brazil's look, other HP).

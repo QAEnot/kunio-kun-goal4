@@ -36,6 +36,24 @@ public abstract partial class UiScreenView : Control
 
     private bool _reading;
     private ulong _readyStarted, _readyEnded;
+    private BusyPanel? _busy;
+    internal bool Busy => _busy != null;
+
+    internal void SetBusy(string? message, Action? cancel = null)
+    {
+        if (message == null)
+        {
+            if (_busy != null) _reader.IgnoreHeld();
+            _busy = null;
+            return;
+        }
+        if (_busy == null)
+        {
+            _reader.IgnoreHeld();
+            _busy = new BusyPanel(_canvas, Screen.Text["net.cancel_wait"], cancel);
+        }
+        _busy.Message = message;
+    }
 
     // E25.aa: the menu screens shown (not the settings overlay): Esc is their B there, not the settings (SettingsOverlay).
     private static readonly System.Collections.Generic.List<UiScreenView> s_views = new();
@@ -108,12 +126,14 @@ public abstract partial class UiScreenView : Control
             GD.Print($"KUNIO STARTUP menu={Name} setupUs={_readyEnded - _readyStarted} toProcessUs={Time.GetTicksUsec() - _readyEnded}");
             _readyEnded = 0;
         }
+        _busy?.Advance(delta);
         if (ReadPads)
         {
             if (!_reading) _reader.IgnoreHeld();                                // E25.aa: e.g. Esc or Enter that ended a text edit
             _reader.Steering = Screen.Owners;                                   // E25.aa: menu keys bound on pads that do not steer are the menu's
             for (int pad = 0; pad < PadBindings.Pads; pad++) _pads[pad] = _reader.Current(pad);
-            Screen.Update(_pads);
+            if (_busy == null) Screen.Update(_pads);
+            else if (_busy.Handle(_pads[0])) return;
         }
         _reading = ReadPads;
         Redraw();
@@ -130,7 +150,7 @@ public abstract partial class UiScreenView : Control
         if (_rect.Size.X <= 0 || _rect.Size.Y <= 0) return;
         int x = (int)(at.X * _canvas.Width / _rect.Size.X), y = (int)(at.Y * _canvas.Height / _rect.Size.Y);
         if (x < 0 || y < 0 || x >= _canvas.Width || y >= _canvas.Height) return;
-        if (Screen.Pointer(x, y, click)) AcceptEvent();
+        if (_busy?.Pointer(x, y, click) ?? Screen.Pointer(x, y, click)) AcceptEvent();
     }
 
     /// <summary>E25.aa: what is held now reads as released until let go (a key that a rebind took, Esc that left a page).</summary>
@@ -162,6 +182,7 @@ public abstract partial class UiScreenView : Control
         _palette.ToRgb(_canvas.Pixels, _rgb, _extra);
         _sprites?.Draw(_rgb, _canvas.Width, _canvas.Height, _canvas.Objects);
         Finish(_rgb);
+        _busy?.Draw(_rgb, _canvas.Width, _palette, _extra);
         _backdrop.Color = Kunio.Client.Video.Backdrop.EdgeColour(_rgb, _canvas.Width, _canvas.Height);
         _image.SetData(_canvas.Width, _canvas.Height, false, Image.Format.Rgb8, _rgb);
         _texture.Update(_image);

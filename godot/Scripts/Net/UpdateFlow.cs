@@ -255,12 +255,12 @@ public static class UpdateLauncher
     public static bool Available => Kunio.Client.Boot.VersionLauncher.UpdaterPath != null;
 
     /// <summary>Restarts in <paramref name="target"/> joining <paramref name="address"/>; false (nothing done) when it cannot start.</summary>
-    public static bool Restart(InstalledPackage target, string address)
+    public static System.Threading.Tasks.Task<bool> Restart(RoomInfoView dialog, InstalledPackage target, string address)
     {
         string? join = address.Length > 0 ? address : null;
         NetSession.AddLog($"update: {(target.Staged ? "restart" : "start")} in {target.Manifest.Version} ({target.EntryPath}{(join != null ? ", --join " + join : "")})");
         return target.Staged
-            ? Kunio.Client.Boot.VersionLauncher.RunUpdater(target, join)
-            : Kunio.Client.Boot.VersionLauncher.Launch(target.EntryPath, join);
+            ? Kunio.Client.Boot.VersionLauncher.RunUpdater(dialog, target, join)
+            : Kunio.Client.Boot.VersionLauncher.Launch(dialog, target.EntryPath, join);
     }
 }

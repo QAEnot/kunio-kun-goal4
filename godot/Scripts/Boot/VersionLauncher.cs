@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using Kunio.Client.Net;
+using Kunio.Client.Ui;
 using Kunio.Game.Update;
 
 namespace Kunio.Client.Boot;
@@ -53,7 +55,7 @@ public static class VersionLauncher
     }
 
     /// <summary>At boot: starts the version this one should hand over to and quits (true); false: this one runs.</summary>
-    public static bool TryRedirect(SceneTree tree)
+    public static async Task<bool> TryRedirect(RomPicker boot)
     {
         if (Layout is not { } layout || Kunio.Client.TeamEditor.TeamEditorView.Requested()) return false;   // the editor runs itself
         InstalledVersion? target;
@@ -61,17 +63,17 @@ public static class VersionLauncher
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PrintErr("versions: " + e.Message); return false; }
         if (target == null) return false;
         GD.Print($"KUNIO VERSIONS start {target.Version} ({target.EntryPath}) instead of {OwnDir}");
-        if (!layout.CanLaunch(target.EntryPath)) return false;
+        if (!await Task.Run(() => layout.CanLaunch(target.EntryPath)) || !Active(boot)) return false;
         if (!Start(target.EntryPath, VersionStart.StartArgs(OS.GetCmdlineUserArgs(), VersionStart.JoinOf(Args)))) return false;
-        tree.Quit();
+        boot.GetTree().Quit();
         return true;
     }
 
     /// <summary>Starts an installed client (never redirecting) joining <paramref name="join"/> when given, then leaves the room and
     /// quits; false (nothing done) when it cannot be started.</summary>
-    public static bool Launch(string exe, string? join)
+    public static async Task<bool> Launch(UiScreenView view, string exe, string? join)
     {
-        if (Layout?.CanLaunch(exe) != true) return false;
+        if (Layout is not { } layout || !await Verify(view, () => layout.CanLaunch(exe))) return false;
         if (!Start(exe, VersionStart.StartArgs(Array.Empty<string>(), join))) return false;
         Quit();
         return true;
@@ -79,10 +81,10 @@ public static class VersionLauncher
 
     /// <summary>Hands the staged client <paramref name="staged"/> to the updater (it waits for this process, installs it into
     /// <c>versions/&lt;v&gt;/</c>, copies packs and mods, starts it joining <paramref name="join"/>), then quits.</summary>
-    public static bool RunUpdater(InstalledPackage staged, string? join)
+    public static async Task<bool> RunUpdater(UiScreenView view, InstalledPackage staged, string? join)
     {
         if (UpdaterPath is not { } updater || Layout is not { } layout) return false;
-        if (!PublisherTrust.Allows(layout.Root, staged.Manifest) || !layout.CanLaunch(updater, updater: true)) return false;
+        if (!await Verify(view, () => PublisherTrust.Allows(layout.Root, staged.Manifest) && layout.CanLaunch(updater, updater: true))) return false;
         string version = staged.Manifest.Version;
         string exe = InstallLayout.FolderOf(staged.Manifest.Component) + "/" + staged.Manifest.Entry;
         var command = new UpdaterCommand(System.Environment.ProcessId, layout.StagingDir(version), layout.VersionDir(version), exe, OwnDir,
@@ -90,6 +92,17 @@ public static class VersionLauncher
         if (!Start(updater, command.ToArgs())) return false;
         Quit();
         return true;
+    }
+
+    private static bool Active(Node node) => GodotObject.IsInstanceValid(node) && node.IsInsideTree() && !node.IsQueuedForDeletion();
+
+    // Hash files off the UI thread. A disconnect or reset can remove the requesting screen in the meantime.
+    private static async Task<bool> Verify(UiScreenView view, Func<bool> check)
+    {
+        if (view.Busy) return false;
+        view.SetBusy(view.Screen.Text["net.check_files"]);
+        try { return await Task.Run(check) && Active(view); }
+        finally { if (Active(view)) view.SetBusy(null); }
     }
 
     private static bool Start(string exe, IReadOnlyList<string> args)

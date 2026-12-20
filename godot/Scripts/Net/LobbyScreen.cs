@@ -105,15 +105,18 @@ public partial class LobbyScreen : Control
         if (_client.Stage == NetClientStage.Closed)
         {
             _leaving = true;
-            const string relayPrefix = "disconnected: ";
-            JoinScreen.Notice = NetSession.Mednafen && _client.CloseText is { } why && why.StartsWith(relayPrefix + "net.med.", System.StringComparison.Ordinal)
-                ? _text.Get(why[relayPrefix.Length..])
-                : _text.Format("net.closed", _client.CloseReason switch                    // E29.i: Banned, Locked
+            const string prefix = "disconnected: ";
+            string why = _client.CloseText ?? "";
+            if (NetSession.Mednafen && why.StartsWith(prefix + "net.med.", System.StringComparison.Ordinal))
+                JoinScreen.Notice = _text.Get(why[prefix.Length..]);
+            else if (why.StartsWith(prefix + "DTLS failed:", System.StringComparison.Ordinal))
+                JoinScreen.Notice = _text["net.connect_failed"];
+            else JoinScreen.Notice = _text.Format("net.closed", _client.CloseReason switch
             {
                 CloseReason.Banned => _text.Get("net.reason.banned"),
                 CloseReason.ServerShutdown when NetSession.Mednafen => _text.Get("net.med.left"),
                 CloseReason.Locked => _text.Get("net.reason.locked"),
-                _ => _client.CloseText ?? "",
+                _ => why,
             });
             NetSession.Leave();
             GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, JoinScreen.ScenePath);
@@ -379,6 +382,17 @@ public partial class LobbyScreen : Control
             }
             ShowSettingsButton(want == Overlay.Draft);
         }
+        // Welcome can precede the first LobbyState by several frames without a LobbyChanged event.
+        // Never cover an update decision or an existing waiting screen.
+        if (_info != null)
+        {
+            string? message = _client!.Lobby != null || NetSession.Update != null ? null
+                : _text[NetSession.Migrating ? "net.med.migrating"
+                    : _client.Stage != NetClientStage.Connecting ? "net.waiting_lobby"
+                    : NetSession.LastRoom != null ? "net.rejoining"
+                    : NetSession.Host != null ? "net.creating" : "net.connecting"];
+            _info.SetBusy(message, LeaveRoom);
+        }
         Screenshots();
     }
 
@@ -488,14 +502,15 @@ public partial class LobbyScreen : Control
         info.SetLog(NetSession.Log);
     }
 
-    private void ChooseUpdate(string id)
+    private async void ChooseUpdate(string id)
     {
         if (NetSession.Update is not { } u) return;
         if (id.StartsWith("pkg:", System.StringComparison.Ordinal) && int.TryParse(id[4..], out int i)) u.Toggle(i);
         else if (id == "get") u.Accept(_text);
         else if (id == "decline") u.Decline();
         else if (id == "close") u.Hidden = true;
-        else if (id == "restart" && u.Present is { } present) UpdateLauncher.Restart(present, NetSession.JoinedAddress ?? "");
+        else if (id == "restart" && u.Present is { } present && _updateInfo is { Busy: false } dialog)
+            await UpdateLauncher.Restart(dialog, present, NetSession.JoinedAddress ?? "");
     }
 
     /// <summary>E5.s: opens the room's match settings (the button; the smoke).</summary>
@@ -641,7 +656,12 @@ public partial class LobbyScreen : Control
             if (NetSession.Mednafen) lines.Add(new(NetSession.Migrating ? _text["net.med.migrating"] : "Mednafen", UiColors.Other));
             if (NetSession.Update is { Optional: false } floor)                 // E30.h: another protocol or simulation: watches
                 lines.Add(new(_text.Format("net.update.watching", floor.Offer.GameVersion), UiColors.Text));
-            else lines.Add(new(c.Stage == NetClientStage.Connecting ? _text["net.connecting"] : _text["net.waiting_lobby"], UiColors.Text));
+            else if (NetSession.Update != null) lines.Add(new(_text["net.waiting_lobby"], UiColors.Text));
+            else
+            {
+                info.Set(lines, actions); // The connection panel owns the cancel action until the room arrives.
+                return;
+            }
             if (NetSession.Update is { Hidden: true } hidden) actions.Add(("update", _text.Format("net.update.open", hidden.Version)));
             actions.Add(("leave", _text["net.leave_room"]));
             info.Set(lines, actions);
