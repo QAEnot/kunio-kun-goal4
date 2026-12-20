@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Diagnostics;
 using System.Text;
 using Kunio.Game.Update;
@@ -27,12 +28,16 @@ public sealed class UpdaterTests : IDisposable
     }
 
     // A component's files and manifest in <root>/<folder>/; marked complete (as E30.h's downloader does) when root is a staging folder.
-    private static PackageManifest Package(string root, string component, string version, IReadOnlyDictionary<string, string> files,
+    private PackageManifest Package(string root, string component, string version, IReadOnlyDictionary<string, string> files,
         string entry = "Kunio.exe", bool mark = false)
     {
         string dir = Path.Combine(root, InstallLayout.FolderOf(component));
         foreach ((string path, string text) in files) Write(Path.Combine(dir, path.Replace('/', Path.DirectorySeparatorChar)), text);
         PackageManifest m = PackageManifest.FromFolder(dir, component, version, 8, 1, "windows-x64", entry, files.Keys);
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        string keys = Directory.CreateDirectory(Path.Combine(_dir, "kunio", PublisherTrust.DirectoryName)).FullName;
+        File.WriteAllText(Path.Combine(keys, PublisherTrust.Fingerprint(key) + ".pem"), key.ExportSubjectPublicKeyInfoPem());
+        m = PublisherTrust.Sign(m, key);
         File.WriteAllBytes(Path.Combine(dir, PackageManifest.FileName(component)), m.ToBytes());
         if (mark) File.WriteAllText(Path.Combine(root, InstallLayout.CompletePrefix + component), m.Sha256Hex);
         return m;
@@ -226,6 +231,23 @@ public sealed class UpdaterTests : IDisposable
         public bool WaitForExit(int pid, TimeSpan timeout) { Waited.Add(pid); return Exits; }
         public void Start(string exe, IReadOnlyList<string> args) => Started.Add((exe, args.ToList()));
         public void Log(string line) => Lines.Add(line);
+    }
+
+    [Fact]
+    public void Updater_RevocationBlocksStagingAndLaunchButKeepsRoot()
+    {
+        var layout = new InstallLayout(Root());
+        string staging = layout.StagingDir("0.3.0");
+        Package(staging, PackageManifest.Client, "0.3.0", Client("0.3.0"), mark: true);
+        Package(layout.VersionDir("0.2.0"), PackageManifest.Client, "0.2.0", Client("0.2.0"));
+        string exe = Path.Combine(layout.VersionDir("0.2.0"), "game", "Kunio.exe");
+        Assert.True(layout.CanLaunch(exe));
+        Assert.False(layout.CanLaunch(Path.ChangeExtension(exe, "pck")));
+        foreach (string key in Directory.GetFiles(Path.Combine(layout.Root, PublisherTrust.DirectoryName))) File.Delete(key);
+        Assert.False(layout.CanLaunch(exe));
+        Assert.True(layout.CanLaunch(Path.Combine(layout.Root, "game", "Kunio.exe")));
+        Assert.Single(VersionStart.Clients(layout));
+        Assert.Empty(UpdateInstaller.Install(staging, layout.VersionDir("0.3.0"), null).Moved);
     }
 
     [Fact]

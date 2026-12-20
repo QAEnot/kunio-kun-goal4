@@ -1,7 +1,7 @@
 ---
 id: E37.1.c
 title: Enforce publisher trust before staging, installation and client launch
-status: todo
+status: done
 estimate: 60m
 depends: E37.1.b
 scope: tasks/E37-security/01-updates/c-verify/; src/Game.Update/; tests/Game.Update.Tests/; godot/Scripts/Boot/VersionLauncher.cs; godot/Scripts/Net/UpdateFlow.cs; godot/Scripts/Net/LobbyScreen.cs; data/text/; docs/UPDATES.md
@@ -38,5 +38,5 @@ python scripts/task.py test Game.Content.Tests "TextTests|FontTests"
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] Unknown executable builds cannot be accepted by production update paths.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] Unknown executable builds cannot be accepted by production update paths.
+- [x] Record evidence, open questions and verification in `NOTES.md`.

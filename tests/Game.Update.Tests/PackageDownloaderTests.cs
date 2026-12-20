@@ -124,6 +124,10 @@ public sealed class PackageDownloaderTests : IDisposable
             File.WriteAllBytes(full, bytes);
         }
         PackageManifest m = PackageManifest.FromFolder(dir, component, version, 8, 1, "windows-x64", entry, files.Keys);
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        string keys = Directory.CreateDirectory(Path.Combine(_dir, "install", PublisherTrust.DirectoryName)).FullName;
+        File.WriteAllText(Path.Combine(keys, PublisherTrust.Fingerprint(key) + ".pem"), key.ExportSubjectPublicKeyInfoPem());
+        m = PublisherTrust.Sign(m, key);
         byte[] manifest = m.ToBytes();
         File.WriteAllBytes(Path.Combine(dir, PackageManifest.FileName(component)), manifest);
         long size = 0;
@@ -346,6 +350,21 @@ public sealed class PackageDownloaderTests : IDisposable
         Assert.False(layout.IsComplete("0.2.0", cm));
         Assert.False(File.Exists(Path.Combine(layout.StagingDir("0.2.0"), "game", "Kunio.pck")));
         Assert.DoesNotContain(Directory.GetFiles(layout.PartsDir("0.2.0")), f => f.Contains(PackageManifest.Hex(cm.Files[pck - 1].Sha256)));
+    }
+
+    [Fact]
+    public void PackageDownloader_UnknownPublisherNeverFetchesFiles()
+    {
+        var server = new Server();
+        var (offer, _) = Release(server, Path.Combine(_dir, "release"), 0, PackageManifest.Client, "0.2.0", ClientFiles(6));
+        var layout = new InstallLayout(Path.Combine(_dir, "different-install"));
+        using var d = Downloader(layout, "0.2.0", server, offer);
+        d.Start();
+        server.Run(d);
+        Assert.Equal(DownloadState.Failed, d.State);
+        Assert.Equal(PackageDownloader.PublisherError, d.Error);
+        Assert.All(server.All, request => Assert.Equal(0, request.File));
+        Assert.False(File.Exists(layout.CompleteMarker("0.2.0", PackageManifest.Client)));
     }
 
     [Fact]

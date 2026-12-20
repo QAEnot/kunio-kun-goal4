@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 440 из 449 листовых задач (отложенные не считаются). Свободны и готовы к старту: 7.
+Готово 441 из 450 листовых задач (отложенные не считаются). Свободны и готовы к старту: 8.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -391,8 +391,9 @@
 | E37.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Verify the origin of executable updates](tasks/E37-security/01-updates/GROUP.md)** | ◐ |  | E37.a |  |
 | E37.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Define publisher trust and plan signing and verification](tasks/E37-security/01-updates/a-trust/TASK.md) | ✅ | 50m | E37.a | → codex |
 | E37.1.b | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Sign release manifests and verify community publisher keys](tasks/E37-security/01-updates/b-sign/TASK.md) | ✅ | 55m | E37.1.a | → codex |
-| E37.1.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Enforce publisher trust before staging, installation and client launch](tasks/E37-security/01-updates/c-verify/TASK.md) | ☐ ▶ | 60m | E37.1.b | → codex |
-| E37.1.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Exercise signed and rejected updates across local release flows](tasks/E37-security/01-updates/d-integration/TASK.md) | ☐ | 50m | E37.1.c | → codex |
+| E37.1.c | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Enforce publisher trust before staging, installation and client launch](tasks/E37-security/01-updates/c-verify/TASK.md) | ✅ | 60m | E37.1.b | → codex |
+| E37.1.c.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Recheck the signed client entry in the standalone updater](tasks/E37-security/01-updates/c-verify/standalone/TASK.md) | ☐ ▶ | 25m | E37.1.c | → codex |
+| E37.1.d | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Exercise signed and rejected updates across local release flows](tasks/E37-security/01-updates/d-integration/TASK.md) | ☐ ▶ | 50m | E37.1.c | → codex |
 | E37.2 | &nbsp;&nbsp;&nbsp;&nbsp;**[Protect direct client and server traffic](tasks/E37-security/02-transport/GROUP.md)** | ☐ |  | E37.a |  |
 | E37.2.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Select a protected transport for direct play and plan compatibility tests](tasks/E37-security/02-transport/a-design/TASK.md) | ☐ ▶ | 55m | E37.a | → claude |
 | E37.a | &nbsp;&nbsp;&nbsp;&nbsp;[Plan and prioritise defensive work for online play](tasks/E37-security/a-plan/TASK.md) | ✅ | 20m |  | → codex |

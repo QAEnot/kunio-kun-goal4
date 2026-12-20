@@ -100,6 +100,7 @@ namespace Kunio.Game.Update
                     string root = Path.Combine(dir, folder);
                     PackageManifest? m = Read(Path.Combine(root, PackageManifest.FileName(component)));
                     if (m == null || m.Component != component) continue;
+                    if (version != null && (m.Version != version || !PublisherTrust.Allows(Root, m))) continue;
                     if (staged && !IsComplete(version!, m)) continue;
                     yield return new InstalledPackage(root, m, staged);
                 }
@@ -126,6 +127,27 @@ namespace Kunio.Game.Update
             try { return File.Exists(marker) && File.ReadAllText(marker).Trim() == manifest.Sha256Hex; }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
+        }
+
+        // Re-read at the execution boundary, even if a version was listed earlier.
+        public bool CanLaunch(string path, bool updater = false)
+        {
+            try
+            {
+                string full = Path.GetFullPath(path);
+                string? game = Path.GetDirectoryName(full);
+                if (game == null) return false;
+                var m = Read(Path.Combine(game, PackageManifest.FileName(PackageManifest.Client)));
+                if (m == null || m.Component != PackageManifest.Client) return false;
+                string entry = updater ? UpdaterCommand.FileName : m.Entry;
+                if (!UpdateInstaller.SamePath(full, Path.Combine(game, entry)) || !m.Files.Any(f => f.Path == entry))
+                    return false;
+                bool local = UpdateInstaller.SamePath(game, Path.Combine(Root, GameFolder));
+                if (!local && (!UpdateInstaller.SamePath(game, Path.Combine(VersionDir(m.Version), GameFolder))
+                    || !PublisherTrust.Allows(Root, m))) return false;
+                return m.Verify(game).Complete;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
         }
 
         private static PackageManifest? Read(string file)
