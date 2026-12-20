@@ -10,7 +10,7 @@ namespace Kunio.Client.Ui.Screens;
 
 internal sealed partial class CareerScreen : UiScreen
 {
-    internal enum Page { Home, Confirm, League, Locker, Squad, Talk, Reply, Profile, Gifts, Given, Phone, Call, Tactics, Result, SaveError }
+    internal enum Page { Home, Confirm, Setup, League, History, Draw, Ending, Locker, Weather, Music, Squad, Talk, Reply, Profile, Gifts, Given, Phone, Call, Tactics, Result, SaveError }
     internal Page Current { get; private set; }
     internal ClassicCareer? Career { get; private set; }
     private readonly ClassicPrgRom _rom;
@@ -28,8 +28,8 @@ internal sealed partial class CareerScreen : UiScreen
     {
         _rom = rom;
         _save = save;
-        var preview = career ?? new ClassicCareer(rom);
-        for (int i = 0; i < _awards.Length; i++) _awards[i] = preview.Award(i);
+        if (career != null)
+            for (int i = 0; i < _awards.Length; i++) _awards[i] = career.Award(i);
         _badSave = badSave;
         Career = career;
         _canContinue = career != null;
@@ -55,14 +55,16 @@ internal sealed partial class CareerScreen : UiScreen
 
     private void Locker(int opponent)
     {
+        if (_opponent != opponent) _tune = 0;
+        Run.EnterLocker(opponent);
         _opponent = opponent;
         Open(Page.Locker);
     }
 
     private void Standings()
     {
-        if (Run.End != CareerEnd.None) Open(Page.Result);
-        else if (Run.Cup) Locker(Run.NextOpponent);
+        if (Run.End != CareerEnd.None) Open(Page.Ending);
+        else if (Run.Cup) Open(Page.Draw);
         else Open(Page.League, Run.Qualified ? 12 : 0);
     }
 
@@ -77,8 +79,9 @@ internal sealed partial class CareerScreen : UiScreen
 
     private void NewCareer()
     {
-        Career = new ClassicCareer(_rom);
-        Checkpoint(Page.League);
+        _difficulty = 1;
+        _humans = 1;
+        Open(Page.Setup, 2);
     }
 
     protected override bool Handle(int pad, byte pressed)
@@ -87,6 +90,18 @@ internal sealed partial class CareerScreen : UiScreen
         bool choose = start || (pressed & PadBits.A) != 0;
         int dy = (pressed & PadBits.Up) != 0 ? -1 : (pressed & PadBits.Down) != 0 ? 1 : 0;
         int dx = (pressed & PadBits.Left) != 0 ? -1 : (pressed & PadBits.Right) != 0 ? 1 : 0;
+        if (Current == Page.Music || Current == Page.Weather)
+        {
+            var detail = _detail!;
+            detail.Update(new byte[] { pressed, 0, 0, 0 });
+            detail.Update(new byte[4]);
+            return true;
+        }
+        if (Current is Page.Setup or Page.Draw or Page.History or Page.Ending)
+        {
+            HandleSeason(dx, dy, back, choose, start, pressed);
+            return true;
+        }
         switch (Current)
         {
             case Page.Home:
@@ -109,14 +124,16 @@ internal sealed partial class CareerScreen : UiScreen
                 else if (choose) RetrySave();
                 break;
             case Page.Result:
-                if (back || choose && Run.End != CareerEnd.None) Open(Page.Home);
+                if (back) Open(Page.Home);
+                else if ((pressed & PadBits.Select) != 0) History();
                 else if (choose) Standings();
                 break;
             case Page.League:
                 int count = Run.Qualified ? 13 : 12;
                 if (back) Open(Page.Home);
+                else if ((pressed & PadBits.Select) != 0 || dx != 0) History();
                 else if (dy != 0) _cursor = (_cursor + dy + count) % count;
-                else if (choose && _cursor == 12) { Run.JoinCup(); Checkpoint(Page.Locker); }
+                else if (choose && _cursor == 12) { Run.JoinCup(); Checkpoint(Page.Draw); }
                 else if (choose && Run.Available(_cursor)) Locker(_cursor);
                 break;
             default:
@@ -140,8 +157,18 @@ internal sealed partial class CareerScreen : UiScreen
             if (_cursor == index) c.Marker(x - 9, y);
         }
         void Progress(int y) => c.Centred(y, $"{T("wins")} {Run.Wins}/{ClassicCareer.RequiredWins}   {T("points")} {Run.Points}/{ClassicCareer.RequiredPoints}", Gold);
+        if (Current is Page.Music or Page.Weather)
+        {
+            if (_detail is MusicScreen music) music.Frame = Frame + 1;
+            _detail!.Render(c);
+            return;
+        }
         string title = Current switch
         {
+            Page.Setup => T("setup"),
+            Page.Draw => T("cup"),
+            Page.History => T("history"),
+            Page.Ending => T("season"),
             Page.League => T("league"),
             Page.Locker => Run.HalfTime ? T("half") : Text["locker.title"],
             Page.Talk => T("meeting"),
@@ -158,6 +185,12 @@ internal sealed partial class CareerScreen : UiScreen
         c.Dots(12, 244, 24, UiColors.Other);
         switch (Current)
         {
+            case Page.Setup:
+            case Page.Draw:
+            case Page.History:
+            case Page.Ending:
+                PaintSeason(c, Option);
+                break;
             case Page.Home:
                 c.Centred(37, T("team") + "   /   " + T("original"), Blue);
                 c.Objects.Add(new UiObject(T358SpriteImage.PlayerType, 0, 124, 92, Kit: T358SpriteImage.MenuKits[0]));
@@ -165,7 +198,7 @@ internal sealed partial class CareerScreen : UiScreen
                 if (_canContinue)
                 {
                     Progress(104);
-                    Option(134, 0, T(Run.End == CareerEnd.None ? "continue" : "result"));
+                    Option(134, 0, T(Run.End == CareerEnd.None ? "continue" : "season"));
                     Option(155, 1, T("new"));
                 }
                 else
@@ -173,7 +206,7 @@ internal sealed partial class CareerScreen : UiScreen
                     c.Centred(104, T(_badSave ? "bad" : "intro"), _badSave ? UiColors.Used : Gold);
                     Option(139, 0, T("new"));
                 }
-                c.Centred(185, T("solo"), White);
+                c.Centred(185, _canContinue ? Mode(Run.Humans, Run.Difficulty) : T("solo"), White);
                 c.Centred(203, T("auto"), Blue);
                 break;
             case Page.Confirm:
@@ -191,9 +224,9 @@ internal sealed partial class CareerScreen : UiScreen
                 c.Centred(49, T("team") + " — " + Rival(g.Opponent), White);
                 c.Centred(76, $"{g.Goals} : {g.Against}", Gold);
                 c.Centred(100, T(Run.End != CareerEnd.None ? Run.End.ToString().ToLowerInvariant() : g.Goals > g.Against ? "win" : "lost"), White);
-                if (!Run.Cup) Progress(128);
+                if (!g.Cup) Progress(128);
                 else c.Centred(128, T("cup"), Gold);
-                Option(168, 0, T(Run.End == CareerEnd.None ? "next" : "back"));
+                Option(168, 0, T(Run.End == CareerEnd.None ? "next" : "season"));
                 c.Centred(202, T("saved"), Blue);
                 break;
             case Page.League:
@@ -207,11 +240,12 @@ internal sealed partial class CareerScreen : UiScreen
                     byte colour = !Run.Available(i) ? UiColors.Dim : _cursor == i ? Gold : White;
                     if (_cursor == i) c.Marker(13, y);
                     c.Text(24, y, Rival(i), colour);
-                    c.Text(154, y, $"{Run.Meetings(i)}/3", colour);
+                    c.Text(148, y, Form(i), colour);
                     c.Text(216, y, "+" + _awards[i], colour);
                 }
-                if (Run.Qualified) Option(204, 12, T("join"));
-                else c.Centred(204, T("choose"), Blue);
+                if (Run.Qualified) Option(196, 12, T("join"));
+                else c.Centred(196, T("choose"), Blue);
+                c.Centred(210, T("records"), White);
                 break;
             default:
                 PaintLocker(c, Option);

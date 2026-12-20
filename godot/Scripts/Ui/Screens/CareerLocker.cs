@@ -39,14 +39,23 @@ internal sealed partial class CareerScreen
                 if (back)
                 {
                     if (Run.HalfTime) _cursor = 0;
-                    else if (Run.Cup) Open(Page.Home);
+                    else if (Run.Cup) Open(Page.Draw);
                     else Open(Page.League, _opponent);
                 }
-                else if (dy != 0) _cursor = (_cursor + dy + 5) % 5;
-                else if (start || choose && _cursor == 0) Kickoff?.Invoke(Run.StartHalf(_opponent));
+                else if (dy != 0) _cursor = (_cursor + dy + 8) % 8;
+                else if (dx != 0) _cursor = (_cursor + 4) % 8;
+                else if (start || choose && _cursor == 0)
+                {
+                    byte[] ram = Run.StartHalf(_opponent);
+                    if (_tune != 0) ram[0x55A] = _tune;
+                    Kickoff?.Invoke(ram);
+                }
                 else if (choose && _cursor == 1) Open(Page.Squad);
                 else if (choose && _cursor == 2) Open(Page.Talk);
                 else if (choose && _cursor == 4) Open(Page.Phone);
+                else if (choose && _cursor == 5) Weather();
+                else if (choose && _cursor == 6) Music();
+                else if (choose && _cursor == 7) History();
                 else if (choose)
                 {
                     _shape = Run.Shape;
@@ -133,13 +142,17 @@ internal sealed partial class CareerScreen
                 Kit: T358SpriteImage.MenuKits[0]));
             c.Objects.Add(new UiObject(T358SpriteImage.MenuType, WaitingLayout.CaptainFrame(Frame), 60, 116,
                 captain / 6, captain % 6, Kit: T358SpriteImage.MenuKits[0]));
-            c.Frame(24, 132, 208, 70, Blue);
-            option(137, 0, T(Run.HalfTime ? "resume" : "start"));
-            option(150, 1, T("lineup"));
-            option(163, 2, T("meeting"));
-            option(176, 3, Text["locker.tactics"] + "  " + TacticsScreen.FormationNames[(int)Run.Shape]);
-            option(189, 4, T("phone"));
-            c.Centred(208, Run.Cup ? T("round" + Run.CupRound) : T("league"), Blue);
+            c.Frame(8, 131, 240, 70, Blue);
+            string[] labels = { Text["locker.play"], Text["locker.players"], T("meeting"), Text["locker.tactics"],
+                T("phone"), Text["locker.weather"], Text["locker.music"], T("history") };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                int x = i < 4 ? 28 : 144, y = 140 + i % 4 * 15;
+                if (i == _cursor) c.Marker(x - 10, y);
+                c.Text(x, y, labels[i], i == _cursor ? Gold : White);
+            }
+            string round = Run.Cup ? T("round" + Run.CupRound) : T("league");
+            c.Centred(208, round + "   " + TacticsScreen.FormationNames[(int)Run.Shape], Blue);
             return;
         }
 

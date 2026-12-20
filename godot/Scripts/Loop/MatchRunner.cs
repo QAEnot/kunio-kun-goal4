@@ -583,9 +583,12 @@ public partial class MatchRunner : Node
         byte[] chr = KunioSession.Chr!;
         _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg!, chr, _view) : new PpuFrameSource(KunioSession.Prg!, chr, KunioSession.StartState!, _view);
         _match.Ppu.SpriteLimit = _settings.SpriteLimit;                         // the console frame: menus and score screens
-        if (KunioSession.Career != null && _view != null && KunioSession.Palette is { } palette &&
-            KunioSession.SpriteImage is { } spritesForCareer)
-            _match.UseT358Players(spritesForCareer, palette);
+        if (KunioSession.Career != null)
+        {
+            _match.Sound = KunioSession.SoundImage;
+            if (_view != null && KunioSession.Palette is { } palette && KunioSession.SpriteImage is { } spritesForCareer)
+                _match.UseT358Players(spritesForCareer, palette);
+        }
         // E14.e: a match of the new menus. E14.n: its breaks wait for the human captains' half settings.
         if (KunioSession.Config is { } config)
         {

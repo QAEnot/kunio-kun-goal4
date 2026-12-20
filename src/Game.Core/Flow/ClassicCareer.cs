@@ -34,8 +34,13 @@ namespace Kunio.Game.Core.Flow
         public ushort Seed { get; }
         public byte Formation { get; }
         public byte? Plan { get; }
+        public int Difficulty { get; }
+        public int Humans { get; }
+        public int? PreparedOpponent { get; }
+        public ushort WeatherSeed { get; }
 
-        public CareerSave(int version, CareerGame[] games, bool cup, byte[] order, byte[] mood, ushort seed, byte formation = 0, byte? plan = null)
+        public CareerSave(int version, CareerGame[] games, bool cup, byte[] order, byte[] mood, ushort seed, byte formation = 0, byte? plan = null,
+            int difficulty = 1, int humans = 1, int? preparedOpponent = null, ushort weatherSeed = 0)
         {
             Version = version;
             Games = games;
@@ -45,6 +50,10 @@ namespace Kunio.Game.Core.Flow
             Seed = seed;
             Formation = formation;
             Plan = plan;
+            Difficulty = difficulty;
+            Humans = humans;
+            PreparedOpponent = preparedOpponent;
+            WeatherSeed = weatherSeed;
         }
     }
 
@@ -62,17 +71,35 @@ namespace Kunio.Game.Core.Flow
         private readonly byte[] _order = new byte[12], _condition = new byte[12];
         private byte[]? _break;
         private int _playing = -1;
-        private ushort _seed;
+        private ushort _seed, _weatherSeed;
+        private int? _preparedOpponent;
 
-        public ClassicCareer(ClassicPrgRom rom)
+        public ClassicCareer(ClassicPrgRom rom, int difficulty = 1, int humans = 1)
         {
+            if ((uint)difficulty > 2) throw new ArgumentOutOfRangeException(nameof(difficulty));
+            if (humans < 1 || humans > 2) throw new ArgumentOutOfRangeException(nameof(humans));
+            Difficulty = difficulty;
+            Humans = humans;
             _rom = rom;
             ClassicPowerOn.Run(_league, rom);
-            _league[0x57] = 0x81;
+            _league[0x57] = (byte)(0x80 | difficulty);
             ClassicStartDefaults.Initialize(_league);
             _seed = SeedOf(_league);
             ReadTeam(_league);
             Plan = _league[0x5D3];
+        }
+
+        public int Difficulty { get; }
+        public int Humans { get; }
+        public CareerGame Game(int index) => _games[index];
+
+        // 05:B501: six initial entries, followed by one, two, then one winner.
+        // Entries not filled yet would look like Japan if read as zero.
+        public int BracketTeam(int slot)
+        {
+            if (!Cup || (uint)slot >= 10) throw new InvalidOperationException();
+            int filled = CupRound == 0 ? 6 : CupRound == 1 ? 7 : CupRound == 2 ? 9 : 10;
+            return slot >= filled ? -1 : Teams.FromEngine(_league[0x54B + slot] & 15, 0).Team;
         }
 
         public Formation Shape { get; private set; }
@@ -200,7 +227,7 @@ namespace Kunio.Game.Core.Flow
             // Preview the same B3DE calculation on a win with no accrued points.
             Span<byte> preview = stackalloc byte[ClassicMatch.StateSize];
             preview.Clear();
-            preview[0x57] = 0x81;
+            preview[0x57] = (byte)(0x80 | Difficulty);
             preview[0x52D] = (byte)Engine(i);
             preview[0x52A] = preview[0x52E] = 1;
             ClassicMenuScreen0E.Tally(preview, _rom);
@@ -213,7 +240,9 @@ namespace Kunio.Game.Core.Flow
         public void JoinCup()
         {
             if (Cup || !Qualified || _playing >= 0) throw new InvalidOperationException();
+            _preparedOpponent = null;
             _league[0x54A] = 0; // 05:B3BD
+            if (Difficulty == 0) _league[0x57] |= 1; // 05:B3C7: easy becomes normal in the cup.
             Draw();
         }
 
@@ -242,25 +271,53 @@ namespace Kunio.Game.Core.Flow
             (_order[first], _order[second]) = (_order[second], _order[first]);
         }
 
-        public byte[] StartHalf(int opponent)
+        // The original chooses the environment before menu 4. Keep that draw separate from later
+        // conversations. Rebuild the environment from its initial seed after a pre-match save.
+        public void EnterLocker(int opponent)
+        {
+            RequireLocker();
+            if (!Available(opponent)) throw new InvalidOperationException("Match unavailable.");
+            if (_break != null || _preparedOpponent == opponent) return;
+            var ram = Prepare(opponent);
+            _preparedOpponent = opponent;
+            _weatherSeed = _seed;
+            _seed = SeedOf(ram);
+        }
+
+        private byte[] Prepare(int opponent)
         {
             if (!Available(opponent) || (_playing >= 0 && (_break == null || opponent != _playing)))
                 throw new InvalidOperationException("Match unavailable.");
-            var ram = _break ?? new byte[ClassicMatch.StateSize];
-            if (_break == null)
-            {
-                ClassicPowerOn.Run(ram, _rom);
-                ram[0x57] = 0x81;
-                ram[0x5D] = 1;
-                ClassicStartDefaults.Initialize(ram);
-                RestoreSeed(ram);
-                ram[0x54A] = _league[0x54A];
-                ram[0x5CA] = (byte)opponent;
-                ClassicMenuScreen2.TakeTeam(ram, _rom);
-                ClassicStartReset.Initialize(ram, _rom);
-                if (Cup) { ram[0x529] = 4; ram[0x55A] = 6; } // 05:B4AE
-            }
-            else RestoreSeed(ram);
+            if (_break != null) return _break;
+            var ram = new byte[ClassicMatch.StateSize];
+            ClassicPowerOn.Run(ram, _rom);
+            ram[0x57] = _league[0x57];
+            ram[0x5D] = (byte)Humans;
+            ClassicStartDefaults.Initialize(ram);
+            ushort weather = _preparedOpponent == opponent ? _weatherSeed : _seed;
+            ram[0x45] = (byte)weather;
+            ram[0x46] = (byte)(weather >> 8);
+            ram[0x54A] = _league[0x54A];
+            ram[0x5CA] = (byte)opponent;
+            ClassicMenuScreen2.TakeTeam(ram, _rom);
+            ClassicStartReset.Initialize(ram, _rom);
+            if (Cup) { ram[0x529] = 4; ram[0x55A] = 6; } // 05:B4AE
+            return ram;
+        }
+
+        // Same initial environment and break wetness as kickoff. A preview never consumes the career seed.
+        public (int Wetness, FieldSurface Surface, int Rain, int Wind, int Lightning, int Tornado) Forecast(int opponent)
+        {
+            var ram = Prepare(opponent);
+            return (ClassicSecondHalfSetup.Wetness(ram, _rom) >> 4, (FieldSurface)(ram[0x5FB] & 3),
+                ram[0x494] & 15, ram[0x494] >> 4, (ram[0x495] >> 2) & 3, (ram[0x495] >> 4) & 3);
+        }
+
+        public byte[] StartHalf(int opponent)
+        {
+            byte[] ram = Prepare(opponent);
+            if (_break != null || _preparedOpponent == opponent) RestoreSeed(ram);
+            _preparedOpponent = null;
             ram[0x530] = (byte)Shape;
             ram[0x5D3] = Plan;
             _condition.CopyTo(ram, 0x5D5);
@@ -325,15 +382,16 @@ namespace Kunio.Game.Core.Flow
         public CareerSave Save()
         {
             if (_playing >= 0) throw new InvalidOperationException("Save between games.");
-            return new CareerSave(3, _games.ToArray(), Cup, (byte[])_order.Clone(), (byte[])_condition.Clone(), _seed, (byte)Shape, Plan);
+            return new CareerSave(4, _games.ToArray(), Cup, (byte[])_order.Clone(), (byte[])_condition.Clone(),
+                _seed, (byte)Shape, Plan, Difficulty, Humans, _preparedOpponent, _weatherSeed);
         }
 
         public static ClassicCareer Load(ClassicPrgRom rom, CareerSave save)
         {
-            if (save == null || (save.Version < 1 || save.Version > 3) || save.Order?.Length != 12 || save.Mood?.Length != 12 ||
+            if (save == null || (save.Version < 1 || save.Version > 4) || save.Order?.Length != 12 || save.Mood?.Length != 12 ||
                 save.Games == null || save.Games.Length > 40)
                 throw new ArgumentException("Invalid career.");
-            var c = new ClassicCareer(rom);
+            var c = save.Version < 4 ? new ClassicCareer(rom) : new ClassicCareer(rom, save.Difficulty, save.Humans);
             for (byte i = 0; i < 12; i++)
                 if (Array.IndexOf(save.Order, i) < 0 || (save.Version < 3 && save.Mood[i] > 15)) throw new ArgumentException("Invalid team.");
             if (save.Version >= 2)
@@ -346,6 +404,12 @@ namespace Kunio.Game.Core.Flow
             for (int i = 0; i < 12; i++)
                 for (int locked = 0; locked < c.FirstItem; locked++)
                     if (c.Equipped(i, (CareerItem)locked)) throw new ArgumentException("Locked equipment.");
+            if (save.Version >= 4 && save.PreparedOpponent is int opponent)
+            {
+                if (!c.Available(opponent)) throw new ArgumentException("Invalid pending opponent.");
+                c._preparedOpponent = opponent;
+                c._weatherSeed = save.WeatherSeed;
+            }
             c._seed = save.Seed;
             return c;
         }
