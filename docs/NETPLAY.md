@@ -25,6 +25,18 @@ Words *must*, *should* as in RFC 2119. All integers little-endian; sizes in byte
 
 ## 2. Transport
 
+E37 requires DTLS 1.2 for direct UDP, including local hosts, the dedicated probe and file transfers.
+Update both sides manually when moving from pre-DTLS versions. The game never falls back to cleartext.
+Mednafen uses its separate transport. DTLS protects records in transit. The endpoint still sees the remote IP.
+
+BouncyCastle.Cryptography 2.7.0 (MIT-style licence) runs below LiteNetLib via PacketLayerBase.
+It verifies a stateless address cookie before starting a server handshake. The suite is
+TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256 with the room key bytes of §4 as PSK.
+Use an independent high-entropy secret for every room. Every holder of the secret can host a room
+using it. Publisher trust is independent. A rotated key applies to new handshakes.
+The layer reserves 32 bytes of MTU and limits handshakes to 5 seconds and 16 concurrent workers.
+The application handshake and its timeout start after DTLS and LiteNetLib connection establishment.
+
 UDP through LiteNetLib 2.x (MIT; pinned 2.1.5 since E5.c), wrapped by `ITransport` (E5.b) so tests run on an in-memory transport with simulated latency, jitter
 and loss. Channels:
 
@@ -42,7 +54,7 @@ types, not channels, decide what a packet is). E30.s: between two builds that ha
 Unreliable messages are made robust by redundancy instead of retransmission: each input packet repeats every unacknowledged input,
 each confirmed packet repeats the last 8 confirmed steps. The newest Input and the newest Confirmed are sent once more half a step (25 ms) later
 when nothing newer went out meanwhile (E25.o): a lost packet costs half a step instead of a whole one (at RTT 117 and 0-10 % loss,
-late inputs 211 → 18 in 100 s). LiteNetLib's built-in connection key is **not** used (it is sent in clear);
+late inputs 211 → 18 in 100 s). LiteNetLib's own connection key is empty. After DTLS,
 the connection request is accepted (after the allowlist check) and the application handshake (§4) authenticates. A connection that
 has not completed authentication after 5 s is dropped.
 

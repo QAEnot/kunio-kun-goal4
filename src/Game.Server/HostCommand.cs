@@ -97,7 +97,7 @@ public static class HostCommand
         {
             transport = options.Mednafen is string address
                 ? MednafenTransport.Dedicated(address, options.Port, secret, password)
-                : LiteNetTransport.Listen(options.Port, endpoint =>
+                : LiteNetTransport.Listen(options.Port, () => live.Key, endpoint =>
             {
                 string? refused = live.Refuses(endpoint.Address);                       // the allowlist, then the IP bans
                 if (refused == null) return true;

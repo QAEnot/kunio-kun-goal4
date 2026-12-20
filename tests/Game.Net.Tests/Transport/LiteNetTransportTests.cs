@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Transport;
 using LiteNetLib;
 
@@ -8,6 +9,8 @@ namespace Kunio.Game.Net.Tests.Transport;
 /// <summary>Real UDP sockets on 127.0.0.1 (no outside network).</summary>
 public sealed class LiteNetTransportTests
 {
+    private static readonly RoomKey Key = RoomKey.FromText("local-fixture");
+
     private static void PollUntil(Func<bool> done, params ITransport[] transports)
     {
         var clock = Stopwatch.StartNew();
@@ -24,13 +27,13 @@ public sealed class LiteNetTransportTests
     {
         IPEndPoint? admitted = null;
         int requests = 0;
-        using var server = LiteNetTransport.Listen(0, endpoint =>
+        using var server = LiteNetTransport.Listen(0, () => Key, endpoint =>
         {
             requests++;
             admitted ??= endpoint;
             return endpoint.Equals(admitted);                                  // the first endpoint only
         });
-        using var client = LiteNetTransport.Connect("127.0.0.1", server.LocalPort);
+        using var client = LiteNetTransport.Connect("127.0.0.1", server.LocalPort, Key);
         var atServer = new List<(int Peer, int Channel, byte[] Data)>();
         var atClient = new List<(int Peer, int Channel, byte[] Data)>();
         int serverPeer = -1, clientPeer = -1;
@@ -76,8 +79,8 @@ public sealed class LiteNetTransportTests
     [Fact]
     public void BulkUsesEveryChannelOnceBothEndsKnowThem()
     {
-        using var server = LiteNetTransport.Listen(0);
-        using var client = LiteNetTransport.Connect("127.0.0.1", server.LocalPort);
+        using var server = LiteNetTransport.Listen(0, () => Key);
+        using var client = LiteNetTransport.Connect("127.0.0.1", server.LocalPort, Key);
         int serverPeer = -1, clientPeer = -1;
         server.Connected += p => clientPeer = p;
         client.Connected += p => serverPeer = p;
@@ -97,59 +100,63 @@ public sealed class LiteNetTransportTests
         Assert.Equal(Enumerable.Range(0, 500), atServer.Order());
     }
 
-    /// <summary>An endpoint as before E30.s: one LiteNetLib channel, an empty key and nothing after it.</summary>
-    private static NetManager Older(EventBasedNetListener listener, List<int> got)
+    [Fact]
+    public void RotationUsesTheNewKeyAndKeepsTheOldSession()
     {
-        listener.ConnectionRequestEvent += r => r.Accept();
-        listener.NetworkReceiveEvent += (_, reader, _, _) => got.Add(reader.GetInt());
-        return new NetManager(listener) { AutoRecycle = true };
+        RoomKey current = Key;
+        using var server = LiteNetTransport.Listen(0, () => Volatile.Read(ref current));
+        using var first = LiteNetTransport.Connect("127.0.0.1", server.LocalPort, Key);
+        int original = -1;
+        first.Connected += p => original = p;
+        PollUntil(() => original >= 0, server, first);
+        var next = RoomKey.FromText("new local room");
+        Volatile.Write(ref current, next);
+        using var second = LiteNetTransport.Connect("127.0.0.1", server.LocalPort, next);
+        int latest = -1;
+        second.Connected += p => latest = p;
+        PollUntil(() => latest >= 0, server, first, second);
+        var seen = new HashSet<int>();
+        server.Received += (id, _, _) => seen.Add(id);
+        first.Send(original, Channels.Reliable, new byte[] { 1 });
+        second.Send(latest, Channels.Reliable, new byte[] { 2 });
+        PollUntil(() => seen.Count == 2, server, first, second);
     }
 
     [Fact]
-    public void BulkReachesAnOlderClientAndAnOlderServerOnOneChannel()
+    public void PlaintextCannotJoinAndProtectedClientDoesNotDowngrade()
     {
-        var atOldClient = new List<int>();
-        var clientListener = new EventBasedNetListener();
-        NetManager oldClient = Older(clientListener, atOldClient);
-        var atOldServer = new List<int>();
-        var serverListener = new EventBasedNetListener();
-        NetManager oldServer = Older(serverListener, atOldServer);
+        var listener = new EventBasedNetListener();
+        bool connected = false;
+        listener.ConnectionRequestEvent += r => r.Accept();
+        listener.PeerConnectedEvent += _ => connected = true;
+        var legacy = new NetManager(listener) { AutoRecycle = true };
         try
         {
-            using var server = LiteNetTransport.Listen(0);
-            int peer = -1;
-            server.Connected += p => peer = p;
-            Assert.True(oldClient.Start());
-            oldClient.Connect("127.0.0.1", server.LocalPort, string.Empty);
-            PollUntil(() => { oldClient.PollEvents(); return peer >= 0; }, server);
-            Assert.Equal(1, server.BulkChannelsOf(peer));
-            for (int i = 0; i < 100; i++) server.Send(peer, Channels.Bulk, BulkMessage(i));
-            PollUntil(() => { oldClient.PollEvents(); return atOldClient.Count == 100; }, server);
-
-            Assert.True(oldServer.Start(0));
-            NetPeer? back = null;
-            serverListener.PeerConnectedEvent += p => back = p;
-            using var client = LiteNetTransport.Connect("127.0.0.1", oldServer.LocalPort);
-            int old = -1, answers = 0;
-            client.Connected += p => old = p;
-            client.Received += (_, _, _) => answers++;
-            PollUntil(() => { oldServer.PollEvents(); return old >= 0 && back != null; }, client);
-            back!.Send(BulkMessage(0), DeliveryMethod.ReliableUnordered);
-            PollUntil(() => answers == 1, client);
-            for (int i = 0; i < 100; i++) client.Send(old, Channels.Bulk, BulkMessage(i));
-            PollUntil(() => { oldServer.PollEvents(); return atOldServer.Count == 100; }, client);
-            Assert.Equal(1, client.BulkChannelsOf(old));
+            Assert.True(legacy.Start());
+            using var server = LiteNetTransport.Listen(0, () => Key);
+            server.Connected += _ => connected = true;
+            legacy.Connect("127.0.0.1", server.LocalPort, string.Empty);
+            using var client = LiteNetTransport.Connect("127.0.0.1", legacy.LocalPort, Key);
+            client.Connected += _ => connected = true;
+            string? why = null;
+            client.Disconnected += (_, reason) => why = reason;
+            var watch = Stopwatch.StartNew();
+            while (why == null && !connected && watch.ElapsedMilliseconds < 8000)
+            {
+                legacy.PollEvents();
+                server.Poll();
+                client.Poll();
+                Thread.Sleep(3);
+            }
+            Assert.False(connected);
+            Assert.Contains("DTLS", why);
         }
-        finally
-        {
-            oldClient.Stop();
-            oldServer.Stop();
-        }
+        finally { legacy.Stop(); }
     }
 
     private static LiteNetTransport SecondClient(int port, out Func<string?> refused)
     {
-        var t = LiteNetTransport.Connect("127.0.0.1", port);
+        var t = LiteNetTransport.Connect("127.0.0.1", port, Key);
         string? reason = null;
         bool connected = false;
         t.Connected += _ => connected = true;

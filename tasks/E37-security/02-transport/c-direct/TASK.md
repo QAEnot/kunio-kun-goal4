@@ -1,7 +1,7 @@
 ---
 id: E37.2.c
 title: Require protected direct sessions on all game endpoints
-status: todo
+status: done
 estimate: 60m
 depends: E37.2.b
 scope: tasks/E37-security/02-transport/c-direct/; src/Game.Net/Transport/; src/Game.Net/Server/ServerThread.cs; src/Game.Server/HostCommand.cs; src/Game.Server/ProbeCommand.cs; godot/Scripts/Net/; tests/Game.Net.Tests/Transport/; tests/Game.Net.Tests/Server/LateUpdateStoreTests.cs; tests/Game.Server.Tests/Admin/AdminSmokeTests.cs; docs/NETPLAY.md; docs/DEPLOY.md
@@ -37,5 +37,5 @@ python scripts/task.py test Game.Server.Tests "AdminSmokeTests"
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] The direct factories require protection and old clients cannot negotiate plaintext.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] The direct factories require protection and old clients cannot negotiate plaintext.
+- [x] Record evidence, open questions and verification in `NOTES.md`.

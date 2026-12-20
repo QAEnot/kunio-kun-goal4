@@ -562,7 +562,7 @@ public static class NetSmoke
         if (KunioSession.Prg is not { } prg || RomPicker.PackPath is not { Length: > 0 } pack) { _modText = "mod=WRONG no base pack"; return; }
         Kunio.Game.Content.Packs.ResolvedContent plain = Kunio.Game.Content.Packs.ContentPack.LoadSet(pack);
         _modCache = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kunio-smoke-net-modcache-" + System.Guid.NewGuid().ToString("N"));
-        NetClient bot = new NetClient(LiteNetTransport.Connect("127.0.0.1", _port), RoomKey.FromText(Key), Hello.CurrentGameVersion, "modless",
+        NetClient bot = new NetClient(LiteNetTransport.Connect("127.0.0.1", _port, RoomKey.FromText(Key)), RoomKey.FromText(Key), Hello.CurrentGameVersion, "modless",
             System.Convert.FromHexString(plain.GameplayHash), plain.PackList, () => NetSession.Now,
             start => ClassicNetMatch.Create(prg, start.Config, start.Seed), role: HelloRole.Watch, platform: NetSession.Platform);
         bot.Log += line => NetSession.AddLog("modless: " + line);
@@ -696,7 +696,7 @@ public static class NetSmoke
     private static void JoinInfo()
     {
         ushort simulation = SmokeSimulation;
-        LiteNetTransport t = LiteNetTransport.Connect("127.0.0.1", _port);
+        LiteNetTransport t = LiteNetTransport.Connect("127.0.0.1", _port, RoomKey.FromText(Key));
         _info = t;
         t.Connected += peer =>
         {
