@@ -1,6 +1,7 @@
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core;
+using Kunio.Game.Core.Sprites;
 using Kunio.Game.Presentation.Modern;
 using Kunio.Game.Presentation.Ppu;
 using Kunio.Nes.Oracle;
@@ -11,7 +12,7 @@ namespace Kunio.Game.Presentation.Tests;
 public sealed class HudTests
 {
     private const int W = Hud.Width, Top = 184, H = Top + Hud.Height;
-    private const string Chars = "0123456789:-. TIMESCOREGPAUSWNDHYRKПаузаВетер";
+    private const string Chars = "0123456789:-.! TIMESCOREGPAUSWNDHYRKLVПаузаВетер";
 
     private static byte[] Glyph(string c) => new byte[] { 0xFF, (byte)c[0], (byte)(c[0] >> 8), 0x5A, 0, 0, 0, 0 };
 
@@ -43,7 +44,7 @@ public sealed class HudTests
         return (canvas, ram);
     }
 
-    // Left panel text origin: (10, Top + 4), rows 9 pixels apart (Hud.Clock).
+    // Left panel text origin: (8, Top + 4), rows 9 pixels apart (Hud.Clock).
     private const int Lx = 8, Ly = Top + 4;
 
     [Fact]
@@ -68,10 +69,12 @@ public sealed class HudTests
     {
         Hud hud = NewHud();
         hud.PadHumans[1] = 7;
-        Assert.Equal("PAUSE 7", Read(Render(hud, _ => { }, pause: 2).Canvas, Lx, Ly, 8));
-        Assert.Equal("PAUSE", Read(Render(hud, _ => { }, pause: 5).Canvas, Lx, Ly, 8));          // the owner left: anybody resumes
-        Assert.Equal("TIME 4", Read(Render(hud, _ => { }, pause: 5 + 64).Canvas, Lx, Ly, 8));
-        Assert.Equal("TIME 1", Read(Render(hud, _ => { }, pause: 5 + 1).Canvas, Lx, Ly, 8));
+        Assert.Equal("PAUSE 7", Read(Render(hud, _ => { }, pause: 2).Canvas, Lx, Ly, 7));
+        hud.PadHumans[1] = 12;
+        Assert.Equal("PAUSE12", Read(Render(hud, _ => { }, pause: 2).Canvas, Lx, Ly, 7));
+        Assert.Equal("PAUSE", Read(Render(hud, _ => { }, pause: 5).Canvas, Lx, Ly, 7));          // the owner left: anybody resumes
+        Assert.Equal("TIME 4", Read(Render(hud, _ => { }, pause: 5 + 64).Canvas, Lx, Ly, 7));
+        Assert.Equal("TIME 1", Read(Render(hud, _ => { }, pause: 5 + 1).Canvas, Lx, Ly, 7));
     }
 
     [Fact]
@@ -148,18 +151,136 @@ public sealed class HudTests
     public void DimIsOneBrightnessRowDarker(byte colour, byte dimmed) => Assert.Equal(dimmed, Hud.Dim(colour));
 
     [Fact]
+    public void ClockShowsLossOnlyWhenTheMainClockExpiresWithStoppage()
+    {
+        Hud hud = NewHud();
+        foreach (int address in new[] { 0x5C2, 0x5C3, 0x5C4, 0x5C5 })
+        {
+            var (c, ram) = Render(hud, r => r[address] = 1);
+            Assert.Equal("LOSS", Read(c, Lx + 16, Ly + 9, 4, 0x28));
+            hud.Render(ram, new ClassicStepState(), c, 256, 0);
+            Assert.Equal("LOSS", Read(c, 19, 10, 4, 0x28, 256));
+        }
+        Assert.Equal("0:00", Read(Render(hud, _ => { }).Canvas, Lx + 16, Ly + 9, 4));
+        Assert.Equal("0:01", Read(Render(hud, r => r[0x5BF] = r[0x5C3] = 1).Canvas, Lx + 16, Ly + 9, 4));
+        Assert.Equal("10:00", Read(Render(hud, r => r[0x5C1] = 10).Canvas, Lx + 16, Ly + 9, 5));
+        Assert.Equal("0:00", Read(Render(hud, r => { r[0x57] = 0x20; r[0x5C2] = 1; }).Canvas, Lx + 16, Ly + 9, 4));
+    }
+
+    [Fact]
+    public void WindArrowsUseAllEightSectorsAndIgnoreTheLowBits()
+    {
+        var hud = NewHud();
+        var arrows = new HashSet<string>();
+        for (int i = 0; i < 8; i++)
+        {
+            var (c, ram) = Render(hud, r => { r[0x5FD] = 1; r[0x5FE] = (byte)(i << 5); });
+            byte[] Arrow(int w, int x, int y) => Enumerable.Range(0, 8).SelectMany(r => c.AsSpan((y + r) * w + x, 8).ToArray()).ToArray();
+            var wide = Arrow(W, Hud.MapLeft - 27, Ly);
+            Assert.Contains((byte)0x28, wide);
+            Assert.True(arrows.Add(Convert.ToHexString(wide)));
+            ram[0x5FE] |= 31;
+            hud.Render(ram, new ClassicStepState(), c, 256, 0);
+            Assert.Equal(wide, Arrow(256, 3, 35));
+        }
+    }
+
+    [Fact]
+    public void BuiltInCallsFitTheCompactPanel()
+    {
+        foreach (var table in Strings.BuiltIn)
+            foreach (var line in table.Strings.Where(s => s.Key.StartsWith("hud.")))
+            {
+                if (line.Value.Length <= 7 || line.Key == "hud.humidity") continue;
+                int split = line.Value.LastIndexOf(' ', 7);
+                Assert.True(split > 0 && line.Value.Length - split - 1 <= 7, line.Value);
+            }
+    }
+
+    [SkippableFact]
+    public void LocalPackProducesFourDistinctBustsAndKeepsTheMapClear()
+    {
+        string path = Path.Combine(LocalAssets.RepositoryRoot, "research", "roms", "Goal 3 NST [T358].nes");
+        Skip.IfNot(File.Exists(path), "Private T358 ROM not available.");
+        var rom = File.ReadAllBytes(path);
+        var image = T358SpriteImage.Parse(T358Sprites.PackFile(rom));
+        var stadium = T358Stadium.PackFile(rom);
+        var art = new StadiumArt(T358Stadium.Palette(stadium), T358Stadium.TilePixelValues(stadium), T358Stadium.HudPixelValues(stadium));
+        Assert.True(image.HasCommentator);
+        foreach (int width in new[] { 256, W, 640 })
+        {
+            var hud = new Hud(Glyph, new HudLabels(), image, Strings.Create("en").Get);
+            var state = new ClassicStepState();
+            var ram = new byte[ClassicMatch.StateSize];
+            var c = new byte[width * Hud.Height];
+            int scale = width == 256 ? 1 : 2;
+            int x = width == 256 ? 215 : width - 47;
+            int y = Hud.Height - 3 - 22 * scale;
+            byte[] Area(int x0, int y0, int w, int h) => Enumerable.Range(y0, h)
+                .SelectMany(row => c.AsSpan(row * width + x0, w).ToArray()).ToArray();
+            hud.Render(ram, state, c, width, 0);
+            byte[] Map() => Area((width - Hud.MapWidth) / 2 - 1, 1, Hud.MapWidth + 2, Hud.MapHeight + 2);
+            var map = Map();
+            var faces = new HashSet<string>();
+            foreach (MatchFact[] facts in new[] { Array.Empty<MatchFact>(), new[] { new MatchFact(MatchAction.Pass, 1) },
+                new[] { new MatchFact(MatchAction.Shot, 0, 3) }, new[] { new MatchFact(MatchAction.Goal, 0) } })
+            {
+                hud.Advance(ram, facts);
+                hud.Render(ram, state, c, width, 0);
+                Assert.Equal(map, Map());
+                byte[] face = Area(x, y, 20 * scale, 22 * scale);
+                Assert.Contains((byte)0x37, face);
+                Assert.True(faces.Add(Convert.ToHexString(face)));
+                var previous = c.ToArray();
+                hud.Render(ram, state, c, width, 0);
+                Assert.Equal(previous, c);
+            }
+            int left = (width - Hud.MapWidth) / 2;
+            byte[] boxes = Area(0, 0, left, Hud.Height).Concat(Area(left + Hud.MapWidth, 0, left, Hud.Height)).ToArray();
+            hud.Render(ram, state, c, width, 0, art, 16);
+            Assert.NotEqual(map, Map());
+            Assert.Contains((byte)0x37, Map());
+            Assert.Equal(boxes, Area(0, 0, left, Hud.Height).Concat(Area(left + Hud.MapWidth, 0, left, Hud.Height)));
+        }
+    }
+
+    [Fact]
+    public void CommentaryPrioritisesResultsAndReturnsToIdle()
+    {
+        var calls = new Commentary();
+        void Step(params MatchFact[] facts) => calls.Advance(0, false, facts);
+        Step(new MatchFact(MatchAction.Shot, 0, 3));
+        Assert.Equal("hud.super", calls.Caption);
+        Assert.Equal(Commentary.Expression.Surprised, calls.Face);
+        Step(new MatchFact(MatchAction.Contact, 11, 0x10));
+        Assert.Equal("hud.parry", calls.Caption);
+        Step(new MatchFact(MatchAction.Goal, 0), new MatchFact(MatchAction.Pass, 1));
+        Assert.Equal("hud.goal", calls.Caption);
+        Assert.Equal(Commentary.Expression.Delighted, calls.Face);
+        var poses = new HashSet<Commentary.Expression>();
+        for (int i = 0; i < 40; i++) { Step(); poses.Add(calls.Face); }
+        Assert.Contains(Commentary.Expression.Speaking, poses);
+        Assert.Contains(Commentary.Expression.Watching, poses);
+        Assert.False(calls.Speaking);
+        calls.Advance(0, true, Array.Empty<MatchFact>());
+        Assert.Equal("hud.added", calls.Caption);
+        calls.Advance(1, false, Array.Empty<MatchFact>());
+        Assert.Equal("hud.live", calls.Caption);
+    }
+
+    [Fact]
     public void WeatherMetersFollowTheCurrentWeather()
     {
         Hud hud = NewHud();
         (byte[] c, _) = Render(hud, r => { r[0x5FD] = 9; r[0x5FE] = 0x40; r[0x5FB] = 0x50; r[0x466] = 0x82; r[0x494] = 0x03; r[0x495] = 0x1C; });
-        int x = Hud.Width - 2 - Hud.PanelWidth + 6, meterX = x + Hud.PanelWidth - 12 - 11;
+        int x = 74, meterX = Hud.MapLeft - 16;
         int Bars(int row) => Enumerable.Range(0, 4).Count(b => c[(Ly + 9 * row + 7) * W + meterX + 3 * b] == Hud.MeterOn);
         Assert.Equal(new[] { 4, 4, 3, 4, 1 }, Enumerable.Range(0, 5).Select(Bars));
         Assert.Equal("WIND", Read(c, x, Ly, 4));
-        Assert.Contains(Hud.Text, c.AsSpan((Ly + 3) * W + meterX - 11, 8).ToArray());   // the wind's arrow
+        Assert.Contains((byte)0x28, c.AsSpan((Ly + 3) * W + meterX - 11, 8).ToArray());
         (c, _) = Render(hud, r => { r[0x494] = 0x03; });                        // rain set, but it does not rain now; no wind
         Assert.Equal(new[] { 0, 0, 0, 0, 0 }, Enumerable.Range(0, 5).Select(Bars));
-        Assert.DoesNotContain(Hud.Text, c.AsSpan((Ly + 3) * W + meterX - 11, 8).ToArray());
+        Assert.DoesNotContain((byte)0x28, c.AsSpan((Ly + 3) * W + meterX - 11, 8).ToArray());
     }
 
     [Fact]
@@ -175,15 +296,13 @@ public sealed class HudTests
         }, pause: 2);
         var c = new byte[width * Hud.Height];
         hud.Render(ram, new ClassicStepState { Pause = 2 }, c, width, 0);
-        Assert.Equal("Пауза12", Read(c, 3, 4, 7, width: width));
-        Assert.Equal("G 12-34", Read(c, 3, 31, 7, width: width));
-        Assert.Equal("M 10-11", Read(c, 3, 40, 7, width: width));
-        Assert.Equal("Ветер", Read(c, 195, 4, 5, width: width));
-        Assert.Equal("HUMID.", Read(c, 195, 13, 6, width: width));
-        Assert.Equal("TORNA.", Read(c, 195, 40, 6, width: width));
-        Assert.Contains(Hud.Text, c.AsSpan(7 * width + 235, 8).ToArray());
-        Assert.Equal(Hud.MeterOn, c[11 * width + 253]);
-        Assert.Equal(Hud.Backdrop, c[11 * width + 254]);
+        Assert.Equal("Пауза12", Read(c, 3, 2, 7, width: width));
+        Assert.Equal("G 12-34", Read(c, 3, 18, 7, width: width));
+        Assert.Equal("M 10-11", Read(c, 3, 26, 7, width: width));
+        Assert.Contains((byte)0x28, c.AsSpan(38 * width + 3, 8).ToArray());
+        Assert.Equal(Hud.MeterOn, c[46 * width + 11]);
+        Assert.Equal(Hud.MeterOff, c[46 * width + 23]);
+        Assert.Equal("LIVE", Read(c, 209, 20, 4, width: width));
         for (int y = 1; y < Hud.Height - 1; y++)
         {
             Assert.True(wide.AsSpan((Top + y) * W + Hud.MapLeft - 1, Hud.MapWidth + 2)
@@ -216,7 +335,8 @@ public sealed class HudTests
         {
             Time = ru["hud.time"], Score = ru["hud.score"], Game = ru["hud.game"], Series = ru["hud.series"], Pause = ru["hud.pause"],
             Wind = ru["hud.wind"], Humidity = ru["hud.humidity"], Rain = ru["hud.rain"], Storm = ru["hud.storm"], Tornado = ru["hud.tornado"],
-        }) { SeriesWins = new[] { 1, 0 } };
+        }, pack?.SpriteImage is byte[] data ? T358SpriteImage.Parse(data) : null, ru.Get) { SeriesWins = new[] { 1, 0 } };
+        p.StepState.Facts = new List<MatchFact>();
         ModernView.Attach(p, hud);
         int width = ModernView.Width(rule), height = ModernView.Height(rule);
         int panel = ClassicPresentation.FieldLines + (height - ModernView.WideHeight) / 2;
@@ -232,6 +352,7 @@ public sealed class HudTests
         string histogram = "";
         for (int step = 0; step < 1500; step++)
         {
+            p.StepState.Facts.Clear();
             if (random.Next(4) == 0) pads[0] = (byte)(random.Next(256) & 0xDF);
             p.Step(ram, rom, pads, frame =>
             {
@@ -251,6 +372,7 @@ public sealed class HudTests
                 if (folder != null && palette != null && fieldFrames % 300 == 150)
                     StartScreenshots.SavePng(canvas, width, height, palette, Path.Combine(folder, $"e14f-hud-{rule}-{shots++:D2}.png"));
             });
+            if (ram[0x59] is 2 or 6) hud.Advance(ram, p.StepState.Facts);
         }
         Assert.True(fieldFrames > 100, $"{fieldFrames} field frames");
         Assert.True(lines, $"the map has no field lines ({hud.MapUpdates} updates): {histogram}");

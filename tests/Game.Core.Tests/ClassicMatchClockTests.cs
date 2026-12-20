@@ -9,6 +9,102 @@ public class ClassicMatchClockTests(ITestOutputHelper output)
     private const int Cases = 24000;
 
     [SkippableTheory]
+    [InlineData(0x44, 0, 3)]   // throw-in
+    [InlineData(0x48, 0, 3)]   // corner
+    [InlineData(0x48, 1, 10)]  // goal kick
+    public void RestartSetupEntersTheLossClock(byte script, byte lastTouch, byte taker)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        var runner = new SubroutineRunner(LocalAssets.Rom!);
+        var ram = new byte[0x800];
+        ram[0x59] = 2;
+        ram[0x5C] = script;
+        ram[0x4D6] = lastTouch;
+        ram[0x5C1] = 1;
+        ram[0x5BE] = 19;
+        var expected = (byte[])ram.Clone();
+        Assert.False(runner.Call(0xC89C, expected, new CpuRegisters(0, 0, 0), 0, 12, 13).UnknownRead);
+        ClassicFieldEvents.Run(ram, prg);
+        ClassicActionMotionTests.AssertRam(expected, ram, "restart");
+        Assert.Equal(6, ram[0x59]);
+        Assert.Equal(taker, ram[0x4D6]);
+        Assert.False(runner.Call(0xD6E7, expected, new CpuRegisters(0, 0, 0), 0, 12, 13).UnknownRead);
+        ClassicMatchClock.Tick(ram, prg);
+        ClassicActionMotionTests.AssertRam(expected, ram, "restart clock");
+        Assert.Equal(1, ram[0x5C2]);
+    }
+
+    [SkippableFact]
+    public void LossAccruesBeforeCountdownAndSharesItsFractionWithTheCountdown()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var prg = new ClassicPrgRom(LocalAssets.Rom!.Prg);
+        var runner = new SubroutineRunner(LocalAssets.Rom!);
+        var ram = new byte[0x800];
+        void Tick(int count = 1)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var expected = (byte[])ram.Clone();
+                var result = runner.Call(0xD6E7, expected, new CpuRegisters(0, 0, 0), 0, 12, 13);
+                Assert.False(result.UnknownRead);
+                ClassicMatchClock.Tick(ram, prg);
+                ClassicActionMotionTests.AssertRam(expected, ram, "LOSS tick");
+            }
+        }
+
+        ram[0x5C1] = 2;
+        ram[0x59] = 2;
+        ram[0x492] = 0x40;
+        ram[0x4D6] = 9;
+        Tick();                                      // field player
+        ram[0x4D6] = 10;
+        ram[0x686] = 0x80;
+        Tick();                                      // keeper outside own band
+        ram[0x686] = ram[0x492] = 0;
+        Tick();                                      // loose ball
+        ram[0x57] = 0x20;
+        ram[0x59] = 6;
+        Tick();                                      // shootout
+        Assert.Equal(0, ram[0x5C2]);
+        ram[0x57] = 0;
+        Tick(39);
+        Assert.Equal(39, ram[0x5C2]);
+        ram[0x59] = 2;
+        ram[0x492] = 0x40;
+        Tick();
+        Assert.Equal(1, ram[0x5C3]);
+        Assert.Equal(0, ram[0x5C2]);
+        ram[0x5C5] = 1;
+        ram[0x5C4] = 5;
+        ram[0x5C3] = 9;
+        ram[0x5C2] = 39;
+        Tick();
+        Assert.Equal(new byte[] { 0, 9, 5, 1 }, ram[0x5C2..0x5C6]);
+
+        Array.Clear(ram, 0x5BE, 8);
+        ram[0x5C3] = 2;
+        ram[0x5C2] = 3;
+        Tick(10);                                    // keeper still holds it at 0:00
+        Assert.Equal(3, ram[0x5C2]);
+        ram[0x492] = 0;
+        Tick(4);
+        Assert.Equal(1, ram[0x5C3]);
+        Assert.Equal(19, ram[0x5C2]);
+        Tick(20);
+        Assert.Equal(0, ram[0x5C3]);
+        ram[0x59] = 6;
+        Tick(21);                                    // the new second is spent on that same tick
+        Assert.Equal(0, ram[0x5C3]);
+        Assert.Equal(19, ram[0x5C2]);
+        Assert.Equal(0, ram[0x5C]);
+        ram[0x59] = 2;
+        Tick();
+        Assert.Equal(0x40, ram[0x5C]);
+    }
+
+    [SkippableTheory]
     [InlineData((ushort)0xD6E7)]
     [InlineData((ushort)0xD01F)]
     [InlineData((ushort)0xBAF9)]

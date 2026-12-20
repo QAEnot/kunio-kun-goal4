@@ -74,8 +74,10 @@ namespace Kunio.Game.Presentation.Modern
             {
                 int padding = (height - WideHeight) / 2;
                 canvas.Slice(ClassicPresentation.FieldLines * width, padding * width).Fill(backdrop);
-                hud.Render(presentation.FrameRam, presentation.StepState, canvas, width, ClassicPresentation.FieldLines + padding);
+                hud.Render(presentation.FrameRam, presentation.StepState, canvas, width, ClassicPresentation.FieldLines + padding,
+                    presentation.Stadium, presentation.GoalBandFrame);
                 canvas.Slice((height - padding) * width, padding * width).Fill(backdrop);
+                return;
             }
             else
                 for (int y = ClassicPresentation.FieldLines; y < height; y++)
@@ -217,7 +219,8 @@ namespace Kunio.Game.Presentation.Modern
             int band = l.Y + l.FieldHeight;
             byte[] hudPixels = Scratch(l.Width * HudBand);
             Span<byte> panel = hudPixels.AsSpan(0, l.Width * HudBand);
-            if (hud != null) hud.Render(presentation.FrameRam, presentation.StepState, panel, l.Width, 0);
+            if (hud != null) hud.Render(presentation.FrameRam, presentation.StepState, panel, l.Width, 0,
+                presentation.Stadium, presentation.GoalBandFrame);
             else
             {
                 const byte backdrop = 0x0F;
@@ -226,7 +229,7 @@ namespace Kunio.Game.Presentation.Modern
                 for (int y = 0; y < HudBand; y++)
                     frame.Pixels.AsSpan((ClassicPresentation.FieldLines + y) * PpuFrame.Width, PpuFrame.Width).CopyTo(panel.Slice(y * l.Width + side, PpuFrame.Width));
             }
-            GoalBand(presentation, panel, l.Width, HudBand);
+            if (hud == null) GoalBand(presentation, panel, l.Width, HudBand);
             Blit(hudPixels, l.Width, 0, 0, l.Width, HudBand, canvas, canvasWidth, l.X, band);
         }
 

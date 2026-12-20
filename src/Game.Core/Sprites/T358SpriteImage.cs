@@ -217,6 +217,9 @@ namespace Kunio.Game.Core.Sprites
             // E18.q: the boy of the intro logo.
             foreach (int unit in full.LogoUnits()) units.Add(unit);
 
+            // E33.c: optional portrait sheet. Keep HasMenuObjects compatible with older packs.
+            units.Add(full.CommentatorSheet / ChrUnit);
+
             // E18.d: the menu objects' own tiles and the heads the small type-5 frames take.
             foreach (int bank in MenuBanks) units.Add(full.Chr(MenuOuter, bank, 0) / ChrUnit);
             for (int frame = 0; frame < MenuOwnFrames; frame++)
@@ -546,6 +549,10 @@ namespace Kunio.Game.Core.Sprites
         private static int VersusCell(int index) => 0x1C14 + 2 * (index % 6) + 0x20 * (index / 6);
 
         private const int MenuOuter = 1;
+
+        /// <summary>Four 32 × 32 poses across CHR 1:$51. Older sprite files omit this unit.</summary>
+        public int CommentatorSheet => Chr(MenuOuter, 0x51, 0);
+        public bool HasCommentator => _hasChr(CommentatorSheet);
         public const int MenuOwnFrames = 0x10;
 
         private static readonly int[] MenuBanks = { 0x54, 0x55, 0x56, 0x57, 0x58, 0x59 };

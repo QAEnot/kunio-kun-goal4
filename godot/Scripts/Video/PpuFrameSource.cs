@@ -39,7 +39,6 @@ public sealed class PpuFrameSource : IDisposable
     public void Observe(IMatchObserver observer, string series, string match)
     {
         Recording = (series, match);
-        _presentation.StepState.Facts = new List<MatchFact>();
         _referee = observer;
     }
 
@@ -49,7 +48,6 @@ public sealed class PpuFrameSource : IDisposable
         try { _referee.End(Kunio.Game.Core.Flow.MatchRules.IsOver(_ram)); }
         catch (Exception e) { Godot.GD.PrintErr($"Referee export failed: {e.Message}"); }
         _referee = null;
-        _presentation.StepState.Facts = null;
     }
     private readonly ClassicPrgRom _rom;
     private readonly byte[] _ram;
@@ -544,16 +542,22 @@ public sealed class PpuFrameSource : IDisposable
         EndObservation();
     }
 
+    private readonly List<MatchFact> _facts = new();
+
     private void RunStep(ReadOnlySpan<byte> pads)
     {
         try
         {
-            var facts = _presentation.StepState.Facts;
-            facts?.Clear();
+            // Only displayed steps feed commentary. StepQuietly replays network corrections.
+            var state = _presentation.StepState;
+            bool field = _ram[0x58] == 0 && _ram[0x59] is 0 or 1 or 2 or 3 or 6;
+            _facts.Clear();
+            if (_referee != null || (field && Hud != null)) state.Facts = _facts;
             _presentation.Step(_ram, _rom, pads, Enqueue, _apu);
-            if (_referee != null && facts != null)
+            if (field && state.Pause == 0) Hud?.Advance(_ram, _facts);
+            if (_referee != null)
             {
-                try { _referee.Record(_ram, Humans, facts); }
+                try { _referee.Record(_ram, Humans, _facts); }
                 catch (Exception e)
                 {
                     Godot.GD.PrintErr($"Referee stopped: {e.Message}");
@@ -563,6 +567,7 @@ public sealed class PpuFrameSource : IDisposable
         }
         finally
         {
+            _presentation.StepState.Facts = null;
             Publish();
             _writeTarget = _carry;
             lock (_gate) _ram.CopyTo(_doneRam, 0);
