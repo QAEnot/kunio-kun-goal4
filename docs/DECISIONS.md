@@ -153,3 +153,5 @@ the linked file.
   Opponents can still intervene. Original keeps the ROM timing. [E32.l](../tasks/E32-t358-skills/l-juggle-release/NOTES.md)
 - 2026-12-20: Hack human knee input is a fresh A press with optional aim during an elbow strike or slide.
   Original and AI keep their previous triggers. [E32.m](../tasks/E32-t358-skills/m-knee-input/NOTES.md)
+- 2026-12-20: Online, a human carrier's controls take priority over teammate calls from the first input with the ball.
+  Pickup ends an active call. Applies to both skill settings. [E32.n](../tasks/E32-t358-skills/n-net-owner-input/NOTES.md)

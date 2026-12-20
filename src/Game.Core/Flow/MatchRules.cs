@@ -44,6 +44,16 @@ namespace Kunio.Game.Core.Flow
         {
         }
 
+        /// <summary>Shared by the network simulation and the client's picture, including after a snapshot restore.</summary>
+        public static MatchRules ForNetplay(MatchConfig config)
+        {
+            if (config is null) throw new ArgumentNullException(nameof(config));
+            return new MatchRules(config, holdsBreaks: config.Humans(0) + config.Humans(1) > 0) { PrioritizeBallOwner = true };
+        }
+
+        /// <summary>E32.n: the human ball carrier's controls take precedence over calls to teammates.</summary>
+        public bool PrioritizeBallOwner { get; private set; }
+
         /// <summary>E14.n: a break between halves waits for <see cref="EndBreak"/> (the captains' half settings); the RAM stays where the
         /// original's half-time menu would start (<c>$58</c> = 2, <c>$59</c> = 4, <c>$0559</c> the next half). A step there throws.</summary>
         public bool HoldsBreaks { get; }

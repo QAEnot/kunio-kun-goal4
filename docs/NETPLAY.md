@@ -345,6 +345,10 @@ as the players need, developer 2026-12-09; `BreakLimitMs` > 0 sets one), the ser
 - **Extended line-up** (anything else, E6): `Step` gets the 12 bytes by human number; Core routes them (`HumanControl`, pad window,
   E6.c).
 
+The simulation and the client's picture use `MatchRules.ForNetplay` for both layouts. In open play the human carrier
+uses the possession controls even if a team request target remains from before the pickup. Gaining possession ends a call
+already in progress. Off-ball requests remain available. This applies to Original and Hack from simulation version 9.
+
 ### 7.2 Rollback
 State kept by the client: the snapshot after the last confirmed step c, a ring of the last W + 1 predicted snapshots, the inputs
 and commands per step (confirmed or predicted; commands are never predicted).

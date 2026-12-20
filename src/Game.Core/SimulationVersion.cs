@@ -8,6 +8,6 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class SimulationVersion
     {
-        public const ushort Current = 8;
+        public const ushort Current = 9;
     }
 }

@@ -21,6 +21,7 @@ public class SimulationVersionTests(ITestOutputHelper output)
         [6] = 0xA5F09BEA7FFD1D24UL, // E35.c: the skill cursor carries the resolved hit. No skills in this match.
         [7] = 0xA5F09BEA7FFD1D24UL, // E32.l: Hack only, keep possession through a running reception kick.
         [8] = 0xA5F09BEA7FFD1D24UL, // E32.m: Hack human knee input. This match uses classic controls.
+        [9] = 0xA5F09BEA7FFD1D24UL, // E32.n: online carrier controls. The golden match is offline.
     };
 
     [SkippableFact]
