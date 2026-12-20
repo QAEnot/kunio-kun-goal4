@@ -25,18 +25,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E37.2.d: Measure direct UDP delivery with controlled loss and delay (2026-12-20)
 - E37.2.c: Require DTLS for direct hosts, clients and probes (2026-12-20)
 - E37.2.b: Protect datagrams with bounded Bouncy Castle DTLS sessions (2026-12-20)
 - E37.2.a: Select managed DTLS for direct packet protection (2026-12-20)
 - E37.1.d: Exercise signed updates, refusal and future protocol compatibility (2026-12-20)
 - E37.1.c.1: Verify the target client again in the standalone updater (2026-12-20)
-- E37.1.c: Enforce trusted manifests at download, install and client launch (2026-12-20)
 
 ## In progress
 - none
 
 ## Ready for codex
-- E37.2.d 40m: [Measure direct transport delivery under latency and packet loss](E37-security/02-transport/d-interop/TASK.md)
+- none
 
 ## Waiting on the developer (needs: user)
 - none
