@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E10.i: Prepare the Russian Emu-Land invitation and player setup guide (2026-12-20)
 - E10.h: Release v0.5.2 with reception, knee and online input fixes (2026-12-20)
 - E32.n: Prioritize the current ball carrier over team requests in netplay (2026-12-20)
 - E32.m: Chain a jumping knee from an elbow or slide with a fresh A press in Hack (2026-12-20)
 - E32.l: Keep human shots, passes and pass-shots through running juggle expiry in Hack (2026-12-20)
 - E32.k: Document and test missed shots during running reception (2026-12-20)
-- E10.g: Update GitHub README for the native Windows game, team editor and dedicated servers (2026-12-20)
 
 ## In progress
 - none
