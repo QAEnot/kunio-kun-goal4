@@ -49,6 +49,9 @@ public partial class JoinScreen : UiScreenView
             : null;
         // Smoke pictures must never contain a saved address or key.
         var configs = IsSmoke ? new NetConfigs() : LoadConfigs();
+        // The isolated release smoke never loads the script's on-disk profile.
+        if (UpdateReleaseSmoke.Mode is "accept" or "decline")
+            configs.Save(new NetConfig { PlayerName = "e30p-" + UpdateReleaseSmoke.Mode });
         _menu = new JoinMenuScreen(_text, configs, reconnect);
         if (configs.NeedsMigration) SaveConfigs();
         if (configs.HasLockedKey) _menu.Message = _text["net.no_key"];
@@ -57,7 +60,7 @@ public partial class JoinScreen : UiScreenView
         _menu.EditChanged += editing =>
         {
             ReadPads = !editing;
-            if (editing) OfferPaste();                                          // E31.b: the clipboard offered when typing starts
+            if (editing && !UpdateReleaseSmoke.On) OfferPaste();
         };
         _menu.Chosen += Choose;
         _menu.Switched += () => SaveConfigs();                                          // E31.a: the config shown is remembered
