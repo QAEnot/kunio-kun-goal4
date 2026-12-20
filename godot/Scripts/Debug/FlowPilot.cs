@@ -47,6 +47,7 @@ public partial class FlowPilot : Node
     // E22.g: 0 menu reset to do, 1 waiting for the boot menu, 2 match reset to do, 3 waiting for the boot menu, 4 done.
     private int _reset;
     private long _matchFrames;
+    private int _transitionFrames;
     private readonly List<string> _resets = new();
     private Game.Core.Flow.MatchConfig? _flowConfig;
 
@@ -93,6 +94,7 @@ public partial class FlowPilot : Node
         if (Resets && ResetNow(scene)) return;
         if (Escapes && EscapeNow(scene)) return;
         if (GetTree().Paused) return;                                           // E22.f: the pilot runs while paused for the checks only
+        if (Video.SceneTransition.Showing) _transitionFrames++;
         WindowShot(name);
         int rooms = 0;
         for (int i = 1; i < _seen.Count; i++) if (_seen[i] == "LockerRoom" && _seen[i - 1] != "LockerRoom") rooms++;
@@ -115,7 +117,9 @@ public partial class FlowPilot : Node
             bool flow = _seen.Contains("MainMenu") && _seen.Contains("TeamSelect") && _seen.Contains("Weather") && _seen.Contains("LockerRoom") && _seen.Contains("MatchRunner");
             int lockers = 0;
             for (int i = 1; i < _seen.Count; i++) if (_seen[i] == "LockerRoom" && _seen[i - 1] != "LockerRoom") lockers++;
-            bool ok = flow && lockers >= 2 && screen.Winner == winner && (!Resets || _reset == 4) && (!Escapes || _esc == 6);
+            bool transitions = _transitionFrames > 0 && !Video.SceneTransition.Showing;
+            GD.Print($"KUNIO SMOKE TRANSITIONS frames={_transitionFrames} cleared={!Video.SceneTransition.Showing}");
+            bool ok = flow && transitions && lockers >= 2 && screen.Winner == winner && (!Resets || _reset == 4) && (!Escapes || _esc == 6);
             if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots)
             {
                 System.IO.Directory.CreateDirectory(shots);
@@ -251,7 +255,7 @@ public partial class FlowPilot : Node
         _godotFrames++;
         if (System.Environment.GetEnvironmentVariable("KUNIO_WINDOW_SHOTS") is not { } dir || DisplayServer.GetName() == "headless") return;
         if (name == "MatchRunner" && _godotFrames % 240 == 0) _windowShotAt = _godotFrames;
-        if (_godotFrames != _windowShotAt) return;
+        if (_godotFrames != _windowShotAt && !(Video.SceneTransition.Showing && _shot.Add("Transition-" + name))) return;
         System.IO.Directory.CreateDirectory(dir);
         GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, $"window-{_windowShots++:D2}-{name}.png"));
     }

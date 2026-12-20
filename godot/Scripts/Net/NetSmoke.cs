@@ -257,8 +257,13 @@ public static class NetSmoke
     private static byte SettingsPress(NetRoomSettingsView view)
     {
         RoomSettingsScreen s = view.Room;
-        if (s.Focused != s.HalfRow) return PadBits.Down;
-        if (s.Minutes != _settingsWant) return s.Minutes < _settingsWant ? PadBits.Right : PadBits.Left;
+        if (s.Minutes != _settingsWant)
+        {
+            if (s.Focused != s.HalfRow) return PadBits.Down;
+            return s.Minutes < _settingsWant ? PadBits.Right : PadBits.Left;
+        }
+        if (KunioSession.SmokeScreen == ScreenFormat.Classic && RoomSettingsScreen.Views[s.View] != Game.Core.ClassicViewRule.Classic)
+            return s.Focused == s.ViewRow ? PadBits.Right : PadBits.Down;
         if (!_settingsShot && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots)
         {
             _settingsShot = true;

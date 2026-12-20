@@ -11,13 +11,13 @@ namespace Kunio.Game.Presentation.Tests;
 public sealed class HudTests
 {
     private const int W = Hud.Width, Top = 184, H = Top + Hud.Height;
-    private const string Chars = "0123456789:- TIMESCOREGPAUSWNDHYRK";
+    private const string Chars = "0123456789:-. TIMESCOREGPAUSWNDHYRKПаузаВетер";
 
     private static byte[] Glyph(string c) => new byte[] { 0xFF, (byte)c[0], (byte)(c[0] >> 8), 0x5A, 0, 0, 0, 0 };
 
     private static Hud NewHud() => new(Glyph, new HudLabels());
 
-    private static string Read(byte[] canvas, int x, int y, int count, byte ink = Hud.Text)
+    private static string Read(byte[] canvas, int x, int y, int count, byte ink = Hud.Text, int width = W)
     {
         var map = Chars.Select(c => c.ToString()).Distinct().ToDictionary(c => Convert.ToHexString(Glyph(c)), c => c);
         var text = new System.Text.StringBuilder();
@@ -26,7 +26,7 @@ public sealed class HudTests
             var rows = new byte[8];
             for (int r = 0; r < 8; r++)
                 for (int c = 0; c < 8; c++)
-                    if (canvas[(y + r) * W + x + 8 * i + c] == ink) rows[r] |= (byte)(0x80 >> c);
+                    if (canvas[(y + r) * width + x + 8 * i + c] == ink) rows[r] |= (byte)(0x80 >> c);
             text.Append(rows.All(b => b == 0) ? " " : map.TryGetValue(Convert.ToHexString(rows), out string? ch) ? ch : "?");
         }
         return text.ToString().TrimEnd();
@@ -162,17 +162,49 @@ public sealed class HudTests
         Assert.DoesNotContain(Hud.Text, c.AsSpan((Ly + 3) * W + meterX - 11, 8).ToArray());
     }
 
+    [Fact]
+    public void CompactHudKeepsTheMapAndFitsTwoDigitScoresAndPauseOwner()
+    {
+        const int width = ModernView.ClassicWidth;
+        var hud = new Hud(Glyph, new HudLabels { Pause = "Пауза", Wind = "Ветер", Humidity = "HUMIDITY", Tornado = "TORNADO" });
+        hud.PadHumans[1] = 12;
+        hud.SeriesWins = new[] { 10, 11 };
+        (byte[] wide, byte[] ram) = Render(hud, r =>
+        {
+            r[0x52E] = 0x12; r[0x52F] = 0x34; r[0x5FD] = 9; r[0x5FE] = 0x40; r[0x327 + 12] = 2;
+        }, pause: 2);
+        var c = new byte[width * Hud.Height];
+        hud.Render(ram, new ClassicStepState { Pause = 2 }, c, width, 0);
+        Assert.Equal("Пауза12", Read(c, 3, 4, 7, width: width));
+        Assert.Equal("G 12-34", Read(c, 3, 31, 7, width: width));
+        Assert.Equal("M 10-11", Read(c, 3, 40, 7, width: width));
+        Assert.Equal("Ветер", Read(c, 195, 4, 5, width: width));
+        Assert.Equal("HUMID.", Read(c, 195, 13, 6, width: width));
+        Assert.Equal("TORNA.", Read(c, 195, 40, 6, width: width));
+        Assert.Contains(Hud.Text, c.AsSpan(7 * width + 235, 8).ToArray());
+        Assert.Equal(Hud.MeterOn, c[11 * width + 253]);
+        Assert.Equal(Hud.Backdrop, c[11 * width + 254]);
+        for (int y = 1; y < Hud.Height - 1; y++)
+        {
+            Assert.True(wide.AsSpan((Top + y) * W + Hud.MapLeft - 1, Hud.MapWidth + 2)
+                .SequenceEqual(c.AsSpan(y * width + 63, Hud.MapWidth + 2)));
+            foreach (int x in new[] { 0, 61, 194, 255 }) Assert.Equal(Hud.Frame, c[y * width + x]);
+        }
+    }
+
     /// <summary>On a real match the panel replaces the classic status bar and the map shows the field's lines. With KUNIO_SCREENSHOTS
     /// and the local pack (font and palette) it saves pictures for a look.</summary>
-    [SkippableFact]
-    public void ComposesTheHudUnderTheField()
+    [SkippableTheory]
+    [InlineData(ClassicViewRule.Wide)]
+    [InlineData(ClassicViewRule.Classic)]
+    public void ComposesTheHudUnderTheField(ClassicViewRule rule)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
         var options = new ClassicMatchOptions(0, 11, 0x20, 1, 0x2525, new ClassicMatchEnvironment(0, 1, 0x50, 2, 1, 0, 0, 0));
         byte[] ram = ClassicMatch.NewMatch(rom, options).SaveState().AsSpan(0, ClassicMatch.StateSize).ToArray();
         var p = new ClassicPresentation(LocalAssets.Rom!.Chr) { Field = new FieldLayer(), Sprites = new SpriteLayer() };
-        p.StepState.ViewRule = ClassicViewRule.Wide;
+        p.StepState.ViewRule = rule;
         p.InterruptsFromState(ram);
         string packPath = Path.Combine(LocalAssets.RepositoryRoot, "artifacts", "packs", "classic");
         if (!File.Exists(Path.Combine(packPath, "manifest.json")))                 // a worktree: the main checkout's pack
@@ -186,7 +218,8 @@ public sealed class HudTests
             Wind = ru["hud.wind"], Humidity = ru["hud.humidity"], Rain = ru["hud.rain"], Storm = ru["hud.storm"], Tornado = ru["hud.tornado"],
         }) { SeriesWins = new[] { 1, 0 } };
         ModernView.Attach(p, hud);
-        int width = ModernView.WideWidth, height = ModernView.WideHeight;
+        int width = ModernView.Width(rule), height = ModernView.Height(rule);
+        int panel = ClassicPresentation.FieldLines + (height - ModernView.WideHeight) / 2;
         var canvas = new byte[width * height];
         string? folder = Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
         byte[]? palette = pack?.SystemPalette;
@@ -205,7 +238,9 @@ public sealed class HudTests
                 ModernView.Compose(p, frame, canvas, hud);
                 if (!p.FieldViewRendered) return;
                 fieldFrames++;
-                Assert.Equal(Hud.Frame, canvas[(ClassicPresentation.FieldLines + 1) * width + 2]);   // the left panel's frame, not the classic bar
+                Assert.Equal(Hud.Frame, canvas[(panel + 1) * width + 2]);
+                if (rule == ClassicViewRule.Classic)
+                    Assert.False(canvas.AsSpan((panel + Hud.Height) * width).ContainsAnyExcept(Hud.Backdrop));
                 for (int y = 0; y < ClassicPresentation.FieldLines; y++)
                     Assert.True(canvas.AsSpan(y * width, width).SequenceEqual(p.ViewPixels.AsSpan(y * width, width)));
                 // Lit field (palette $37 $0F $17 on ground): the lines are the light colour.
@@ -214,7 +249,7 @@ public sealed class HudTests
                 lines |= map.Count(b => b == 0x37) is > 100 and < 3000 && map.Count(b => b == 0x08) > 2000 && !map.Contains((byte)0x18);
                 if (map.Count(b => b == 0x37) > best) { best = map.Count(b => b == 0x37); histogram = string.Join(" ", map.GroupBy(b => b).Select(g => $"{g.Key:X2}={g.Count()}")); }
                 if (folder != null && palette != null && fieldFrames % 300 == 150)
-                    StartScreenshots.SavePng(canvas, width, height, palette, Path.Combine(folder, $"e14f-hud-{shots++:D2}.png"));
+                    StartScreenshots.SavePng(canvas, width, height, palette, Path.Combine(folder, $"e14f-hud-{rule}-{shots++:D2}.png"));
             });
         }
         Assert.True(fieldFrames > 100, $"{fieldFrames} field frames");

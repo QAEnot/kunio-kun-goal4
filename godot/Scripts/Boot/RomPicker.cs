@@ -41,6 +41,29 @@ public partial class RomPicker : Control
     private static bool s_smoked;                                               // E25.y: the smoke ran (a reset back here keeps its data)
     private static bool s_versionChecked;                                       // E30.i: once per run
 
+    private static ScreenFormat? SmokeFormat()
+    {
+        string[] args = OS.GetCmdlineUserArgs();
+        int i = Array.IndexOf(args, "--smoke-screen");
+        if (i < 0 || i + 1 >= args.Length) return null;
+        return args[i + 1] switch { "classic" => ScreenFormat.Classic, "fill" => ScreenFormat.Fill, _ => ScreenFormat.Wide };
+    }
+
+    private static void TransitionSmoke()
+    {
+        foreach (var (w, h) in new[] { (256, 240), (416, 234), (640, 306) })
+        {
+            var rgb = new byte[3 * w * h];
+            if (!Video.SceneTransition.IsBlank(rgb, w)) throw new InvalidOperationException("Missing transition on a black screen.");
+            rgb[^1] = 255;
+            if (Video.SceneTransition.IsBlank(rgb, w) || !Video.SceneTransition.IsBlank(rgb, w, field: true))
+                throw new InvalidOperationException("Transition must ignore the HUD only on the pitch.");
+            rgb[(h - (w == 256 ? 56 : 50)) * w * 3 - 1] = 1;
+            if (Video.SceneTransition.IsBlank(rgb, w, field: true)) throw new InvalidOperationException("Transition hid a visible frame.");
+        }
+        GD.Print("KUNIO SMOKE TRANSITION ok");
+    }
+
     public override void _Ready()
     {
         if (!s_versionChecked)                                                  // E30.i: the root's game/ starts the newest installed version
@@ -51,6 +74,7 @@ public partial class RomPicker : Control
         }
         VideoApplier.ApplyWindow(new SettingsStore().Load());                  // E4.7.b: window, VSync, FPS from the start
         ResetKey.Install(GetTree());                                            // E22.g: Ctrl+R from anywhere
+        Kunio.Client.Video.SceneTransition.Install(GetTree());
         SettingsOverlay.Install(GetTree());                                     // E22.f: Esc opens the settings from anywhere
         string[] args = OS.GetCmdlineUserArgs();
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
@@ -283,7 +307,11 @@ public partial class RomPicker : Control
             {
                 Focus(row);
                 var r = (Kunio.Client.Ui.UiValueRow)menu.Rows[row];
-                for (int i = 0; i < 40 && r.Selected != value; i++) Tap(r.Selected < value ? PadBits.Right : PadBits.Left);
+                for (int i = 0; i < 40 && r.Selected != value; i++)
+                {
+                    Tap(r.Selected < value ? PadBits.Right : PadBits.Left);
+                    r = (Kunio.Client.Ui.UiValueRow)menu.Rows[row];
+                }
                 if (r.Selected != value) throw new InvalidOperationException($"options: {row} stays {r.Selected}, not {value}");
             }
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
@@ -299,9 +327,19 @@ public partial class RomPicker : Control
 
             bool integer = !s.IntegerScaling, vsync = !s.VSync, limit = !s.SpriteLimit, tap = !s.TapBuffer;
             Set("window", 2);
+            Set("screen", 2);
             Set("size", Kunio.Client.Ui.Screens.SettingsMenuScreen.SizesWith(s.WindowWidth, s.WindowHeight).IndexOf((1280, 960)));
+            int changes = 0;
+            menu.WindowChanged += () => changes++;
+            Set("screen", 0);
+            var wideSizes = (Kunio.Client.Ui.UiValueRow)menu.Rows["size"];
+            if (wideSizes.Values[wideSizes.Selected] != "1707x960" || wideSizes.Values.Distinct().Count() != wideSizes.Values.Count)
+                throw new InvalidOperationException("Wide size list does not reflect the window.");
             Set("integer", integer ? 0 : 1);
             Set("screen", 1);
+            var classicSizes = (Kunio.Client.Ui.UiValueRow)menu.Rows["size"];
+            if (changes != 3 || classicSizes.Values[classicSizes.Selected] != "1280x960")
+                throw new InvalidOperationException("Changing format did not resize the window.");
             Set("aspect", 1);
             Set("filter", 1);
             Set("vsync", vsync ? 0 : 1);
@@ -1741,6 +1779,7 @@ public partial class RomPicker : Control
             if (frames != 6010 || clock.Dropped != 0) throw new InvalidOperationException($"NesClock: {frames} frames, {clock.Dropped} dropped; expected 6010 and 0.");
             SettingsSmoke();
             VideoApplier.Smoke();
+            TransitionSmoke();
             OptionsSmoke();
             UiSmoke();
             MainMenuSmoke();
@@ -1760,6 +1799,7 @@ public partial class RomPicker : Control
                 ? $"{KunioSession.SourceName} gameplay hash {KunioSession.Content.GameplayHash}"
                 : $"ROM {KunioSession.Rom!.Sha256}";
             GD.Print($"KUNIO SMOKE OK: {source}, frame {frame.Pixels.Length} pixels, .NET {System.Environment.Version}.");
+            KunioSession.SmokeScreen = SmokeFormat();
             if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-flow") >= 0)
             {
                 Kunio.Client.Debug.FlowPilot.Shots = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-shots") >= 0;   // E18.b
@@ -1813,14 +1853,6 @@ public partial class RomPicker : Control
                 KunioSession.SmokeInput = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-input") >= 0;
                 KunioSession.SmokeAutoplay = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-autoplay") >= 0;
                 KunioSession.SmokePerf = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-perf") >= 0;
-                int screenArg = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-screen");
-                if (screenArg >= 0 && screenArg + 1 < OS.GetCmdlineUserArgs().Length)
-                    KunioSession.SmokeScreen = OS.GetCmdlineUserArgs()[screenArg + 1] switch
-                    {
-                        "classic" => ScreenFormat.Classic,
-                        "fill" => ScreenFormat.Fill,
-                        _ => ScreenFormat.Wide,
-                    };
                 int windowArg = Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-window");
                 if (windowArg >= 0 && windowArg + 1 < OS.GetCmdlineUserArgs().Length)
                     KunioSession.SmokeWindows = OS.GetCmdlineUserArgs()[windowArg + 1].Split(',').Select(size => size.Split('x'))

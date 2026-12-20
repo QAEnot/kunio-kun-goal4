@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E22.r: Fit the localized match HUD to 4:3, resize the window and animate scene gaps (2026-12-20)
 - E10.j: Adapt the Emu-Land invitation and setup guide for English-speaking players (2026-12-20)
 - E10.i: Prepare the Russian Emu-Land invitation and player setup guide (2026-12-20)
 - E10.h: Release v0.5.2 with reception, knee and online input fixes (2026-12-20)
 - E32.n: Prioritize the current ball carrier over team requests in netplay (2026-12-20)
 - E32.m: Chain a jumping knee from an elbow or slide with a fresh A press in Hack (2026-12-20)
-- E32.l: Keep human shots, passes and pass-shots through running juggle expiry in Hack (2026-12-20)
 
 ## In progress
 - none

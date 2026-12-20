@@ -122,7 +122,7 @@ public partial class NetMatchRunner : Node
                 for (int side = 0; side < 2; side++) _picture.SetArtTeam(side, TeamChoice.ArtTeam(_config, _config.HostTeam ^ side));
             }
         }
-        if (view is ClassicViewRule.Wide or ClassicViewRule.Fill)
+        if (view != null)
         {
             _picture.Hud = ClientText.Hud(settings);
             tap.Inner.PadHumans.CopyTo(_picture.Hud.PadHumans);
@@ -292,9 +292,13 @@ public partial class NetMatchRunner : Node
         if (_backdrop != null)
             _backdrop.Color = _picture.TakenField || _palette == null || _picture.TakenStadium ? Colors.Black   // E22.p: steady stadium bars
                 : Kunio.Client.Video.Backdrop.FillPillarbox(_rgb, _width, _height);
+        _blankFrame = _palette != null && SceneTransition.IsBlank(_rgb, _width, _picture.TakenField);
         _image!.SetData(_width, _height, false, Image.Format.Rgb8, _rgb);
         _texture!.Update(_image);
     }
+
+    private bool _blankFrame = true;
+    internal bool BlankFrame => _blankFrame && _breakView == null;
 
     private void Resize(int width, int height, bool force)
     {
