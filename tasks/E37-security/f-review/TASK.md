@@ -1,12 +1,12 @@
 ---
 id: E37.f
 title: Summarise security evidence and outstanding release risks
-status: todo
+status: done
 estimate: 40m
-depends: E37.1, E37.2, E37.b, E37.c, E37.d, E37.e
+depends: E37.1, E37.2, E37.b, E37.c, E37.c.1, E37.d, E37.e, E37.e.1, E37.f.1
 scope: tasks/E37-security/f-review/; docs/SECURITY.md
 owner:
-assignee: claude
+assignee: codex
 needs:
 ---
 
@@ -40,6 +40,6 @@ python scripts/task.py test Game.Server.Tests "AdminHostTests|AdminActionTests"
 All commands must pass. Record the results and any skipped checks.
 
 ## Done when
-- [ ] The guide matches the tested build and states coverage limits.
-- [ ] Each priority has evidence or a tracked residual risk.
-- [ ] Record evidence, open questions and verification in `NOTES.md`.
+- [x] The guide matches the tested build and states coverage limits.
+- [x] Each priority has evidence or a tracked residual risk.
+- [x] Record evidence, open questions and verification in `NOTES.md`.

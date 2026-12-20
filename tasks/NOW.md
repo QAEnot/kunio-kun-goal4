@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E37.f: Document security rollout, Windows profile checks and remaining release risks (2026-12-20)
 - E37.e.1: Bound pending handshakes, authentication history and admin work (2026-12-20)
 - E33.c: Add live HUD commentary and verify the LOSS clock and wind display (2026-12-20)
 - E37.e: Verify admission limits, cleanup and play under local load (2026-12-20)
 - E37.d: Protect saved room keys with Windows DPAPI and migrate local profiles (2026-12-20)
 - E37.c.1: Refresh deployment examples for protected sessions and host assignment (2026-12-20)
-- E37.c: Remove nickname-based promotion and explain migration to authenticated host assignment (2026-12-20)
 
 ## In progress
 - none
