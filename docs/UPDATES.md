@@ -76,7 +76,7 @@ Paths: relative, `/`-separated, no `.`/`..`, every resolved path inside the targ
 their case: segments of ASCII letters, digits, `.`, `_`, `-`, `+`, none ending in `.`, no Windows device names, at most 240
 characters, no two paths equal ignoring case, no path another's folder). The manifest's
 identity is the SHA-256 of its bytes (sent in UpdateOffer). Every file is checked against its SHA-256 on arrival; a package is
-complete only when every file matches. `signatures` is kept and ignored now (§8).
+complete only when every file matches. `signatures` is checked by the client for executable updates (§8).
 
 **Files by hash.** Files are addressed by SHA-256: the client takes every file it already has (its own install, any
 `versions/*/`, matched by size and SHA-256) from disk and downloads only the rest. The editor's exe is the client's exe (same
@@ -262,15 +262,24 @@ As built (E30.i, `src/Kunio.Updater`, `Kunio.Game.Update.UpdateInstaller`, `Vers
   value; the root's own wins a tie); never itself, never with `--no-redirect` or `KUNIO_REDIRECTED=1`, never an exe that is missing.
 - Settings → «Версии»: При запуске (Новейшая or a version), one row per installed client (Запустить, the running one «Эта»), Назад.
 
-## 8. Deferred: trust model
+## 8. Publisher trust
 
-Developer 2026-12-16: no signing at this stage (the developer distributes the archives himself); «это прежде всего достояние
-сообщества», so no single vendor key later either. Kept open: the manifest's `signatures` array (`{ "key": "<id>", "alg":
-"ecdsa-p256", "sig": "<base64 over the manifest without signatures>" }`), unused and ignored now. A later design may add:
-community publishers with their own keys and a threshold (k of n) for a build to be trusted; servers as mirrors only (they relay
-signed packages, they cannot author code); a fork trusted once by the player (its key remembered, «доверять этому издателю»).
-Regardless of signing: mods stay data only (the whitelist of file kinds, E7.w); a code package is installed only after the
-player ticked it.
+E37 supersedes the signing deferral in E30. Players choose community publishers independently of the server.
+Obtain the public PEM and its SHA-256 fingerprint through independent trusted channels. Verify the fingerprint
+of the DER SubjectPublicKeyInfo and put only the public key in `<root>/trusted-publishers/<lowercase fingerprint>.pem`.
+A fork can have its own key. Add the next verified key before rotation, remove a retired key to revoke local trust.
+There is no online revocation service or threshold requirement.
+
+Publishers keep the private P-256 PEM outside the source tree, pack, mods and release. Pass its path to
+`scripts/Build-Release.ps1 -SigningKey <private.pem>` to sign all components. Without it the archive remains
+suitable for manual distribution. Export only the public PEM and show the fingerprint with
+`dotnet run --project tools/Kunio.ReleaseManifest -- publisher <private.pem> <public-output-dir>`.
+Keep backups and access controls on the private key.
+
+One signature object carries `key` (fingerprint), `alg` (`ecdsa-p256`) and `sig` (base64 of IEEE P1363 r||s).
+The signed payload is the parsed manifest re-encoded by `PackageManifest.ToBytes()` with an empty signatures array.
+It binds all component metadata, paths, sizes and SHA-256 digests. The offer still hashes the entire transmitted
+manifest. Consent and data-only mod restrictions remain independent of publisher trust.
 
 ## 9. Leaves
 

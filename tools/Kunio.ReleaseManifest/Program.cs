@@ -6,6 +6,7 @@
 //       under <dir> except the excluded paths (a path excludes itself and everything under it) and top-level manifest*.json files.
 //   Kunio.ReleaseManifest verify <dir> <manifest>
 //       checks the folder against the manifest; exit code 1 when a file is missing or differs.
+using System.Security.Cryptography;
 using Kunio.Game.Core;
 using Kunio.Game.Net.Messages;
 using Kunio.Game.Update;
@@ -16,6 +17,16 @@ static int Run(string[] args)
 {
     try
     {
+        if (args.Length == 3 && args[0] == "publisher")
+        {
+            using var key = ECDsa.Create();
+            key.ImportFromPem(File.ReadAllText(args[1]));
+            string id = PublisherTrust.Fingerprint(key);
+            Directory.CreateDirectory(args[2]);
+            File.WriteAllText(Path.Combine(args[2], id + ".pem"), key.ExportSubjectPublicKeyInfoPem());
+            Console.WriteLine(id);
+            return 0;
+        }
         if (args.Length == 1 && args[0] == "versions")
         {
             Console.WriteLine($"game {Hello.CurrentGameVersion}");
@@ -34,10 +45,10 @@ static int Run(string[] args)
                 (check.Complete ? "complete" : $"{check.Missing.Count} missing, {check.Wrong.Count} differ"));
             return check.Complete ? 0 : 1;
         }
-        Console.Error.WriteLine("usage: versions | write <dir> --component <c> --platform <p> --entry <path> [--file <path>]... [--exclude <path>]... | verify <dir> <manifest>");
+        Console.Error.WriteLine("usage: versions | publisher <key.pem> <output-dir> | write <dir> [--sign-key <private.pem>] --component <c> --platform <p> --entry <path> [--file <path>]... [--exclude <path>]... | verify <dir> <manifest>");
         return 2;
     }
-    catch (Exception e) when (e is ArgumentException || e is FormatException || e is IOException || e is UnauthorizedAccessException)
+    catch (Exception e) when (e is CryptographicException || e is ArgumentException || e is FormatException || e is IOException || e is UnauthorizedAccessException)
     {
         Console.Error.WriteLine(e.Message);
         return 1;
@@ -46,7 +57,7 @@ static int Run(string[] args)
 
 static int Write(string dir, string[] options)
 {
-    string? component = null, platform = null, entry = null;
+    string? component = null, platform = null, entry = null, signingKey = null;
     var only = new List<string>();
     var exclude = new List<string>();
     for (int i = 0; i < options.Length; i++)
@@ -56,6 +67,7 @@ static int Write(string dir, string[] options)
         {
             case "--component": component = value; break;
             case "--platform": platform = value; break;
+            case "--sign-key": signingKey = value; break;
             case "--entry": entry = value; break;
             case "--file": only.Add(value); break;
             case "--exclude": exclude.Add(value.TrimEnd('/')); break;
@@ -73,6 +85,15 @@ static int Write(string dir, string[] options)
             .Where(p => !exclude.Any(x => p == x || p.StartsWith(x + "/", StringComparison.Ordinal)));
     PackageManifest manifest = PackageManifest.FromFolder(root, component, Hello.CurrentGameVersion, Hello.CurrentProtocol,
         SimulationVersion.Current, platform, entry, paths);
+    if (signingKey != null)
+    {
+        if (Path.GetFullPath(signingKey).StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar,
+            StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Store the signing key outside the package.");
+        using var key = ECDsa.Create();
+        key.ImportFromPem(File.ReadAllText(signingKey));
+        manifest = PublisherTrust.Sign(manifest, key);
+        Console.WriteLine($"Publisher {PublisherTrust.Fingerprint(key)}");
+    }
     string file = Path.Combine(root, PackageManifest.FileName(component));
     File.WriteAllBytes(file, manifest.ToBytes());
     long size = manifest.Files.Sum(f => f.Size);

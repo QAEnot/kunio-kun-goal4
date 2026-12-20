@@ -47,7 +47,7 @@ namespace Kunio.Game.Update
     /// <summary>
     /// E30.f: a release component's <c>manifest.json</c> (docs/UPDATES.md §3): format 1, component, game version, protocol, simulation
     /// version, platform, entry file, the files (path, size, SHA-256) and <c>signatures</c> (kept byte-for-byte as compact JSON objects
-    /// and ignored: no signing now, §8). Parsing is strict: UTF-8 without a BOM, no comments or trailing commas, no unknown, missing or
+    /// for publisher verification, §8). Parsing is strict: UTF-8 without a BOM, no comments or trailing commas, no unknown, missing or
     /// duplicate properties, integers only, paths by <see cref="PackagePaths"/>. The manifest's identity is the SHA-256 of its bytes.
     /// </summary>
     public sealed class PackageManifest
@@ -107,7 +107,7 @@ namespace Kunio.Game.Update
         /// <summary>The file to start (one of <see cref="Files"/>).</summary>
         public string Entry { get; }
         public IReadOnlyList<PackageFile> Files { get; }
-        /// <summary>Each signature object as compact JSON; unused now (docs/UPDATES.md §8), written back unchanged.</summary>
+        /// <summary>Each signature object as compact JSON; see PublisherTrust (docs/UPDATES.md §8), written back unchanged.</summary>
         public IReadOnlyList<string> Signatures { get; }
         /// <summary>SHA-256 of the manifest's bytes (the parsed ones, or <see cref="ToBytes"/> for a built one): its identity in UpdateOffer.</summary>
         public ReadOnlySpan<byte> Sha256 => _sha256;
