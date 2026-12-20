@@ -119,10 +119,13 @@ public static class KunioSession
     /// original's flow (power-on or a capture).</summary>
     public static Kunio.Game.Core.Flow.MatchConfig? Config { get; internal set; }
 
+    public static Kunio.Game.Core.Flow.ClassicCareer? Career { get; internal set; }
+
     /// <summary>E22.g: the console's Reset: the match (also one held at a break), the menus' choices, the series, kits and plans back
     /// to a fresh start; the loaded game data stays.</summary>
     public static void ResetGame()
     {
+        Career = null;
         HeldMatch?.Dispose();
         HeldMatch = null;
         Config = null;

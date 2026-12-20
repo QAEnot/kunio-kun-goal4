@@ -62,6 +62,12 @@ namespace Kunio.Game.Core
             ram[0x320] = 0xC8;
             ram[0x359] = 0xA0;
             if (ram[0x5B] == 4) return;
+            AdvanceBracket(ram, rom);
+        }
+
+        // Also used by the localised career between matches, without the PPU setup.
+        internal static void AdvanceBracket(Span<byte> ram, ClassicPrgRom rom)
+        {
             int round = ram[0x54A];
             if (round > 3) throw new NotSupportedException($"Bracket round $054A = {round:X2} jumps outside the 05:B501 table.");
             ClassicHalfTimeMenu.Dispatch(ram, rom, 0xB501, round);

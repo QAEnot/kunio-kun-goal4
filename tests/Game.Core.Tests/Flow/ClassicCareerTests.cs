@@ -1,0 +1,198 @@
+using System.Text.Json;
+using Kunio.Game.Core.Flow;
+using Kunio.Nes.Oracle;
+
+namespace Kunio.Game.Core.Tests.Flow;
+
+public class ClassicCareerTests
+{
+    private static ClassicPrgRom Rom()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        return new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+    }
+
+    private static ClassicCareer Reload(ClassicPrgRom rom, ClassicCareer c) =>
+        ClassicCareer.Load(rom, JsonSerializer.Deserialize<CareerSave>(JsonSerializer.Serialize(c.Save()))!);
+
+    private static void Play(ClassicCareer c, int i, bool win)
+    {
+        byte[] ram = c.StartHalf(i);
+        ram[0x59] = 0x0A;
+        ram[win ? 0x52E : 0x52F] = 0x12;
+        ram[win ? 0x52A : 0x52B] = 1;
+        ClassicMatchFlow.NextSubScreen(ram);
+        Assert.True(c.LeaveField(ram));
+        Assert.False(c.LeaveField(ram));
+        Assert.Equal(12, win ? c.Last!.Goals : c.Last!.Against);
+    }
+
+    [SkippableFact]
+    public void QualificationAndSave()
+    {
+        var rom = Rom();
+        var c = new ClassicCareer(rom);
+        int[] teams = Enumerable.Range(0, 12).OrderBy(c.Award).ToArray();
+        Assert.Equal(12, teams.Select(c.Team).Distinct().Count());
+        c.Swap(0, 11);
+        for (int i = 0; i < 20; i++)
+        {
+            int o = teams[i / 3];
+            Play(c, o, true);
+            c = Reload(rom, c);
+            Assert.Equal(11, c.Player(0));
+            Assert.Equal(i == 19, c.Qualified);
+            Assert.Equal(i % 3 != 2, c.Available(o));
+        }
+        Assert.Equal(70, c.Points);
+        c.JoinCup();
+        Assert.Equal(0, c.CupRound);
+        Play(c, c.NextOpponent, false);
+        Assert.Equal(CareerEnd.Eliminated, Reload(rom, c).End);
+    }
+
+    [SkippableTheory]
+    [InlineData(16, 86, 0, true)]
+    [InlineData(17, 91, 1, false)]
+    [InlineData(24, 120, 1, true)]
+    [InlineData(36, 156, 1, true)]
+    public void CupAndFinals(int wins, int points, int first, bool champion)
+    {
+        var rom = Rom();
+        var c = new ClassicCareer(rom);
+        int[] teams = Enumerable.Range(0, 12).OrderByDescending(c.Award).ToArray();
+        for (int i = 0; i < wins; i++)
+        {
+            Play(c, teams[i / 3], true);
+            Assert.Equal(i >= 15, c.Qualified);
+        }
+        Assert.Equal(points, c.Points);
+        Assert.Equal(wins == 36, c.Cup);
+        if (!c.Cup) c.JoinCup();
+        for (int round = first; round <= 3; round++)
+        {
+            var next = Reload(rom, c);
+            Assert.Equal(round, next.CupRound);
+            Assert.Equal(c.NextOpponent, next.NextOpponent);
+            if (round == 3) Assert.Equal(2, next.Team(next.NextOpponent)); // Italy in Teams
+            c = next;
+            Play(c, c.NextOpponent, round < 3 || champion);
+        }
+        Assert.Equal(champion ? CareerEnd.Champion : CareerEnd.RunnerUp, Reload(rom, c).End);
+    }
+
+    [SkippableFact]
+    public void ExhaustionAndBadSaves()
+    {
+        var rom = Rom();
+        var c = new ClassicCareer(rom);
+        for (int i = 0; i < 36; i++) Play(c, i / 3, false);
+        Assert.Equal(CareerEnd.MissedQualification, Reload(rom, c).End);
+        Assert.Equal(36, c.Losses);
+        Assert.Throws<InvalidOperationException>(() => c.StartHalf(0));
+        CareerSave save = c.Save();
+        save.Order[1] = save.Order[0];
+        Assert.Throws<ArgumentException>(() => ClassicCareer.Load(rom, save));
+        save = c.Save();
+        save.Games[0] = new CareerGame(99, 2, 1, 0, false);
+        Assert.Throws<ArgumentException>(() => ClassicCareer.Load(rom, save));
+    }
+
+    [SkippableFact]
+    public void ConversationUsesTheOriginalTableAndCarriesTheSeedAcrossSave()
+    {
+        var rom = Rom();
+        var c = new ClassicCareer(rom);
+        int player = 11;
+        var seen = new HashSet<int>();
+        for (int i = 0; i < 128; i++)
+        {
+            var next = NesRandom.Advance(c.Save().Seed);
+            int before = c.Mood(player);
+            var delta = (sbyte)rom.ReadByte(ClassicRomAddress.Source(5, (ushort)(0xB07C + (next & 7))));
+            var (question, reply) = c.Talk(player, (byte)i);
+            Assert.InRange(question, (byte)13, (byte)15);
+            Assert.InRange(reply, (byte)16, (byte)35);
+            Assert.Equal(Math.Clamp(before + delta, 0, 15), c.Mood(player));
+            seen.Add(Math.Sign(c.Mood(player) - before));
+            if (c.Mood(player) >= 12) Assert.Equal(0x10 + player, reply);
+            else Assert.Equal(i & 1, reply & 1);
+            c = Reload(rom, c);
+            Assert.Equal(next, c.Save().Seed);
+            Assert.Equal(8, c.Mood(0));
+        }
+        Assert.Contains(-1, seen);
+        Assert.Contains(1, seen);
+        Assert.Throws<ArgumentOutOfRangeException>(() => c.Talk(12, 0));
+    }
+
+    [SkippableFact]
+    public void TacticsSurviveReloadAndOldSavesHaveTheClassicDefaults()
+    {
+        var rom = Rom();
+        var c = new ClassicCareer(rom);
+        var s = c.Save();
+        var old = ClassicCareer.Load(rom, JsonSerializer.Deserialize<CareerSave>(
+            JsonSerializer.Serialize(new { Version = 1, s.Games, s.Cup, s.Order, s.Mood, s.Seed }))!);
+        Assert.Equal(Formation.F212, old.Shape);
+        Assert.Equal(0x55, old.Plan);
+        Assert.Throws<ArgumentOutOfRangeException>(() => c.SetTactics((Formation)3, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => c.SetTactics(Formation.F122, 0xC0));
+        c.SetTactics(Formation.F122, 0);
+        c = Reload(rom, c);
+        Assert.Equal(0, c.Plan);
+        var ram = c.StartHalf(0);
+        Assert.Equal(1, ram[0x530]);
+        Assert.Equal(0, ram[0x5D3]);
+        Assert.Throws<InvalidOperationException>(() => c.Talk(0, 0));
+        Assert.Throws<InvalidOperationException>(() => c.SetTactics(Formation.F212, 0x55));
+        ram[0x58] = 2;
+        ram[0x59] = 4;
+        ram[0x45] = 6;
+        ram[0x46] = 0;
+        Assert.True(c.LeaveField(ram));
+        c.Swap(0, 9);
+        c.Talk(9, 0);
+        Assert.Equal(7, c.Mood(9)); // seed 6 selects index 3, B07C[3] = -1
+        c.SetTactics(Formation.F221, 0xAA);
+        ram = c.StartHalf(0);
+        Assert.Equal(2, ram[0x530]);
+        Assert.Equal(0xAA, ram[0x5D3]);
+        Assert.Equal(9, ram[0x532]);
+        Assert.Equal(ram[0x5D5 + 9], ram[0x650] & 15);
+        ram[0x59] = 0x0A;
+        ram[0x52E] = ram[0x52A] = 1;
+        ClassicMatchFlow.NextSubScreen(ram);
+        Assert.True(c.LeaveField(ram));
+        c = Reload(rom, c);
+        Assert.Equal(Formation.F221, c.Shape);
+        Assert.Equal(0xAA, c.Plan);
+    }
+
+    [SkippableFact]
+    public void ActualMatchWithHalfTimeSubstitution()
+    {
+        var rom = Rom();
+        var c = new ClassicCareer(rom);
+        var pads = new Random(12345);
+        byte[] inputs = new byte[4];
+        for (int half = 0; half < 2; half++)
+        {
+            var match = new ClassicMatch(rom, c.StartHalf(0));
+            if (half == 1) Assert.Equal(7, match.Ram[0x532]);
+            for (int i = 0; i < 40000 && match.Ram[0x58] == 0; i++)
+            {
+                if (i % 6 == 0) inputs[0] = (byte)(pads.Next(256) & 0xCF);
+                match.Step(inputs);
+            }
+            Assert.True(c.LeaveField(match.Ram), $"half {half}, menu {match.Ram[0x58]}/{match.Ram[0x59]} score {match.Ram[0x52E]}-{match.Ram[0x52F]} clock {match.Ram[0x5C1]}:{match.Ram[0x5C0]}{match.Ram[0x5BF]} mode {match.Ram[0x57]:X}");
+            if (half == 0)
+            {
+                Assert.True(c.HalfTime);
+                Assert.Throws<InvalidOperationException>(() => c.Save());
+                c.Swap(0, 7);
+            }
+        }
+        Assert.Equal(1, Reload(rom, c).Meetings(0));
+    }
+}

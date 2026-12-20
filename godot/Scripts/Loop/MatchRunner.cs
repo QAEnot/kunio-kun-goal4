@@ -229,6 +229,12 @@ public partial class MatchRunner : Node
                 ulong w0 = Time.GetTicksUsec();
                 while (!_match.WaitFrame())
                 {
+                    if (KunioSession.Career is { } career && career.LeaveField(_match.Ram))
+                    {
+                        _stopped = "career";
+                        GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.CareerView.ScenePath);
+                        return;
+                    }
                     if (_match.BreakHeld) { HoldBreak(); return; }
                     // E14.o: the versus screen is over: no further step of its state (it would run the original's 02/04 menu, whose
                     // data a pack may not hold); the frames already taken are shown and the locker room or the match follows.
@@ -577,6 +583,9 @@ public partial class MatchRunner : Node
         byte[] chr = KunioSession.Chr!;
         _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg!, chr, _view) : new PpuFrameSource(KunioSession.Prg!, chr, KunioSession.StartState!, _view);
         _match.Ppu.SpriteLimit = _settings.SpriteLimit;                         // the console frame: menus and score screens
+        if (KunioSession.Career != null && _view != null && KunioSession.Palette is { } palette &&
+            KunioSession.SpriteImage is { } spritesForCareer)
+            _match.UseT358Players(spritesForCareer, palette);
         // E14.e: a match of the new menus. E14.n: its breaks wait for the human captains' half settings.
         if (KunioSession.Config is { } config)
         {
