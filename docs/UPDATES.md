@@ -8,7 +8,7 @@ the reason and the whole path.
 
 | Layer | What | Where | Must match to |
 |---|---|---|---|
-| Game version | the build (`Hello.CurrentGameVersion`, `0.5.3` now) | Hello | nothing: a different one is offered the update, not required (developer 2026-12-17) |
+| Game version | the build (`Hello.CurrentGameVersion`, `0.6.0` now) | Hello | optional for direct play after a successful DTLS connection |
 | Protocol | message layouts (`Hello.CurrentProtocol`: **9** from E32.f; the floor is 8, E30.b) | Hello | play or watch fully (anything above the floor, §2) |
 | Simulation version | deterministic results of Game.Core (`Kunio.Game.Core.SimulationVersion`, 9) | Hello tail (§2) | play or watch fully |
 | Content | the gameplay hash (pack + mods, E7.w) | PeerInfo | play; already handled (mods come from the server, the base pack never) |
@@ -17,7 +17,9 @@ The simulation version is bumped whenever a gameplay change alters a result. A g
 (a recorded input stream through `ClassicMatch`) together with `SimulationVersion`: a core change that moves the hash fails the
 test until the constant is bumped and the golden hash renewed (E30.b).
 
-The update and mod transfers below apply to direct connections. [Mednafen rooms](MEDNAFEN.ru.md) require a matching build and mods installed in advance.
+Direct connections require DTLS starting in v0.6.0. Install the first DTLS build manually on both ends.
+Older clients cannot reach the update offer through this transport even with protocol 9 and simulation 9.
+Executable updates require a trusted publisher signature (§8). [Mednafen rooms](MEDNAFEN.ru.md) require a matching build and mods installed in advance.
 
 Who can do what in a room (the server decides after Auth):
 
