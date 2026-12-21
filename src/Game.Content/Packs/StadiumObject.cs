@@ -1,0 +1,111 @@
+using System;
+using Kunio.Game.Content.Text;
+using Kunio.Game.Core.Sprites;
+
+namespace Kunio.Game.Content.Packs;
+
+public enum StadiumObjectKind { Emblem, Banner, Flag, Fans }
+
+/// <summary>One non-destructive layer. Positions are in background pixels, colours are NES index + 1.</summary>
+public sealed record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, int Y, int Width, int Height,
+    byte Primary, byte Secondary, string Team = "", string Text = "")
+{
+    public const int MinSize = 8, MaxText = 32;
+    internal bool Valid()
+    {
+        int w = Stands ? StadiumFile.StandWidth : StadiumFile.PitchWidth;
+        int h = Stands ? StadiumFile.StandHeight : StadiumFile.PitchHeight;
+        return Enum.IsDefined(Kind) && Width >= MinSize && Width <= w && Height >= MinSize && Height <= h &&
+            X >= 0 && X <= w - Width && Y >= 0 && Y <= h - Height &&
+            Primary is >= 1 and <= 64 && Secondary is >= 1 and <= 64 &&
+            Team is { Length: <= 160 } && (Kind != StadiumObjectKind.Emblem || Team.Length > 0) &&
+            Text is { Length: <= MaxText } && !Array.Exists(Text.ToCharArray(), char.IsControl);
+    }
+
+    /// <summary>Rasterize once when opening a match, or when the editor preview changes.
+    /// The live skin still protects the scoreboard and applies the game's palette fade.</summary>
+    public void Draw(byte[] layer, PixelFont font, Func<string, byte[]?> emblem)
+    {
+        int stride = Stands ? StadiumFile.StandWidth : StadiumFile.PitchWidth;
+        if (!Valid() || layer.Length != stride * (Stands ? StadiumFile.StandHeight : StadiumFile.PitchHeight))
+            throw new ArgumentException("Invalid stadium object or destination");
+        const int size = T358SpriteImage.EmblemSize;
+        byte[]? badge = Kind is StadiumObjectKind.Emblem or StadiumObjectKind.Flag && Team.Length > 0 ? emblem(Team) : null;
+        if (badge != null && badge.Length != size * size) throw new ArgumentException("Invalid team emblem");
+        if (Kind == StadiumObjectKind.Emblem && badge == null) return;
+
+        int textWidth = Kind == StadiumObjectKind.Banner ? PixelFont.Measure(Text) : 0;
+        var glyphs = new byte[textWidth * PixelFont.Size];
+        if (textWidth > 0) font.Draw(glyphs, textWidth, 0, 0, Text, Secondary);
+
+        for (int y = 0; y < Height; y++)
+        for (int x = 0; x < Width; x++)
+        {
+            byte ink = Kind switch
+            {
+                StadiumObjectKind.Emblem => badge![y * size / Height * size + x * size / Width],
+                StadiumObjectKind.Flag => Flag(x, y, badge),
+                StadiumObjectKind.Banner => Banner(x, y, glyphs, textWidth),
+                _ => Fan(x, y)
+            };
+            if (ink != 0) layer[(Y + y) * stride + X + x] = ink;
+        }
+    }
+
+    private byte Banner(int x, int y, byte[] glyphs, int textWidth)
+    {
+        if (x == 0 || y == 0 || x == Width - 1 || y == Height - 1) return Secondary;
+        if (textWidth == 0) return Primary;
+        int scale = Math.Max(1, Math.Min((Width - 4) / textWidth, (Height - 4) / PixelFont.Size));
+        int w = Math.Min(Width - 4, textWidth * scale), h = Math.Min(Height - 4, PixelFont.Size * scale);
+        x -= (Width - w) / 2;
+        y -= (Height - h) / 2;
+        if ((uint)x >= w || (uint)y >= h) return Primary;
+        byte ink = glyphs[y * PixelFont.Size / h * textWidth + x * textWidth / w];
+        return ink == 0 ? Primary : ink;
+    }
+
+    private byte Flag(int x, int y, byte[]? badge)
+    {
+        int pole = Math.Max(1, Width / 32);
+        if (x < pole) return 0x31;
+        x -= pole;
+        int w = Width - pole, h = Height * 2 / 3;
+        int wave = (x * 16 / w) switch { < 2 => 1, < 6 => 0, < 8 => 1, < 10 => 2, < 14 => 3, _ => 2 };
+        y -= wave * Math.Max(1, Height / 24);
+        if ((uint)y >= h) return 0;
+        if (badge != null)
+        {
+            const int size = T358SpriteImage.EmblemSize;
+            int side = Math.Min(w, h) * 3 / 4;
+            int u = x - (w - side) / 2, v = y - (h - side) / 2;
+            if ((uint)u < side && (uint)v < side && badge[v * size / side * size + u * size / side] is > 0 and var ink)
+                return ink;
+        }
+        return y * 2 < h ? Primary : Secondary;
+    }
+
+    // Original 12 × 14 supporter motif. Resizing extends the crowd without stretching faces.
+    private static readonly string[] Supporter =
+    {
+        "...######...", "..#AAAAAA#..", "..#BBBBBB#..", "..#SSSSSS#..",
+        "S.#S#SS#S#.S", "S.#SSSSSS#.S", "A.#S#WW#S#.A", "A..#SSSS#..A",
+        ".AA######AA.", "..ABBBBBBA..", "..AAAAAAAA..", "..AABBBBAA..",
+        "..AAAAAAAA..", ".##########."
+    };
+
+    private byte Fan(int x, int y)
+    {
+        int row = y / 14;
+        x += (row & 1) * 6;
+        bool alternate = ((x / 12 + row) & 1) != 0;
+        return Supporter[y % 14][x % 12] switch
+        {
+            'A' => alternate ? Secondary : Primary,
+            'B' => alternate ? Primary : Secondary,
+            'S' => 0x28,
+            'W' => 0x31,
+            _ => 0x10
+        };
+    }
+}

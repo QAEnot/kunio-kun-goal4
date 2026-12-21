@@ -1,0 +1,328 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Kunio.Game.Content.Packs;
+using Kunio.Client.Boot;
+using Kunio.Client.Video;
+using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
+using Kunio.Game.Presentation;
+using Kunio.Game.Presentation.Modern;
+
+namespace Kunio.Client.TeamEditor;
+
+public partial class StadiumEditor
+{
+    private readonly VBoxContainer _paintTools = new(), _objects = new() { Visible = false }, _properties = new();
+    private readonly OptionButton _kind = Choice(), _objectList = Choice(), _badgeTeam = Choice();
+    private readonly OptionButton _inkRole = new();
+    private readonly ColorRect _objectColour = new() { CustomMinimumSize = new Vector2(32, 0) };
+    private readonly LineEdit _caption = new() { MaxLength = StadiumObject.MaxText, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+    private readonly SpinBox[] _bounds = { new(), new(), new(), new() };
+    private readonly List<int> _indices = new();
+    private Button _clearPaint = null!;
+    private HBoxContainer _pngTools = null!;
+    private Label _paintHint = null!;
+    private Button _addObject = null!, _duplicateObject = null!, _raise = null!, _lower = null!;
+    private HBoxContainer _colours = null!, _badgeRow = null!, _captionRow = null!;
+    private int _selectedObject = -1;
+    private StadiumObject? SelectedObject => _selectedObject >= 0 && _selectedObject < _draft.Objects.Length &&
+        _draft.Objects[_selectedObject].Stands == Stands ? _draft.Objects[_selectedObject] : null;
+    private bool _syncing, _resizing, _dragStarted;
+    private Vector2I _dragPoint;
+    private StadiumObject? _dragStart;
+
+    // Exercise the same match compositor as the client with the saved design.
+    private static void SmokeObjectMatch(StadiumFile file)
+    {
+        var config = new MatchConfig(1, 0, surface: FieldSurface.Grass);
+        var rom = KunioSession.Prg!;
+        var ram = MatchStarter.Start(config, rom, 0x2468).Ram.ToArray();
+        var p = new ClassicPresentation(KunioSession.Chr!)
+        {
+            Field = new FieldLayer(), Sprites = new SpriteLayer(), Stadium = KunioSession.Stadium,
+            StadiumSkin = StadiumChoice.Skin(file)
+        };
+        p.InterruptsFromState(ram);
+        p.StepState.ViewRule = ClassicViewRule.Wide;
+        p.StepState.Rules = new MatchRules(config);
+        var pads = new byte[4];
+        const int width = ModernView.WideWidth, height = ModernView.WideHeight;
+        var pixels = new byte[width * height];
+        bool field = false, stands = false;
+        for (int step = 0; step < 40 && !stands; step++)
+        {
+            if (step == 18) ram[0x59] = 7;
+            p.Step(ram, rom, pads, frame =>
+            {
+                bool kickoff = step == 14 && p.FieldViewRendered && !field;
+                bool halftime = p.StadiumRendered && p.State.Palette[0] == 0x0F && p.State.Palette[1] == 0x30 && !stands;
+                if (!kickoff && !halftime) return;
+                ModernView.Compose(p, frame, pixels);
+                if (kickoff) field = true;
+                if (halftime)
+                {
+                    if (pixels.Count(c => c == file.Objects[3].Primary - 1) < 4000)
+                        throw new InvalidOperationException("Stadium banner missing in match");
+                    stands = true;
+                }
+                if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is not { } dir) return;
+                var rgb = new byte[pixels.Length * 3];
+                new NesPalette(KunioSession.Palette!).ToRgb(pixels, rgb);
+                using var image = Image.CreateFromData(width, height, false, Image.Format.Rgb8, rgb);
+                image.SavePng(System.IO.Path.Combine(dir, kickoff ? "stadium-kickoff.png" : "stadium-break.png"));
+            });
+        }
+        if (!field || !stands) throw new InvalidOperationException("Stadium match");
+    }
+
+    private void BuildObjects(VBoxContainer inspector)
+    {
+        inspector.AddChild(_objects);
+        foreach (var label in new[] { L("Эмблема", "Emblem"), L("Баннер", "Banner"), L("Флаг", "Flag"), L("Сектор трибун", "Fan section") })
+            _kind.AddItem(label);
+        _addObject = AddButton(Row(_objects, _kind), L("+ Добавить", "+ Add"), () => AddObject((StadiumObjectKind)_kind.Selected));
+        _objects.AddChild(_objectList);
+        _objectList.ItemSelected += i => { if (!_syncing) SelectItem(_indices[(int)i]); };
+        _objects.AddChild(_properties);
+        var actions = Row(_properties);
+        _duplicateObject = AddButton(actions, L("Копия", "Copy"), DuplicateObject);
+        _lower = AddButton(actions, "↓", () => Reorder(-1));
+        _lower.TooltipText = L("На слой ниже", "Send backward");
+        _raise = AddButton(actions, "↑", () => Reorder(1));
+        _raise.TooltipText = L("На слой выше", "Bring forward");
+        AddButton(actions, L("Убрать", "Remove"), RemoveObject);
+        _badgeRow = Row(_properties, new Label { Text = L("Команда", "Team") }, _badgeTeam);
+        _badgeTeam.ItemSelected += i =>
+        {
+            if (_syncing || SelectedObject is not { } item) return;
+            Replace(item with { Team = _teams[(int)i] });
+        };
+        _captionRow = Row(_properties, new Label { Text = L("Текст", "Text") }, _caption);
+        _caption.TextChanged += s =>
+        {
+            if (_syncing || SelectedObject is not { } item) return;
+            Replace(item with { Text = s });
+        };
+        for (int i = 0; i < 4; i += 2)
+        {
+            var row = Row(_properties);
+            for (int j = i; j < i + 2; j++)
+            {
+                var value = _bounds[j];
+                row.AddChild(new Label { Text = new[] { "X", "Y", L("Ш", "W"), L("В", "H") }[j] });
+                row.AddChild(value);
+                value.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                value.MinValue = j < 2 ? 0 : StadiumObject.MinSize;
+                value.ValueChanged += _ =>
+                {
+                    if (_syncing || SelectedObject is not { } item) return;
+                    Replace(item with { X = (int)_bounds[0].Value, Y = (int)_bounds[1].Value,
+                        Width = (int)_bounds[2].Value, Height = (int)_bounds[3].Value });
+                    SyncBounds();
+                };
+            }
+        }
+        Options(_inkRole, _ => ShowInk(), L("Основной цвет", "Primary colour"), L("Второй цвет", "Secondary colour"));
+        _colours = Row(_properties, _inkRole, _objectColour);
+        _objects.AddChild(new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            Text = L("Тяните объект мышью. Синий угол меняет размер. Выбор из списка позволяет редактировать перекрытые объекты.",
+                "Drag to move. Drag the blue corner to resize. Select hidden objects from the list.") });
+        _canvas.SelectObject = BeginMove;
+        _canvas.TransformObject = MoveObject;
+    }
+
+    private void ObjectMode(bool enabled)
+    {
+        _canvas.ObjectMode = enabled;
+        _paintTools.Visible = _clearPaint.Visible = _pngTools.Visible = _paintHint.Visible = !enabled;
+        _objects.Visible = enabled;
+        RefreshObjects();
+    }
+
+    private void LayerChanged()
+    {
+        _selectedObject = -1;
+        RefreshObjects();
+        _pending = true;
+    }
+
+    private void RefreshObjects()
+    {
+        _syncing = true;
+        _indices.Clear();
+        _objectList.Clear();
+        for (int i = 0; i < _draft.Objects.Length; i++)
+        {
+            var item = _draft.Objects[i];
+            if (item.Stands != Stands) continue;
+            _indices.Add(i);
+            _objectList.AddItem($"{_indices.Count}. {_kind.GetItemText((int)item.Kind)}");
+        }
+        _addObject.Disabled = _duplicateObject.Disabled = _draft.Objects.Length >= StadiumFile.MaxObjects;
+        _objectList.Disabled = _indices.Count == 0;
+        _syncing = false;
+        SelectItem(SelectedObject != null ? _selectedObject : _indices.LastOrDefault(-1));
+    }
+
+    private void SelectItem(int index)
+    {
+        _syncing = true;
+        _selectedObject = index;
+        _objectList.Selected = _indices.IndexOf(index);
+        _properties.Visible = SelectedObject != null;
+        _dragStart = null;
+        if (SelectedObject is { } item)
+        {
+            _lower.Disabled = _objectList.Selected <= 0;
+            _raise.Disabled = _objectList.Selected == _indices.Count - 1;
+            _badgeRow.Visible = item.Kind is StadiumObjectKind.Emblem or StadiumObjectKind.Flag;
+            _captionRow.Visible = item.Kind == StadiumObjectKind.Banner;
+            _colours.Visible = item.Kind != StadiumObjectKind.Emblem;
+            _caption.Text = item.Text;
+            _badgeTeam.Clear();
+            _badgeTeam.AddItem(L("Без эмблемы", "No emblem"));
+            _badgeTeam.SetItemDisabled(0, item.Kind == StadiumObjectKind.Emblem);
+            for (int i = 1; i < _teams.Count; i++) _badgeTeam.AddItem(_team.GetItemText(i));
+            _badgeTeam.Selected = _teams.IndexOf(item.Team);
+            if (_badgeTeam.Selected < 0) _badgeTeam.Text = L("Нет команды ", "Missing team ") + item.Team;
+            ShowInk();
+        }
+        _syncing = false;
+        SyncBounds();
+    }
+
+    private void SyncBounds()
+    {
+        _canvas.Selection = null;
+        if (SelectedObject is { } item)
+        {
+            _syncing = true;
+            _bounds[0].MaxValue = MapWidth - item.Width;
+            _bounds[1].MaxValue = MapHeight - item.Height;
+            _bounds[2].MaxValue = MapWidth - item.X;
+            _bounds[3].MaxValue = MapHeight - item.Y;
+            _bounds[0].Value = item.X;
+            _bounds[1].Value = item.Y;
+            _bounds[2].Value = item.Width;
+            _bounds[3].Value = item.Height;
+            _canvas.Selection = new Rect2I(item.X, item.Y, item.Width, item.Height);
+            _syncing = false;
+        }
+        _canvas.QueueRedraw();
+    }
+
+    private void AddObject(StadiumObjectKind kind)
+    {
+        string team = _teams.ElementAtOrDefault(Math.Max(1, _team.Selected)) ?? "";
+        if (kind == StadiumObjectKind.Emblem && team == "") { Message(L("Нет команд", "No teams")); return; }
+        var (w, h) = kind switch
+        {
+            StadiumObjectKind.Fans => (144, 70),
+            StadiumObjectKind.Banner => Stands ? (256, 48) : (176, 36),
+            StadiumObjectKind.Flag => (64, 64),
+            _ => (56, 56)
+        };
+        int x = (MapWidth - w) / 2, y = 192 - h / 2;
+        if (Stands)
+        {
+            x = kind == StadiumObjectKind.Banner ? 256 : 288 - w;
+            y = kind == StadiumObjectKind.Banner ? 144 : 72 - h / 2;
+        }
+        Append(new StadiumObject(kind, Stands, x, y, w, h, 0x13, 0x31,
+            kind is StadiumObjectKind.Emblem or StadiumObjectKind.Flag ? team : "",
+            kind == StadiumObjectKind.Banner ? L("ВПЕРЁД!", "GO TEAM!") : ""));
+    }
+
+    private void Append(StadiumObject item)
+    {
+        if (_draft.Objects.Length >= StadiumFile.MaxObjects) return;
+        Snapshot();
+        _selectedObject = _draft.Objects.Length;
+        _draft = _draft with { Objects = _draft.Objects.Append(item).ToArray() };
+        RefreshObjects();
+        Edit();
+    }
+
+    private void DuplicateObject()
+    {
+        if (SelectedObject is { } item) Append(item with
+        {
+            X = Math.Min(MapWidth - item.Width, item.X + 12), Y = Math.Min(MapHeight - item.Height, item.Y + 12)
+        });
+    }
+
+    private void RemoveObject()
+    {
+        Snapshot();
+        _draft = _draft with { Objects = _draft.Objects.Where((_, i) => i != _selectedObject).ToArray() };
+        RefreshObjects();
+        Edit();
+    }
+
+    private void Reorder(int delta)
+    {
+        int to = _indices[_objectList.Selected + delta];
+        Snapshot();
+        var items = _draft.Objects;
+        (items[_selectedObject], items[to]) = (items[to], items[_selectedObject]);
+        _selectedObject = to;
+        RefreshObjects();
+        Edit();
+    }
+
+    private void Replace(StadiumObject next, bool snapshot = true)
+    {
+        if (SelectedObject == next) return;
+        if (snapshot) Snapshot();
+        _draft.Objects[_selectedObject] = next;
+        Edit();
+    }
+
+    private void ShowInk()
+    {
+        if (SelectedObject is { } item) _objectColour.Color = NesColour(_inkRole.Selected == 0 ? item.Primary : item.Secondary);
+    }
+
+    private void SetInk(byte ink)
+    {
+        if (!_canvas.ObjectMode) { Colour(ink); return; }
+        if (SelectedObject is not { } item || item.Kind == StadiumObjectKind.Emblem) return;
+        Replace(_inkRole.Selected == 0 ? item with { Primary = ink } : item with { Secondary = ink });
+        ShowInk();
+    }
+
+    private void BeginMove(Vector2I point, bool resize)
+    {
+        if (!resize)
+            SelectItem(_indices.LastOrDefault(i =>
+            {
+                var part = _draft.Objects[i];
+                return new Rect2I(part.X, part.Y, part.Width, part.Height).HasPoint(point);
+            }, -1));
+        _dragStart = SelectedObject;
+        _dragPoint = point;
+        _resizing = resize;
+        _dragStarted = false;
+    }
+
+    private void MoveObject(Vector2I point)
+    {
+        if (_dragStart is not { } item) return;
+        Vector2I delta = point - _dragPoint;
+        var next = _resizing ? item with
+        {
+            Width = Math.Clamp(item.Width + delta.X, StadiumObject.MinSize, MapWidth - item.X),
+            Height = Math.Clamp(item.Height + delta.Y, StadiumObject.MinSize, MapHeight - item.Y)
+        } : item with
+        {
+            X = Math.Clamp(item.X + delta.X, 0, MapWidth - item.Width),
+            Y = Math.Clamp(item.Y + delta.Y, 0, MapHeight - item.Height)
+        };
+        if (next == SelectedObject) return;
+        Replace(next, !_dragStarted);
+        _dragStarted = true;
+        SyncBounds();
+    }
+}

@@ -96,22 +96,22 @@ public partial class StadiumEditor : VBoxContainer
         AddChild(body);
         var main = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         body.AddChild(main);
-        Options(_layer, i => { _role.Selected = 0; Swatch(); _pending = true; }, L("Поле", "Pitch"), L("Трибуны", "Stands"));
+        Options(_layer, i => { _role.Selected = 0; Swatch(); LayerChanged(); }, L("Поле", "Pitch"), L("Трибуны", "Stands"));
         var tools = Row(main, _layer);
         _back = AddButton(tools, L("Отменить", "Undo"), () => Restore(_undo, _redo));
         _forward = AddButton(tools, L("Повторить", "Redo"), () => Restore(_redo, _undo));
         AddButton(tools, L("Вписать", "Fit"), _canvas.Fit);
-        AddButton(tools, L("Очистить слой", "Clear layer"), () => { Snapshot(); Array.Clear(Paint); Edit(); });
+        _clearPaint = AddButton(tools, L("Очистить слой", "Clear layer"), () => { Snapshot(); Array.Clear(Paint); Edit(); });
         main.AddChild(_canvas);
-        var png = Row(main);
+        var png = _pngTools = Row(main);
         PngButton(png, false);
         PngButton(png, true);
         png.AddChild(new Label { Text = L("Только рисунок", "Paint only") });
         _canvas.BeginStroke = Snapshot;
         _canvas.Changed = Edit;
-        _canvas.Pick = ink => { _role.Selected = 0; Colour(ink); };
+        _canvas.Pick = ink => { _role.Selected = 0; SetInk(ink); };
         _canvas.MouseExited += _canvas.QueueRedraw;
-        main.AddChild(new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        main.AddChild(_paintHint = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart,
             Text = L("ЛКМ рисует   •   ПКМ берёт цвет   •   Колесо меняет масштаб   •   Зажмите колесо для перемещения",
                 "Left to draw   •   Right to sample   •   Wheel to zoom   •   Middle drag to pan") });
         main.AddChild(new HSeparator());
@@ -121,17 +121,26 @@ public partial class StadiumEditor : VBoxContainer
         _team.ItemSelected += _ => Assigned();
         main.AddChild(_assigned);
 
-        var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(360, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        body.AddChild(scroll);
+        var side = new VBoxContainer { CustomMinimumSize = new Vector2(360, 0) };
+        body.AddChild(side);
+        var tabs = new TabBar();
+        tabs.AddTab(L("Рисование", "Paint"));
+        tabs.AddTab(L("Объекты", "Objects"));
+        tabs.TabChanged += i => ObjectMode(i == 1);
+        side.AddChild(tabs);
+        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        side.AddChild(scroll);
         var inspector = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         scroll.AddChild(inspector);
+        BuildObjects(inspector);
+        inspector.AddChild(_paintTools);
         Options(_tool, i => _canvas.Tool = i, L("Кисть", "Brush"), L("Ластик", "Eraser"), L("Линия", "Line"), L("Прямоугольник", "Rectangle"));
         var size = new SpinBox { MinValue = 1, MaxValue = 64, Value = _canvas.Brush, Suffix = "px" };
         size.ValueChanged += n => _canvas.Brush = (int)n;
-        Row(inspector, _tool, size);
+        Row(_paintTools, _tool, size);
         Options(_role, _ => Swatch(), L("Краска", "Paint"), L("Газон", "Turf"), L("Тень", "Shade"),
             L("Разметка", "Markings"), L("Ворота", "Goal"), L("Болельщики", "Fans"), L("Борт", "Boards"));
-        AddButton(Row(inspector, _role, _swatch), L("Исходный", "Original"), () => Colour(0));
+        AddButton(Row(_paintTools, _role, _swatch), L("Исходный", "Original"), () => Colour(0));
         var palette = new GridContainer { Columns = 16 };
         palette.AddThemeConstantOverride("h_separation", 1);
         palette.AddThemeConstantOverride("v_separation", 2);
@@ -141,7 +150,7 @@ public partial class StadiumEditor : VBoxContainer
             byte ink = (byte)(i + 1);
             var chip = new ColorRect { Color = NesColour(ink), CustomMinimumSize = new Vector2(19, 23),
                 TooltipText = "$" + i.ToString("X2"), MouseDefaultCursorShape = CursorShape.PointingHand };
-            chip.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) Colour(ink); };
+            chip.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) SetInk(ink); };
             palette.AddChild(chip);
         }
         Options(_pattern, i => { Snapshot(); _draft = _draft with { Pattern = i }; Edit(); },
@@ -190,6 +199,7 @@ public partial class StadiumEditor : VBoxContainer
     {
         _filling = true;
         _draft = draft;
+        _selectedObject = -1;
         _files.Clear();
         foreach (var file in _library.Designs) _files.AddItem(file.Name);
         SelectFile();
@@ -242,6 +252,8 @@ public partial class StadiumEditor : VBoxContainer
             }
         _team.Selected = Math.Max(0, _teams.IndexOf(team));
         Assigned();
+        RefreshObjects();
+        _pending = true;
     }
 
     private void Assigned() => _assigned.Text = L("Домашний стадион  •  ", "Home stadium  •  ") +
@@ -321,6 +333,7 @@ public partial class StadiumEditor : VBoxContainer
         _draft = from[^1];
         from.RemoveAt(from.Count - 1);
         _pattern.Selected = _draft.Pattern;
+        RefreshObjects();
         Swatch();
         Edit();
     }
@@ -389,8 +402,21 @@ public partial class StadiumEditor : VBoxContainer
         if (Paint[8 * 1024 + 490] != 0) throw new InvalidOperationException("Stadium undo");
         Restore(_redo, _undo);
         RenderPreview();
+        ObjectMode(true);
+        AddObject(StadiumObjectKind.Emblem);
+        var badge = SelectedObject!;
+        RenderPreview();
+        _canvas.SmokeDrag(new(badge.X + 8, badge.Y + 8), new(10, -6));
+        if (SelectedObject?.X != badge.X + 10) throw new InvalidOperationException("Object drag");
+        Restore(_undo, _redo);
+        if (SelectedObject != badge) throw new InvalidOperationException("Drag undo");
+        _canvas.SmokeDrag(new(badge.X + 56, badge.Y + 56), new(-8, -8));
+        if (SelectedObject?.Width != 48) throw new InvalidOperationException("Object resize");
+        Replace(SelectedObject! with { X = 488, Y = 168, Team = "classic/brazil" });
+        RenderPreview();
         Capture("stadium-field", 1024);
         _layer.Selected = 1;
+        LayerChanged();
         _role.Selected = 1 + StadiumSkin.Banner;
         Colour(0x15);
         _role.Selected = 1 + StadiumSkin.Fans;
@@ -402,11 +428,32 @@ public partial class StadiumEditor : VBoxContainer
         byte[] png = ExportPaint();
         Array.Clear(Paint);
         ImportPaint(png);
+        AddObject(StadiumObjectKind.Fans);
+        Replace(SelectedObject! with { X = 0, Y = 0, Width = 288, Height = 144, Primary = 0x17, Secondary = 0x29 });
+        AddObject(StadiumObjectKind.Banner);
+        Replace(SelectedObject! with { X = 0, Text = "ВПЕРЁД!" });
+        DuplicateObject();
+        Reorder(-1);
+        RemoveObject();
+        DuplicateObject();
+        Replace(SelectedObject! with { X = 256, Y = 144, Text = "БРАЗИЛИЯ" });
+        AddObject(StadiumObjectKind.Flag);
+        Replace(SelectedObject! with { X = 50, Y = 56, Team = "classic/brazil", Primary = 0x29, Secondary = 0x2B });
+        DuplicateObject();
+        Replace(SelectedObject! with { X = 224, Y = 56 });
         RenderPreview();
         Capture("stadium-stands", 512);
         Assign(true);
         var library = new StadiumLibrary(TeamEditorView.ModsDir);
         var file = library.For("classic/brazil") ?? throw new InvalidOperationException("Stadium missing");
+        byte[] before = _pixels.ToArray();
+        Open(file.Copy());
+        RenderPreview();
+        if (file.Objects.Length != 6 || !before.SequenceEqual(_pixels) || file.Objects[0].Width != 48 ||
+            file.Objects[2].Text != "ВПЕРЁД!" || file.Objects[5].X != 224)
+            throw new InvalidOperationException("Stadium objects reload");
+        SmokeObjectMatch(file);
+        GD.Print("KUNIO SMOKE STADIUM OBJECTS emblem, banner, flags, fans, mouse, undo, reorder and reload OK");
         var menu = new Ui.Screens.MatchSettingsScreen(_text, new MatchConfig(), library.Designs.ToArray(), file);
         if (menu.SelectedStadium?.Id != _draft.Id || menu.ToConfig().Wind != 3 || menu.ToConfig().Surface != FieldSurface.Grass ||
             file.Stands[32 * 512 + 288] != 0 || file.Stands[146 * 512 + 12] != 0x26 ||

@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 473 из 474 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 474 из 475 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -481,6 +481,7 @@
 | E4.12 | &nbsp;&nbsp;&nbsp;&nbsp;[Start during the attract demo stops Core (terrain pointer into PPU registers on screen 01/0A)](tasks/E4-client/E4.12-demo-start-terrain/TASK.md) | ✅ | 60m | E4.10, E4.11 | → claude |
 | E40 | **[Stadium editor](tasks/E40-stadiums/GROUP.md)** | ✅ |  | E39 |  |
 | E40.a | &nbsp;&nbsp;&nbsp;&nbsp;[Create and use stadium, field and stand designs](tasks/E40-stadiums/a-editor/TASK.md) | ✅ | 60m | E39.a | → codex |
+| E40.b | &nbsp;&nbsp;&nbsp;&nbsp;[Place and resize team emblems, flags, banners and fan sections](tasks/E40-stadiums/b-objects/TASK.md) | ✅ | 45m | E40.a | → codex |
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ✅ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ✅ | 60m | E5.a | → claude |

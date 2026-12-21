@@ -327,6 +327,15 @@ Left-drag to draw, right-click to sample, scroll to zoom, middle-drag to pan. Un
 current paint layer, snaps RGB to the closest system colour and treats alpha below 128 as transparent.
 Use a 1024 × 368 pitch or 512 × 240 stands PNG up to 4 MiB. The scoreboard is protected.
 
+In Objects, add a team emblem, advertising banner, flag or fan section to either background.
+Drag the rectangle to move it or the blue lower-right corner to resize it. X and Y are the upper-left
+corner in pixels. Width and height can also be edited numerically. Use the list for overlapping
+objects. The arrows change their stacking order within this background. Copy and Remove operate
+on the selected object. Undo and redo cover paint and objects together. A drag counts as one change.
+The two colours use the same swatches as the brush. Banners accept up to 32 characters of game-font
+text. Flags may include an emblem. Resizing a fan section repeats the crowd at its original scale.
+PNG import and export affect paint only. Share the stadium JSON to keep editable objects.
+
 Save adds a choice to mini-battle match settings. Assign sets the default for all teams or an override
 for one home team. Reset removes that assignment. The surface picker previews a dry field. Enable the
 conditions checkbox to suggest that surface and the four weather levels on the next weather screen.
@@ -339,6 +348,14 @@ Weather is optional. Pattern 0–3 selects original, stripes, checks or diagonal
 for turf, shade, markings, goal outline, crowd and boards. Field and Stands are row-major byte arrays.
 All arrays use base64 and store zero for unchanged or NES index plus one. Only the user's changes are
 stored. The directory needs no manifest and is outside pack hashes and automatic mod transfer.
+E40.b adds an optional Objects array to version 1. Its absence means no objects. It contains at most
+64 entries in back-to-front order. Kind is Emblem (0), Banner (1), Flag (2) or Fans (3). Stands selects
+the background. X, Y, Width and Height are integers with at least 8 × 8 pixels inside the map.
+Primary and Secondary are 1-based NES colours. Text is the caption. Team is the stable ID resolved
+from installed content at preview or match load. Missing teams leave the badge transparent.
+The game composites objects over a copy of the user's paint before applying the live stadium skin.
+Earlier editors do not preserve Objects when saving.
+
 selection.json maps stable team IDs to GUIDs with the empty key as fallback. To share a design, keep
 its filename and copy the design file alone. Install any referenced music separately.
 
