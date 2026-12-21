@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 481 из 482 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 482 из 483 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -399,6 +399,7 @@
 | E36.a | &nbsp;&nbsp;&nbsp;&nbsp;[Start the single-player classic Japan career from the boot menu](tasks/E36-career/a-classic/TASK.md) | ✅ | 60m |  | → codex |
 | E36.b | &nbsp;&nbsp;&nbsp;&nbsp;[Add gifts, equipment, player profiles and meeting calls](tasks/E36-career/b-items/TASK.md) | ✅ | 60m | E36.a | → codex |
 | E36.c | &nbsp;&nbsp;&nbsp;&nbsp;[Finish the offline classic season from setup through the cup and endings](tasks/E36-career/c-season/TASK.md) | ✅ | 60m | E36.b | → codex |
+| E36.d | &nbsp;&nbsp;&nbsp;&nbsp;[Distinguish the two teams on the classic career pitch](tasks/E36-career/d-field-kits/TASK.md) | ✅ | 30m | E36.c | → codex |
 | E37 | **[Security hardening for online play and updates](tasks/E37-security/GROUP.md)** | ✅ |  |  |  |
 | E37.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Verify the origin of executable updates](tasks/E37-security/01-updates/GROUP.md)** | ✅ |  | E37.a |  |
 | E37.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Define publisher trust and plan signing and verification](tasks/E37-security/01-updates/a-trust/TASK.md) | ✅ | 50m | E37.a | → codex |

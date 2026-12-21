@@ -605,8 +605,8 @@ public partial class MatchRunner : Node
         {
             _match.ClassicSimulationFps = _settings.SimulationFps;
             _match.Sound = KunioSession.SoundImage;
-            if (_view != null && KunioSession.Palette is { } palette && KunioSession.SpriteImage is { } spritesForCareer)
-                _match.UseT358Players(spritesForCareer, palette);
+            if (_view != null && KunioSession.Palette is { } palette)
+                _match.UseCareerPlayers(KunioSession.SpriteImage, palette);
         }
         // E14.e: a match of the new menus. E14.n: its breaks wait for the human captains' half settings.
         if (KunioSession.Config is { } config)
