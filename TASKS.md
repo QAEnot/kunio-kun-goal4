@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 496 из 497 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 497 из 498 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -505,6 +505,7 @@
 | E41.i | &nbsp;&nbsp;&nbsp;&nbsp;[Stabilize Windows exports and check the workshop increment](tasks/E41-content-editor/i-checkpoint/TASK.md) | ✅ | 55m | E41.h | → codex |
 | E41.j | &nbsp;&nbsp;&nbsp;&nbsp;[Include the approved NSF collection in release archives](tasks/E41-content-editor/j-music-release/TASK.md) | ✅ | 30m | E41.i | → codex |
 | E41.k | &nbsp;&nbsp;&nbsp;&nbsp;[Share stadium objects and animated groups through a live catalogue](tasks/E41-content-editor/k-object-catalogue/TASK.md) | ✅ | 55m | E41.j | → codex |
+| E41.l | &nbsp;&nbsp;&nbsp;&nbsp;[Create catalogue controls only when the window opens](tasks/E41-content-editor/l-catalogue-lifetime/TASK.md) | ✅ | 10m | E41.k | → codex |
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ✅ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ✅ | 60m | E5.a | → claude |
