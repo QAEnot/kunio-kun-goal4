@@ -37,7 +37,7 @@ public sealed class StadiumArchive
             throw new InvalidDataException("Invalid stadium music");
     }
 
-    private static StadiumObject Portable(StadiumObject item, Func<string, byte[]?> emblem)
+    internal static StadiumObject Portable(StadiumObject item, Func<string, byte[]?> emblem)
     {
         if (item.Kind is not (StadiumObjectKind.Emblem or StadiumObjectKind.Flag) ||
             item.Badge != null || item.Team.Length == 0 || item.Team.StartsWith("classic/", StringComparison.Ordinal))

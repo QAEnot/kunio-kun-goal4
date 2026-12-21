@@ -9,6 +9,90 @@ public sealed class StadiumObjectTests : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("stadium-parts-");
     private static readonly StadiumObject Sign = new(StadiumObjectKind.Banner, true, 0, 144, 256, 48, 2, 3, Text: "ВПЕРЁД!");
+    [Fact]
+    public void PortableGroupPreservesEventsBadgesAndIndependentLayerCopies()
+    {
+        var clip = StadiumAnimationExamples.Photographer() with { Mode = ClipMode.PingPong, Trigger = ClipTrigger.AwayGoal };
+        var camera = Sign with { Kind = StadiumObjectKind.Animation, X = 24, Y = 40, Animation = clip, Name = "Camera" };
+        var flag = Sign with { Kind = StadiumObjectKind.Flag, Team = "custom/blue", Cloth = new(7, 3) };
+        var fans = Sign with { Kind = StadiumObjectKind.Fans, Crowd = StadiumCrowd.Default() with { Side = 1 } };
+        var board = Sign with { Slides = [new StadiumSlide("First", 3), new StadiumSlide("Second", 7)] };
+        var source = new StadiumObjectLibrary(_root.FullName);
+        var badge = Enumerable.Repeat((byte)2, T358SpriteImage.EmblemSize * T358SpriteImage.EmblemSize).ToArray();
+        source.AddLayers("Visitors", [camera, flag, fans, board], _ => badge);
+        var entry = source.Entries.Single();
+        string file = Path.Combine(_root.FullName, "supporters.object.json");
+        source.Export(file, entry, _ => throw new Exception("Badge should already be embedded"));
+        var dest = Path.Combine(_root.FullName, "other");
+        var target = new StadiumObjectLibrary(dest);
+        var id = target.Import(file);
+        string managed = Path.Combine(dest, "Stadiums", "Objects", $"{id:N}.object.json");
+        Assert.Throws<InvalidDataException>(() => target.Export(managed, entry, _ => null));
+        Assert.NotEqual(id, entry.Id);
+        var second = target.Import(file);
+        Assert.Equal("Visitors (2)", target.Entries.Single(p => p.Id == second).Name);
+        Assert.Throws<InvalidDataException>(() => target.Rename(second, "VISITORS"));
+        target.Rename(second, "Other");
+        var saved = new StadiumObjectLibrary(dest).Entries.Single(p => p.Id == id);
+        var placed = saved.PlaceAll(true, "New group");
+        Assert.All(placed, o => Assert.True(o.Group == "New group" && !o.Hidden && !o.Locked));
+        Assert.Equal((24, 40), (placed[0].X, placed[0].Y));
+        Assert.Equal(clip.Trigger, placed[0].Animation!.Trigger);
+        Assert.Equal(clip.Mode, placed[0].Animation!.Mode);
+        Assert.Equal(clip.Frames.Select(f => f.Ticks), placed[0].Animation!.Frames.Select(f => f.Ticks));
+        Assert.Equal(badge, placed[1].ResolveBadge(_ => null));
+        Assert.Equal(flag.Cloth, placed[1].Cloth);
+        Assert.Equal(1, placed[2].Crowd!.Side);
+        Assert.Equal(7, placed[3].Slides![1].Seconds);
+        placed[2].Crowd!.Reactions[0][0] = new FanFrame(FanPose.Jump, 2);
+        placed[3].Slides![1] = new StadiumSlide("Edit");
+        target.Remove(id);
+        var next = saved.PlaceAll(false, "Pitch");
+        Assert.Equal(24, next[2].Crowd!.Reactions[0][0].Ticks);
+        Assert.Equal("Second", next[3].Slides![1].Text);
+        Assert.Equal(24, next[0].X - next[1].X);
+        Assert.Equal(104, next[1].Y - next[0].Y);
+        new StadiumLibrary(dest).Save(new StadiumFile { Name = "Other ground", Objects = next });
+        Assert.Equal(4, new StadiumLibrary(dest).Designs.Single().Objects.Length);
+    }
+
+    [Fact]
+    public void FullPitchGroupFitsStandsAndReusedNamesStayWithinLimit()
+    {
+        var lib = new StadiumObjectLibrary(_root.FullName);
+        var a = Sign with { Stands = false, X = 0, Y = 0 };
+        lib.AddLayers(new string('a', 60), [a, a with { X = 768, Y = 320 }]);
+        var p = lib.Entries.Single();
+        var group = p.PlaceAll(true, "Group");
+        Assert.Equal(128, group[0].Width);
+        Assert.Equal(512, group[1].X + group[1].Width);
+        new StadiumLibrary(_root.FullName).Save(new StadiumFile { Name = "Reduced", Objects = group });
+        string file = Path.Combine(_root.FullName, "single.object.json");
+        lib.Export(file, p, _ => null);
+        var id = lib.Import(file);
+        Assert.Equal(new string('a', 56) + " (2)", lib.Entries.Single(e => e.Id == id).Name);
+    }
+
+    [Fact]
+    public void PortablePresetRejectsInvalidLayersBeforeChangingLibrary()
+    {
+        var lib = new StadiumObjectLibrary(_root.FullName);
+        string file = Path.Combine(_root.FullName, "bad.object.json");
+        var p = new StadiumPreset(Guid.NewGuid(), "Original", Sign);
+        foreach (var extra in new StadiumObject[][] { [null!], [Sign with { Stands = false }],
+                     [Sign with { Width = 0 }], Enumerable.Repeat(Sign, StadiumFile.MaxObjects).ToArray() })
+        {
+            File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(p with { Extra = extra }));
+            Assert.Throws<InvalidDataException>(() => lib.Import(file));
+        }
+        using (var stream = File.Create(file)) stream.SetLength(35 * 1024 * 1024);
+        Assert.Throws<InvalidDataException>(() => lib.Import(file));
+        Assert.Throws<InvalidDataException>(() => lib.Export(file, p with
+            { Item = Sign with { Kind = StadiumObjectKind.Emblem, Team = "custom/unknown" } }, _ => null));
+        Assert.Empty(lib.Entries);
+        Assert.Empty(new StadiumObjectLibrary(_root.FullName).Entries);
+    }
+
     public void Dispose() => _root.Delete(true);
 
     [Fact]

@@ -1,10 +1,10 @@
 ---
 id: E41.k
 title: Share stadium objects and animated groups through a live catalogue
-status: todo
+status: done
 estimate: 55m
 depends: E41.j
-scope: src/Game.Content/Packs/StadiumObjectLibrary.cs; src/Game.Content/Packs/StadiumFile.cs; godot/Scripts/TeamEditor/StadiumEditor*.cs; godot/Scripts/TeamEditor/StadiumEditor*.cs.uid; tests/Game.Content.Tests/StadiumObjectTests.cs; docs/CONTENT_PACKS.md; deploy/release/README.ru.txt; tasks/E41-content-editor/k-object-catalogue/
+scope: src/Game.Content/Packs/StadiumArchive.cs; src/Game.Content/Packs/StadiumObjectLibrary.cs; src/Game.Content/Packs/StadiumFile.cs; godot/Scripts/TeamEditor/StadiumEditor*.cs; godot/Scripts/TeamEditor/StadiumEditor*.cs.uid; tests/Game.Content.Tests/StadiumObjectTests.cs; docs/CONTENT_PACKS.md; deploy/release/README.ru.txt; tasks/E41-content-editor/k-object-catalogue/
 owner:
 assignee: codex
 needs:
@@ -25,4 +25,4 @@ Commit assets, change simulation or alter the published release.
 ## Verify
 Run Game.Content.Tests stadium tests and Godot headless workshop smoke.
 ## Done when
-- [ ] Objects and groups can be saved, found, previewed, shared and reused independently.
+- [x] Objects and groups can be saved, found, previewed, shared and reused independently.

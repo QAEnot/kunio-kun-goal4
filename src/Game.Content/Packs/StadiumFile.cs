@@ -121,7 +121,7 @@ public sealed partial class StadiumLibrary
     {
         using var stream = File.OpenRead(file);
         // Allow base64 for 64 full-resolution pictures, both paint layers and metadata.
-        long limit = typeof(T) == typeof(StadiumFile) ? DesignLimit : 1024 * 1024;
+        long limit = (typeof(T) == typeof(StadiumFile) || typeof(T) == typeof(StadiumPreset)) ? DesignLimit : 1024 * 1024;
         if (stream.Length > limit) throw new InvalidDataException("Stadium file too large");
         return JsonSerializer.Deserialize<T>(stream) ?? throw new InvalidDataException("Empty stadium file");
     }

@@ -71,7 +71,7 @@ public partial class StadiumEditor
         bool multi = _layers.GetSelectedItems().Length > 1;
         bool editable = item is { Locked: false } && !multi;
         _properties.Visible = editable;
-        _storeObject.Disabled = item == null || multi;
+        _storeObject.Disabled = item == null;
         _collectPicture.Visible = editable && item?.Picture != null;
         _hideLayer.Text = item?.Hidden == true ? L("Показать", "Show") : L("Скрыть", "Hide");
         _lockLayer.Text = item?.Locked == true ? L("Открыть", "Unlock") : L("Замок", "Lock");
