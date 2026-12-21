@@ -55,9 +55,10 @@ public sealed class TextTests
                 }
         Assert.True(missing.Count == 0, "ids not in the tables: " + string.Join("; ", missing.Distinct()));
         Assert.True(named > 150, $"only {named} ids found in the code");
-        // Families built from numbers: teams 0-13, puddle levels 0-5, tunes 0-7.
+        // Families built from numbers: teams 0-13, puddle levels 0-5, tunes 0-7, cup rounds 0-3.
         foreach (string id in Enumerable.Range(0, 14).Select(i => $"team.{i}").Concat(Enumerable.Range(0, 6).Select(i => $"forecast.level{i}"))
-                     .Concat(Enumerable.Range(0, 8).Select(i => $"music.tune{i}")))
+                     .Concat(Enumerable.Range(0, 8).Select(i => $"music.tune{i}"))
+                     .Concat(Enumerable.Range(0, 4).Select(i => $"career.round{i}")))
             Assert.True(en.Strings.ContainsKey(id), id);
     }
 

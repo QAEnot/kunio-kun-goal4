@@ -185,7 +185,7 @@ public sealed class DraftScreen : UiScreen
         if (Answering) return Text["draft.reset_ask"];
         if (Draft.ResetAskedBy >= 0) return Text["draft.reset_wait"];
         if (Career is { } career)
-            return career.SaveFailed ? Text["career.error"] : career.Round >= 0 ? Text["career.round" + career.Round] :
+            return career.SaveFailed ? Text["career.error"] : career.Round >= 0 ? Text[$"career.round{career.Round}"] :
                 Text.Format("net.career.standings", career.Wins, ClassicCareer.RequiredWins, career.Points, ClassicCareer.RequiredPoints);
         if (own < 0 && OwnSpectator) return Text["draft.spectator"];
         if (own < 0) return OwnWatching ? Text["draft.own_other_pack"] : Text["draft.watch"];
