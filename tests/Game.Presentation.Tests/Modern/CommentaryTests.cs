@@ -110,6 +110,8 @@ public sealed class CommentaryTests
                 ram[0x52B] = 1;
             }
             var p = new ClassicPresentation(LocalAssets.Rom.Chr) { Field = new FieldLayer(), Sprites = new SpriteLayer() };
+            var players = T358Players.WithDefaultKits(sprites, pack.SystemPalette);
+            p.Sprites.Players = players;
             p.StepState.ViewRule = view;
             p.StepState.Rules = new MatchRules(config);
             p.StepState.Humans = start.Humans();
@@ -144,7 +146,8 @@ public sealed class CommentaryTests
             Assert.True(shown, $"No lit restart for {view}, variant {variant}");
             Assert.Equal(pk ? "hud.spot" : "hud.free", hud.CurrentCall);
             Assert.Equal(pk, (ram[0x57] & 0x20) != 0);
-            Save(canvas, width, height, pack.SystemPalette!, $"{view}-{(pk ? "penalty" : $"free-{variant}")}");
+            Assert.Contains(canvas, pixel => pixel >= T358Players.FirstColour);
+            Save(canvas, width, height, pack.SystemPalette!, $"{view}-{(pk ? "penalty" : $"free-{variant}")}", players.Colours);
             if (variant == 3) CheckExpressions(Create, width, pack.SystemPalette!, view);
         }
     }
@@ -195,7 +198,7 @@ public sealed class CommentaryTests
         Save(sheet, 3 * box, 3 * height, palette, $"{view}-expressions");
     }
 
-    private static void Save(byte[] canvas, int width, int height, byte[] palette, string name)
+    private static void Save(byte[] canvas, int width, int height, byte[] palette, string name, ReadOnlySpan<byte> extra = default)
     {
         if (Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is not { } dir) return;
         Directory.CreateDirectory(dir);
@@ -204,6 +207,6 @@ public sealed class CommentaryTests
         for (int y = 0; y < height * zoom; y++)
             for (int x = 0; x < width * zoom; x++)
                 pixels[y * width * zoom + x] = canvas[(y / zoom) * width + x / zoom];
-        StartScreenshots.SavePng(pixels, width * zoom, height * zoom, palette, Path.Combine(dir, name + ".png"));
+        StartScreenshots.SavePng(pixels, width * zoom, height * zoom, palette, Path.Combine(dir, name + ".png"), extra);
     }
 }

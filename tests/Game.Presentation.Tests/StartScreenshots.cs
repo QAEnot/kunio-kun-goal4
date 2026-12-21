@@ -92,7 +92,7 @@ public class StartScreenshots(ITestOutputHelper output)
 
     private static void Save(byte[] indices, byte[] palette, string path) => SavePng(indices, PpuFrame.Width, PpuFrame.Height, palette, path);
 
-    internal static void SavePng(byte[] indices, int w, int h, byte[] palette, string path)
+    internal static void SavePng(byte[] indices, int w, int h, byte[] palette, string path, ReadOnlySpan<byte> extra = default)
     {
         using var raw = new MemoryStream();
         for (int y = 0; y < h; y++)
@@ -100,8 +100,9 @@ public class StartScreenshots(ITestOutputHelper output)
             raw.WriteByte(0);
             for (int x = 0; x < w; x++)
             {
-                int c = (indices[y * w + x] & 0x3F) * 3;
-                raw.WriteByte(palette[c]); raw.WriteByte(palette[c + 1]); raw.WriteByte(palette[c + 2]);
+                int index = indices[y * w + x];
+                if (index >= 64 && !extra.IsEmpty) raw.Write(extra.Slice((index - 64) * 3, 3));
+                else raw.Write(palette.AsSpan((index & 0x3F) * 3, 3));
             }
         }
         using var file = File.Create(path);

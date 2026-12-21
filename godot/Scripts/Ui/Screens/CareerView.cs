@@ -200,10 +200,20 @@ public partial class CareerView : UiScreenView
                 };
                 var art = KunioSession.SpriteImage;
                 var palette = KunioSession.Palette;
-                if (palette != null) field.UseCareerPlayers(art, palette);
+                var stadium = KunioSession.Stadium;
+                if (palette != null) field.UseClassicArt(art, palette, stadium);
                 var pixels = new byte[field.Width * field.Height];
                 var colours = new byte[Video.PpuFrameSource.ExtraColours];
                 bool checkKits = art != null && palette != null;
+                bool checkBreak = checkKits && half == 0 && stadium != null;
+                void SaveFrame(string name)
+                {
+                    if (shots == null || palette == null) return;
+                    var rgb = new byte[pixels.Length * 3];
+                    new Video.NesPalette(palette).ToRgb(pixels, rgb, colours);
+                    using var frame = Image.CreateFromData(field.Width, field.Height, false, Image.Format.Rgb8, rgb);
+                    frame.SavePng(Path.Combine(shots, name + ".png"));
+                }
                 for (int i = 0; i < 2500 && field.Ram[0x58] == 0; i++)
                 {
                     pads[0] = i % 20 == 0 ? PadBits.A : (byte)0;
@@ -212,18 +222,21 @@ public partial class CareerView : UiScreenView
                     while (checkKits && field.Ram[0x59] == 2 && field.TryTake(pixels, null, colours))
                     {
                         if (!field.TakenField || !CheckFieldKits(art!, pixels, colours, half)) continue;
-                        if (shots != null)
-                        {
-                            var rgb = new byte[pixels.Length * 3];
-                            new Video.NesPalette(palette!).ToRgb(pixels, rgb, colours);
-                            using var frame = Image.CreateFromData(field.Width, field.Height, false, Image.Format.Rgb8, rgb);
-                            frame.SavePng(Path.Combine(shots, $"career-field-{half + 1}.png"));
-                        }
+                        SaveFrame($"career-field-{half + 1}");
                         checkKits = false;
+                    }
+                    // The running figures at half-time require both pack assets. Only the
+                    // T358 figures use indices above the NES palette on this screen.
+                    while (checkBreak && field.Ram[0x59] == 8 && field.Ram[0x5B2] == 0x80 && field.TryTake(pixels, null, colours))
+                    {
+                        if (!field.TakenStadium || !pixels.AsSpan().ContainsAnyInRange((byte)SpritePalettes.FirstColour, byte.MaxValue)) continue;
+                        SaveFrame("career-half-time");
+                        checkBreak = false;
                     }
                     field.DropQueued();
                 }
                 if (checkKits) throw new InvalidOperationException($"Career shirts never visible in half {half + 1}");
+                if (checkBreak) throw new InvalidOperationException("Missing T358 half-time figures in career");
                 if (!career.LeaveField(field.Ram) || career.HalfTime != (half == 0))
                     throw new InvalidOperationException($"Career half {half + 1} stalled");
                 ReturnToMenu(career);

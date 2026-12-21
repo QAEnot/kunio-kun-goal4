@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 485 из 486 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 486 из 487 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -193,6 +193,7 @@
 | E22 | **[Screen and menu polish after the developer's review (2026-12-09)](tasks/E22-screen-polish/GROUP.md)** | ✅ |  | E14, E18, E19 |  |
 | E22.a | &nbsp;&nbsp;&nbsp;&nbsp;[Every full-screen picture fills the window: height scale, side bars in the background colour](tasks/E22-screen-polish/a-window-fill/TASK.md) | ✅ | 60m |  | → claude |
 | E22.aa | &nbsp;&nbsp;&nbsp;&nbsp;[Use the Minibattle setup background across the client](tasks/E22-screen-polish/aa-background/TASK.md) | ✅ | 25m | E22.z | → codex |
+| E22.ab | &nbsp;&nbsp;&nbsp;&nbsp;[Use pack artwork on career stadium screens and match previews](tasks/E22-screen-polish/ab-match-art/TASK.md) | ✅ | 40m | E33.g, E36.d | → codex |
 | E22.b | &nbsp;&nbsp;&nbsp;&nbsp;[T358 captures of the goal screen and the victory animation; survey and split](tasks/E22-screen-polish/b-goal-victory-survey/TASK.md) | ✅ | 60m | E22.e | → claude |
 | E22.c | &nbsp;&nbsp;&nbsp;&nbsp;[Goal screen as T358 draws it](tasks/E22-screen-polish/c-goal-screen/TASK.md) | ✅ | 60m | E22.b | → claude |
 | E22.d | &nbsp;&nbsp;&nbsp;&nbsp;[Victory animation as T358 draws it](tasks/E22-screen-polish/d-victory-screen/TASK.md) | ✅ | 60m | E22.c | → claude |

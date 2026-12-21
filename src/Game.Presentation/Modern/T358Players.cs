@@ -42,6 +42,13 @@ namespace Kunio.Game.Presentation.Modern
         {
         }
 
+        /// <summary>Career and previews without a kit selection use the two default side colours.</summary>
+        public static T358Players WithDefaultKits(T358SpriteImage image, byte[] systemPalette) =>
+            new T358Players(image, new SpritePalettes(systemPalette)
+            {
+                Match = KitPick.ToMatchKits(image, KitPick.Default(0), KitPick.Default(1))
+            });
+
         /// <param name="image">The pack's sprite image.</param>
         /// <param name="palettes">The colour table the rows are written to (its kits give slots 3-6).</param>
         public T358Players(T358SpriteImage image, SpritePalettes palettes)

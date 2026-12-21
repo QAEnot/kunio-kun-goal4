@@ -1472,26 +1472,38 @@ public partial class RomPicker : Control
             {
                 using var match = new Kunio.Client.Video.PpuFrameSource(KunioSession.Prg!, KunioSession.Chr!, first.Ram,
                     Kunio.Game.Core.ClassicViewRule.Wide) { Rules = new Kunio.Game.Core.Flow.MatchRules(config) };
+                if (KunioSession.Palette is { } system)
+                {
+                    match.UseClassicArt(KunioSession.SpriteImage, system, KunioSession.Stadium);
+                    match.Hud = ClientText.Hud(new SettingsStore().Load());
+                    first.PadHumans.Slice(0, 4).CopyTo(match.Hud.PadHumans);
+                }
                 var press = new byte[4];
                 for (int i = 0; i < 1500 && !play; i++)
                 {
                     press[0] = press[1] = (byte)(i % 40 == 0 ? PadBits.A : 0);
                     match.Step(press);
+                    match.DropQueued();
                     play = match.Ram[0x58] == 0 && match.Ram[0x59] == 2;
                     reached = $"{match.Ram[0x58]:X2}/{match.Ram[0x59]:X2}";
                 }
-                match.DropQueued();
-                for (int i = 0; i < 200 && play; i++) { press[0] = press[1] = 0; match.Step(press); }
+                for (int i = 0; i < 200 && play; i++)
+                {
+                    match.DropQueued();
+                    press[0] = press[1] = 0;
+                    match.Step(press);
+                }
                 reached += $" ground {match.Ram[0x5FB]:X2}/{match.Ram[0x5F2]:X2}";
                 GD.Print($"KUNIO SMOKE WEATHER match {reached}, config surface {config.Surface}");
                 if (shots != null && KunioSession.Palette is { } pal)
                 {
                     var indices = new byte[match.Width * match.Height];
-                    var newest = new byte[indices.Length];
-                    while (match.TryTake(newest)) newest.CopyTo(indices, 0);         // the newest frame
+                    var colours = new byte[Video.PpuFrameSource.ExtraColours];
+                    while (match.TryTake(indices, null, colours)) { }               // the newest frame
                     var rgb = new byte[indices.Length * 3];
-                    new Kunio.Client.Video.NesPalette(pal).ToRgb(indices, rgb);
-                    Image.CreateFromData(match.Width, match.Height, false, Image.Format.Rgb8, rgb).SavePng(Path.Combine(shots, "e14e-weather-match.png"));
+                    new Video.NesPalette(pal).ToRgb(indices, rgb, colours);
+                    using var picture = Image.CreateFromData(match.Width, match.Height, false, Image.Format.Rgb8, rgb);
+                    picture.SavePng(Path.Combine(shots, "e14e-weather-match.png"));
                 }
             }
             // E14.m: the versus screen for the same config runs to its end; Start ends it early; a picture of it is saved.
