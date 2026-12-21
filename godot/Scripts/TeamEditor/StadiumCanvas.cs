@@ -1,0 +1,128 @@
+using System;
+using Godot;
+using Kunio.Game.Presentation.Modern;
+
+namespace Kunio.Client.TeamEditor;
+
+/// <summary>World coordinates stay fixed as the user pans and zooms. A drag is one undo step.</summary>
+public partial class StadiumCanvas : Control
+{
+    internal Action BeginStroke = null!, Changed = null!;
+    internal Action<byte> Pick = null!;
+    internal byte Ink = 0x31;
+    internal int Brush = 4, Tool;
+    private ImageTexture? _texture;
+    private Vector2 _pan;
+    private float _zoom = 1;
+    private bool _painting, _panning;
+    private Vector2I _anchor, _previous;
+    private byte[] _pixels = Array.Empty<byte>(), _paint = Array.Empty<byte>(), _before = Array.Empty<byte>();
+    private int Width => _texture!.GetWidth();
+    private int Height => _texture!.GetHeight();
+    private float ScaleFactor => Math.Min(Size.X / Width, Size.Y / Height) * _zoom;
+    private Vector2 Origin => ((Size - _texture!.GetSize() * ScaleFactor) / 2 + _pan).Round();
+
+    internal void UpdateImage(Image image, byte[] pixels, byte[] paint)
+    {
+        if (_texture == null || Width != image.GetWidth())
+        {
+            _texture = ImageTexture.CreateFromImage(image);
+            Fit();
+        }
+        else _texture.Update(image);
+        if (_paint != paint) _painting = false;
+        _pixels = pixels;
+        _paint = paint;
+        QueueRedraw();
+    }
+
+    internal void Fit()
+    {
+        _zoom = 1;
+        _pan = Vector2.Zero;
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        DrawRect(new Rect2(Vector2.Zero, Size), new Color("101420"));
+        if (_texture == null || ScaleFactor <= 0) return;
+        var rect = new Rect2(Origin, _texture.GetSize() * ScaleFactor);
+        DrawTextureRect(_texture, rect, false);
+        var point = Pixel(GetLocalMousePosition());
+        if (!Inside(point) || !GetRect().HasPoint(GetParent<Control>().GetLocalMousePosition())) return;
+        var cursor = new Rect2(rect.Position + (Vector2)(point - Vector2I.One * (Brush / 2)) * ScaleFactor,
+            Vector2.One * Math.Max(Brush * ScaleFactor, 2));
+        DrawRect(cursor.Grow(1), Colors.Black, false);
+        DrawRect(cursor, Protected(point) ? Colors.Coral : Colors.White, false);
+    }
+
+    private Vector2I Pixel(Vector2 p) => (Vector2I)((p - Origin) / ScaleFactor).Floor();
+    private bool Inside(Vector2I p) => (uint)p.X < Width && (uint)p.Y < Height;
+    private bool Protected(Vector2I p) => Width == StadiumSkin.StandWidth && StadiumSkin.Scoreboard(p.X, p.Y);
+
+    public override void _GuiInput(InputEvent e)
+    {
+        if (_texture == null || ScaleFactor <= 0) return;
+        if (e is InputEventMouseButton b)
+        {
+            Vector2I p = Pixel(b.Position);
+            if (b.ButtonIndex == MouseButton.Middle) _panning = b.Pressed;
+            if (b.ButtonIndex == MouseButton.Left)
+            {
+                _painting = b.Pressed && Inside(p);
+                if (!_painting) return;
+                BeginStroke();
+                _anchor = _previous = p;
+                if (Tool is 2 or 3) _before = (byte[])_paint.Clone();
+                Stroke(p);
+            }
+            if (b.Pressed && b.ButtonIndex == MouseButton.Right && Inside(p))
+                Pick((byte)(_pixels[p.Y * Width + p.X] + 1));
+            if (b.Pressed && b.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
+            {
+                float old = _zoom;
+                _zoom = Math.Clamp(_zoom * (b.ButtonIndex == MouseButton.WheelUp ? 1.5f : 1 / 1.5f), 1, 48);
+                _pan += (b.Position - Size / 2 - _pan) * (1 - _zoom / old);
+                if (_zoom == 1) Fit();
+                AcceptEvent();
+            }
+        }
+        if (e is InputEventMouseMotion m)
+        {
+            if (_panning) _pan += m.Relative;
+            else if (_painting)
+            {
+                Vector2I p = Pixel(m.Position).Clamp(Vector2I.Zero, new Vector2I(Width - 1, Height - 1));
+                if (p != _previous) Stroke(p);
+            }
+        }
+        QueueRedraw();
+    }
+
+    private void Stroke(Vector2I end)
+    {
+        if (Tool is 2 or 3) _before.CopyTo(_paint, 0);
+        if (Tool == 3) PaintRect(_anchor.Min(end), _anchor.Max(end));
+        else
+        {
+            Vector2I start = Tool == 2 ? _anchor : _previous;
+            Vector2I d = (end - start).Abs();
+            int steps = Math.Max(1, Math.Max(d.X, d.Y));
+            for (int i = 0; i <= steps; i++)
+            {
+                var point = (Vector2I)((Vector2)start).Lerp(end, (float)i / steps).Round() - Vector2I.One * (Brush / 2);
+                PaintRect(point, point + Vector2I.One * (Brush - 1));
+            }
+        }
+        _previous = end;
+        Changed();
+    }
+
+    internal void PaintRect(Vector2I from, Vector2I to)
+    {
+        for (int y = Math.Max(0, from.Y); y <= Math.Min(Height - 1, to.Y); y++)
+        for (int x = Math.Max(0, from.X); x <= Math.Min(Width - 1, to.X); x++)
+            if (!Protected(new Vector2I(x, y))) _paint[y * Width + x] = Tool == 1 ? (byte)0 : Ink;
+    }
+}

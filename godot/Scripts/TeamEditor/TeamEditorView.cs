@@ -49,6 +49,7 @@ public partial class TeamEditorView : Control
     private int _selected = -1;
     private bool _filling;
     internal MusicEditor LibraryView { get; private set; } = null!;
+    internal StadiumEditor Stadiums { get; private set; } = null!;
     private OptionButton? _musicChoice;
     private string _track = "";
 
@@ -107,12 +108,17 @@ public partial class TeamEditorView : Control
         LibraryView = new MusicEditor { Name = _text.Language == "ru" ? "Музыка" : "Music" };
         sections.AddChild(LibraryView);
         LibraryView.Build(_text);
+        Stadiums = new StadiumEditor { Name = _text.Language == "ru" ? "Стадионы" : "Stadiums" };
+        sections.AddChild(Stadiums);
+        Stadiums.Build(_text);
         sections.TabChanged += i =>
         {
             MenuMusic.Stop();
+            if (i == 2) Stadiums.RefreshOptions();
             if (i == 0 && Draft != null && _musicChoice != null) MusicChoices(Draft);
         };
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--music") >= 0) sections.CurrentTab = 1;
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--stadiums") >= 0) sections.CurrentTab = 2;
 
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(230, 0) };   // E27.a: the new-team button is pinned over the list
         var head = new HBoxContainer();

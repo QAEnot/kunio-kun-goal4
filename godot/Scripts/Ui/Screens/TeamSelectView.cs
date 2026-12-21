@@ -36,6 +36,7 @@ public partial class TeamSelectView : UiScreenView
         screen.Done += c =>
         {
             NextMatch = c;
+            if (ReadPads) StadiumChoice.Reset();
             TeamChoice.Set(c, screen.PickedId(0), screen.PickedId(1));        // E7.o
             if (screen.Kits != null)
             {

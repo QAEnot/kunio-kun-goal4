@@ -615,6 +615,7 @@ public partial class MatchRunner : Node
                 _match.Humans = humans;
             }
             _match.Sound = KunioSession.SoundImage;                             // E14.h.5: T358's tunes ($055A $51-$56) can be chosen
+            _match.UseDesign(StadiumChoice.Selected);
             _match.UseStadium(KunioSession.Stadium);                           // E22.c: T358's stadium screens and GOAL! band
             _match.UseBallArt(SuperBallArt.Build(KunioSession.Content?.Teams));   // E27.i: the custom supers' own ball art
             if (KunioSession.Palette is { } system && _view != null)

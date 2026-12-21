@@ -126,6 +126,7 @@ public static class KunioSession
     public static void ResetGame()
     {
         Career = null;
+        StadiumChoice.Reset();
         HeldMatch?.Dispose();
         HeldMatch = null;
         Config = null;

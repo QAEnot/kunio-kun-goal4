@@ -114,7 +114,7 @@ namespace Kunio.Game.Presentation.Modern
         /// frame the crowd repeats (rows 0-15), below it the ground's last row.
         /// </summary>
         public static void RenderWide(PpuState s, StadiumArt? art, int scrollX, int scrollY, Span<byte> canvas, int canvasWidth, int x0, int y0,
-            int width, int height, int frameX, int frameY)
+            int width, int height, int frameX, int frameY, StadiumSkin? skin = null)
         {
             for (int y = 0; y < height; y++)
             {
@@ -122,7 +122,12 @@ namespace Kunio.Game.Presentation.Modern
                 if (py < 0) py = ((py % 128) + 128) % 128;
                 else if (py >= PpuFrame.Height) py = PpuFrame.Height - 8 + (py & 7);
                 Span<byte> line = canvas.Slice((y0 + y) * canvasWidth + x0, width);
-                for (int x = 0; x < width; x++) line[x] = Sample(s, art, (scrollX + x0 + x - frameX) & 511, py);
+                for (int x = 0; x < width; x++)
+                {
+                    int px = (scrollX + x0 + x - frameX) & 511;
+                    byte colour = Sample(s, art, px, py);
+                    line[x] = skin == null ? colour : skin.StandPixel(px, py, colour, s.Palette[1]);
+                }
             }
         }
 

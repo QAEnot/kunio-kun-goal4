@@ -24,6 +24,8 @@ namespace Kunio.Game.Presentation.Modern
         public const int Columns = 128, Rows = 46, TopRows = 30, BottomRows = 16;
         public const int Width = Columns * 8, Height = Rows * 8;
 
+        public StadiumSkin? Skin { get; set; }
+
         private readonly byte[] _tiles = new byte[Columns * Rows];
         private readonly byte[] _palettes = new byte[Columns * Rows];
         private readonly byte[] _mapTiles = new byte[Columns * Rows];
@@ -212,6 +214,8 @@ namespace Kunio.Game.Presentation.Modern
             if (colours.Length < width * height) throw new ArgumentException("Too small.", nameof(colours));
             int patternBase = (ppu.Control & 0x10) << 8;
             byte backdrop = ppu.PaletteColor(0);
+            byte white = ppu.PaletteColor(13), shade = ppu.PaletteColor(3);
+            var skin = Skin;
             Span<byte> colour = stackalloc byte[16];
             for (int j = 0; j < height; j++)
             {
@@ -240,7 +244,9 @@ namespace Kunio.Game.Presentation.Modern
                     {
                         int bit = mirror ? (fx + k) & 7 : 7 - ((fx + k) & 7);
                         int value = ((high >> bit & 1) << 1) | (low >> bit & 1);
-                        colours[row + i + k] = value == 0 ? backdrop : colour[value];
+                        byte original = value == 0 ? backdrop : colour[value];
+                        colours[row + i + k] = skin == null || _tiles[t] != _mapTiles[t] ? original :
+                            skin.FieldPixel(fx + k, fy, value == 0 ? 0 : palette | value, original, white, backdrop, shade);
                         if (!opaque.IsEmpty) opaque[row + i + k] = value != 0;
                     }
                     i += run;

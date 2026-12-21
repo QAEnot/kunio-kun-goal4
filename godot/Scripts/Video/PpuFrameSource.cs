@@ -180,6 +180,9 @@ public sealed class PpuFrameSource : IDisposable
     public const int ExtraColours = SpritePalettes.Bytes;
 
     /// <summary>E22.c: draw the stadium screens and the "GOAL!" band as T358 (null: the original's pictures).</summary>
+    internal void UseDesign(Kunio.Game.Content.Packs.StadiumFile? design) =>
+        _presentation.StadiumSkin = Kunio.Client.Boot.StadiumChoice.Skin(design);
+
     public void UseStadium(Kunio.Game.Presentation.Modern.StadiumArt? art) => _presentation.Stadium = art;
 
     /// <summary>E16.c: draw the players of the modern view with the T358 hack's graphics (<paramref name="image"/>; null: the

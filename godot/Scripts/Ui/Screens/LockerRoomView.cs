@@ -39,6 +39,7 @@ public partial class LockerRoomView : UiScreenView
                 id = registry.Entries[config.Team(config.HostTeam)].StableId;
             if (id != null && Audio.Soundtrack.Assigned("team/" + id) is { Length: > 0 } own) return own;
         }
+        if (StadiumChoice.Selected?.Music is { Length: > 0 } key && Audio.Soundtrack.Library.Tracks.ContainsKey(key)) return key;
         return Audio.Soundtrack.Assigned("match");
     }
 

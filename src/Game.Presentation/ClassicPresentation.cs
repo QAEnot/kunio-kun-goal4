@@ -84,6 +84,7 @@ namespace Kunio.Game.Presentation
             {
                 _field = value;
                 if (value == null) { Bus.NameTableWritten = null; return; }
+                value.Skin = StadiumSkin;
                 value.SetFootprintPages(StepState.FootprintPages);
                 Bus.NameTableWritten = (address, data) => value.Write(address, data, Bus.Source, Bus.SourceIndex);
             }
@@ -218,6 +219,14 @@ namespace Kunio.Game.Presentation
 
         /// <summary>E22.c: T358's stadium tiles and "GOAL!" band (the pack's stadium image), or null for the original's pictures.</summary>
         public StadiumArt? Stadium { get; set; }
+
+        private StadiumSkin? _skin;
+        /// <summary>Optional local appearance, independent of the order the layers are installed.</summary>
+        public StadiumSkin? StadiumSkin
+        {
+            get => _skin;
+            set { _skin = value; if (_field != null) _field.Skin = value; }
+        }
 
         // E22.d: frames of the current stadium sub-screen, the T358 figures drawn over it.
         private int _stadiumFrame, _stadiumScreen = -1;
@@ -453,11 +462,14 @@ namespace Kunio.Game.Presentation
             Bus.Write(0x2001, ram[0x4D]);
             StadiumRendered = StadiumArt.IsStadium(ram);                        // E22.c
             _renderer.Skin = StadiumRendered ? Stadium : null;
+            _renderer.Stands = StadiumRendered ? StadiumSkin : null;
             if (StadiumRendered)
             {
                 int t = State.T;
                 StadiumScrollX = ((t >> 10) & 1) * 256 + (t & 0x1F) * 8 + State.FineX;
                 StadiumScrollY = ((t >> 5) & 0x1F) * 8 + ((t >> 12) & 7);
+                _renderer.StandX = StadiumScrollX;
+                _renderer.StandY = StadiumScrollY;
             }
             GoalBandFrame = Stadium != null && StadiumArt.IsGoal(ram) ? GoalBandFrame + 1 : 0;
             int screen = ram[0x58] << 8 | ram[0x59];
