@@ -26,6 +26,21 @@ public sealed class StadiumPicture
         Pixels = pixels.ToArray();
     }
 
+    /// <summary>Make a smaller, independent source only if the destination map requires it.</summary>
+    public StadiumPicture FitInside(int maxWidth, int maxHeight)
+    {
+        if (maxWidth < 1 || maxHeight < 1) throw new ArgumentOutOfRangeException();
+        if (Width <= maxWidth && Height <= maxHeight) return this;
+        int w = Math.Min(Width, maxWidth), h = Math.Min(Height, maxHeight);
+        if (Width * h > Height * w) h = Math.Max(1, (Height * w + Width / 2) / Width);
+        else w = Math.Max(1, (Width * h + Height / 2) / Height);
+        var pixels = new byte[w * h];
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            pixels[y * w + x] = Sample(x, y, w, h);
+        return new StadiumPicture(w, h, pixels);
+    }
+
     internal byte Sample(int x, int y, int width, int height) =>
         Pixels.Span[((2 * y + 1) * Height / (2 * height)) * Width + (2 * x + 1) * Width / (2 * width)];
 }

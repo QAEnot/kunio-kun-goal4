@@ -342,6 +342,19 @@ dimensions. The 1:1 button restores the imported pixel dimensions. Replace chang
 picture, preserving its position, size and stacking order. The Paint tab still imports and exports only
 the full paint layer. Share the stadium JSON to keep editable objects. The source PNG is not required.
 
+**Objects → PNG library** opens the shared local gallery. Add several PNGs at once, search by name,
+double-click to place a copy, or replace the selected PNG while keeping its bounds. Imports through
++ PNG and Replace also enter the library immediately, even before saving the stadium. To collect an
+image embedded in an older design, select its object and use Add to library. Library operations are
+independent of stadium undo. Renaming or deleting an entry leaves every placed copy intact.
+
+Each entry in mods/Stadiums/Pictures/<id>.picture.json has a GUID, display name and indexed Picture.
+Entries use the same dimensions and pixel encoding as stadium pictures. The gallery keeps up to
+1024 × 368 pixels per image. Copies placed on stands are fitted to 512 × 240 if needed, leaving
+the library source intact. Import reuses entries with identical dimensions and converted pixels.
+Different pictures with the same name get a numeric suffix. To move the gallery to a new installation,
+copy the Pictures directory. Sharing individual stadiums requires only the stadium file.
+
 Save adds a choice to mini-battle match settings. Assign sets the default for all teams or an override
 for one home team. Reset removes that assignment. The surface picker previews a dry field. Enable the
 conditions checkbox to suggest that surface and the four weather levels on the next weather screen.
