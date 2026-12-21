@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E40.c: Import PNG images as movable stadium objects (2026-12-21)
 - E40.b: Place and resize team emblems, flags, banners and fan sections (2026-12-21)
 - E40.a: Create reusable stadium designs for the pitch and stands (2026-12-21)
 - E39.a: Import and play local NSF tracks in the content editor and match music browser (2026-12-21)
 - E22.aa: Share the Minibattle background across game screens and window margins (2026-12-21)
 - E22.z: Play the intro before the title and open Minibattle setup directly (2026-12-21)
-- E22.y: Show five actions on the Game screen and move debug tools to Select (2026-12-21)
 
 ## In progress
 - none

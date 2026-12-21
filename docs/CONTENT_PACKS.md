@@ -334,7 +334,13 @@ objects. The arrows change their stacking order within this background. Copy and
 on the selected object. Undo and redo cover paint and objects together. A drag counts as one change.
 The two colours use the same swatches as the brush. Banners accept up to 32 characters of game-font
 text. Flags may include an emblem. Resizing a fan section repeats the crowd at its original scale.
-PNG import and export affect paint only. Share the stadium JSON to keep editable objects.
+Use **Objects → + PNG** to place a separate picture on either background. Pick a PNG up to 4 MiB
+and 4096 × 4096. Import converts to NES colours with the same transparency threshold as paint.
+Oversized images are scaled to fit the map. The initial placement can be smaller to leave space to drag.
+Drag the blue corner to scale proportionally, uncheck Keep ratio for free stretching, or enter exact
+dimensions. The 1:1 button restores the imported pixel dimensions. Replace changes only the selected
+picture, preserving its position, size and stacking order. The Paint tab still imports and exports only
+the full paint layer. Share the stadium JSON to keep editable objects. The source PNG is not required.
 
 Save adds a choice to mini-battle match settings. Assign sets the default for all teams or an override
 for one home team. Reset removes that assignment. The surface picker previews a dry field. Enable the
@@ -349,8 +355,12 @@ for turf, shade, markings, goal outline, crowd and boards. Field and Stands are 
 All arrays use base64 and store zero for unchanged or NES index plus one. Only the user's changes are
 stored. The directory needs no manifest and is outside pack hashes and automatic mod transfer.
 E40.b adds an optional Objects array to version 1. Its absence means no objects. It contains at most
-64 entries in back-to-front order. Kind is Emblem (0), Banner (1), Flag (2) or Fans (3). Stands selects
-the background. X, Y, Width and Height are integers with at least 8 × 8 pixels inside the map.
+64 entries in back-to-front order. Kind is Emblem (0), Banner (1), Flag (2), Fans (3) or Picture (4).
+Stands selects the background. X, Y, Width and Height are integers and the entire object fits the map.
+The minimum is 8 × 8 for the first four kinds and 1 × 1 for pictures. E40.c embeds a Picture with Width,
+Height and base64 Pixels in the same row-major encoding as paint. There is no filesystem path. Only
+the converted pixels are stored. The reader accepts designs up to 34 MiB to accommodate all 64
+full-size pictures. Earlier editors cannot open designs containing pictures.
 Primary and Secondary are 1-based NES colours. Text is the caption. Team is the stable ID resolved
 from installed content at preview or match load. Missing teams leave the badge transparent.
 The game composites objects over a copy of the user's paint before applying the live stadium skin.

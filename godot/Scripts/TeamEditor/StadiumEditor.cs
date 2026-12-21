@@ -442,6 +442,8 @@ public partial class StadiumEditor : VBoxContainer
         DuplicateObject();
         Replace(SelectedObject! with { X = 224, Y = 56 });
         RenderPreview();
+        SmokePicture();
+        RenderPreview();
         Capture("stadium-stands", 512);
         Assign(true);
         var library = new StadiumLibrary(TeamEditorView.ModsDir);
@@ -449,10 +451,12 @@ public partial class StadiumEditor : VBoxContainer
         byte[] before = _pixels.ToArray();
         Open(file.Copy());
         RenderPreview();
-        if (file.Objects.Length != 6 || !before.SequenceEqual(_pixels) || file.Objects[0].Width != 48 ||
+        if (file.Objects.Length != 8 || file.Objects[6].Picture is not { Width: 16, Height: 12 } ||
+            file.Objects[7] is not { X: 480, Width: 24, Height: 18 } || !before.SequenceEqual(_pixels) || file.Objects[0].Width != 48 ||
             file.Objects[2].Text != "ВПЕРЁД!" || file.Objects[5].X != 224)
             throw new InvalidOperationException("Stadium objects reload");
         SmokeObjectMatch(file);
+        GD.Print("KUNIO SMOKE STADIUM PNG OBJECTS alpha, resize, move, replace, undo, copy and match reload OK");
         GD.Print("KUNIO SMOKE STADIUM OBJECTS emblem, banner, flags, fans, mouse, undo, reorder and reload OK");
         var menu = new Ui.Screens.MatchSettingsScreen(_text, new MatchConfig(), library.Designs.ToArray(), file);
         if (menu.SelectedStadium?.Id != _draft.Id || menu.ToConfig().Wind != 3 || menu.ToConfig().Surface != FieldSurface.Grass ||

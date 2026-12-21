@@ -61,7 +61,7 @@ public partial class StadiumCanvas : Control
                 var outline = new Rect2(Origin + (Vector2)box.Position * ScaleFactor, (Vector2)box.Size * ScaleFactor);
                 DrawRect(outline.Grow(1), Colors.Black, false, 2);
                 DrawRect(outline, Colors.White, false);
-                var handle = new Rect2(outline.End - Vector2.One * 5, Vector2.One * 10);
+                var handle = new Rect2(HandleCentre(box) - Vector2.One * 5, Vector2.One * 10);
                 DrawRect(handle.Grow(1), Colors.Black);
                 DrawRect(handle, EditorTheme.Accent);
             }
@@ -73,6 +73,13 @@ public partial class StadiumCanvas : Control
             Vector2.One * Math.Max(Brush * ScaleFactor, 2));
         DrawRect(cursor.Grow(1), Colors.Black, false);
         DrawRect(cursor, Protected(point) ? Colors.Coral : Colors.White, false);
+    }
+
+    private Vector2 HandleCentre(Rect2I box)
+    {
+        // Leave the interior of a tiny logo available for dragging even when zoomed out.
+        var corner = Origin + (Vector2)box.End * ScaleFactor;
+        return Math.Max(box.Size.X, box.Size.Y) * ScaleFactor < 14 ? corner + Vector2.One * 7 : corner;
     }
 
     private Vector2I Pixel(Vector2 p) => (Vector2I)((p - Origin) / ScaleFactor).Floor();
@@ -95,7 +102,7 @@ public partial class StadiumCanvas : Control
                     if (b.Pressed)
                     {
                         bool resize = Selection is { } box &&
-                            (b.Position - Origin - (Vector2)box.End * ScaleFactor).Length() <= 9;
+                            b.Position.DistanceTo(HandleCentre(box)) <= 9;
                         SelectObject(p, resize);
                         _moving = Selection != null;
                     }
