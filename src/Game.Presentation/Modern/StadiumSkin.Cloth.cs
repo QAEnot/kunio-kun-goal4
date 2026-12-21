@@ -6,20 +6,27 @@ namespace Kunio.Game.Presentation.Modern
     public sealed partial class StadiumSkin
     {
         // A separate transparent layer lets the moving edges reveal the current crowd, board
-        // or paint below. Owners describe the highest non-cloth object at each world pixel.
-        private byte[]? _pitchCloth, _standCloth, _pitchOwners, _standOwners;
-        private readonly List<Fabric> _cloth = new List<Fabric>();
+        // or paint below. Owners describe the highest fixed object at each world pixel.
+        private byte[]? _pitchOverlay, _standOverlay, _pitchOwners, _standOwners;
+        private readonly List<Overlay> _overlays = new List<Overlay>();
         private static readonly int[] Wave = { 0, 6, 11, 15, 16, 15, 11, 6, 0, -6, -11, -15, -16, -15, -11, -6 };
 
-        private sealed class Fabric
+        private abstract class Overlay
         {
-            public int X, Y, Width, Height, Stride, Pole, Amplitude, Ticks, Cycle, Page, Phase = -1;
+            public int X, Y, Width, Height, Stride;
             public byte Owner;
             public byte[] Surface = null!, Owners = null!;
+            public abstract bool Advance(long frame, int goalFrame, int scorer);
+            public abstract void Draw();
+        }
+
+        private sealed class Fabric : Overlay
+        {
+            public int Pole, Amplitude, Ticks, Cycle, Page, Phase = -1;
             public byte[][] Pages = null!;
             public int[] Seconds = null!;
 
-            public bool Advance(long frame)
+            public override bool Advance(long frame, int goalFrame, int scorer)
             {
                 int phase = (int)(frame / Ticks % Wave.Length);
                 int time = (int)(frame / 60 % Cycle), page = 0;
@@ -30,7 +37,7 @@ namespace Kunio.Game.Presentation.Modern
                 return true;
             }
 
-            public void Draw()
+            public override void Draw()
             {
                 int span = Width - Pole - 1;
                 int body = Pole > 0 ? Height * 2 / 3 : Height - 2 * Amplitude;
@@ -81,28 +88,36 @@ namespace Kunio.Game.Presentation.Modern
                 fabric.Cycle += seconds[i];
                 fabric.Pages[i] = Copy(render(i), width * height);
             }
+            RegisterOverlay(fabric, stands, owners);
+        }
+
+        private void RegisterOverlay(Overlay element, bool stands, byte[] owners)
+        {
+            int length = owners.Length;
             if (stands)
             {
-                fabric.Surface = _standCloth ??= new byte[length];
-                fabric.Owners = _standOwners ??= (byte[])owners.Clone();
+                element.Surface = _standOverlay ??= new byte[length];
+                element.Owners = _standOwners ??= (byte[])owners.Clone();
             }
             else
             {
-                fabric.Surface = _pitchCloth ??= new byte[length];
-                fabric.Owners = _pitchOwners ??= (byte[])owners.Clone();
+                element.Surface = _pitchOverlay ??= new byte[length];
+                element.Owners = _pitchOwners ??= (byte[])owners.Clone();
             }
-            _cloth.Add(fabric);
+            _overlays.Add(element);
         }
 
-        public bool ShowCloth(long frame)
+        public bool ShowCloth(long frame) => ShowDecorations(frame, -1, -1);
+
+        public bool ShowDecorations(long frame, int goalFrame, int scorer)
         {
             if (frame < 0) throw new ArgumentOutOfRangeException(nameof(frame));
             bool changed = false;
-            foreach (var fabric in _cloth) changed |= fabric.Advance(frame);
+            foreach (var element in _overlays) changed |= element.Advance(frame, goalFrame, scorer);
             if (!changed) return false;
-            if (_pitchCloth != null) Array.Clear(_pitchCloth, 0, _pitchCloth.Length);
-            if (_standCloth != null) Array.Clear(_standCloth, 0, _standCloth.Length);
-            foreach (var fabric in _cloth) fabric.Draw();
+            if (_pitchOverlay != null) Array.Clear(_pitchOverlay, 0, _pitchOverlay.Length);
+            if (_standOverlay != null) Array.Clear(_standOverlay, 0, _standOverlay.Length);
+            foreach (var element in _overlays) element.Draw();
             return true;
         }
     }

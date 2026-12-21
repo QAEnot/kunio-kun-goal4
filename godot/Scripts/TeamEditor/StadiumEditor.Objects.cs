@@ -127,14 +127,16 @@ public partial class StadiumEditor
     private void BuildObjects(VBoxContainer inspector)
     {
         inspector.AddChild(_objects);
-        foreach (var label in new[] { L("Эмблема", "Emblem"), L("Баннер", "Banner"), L("Флаг", "Flag"), L("Сектор трибун", "Fan section"), L("Растяжка", "Fabric banner") })
+        foreach (var label in new[] { L("Эмблема", "Emblem"), L("Баннер", "Banner"), L("Флаг", "Flag"), L("Сектор трибун", "Fan section"), L("Растяжка", "Fabric banner"),
+            L("Барабан", "Drum"), L("Дым", "Smoke"), L("Конфетти", "Confetti") })
             _kind.AddItem(label);
         var addRow = Row(_objects, _kind);
         _addObject = AddButton(addRow, L("+ Добавить", "+ Add"), () =>
         {
-            if (_kind.Selected == _kind.ItemCount - 1) AddObject(StadiumObjectKind.Banner, fabric: true);
+            if (_kind.Selected == 4) AddObject(StadiumObjectKind.Banner, fabric: true);
             else AddObject((StadiumObjectKind)_kind.Selected);
         });
+        BuildPresetButtons();
         BuildGalleryButtons();
         _objects.AddChild(_objectList);
         _objectList.ItemSelected += i => { if (!_syncing) SelectItem(_indices[(int)i]); };
@@ -235,6 +237,7 @@ public partial class StadiumEditor
         SyncCrowd();
         _objectList.Selected = _indices.IndexOf(index);
         _properties.Visible = SelectedObject != null;
+        _storeObject.Disabled = SelectedObject == null;
         _collectPicture.Visible = SelectedObject?.Picture != null;
         _dragStart = null;
         if (SelectedObject is { } item)
@@ -279,6 +282,11 @@ public partial class StadiumEditor
 
     private void AddObject(StadiumObjectKind kind, bool fabric = false)
     {
+        if (kind is StadiumObjectKind.Drum or StadiumObjectKind.Smoke or StadiumObjectKind.Confetti)
+        {
+            PlacePreset(BuiltIns().First(p => p.Item.Kind == kind));
+            return;
+        }
         string team = _teams.ElementAtOrDefault(Math.Max(1, _team.Selected)) ?? "";
         if (kind == StadiumObjectKind.Emblem && team == "") { Message(L("Нет команд", "No teams")); return; }
         var (w, h) = kind switch

@@ -99,8 +99,8 @@ namespace Kunio.Game.Presentation.Modern
         // MatchRate.FramesPerStep keeps presentation at 60 frames/second at each simulation rate.
         internal void TickBoards()
         {
-            if (_boards.Count == 0 && _cloth.Count == 0) return;
-            ShowCloth(_shownFrames);
+            if (_boards.Count == 0 && _overlays.Count == 0) return;
+            ShowDecorations(_shownFrames, _goalFrame, _eventSide);
             if (_shownFrames % 60 == 0) ShowBoards(_shownFrames / 60);
             _shownFrames++;
         }
@@ -113,7 +113,7 @@ namespace Kunio.Game.Presentation.Modern
         public byte FieldPixel(int x, int y, int slot, byte original, byte white, byte light, byte shade)
         {
             int index = y * FieldLayer.Width + x;
-            byte ink = _pitchCloth?[index] ?? 0;
+            byte ink = _pitchOverlay?[index] ?? 0;
             if (ink == 0) ink = _field[index];
             if (ink != 0) return Tint(ink, original, white);
             if (slot == 1 || slot == 5 || slot == 13) return Tint(_colours[Line], original, white);
@@ -139,7 +139,7 @@ namespace Kunio.Game.Presentation.Modern
             if (y >= StandHeight) y = 232 + (y & 7);
             if (Scoreboard(x, y)) return original;
             int index = y * StandWidth + x;
-            byte ink = _standCloth?[index] ?? 0;
+            byte ink = _standOverlay?[index] ?? 0;
             if (ink == 0) ink = _stands[index];
             if (ink == 0 && _tiles != null && tilePixel >= 0) ink = _tiles[tilePixel];
             if (ink == 0)

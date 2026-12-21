@@ -12,6 +12,59 @@ public sealed class StadiumObjectTests : IDisposable
     public void Dispose() => _root.Delete(true);
 
     [Fact]
+    public void ObjectPresetsAreIsolatedAcrossFilesCopiesAndLayers()
+    {
+        var lib = new StadiumObjectLibrary(_root.FullName);
+        var board = Sign with { Slides = [new StadiumSlide("First")] };
+        var id = lib.Add("  Banner ", board);
+        board.Slides![0] = new StadiumSlide("Edit");
+        Assert.Throws<InvalidDataException>(() => lib.Add("banner", board));
+        Assert.Throws<InvalidDataException>(() => lib.Add(" ", board));
+        Assert.Equal("First", lib.Entries.Single().Item.Slides![0].Text);
+        File.WriteAllText(Path.Combine(_root.FullName, "Stadiums", "Objects", "broken.object.json"), "{");
+        var reload = new StadiumObjectLibrary(_root.FullName);
+        Assert.Single(reload.Errors);
+        var preset = Assert.Single(reload.Entries);
+        Assert.Equal(id, preset.Id);
+        Assert.Equal("Banner", preset.Name);
+        var pitch = preset.Place(false);
+        Assert.False(pitch.Stands);
+        Assert.Equal((384, 0), (pitch.X, pitch.Y));
+        pitch.Slides![0] = new StadiumSlide("Edited");
+        reload.Remove(id);
+        Assert.Empty(new StadiumObjectLibrary(_root.FullName).Entries);
+        Assert.Equal("First", preset.Place(true).Slides![0].Text);
+        Assert.Equal(144, preset.Place(true).Y);
+        var huge = Sign with { Stands = false, X = 0, Y = 0, Width = 1024, Height = 368 };
+        var resized = (preset with { Item = huge }).Place(true);
+        Assert.Equal((0, 0, 512, 240), (resized.X, resized.Y, resized.Width, resized.Height));
+        lib.Add("Smaller", resized);
+        var logo = huge with { Kind = StadiumObjectKind.Picture, Height = 128,
+            Picture = new StadiumPicture(1024, 128, Enumerable.Repeat((byte)2, 1024 * 128).ToArray()) };
+        var fitted = (preset with { Item = logo }).Place(true);
+        Assert.Equal((512, 64), (fitted.Width, fitted.Height));
+        Assert.Equal((512, 64), (fitted.Picture!.Width, fitted.Picture.Height));
+        lib.Add("Logo", fitted);
+    }
+
+    [Fact]
+    public void EffectParametersRoundTripAndInvalidCombinationsFail()
+    {
+        var lib = new StadiumLibrary(_root.FullName);
+        var smoke = Sign with { Kind = StadiumObjectKind.Smoke, Effect = new(1, 10, 7, true) };
+        var drum = Sign with { Kind = StadiumObjectKind.Drum, Effect = new() };
+        var confetti = Sign with { Kind = StadiumObjectKind.Confetti, Effect = new(0, 1, 10) };
+        var file = new StadiumFile { Name = "Effects", Objects = [smoke, drum, confetti] };
+        lib.Save(file);
+        Assert.Equal(file.Objects, new StadiumLibrary(_root.FullName).Designs.Single().Objects);
+        foreach (var invalid in new[] { Sign with { Effect = new() }, smoke with { Effect = null },
+            drum with { Effect = new(2) }, confetti with { Effect = new(-2) }, smoke with { Effect = new(Speed: 0) },
+            smoke with { Effect = new(Density: 11) }, confetti with { Effect = new(GoalOnly: true) },
+            drum with { Cloth = new() }, smoke with { Crowd = StadiumCrowd.Default() } })
+            Assert.Throws<InvalidDataException>(() => lib.Save(file with { Objects = [invalid] }));
+    }
+
+    [Fact]
     public void FanSheetGridPreservesOrderDurationAndEditableInk()
     {
         var crowd = StadiumCrowd.Default();

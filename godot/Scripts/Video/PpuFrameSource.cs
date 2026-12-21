@@ -565,7 +565,7 @@ public sealed class PpuFrameSource : IDisposable
             bool field = _ram[0x58] == 0 && _ram[0x59] is 0 or 1 or 2 or 3 or 6;
             _facts.Clear();
             var crowd = _presentation.StadiumSkin;
-            if (_referee != null || (field && (Hud != null || crowd?.HasCrowd == true))) state.Facts = _facts;
+            if (_referee != null || (field && (Hud != null || crowd?.HasReactions == true))) state.Facts = _facts;
             _presentation.Step(_ram, _rom, pads, Enqueue, _apu);
             if (field && state.Pause == 0) crowd?.ObserveCrowd(_ram, _facts);
             if (field && state.Pause == 0) Hud?.Advance(_ram, _facts, state.Humans);

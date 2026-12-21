@@ -22,6 +22,7 @@ public partial class StadiumEditor
         _properties.AddChild(_clothTools);
         _properties.MoveChild(_clothTools, _boardTools.GetIndex());
         Row(_clothTools, _waveCloth, _play);
+        BuildEffectTools();
         _clothSettings = Row(_clothTools, new Label { Text = L("Размах", "Travel") }, _amplitude,
             new Label { Text = L("Скорость", "Speed") }, _speed);
         _amplitude.TooltipText = L("Размах ограничен высотой объекта", "Travel is limited by the object height");
@@ -48,10 +49,12 @@ public partial class StadiumEditor
     {
         _syncCloth = true;
         var item = SelectedObject;
-        _clothTools.Visible = item?.Kind is StadiumObjectKind.Flag or StadiumObjectKind.Banner;
+        _waveCloth.Visible = item?.Kind is StadiumObjectKind.Flag or StadiumObjectKind.Banner;
+        _clothTools.Visible = _waveCloth.Visible || item?.Effect != null;
+        SyncEffect(item);
         _waveCloth.Text = item?.Kind == StadiumObjectKind.Flag ? L("Развевать флаг", "Wave flag") : L("Растяжка", "Fabric banner");
         _waveCloth.ButtonPressed = _clothSettings.Visible = item?.Cloth != null;
-        _play.Disabled = item?.Cloth == null && item?.Slides is not { Length: > 1 };
+        _play.Disabled = item?.Effect == null && item?.Cloth == null && item?.Slides is not { Length: > 1 };
         if (item?.Cloth is { } motion)
         {
             _amplitude.Value = motion.Amplitude;
@@ -64,8 +67,7 @@ public partial class StadiumEditor
     {
         _animation ??= StadiumChoice.Skin(_draft)!;
         long tick = (long)(_elapsed * 60);
-        _animation.ShowBoards(tick / 60);
-        return _animation.ShowCloth(tick) | _animation.ShowCrowd(StadiumSkin.Reaction.Idle, 0, tick);
+        return AnimateExample(_animation, SelectedObject, tick);
     }
 
     private void SmokeCloth()

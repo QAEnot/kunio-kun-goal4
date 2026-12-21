@@ -26,6 +26,9 @@ namespace Kunio.Game.Presentation.Modern
 
         private readonly List<Section> _sections = new List<Section>();
         public bool HasCrowd => _sections.Count != 0;
+        public bool HasReactions => HasCrowd || _hasEffects;
+        private int _goalFrame = -1;
+        private bool _onGoalScreen;
         private long _crowdClock;
         private int _shot = -1, _eventSide = -1, _remaining;
         private Reaction _event;
@@ -99,7 +102,7 @@ namespace Kunio.Game.Presentation.Modern
         // Consume the same post-step facts as commentary and the referee. No simulation writes.
         public void ObserveCrowd(ReadOnlySpan<byte> ram, IReadOnlyList<MatchFact> facts)
         {
-            if (!HasCrowd) return;
+            if (!HasReactions) return;
             for (int i = 0; i < facts.Count; i++)
             {
                 var fact = facts[i];
@@ -145,7 +148,7 @@ namespace Kunio.Game.Presentation.Modern
 
         internal void TickCrowd(ReadOnlySpan<byte> ram)
         {
-            if (!HasCrowd) return;
+            if (!HasReactions) return;
             int scene = ram[0x58] == 0 ? ram[0x59] : -1;
             if (scene == 5)
             {
@@ -166,6 +169,12 @@ namespace Kunio.Game.Presentation.Modern
                 _remaining = 0;
             }
             else _remaining--;
+            // The score cutaway follows the field celebration. Restart the burst there so
+            // it is still visible when the camera actually reaches the stands.
+            if (_event != Reaction.Goal) _goalFrame = -1;
+            else if ((scene == 5 && !_onGoalScreen) || _crowdClock == 0) _goalFrame = 0;
+            else if (_goalFrame < 120) _goalFrame++;
+            _onGoalScreen = scene == 5;
             ShowCrowd(_event, _eventSide, _crowdClock++);
         }
     }
