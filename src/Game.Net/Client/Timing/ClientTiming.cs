@@ -38,7 +38,6 @@ namespace Kunio.Game.Net.Client.Timing
 
         private const int MaxRttMs = 10_000;                                   // replies slower than this are noise (or a wrapped clock)
 
-        private readonly int _stepMicros;
         private readonly int[] _rtt = new int[Samples];
         private readonly int[] _offset = new int[Samples];
         private readonly int[] _sorted = new int[Samples];
@@ -55,7 +54,21 @@ namespace Kunio.Game.Net.Client.Timing
             if (initialDelay < 0 || initialDelay > 1) throw new ArgumentOutOfRangeException(nameof(initialDelay));
             if (stepMicros < 1_000) throw new ArgumentOutOfRangeException(nameof(stepMicros));
             InputDelay = initialDelay;
-            _stepMicros = stepMicros;
+            StepMicros = stepMicros;
+        }
+
+        /// <summary>Nominal duration of the room's simulation step for estimating lead and catch-up.</summary>
+        public int StepMicros { get; private set; }
+
+        // Keep the RTT samples from the lobby. Recompute the lead in units of the new match's steps.
+        internal void SetMatchRate(int fps)
+        {
+            int frames = Core.Flow.MatchRate.FramesPerStep(fps);
+            StepMicros = (int)((frames * ClientStepClock.UnitsPerFrame * 1000 + ClientStepClock.UnitsPerMs / 2)
+                / ClientStepClock.UnitsPerMs);
+            _leadCount = _leadNext = LeadErrorMilli = 0;
+            StepPeriodScale = ScaleOne;
+            if (_count != 0) Measure();
         }
 
         /// <summary>RTT samples received (at most <see cref="Samples"/> are used).</summary>
@@ -113,7 +126,7 @@ namespace Kunio.Game.Net.Client.Timing
                 if (_rtt[i] < _rtt[best]) best = i;
             OffsetMs = _offset[best];
             long micros = Rtt * 500L + Jitter * 1000L;
-            TargetLead = (int)((micros + _stepMicros - 1) / _stepMicros);
+            TargetLead = (int)((micros + StepMicros - 1) / StepMicros);
         }
 
         private void UpdateDelay(uint nowMs)
@@ -142,7 +155,7 @@ namespace Kunio.Game.Net.Client.Timing
             // The server's step now, in thousandths: its next step when it answered, half a step for the unknown phase within that
             // step, plus the time since it answered (our server clock estimate minus its stamp).
             int sinceMs = unchecked((int)(ServerNowMs(receivedMs) - serverMs));
-            long server = serverStep * 1000L + 500 + sinceMs * 1_000_000L / _stepMicros;
+            long server = serverStep * 1000L + 500 + sinceMs * 1_000_000L / StepMicros;
             long lead = (localStep + (long)InputDelay) * 1000 - server;
             long error = lead - TargetLead * 1000L;
             if (error > int.MaxValue / 2) error = int.MaxValue / 2;

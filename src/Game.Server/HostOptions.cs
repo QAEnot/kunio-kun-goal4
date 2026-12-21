@@ -35,6 +35,8 @@ public sealed class HostOptions
     /// <summary>E23: the super shots of the room's matches (default Hack).</summary>
     public Kunio.Game.Core.Flow.ShotRule Shots { get; private set; } = Kunio.Game.Core.Flow.ShotRule.Hack;
 
+    public int SimulationFps { get; private set; } = 20;
+
     /// <summary>E32.f: the character skills of the room's matches (default Hack).</summary>
     public Kunio.Game.Core.Flow.SkillRule Skills { get; private set; } = Kunio.Game.Core.Flow.SkillRule.Hack;
     public bool Help { get; private set; }
@@ -82,6 +84,7 @@ Runs a dedicated netplay server. Clients need the server's address, port and roo
   Lobby host          first player by default. Change with the authenticated admin host <id> command.
   --name <text>       the room name shown in the lobby (default Kunio)
   --shots <rule>      super shots: hack (T358's, default) or original
+  --simulation-fps <n>  match simulation rate: 20 (default), 30 or 60
   --skills <rule>     character skills: hack (T358's, default) or original
   --referee <dir>     write local match statistics, journal and OBS data (default off)
   --log <file>        also append the log to this file
@@ -158,7 +161,7 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
     }
 
     private static bool Known(string name) =>
-        name is "port" or "key-file" or "allow" or "max-players" or "max-spectators" or "pack" or "mods" or "admin" or "log" or "name" or "config" or "shots" or "skills"
+        name is "port" or "key-file" or "allow" or "max-players" or "max-spectators" or "pack" or "mods" or "admin" or "log" or "name" or "config" or "shots" or "skills" or "simulation-fps"
             or "admin-port" or "admin-token-file" or "admin-bind" or "update" or "update-rate"
             or "mednafen" or "mednafen-password-file" or "referee";
 
@@ -227,6 +230,11 @@ Exit codes: 0 stopped, 1 cannot start (key, pack, port, allowlist), 2 bad argume
                 if (value == "hack") Shots = Kunio.Game.Core.Flow.ShotRule.Hack;
                 else if (value == "original") Shots = Kunio.Game.Core.Flow.ShotRule.Original;
                 else { error = $"--shots: '{value}' is not hack or original"; return false; }
+                return true;
+            case "simulation-fps":
+                if (!int.TryParse(value, out int fps) || !Kunio.Game.Core.Flow.MatchRate.IsValid(fps))
+                { error = "--simulation-fps: expected 20, 30 or 60"; return false; }
+                SimulationFps = fps;
                 return true;
             case "skills":
                 if (value == "hack") Skills = Kunio.Game.Core.Flow.SkillRule.Hack;

@@ -250,7 +250,7 @@ public static class HostCommand
                 UpdateRate = options.UpdateRate,
                 TeamMatchFactory = (config, seed, mod0, mod1) =>
                     ClassicNetMatch.Create(content.Rom, config, seed, content.Teams.MatchRecords(config, content.Rom, mod0, mod1)),
-                Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: live.Shots, skillRule: live.Skills),   // E23, E32.f: the room's rules
+                Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: live.Shots, skillRule: live.Skills, simulationFps: live.SimulationFps),   // E23, E32.f: the room's rules
             };
             var core = new ServerCore(transport, serverOptions);
             live.Prepare(core);                                                     // name bans, the lock

@@ -265,7 +265,7 @@ public sealed class MessageCodecTests
         Assert.Equal(5, Size(new ServerNotice(NoticeKind.Shutdown, 60, "")));
         Assert.Equal(133, Size(new ServerNotice(NoticeKind.Info, 0, new string('n', ServerNotice.MaxTextBytes))));
         Assert.Equal(1 + MatchConfig.Size + Series.Size + 130 + 4 + 2 + 8 + 4 + 2, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0)));
-        Assert.Equal(219, 1 + MatchConfig.Size + Series.Size + 130 + 4 + 2 + 8 + 4 + 2);        // E20.e: + 130..162 bytes of kits, E20.k: + 4 of picks, E7.m: + 2 mod teams, E32.f: + 1 skill rule
+        Assert.Equal(220, 1 + MatchConfig.Size + Series.Size + 130 + 4 + 2 + 8 + 4 + 2);        // E20.e: + 130..162 bytes of kits, E20.k: + 4 of picks, E7.m: + 2 mod teams, E32.f: + 1 skill rule, E38.a: + 1 simulation FPS
         for (int n = 1; n <= Input.MaxPads; n++) Assert.Equal(11 + n, Size(new Input(1, 0, new byte[n], -1)));
         for (int n = 1; n <= Confirmed.MaxSteps; n++)
         {
@@ -284,9 +284,9 @@ public sealed class MessageCodecTests
         string longName = new('k', MatchKits.MaxNameLength);
         var longestKits = new MatchKits(Kit.Original, Kit.Original, Kit.Original, Kit.Original, longName, longName);
         Assert.Equal(162, longestKits.ByteCount);
-        Assert.Equal(167 + 162 + 21 + 3 + 2, Size(new LobbyState(0, new LobbySlot[12], 0, new byte[32], new MatchConfig(), new Series(1), LobbyPhase.Room, longest, longestKits)));
-        Assert.Equal(219 + 32, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0, longestKits)));
-        _output.WriteLine($"Start 219..251, LobbyState ≤ 385 (draft 21..53, E7.m mod teams 3; MatchConfig {MatchConfig.Size}, Series {Series.Size}, kits 130..162)");
+        Assert.Equal(168 + 162 + 21 + 3 + 2, Size(new LobbyState(0, new LobbySlot[12], 0, new byte[32], new MatchConfig(), new Series(1), LobbyPhase.Room, longest, longestKits)));
+        Assert.Equal(220 + 32, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0, longestKits)));
+        _output.WriteLine($"Start 220..252, LobbyState ≤ 386 (draft 21..53, E7.m mod teams 3; MatchConfig {MatchConfig.Size}, Series {Series.Size}, kits 130..162)");
 
         Assert.Equal(Generators.Count, Enum.GetValues<MessageType>().Length);
         var unreliable = new[] { MessageType.Input, MessageType.Confirmed, MessageType.Ping };

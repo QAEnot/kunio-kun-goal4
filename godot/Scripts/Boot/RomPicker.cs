@@ -336,7 +336,7 @@ public partial class RomPicker : Control
         var changed = new ClientSettings
         {
             WindowMode = WindowMode.Borderless, WindowWidth = 1280, WindowHeight = 960, IntegerScaling = false,
-            Aspect = AspectMode.SquarePixels, Screen = ScreenFormat.Classic, Filter = ScreenFilter.Linear, VSync = false, FpsCap = 144, SpriteLimit = false,
+            Aspect = AspectMode.SquarePixels, Screen = ScreenFormat.Classic, Filter = ScreenFilter.Linear, VSync = false, FpsCap = 144, SimulationFps = 60, SpriteLimit = false,
             MasterVolume = 35, TapBuffer = true, Language = "ru",
         };
         store.Save(changed);
@@ -344,8 +344,8 @@ public partial class RomPicker : Control
         var check = new ConfigFile();
         check.Load(path);
         bool kept = (string)check.GetValue("rom", "path", "") == "C:/keep/me.nes" && (int)check.GetValue("video", "unknown_key", 0) == 7;
-        var bad = new ClientSettings { WindowWidth = 10, FpsCap = 75, MasterVolume = 300 };
-        bool clamped = bad.Validate() && bad.WindowWidth == ClientSettings.MinWidth && bad.FpsCap == 0 && bad.MasterVolume == 100;
+        var bad = new ClientSettings { WindowWidth = 10, FpsCap = 75, SimulationFps = 45, MasterVolume = 300 };
+        bool clamped = bad.Validate() && bad.WindowWidth == ClientSettings.MinWidth && bad.FpsCap == 0 && bad.SimulationFps == 20 && bad.MasterVolume == 100;
         bool defaults = new SettingsStore("user://does-not-exist.cfg").Load().Equals(new ClientSettings());
         DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(path));
         if (!back.Equals(changed) || !kept || !clamped || !defaults)
@@ -414,6 +414,7 @@ public partial class RomPicker : Control
             Set("filter", 1);
             Set("vsync", vsync ? 0 : 1);
             Set("fps", 3);
+            Set("simulation_fps", 1);
             Set("sprites", limit ? 0 : 1);
             Set("volume", 7);
             Set("tap", tap ? 0 : 1);
@@ -423,7 +424,7 @@ public partial class RomPicker : Control
             Set("referee", referee ? 0 : 1);
             if (s.Referee != referee) throw new InvalidOperationException("options: referee was not changed");
             bool video = s.WindowMode == WindowMode.Borderless && s.WindowWidth == 1280 && s.WindowHeight == 960 && s.IntegerScaling == integer
-                && s.Aspect == AspectMode.SquarePixels && s.Screen == ScreenFormat.Classic && s.Filter == ScreenFilter.Linear && s.VSync == vsync && s.FpsCap == 144
+                && s.Aspect == AspectMode.SquarePixels && s.Screen == ScreenFormat.Classic && s.Filter == ScreenFilter.Linear && s.VSync == vsync && s.FpsCap == 144 && s.SimulationFps == 30
                 && s.SpriteLimit == limit && s.MasterVolume == 35 && s.TapBuffer == tap && s.ShotRule == Kunio.Game.Core.Flow.ShotRule.Original
                 && s.SkillRule == Kunio.Game.Core.Flow.SkillRule.Original;
             if (shots != null) { Directory.CreateDirectory(shots); options.Redraw(); options.SavePng(Path.Combine(shots, "e22e-settings.png")); }
@@ -1746,6 +1747,19 @@ public partial class RomPicker : Control
         if (!System.Threading.SpinWait.SpinUntil(() => skipped.Finished, 5000) || skipped.Succeeded)
             throw new InvalidOperationException("Kickoff warm-up failed to cancel");
         GD.Print("KUNIO SMOKE KICKOFF ok");
+
+        foreach (int fps in Ui.Screens.SettingsMenuScreen.SimulationRates)
+        {
+            var selected = Ui.Screens.MatchConfigs.With(config, simulationFps: fps);
+            var room = new Ui.Screens.RoomSettingsScreen(ClientText.For(new ClientSettings()), selected);
+            if (room.ToConfig().SimulationFps != fps) throw new InvalidOperationException("Room lost the simulation rate");
+            using var field = new Video.PpuFrameSource(rom, chr, start.Ram, view) { Rules = new MatchRules(selected) };
+            field.Step(pads); // Field setup includes extra PPU waits.
+            field.DropQueued();
+            field.Step(pads);
+            if (field.Queued * fps != 60) throw new InvalidOperationException($"Unexpected frames per step at {fps} FPS: {field.Queued}");
+        }
+        GD.Print("KUNIO SMOKE MATCH FPS 20/30/60 ok");
     }
 
     private static byte[] ReadCapture(string path)

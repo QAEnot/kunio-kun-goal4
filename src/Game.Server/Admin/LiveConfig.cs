@@ -40,6 +40,7 @@ public sealed class LiveConfig
         MaxPlayers = options.MaxPlayers;
         Shots = options.Shots;
         Skills = options.Skills;
+        SimulationFps = options.SimulationFps;
         LoadState(options);
     }
 
@@ -54,6 +55,7 @@ public sealed class LiveConfig
     public bool Locked { get; private set; }
     public ShotRule Shots { get; private set; }
     public SkillRule Skills { get; private set; }
+    public int SimulationFps { get; private set; }
 
     public Allowlist? Allow
     {
@@ -118,15 +120,21 @@ public sealed class LiveConfig
         return "";
     }
 
-    /// <summary>PUT /api/room/settings: the settings edit; a changed shot or skill rule is kept in admin-state.json.</summary>
+    /// <summary>PUT /api/room/settings keeps shot, skill and simulation rate changes in admin-state.json.</summary>
     public string ChangeSettings(ServerCore core, MatchConfig settings)
     {
         string why = core.Admin(AdminAction.ChangeSettings(settings));
-        if (why.Length > 0 || settings.ShotRule == Shots && settings.SkillRule == Skills) return why;
+        if (why.Length > 0 || settings.ShotRule == Shots && settings.SkillRule == Skills && settings.SimulationFps == SimulationFps) return why;
         if (settings.ShotRule != Shots)
         {
             Shots = settings.ShotRule;
             Keep("shots", AdminJson.Name(Shots));
+        }
+
+        if (settings.SimulationFps != SimulationFps)
+        {
+            SimulationFps = settings.SimulationFps;
+            Keep("simulationFps", SimulationFps);
         }
 
         if (settings.SkillRule != Skills)
@@ -279,7 +287,7 @@ public sealed class LiveConfig
             using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(StatePath));
             foreach (JsonProperty p in doc.RootElement.EnumerateObject())
             {
-                bool cli = options.CommandLine.Contains(p.Name switch { "maxPlayers" => "max-players", _ => p.Name });
+                bool cli = options.CommandLine.Contains(p.Name switch { "maxPlayers" => "max-players", "simulationFps" => "simulation-fps", _ => p.Name });
                 JsonElement v = p.Value.Clone();
                 switch (p.Name)
                 {
@@ -298,6 +306,10 @@ public sealed class LiveConfig
                     case "shots" when v.GetString() is "hack" or "original":
                         _state[p.Name] = v;
                         if (!cli) Shots = v.GetString() == "hack" ? ShotRule.Hack : ShotRule.Original;
+                        break;
+                    case "simulationFps" when v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int fps) && MatchRate.IsValid(fps):
+                        _state[p.Name] = v;
+                        if (!cli) SimulationFps = fps;
                         break;
                     case "skills" when v.GetString() is "hack" or "original":
                         _state[p.Name] = v;

@@ -112,6 +112,8 @@ public partial class MatchRunner : Node
         // E32.f: the skill rule of the settings, the same way.
         if (KunioSession.Config is { } skilled && skilled.SkillRule != settings.SkillRule)
             KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(skilled, skillRule: settings.SkillRule);
+        if (KunioSession.HeldMatch == null && KunioSession.Config is { } match && match.SimulationFps != settings.SimulationFps)
+            KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(match, simulationFps: settings.SimulationFps);
         _settings = settings;
         if (KunioSession.HeldMatch is { } held)
         {
@@ -585,6 +587,7 @@ public partial class MatchRunner : Node
         _match.Ppu.SpriteLimit = _settings.SpriteLimit;                         // the console frame: menus and score screens
         if (KunioSession.Career != null)
         {
+            _match.ClassicSimulationFps = _settings.SimulationFps;
             _match.Sound = KunioSession.SoundImage;
             if (_view != null && KunioSession.Palette is { } palette && KunioSession.SpriteImage is { } spritesForCareer)
                 _match.UseT358Players(spritesForCareer, palette);

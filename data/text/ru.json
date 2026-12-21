@@ -40,6 +40,7 @@
         "settings.filter.nearest": "Чёткий",
         "settings.filter.linear": "Гладкий",
         "settings.fps": "Предел FPS",
+        "settings.simulation_fps": "FPS матча",
         "settings.sprites": "Спрайты",
         "settings.sprites.limit": "8 в ряд",
         "settings.sprites.all": "Все",

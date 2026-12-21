@@ -339,6 +339,7 @@
     ["rain", 0, 4, 1], ["wind", 0, 4, 1], ["surface", ["grass", "ground", "sand"]], ["lightning", 0, 3, 1], ["tornado", 0, 3, 1],
     ["autoban", "bool"], ["autobanCount", 0, 10, 1], ["captainMayMoveHumans", "bool"], ["allowSameTeam", "bool"],
     ["view", ["classic", "wide", "fill"]], ["shots", ["original", "hack"]], ["skills", ["original", "hack"]],
+    ["simulationFps", [20, 30, 60]],
   ];
   let settingsTouched = false;
 
@@ -351,7 +352,7 @@
       let input;
       if (Array.isArray(a)) {
         input = el("select");
-        for (const v of a) { const o = el("option", t("opt." + v)); o.value = v; input.append(o); }
+        for (const v of a) { const o = el("option", typeof v === "number" ? String(v) : t("opt." + v)); o.value = v; input.append(o); }
       } else if (a === "bool") { input = el("input"); input.type = "checkbox"; }
       else { input = el("input"); input.type = "number"; input.min = a; input.max = max; input.step = step; }
       input.id = "set-" + name;
@@ -386,7 +387,7 @@
     const body = {};
     for (const [name, a] of FIELDS) {
       const input = $("set-" + name);
-      body[name] = a === "bool" ? input.checked : Array.isArray(a) ? input.value : Number(input.value);
+      body[name] = a === "bool" ? input.checked : Array.isArray(a) && typeof a[0] === "string" ? input.value : Number(input.value);
     }
     if (await act("PUT", "/api/room/settings", body)) settingsTouched = false;
   }

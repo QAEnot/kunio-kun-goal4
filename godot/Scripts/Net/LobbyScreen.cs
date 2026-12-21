@@ -605,7 +605,7 @@ public partial class LobbyScreen : Control
     // The fields the settings screen edits (ConfigEdit.Settings takes them; the people and teams stay the room's).
     private static bool SameSettings(Kunio.Game.Core.Flow.MatchConfig a, Kunio.Game.Core.Flow.MatchConfig b) =>
         a.Mode == b.Mode && a.Overtime == b.Overtime && a.Penalties == b.Penalties && a.HalfSeconds == b.HalfSeconds && a.BotSpeed == b.BotSpeed &&
-        a.Humidity == b.Humidity && a.ViewRule == b.ViewRule && a.ShotRule == b.ShotRule && a.SkillRule == b.SkillRule;
+        a.Humidity == b.Humidity && a.ViewRule == b.ViewRule && a.ShotRule == b.ShotRule && a.SkillRule == b.SkillRule && a.SimulationFps == b.SimulationFps;
 
     // E20.m: the host starts the match once every human is ready and the kits do not clash (once per LobbyState).
     private void StartWhenReady()

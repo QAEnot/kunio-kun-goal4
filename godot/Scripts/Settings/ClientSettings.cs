@@ -34,6 +34,7 @@ public sealed class ClientSettings
     public bool VSync { get; set; } = true;
     /// <summary>0 = no cap, or one of 60, 120, 144.</summary>
     public int FpsCap { get; set; }
+    public int SimulationFps { get; set; } = 20;
     /// <summary>On = at most 8 sprites per scanline, like the NES (sprites flicker); off = unlimited.</summary>
     public bool SpriteLimit { get; set; } = true;
 
@@ -98,6 +99,7 @@ public sealed class ClientSettings
         if (!Enum.IsDefined(Filter)) { Filter = ScreenFilter.Nearest; changed = true; }
         int w = Math.Clamp(WindowWidth, MinWidth, MaxSize), h = Math.Clamp(WindowHeight, MinHeight, MaxSize);
         if (w != WindowWidth || h != WindowHeight) { WindowWidth = w; WindowHeight = h; changed = true; }
+        if (!Kunio.Game.Core.Flow.MatchRate.IsValid(SimulationFps)) { SimulationFps = 20; changed = true; }
         if (Array.IndexOf(FpsCaps, FpsCap) < 0) { FpsCap = 0; changed = true; }
         if (Language is null || Language.Length > 0 && !Kunio.Game.Content.Text.TextTable.IsLanguage(Language)) { Language = ""; changed = true; }
         if (Kits is null || Kits.Length != KitTeams) { string[] old = Kits ?? Array.Empty<string>(); Kits = NewKits(); Array.Copy(old, Kits, Math.Min(old.Length, KitTeams)); changed = true; }
@@ -114,7 +116,7 @@ public sealed class ClientSettings
 
     public override bool Equals(object? obj) =>
         obj is ClientSettings o && o.WindowMode == WindowMode && o.WindowWidth == WindowWidth && o.WindowHeight == WindowHeight
-        && o.IntegerScaling == IntegerScaling && o.Aspect == Aspect && o.Screen == Screen && o.Filter == Filter && o.VSync == VSync && o.FpsCap == FpsCap
+        && o.IntegerScaling == IntegerScaling && o.Aspect == Aspect && o.Screen == Screen && o.Filter == Filter && o.VSync == VSync && o.FpsCap == FpsCap && o.SimulationFps == SimulationFps
         && o.SpriteLimit == SpriteLimit && o.MasterVolume == MasterVolume && o.TapBuffer == TapBuffer && o.Language == Language
         && System.Linq.Enumerable.SequenceEqual(o.Kits, Kits) && System.Linq.Enumerable.SequenceEqual(o.HiddenTeams, HiddenTeams)
         && System.Linq.Enumerable.SequenceEqual(o.Mods, Mods);

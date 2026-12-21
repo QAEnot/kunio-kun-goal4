@@ -37,6 +37,7 @@ public sealed class SettingsStore
         s.FpsCap = (int)c.GetValue("video", "fps_cap", s.FpsCap);
         s.SpriteLimit = (bool)c.GetValue("video", "sprite_limit", s.SpriteLimit);
         s.MasterVolume = (int)c.GetValue("audio", "master_volume", s.MasterVolume);
+        s.SimulationFps = (int)c.GetValue("gameplay", "simulation_fps", s.SimulationFps);
         s.TapBuffer = (bool)c.GetValue("gameplay", "tap_buffer", s.TapBuffer);
         s.ShotRule = Enum<Kunio.Game.Core.Flow.ShotRule>(c, "gameplay", "super_shots", s.ShotRule);
         s.SkillRule = Enum<Kunio.Game.Core.Flow.SkillRule>(c, "gameplay", "skills", s.SkillRule);   // E32.f
@@ -66,6 +67,7 @@ public sealed class SettingsStore
         c.SetValue("video", "fps_cap", s.FpsCap);
         c.SetValue("video", "sprite_limit", s.SpriteLimit);
         c.SetValue("audio", "master_volume", s.MasterVolume);
+        c.SetValue("gameplay", "simulation_fps", s.SimulationFps);
         c.SetValue("gameplay", "tap_buffer", s.TapBuffer);
         c.SetValue("gameplay", "super_shots", Name(s.ShotRule));
         c.SetValue("gameplay", "skills", Name(s.SkillRule));

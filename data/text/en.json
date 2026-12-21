@@ -40,6 +40,7 @@
         "settings.filter.nearest": "Sharp",
         "settings.filter.linear": "Smooth",
         "settings.fps": "FPS cap",
+        "settings.simulation_fps": "Match FPS",
         "settings.sprites": "Sprites",
         "settings.sprites.limit": "8 a line",
         "settings.sprites.all": "All",

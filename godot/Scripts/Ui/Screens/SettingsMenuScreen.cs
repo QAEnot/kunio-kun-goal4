@@ -29,8 +29,8 @@ public sealed class SettingsMenuScreen : UiScreen
 {
     public enum Page { Main, Controls, Versions }
 
-    /// <summary>E32.f: the main page's rows are 11 pixels apart (18 rows in a room fit the 224 lines); the other pages keep 12.</summary>
-    public const int RowStep = 12, MainRowStep = 11, FirstRow = 24, CheerX = 224, CheerY = 168, HintY = 172;
+    /// <summary>The main page's 19 rows fit the 224 lines at 10 pixels apart; the other pages keep 12.</summary>
+    public const int RowStep = 12, MainRowStep = 10, FirstRow = 24, CheerX = 224, CheerY = 168, HintY = 172;
 
     public static readonly (int Width, int Height)[] Sizes =
         { (1024, 720), (1280, 720), (1280, 960), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160) };
@@ -39,6 +39,7 @@ public sealed class SettingsMenuScreen : UiScreen
     public static readonly AspectMode[] Aspects = { AspectMode.Nes8x7, AspectMode.SquarePixels };
     public static readonly ScreenFilter[] Filters = { ScreenFilter.Nearest, ScreenFilter.Linear };
     public static readonly ShotRule[] ShotRules = { ShotRule.Hack, ShotRule.Original };
+    public static readonly int[] SimulationRates = { 20, 30, 60 };
     public static readonly SkillRule[] SkillRules = { SkillRule.Hack, SkillRule.Original };
     public static readonly string[] ButtonNames = { "button.a", "button.b", "button.select", "button.start", "button.up", "button.down", "button.left", "button.right" };
 
@@ -168,6 +169,8 @@ public sealed class SettingsMenuScreen : UiScreen
         AddValue("volume", t["settings.volume"], Enumerable.Range(0, 21).Select(v => (v * 5).ToString()), (Settings.MasterVolume + 2) / 5,
             i => Settings.MasterVolume = i * 5);
         AddValue("tap", t["settings.tap_buffer"], OnOff(t), Settings.TapBuffer ? 0 : 1, i => Settings.TapBuffer = i == 0);
+        AddValue("simulation_fps", t["settings.simulation_fps"], new[] { "20 (x1)", "30 (x1.5)", "60 (x3)" },
+            Array.IndexOf(SimulationRates, Settings.SimulationFps), i => Settings.SimulationFps = SimulationRates[i]);
         AddValue("shots", t["settings.shots"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(ShotRules, Settings.ShotRule),
             i => Settings.ShotRule = ShotRules[i]);
         AddValue("skills", t["settings.skills"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(SkillRules, Settings.SkillRule),
@@ -378,7 +381,8 @@ public sealed class SettingsMenuScreen : UiScreen
         public Cheerleader(SettingsMenuScreen s) => _s = s;
 
         public override void Draw(UiCanvas canvas, bool focused) =>
-            canvas.Objects.Add(new UiObject(T358SpriteImage.VictoryType, MusicScreen.CheerFrame(_s.Frame), CheerX, CheerY - 7,
+            canvas.Objects.Add(new UiObject(T358SpriteImage.VictoryType, MusicScreen.CheerFrame(_s.Frame), CheerX,
+                (_s.Shown == Page.Main ? 218 : CheerY) - 7,
                 Kit: T358SpriteImage.MenuKits[0], Block: T358SpriteImage.CheerleaderBlock));
     }
 

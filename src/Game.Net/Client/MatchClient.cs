@@ -43,11 +43,12 @@ namespace Kunio.Game.Net.Client
             _send = send ?? throw new ArgumentNullException(nameof(send));
             _repeatInputs = repeatInputs;
             if (match.Hash() != start.StartStateHash) throw new InvalidOperationException("The match is not the server's start state.");
+            Timing.SetMatchRate(start.Config.SimulationFps);
             Session = new RollbackSession(match, human, timing.InputDelay);
 
             // Step 0 is due at the server's T0; the client starts its lead ahead of it (§6), so its first inputs are already on time.
             long t0 = nowMs + unchecked((int)(start.StepZeroTimeMs - timing.ServerNowMs((uint)nowMs)));
-            long lead = (long)(timing.TargetLead - timing.InputDelay) * ClientTiming.DefaultStepMicros / 1000;
+            long lead = (long)(timing.TargetLead - timing.InputDelay) * Timing.StepMicros / 1000;
             Clock = new ClientStepClock(t0 > lead ? t0 - lead : 0);
             Session.Desync += (step, local, server) =>
             {
@@ -134,7 +135,7 @@ namespace Kunio.Game.Net.Client
                     if (loaded && jump)
                     {
                         // A reconnect (E5.k) or a client far behind: the present is the server's step now; run the lead at once.
-                        long catchUp = nowMs - (long)(Timing.TargetLead + 1) * ClientTiming.DefaultStepMicros / 1000;
+                        long catchUp = nowMs - (long)(Timing.TargetLead + 1) * Timing.StepMicros / 1000;
                         Clock.Rebase(catchUp > 0 ? catchUp : 0);
                     }
 

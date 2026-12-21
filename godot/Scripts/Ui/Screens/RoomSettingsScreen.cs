@@ -39,10 +39,12 @@ public sealed class RoomSettingsScreen : UiScreen
     public int View { get; private set; }
     public int Shots { get; private set; }
     public int Skills { get; private set; }
+    public int SimulationFps { get; private set; }
 
     public UiOptionGrid ModeGrid { get; private set; } = null!;
     public UiOptionRow HalfRow { get; private set; } = null!;
     public UiOptionRow ViewRow { get; private set; } = null!;
+    public UiOptionRow RateRow { get; private set; } = null!;
 
     /// <summary>The settings shown (a read-only screen follows the room's config; nothing happens when they are the same).</summary>
     public void Show(MatchConfig config)
@@ -64,6 +66,7 @@ public sealed class RoomSettingsScreen : UiScreen
         Humidity = Math.Clamp(c.Humidity / 20, 0, 5);
         View = Math.Max(0, Array.IndexOf(Views, c.ViewRule));
         Shots = c.ShotRule == ShotRule.Hack ? 1 : 0;
+        SimulationFps = c.SimulationFps;
         Skills = c.SkillRule == SkillRule.Hack ? 1 : 0;
     }
 
@@ -93,7 +96,9 @@ public sealed class RoomSettingsScreen : UiScreen
         Row(160, t["net.settings.shots"], new[] { t["net.settings.shots.original"], t["net.settings.shots.hack"] }, Shots, v => Shots = v);
         Row(176, t["net.settings.skills"], new[] { t["net.settings.shots.original"], t["net.settings.shots.hack"] }, Skills, v => Skills = v);
 
-        Elements.Add(new UiLabel(t[ReadOnly ? "net.settings.host_only" : "net.settings.hint"], UiColors.Dim) { Y = 192 });
+        int[] rates = SettingsMenuScreen.SimulationRates;
+        RateRow = Row(192, t["settings.simulation_fps"], rates.Select(f => f.ToString()), Array.IndexOf(rates, SimulationFps), i => SimulationFps = rates[i]);
+        Elements.Add(new UiLabel(t[ReadOnly ? "net.settings.host_only" : "net.settings.hint"], UiColors.Dim) { Y = 208 });
     }
 
     private UiToggle _penalties = null!, _overtime = null!;
@@ -128,7 +133,8 @@ public sealed class RoomSettingsScreen : UiScreen
     /// <summary>The room's config with the screen's settings.</summary>
     public MatchConfig ToConfig() => MatchConfigs.With(_base, mode: (MatchMode)Mode, overtime: Overtime, penalties: Penalties,
         halfSeconds: Minutes * 60, botSpeed: (Kunio.Game.Core.Flow.BotSpeed)BotSpeed, humidity: Humidity * 20, viewRule: Views[View],
-        shotRule: Shots == 1 ? ShotRule.Hack : ShotRule.Original, skillRule: Skills == 1 ? SkillRule.Hack : SkillRule.Original);
+        shotRule: Shots == 1 ? ShotRule.Hack : ShotRule.Original, skillRule: Skills == 1 ? SkillRule.Hack : SkillRule.Original,
+        simulationFps: SimulationFps);
 
     private sealed class Frozen : UiElement
     {

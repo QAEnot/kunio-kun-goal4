@@ -70,6 +70,8 @@ public sealed class MatchConfigTests
         Assert.Throws<FormatException>(() => MatchConfig.Read(v2));
         byte[] v3 = (byte[])bytes.Clone(); v3[0] = 3;
         Assert.Throws<FormatException>(() => MatchConfig.Read(v3));
+        byte[] v4 = (byte[])bytes.Clone(); v4[0] = 4;
+        Assert.Throws<FormatException>(() => MatchConfig.Read(v4));
         byte[] rule = (byte[])bytes.Clone(); rule[MatchConfig.Size - 3] = 3;
         Assert.Throws<FormatException>(() => MatchConfig.Read(rule));
         byte[] shots = (byte[])bytes.Clone(); shots[MatchConfig.Size - 2] = 2;
@@ -110,7 +112,7 @@ public sealed class MatchConfigTests
     /// <summary>The layout is part of the network protocol: a change must bump the version.</summary>
     [Fact]
     public void DefaultBytesAreStable() => Assert.Equal(
-        "0401010003" + "1E00" + "7800" + "0000" + "0000010000" + "000100" + "00000102030405010000000000" + "01" + "00000102030405020000000000" + "02" + "01" + "01" + "01",
+        "0501010003" + "1E00" + "7800" + "0000" + "0000010000" + "000100" + "00000102030405010000000000" + "01" + "00000102030405020000000000" + "02" + "14" + "01" + "01" + "01",
         Convert.ToHexString(new MatchConfig().ToBytes()));
 
     [Fact]
