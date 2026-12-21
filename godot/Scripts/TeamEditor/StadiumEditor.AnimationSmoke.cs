@@ -1,0 +1,133 @@
+using System;
+using System.IO;
+using System.Linq;
+using Godot;
+using Kunio.Client.Boot;
+using Kunio.Game.Content.Packs;
+
+namespace Kunio.Client.TeamEditor;
+
+public partial class StadiumEditor
+{
+    // TeamEditorSmoke runs against a private, disposable mods folder.
+    private void SmokeLayersAndAnimation()
+    {
+        Open(NewFile());
+        ObjectMode(true);
+        var red = Enumerable.Repeat((byte)0x17, 16 * 12).ToArray();
+        red[0] = 0;
+        var first = EncodePng(red, 16, 12);
+        var second = EncodePng(Enumerable.Repeat((byte)0x31, 16 * 12).ToArray(), 16, 12);
+        OpenAnimation(false);
+        ImportClip(ClipFile.Sequence, 2, i => i == 0 ? first : second);
+        if (_clip.Frames.Length != 2 || _clip.Frames[0].Pixels.Span[0] != 0)
+            throw new InvalidOperationException("Transparent sequence");
+        var good = _clip;
+        try
+        {
+            ImportClip(ClipFile.Append, 2, i => i == 0 ? first : EncodePng(red, 12, 16));
+            throw new InvalidOperationException("Accepted mixed frame sizes");
+        }
+        catch (InvalidDataException) { }
+        if (_clip != good) throw new InvalidOperationException("Partial import");
+        var (sheet, cols) = ExportClip();
+        if (cols != 2) throw new InvalidOperationException("Sheet columns");
+        ImportClip(ClipFile.Sheet, 1, _ => sheet);
+        if (!_clip.Sheet(2).SequenceEqual(good.Sheet(2))) throw new InvalidOperationException("Animation PNG reload");
+        InsertCel(true);
+        TransformCel(0, 0, true, false);
+        if (CurrentCel.Pixels.Span[15] != 0) throw new InvalidOperationException("Mirror frame");
+        _duration.Value = 11;
+        MoveCel(1);
+        RemoveCel();
+        ClipHistory(_past, _future);
+        if (_celIndex != 2 || CurrentCel.Ticks != 11) throw new InvalidOperationException("Frame history");
+        ClipHistory(_future, _past);
+        if (_clip.Frames.Length != 2) throw new InvalidOperationException("Redo removal");
+        _onion.ButtonPressed = true;
+        TickAnimation(0.12);
+        if (_previewIndex != 1) throw new InvalidOperationException("Frozen timeline");
+        ApplyAnimation();
+        if (SelectedObject?.Animation == null || !_play.ButtonPressed) throw new InvalidOperationException("Animation placement");
+        var part = SelectedObject;
+        _layerName.Text = "Flash";
+        RenameLayer();
+        RenderPreview();
+        var before = _pixels.ToArray();
+        _play.ButtonPressed = true;
+        _elapsed = 0.12;
+        RenderPreview();
+        if (before.SequenceEqual(_pixels)) throw new InvalidOperationException("Frozen animation preview");
+        OpenAnimation(true);
+        RemoveCel();
+        _clipWindow!.Hide();
+        if (SelectedObject?.Animation?.Frames.Length != 2) throw new InvalidOperationException("Cancel changed animation");
+        var template = Presets.Add("Flash", SelectedObject);
+        var copy = new StadiumObjectLibrary(TeamEditorView.ModsDir).Entries.Single(p => p.Id == template).Place(false);
+        Presets.Remove(template);
+        if (copy.Animation?.Frames.Length != 2 || copy.Stands) throw new InvalidOperationException("Animation preset");
+        DuplicateObject();
+        _layers.Select(1, false);
+        _layers.EmitSignal(ItemList.SignalName.MultiSelected, 1L, true);
+        ToggleGroup();
+        if (Members.Length != 2 || SelectedObject?.Group == null) throw new InvalidOperationException("Layer grouping");
+        _groupName.Text = "Press";
+        RenameGroup();
+        if (_draft.Objects.Any(o => o.Group != "Press")) throw new InvalidOperationException("Rename group");
+        int x = SelectedObject!.X;
+        Replace(SelectedObject with { X = x + 20 });
+        if (_draft.Objects[0].X != part.X + 20 || _draft.Objects[1].X != part.X + 32)
+            throw new InvalidOperationException("Group translation");
+        _lockLayer.EmitSignal(Button.SignalName.Pressed);
+        var locked = SelectedObject!;
+        RemoveObject();
+        Replace(locked with { X = 0 });
+        if (_draft.Objects.Any(o => !o.Locked) || SelectedObject != locked || _draft.Objects.Length != 2)
+            throw new InvalidOperationException("Layer lock");
+        _hideLayer.EmitSignal(Button.SignalName.Pressed);
+        var hidden = StadiumChoice.Skin(_draft)!;
+        if (_draft.Objects.Any(o => !o.Hidden) || hidden.StandPixel(locked.X + 2, locked.Y, 0x0F, 0x30) != 0x0F)
+            throw new InvalidOperationException("Hidden layers");
+        Restore(_undo, _redo);
+        if (_draft.Objects.Any(o => o.Hidden || !o.Locked)) throw new InvalidOperationException("Layer undo");
+        _lockLayer.EmitSignal(Button.SignalName.Pressed);
+        DuplicateObject();
+        if (_draft.Objects.Length != 4 || _draft.Objects[0].Group == SelectedObject?.Group)
+            throw new InvalidOperationException("Independent copied group");
+        Reorder(-1);
+        if (_selectedObject >= 2) throw new InvalidOperationException("Group order");
+        RemoveObject();
+        Save();
+        var file = new StadiumLibrary(TeamEditorView.ModsDir).Designs.Single(f => f.Id == _draft.Id);
+        if (file.Objects.Length != 2 || file.Objects[0].Name != "Flash" || file.Objects[0].Animation?.Frames.Length != 2 ||
+            file.Objects[0].Group == null) throw new InvalidOperationException("Stadium layer persistence");
+        var skin = StadiumChoice.Skin(file)!;
+        var placed = file.Objects[0];
+        var colour = skin.StandPixel(placed.X + 1, placed.Y, 0x0F, 0x30);
+        skin.ShowCloth(7);
+        if (skin.StandPixel(placed.X + 1, placed.Y, 0x0F, 0x30) == colour)
+            throw new InvalidOperationException("Animation missing from reloaded match skin");
+        ToggleGroup();
+        if (_draft.Objects.Any(o => o.Group != null)) throw new InvalidOperationException("Ungroup");
+        SelectItem(0);
+        Replace(SelectedObject! with { Animation = SelectedObject.Animation! with { Trigger = ClipTrigger.AwayGoal } });
+        _sceneEvent.Selected = 1;
+        StartScene();
+        byte At() => PreviewSkin().StandPixel(placed.X + 1, placed.Y, 0x0F, 0x30);
+        if (At() != 0x0F) throw new InvalidOperationException("Wrong team triggered clip");
+        _sceneEvent.Selected = 2;
+        StartScene();
+        if (At() == 0x0F) throw new InvalidOperationException("Missing away goal clip");
+        StopScene();
+        PlacePicture(new StadiumPicture(16, 12, red), false);
+        OpenAnimation(true);
+        InsertCel(true);
+        ApplyAnimation();
+        if (SelectedObject?.Animation?.Frames.Length != 2 || SelectedObject.Picture != null)
+            throw new InvalidOperationException("Animate PNG");
+        Restore(_undo, _redo);
+        if (SelectedObject?.Picture == null) throw new InvalidOperationException("Animate PNG undo");
+        GD.Print("KUNIO SMOKE LAYERS grouping, move, lock, hide, copy, order, delete, undo and reload OK");
+        GD.Print("KUNIO SMOKE ANIMATION PNG sequence, sheet, rejection, timing, mirror, history, cancel, library and match skin OK");
+    }
+}

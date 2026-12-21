@@ -23,7 +23,7 @@ public sealed record StadiumFile
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StadiumAmbience? Ambience { get; init; }
     [JsonIgnore] public StadiumAmbience Sound => Ambience ?? new StadiumAmbience(
-        Objects.Any(o => o.Kind == StadiumObjectKind.Drum || o.Crowd?.Enabled == true));
+        Objects.Any(o => !o.Hidden && (o.Kind == StadiumObjectKind.Drum || o.Crowd?.Enabled == true)));
     public StadiumWeather? Weather { get; init; }
     public int Pattern { get; init; }
     [JsonRequired] public byte[] Colours { get; init; } = new byte[6];
@@ -47,6 +47,18 @@ public sealed record StadiumFile
             throw new InvalidDataException("Invalid stadium file");
         if (Objects == null || Objects.Length > MaxObjects || Objects.Any(o => o == null || !o.Valid()))
             throw new InvalidDataException("Invalid stadium object");
+        foreach (bool stands in new[] { false, true })
+        {
+            var layers = Objects.Where(o => o.Stands == stands).ToArray();
+            foreach (var item in layers.Where(o => o.Group != null))
+            {
+                var group = Array.FindAll(layers, o => o.Group == item.Group);
+                int start = Array.IndexOf(layers, group[0]);
+                if (group.Any(o => o.Locked != item.Locked || o.Hidden != item.Hidden) ||
+                    layers.Skip(start).Take(group.Length).Any(o => o.Group != item.Group))
+                    throw new InvalidDataException("Inconsistent stadium group");
+            }
+        }
         if (Ambience is { } a && (a.Crowd is < 0 or > 100 || a.Chant is < 0 or > 100 || a.Drum is < 0 or > 100))
             throw new InvalidDataException("Invalid stadium ambience");
         if (Weather is { } w && (!Enum.IsDefined(w.Surface) || w.Rain is < 0 or > 4 || w.Wind is < 0 or > 4

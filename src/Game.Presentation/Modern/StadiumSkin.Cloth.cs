@@ -109,13 +109,19 @@ namespace Kunio.Game.Presentation.Modern
 
         public bool ShowCloth(long frame) => ShowDecorations(frame, -1, -1);
 
-        public bool ShowDecorations(long frame, int goalFrame, int scorer)
+        public bool ShowDecorations(long frame, int goalFrame, int scorer, Reaction reaction = Reaction.Idle, long reactionFrame = 0)
         {
             if (frame < 0) throw new ArgumentOutOfRangeException(nameof(frame));
             bool changed = false;
             DrumStrike = false;
             foreach (var element in _overlays)
             {
+                if (element is AnimationOverlay clip)
+                {
+                    bool show = (clip.Trigger == Activation.Miss && reaction == Reaction.Miss) ||
+                        (clip.Trigger == Activation.Victory && reaction == Reaction.Victory);
+                    clip.EventFrame = show ? reactionFrame : -1;
+                }
                 changed |= element.Advance(frame, goalFrame, scorer);
                 if (element is Effect effect && effect.Strike) DrumStrike = true;
             }

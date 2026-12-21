@@ -11,10 +11,10 @@ public sealed record StadiumPreset(Guid Id, string Name, StadiumObject Item)
     {
         int w = stands ? StadiumFile.StandWidth : StadiumFile.PitchWidth;
         int h = stands ? StadiumFile.StandHeight : StadiumFile.PitchHeight;
-        var source = Item.Copy();
+        var source = Item.Copy() with { Group = null, Hidden = false, Locked = false };
         int width = Math.Min(w, source.Width), height = Math.Min(h, source.Height);
         // Keep the original bounds on the same layer. On the other map use the crowd or sideline.
-        if (source.Picture != null && (width != source.Width || height != source.Height))
+        if ((source.Picture != null || source.Animation != null) && (width != source.Width || height != source.Height))
         {
             if (source.Width * height > source.Height * width)
                 height = Math.Max(1, (source.Height * width + source.Width / 2) / source.Width);

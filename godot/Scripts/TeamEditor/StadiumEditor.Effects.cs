@@ -58,12 +58,17 @@ public partial class StadiumEditor
         };
     }
 
-    private static bool AnimateExample(StadiumSkin skin, StadiumObject? item, long tick)
+    private static bool AnimateExample(StadiumSkin skin, StadiumObject? item, long tick, ClipTrigger? scene = null)
     {
-        int side = Math.Max(0, item?.Effect?.Side ?? item?.Crowd?.Side ?? 0);
-        int goal = item?.Effect != null ? (int)(tick % 156) : -1;
+        var trigger = scene ?? item?.Animation?.Trigger ?? ClipTrigger.Always;
+        int side = trigger == ClipTrigger.AwayGoal ? 1 : Math.Max(0, item?.Effect?.Side ?? item?.Crowd?.Side ?? 0);
+        int phase = (int)(tick % 156);
+        int goal = item?.Effect != null || trigger is ClipTrigger.Goal or ClipTrigger.HomeGoal or ClipTrigger.AwayGoal ? phase : -1;
+        var reaction = goal is >= 0 and < 120 ? StadiumSkin.Reaction.Goal :
+            trigger == ClipTrigger.Miss && phase < 120 ? StadiumSkin.Reaction.Miss :
+            trigger == ClipTrigger.Victory ? StadiumSkin.Reaction.Victory : StadiumSkin.Reaction.Idle;
         skin.ShowBoards(tick / 60);
-        return skin.ShowDecorations(tick, goal, side) |
-            skin.ShowCrowd(goal is >= 0 and < 120 ? StadiumSkin.Reaction.Goal : StadiumSkin.Reaction.Idle, side, tick);
+        return skin.ShowDecorations(tick, goal, side, reaction, trigger == ClipTrigger.Miss ? phase : tick) |
+            skin.ShowCrowd(reaction, side, tick);
     }
 }

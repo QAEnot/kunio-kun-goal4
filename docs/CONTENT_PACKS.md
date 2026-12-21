@@ -412,7 +412,7 @@ no Cloth use their original static shape.
 
 **Object library and supporter effects (E41.d)**
 
-Choose Pitch or Stands, then Objects → Object library. Search the 11 built-in designs and saved
+Choose Pitch or Stands, then Objects → Object library. Search the 15 built-in designs and saved
 objects, preview an item and double-click or press Place. Use Save as… on any selected object
 to keep its settings, slides and animation frames under a unique name. Local templates live in
 mods/Stadiums/Objects/<id>.object.json. Each placement is an independent copy. Deleting the
@@ -453,6 +453,58 @@ Music → Stands sets the listener's overall gain (0–100, default 65), saved a
 The local mix uses the game master volume and remains independent of the music and effects controls.
 The synthesizer generates voices and percussion on the client. No extra sample files, server changes
 or shared audio settings are required. The preview and match use the same generator.
+
+**Layers and groups (E41.f)**
+
+Open Stadiums → Objects on either Pitch or Stands. The list shows the frontmost object first.
+Names, visibility and locks are stored with each stadium object. Click an entry to select an
+overlapped object. Hide removes its pixels from both previews and matches. Lock protects its
+properties and lets mouse clicks through. Locked layers can still be hidden and unlocked.
+The scoreboard stays protected. Paint and tile overrides remain separate backgrounds.
+
+Ctrl or Shift selects multiple ungrouped layers. Group places them together at the frontmost
+selected position in their original order. A locked layer cannot be crossed. If at least one
+selected layer is visible, the group starts visible. Group names are unique within each map.
+Select any member to name the group, drag it, set coordinates, change visibility, lock, reorder,
+copy, remove or ungroup. Movement stops at the first map edge. Size, artwork and animation edits
+apply to the selected member. Duplicate makes an independent group. Save as… stores the selected
+object as a reusable template. Placing it starts visible, unlocked and outside any group.
+Undo and redo operate on an entire group action. Use Play layers to see all visible items together
+during play, a home or away goal, a miss or victory.
+
+**Animation editor (E41.f)**
+
+Open + Animation for a blank 32 × 32 canvas. Animate PNG converts the selected picture on Apply,
+fitting its source to the frame limits and keeping its stadium bounds. Select an animation and use
+Edit frames… to revise it. Four editable examples in Object library include a photographer, camera
+operator, mascot and animated advertising board.
+
+- Sequence… replaces the timeline with equally sized PNGs, ordered by file name with numeric runs
+  sorted numerically. + PNG… appends frames. Replace frame keeps the selected duration. A failed
+  batch leaves the timeline unchanged.
+- For a sheet, enter columns and rows, then Sheet… to import a complete grid in row order. No gaps
+  or borders. Source PNGs allow up to 4096 × 4096 and 4 MiB each. Import maps opaque colours to the
+  NES palette. Alpha below 128 is transparent. Blank frames are valid. Apply requires visible ink
+  in at least one frame. Export PNG uses the specified grid when it fits, otherwise a row or column.
+  PNG stores artwork only. Keep the stadium JSON or a template to preserve timing and triggers.
+- Left paints, right erases and Ctrl+left picks a colour. Fill, onion skin, grid and zoom help with
+  frame edits. Arrows shift the drawing by one pixel and crop at the edges. Resize centres all frames
+  and crops overflow. Use the timeline to select, copy, add, reorder and remove frames. Set duration
+  on the current frame or apply it to all. Ctrl+Z and Ctrl+Y navigate the separate animation history.
+  Apply adds a single undoable change to the stadium. Cancel discards the draft. Save the stadium
+  to write it to disk.
+- Each clip holds 1–32 frames of 1–256 by 1–192 pixels and at most 376832 indexed pixels total.
+  Durations are 1–600 ticks at 60 ticks per second. Loop repeats. Ping-pong reverses without
+  doubling the endpoints. Once holds the final frame. Event clips are visible only during their
+  reaction. Goal clips restart on the goal cutaway. Frame selection uses the same timing function
+  in the editor and client. Transparent pixels reveal the current lower layers.
+
+In JSON the optional object fields Name and Group accept 1–40 trimmed characters without control
+characters. Hidden and Locked default to false. Group members must form a continuous block on their
+map and share both flags. Kind 8 requires Animation with Width, Height and Frames. Each frame has
+Ticks and base64 Pixels (row-major, zero transparent, 1–64 palette ink). Mode 0–2 selects Loop,
+PingPong or Once. Trigger 0–5 selects Always, Goal, HomeGoal, AwayGoal, Miss or Victory. Older
+clients cannot load kind 8. Use the current editor to preserve layer metadata.
 
 **PNG objects**
 
@@ -506,9 +558,9 @@ All arrays use base64 and store zero for unchanged or NES index plus one. Only t
 stored. The directory needs no manifest and is outside pack hashes and automatic mod transfer.
 E40.b adds an optional Objects array to version 1. Its absence means no objects. It contains at most
 64 entries in back-to-front order. Kind is Emblem (0), Banner (1), Flag (2), Fans (3), Picture (4),
-Drum (5), Smoke (6) or Confetti (7).
+Drum (5), Smoke (6), Confetti (7) or Animation (8).
 Stands selects the background. X, Y, Width and Height are integers and the entire object fits the map.
-The minimum is 8 × 8 for all kinds except pictures, which allow 1 × 1. E40.c embeds a Picture with Width,
+The minimum is 8 × 8 for all kinds except pictures and animations, which allow 1 × 1. E40.c embeds a Picture with Width,
 Height and base64 Pixels in the same row-major encoding as paint. There is no filesystem path. Only
 the converted pixels are stored. The reader accepts designs up to 34 MiB to accommodate all 64
 full-size pictures. Earlier editors cannot open designs containing pictures.

@@ -25,9 +25,19 @@ public partial class StadiumEditor
     private byte[] _sampleRgb = Array.Empty<byte>();
     private double _sampleTime;
 
-    private IEnumerable<StadiumPreset> BuiltIns()
+    private StadiumPreset[]? _examples;
+    private StadiumPreset[] BuiltIns() => _examples ??= CreateExamples().ToArray();
+
+    private IEnumerable<StadiumPreset> CreateExamples()
     {
         StadiumPreset Entry(string ru, string en, StadiumObject item) => new(Guid.Empty, L(ru, en), item);
+        StadiumPreset Animation(string ru, string en, int x, int y, StadiumAnimation clip) =>
+            Entry(ru, en, new StadiumObject(StadiumObjectKind.Animation, true, x, y, clip.Width, clip.Height, 1, 1)
+                { Name = L(ru, en), Animation = clip });
+        yield return Animation("Фотограф", "Photographer", 32, 198, StadiumAnimationExamples.Photographer());
+        yield return Animation("Оператор", "Camera operator", 80, 198, StadiumAnimationExamples.Operator());
+        yield return Animation("Талисман", "Mascot", 134, 190, StadiumAnimationExamples.Mascot());
+        yield return Animation("Бегущая реклама", "Moving ad", 180, 203, StadiumAnimationExamples.Sign());
         const StadiumObjectKind drum = StadiumObjectKind.Drum, smoke = StadiumObjectKind.Smoke, confetti = StadiumObjectKind.Confetti;
         yield return Entry("Барабан • синий", "Blue drum", new(drum, true, 92, 98, 44, 44, 0x13, 0x2A) { Effect = new() });
         yield return Entry("Барабан • красный", "Red drum", new(drum, true, 166, 98, 44, 44, 0x17, 0x29) { Effect = new(1, 7) });
@@ -154,7 +164,7 @@ public partial class StadiumEditor
         if (_chosen == null) return;
         _presetList.Select(index);
         _presetList.EnsureCurrentIsVisible();
-        var item = _chosen.Item with { X = 0, Y = 0, Stands = false };
+        var item = _chosen.Item with { X = 0, Y = 0, Stands = false, Hidden = false };
         _sample = StadiumChoice.Skin(new StadiumFile { Objects = [item] });
         _sampleTime = 0.5;
         _sampleRgb = new byte[item.Width * item.Height * 3];
@@ -247,6 +257,6 @@ public partial class StadiumEditor
         var item = preset.Place(Stands);
         Append(item);
         if (item.Crowd?.Enabled == true) _fanPlay.ButtonPressed = true;
-        if (item.Effect != null || item.Cloth != null || item.Slides?.Length > 1) _play.ButtonPressed = true;
+        if (item.Animation != null || item.Effect != null || item.Cloth != null || item.Slides?.Length > 1) _play.ButtonPressed = true;
     }
 }

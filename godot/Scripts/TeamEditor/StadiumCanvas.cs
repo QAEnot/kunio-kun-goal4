@@ -12,6 +12,7 @@ public partial class StadiumCanvas : Control
     internal bool ObjectMode, TileMode;
     internal Action<Vector2I> SelectTile = null!;
     internal Vector2I? TileOrigin;
+    internal Rect2I[] GroupMembers = [];
     internal Rect2I? Selection;
     internal Action<Vector2I, bool> SelectObject = null!;
     internal Action<Vector2I> TransformObject = null!;
@@ -68,6 +69,9 @@ public partial class StadiumCanvas : Control
         }
         if (ObjectMode)
         {
+            foreach (var member in GroupMembers)
+                DrawRect(new Rect2(Origin + (Vector2)member.Position * ScaleFactor, (Vector2)member.Size * ScaleFactor),
+                    EditorTheme.Accent, false);
             if (Selection is { } box)
             {
                 var outline = new Rect2(Origin + (Vector2)box.Position * ScaleFactor, (Vector2)box.Size * ScaleFactor);

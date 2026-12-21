@@ -147,7 +147,7 @@ public partial class StadiumEditor
         Edit();
     }
 
-    private (Vector2I Size, byte[] Pixels) DecodePng(byte[] bytes, bool paint, bool template = false, bool fanSheet = false)
+    private (Vector2I Size, byte[] Pixels) DecodePng(byte[] bytes, bool paint, bool template = false, bool fanSheet = false, bool animation = false)
     {
         using var image = new Image();
         if (bytes.Length is < 33 or > MaxPng || BinaryPrimitives.ReadUInt64BigEndian(bytes) != 0x89504E470D0A1A0AUL ||
@@ -165,10 +165,12 @@ public partial class StadiumEditor
             throw new InvalidDataException(L("Нужен PNG ", "Expected PNG ") + $"{MapWidth} × {MapHeight}");
         if (width is < 1 or > 4096 || height is < 1 or > 4096)
             throw new InvalidDataException(L("Размер PNG до 4096 × 4096", "Maximum PNG dimensions 4096 × 4096"));
+        if (animation && (long)width * height > StadiumAnimation.MaxPixels)
+            throw new InvalidDataException(L("Слишком большой лист кадров", "Animation sheet too large"));
         if (image.LoadPngFromBuffer(bytes) != Error.Ok || image.GetWidth() != width || image.GetHeight() != height)
             throw new InvalidDataException(L("Не удалось прочитать PNG", "Could not read PNG"));
         // Keep a single reusable source regardless of which background is open.
-        if (width > StadiumFile.PitchWidth || height > StadiumFile.PitchHeight)
+        if (!animation && (width > StadiumFile.PitchWidth || height > StadiumFile.PitchHeight))
         {
             var size = FitSize(width, height, StadiumFile.PitchWidth, StadiumFile.PitchHeight);
             width = size.X;

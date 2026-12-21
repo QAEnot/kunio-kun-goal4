@@ -70,7 +70,7 @@ public partial class StadiumEditor
         _roar.Value = sound.Crowd;
         _chant.Value = sound.Chant;
         _drums.Value = sound.Drum;
-        bool drums = _draft.Objects.Any(o => o.Kind == StadiumObjectKind.Drum);
+        bool drums = _draft.Objects.Any(o => !o.Hidden && o.Kind == StadiumObjectKind.Drum);
         _roar.Editable = _chant.Editable = sound.Enabled;
         _drums.Editable = sound.Enabled && drums;
         _listen.Disabled = _trigger.Disabled = _cue.Disabled = !sound.Enabled;
@@ -99,6 +99,7 @@ public partial class StadiumEditor
 
     private void StartSound()
     {
+        StopScene();
         StopSound();
         _play.ButtonPressed = false;
         StopCrowd();
