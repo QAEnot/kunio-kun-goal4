@@ -647,7 +647,7 @@ public partial class MatchRunner : Node
         }
         if (_view != null)
         {
-            _match.Hud = ClientText.Hud(_settings);                             // E14.f
+            _match.Hud = ClientText.Hud(_settings, KunioSession.Config);        // E14.f
             if (KunioSession.Config is { } c)
             {
                 KunioSession.PadHumans.AsSpan(0, 4).CopyTo(_match.Hud.PadHumans);

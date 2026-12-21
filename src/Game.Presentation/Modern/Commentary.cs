@@ -21,6 +21,9 @@ namespace Kunio.Game.Presentation.Modern
         private int _urgency;
         private bool _close;
         private MatchAction? _lateEvent;
+        private int _carrier = -1, _untilPossession;
+        private const int SettleSteps = 18, PossessionDuration = 60, RepeatSteps = 180;
+        public bool CallingPossession => Speaking && _priority == 0;
         public Scene Studio { get; private set; }
 
         public string Caption { get; private set; } = "hud.live";
@@ -57,7 +60,7 @@ namespace Kunio.Game.Presentation.Modern
         }
 
         public void Advance(int half, bool loss, IReadOnlyList<MatchFact> facts, Restart setup = Restart.None, int kicker = -1,
-            int seconds = -1, int margin = 0, Whistle whistle = Whistle.None)
+            int seconds = -1, int margin = 0, Whistle whistle = Whistle.None, int carrier = -1, bool dribbling = false)
         {
             if (_half != half)
             {
@@ -67,11 +70,19 @@ namespace Kunio.Game.Presentation.Modern
                 _setup = Restart.None;
                 _urgency = 0;
                 _lateEvent = null;
+                _carrier = -1;
                 Studio = Scene.Live;
                 Clear();
             }
             _step++;
             Age++;
+            if (whistle != Whistle.None || setup != Restart.None) carrier = -1;
+            if (_carrier != carrier)
+            {
+                if (CallingPossession) Clear();
+                _carrier = carrier;
+                _untilPossession = SettleSteps;
+            }
             if (whistle != Whistle.None)
             {
                 if (Studio == Scene.Live) StartScene(whistle, margin);
@@ -155,6 +166,15 @@ namespace Kunio.Game.Presentation.Modern
                     case MatchAction.Pass: Say("hud.pass", Expression.Speaking, 1, actor, "hud.delivery"); break;
                 }
             }
+
+            // Count only quiet steps with the same owner. Even an ordinary pass interrupts this call.
+            if (carrier < 0 || (Speaking && !CallingPossession)) _untilPossession = SettleSteps;
+            else if (--_untilPossession == 0)
+            {
+                Say(dribbling ? "hud.dribble" : "hud.possession", Expression.Speaking, 0, carrier,
+                    dribbling ? "hud.possession" : "hud.control");
+                _untilPossession = RepeatSteps;
+            }
         }
 
         // The studio follows the last big play, regardless of which team the viewer controls.
@@ -188,7 +208,7 @@ namespace Kunio.Game.Presentation.Modern
 
         private void Say(string caption, Expression reaction, int priority, int actor = -1, string? variation = null)
         {
-            if (Speaking && ((priority <= _priority && Age < 14) || priority == 1)) return;
+            if (Speaking && ((priority <= _priority && Age < 14) || (priority == 1 && !CallingPossession))) return;
             if (variation != null)
             {
                 _uses.TryGetValue(caption, out int times);
@@ -200,7 +220,7 @@ namespace Kunio.Game.Presentation.Modern
             _reaction = reaction;
             Age = 0;
             _priority = priority;
-            _remaining = priority == 1 ? 24 : 38;
+            _remaining = priority switch { 0 => PossessionDuration, 1 => 24, _ => 38 };
         }
     }
 }
