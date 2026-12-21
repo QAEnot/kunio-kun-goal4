@@ -1,5 +1,6 @@
 using System;
 using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Presentation.Port;
 using Kunio.Game.Presentation.Ppu;
 
@@ -33,8 +34,11 @@ namespace Kunio.Game.Presentation.Modern
         private int _viewFirst = -1, _viewLast = -1;
         private byte[] _footprintPages = new byte[4];
 
-        /// <summary>Changes whenever the map is built (load, puddles): the HUD's minimap follows it (E14.f).</summary>
+        /// <summary>Changes whenever the map is built (load, puddles).</summary>
         public int Version { get; private set; }
+
+        /// <summary>The playing surface, independent of the wetness in the high nibble of $05FB.</summary>
+        public FieldSurface Surface { get; private set; }
 
         /// <summary>True after the first <see cref="Load"/>.</summary>
         public bool Loaded { get; private set; }
@@ -104,6 +108,7 @@ namespace Kunio.Game.Presentation.Modern
         public void Load(Span<byte> ram, ClassicPrgRom rom)
         {
             BuildMap(ram, rom);
+            Surface = (FieldSurface)(ram[0x5FB] & 3);
             Array.Copy(_mapTiles, _tiles, _tiles.Length);
             Array.Copy(_mapPalettes, _palettes, _palettes.Length);
             Loaded = true;
