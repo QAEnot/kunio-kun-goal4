@@ -162,3 +162,4 @@ the linked file.
   Original and AI keep their previous triggers. [E32.m](../tasks/E32-t358-skills/m-knee-input/NOTES.md)
 - 2026-12-20: Online, a human carrier's controls take priority over teammate calls from the first input with the ball.
   Pickup ends an active call. Applies to both skill settings. [E32.n](../tasks/E32-t358-skills/n-net-owner-input/NOTES.md)
+- 2026-12-21: The developer confirmed permission to distribute the NSF collection. Include it in every full release ZIP after v0.7.0. [Release music](BUILD.md#release-music)

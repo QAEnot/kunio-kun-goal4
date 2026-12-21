@@ -33,9 +33,49 @@ if (args.Length == 2 && args[0] == "--check")
     }
 }
 
-if (args.Length < 2)
+// Use the workshop's importer, then install the result as a separate read-only collection.
+if (args.Length == 3 && args[0] == "--music")
 {
-    Console.Error.WriteLine("Usage: Kunio.PackBuilder <rom.nes> <out-dir> [--ranges <rom-ranges.json>] [--palette <file.pal>] [--t358 <t358.nes>] | --check <pack>");
+    string source = Path.GetFullPath(args[1]);
+    string mods = Path.GetFullPath(args[2]);
+    string? repository = FindRepository(mods);
+    if ((repository != null && !IsUnder(mods, Path.Combine(repository, "artifacts"))) ||
+        IsUnder(mods, source) || (Directory.Exists(mods) && Directory.EnumerateFileSystemEntries(mods).Any()))
+    {
+        Console.Error.WriteLine("Expected an empty release mods directory outside the music source and tracked files.");
+        return 2;
+    }
+    try
+    {
+        var result = NsfCollection.Import(source, new MusicLibrary(mods));
+        if (result.Errors.Count != 0 || result.Added == 0)
+        {
+            foreach (string error in result.Errors) Console.Error.WriteLine(error);
+            Console.Error.WriteLine("Expected a non-empty collection of valid NSF files.");
+            return 1;
+        }
+        Directory.Move(Path.Combine(mods, "MyMusic"), Path.Combine(mods, "KunioMusic"));
+        var check = new MusicLibrary(mods);
+        int visible = check.Tracks.Values.Count(t => t.Visible);
+        if (check.Errors.Count != 0 || check.Tracks.Count != result.Added || visible == 0)
+        {
+            Console.Error.WriteLine("Music library verification failed. Check NSF files and adjacent M3U playlists.");
+            return 1;
+        }
+        int files = check.Tracks.Values.Select(t => t.Hash).Distinct().Count();
+        Console.WriteLine($"{files} NSF, {check.Tracks.Count} tracks, {visible} visible");
+        return 0;
+    }
+    catch (Exception e) when (MusicLibrary.IsFileError(e))
+    {
+        Console.Error.WriteLine(e.Message);
+        return 1;
+    }
+}
+
+if (args.Length < 2 || args[0] == "--music")
+{
+    Console.Error.WriteLine("Usage: Kunio.PackBuilder <rom.nes> <out-dir> [--ranges <rom-ranges.json>] [--palette <file.pal>] [--t358 <t358.nes>] | --check <pack> | --music <source> <empty-mods>");
     return 2;
 }
 string romPath = args[0], outDir = Path.GetFullPath(args[1]);
