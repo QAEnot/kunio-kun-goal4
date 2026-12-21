@@ -1,4 +1,7 @@
 using Godot;
+using System.Linq;
+using Kunio.Client.Boot;
+using Kunio.Game.Content.Packs;
 using Kunio.Client.Settings;
 using Kunio.Game.Core.Flow;
 
@@ -15,10 +18,14 @@ public partial class MatchSettingsView : UiScreenView
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
-        var screen = new MatchSettingsScreen(ClientText.For(settings), TeamSelectView.NextMatch ?? new MatchConfig());
+        var config = TeamSelectView.NextMatch ?? new MatchConfig();
+        var library = ReadPads ? new StadiumLibrary(RomPicker.ModsFolder()) : null;
+        var screen = new MatchSettingsScreen(ClientText.For(settings), config, library?.Designs.ToArray(),
+            StadiumChoice.Chosen ? StadiumChoice.Selected : library?.For(StadiumChoice.Home(config)));
         screen.Started += _ =>
         {
             NextMatch = screen.ToConfig();
+            if (ReadPads) StadiumChoice.Choose(screen.SelectedStadium);
             if (ReadPads) GetTree().ChangeSceneToFile(WeatherView.ScenePath);
         };
         screen.GoBack += () => { if (ReadPads) GetTree().ChangeSceneToFile(TeamSelectView.ScenePath); };

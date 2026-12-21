@@ -920,6 +920,7 @@ public partial class RomPicker : Control
             RomPicker.PackPath = packPath;
             view = GD.Load<PackedScene>(Kunio.Client.TeamEditor.TeamEditorView.ScenePath).Instantiate<Kunio.Client.TeamEditor.TeamEditorView>();
             AddChild(view);
+            view.Stadiums.Smoke();
             if (System.Environment.GetEnvironmentVariable("KUNIO_TEST_NSF") is { Length: > 0 } path)
                 NsfSmoke(view.LibraryView, path);
             int last = view.Teams.Count - 1;

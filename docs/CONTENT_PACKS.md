@@ -310,12 +310,37 @@ The client verifies the source digest, ignores unavailable songs and uses the or
 Music is outside both pack hashes and automatic mod transfer. Manifest kinds music and sfx remain reserved.
 
 Favorites, last selection, mix levels and local cue assignments live in user://music.json. A manual choice
-wins over the home team's local NSF setting and the local match default. In netplay the captains decide.
+wins over the home team's local NSF setting, then the stadium track and finally the local match default.
+In netplay the captains decide.
 Win and loss cues refer to the home team. A looping NSF follows its own program and restarts on decoder end.
 A non-looping track fades after the specified duration. The editor reads title and author as Latin-1.
 On Windows x64 run scripts/Build-Gme.ps1 once with MSVC C++ x64 installed before development playback.
 Export-Client builds the cached decoder when missing and includes its source, build script and license.
 The optional KUNIO_TEST_NSF path enables the client smoke with a trusted two-track audible test file.
+
+### 3.8.1 Local stadiums (E40.a)
+
+Open KunioTeamEditor.exe and select Stadiums. Use New or Duplicate, name the design and choose
+Pitch or Stands. Select Paint or a colour role above the NES swatches. Original restores a role.
+Left-drag to draw, right-click to sample, scroll to zoom, middle-drag to pan. Undo and redo retain
+16 artwork changes. PNG export contains just the user's paint with transparency. Import replaces the
+current paint layer, snaps RGB to the closest system colour and treats alpha below 128 as transparent.
+Use a 1024 × 368 pitch or 512 × 240 stands PNG up to 4 MiB. The scoreboard is protected.
+
+Save adds a choice to mini-battle match settings. Assign sets the default for all teams or an override
+for one home team. Reset removes that assignment. The surface picker previews a dry field. Enable the
+conditions checkbox to suggest that surface and the four weather levels on the next weather screen.
+Players can override them before kickoff. The original career is unchanged. Network clients use local
+artwork for the host team. No weather or music preferences are applied to the room by this file.
+
+Each mods/Stadiums/<id>.stadium.json stores one version 1 design. The filename uses the 32 hex
+digits of the Id GUID. Name has 1–40 characters. Music is an optional local track ID (empty by default).
+Weather is optional. Pattern 0–3 selects original, stripes, checks or diagonal. Colours holds six bytes
+for turf, shade, markings, goal outline, crowd and boards. Field and Stands are row-major byte arrays.
+All arrays use base64 and store zero for unchanged or NES index plus one. Only the user's changes are
+stored. The directory needs no manifest and is outside pack hashes and automatic mod transfer.
+selection.json maps stable team IDs to GUIDs with the empty key as fallback. To share a design, keep
+its filename and copy the design file alone. Install any referenced music separately.
 
 ### 3.9 DMC samples (E8.e)
 

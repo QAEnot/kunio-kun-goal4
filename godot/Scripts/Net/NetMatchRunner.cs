@@ -96,6 +96,8 @@ public partial class NetMatchRunner : Node
         _picture = new PpuFrameSource(KunioSession.Prg, KunioSession.Chr, start.AsSpan(0, ClassicMatch.StateSize), view);
         _picture.Rules = MatchRules.ForNetplay(_config);
         _picture.LoadSnapshot(start);
+        var stadiums = new Kunio.Game.Content.Packs.StadiumLibrary(RomPicker.ModsFolder());
+        _picture.UseDesign(stadiums.For(StadiumChoice.Home(_config, client.LastStart.ModTeams)));
         _picture.UseStadium(KunioSession.Stadium);                              // E22.c: T358's stadium screens and GOAL! band
         // E27.i: the session's team records (as NetSession's ClassicNetMatch.Create), so the picture's steps run the mod teams' custom
         // supers as the session does, and their own ball art.

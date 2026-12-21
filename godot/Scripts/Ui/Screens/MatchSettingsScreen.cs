@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core.Flow;
 
@@ -18,8 +19,14 @@ public sealed class MatchSettingsScreen : UiScreen
 
     private readonly MatchConfig _base;
 
-    public MatchSettingsScreen(Strings text, MatchConfig config) : base(text)
+    private readonly StadiumFile[] _designs;
+    private int _stadium;
+    public StadiumFile? SelectedStadium => _stadium == 0 ? null : _designs[_stadium - 1];
+
+    public MatchSettingsScreen(Strings text, MatchConfig config, StadiumFile[]? designs = null, StadiumFile? selected = null) : base(text)
     {
+        _designs = designs ?? Array.Empty<StadiumFile>();
+        _stadium = 1 + Array.FindIndex(_designs, d => d.Id == selected?.Id);
         _base = config ?? throw new ArgumentNullException(nameof(config));
         int minutes = Math.Clamp(config.HalfSeconds / 60, MinMinutes, MaxMinutes);
         HalfChoice = Array.IndexOf(Fixed, minutes) is int i && i >= 0 ? i : Fixed.Length;
@@ -68,12 +75,26 @@ public sealed class MatchSettingsScreen : UiScreen
         HumidityRow.X = TileCentre(HumidityRow.Width + 8) + 8;                 // E18.i: the hack's row " 0% 20% …" starts with a space
         HumidityRow.Changed += v => Humidity = v;
         Elements.Add(HumidityRow);
+        if (_designs.Length > 0)
+        {
+            bool ru = t.Language == "ru";
+            var names = _designs.Select(d => d.Name.Length <= 18 ? d.Name : d.Name[..16] + "..")
+                .Prepend(ru ? "Стандартный" : "Standard");
+            var row = new UiValueRow(ru ? "Стадион" : "Stadium", names, _stadium) { Y = 204, ValueX = 96 };
+            row.Changed += i => _stadium = i;
+            Elements.Add(row);
+        }
     }
 
     protected override void OnBack(int pad) => GoBack?.Invoke();
 
-    public MatchConfig ToConfig() => MatchConfigs.With(_base, halfSeconds: Minutes * 60, botSpeed: (Kunio.Game.Core.Flow.BotSpeed)BotSpeed,
-        humidity: Humidity * 20);
+    public MatchConfig ToConfig()
+    {
+        var weather = SelectedStadium?.Weather;
+        return MatchConfigs.With(_base, halfSeconds: Minutes * 60, botSpeed: (BotSpeed)BotSpeed,
+            humidity: Humidity * 20, surface: weather?.Surface, rain: weather?.Rain, wind: weather?.Wind,
+            lightning: weather?.Lightning, tornado: weather?.Tornado);
+    }
 
     /// <summary>The half time row: three fixed values and the own one, which A edits.</summary>
     public sealed class HalfTimeRow : UiElement

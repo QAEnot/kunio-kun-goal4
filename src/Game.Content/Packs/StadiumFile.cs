@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Kunio.Game.Core.Flow;
+
+namespace Kunio.Game.Content.Packs;
+
+public sealed record StadiumWeather(FieldSurface Surface, int Rain, int Wind, int Lightning, int Tornado);
+
+/// <summary>One editable local design. Only the user's paint and preferences are stored.</summary>
+public sealed record StadiumFile
+{
+    public const int PitchWidth = 1024, PitchHeight = 368, StandWidth = 512, StandHeight = 240;
+    [JsonRequired] public int Version { get; init; } = 1;
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public string Name { get; init; } = "";
+    public string Music { get; init; } = "";
+    public StadiumWeather? Weather { get; init; }
+    public int Pattern { get; init; }
+    [JsonRequired] public byte[] Colours { get; init; } = new byte[6];
+    [JsonRequired] public byte[] Field { get; init; } = new byte[PitchWidth * PitchHeight];
+    [JsonRequired] public byte[] Stands { get; init; } = new byte[StandWidth * StandHeight];
+
+    public StadiumFile Copy() => this with { Colours = Colours.ToArray(), Field = Field.ToArray(), Stands = Stands.ToArray() };
+
+    internal void Validate()
+    {
+        static bool Pixels(byte[]? a, int size) => a != null && a.Length == size && Array.TrueForAll(a, v => v <= 64);
+        if (Version != 1 || Id == Guid.Empty || string.IsNullOrWhiteSpace(Name) || Name.Length > 40 || Name.Any(char.IsControl)
+            || Music is not { Length: <= 64 } || Pattern is < 0 or > 3 || !Pixels(Colours, 6)
+            || !Pixels(Field, PitchWidth * PitchHeight) || !Pixels(Stands, StandWidth * StandHeight))
+            throw new InvalidDataException("Invalid stadium file");
+        if (Weather is { } w && (!Enum.IsDefined(w.Surface) || w.Rain is < 0 or > 4 || w.Wind is < 0 or > 4
+            || w.Lightning is < 0 or > 3 || w.Tornado is < 0 or > 3))
+            throw new InvalidDataException("Invalid stadium weather");
+    }
+}
+
+/// <summary>Local artwork is independent of pack manifests and server downloads.</summary>
+public sealed class StadiumLibrary
+{
+    private Dictionary<string, Guid> _defaults = new(StringComparer.Ordinal);
+    private readonly Dictionary<Guid, StadiumFile> _designs = new();
+    private readonly string _folder, _selection;
+    private bool _canAssign = true;
+    public List<string> Errors { get; } = new();
+    public IReadOnlyList<StadiumFile> Designs => _designs.Values.OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+    public static bool FileError(Exception e) => e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException;
+
+    public StadiumLibrary(string mods)
+    {
+        _folder = Path.Combine(mods, "Stadiums");
+        _selection = Path.Combine(_folder, "selection.json");
+        if (!Directory.Exists(_folder)) return;
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(_folder, "*.stadium.json"))
+            {
+                try
+                {
+                    var design = Read<StadiumFile>(file);
+                    design.Validate();
+                    if (!Path.GetFileName(file).Equals(FileName(design.Id), StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Unexpected stadium ID");
+                    if (!_designs.TryAdd(design.Id, design)) throw new InvalidDataException("Duplicate stadium ID");
+                }
+                catch (Exception e) when (FileError(e)) { Errors.Add($"{Path.GetFileName(file)}: {e.Message}"); }
+            }
+            if (File.Exists(_selection)) _defaults = Read<Dictionary<string, Guid>>(_selection);
+        }
+        catch (Exception e) when (FileError(e)) { _canAssign = false; Errors.Add(e.Message); }
+    }
+
+    private static string FileName(Guid id) => $"{id:N}.stadium.json";
+    private static T Read<T>(string file) where T : class
+    {
+        using var stream = File.OpenRead(file);
+        if (stream.Length > 1024 * 1024) throw new InvalidDataException("File exceeds 1 MiB");
+        return JsonSerializer.Deserialize<T>(stream) ?? throw new InvalidDataException("Empty stadium file");
+    }
+
+    public StadiumFile? For(string homeTeam = "") =>
+        _designs.GetValueOrDefault(_defaults.GetValueOrDefault(homeTeam)) ??
+        _designs.GetValueOrDefault(_defaults.GetValueOrDefault(""));
+
+    public void Save(StadiumFile design)
+    {
+        design.Validate();
+        if (_designs.Values.Any(s => s.Id != design.Id && StringComparer.OrdinalIgnoreCase.Equals(s.Name, design.Name)))
+            throw new InvalidDataException("Choose a unique stadium name");
+        Directory.CreateDirectory(_folder);
+        string file = Path.Combine(_folder, FileName(design.Id));
+        if (!_designs.ContainsKey(design.Id) && File.Exists(file)) throw new IOException("Stadium file already exists");
+        Write(file, design);
+        _designs[design.Id] = design.Copy();
+    }
+
+    public void Assign(string team, Guid? id)
+    {
+        if (!_canAssign) throw new InvalidDataException("Check Stadiums/selection.json");
+        var next = new Dictionary<string, Guid>(_defaults);
+        if (id == null) next.Remove(team);
+        else if (_designs.ContainsKey(id.Value)) next[team] = id.Value;
+        else throw new InvalidDataException("Save the stadium first");
+        Directory.CreateDirectory(_folder);
+        Write(_selection, next);
+        _defaults = next;
+    }
+
+    public void Remove(Guid id)
+    {
+        if (!_designs.ContainsKey(id)) return;
+        File.Delete(Path.Combine(_folder, FileName(id)));
+        _designs.Remove(id);
+    }
+
+    private static void Write<T>(string file, T value)
+    {
+        string temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(value));
+            File.Move(temporary, file, true);
+        }
+        finally { File.Delete(temporary); }
+    }
+}

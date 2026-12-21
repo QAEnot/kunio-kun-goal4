@@ -40,6 +40,9 @@ namespace Kunio.Game.Presentation.Ppu
         /// name tables, attributes, scroll and timing stay the PPU's.</summary>
         public Kunio.Game.Presentation.Modern.StadiumArt? Skin { get; set; }
 
+        internal Kunio.Game.Presentation.Modern.StadiumSkin? Stands { get; set; }
+        internal int StandX, StandY;
+
         /// <summary>Renders lines -1 (pre-render) to 239.</summary>
         public void RenderFrame(PpuFrame frame, DotHook? hook)
         {
@@ -138,6 +141,8 @@ namespace Kunio.Game.Presentation.Ppu
             bool opaque = value != 0;
             frame.BackgroundOpaque[row + x] = opaque;
             byte colour = !opaque ? s.PaletteColor(0) : Skin != null ? Skin.Colour(palette, value, s.Palette[1]) : s.PaletteColor((palette << 2) | value);
+            if (Stands != null && s.BackgroundEnabled)
+                colour = Stands.StandPixel(StandX + x, StandY + row / PpuFrame.Width, colour, s.Palette[1]);
             if (s.SpritesEnabled && s.ShowSprites && (x >= 8 || (s.Mask & 0x04) != 0))
             {
                 byte sprite = SpriteRenderer.Pixel(s, _sprites[x], opaque);
