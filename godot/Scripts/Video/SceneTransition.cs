@@ -67,7 +67,7 @@ public partial class SceneTransition : Control
         bool blank = GetTree().CurrentScene switch
         {
             null => true,
-            RomPicker boot => boot.Loading,
+            RomPicker boot => boot.Loading || boot.Intro?.BlankFrame == true,
             IntroView intro => intro.BlankFrame,
             LobbyScreen lobby => lobby.ShownView == null,
             MatchRunner match => match.BlankFrame,
