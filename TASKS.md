@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 466 из 467 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 467 из 468 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -213,6 +213,7 @@
 | E22.u | &nbsp;&nbsp;&nbsp;&nbsp;[Simplify settings and explain scaling, pixels and tap buffering](tasks/E22-screen-polish/u-settings-review/TASK.md) | ✅ | 55m | E38.a | → codex |
 | E22.v | &nbsp;&nbsp;&nbsp;&nbsp;[Show Misako beside the settings hints](tasks/E22-screen-polish/v-misako/TASK.md) | ✅ | 30m | E22.u | → codex |
 | E22.w | &nbsp;&nbsp;&nbsp;&nbsp;[Three-item title screen with original football art](tasks/E22-screen-polish/w-title/TASK.md) | ✅ | 45m | E22.v | → codex |
+| E22.x | &nbsp;&nbsp;&nbsp;&nbsp;[Use the chosen sunset artwork on the title screen](tasks/E22-screen-polish/x-sunset/TASK.md) | ✅ | 10m | E22.w | → codex |
 | E23 | **[Super shot rules: Original or Hack (T358), a game setting](tasks/E23-super-rules/GROUP.md)** | ✅ |  | E17, E13 |  |
 | E23.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 super shots: finish the reading (no-super window, forced facing, new chains and scripts)](tasks/E23-super-rules/a-t358-supers-research/TASK.md) | ✅ | 90m |  | → claude |
 | E23.b | &nbsp;&nbsp;&nbsp;&nbsp;[Core: ShotRule Original / Hack and the T358 super shots](tasks/E23-super-rules/b-core-shot-rule/TASK.md) | ✅ | 120m | E23.a | → claude |
