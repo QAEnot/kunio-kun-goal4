@@ -26,6 +26,7 @@ the linked file.
   [E19.j](../tasks/E19-fill-view/j-sprite-frame/TASK.md)
 
 ## Game flow, modes, UI
+- 2026-12-21: the Game screen has five items, Минибаттл / Классическая карьера / Сетевая игра / Статистика / Назад. [E22.y](../tasks/E22-screen-polish/y-game-menu/NOTES.md)
 - 2026-12-21: use title artwork option 2, the six teammates watching the sunset. [E22.x](../tasks/E22-screen-polish/x-sunset/NOTES.md)
 - 2026-12-21: the title screen has three items, Игра / Настройки / Выход. [E22.w](../tasks/E22-screen-polish/w-title/NOTES.md)
 - 2026-12-21: use Misako with her hand extended beside the settings hints, as in the E22.u preview. [E22.v](../tasks/E22-screen-polish/v-misako/NOTES.md)

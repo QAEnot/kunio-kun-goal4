@@ -44,7 +44,7 @@ public partial class RomPicker : Control
     private bool _checkingVersion;
     internal bool Loading => _checkingVersion || _pending != null;
 
-    /// <summary>The title view (the flow smoke chooses Game, then Play), null in the smoke run.</summary>
+    /// <summary>The title view (the flow smoke chooses Game, then Minibattle), null in the smoke run.</summary>
     internal BootView? BootMenu => _boot;
     private static bool s_smoked;                                               // E25.y: the smoke ran (a reset back here keeps its data)
     private static bool s_versionChecked;                                       // E30.i: once per run
@@ -1840,6 +1840,7 @@ public partial class RomPicker : Control
         try
         {
             BootMenuScreen menu = view.Menu;
+            BootItem[] game = [BootItem.Play, BootItem.Career, BootItem.Network, BootItem.Stats, BootItem.Return];
             var t = ClientText.For(new SettingsStore().Load());
             _menu = menu;
             SetLoaded(false);
@@ -1859,14 +1860,21 @@ public partial class RomPicker : Control
                 throw new InvalidOperationException("Title actions");
             var fallback = BootFont.For(Kunio.Game.Content.Text.PixelFont.Create());
             foreach (var table in Kunio.Game.Content.Text.Strings.BuiltIn)
-                foreach (string key in new[] { "boot.game", "boot.options", "boot.exit", "boot.warning", "boot.pack_missing" })
+                foreach (string key in new[] { "boot.game", "boot.options", "boot.exit", "boot.warning", "boot.pack_missing",
+                    "menu.minibattle", "career.title", "boot.network", "stats.title", "common.back", "boot.tools", "boot.open_tools" })
                     if (table.Strings[key].Any(c => !fallback.Covers(c.ToString())))
                         throw new InvalidOperationException($"Missing fallback glyph in {table.Language} {key}");
             menu.Show(t["boot.pack_missing"], false);
             Tap(PadBits.A);
-            if (menu.IsEnabled(BootItem.Play) || menu.Current != BootItem.Stats || !menu.Items.Contains(BootItem.Rom))
+            if (menu.IsEnabled(BootItem.Play) || menu.Current != BootItem.Stats || !menu.Items.SequenceEqual(game))
                 throw new InvalidOperationException("Missing pack");
             Shot("e22w-missing");
+            Tap(PadBits.Select);
+            if (menu.Current != BootItem.Rom || !menu.Items.SequenceEqual([BootItem.Classic, BootItem.Rom, BootItem.Capture, BootItem.Return]))
+                throw new InvalidOperationException("Developer tools");
+            Shot("e22y-tools");
+            Tap(PadBits.B);
+            if (menu.Current != BootItem.Stats) throw new InvalidOperationException("Return from tools");
             Tap(PadBits.B);
             Tap(PadBits.Up); Tap(PadBits.Start);
             if (chosen != BootItem.Exit) throw new InvalidOperationException("Title exit");
@@ -1883,11 +1891,24 @@ public partial class RomPicker : Control
             Shot("e22m-boot");
             var release = new BootMenuScreen(t, developer: false);
             release.Update([PadBits.Start, 0, 0, 0]);
-            if (!release.Items.SequenceEqual([BootItem.Play, BootItem.Career, BootItem.Network, BootItem.Stats, BootItem.Return]))
+            release.Update([PadBits.Select, 0, 0, 0]);
+            if (!release.Items.SequenceEqual(game))
                 throw new InvalidOperationException("Release actions");
             Tap(PadBits.Start);
-            if (menu.Current != BootItem.Play || menu.Items.Count != 8) throw new InvalidOperationException("Developer actions");
+            if (menu.Current != BootItem.Play || !menu.Items.SequenceEqual(game)) throw new InvalidOperationException("Game actions");
+            foreach (string language in new[] { "ru", "en" })
+            {
+                menu.Relabel(t.WithLanguage(language));
+                Shot("e22y-game-" + language);
+            }
+            menu.Relabel(t);
             Shot("e22w-game");
+            if (menu.Pointer(128, 84, true)) throw new InvalidOperationException("Game row gap");
+            for (int i = 0; i < game.Length; i++)
+                if (!menu.Pointer(128, 68 + 30 * i, false) || menu.Current != game[i])
+                    throw new InvalidOperationException($"Game pointer row {i}");
+            if (!menu.Pointer(128, 188, true) || !menu.OnTitle) throw new InvalidOperationException("Game pointer return");
+            Tap(PadBits.Start);
             Tap(PadBits.Up); Tap(PadBits.A);
             if (!menu.OnTitle || menu.Current != BootItem.Game) throw new InvalidOperationException("Title return");
             Tap(PadBits.A); Tap(PadBits.A);
