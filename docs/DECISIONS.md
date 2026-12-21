@@ -26,6 +26,7 @@ the linked file.
   [E19.j](../tasks/E19-fill-view/j-sprite-frame/TASK.md)
 
 ## Game flow, modes, UI
+- 2026-12-21: play the logo and monk story before the title. Minibattle opens local setup directly. [E22.z](../tasks/E22-screen-polish/z-startup-intro/NOTES.md)
 - 2026-12-21: the Game screen has five items, Минибаттл / Классическая карьера / Сетевая игра / Статистика / Назад. [E22.y](../tasks/E22-screen-polish/y-game-menu/NOTES.md)
 - 2026-12-21: use title artwork option 2, the six teammates watching the sunset. [E22.x](../tasks/E22-screen-polish/x-sunset/NOTES.md)
 - 2026-12-21: the title screen has three items, Игра / Настройки / Выход. [E22.w](../tasks/E22-screen-polish/w-title/NOTES.md)

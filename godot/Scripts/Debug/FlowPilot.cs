@@ -15,7 +15,7 @@ namespace Kunio.Client.Debug;
 /// E18.b (<c>--smoke-shots</c> with <c>KUNIO_SCREENSHOTS</c>): saves every screen it visits (<c>flow-NN-Scene[-pK].png</c>, the first
 /// visit of a scene before each of its first presses, every locker room once) and opens the locker room's sub-screens on the first visit.
 /// E22.g (<c>--smoke-reset</c>): Ctrl+R (a real key event) on the first team select and 3 s into the first match; each must open the
-/// boot menu (E25.y: the first screen; the pilot presses Играть there) with the menus' state cleared, and the game goes on from there;
+/// boot menu (the pilot chooses Game and Minibattle) with the menus' state cleared, and the game goes on from there;
 /// the result line gets <c>resets=menu,match</c>.
 /// </summary>
 public partial class FlowPilot : Node
@@ -72,6 +72,7 @@ public partial class FlowPilot : Node
     {
         Node? scene = GetTree().CurrentScene;
         if (scene == null) return;
+        if (scene is RomPicker { Intro: { } introView }) scene = introView;
         string name = scene.Name;
         if (_seen.Count == 0 || _seen[^1] != name)
         {
@@ -114,7 +115,10 @@ public partial class FlowPilot : Node
         {
             var screen = (ResultsScreen)results.Screen;
             (Game.Core.Flow.MatchConfig config, int[] goals, int winner) = ResultsView.Last!.Value;
-            bool flow = _seen.Contains("MainMenu") && _seen.Contains("TeamSelect") && _seen.Contains("Weather") && _seen.Contains("LockerRoom") && _seen.Contains("MatchRunner");
+            bool opening = KunioSession.Content?.IntroImage != null
+                ? _seen is ["Intro", "Boot", "MainMenu", ..] && _seen.LastIndexOf("Intro") == 0
+                : _seen is ["Boot", "MainMenu", ..] && !_seen.Contains("Intro");
+            bool flow = opening && _seen.Contains("TeamSelect") && _seen.Contains("Weather") && _seen.Contains("LockerRoom") && _seen.Contains("MatchRunner");
             int lockers = 0;
             for (int i = 1; i < _seen.Count; i++) if (_seen[i] == "LockerRoom" && _seen[i - 1] != "LockerRoom") lockers++;
             bool transitions = _transitionFrames > 0 && !Video.SceneTransition.Showing;
@@ -140,7 +144,7 @@ public partial class FlowPilot : Node
             GetTree().Quit(ok ? 0 : 1);
             return;
         }
-        UiScreenView? shown = scene as UiScreenView ?? (scene as RomPicker)?.BootMenu;   // E25.y: the boot menu, A on Играть
+        UiScreenView? shown = scene as UiScreenView ?? (scene as RomPicker)?.BootMenu;
         if (shown is not { } view || ++_frame % Every != 0) return;
         if (view.Screen is IntroScreen intro)                                   // E18.q: the logo on white, then the story page with the monk
         {

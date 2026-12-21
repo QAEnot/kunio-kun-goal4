@@ -12,6 +12,7 @@ using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.Statistics;
 using StatsScreen = Kunio.Client.Ui.Screens.StatisticsScreen;
 using BootItem = Kunio.Client.Boot.BootMenuScreen.Item;
+using IntroView = Kunio.Client.Ui.Screens.IntroView;
 using MovePreset = Kunio.Client.TeamEditor.SkillsView.Preset;
 using ArtTool = Kunio.Client.TeamEditor.ArtEditorView.Tool;
 using Kunio.Game.Core.Flow;
@@ -44,7 +45,11 @@ public partial class RomPicker : Control
     private bool _checkingVersion;
     internal bool Loading => _checkingVersion || _pending != null;
 
-    /// <summary>The title view (the flow smoke chooses Game, then Minibattle), null in the smoke run.</summary>
+    private static bool s_booted;
+    private bool _firstBoot;
+    internal IntroView? Intro { get; private set; }
+
+    /// <summary>The title view (the flow smoke chooses Game, then Minibattle).</summary>
     internal BootView? BootMenu => _boot;
     private static bool s_smoked;                                               // E25.y: the smoke ran (a reset back here keeps its data)
     private static bool s_versionChecked;                                       // E30.i: once per run
@@ -111,6 +116,8 @@ public partial class RomPicker : Control
             RunSmokeTest(Arg("--smoke-pack"), Arg("--smoke-rom"), Arg("--smoke-capture"));
             return;
         }
+        _firstBoot = !s_booted;
+        s_booted = true;
         _text = ClientText.For(settings);
         string romPath = (string)config.GetValue("rom", "path", "");
         // E22.m: the items in the game's UI kit; the developer's ones (the original game, a ROM, a capture) in debug builds only.
@@ -126,7 +133,7 @@ public partial class RomPicker : Control
         {
             switch (item)
             {
-                case BootMenuScreen.Item.Play: GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.IntroView.ScenePath); break;   // E14.g, E18.q, E25.y
+                case BootMenuScreen.Item.Play: GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.MainMenuView.ScenePath); break;
                 case BootMenuScreen.Item.Career:
                     KunioSession.ResetGame();
                     GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.CareerView.ScenePath);
@@ -154,10 +161,11 @@ public partial class RomPicker : Control
             }
             return;
         }
-        if (reuse)                                                              // E25.y: the flow smoke's reset: the smoke's data stays
+        if (reuse)                                                              // The flow smoke keeps its loaded data through boot and resets.
         {
             Show(_text.Format("boot.pack_loaded", KunioSession.Content?.PackList ?? "rom", (KunioSession.Content?.GameplayHash ?? "0000000000000000")[..16]), ok: true);
             SetLoaded(true, network: true);
+            ShowIntro();
         }
         else if (OS.IsDebugBuild() && romPath.Length != 0 && File.Exists(romPath)) Load(romPath);
         else Show(_text["boot.pack_missing"], ok: false);
@@ -167,6 +175,25 @@ public partial class RomPicker : Control
     public override void _Process(double delta)
     {
         if (_pending is { IsCompleted: true } task) FinishPack(task);
+    }
+
+    // Keep the loaded title in the tree so ending the intro needs no second pack load.
+    private void ShowIntro()
+    {
+        if (!_firstBoot || KunioSession.Content?.IntroImage == null) return;
+        var title = _boot!;
+        title.Visible = false;
+        title.SetProcess(false);
+        var intro = GD.Load<PackedScene>(IntroView.ScenePath).Instantiate<IntroView>();
+        Intro = intro;
+        intro.Completed += () =>
+        {
+            Intro = null;
+            intro.QueueFree();
+            title.Visible = true;
+            title.SetProcess(true);
+        };
+        AddChild(intro);
     }
 
     private void LogStartup()
@@ -257,14 +284,15 @@ public partial class RomPicker : Control
                 Kunio.Client.Net.JoinScreen.Prefill = join;
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Net.JoinScreen.ScenePath);
             }
+            else ShowIntro();
         }
         catch (Exception e) when (e is PackValidationException or IOException or UnauthorizedAccessException)
         {
             Show(_text.Format("boot.pack_invalid", path, e.Message), ok: false);
         }
         _boot!.Redraw();
-        _boot.Visible = true;
-        _boot.SetProcess(true);
+        _boot.Visible = Intro == null;
+        _boot.SetProcess(Intro == null);
         LogStartup();
     }
 
@@ -2039,7 +2067,7 @@ public partial class RomPicker : Control
                 Kunio.Client.Ui.Screens.MainMenuView.Chosen = new Kunio.Game.Core.Flow.MatchConfig(1, 0, overtime: false, penalties: false);
                 Kunio.Client.Ui.Screens.TeamSelectView.Series = null;
                 GetTree().Root.CallDeferred(Node.MethodName.AddChild, new Kunio.Client.Debug.FlowPilot { Name = "FlowPilot", ProcessMode = ProcessModeEnum.Always });   // E22.f: also while paused
-                GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.IntroView.ScenePath);   // E18.q
+                GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, OptionsScreen.BootScene);
                 return;
             }
             if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke-netdebug") >= 0)

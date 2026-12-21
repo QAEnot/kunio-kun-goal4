@@ -5,11 +5,11 @@ using Kunio.Game.Content.Packs;
 
 namespace Kunio.Client.Ui.Screens;
 
-/// <summary>Shows <see cref="IntroScreen"/> (E18.q) when the pack has the intro image, then the main menu (E25.y: the T358 title screen
-/// is gone, developer 2026-12-16); without the image (a pack built without the T358 ROM) it opens the main menu at once.</summary>
+/// <summary>Shows the logo and story before the title. Boot owns the loaded menu underneath.</summary>
 public partial class IntroView : UiScreenView
 {
     public const string ScenePath = "res://Scenes/Ui/Intro.tscn";
+    internal event System.Action? Completed;
 
     private IntroScreen? _intro;
     private double _time;
@@ -29,7 +29,9 @@ public partial class IntroView : UiScreenView
             if (_intro.Done && !_left && ReadPads)
             {
                 _left = true;
-                GetTree().ChangeSceneToFile(MainMenuView.ScenePath);
+                if (Completed != null) Completed();
+                else GetTree().ChangeSceneToFile(OptionsScreen.BootScene);
+                return;
             }
         }
         base._Process(delta);
@@ -40,7 +42,7 @@ public partial class IntroView : UiScreenView
         T358Intro.Image? image = Image;
         if (image == null)
         {
-            if (ReadPads) GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, MainMenuView.ScenePath);
+            if (ReadPads) GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, OptionsScreen.BootScene);
             image = T358Intro.Read(Blank());
         }
         var screen = new IntroScreen(ClientText.For(settings), image);
@@ -68,7 +70,7 @@ public partial class IntroView : UiScreenView
         BlankFrame = Video.SceneTransition.IsBlank(rgb, Canvas.Width);
     }
 
-    // A black intro for the moment before the main menu opens.
+    // A blank frame when running the scene on its own without content.
     private static byte[] Blank()
     {
         var file = new byte[T358Intro.Bytes];
