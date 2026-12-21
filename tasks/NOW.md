@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E22.x: Use the selected team sunset banner on the title screen (2026-12-21)
 - E22.w: Add a three-item title screen with original football art and a game submenu (2026-12-21)
 - E22.v: Show Misako beside settings hints with a fallback for older packs (2026-12-21)
 - E22.u: Simplify settings, explain display and tap options and toggle HUD commentary (2026-12-21)
 - E38.a: Add 20, 30 and 60 FPS match speeds for local and network play (2026-12-21)
 - E10.l: Prepare v0.6.0 with classic career, HUD commentary and DTLS migration notes (2026-12-21)
-- E33.f: Fit the compact HUD to all 56 rows below the classic field (2026-12-20)
 
 ## In progress
 - none
