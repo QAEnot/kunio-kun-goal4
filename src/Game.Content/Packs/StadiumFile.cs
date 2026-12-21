@@ -68,11 +68,12 @@ public sealed record StadiumFile
 }
 
 /// <summary>Local artwork is independent of pack manifests and server downloads.</summary>
-public sealed class StadiumLibrary
+public sealed partial class StadiumLibrary
 {
     private Dictionary<string, Guid> _defaults = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, StadiumFile> _designs = new();
-    private readonly string _folder, _selection;
+    internal const int DesignLimit = 34 * 1024 * 1024;
+    private readonly string _mods, _folder, _selection;
     private bool _canAssign = true;
     public List<string> Errors { get; } = new();
     public IReadOnlyList<StadiumFile> Designs => _designs.Values.OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToArray();
@@ -80,6 +81,7 @@ public sealed class StadiumLibrary
 
     public StadiumLibrary(string mods)
     {
+        _mods = mods;
         _folder = Path.Combine(mods, "Stadiums");
         _selection = Path.Combine(_folder, "selection.json");
         if (!Directory.Exists(_folder)) return;
@@ -107,7 +109,7 @@ public sealed class StadiumLibrary
     {
         using var stream = File.OpenRead(file);
         // Allow base64 for 64 full-resolution pictures, both paint layers and metadata.
-        long limit = typeof(T) == typeof(StadiumFile) ? 34L * 1024 * 1024 : 1024 * 1024;
+        long limit = typeof(T) == typeof(StadiumFile) ? DesignLimit : 1024 * 1024;
         if (stream.Length > limit) throw new InvalidDataException("Stadium file too large");
         return JsonSerializer.Deserialize<T>(stream) ?? throw new InvalidDataException("Empty stadium file");
     }
@@ -124,7 +126,9 @@ public sealed class StadiumLibrary
         Directory.CreateDirectory(_folder);
         string file = Path.Combine(_folder, FileName(design.Id));
         if (!_designs.ContainsKey(design.Id) && File.Exists(file)) throw new IOException("Stadium file already exists");
-        Write(file, design);
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(design);
+        if (json.Length > DesignLimit) throw new InvalidDataException("Stadium file too large");
+        MusicLibrary.Write(file, json, _designs.ContainsKey(design.Id));
         _designs[design.Id] = design.Copy();
     }
 

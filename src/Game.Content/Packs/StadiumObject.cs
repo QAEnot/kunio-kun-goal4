@@ -68,6 +68,12 @@ public sealed partial record StadiumObject(StadiumObjectKind Kind, bool Stands, 
     public const int MinSize = 8, MaxText = 32;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StadiumPicture? Picture { get; init; }
+    // A portable custom team badge stays attached until the editor picks a new team.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ReadOnlyMemory<byte>? Badge { get; init; }
+    public byte[]? ResolveBadge(Func<string, byte[]?> emblem) =>
+        Kind is StadiumObjectKind.Emblem or StadiumObjectKind.Flag && Team.Length > 0
+            ? Badge?.ToArray() ?? emblem(Team) : null;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StadiumSlide[]? Slides { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -96,6 +102,9 @@ public sealed partial record StadiumObject(StadiumObjectKind Kind, bool Stands, 
     {
         int w = Stands ? StadiumFile.StandWidth : StadiumFile.PitchWidth;
         int h = Stands ? StadiumFile.StandHeight : StadiumFile.PitchHeight;
+        if (Badge is { } badge && (Kind is not (StadiumObjectKind.Emblem or StadiumObjectKind.Flag)
+            || string.IsNullOrEmpty(Team) || badge.Length != T358SpriteImage.EmblemSize * T358SpriteImage.EmblemSize
+            || badge.Span.IndexOfAnyExceptInRange((byte)0, (byte)64) >= 0)) return false;
         if (!StadiumLayers.ValidName(Name) || !StadiumLayers.ValidName(Group) ||
             (Kind == StadiumObjectKind.Animation) != (Animation != null) || Animation?.Valid() == false) return false;
         if ((Kind is StadiumObjectKind.Drum or StadiumObjectKind.Smoke or StadiumObjectKind.Confetti) != (Effect != null))
@@ -126,7 +135,7 @@ public sealed partial record StadiumObject(StadiumObjectKind Kind, bool Stands, 
             throw new ArgumentException("Invalid stadium object or destination");
         if (Hidden || Effect != null || Animation != null) return; // Procedural elements are composed with moving fabric.
         const int size = T358SpriteImage.EmblemSize;
-        byte[]? badge = Kind is StadiumObjectKind.Emblem or StadiumObjectKind.Flag && Team.Length > 0 ? emblem(Team) : null;
+        byte[]? badge = ResolveBadge(emblem);
         if (badge != null && badge.Length != size * size) throw new ArgumentException("Invalid team emblem");
         if (Kind == StadiumObjectKind.Emblem && badge == null) return;
 

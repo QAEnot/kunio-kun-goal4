@@ -157,7 +157,7 @@ public partial class StadiumEditor
         _badgeTeam.ItemSelected += i =>
         {
             if (_syncing || SelectedObject is not { } item) return;
-            Replace(item with { Team = _teams[(int)i] });
+            Replace(item with { Team = _teams[(int)i], Badge = null });
         };
         BuildCrowdTools();
         BuildBoardTools();
@@ -251,7 +251,13 @@ public partial class StadiumEditor
             _badgeTeam.SetItemDisabled(0, item.Kind == StadiumObjectKind.Emblem);
             for (int i = 1; i < _teams.Count; i++) _badgeTeam.AddItem(_team.GetItemText(i));
             _badgeTeam.Selected = _teams.IndexOf(item.Team);
-            if (_badgeTeam.Selected < 0) _badgeTeam.Text = L("Нет команды ", "Missing team ") + item.Team;
+            if (item.Badge != null)
+            {
+                _badgeTeam.AddItem(L("Из архива • ", "Archived • ") + item.Team);
+                _badgeTeam.Selected = _teams.Count;
+                _badgeTeam.SetItemDisabled(_teams.Count, true);
+            }
+            else if (_badgeTeam.Selected < 0) _badgeTeam.Text = L("Нет команды ", "Missing team ") + item.Team;
             ShowInk();
         }
         _syncing = false;
