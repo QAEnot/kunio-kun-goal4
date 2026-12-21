@@ -199,6 +199,8 @@ public partial class StadiumEditor : VBoxContainer
             Text = L("Трибуны видны после гола и в перерыве. Область табло защищена.", "Stands appear after goals and at half-time. The scoreboard is protected.") });
         _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         var sharing = Row(this, _status);
+        AddButton(sharing, L("Галерея", "Gallery"), () => BrowseStadiums());
+        AddButton(sharing, L("Автор и описание…", "Author and description…"), EditCredits);
         ArchiveButton(sharing, false);
         ArchiveButton(sharing, true);
         Open(_library.For()?.Copy() ?? _library.Designs.FirstOrDefault()?.Copy() ?? NewFile());
@@ -411,6 +413,7 @@ public partial class StadiumEditor : VBoxContainer
     public override void _Process(double delta)
     {
         if (!IsVisibleInTree()) return;
+        if (_browser?.Visible == true) { TickBrowser(delta); return; }
         if (_sceneSkin != null) TickScene(delta);
         if (_clipWindow?.Visible == true) TickAnimation(delta);
         if (_presetWindow?.Visible == true) AdvancePreset(delta);
@@ -532,6 +535,7 @@ public partial class StadiumEditor : VBoxContainer
         SmokeGallery();
         SmokeLayersAndAnimation();
         SmokeArchive();
+        SmokeBrowser();
         GD.Print("KUNIO SMOKE STADIUM pitch, stands, PNG, undo, save, assignment and weather OK");
     }
 

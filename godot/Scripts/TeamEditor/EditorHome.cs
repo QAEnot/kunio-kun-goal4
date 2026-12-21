@@ -51,7 +51,17 @@ public partial class EditorHome : MarginContainer
         view.AddChild(_preview);
         _stands.Text = L("Показать трибуны", "Show stands");
         _stands.Toggled += _ => Render();
-        view.AddChild(_stands);
+        var previewTools = new HBoxContainer();
+        view.AddChild(previewTools);
+        _stands.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        previewTools.AddChild(_stands);
+        var gallery = new Button { Text = L("Галерея стадионов", "Stadium gallery") };
+        previewTools.AddChild(gallery);
+        gallery.Pressed += () =>
+        {
+            sections.CurrentTab = 3;
+            stadiums.BrowseStadiums(select: Guid.TryParse(Key(_ground), out var id) ? id : null);
+        };
         var options = new VBoxContainer { CustomMinimumSize = new Vector2(322, 0), Alignment = BoxContainer.AlignmentMode.Center };
         options.AddThemeConstantOverride("separation", 9);
         body.AddChild(options);
