@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 494 из 495 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 495 из 497 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -406,6 +406,7 @@
 | E36.d | &nbsp;&nbsp;&nbsp;&nbsp;[Distinguish the two teams on the classic career pitch](tasks/E36-career/d-field-kits/TASK.md) | ✅ | 30m | E36.c | → codex |
 | E36.e | &nbsp;&nbsp;&nbsp;&nbsp;[Play a shared Japan season with six network players](tasks/E36-career/e-network/TASK.md) | ✅ | 60m | E36.d | → codex |
 | E36.f | &nbsp;&nbsp;&nbsp;&nbsp;[Share captain saves and manage a cooperative squad](tasks/E36-career/f-coop/TASK.md) | ✅ | 60m | E36.e | → codex |
+| E36.g | &nbsp;&nbsp;&nbsp;&nbsp;[Verify the numbered career round translations](tasks/E36-career/g-round-text/TASK.md) | ✅ | 15m | E36.f | → codex |
 | E37 | **[Security hardening for online play and updates](tasks/E37-security/GROUP.md)** | ✅ |  |  |  |
 | E37.1 | &nbsp;&nbsp;&nbsp;&nbsp;**[Verify the origin of executable updates](tasks/E37-security/01-updates/GROUP.md)** | ✅ |  | E37.a |  |
 | E37.1.a | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Define publisher trust and plan signing and verification](tasks/E37-security/01-updates/a-trust/TASK.md) | ✅ | 50m | E37.a | → codex |
@@ -492,7 +493,7 @@
 | E40.c | &nbsp;&nbsp;&nbsp;&nbsp;[Import PNG images as movable stadium objects](tasks/E40-stadiums/c-png/TASK.md) | ✅ | 30m | E40.b | → codex |
 | E40.d | &nbsp;&nbsp;&nbsp;&nbsp;[Reuse imported pictures across stadiums](tasks/E40-stadiums/d-library/TASK.md) | ✅ | 35m | E40.c | → codex |
 | E40.e | &nbsp;&nbsp;&nbsp;&nbsp;[Rotate stadium advertising text and images during matches](tasks/E40-stadiums/e-boards/TASK.md) | ✅ | 40m | E40.d | → codex |
-| E41 | **[Content editor and match testing](tasks/E41-content-editor/GROUP.md)** | ✅ |  | E40 |  |
+| E41 | **[Content editor and match testing](tasks/E41-content-editor/GROUP.md)** | ◐ |  | E40 |  |
 | E41.a | &nbsp;&nbsp;&nbsp;&nbsp;[Edit stand tiles, load local music and test matches from KunioEditor](tasks/E41-content-editor/a-workshop/TASK.md) | ✅ | 55m | E40.e | → codex |
 | E41.b | &nbsp;&nbsp;&nbsp;&nbsp;[Animate stadium crowds and preview match reactions](tasks/E41-content-editor/b-crowd/TASK.md) | ✅ | 55m | E41.a | → codex |
 | E41.c | &nbsp;&nbsp;&nbsp;&nbsp;[Animate flags and fabric banners and import fan PNG sheets](tasks/E41-content-editor/c-cloth/TASK.md) | ✅ | 45m | E41.b | → codex |
@@ -503,6 +504,7 @@
 | E41.h | &nbsp;&nbsp;&nbsp;&nbsp;[Browse stadium thumbnails, animations and music with creator information](tasks/E41-content-editor/h-stadium-gallery/TASK.md) | ✅ | 55m | E41.g | → codex |
 | E41.i | &nbsp;&nbsp;&nbsp;&nbsp;[Stabilize Windows exports and check the workshop increment](tasks/E41-content-editor/i-checkpoint/TASK.md) | ✅ | 55m | E41.h | → codex |
 | E41.j | &nbsp;&nbsp;&nbsp;&nbsp;[Include the approved NSF collection in release archives](tasks/E41-content-editor/j-music-release/TASK.md) | ✅ | 30m | E41.i | → codex |
+| E41.k | &nbsp;&nbsp;&nbsp;&nbsp;[Share stadium objects and animated groups through a live catalogue](tasks/E41-content-editor/k-object-catalogue/TASK.md) | ☐ ▶ | 55m | E41.j | → codex |
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ✅ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ✅ | 60m | E5.a | → claude |

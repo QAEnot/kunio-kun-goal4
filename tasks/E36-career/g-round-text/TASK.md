@@ -1,7 +1,7 @@
 ---
 id: E36.g
 title: Verify the numbered career round translations
-status: todo
+status: done
 estimate: 15m
 depends: E36.f
 scope: godot/Scripts/Net/LobbyScreen.cs; godot/Scripts/Ui/Screens/DraftScreen.cs; tests/Game.Content.Tests/TextTests.cs; tasks/E36-career/g-round-text/
@@ -24,4 +24,4 @@ Change translations, gameplay, network formats or weaken the text scan.
 ## Verify
 Run Game.Content.Tests and Godot client smoke.
 ## Done when
-- [ ] Both screens resolve the existing keys and the suite passes.
+- [x] Both screens resolve the existing keys and the suite passes.

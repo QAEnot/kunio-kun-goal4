@@ -576,7 +576,7 @@ public partial class LobbyScreen : Control
                 season.Points, ClassicCareer.RequiredPoints), UiColors.Other));
             if (season.End == CareerEnd.None)
             {
-                lines.Add(new(_text[season.Round < 0 ? "career.league" : "career.round" + season.Round], UiColors.Tab));
+                lines.Add(new(_text[season.Round < 0 ? "career.league" : $"career.round{season.Round}"], UiColors.Tab));
                 lines.Add(new(_text["career.rival"] + " — " + _text["team." + season.Rival], UiColors.Text));
                 if (season.Round < 0)
                     lines.Add(new(_text.Format("net.career.fixture", season.Meetings + 1, season.Award), UiColors.Other));
