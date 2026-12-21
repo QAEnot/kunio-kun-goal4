@@ -50,14 +50,16 @@ public partial class StadiumEditor
         var pads = new byte[4];
         const int width = ModernView.WideWidth, height = ModernView.WideHeight;
         var pixels = new byte[width * height];
-        bool field = false, stands = false;
-        for (int step = 0; step < 40 && !stands; step++)
+        bool field = false, stands = false, changed = false;
+        for (int step = 0; step < 80 && !changed; step++)
         {
             if (step == 18) ram[0x59] = 7;
             p.Step(ram, rom, pads, frame =>
             {
                 bool kickoff = step == 14 && p.FieldViewRendered && !field;
-                bool halftime = p.StadiumRendered && p.State.Palette[0] == 0x0F && p.State.Palette[1] == 0x30 && !stands;
+                bool secondSlide = p.Frames > 120;
+                bool halftime = p.StadiumRendered && p.State.Palette[0] == 0x0F && p.State.Palette[1] == 0x30 &&
+                    (secondSlide ? !changed : !stands);
                 if (!kickoff && !halftime) return;
                 ModernView.Compose(p, frame, pixels);
                 if (kickoff) field = true;
@@ -70,16 +72,26 @@ public partial class StadiumEditor
                     int y = logo.Y - p.StadiumScrollY - ModernView.PillarboxTop;
                     if (pixels[y * width + x] != logo.Picture!.Pixels.Span[6] - 1)
                         throw new InvalidOperationException("PNG missing on half-time board");
-                    stands = true;
+                    var board = file.Objects[3];
+                    var expected = board.BannerPixels(Settings.ClientText.Font(), secondSlide ? 1 : 0);
+                    int left = (width - 256) / 2 + board.X - p.StadiumScrollX;
+                    int top = board.Y - p.StadiumScrollY - ModernView.PillarboxTop;
+                    // Middle of the banner is clear of the two fixed logos and the figures below.
+                    for (int row = 10; row < 38; row++)
+                    for (int col = 64; col < 192; col++)
+                        if (pixels[(top + row) * width + left + col] != expected[row * board.Width + col] - 1)
+                            throw new InvalidOperationException($"Board frame {p.Frames} at {col},{row}");
+                    if (secondSlide) changed = true;
+                    else stands = true;
                 }
                 if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is not { } dir) return;
                 var rgb = new byte[pixels.Length * 3];
                 new NesPalette(KunioSession.Palette!).ToRgb(pixels, rgb);
                 using var image = Image.CreateFromData(width, height, false, Image.Format.Rgb8, rgb);
-                image.SavePng(System.IO.Path.Combine(dir, kickoff ? "stadium-kickoff.png" : "stadium-break.png"));
+                image.SavePng(System.IO.Path.Combine(dir, kickoff ? "stadium-kickoff.png" : secondSlide ? "stadium-ad.png" : "stadium-break.png"));
             });
         }
-        if (!field || !stands) throw new InvalidOperationException("Stadium match");
+        if (!field || !stands || !changed) throw new InvalidOperationException($"Stadium match {field}/{stands}/{changed}");
     }
 
     private void BuildObjects(VBoxContainer inspector)
@@ -107,12 +119,9 @@ public partial class StadiumEditor
             if (_syncing || SelectedObject is not { } item) return;
             Replace(item with { Team = _teams[(int)i] });
         };
+        BuildBoardTools();
         _captionRow = Row(_properties, new Label { Text = L("Текст", "Text") }, _caption);
-        _caption.TextChanged += s =>
-        {
-            if (_syncing || SelectedObject is not { } item) return;
-            Replace(item with { Text = s });
-        };
+        _caption.TextChanged += EditCaption;
         for (int i = 0; i < 4; i += 2)
         {
             var row = Row(_properties);
@@ -178,7 +187,9 @@ public partial class StadiumEditor
     private void SelectItem(int index)
     {
         _syncing = true;
+        int page = index == _selectedObject ? _page : 0;
         _selectedObject = index;
+        SelectSlide(page);
         _objectList.Selected = _indices.IndexOf(index);
         _properties.Visible = SelectedObject != null;
         _collectPicture.Visible = SelectedObject?.Picture != null;
@@ -188,10 +199,8 @@ public partial class StadiumEditor
             _lower.Disabled = _objectList.Selected <= 0;
             _raise.Disabled = _objectList.Selected == _indices.Count - 1;
             _badgeRow.Visible = item.Kind is StadiumObjectKind.Emblem or StadiumObjectKind.Flag;
-            _captionRow.Visible = item.Kind == StadiumObjectKind.Banner;
             _pictureTools.Visible = item.Picture != null;
             _colours.Visible = item.Kind != StadiumObjectKind.Emblem && item.Picture == null;
-            _caption.Text = item.Text;
             _badgeTeam.Clear();
             _badgeTeam.AddItem(L("Без эмблемы", "No emblem"));
             _badgeTeam.SetItemDisabled(0, item.Kind == StadiumObjectKind.Emblem);

@@ -16,7 +16,7 @@ internal static class StadiumChoice
     internal static void Choose(StadiumFile? design) { Selected = design; Chosen = true; }
     internal static void Reset() { Selected = null; Chosen = false; }
 
-    internal static StadiumSkin? Skin(StadiumFile? design)
+    internal static StadiumSkin? Skin(StadiumFile? design, bool animate = true, int selected = -1, int slide = 0)
     {
         if (design == null) return null;
         if (design.Objects.Length == 0) return new StadiumSkin(design.Field, design.Stands, design.Colours, design.Pattern);
@@ -30,8 +30,26 @@ internal static class StadiumChoice
             if (!badges.TryGetValue(team, out var badge)) badges[team] = badge = Emblem(team);
             return badge;
         }
-        foreach (var item in design.Objects) item.Draw(item.Stands ? stands : field, font, Badge);
-        return new StadiumSkin(field, stands, design.Colours, design.Pattern);
+        bool animated = animate && design.Objects.Any(o => o.Slides is { Length: > 1 });
+        var fieldOwners = animated ? new byte[field.Length] : null;
+        var standOwners = animated ? new byte[stands.Length] : null;
+        for (int i = 0; i < design.Objects.Length; i++)
+        {
+            var item = design.Objects[i];
+            item.Draw(item.Stands ? stands : field, font, Badge, item.Stands ? standOwners : fieldOwners,
+                (byte)(i + 1), i == selected && item.Slides != null ? slide : 0);
+        }
+        var skin = new StadiumSkin(field, stands, design.Colours, design.Pattern);
+        if (!animated) return skin;
+        for (int i = 0; i < design.Objects.Length; i++)
+        {
+            var item = design.Objects[i];
+            if (item.Slides is not { Length: > 1 } pages) continue;
+            skin.AddBoard(item.Stands, item.X, item.Y, item.Width, item.Height,
+                (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1),
+                pages.Select(s => s.Seconds).ToArray(), index => item.BannerPixels(font, index));
+        }
+        return skin;
     }
 
     // Use slot zero for transparency so black outlines survive conversion to the NES palette.

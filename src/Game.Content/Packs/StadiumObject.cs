@@ -45,6 +45,15 @@ public sealed class StadiumPicture
         Pixels.Span[((2 * y + 1) * Height / (2 * height)) * Width + (2 * x + 1) * Width / (2 * width)];
 }
 
+/// <summary>One timed advertisement. Pictures are embedded at up to board resolution.</summary>
+public sealed record StadiumSlide(string Text, int Seconds = 2, StadiumPicture? Picture = null)
+{
+    public const int Limit = 12, MaxSeconds = 60, MaxWidth = 256, MaxHeight = 96;
+    internal bool Valid() => Seconds is >= 1 and <= MaxSeconds && Text is { Length: <= StadiumObject.MaxText } &&
+        !Array.Exists(Text.ToCharArray(), char.IsControl) &&
+        (Picture == null || (Picture.Width <= MaxWidth && Picture.Height <= MaxHeight && Text.Length == 0));
+}
+
 /// <summary>One non-destructive layer. Positions are in background pixels, colours are NES index + 1.</summary>
 public sealed record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, int Y, int Width, int Height,
     byte Primary, byte Secondary, string Team = "", string Text = "")
@@ -52,12 +61,16 @@ public sealed record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, i
     public const int MinSize = 8, MaxText = 32;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StadiumPicture? Picture { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StadiumSlide[]? Slides { get; init; }
     [JsonIgnore] public int Minimum => Kind == StadiumObjectKind.Picture ? 1 : MinSize;
 
     internal bool Valid()
     {
         int w = Stands ? StadiumFile.StandWidth : StadiumFile.PitchWidth;
         int h = Stands ? StadiumFile.StandHeight : StadiumFile.PitchHeight;
+        if (Slides != null && (Kind != StadiumObjectKind.Banner || Slides.Length is < 1 or > StadiumSlide.Limit ||
+            Array.Exists(Slides, slide => slide == null || !slide.Valid()))) return false;
         return Enum.IsDefined(Kind) && (Kind == StadiumObjectKind.Picture) == (Picture != null) &&
             (Picture == null || (Picture.Width <= w && Picture.Height <= h)) &&
             Width >= Minimum && Width <= w && Height >= Minimum && Height <= h &&
@@ -69,19 +82,18 @@ public sealed record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, i
 
     /// <summary>Rasterize once when opening a match, or when the editor preview changes.
     /// The live skin still protects the scoreboard and applies the game's palette fade.</summary>
-    public void Draw(byte[] layer, PixelFont font, Func<string, byte[]?> emblem)
+    public void Draw(byte[] layer, PixelFont font, Func<string, byte[]?> emblem,
+        byte[]? owners = null, byte owner = 0, int slide = 0)
     {
         int stride = Stands ? StadiumFile.StandWidth : StadiumFile.PitchWidth;
-        if (!Valid() || layer.Length != stride * (Stands ? StadiumFile.StandHeight : StadiumFile.PitchHeight))
+        if (!Valid() || (owners != null && owners.Length != layer.Length) || layer.Length != stride * (Stands ? StadiumFile.StandHeight : StadiumFile.PitchHeight))
             throw new ArgumentException("Invalid stadium object or destination");
         const int size = T358SpriteImage.EmblemSize;
         byte[]? badge = Kind is StadiumObjectKind.Emblem or StadiumObjectKind.Flag && Team.Length > 0 ? emblem(Team) : null;
         if (badge != null && badge.Length != size * size) throw new ArgumentException("Invalid team emblem");
         if (Kind == StadiumObjectKind.Emblem && badge == null) return;
 
-        int textWidth = Kind == StadiumObjectKind.Banner ? PixelFont.Measure(Text) : 0;
-        var glyphs = new byte[textWidth * PixelFont.Size];
-        if (textWidth > 0) font.Draw(glyphs, textWidth, 0, 0, Text, Secondary);
+        var board = Kind == StadiumObjectKind.Banner ? BannerPixels(font, slide) : null;
 
         for (int y = 0; y < Height; y++)
         for (int x = 0; x < Width; x++)
@@ -91,11 +103,43 @@ public sealed record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, i
                 StadiumObjectKind.Picture => Picture!.Sample(x, y, Width, Height),
                 StadiumObjectKind.Emblem => badge![y * size / Height * size + x * size / Width],
                 StadiumObjectKind.Flag => Flag(x, y, badge),
-                StadiumObjectKind.Banner => Banner(x, y, glyphs, textWidth),
+                StadiumObjectKind.Banner => board![y * Width + x],
                 _ => Fan(x, y)
             };
-            if (ink != 0) layer[(Y + y) * stride + X + x] = ink;
+            if (ink == 0) continue;
+            int dest = (Y + y) * stride + X + x;
+            layer[dest] = ink;
+            if (owners != null) owners[dest] = owner;
         }
+    }
+
+    public byte[] BannerPixels(PixelFont font, int slide)
+    {
+        if (Kind != StadiumObjectKind.Banner || !Valid()) throw new InvalidOperationException("Invalid advertising board");
+        var page = Slides?[slide];
+        string text = page?.Text ?? Text;
+        int textWidth = PixelFont.Measure(text);
+        var glyphs = new byte[textWidth * PixelFont.Size];
+        if (textWidth > 0) font.Draw(glyphs, textWidth, 0, 0, text, Secondary);
+        var pixels = new byte[Width * Height];
+        for (int y = 0; y < Height; y++)
+        for (int x = 0; x < Width; x++)
+            pixels[y * Width + x] = Banner(x, y, glyphs, textWidth);
+
+        if (page?.Picture is { } picture)
+        {
+            int w = Width - 4, h = Height - 4;
+            if (w * picture.Height > h * picture.Width) w = Math.Max(1, h * picture.Width / picture.Height);
+            else h = Math.Max(1, w * picture.Height / picture.Width);
+            int start = (Height - h) / 2 * Width + (Width - w) / 2;
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                byte ink = picture.Sample(x, y, w, h);
+                if (ink != 0) pixels[start + y * Width + x] = ink;
+            }
+        }
+        return pixels;
     }
 
     private byte Banner(int x, int y, byte[] glyphs, int textWidth)

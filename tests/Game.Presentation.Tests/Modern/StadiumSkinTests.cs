@@ -8,6 +8,49 @@ namespace Kunio.Game.Presentation.Tests;
 public sealed class StadiumSkinTests
 {
     [Fact]
+    public void BoardsAdvanceEverySixtyPresentedFramesAndLoopIndependently()
+    {
+        var field = new byte[StadiumSkin.PitchSize];
+        var stands = new byte[StadiumSkin.StandSize];
+        var skin = new StadiumSkin(field, stands, new byte[6], 0);
+        field[0] = 1;
+        stands[0] = 2;
+        skin.AddBoard(false, 0, 0, 1, 1, field, 1, new[] { 1, 2 }, i => new[] { (byte)(11 + i) });
+        skin.AddBoard(true, 0, 0, 1, 1, stands, 2, new[] { 2, 2 }, i => new[] { (byte)(21 + i) });
+        for (int i = 0; i < 721; i++)
+        {
+            skin.TickBoards();
+            Assert.Equal(i / 60 % 3 == 0 ? 10 : 11, skin.FieldPixel(0, 0, 0, 0, 0x30, 0, 0));
+            Assert.Equal(i / 60 % 4 < 2 ? 20 : 21, skin.StandPixel(0, 0, 0, 0x30));
+        }
+    }
+
+    [Fact]
+    public void SwitchingKeepsOverlaysFadeAndScoreboardAndNeverRerenders()
+    {
+        var stands = new byte[StadiumSkin.StandSize];
+        int start = 32 * 512 + 286;
+        stands[start + 1] = 11;
+        var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], stands, new byte[6], 0);
+        var owners = new byte[stands.Length];
+        owners[start] = owners[start + 2] = 1;
+        int renders = 0;
+        skin.AddBoard(true, 286, 32, 3, 1, owners, 1, new[] { 1, 2 }, i =>
+        {
+            renders++;
+            return new byte[] { (byte)(0x21 + i), 4, 5 };
+        });
+        for (long second = 0; second < 16; second++)
+        {
+            skin.ShowBoards(second);
+            Assert.Equal(second % 3 == 0 ? 0x10 : 0x11, skin.StandPixel(286, 32, 0, 0x20));
+            Assert.Equal(10, skin.StandPixel(287, 32, 0, 0x30));
+            Assert.Equal(7, skin.StandPixel(288, 32, 7, 0x30));
+        }
+        Assert.Equal(2, renders);
+    }
+
+    [Fact]
     public void PatternPaintFadeWrapAndProtectedScoreboard()
     {
         var field = new byte[StadiumSkin.PitchSize];
@@ -28,6 +71,44 @@ public sealed class StadiumSkinTests
         Assert.Equal(0x22, skin.StandPixel(287, 32, 0, 0x30));
         Assert.Equal(9, skin.StandPixel(512 + 288, 32, 9, 0x30));
         Assert.Equal(9, skin.StandPixel(479, 143, 9, 0x30));
+    }
+
+    [SkippableFact]
+    public void LivePitchChangesButQuietResimulationDoesNotAdvanceTheBoard()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var chr = LocalAssets.Rom!.Chr;
+        var rom = new ClassicPrgRom(LocalAssets.Rom.Prg, chr);
+        var config = new MatchConfig(1, 0);
+        var ram = MatchStarter.Start(config, rom, 0x2468).Ram.ToArray();
+        var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], new byte[StadiumSkin.StandSize], new byte[6], 0);
+        var owners = new byte[StadiumSkin.PitchSize];
+        Array.Fill(owners, (byte)1);
+        skin.AddBoard(false, 0, 176, 1024, 32, owners, 1, new[] { 1, 1 },
+            i => Enumerable.Repeat((byte)(0x24 + i), 1024 * 32).ToArray());
+        var p = new ClassicPresentation(chr) { Field = new FieldLayer(), StadiumSkin = skin };
+        p.InterruptsFromState(ram);
+        p.StepState.Rules = new MatchRules(config);
+        var pads = new byte[4];
+        int visible = 0;
+        bool first = false, second = false;
+        for (int step = 0; step < 60 && visible < 115; step++)
+        {
+            p.Quiet = step >= 15 && step < 25;
+            p.Step(ram, rom, pads, _ =>
+            {
+                if (visible >= 40 && p.FieldViewRendered && p.State.Palette[13] == 0x30)
+                {
+                    byte ink = (byte)(0x23 + visible / 60 % 2);
+                    Assert.True(p.FieldPixels.Count(c => c == ink) > 4000, $"Board missing at shown frame {visible}");
+                    first |= visible < 60;
+                    second |= visible >= 60;
+                }
+                visible++;
+            });
+        }
+        Assert.True(first && second);
+        Assert.True(p.Frames > visible);
     }
 
     [SkippableTheory]

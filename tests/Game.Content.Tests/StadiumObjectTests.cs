@@ -96,6 +96,64 @@ public sealed class StadiumObjectTests : IDisposable
     }
 
     [Fact]
+    public void TimedBoardsRoundTripWithoutChangingLegacyBanners()
+    {
+        var font = PixelFont.Create();
+        var picture = new StadiumPicture(3, 1, new byte[] { 0, 64, 0 });
+        var sign = Sign with { Slides = [new(Sign.Text, 1), new("", 60, picture), new("ABC", 3)] };
+        var file = new StadiumFile { Name = "Rotation", Objects = [Sign, sign] };
+        var copy = file.Copy();
+        copy.Objects[1].Slides![1] = new("Changed");
+        var library = new StadiumLibrary(_root.FullName);
+        library.Save(file);
+        var saved = Assert.Single(new StadiumLibrary(_root.FullName).Designs).Objects;
+        Assert.Null(saved[0].Slides);
+        Assert.Equal(Sign.BannerPixels(font, 0), saved[1].BannerPixels(font, 0));
+        Assert.Equal(new[] { 1, 60, 3 }, saved[1].Slides!.Select(s => s.Seconds));
+        var pixels = saved[1].BannerPixels(font, 1);
+        Assert.Equal(64, pixels[24 * Sign.Width + 128]);
+        Assert.Equal(Sign.Primary, pixels[24 * Sign.Width + 72]);
+        Assert.Equal(Sign.Secondary, pixels[0]);
+    }
+
+    [Fact]
+    public void InvalidSlidesDoNotReplaceAValidFile()
+    {
+        var lib = new StadiumLibrary(_root.FullName);
+        var file = new StadiumFile { Name = "Safe", Objects = [Sign] };
+        lib.Save(file);
+        var picture = new StadiumPicture(1, 1, new byte[] { 2 });
+        foreach (var item in new[]
+        {
+            Sign with { Slides = [] },
+            Sign with { Slides = [null!] },
+            Sign with { Slides = [new("No", 0)] },
+            Sign with { Slides = [new("No", 61)] },
+            Sign with { Slides = [new("No", Picture: picture)] },
+            Sign with { Slides = [new(new string('x', 33))] },
+            Sign with { Kind = StadiumObjectKind.Fans, Slides = [new("No")] },
+            Sign with { Slides = Enumerable.Repeat(new StadiumSlide("No"), StadiumSlide.Limit + 1).ToArray() }
+        })
+            Assert.Throws<InvalidDataException>(() => lib.Save(file with { Objects = [item] }));
+        Assert.Null(Assert.Single(new StadiumLibrary(_root.FullName).Designs).Objects[0].Slides);
+    }
+
+    [Fact]
+    public void OnlyOpaquePixelsTakeOwnershipFromABoard()
+    {
+        var layer = new byte[StadiumFile.StandWidth * StadiumFile.StandHeight];
+        var owners = new byte[layer.Length];
+        var font = PixelFont.Create();
+        var overlay = Sign with { Kind = StadiumObjectKind.Picture, Width = 2, Height = 1,
+            Picture = new StadiumPicture(2, 1, new byte[] { 0, 3 }) };
+        Sign.Draw(layer, font, _ => null, owners, 1);
+        overlay.Draw(layer, font, _ => null, owners, 2);
+        int start = Sign.Y * StadiumFile.StandWidth;
+        Assert.Equal(1, owners[start]);
+        Assert.Equal(2, owners[start + 1]);
+    }
+
+    [Fact]
     public void MalformedObjectsAreRejectedBeforeWrite()
     {
         var lib = new StadiumLibrary(_root.FullName);

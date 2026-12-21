@@ -315,6 +315,7 @@ public partial class StadiumEditor : VBoxContainer
     private void Edit()
     {
         if (_filling) return;
+        _play.ButtonPressed = false;
         _dirty = _pending = true;
         Message("");
         Buttons();
@@ -370,7 +371,14 @@ public partial class StadiumEditor : VBoxContainer
 
     public override void _Process(double delta)
     {
-        if (!_pending || !IsVisibleInTree()) return;
+        if (!IsVisibleInTree()) return;
+        if (_play.ButtonPressed)
+        {
+            long previous = (long)_elapsed;
+            _elapsed += delta;
+            if ((long)_elapsed != previous) _pending = true;
+        }
+        if (!_pending) return;
         _pending = false;
         try { RenderPreview(); }
         catch (InvalidOperationException e) { Message(e.Message); }
@@ -443,6 +451,7 @@ public partial class StadiumEditor : VBoxContainer
         Replace(SelectedObject! with { X = 224, Y = 56 });
         RenderPreview();
         SmokePicture();
+        SmokeSlides();
         RenderPreview();
         Capture("stadium-stands", 512);
         Assign(true);
@@ -456,6 +465,7 @@ public partial class StadiumEditor : VBoxContainer
             file.Objects[2].Text != "ВПЕРЁД!" || file.Objects[5].X != 224)
             throw new InvalidOperationException("Stadium objects reload");
         SmokeObjectMatch(file);
+        GD.Print("KUNIO SMOKE STADIUM BOARDS timing, slide order, undo, gallery, preview loop and half-time switch OK");
         GD.Print("KUNIO SMOKE STADIUM PNG OBJECTS alpha, resize, move, replace, undo, copy and match reload OK");
         GD.Print("KUNIO SMOKE STADIUM OBJECTS emblem, banner, flags, fans, mouse, undo, reorder and reload OK");
         var menu = new Ui.Screens.MatchSettingsScreen(_text, new MatchConfig(), library.Designs.ToArray(), file);
@@ -477,7 +487,7 @@ public partial class StadiumEditor : VBoxContainer
             _pixels = new byte[Paint.Length];
             _rgb = new byte[Paint.Length * 3];
         }
-        map.Render(StadiumChoice.Skin(_draft)!, Stands, _pixels);
+        map.Render(PreviewSkin(), Stands, _pixels);
         new NesPalette(KunioSession.Palette!).ToRgb(_pixels, _rgb);
         using var image = Image.CreateFromData(MapWidth, MapHeight, false, Image.Format.Rgb8, _rgb);
         _canvas.UpdateImage(image, _pixels, Paint);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Kunio.Game.Presentation.Modern
 {
@@ -26,6 +27,78 @@ namespace Kunio.Game.Presentation.Modern
             if (data == null || data.Length != length || Array.Exists(data, c => c > 64))
                 throw new ArgumentException("Invalid stadium layer.");
             return (byte[])data.Clone();
+        }
+
+        // A visible pixel belongs to at most one board, even with many overlapping objects.
+        // Store only those pixels. Rendering a frame never allocates or calls the editor.
+        private sealed class Board
+        {
+            public byte[] Layer = null!;
+            public int[] Destination = null!, Seconds = null!;
+            public byte[][] Pages = null!;
+            public int Cycle, Current = -1;
+        }
+        private readonly List<Board> _boards = new List<Board>();
+        private long _shownFrames;
+
+        public void AddBoard(bool stands, int x, int y, int width, int height, byte[] owners, byte owner,
+            int[] seconds, Func<int, byte[]> render)
+        {
+            byte[] layer = stands ? _stands : _field;
+            int stride = stands ? StandWidth : FieldLayer.Width;
+            if (width <= 0 || height <= 0 || x < 0 || y < 0 || x > stride - width ||
+                y > layer.Length / stride - height || owners.Length != layer.Length || seconds.Length < 2)
+                throw new ArgumentException("Invalid advertising board");
+            var source = new List<int>();
+            var destination = new List<int>();
+            for (int j = 0; j < height; j++)
+            for (int i = 0; i < width; i++)
+            {
+                int offset = (y + j) * stride + x + i;
+                if (owners[offset] != owner) continue;
+                source.Add(j * width + i);
+                destination.Add(offset);
+            }
+            if (source.Count == 0) return;
+            var board = new Board { Layer = layer, Destination = destination.ToArray(),
+                Seconds = (int[])seconds.Clone(), Pages = new byte[seconds.Length][] };
+            for (int i = 0; i < seconds.Length; i++)
+            {
+                if (seconds[i] <= 0) throw new ArgumentOutOfRangeException(nameof(seconds));
+                board.Cycle = checked(board.Cycle + seconds[i]);
+                var pixels = render(i);
+                if (pixels.Length != width * height) throw new ArgumentException("Invalid board pixels");
+                var page = board.Pages[i] = new byte[source.Count];
+                for (int k = 0; k < page.Length; k++)
+                {
+                    byte value = pixels[source[k]];
+                    if (value == 0 || value > 64) throw new ArgumentException("Invalid board ink");
+                    page[k] = value;
+                }
+            }
+            _boards.Add(board);
+        }
+
+        public void ShowBoards(long seconds)
+        {
+            if (seconds < 0) throw new ArgumentOutOfRangeException(nameof(seconds));
+            foreach (var board in _boards)
+            {
+                int time = (int)(seconds % board.Cycle), page = 0;
+                while (time >= board.Seconds[page]) time -= board.Seconds[page++];
+                if (page == board.Current) continue;
+                board.Current = page;
+                byte[] data = board.Pages[page];
+                for (int i = 0; i < data.Length; i++) board.Layer[board.Destination[i]] = data[i];
+            }
+        }
+
+        // MatchRate.FramesPerStep keeps presentation at 60 frames/second at each simulation rate.
+        internal void TickBoards()
+        {
+            if (_boards.Count == 0) return;
+            if (_shownFrames % 60 == 0) ShowBoards(_shownFrames / 60);
+            _shownFrames++;
         }
 
         private static byte Tint(byte ink, byte original, byte white) =>
