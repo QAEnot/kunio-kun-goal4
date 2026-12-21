@@ -19,7 +19,7 @@ internal static class StadiumChoice
     internal static StadiumSkin? Skin(StadiumFile? design, bool animate = true, int selected = -1, int slide = 0)
     {
         if (design == null) return null;
-        if (design.Objects.Length == 0) return new StadiumSkin(design.Field, design.Stands, design.Colours, design.Pattern);
+        if (design.Objects.Length == 0) return new StadiumSkin(design.Field, design.Stands, design.Colours, design.Pattern, design.Tiles);
 
         var field = (byte[])design.Field.Clone();
         var stands = (byte[])design.Stands.Clone();
@@ -39,7 +39,7 @@ internal static class StadiumChoice
             item.Draw(item.Stands ? stands : field, font, Badge, item.Stands ? standOwners : fieldOwners,
                 (byte)(i + 1), i == selected && item.Slides != null ? slide : 0);
         }
-        var skin = new StadiumSkin(field, stands, design.Colours, design.Pattern);
+        var skin = new StadiumSkin(field, stands, design.Colours, design.Pattern, design.Tiles);
         if (!animated) return skin;
         for (int i = 0; i < design.Objects.Length; i++)
         {

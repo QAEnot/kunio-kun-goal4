@@ -24,18 +24,20 @@ public sealed record StadiumFile
     [JsonRequired] public byte[] Field { get; init; } = new byte[PitchWidth * PitchHeight];
     [JsonRequired] public byte[] Stands { get; init; } = new byte[StandWidth * StandHeight];
 
+    public byte[] Tiles { get; init; } = new byte[512 * 128];
+
     public const int MaxObjects = 64;
     public StadiumObject[] Objects { get; init; } = Array.Empty<StadiumObject>();
 
     public StadiumFile Copy() => this with { Objects = Objects.Select(o =>
-        o.Slides == null ? o : o with { Slides = o.Slides.ToArray() }).ToArray(), Colours = Colours.ToArray(), Field = Field.ToArray(), Stands = Stands.ToArray() };
+        o.Slides == null ? o : o with { Slides = o.Slides.ToArray() }).ToArray(), Tiles = Tiles.ToArray(), Colours = Colours.ToArray(), Field = Field.ToArray(), Stands = Stands.ToArray() };
 
     internal void Validate()
     {
         static bool Pixels(byte[]? a, int size) => a != null && a.Length == size && Array.TrueForAll(a, v => v <= 64);
         if (Version != 1 || Id == Guid.Empty || string.IsNullOrWhiteSpace(Name) || Name.Length > 40 || Name.Any(char.IsControl)
             || Music is not { Length: <= 64 } || Pattern is < 0 or > 3 || !Pixels(Colours, 6)
-            || !Pixels(Field, PitchWidth * PitchHeight) || !Pixels(Stands, StandWidth * StandHeight))
+            || !Pixels(Tiles, 512 * 128) || !Pixels(Field, PitchWidth * PitchHeight) || !Pixels(Stands, StandWidth * StandHeight))
             throw new InvalidDataException("Invalid stadium file");
         if (Objects == null || Objects.Length > MaxObjects || Objects.Any(o => o == null || !o.Valid()))
             throw new InvalidDataException("Invalid stadium object");

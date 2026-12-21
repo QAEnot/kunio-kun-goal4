@@ -11,6 +11,12 @@ namespace Kunio.Game.Presentation.Modern
         private readonly byte[] _slots = new byte[StadiumSkin.PitchSize], _palette = new byte[16];
         private readonly byte[] _stands = new byte[StadiumSkin.StandSize];
 
+        private readonly int[] _layout = new int[64 * 30];
+        private readonly byte[] _atlas = new byte[StadiumSkin.AtlasWidth * StadiumSkin.AtlasHeight];
+        public ReadOnlySpan<byte> OriginalStands => _stands;
+        public ReadOnlySpan<byte> Atlas => _atlas;
+        public int TileAt(int x, int y) => _layout[(y >> 3) * 64 + (x >> 3)] + (y & 7) * StadiumSkin.AtlasWidth + (x & 7);
+
         public StadiumPreview(ClassicPrgRom rom, byte[] chr, StadiumArt? art, FieldSurface surface)
         {
             var config = new MatchConfig(1, 0, surface: surface);
@@ -50,6 +56,13 @@ namespace Kunio.Game.Presentation.Modern
                         presentation.State.Palette[1] != 0x30) return;
                     StadiumArt.RenderWide(presentation.State, art, 0, 0, _stands, StadiumSkin.StandWidth,
                         0, 0, StadiumSkin.StandWidth, StadiumSkin.StandHeight, 0, 0);
+                    for (int i = 0; i < _layout.Length; i++)
+                        StadiumArt.Sample(presentation.State, art, (i % 64) * 8, (i / 64) * 8, out _layout[i]);
+                    for (int i = 0; i < _atlas.Length; i++)
+                    {
+                        int x = i % StadiumSkin.AtlasWidth, y = i / StadiumSkin.AtlasWidth;
+                        _atlas[i] = StadiumArt.TileColour(presentation.State, art, (y >> 3) * 16 + (x >> 3 & 15), x >> 7, x, y);
+                    }
                     stands = true;
                 });
             }
@@ -61,7 +74,8 @@ namespace Kunio.Game.Presentation.Modern
             if (stands)
             {
                 for (int i = 0; i < _stands.Length; i++)
-                    pixels[i] = skin.StandPixel(i % StadiumSkin.StandWidth, i / StadiumSkin.StandWidth, _stands[i], 0x30);
+                    pixels[i] = skin.StandPixel(i % StadiumSkin.StandWidth, i / StadiumSkin.StandWidth, _stands[i], 0x30,
+                        TileAt(i % StadiumSkin.StandWidth, i / StadiumSkin.StandWidth));
                 return;
             }
             for (int i = 0; i < _slots.Length; i++)

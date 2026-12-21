@@ -285,7 +285,9 @@ public partial class RomPicker : Control
             foreach (string s in skipped) loaded += "\n" + _text.Format("boot.mod_skipped", s);
             _menu.Show(loaded, ok: true, skippedMods: skipped.Count > 0);
             SetLoaded(true, network: true);
-            if (Kunio.Client.TeamEditor.TeamEditorView.Requested())                   // E7.k: the team editor's executable
+            if (EditorTest.Start(OS.GetCmdlineUserArgs()))
+                GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.WeatherView.MatchScene);
+            else if (Kunio.Client.TeamEditor.TeamEditorView.Requested())                   // E7.k: the team editor's executable
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.TeamEditor.TeamEditorView.ScenePath);
             else if (VersionLauncher.TakeJoin() is { } join)                    // E30.i: started to join a room (the updater, a version start)
             {

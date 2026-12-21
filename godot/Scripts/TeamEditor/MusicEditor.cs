@@ -13,6 +13,7 @@ namespace Kunio.Client.TeamEditor;
 /// <summary>Desktop library. Checking rows imports several subsongs, editing a row keeps its own draft.</summary>
 public partial class MusicEditor : VBoxContainer
 {
+    private readonly LineEdit _filter = new() { ClearButtonEnabled = true };
     private readonly Tree _tree = new() { Columns = 2, HideRoot = true, SizeFlagsVertical = SizeFlags.ExpandFill };
     private readonly Label _message = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
     private readonly Label _position = new() { CustomMinimumSize = new Vector2(70, 0) };
@@ -43,6 +44,18 @@ public partial class MusicEditor : VBoxContainer
         var toolbar = new HBoxContainer();
         AddChild(toolbar);
         ButtonOn(toolbar, L("+ Добавить NSF", "+ Add NSF"), () => _dialog.PopupCenteredRatio(0.75f));
+        var folder = new FileDialog { FileMode = FileDialog.FileModeEnum.OpenDir, Access = FileDialog.AccessEnum.Filesystem,
+            ShowHiddenFiles = true, Title = L("Импорт папки NSF с подпапками", "Import NSF folder including subfolders") };
+        AddChild(folder);
+        ButtonOn(toolbar, L("+ Папка NSF", "+ NSF folder"), () => folder.PopupCenteredRatio(0.75f));
+        folder.DirSelected += path => Run(() =>
+        {
+            var result = NsfCollection.Import(path, Soundtrack.Library);
+            ShowLibrary();
+            _message.Text = L($"Добавлено {result.Added}. В раздевалку включены дорожки из M3U.",
+                $"Added {result.Added}. Playlist tracks enabled in the locker room.");
+            if (result.Errors.Count > 0) _message.Text += $"   ⚠ {result.Errors.Count}   {result.Errors[0]}";
+        });
         _cancel = ButtonOn(toolbar, L("К библиотеке", "Back to library"), () => ShowLibrary());
         ButtonOn(toolbar, L("Слушать", "Play"), () => Run(Preview));
         ButtonOn(toolbar, L("Стоп", "Stop"), StopPreview);
@@ -61,7 +74,27 @@ public partial class MusicEditor : VBoxContainer
         _tree.SetColumnCustomMinimumWidth(0, 76);
         _tree.ItemSelected += () => { if (!_filling && _tree.GetSelected() is { } item) SelectRow(_items.IndexOf(item)); };
         _tree.ItemActivated += () => Run(Preview);
-        split.AddChild(_tree);
+        var browser = new VBoxContainer();
+        split.AddChild(browser);
+        browser.AddChild(_filter);
+        _filter.PlaceholderText = L("Название, сборник или автор", "Title, album or artist");
+        _filter.TextChanged += query =>
+        {
+            int first = -1;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var song = _rows[i];
+                _items[i].Visible = $"{song.Name} {song.Track?.Album} {song.Track?.Author}"
+                    .Contains(query.Trim(), StringComparison.OrdinalIgnoreCase);
+                if (first < 0 && _items[i].Visible) first = i;
+            }
+            if (first >= 0 && (_at < 0 || !_items[_at].Visible))
+            {
+                _items[first].Select(1);
+                _tree.ScrollToItem(_items[first]);
+            }
+        };
+        browser.AddChild(_tree);
         var scroll = new ScrollContainer();
         split.AddChild(scroll);
         _form.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -116,9 +149,9 @@ public partial class MusicEditor : VBoxContainer
         _choice.Clear();
         _choice.AddItem(L("По умолчанию", "Default"));
         _choice.SetItemMetadata(0, "");
-        foreach (var t in Soundtrack.Library.Tracks.Values)
+        foreach (var t in Soundtrack.Library.Tracks.Values.OrderByDescending(t => t.Visible))
         {
-            _choice.AddItem(t.Name);
+            _choice.AddItem($"{t.Album} / {t.Name}");
             int i = _choice.ItemCount - 1;
             _choice.SetItemMetadata(i, t.Id);
             if (t.Id == Soundtrack.Assigned(_keys[_cue.Selected])) _choice.Select(i);
@@ -152,7 +185,8 @@ public partial class MusicEditor : VBoxContainer
     {
         _source = null;
         Soundtrack.Reload(TeamEditorView.ModsDir);
-        Populate(Soundtrack.Songs(_text, KunioSession.SoundImage != null), key);
+        Populate(Soundtrack.Songs(_text, KunioSession.SoundImage != null)
+            .OrderByDescending(song => song.Track?.Visible ?? true), key);
         ShowChoice();
         _message.Text = Soundtrack.Library.Errors.FirstOrDefault() ??
             L("Двойной щелчок для прослушивания. Настройки музыки игры сохраняются автоматически.",
@@ -162,11 +196,9 @@ public partial class MusicEditor : VBoxContainer
     internal void Import(string path)
     {
         var src = NsfSource.Read(path);
-        string title = src.Title.Length > 90 ? src.Title[..90] : src.Title;
         _source = src;
-        var songs = Enumerable.Range(1, src.Count).Select(n =>
+        var songs = NsfCollection.Songs(path, src).Select(track =>
         {
-            var track = new MusicTrack(src.Hash, n, $"{title} {n:D2}", src.Title, src.Author);
             if (Soundtrack.Library.Tracks.TryGetValue(track.Id, out var saved)) track = saved;
             return new Song(4, track.Name, track);
         });
@@ -179,6 +211,7 @@ public partial class MusicEditor : VBoxContainer
         StopPreview();
         _filling = true;
         _at = -1;
+        _filter.Text = "";
         _items.Clear();
         _rows.Clear();
         _tree.Clear();
@@ -194,6 +227,7 @@ public partial class MusicEditor : VBoxContainer
             }
             item.SetText(0, song.Track != null ? $"{song.Track.Number:D2}" : song.Tune >= 0x51 ? "T358" : "NES");
             item.SetText(1, song.Name);
+            if (song.Track is { } t) item.SetTooltipText(1, $"{t.Album}   •   {t.Author}");
             _rows.Add(song);
             _items.Add(item);
         }

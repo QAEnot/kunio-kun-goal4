@@ -16,6 +16,8 @@ namespace Kunio.Client.TeamEditor;
 public partial class StadiumEditor : VBoxContainer
 {
     private Strings _text = null!;
+    internal IReadOnlyList<StadiumFile> Designs => _library.Designs;
+    internal Action<Guid>? SavedTest;
     private StadiumLibrary _library = null!;
     private StadiumFile _draft = new();
     private readonly List<StadiumFile> _undo = new(), _redo = new();
@@ -89,6 +91,11 @@ public partial class StadiumEditor : VBoxContainer
                 _library.Remove(_draft.Id);
                 Open(_library.Designs.FirstOrDefault()?.Copy() ?? NewFile());
             })));
+        AddButton(bar, L("Сохранить и тестировать", "Save and test"), () => Try(() =>
+        {
+            Save();
+            SavedTest?.Invoke(_draft.Id);
+        }));
         AddChild(_confirm);
         _confirm.Confirmed += () => _confirmed?.Invoke();
 
@@ -126,13 +133,15 @@ public partial class StadiumEditor : VBoxContainer
         var tabs = new TabBar();
         tabs.AddTab(L("Рисование", "Paint"));
         tabs.AddTab(L("Объекты", "Objects"));
-        tabs.TabChanged += i => ObjectMode(i == 1);
+        tabs.AddTab(L("Тайлы", "Tiles"));
         side.AddChild(tabs);
         var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         side.AddChild(scroll);
+        tabs.TabChanged += i => { ObjectMode(i == 1); TileMode(i == 2); scroll.ScrollVertical = 0; };
         var inspector = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         scroll.AddChild(inspector);
         BuildObjects(inspector);
+        BuildTiles(inspector, main);
         inspector.AddChild(_paintTools);
         Options(_tool, i => _canvas.Tool = i, L("Кисть", "Brush"), L("Ластик", "Eraser"), L("Линия", "Line"), L("Прямоугольник", "Rectangle"));
         var size = new SpinBox { MinValue = 1, MaxValue = 64, Value = _canvas.Brush, Suffix = "px" };
@@ -236,7 +245,11 @@ public partial class StadiumEditor : VBoxContainer
         _tracks.Clear();
         _track.AddItem(L("Как в игре", "Game default"));
         _tracks.Add("");
-        foreach (var t in Soundtrack.Library.Tracks.Values) { _track.AddItem(t.Name); _tracks.Add(t.Id); }
+        foreach (var t in Soundtrack.Library.Tracks.Values.OrderByDescending(t => t.Visible))
+        {
+            _track.AddItem($"{t.Album} / {t.Name}");
+            _tracks.Add(t.Id);
+        }
         if (!_tracks.Contains(music)) { _track.AddItem(L("Трек недоступен", "Missing track")); _tracks.Add(music); }
         _track.Selected = _tracks.IndexOf(music);
         string team = _team.Selected < 0 ? "" : _teams[_team.Selected];
@@ -349,7 +362,7 @@ public partial class StadiumEditor : VBoxContainer
     private void Swatch()
     {
         byte ink = _role.Selected == 0 ? _canvas.Ink : _draft.Colours[_role.Selected - 1];
-        _swatch.Color = NesColour(ink);
+        _tileInk.Color = _swatch.Color = NesColour(ink);
         _swatch.TooltipText = ink == 0 ? L("Исходный", "Original") : "$" + (ink - 1).ToString("X2");
     }
 
@@ -425,6 +438,7 @@ public partial class StadiumEditor : VBoxContainer
         Capture("stadium-field", 1024);
         _layer.Selected = 1;
         LayerChanged();
+        SmokeTiles();
         _role.Selected = 1 + StadiumSkin.Banner;
         Colour(0x15);
         _role.Selected = 1 + StadiumSkin.Fans;
@@ -477,11 +491,16 @@ public partial class StadiumEditor : VBoxContainer
         GD.Print("KUNIO SMOKE STADIUM pitch, stands, PNG, undo, save, assignment and weather OK");
     }
 
-    private void RenderPreview()
+    internal StadiumPreview PreviewMap(FieldSurface surface)
     {
-        var surface = (FieldSurface)_surface.Selected;
         if (!_maps.TryGetValue(surface, out var map))
             _maps[surface] = map = new StadiumPreview(KunioSession.Prg!, KunioSession.Chr!, KunioSession.Stadium, surface);
+        return map;
+    }
+
+    private void RenderPreview()
+    {
+        var map = PreviewMap((FieldSurface)_surface.Selected);
         if (_pixels.Length != Paint.Length)
         {
             _pixels = new byte[Paint.Length];
@@ -491,5 +510,6 @@ public partial class StadiumEditor : VBoxContainer
         new NesPalette(KunioSession.Palette!).ToRgb(_pixels, _rgb);
         using var image = Image.CreateFromData(MapWidth, MapHeight, false, Image.Format.Rgb8, _rgb);
         _canvas.UpdateImage(image, _pixels, Paint);
+        if (_canvas.TileMode) _grid.QueueRedraw();
     }
 }

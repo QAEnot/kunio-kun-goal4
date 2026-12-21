@@ -8,6 +8,23 @@ namespace Kunio.Game.Presentation.Tests;
 public sealed class StadiumSkinTests
 {
     [Fact]
+    public void TileOverridesRespectPageFadePaintAndScoreboard()
+    {
+        int at = StadiumArt.AtlasIndex(255, 3, 7, 7);
+        Assert.Equal(65535, at);
+        byte[] tiles = new byte[65536], paint = new byte[StadiumSkin.StandSize];
+        tiles[at] = 0x24;
+        paint[0] = 0x27;
+        var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], paint, new byte[6], 0, tiles);
+        tiles[at] = 0;
+        Assert.Equal(0x26, skin.StandPixel(0, 0, 9, 0x30, at));
+        Assert.Equal(0x23, skin.StandPixel(8, 0, 9, 0x30, at));
+        Assert.Equal(0x13, skin.StandPixel(8, 0, 9, 0x20, at));
+        Assert.Equal(9, skin.StandPixel(8, 0, 9, 0x30, StadiumArt.AtlasIndex(255, 2, 7, 7)));
+        Assert.Equal(9, skin.StandPixel(288, 32, 9, 0x30, at));
+    }
+
+    [Fact]
     public void BoardsAdvanceEverySixtyPresentedFramesAndLoopIndependently()
     {
         var field = new byte[StadiumSkin.PitchSize];
@@ -125,6 +142,8 @@ public sealed class StadiumSkinTests
         preview.Render(skin, false, pixels);
         Assert.True(pixels.Distinct().Count() >= 3);
         preview.Render(skin, true, pixels);
+        for (int i = 0; i < StadiumSkin.StandSize; i++)
+            Assert.Equal(pixels[i], preview.Atlas[preview.TileAt(i % 512, i / 512)]);
         Assert.True(pixels.Take(StadiumSkin.StandSize).Count(c => c == 0x0F) > 10000);
     }
 
@@ -132,7 +151,8 @@ public sealed class StadiumSkinTests
     [InlineData(ClassicViewRule.Classic)]
     [InlineData(ClassicViewRule.Wide)]
     [InlineData(ClassicViewRule.Fill)]
-    public void PitchAndBreakChangeOnlyPixels(ClassicViewRule rule)
+    [InlineData(ClassicViewRule.Wide, true)]
+    public void PitchAndBreakChangeOnlyPixels(ClassicViewRule rule, bool tilesOnly = false)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         var chr = LocalAssets.Rom!.Chr;
@@ -144,7 +164,8 @@ public sealed class StadiumSkinTests
         var field = new byte[StadiumSkin.PitchSize];
         var stands = new byte[StadiumSkin.StandSize];
         Array.Fill(field, (byte)0x24);
-        Array.Fill(stands, (byte)0x25);
+        var tiles = new byte[65536];
+        Array.Fill(tilesOnly ? tiles : stands, (byte)0x25);
         ClassicPresentation Create(StadiumSkin? skin)
         {
             var p = new ClassicPresentation(chr) { StadiumSkin = skin, Field = new FieldLayer(), Sprites = new SpriteLayer() };
@@ -154,7 +175,7 @@ public sealed class StadiumSkinTests
             return p;
         }
         var original = Create(null);
-        var edited = Create(new StadiumSkin(field, stands, new byte[6], 0));
+        var edited = Create(new StadiumSkin(field, stands, new byte[6], 0, tiles));
         int width = rule == ClassicViewRule.Classic ? ModernView.ClassicWidth : ModernView.WideWidth;
         int height = rule == ClassicViewRule.Classic ? ModernView.ClassicHeight : ModernView.WideHeight;
         var canvas = new byte[width * height];

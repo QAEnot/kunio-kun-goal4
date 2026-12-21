@@ -11,10 +11,13 @@ namespace Kunio.Game.Presentation.Modern
         public const int PitchSize = FieldLayer.Width * FieldLayer.Height, StandSize = StandWidth * StandHeight;
         public const int Pitch = 0, Shade = 1, Line = 2, Goal = 3, Fans = 4, Banner = 5, Roles = 6;
         private readonly byte[] _field, _stands, _colours;
+        public const int AtlasWidth = 512, AtlasHeight = 128;
+        private readonly byte[]? _tiles;
         private readonly int _pattern;
 
-        public StadiumSkin(byte[] field, byte[] stands, byte[] colours, int pattern)
+        public StadiumSkin(byte[] field, byte[] stands, byte[] colours, int pattern, byte[]? tiles = null)
         {
+            if (tiles != null) _tiles = Copy(tiles, AtlasWidth * AtlasHeight);
             _field = Copy(field, PitchSize);
             _stands = Copy(stands, StandSize);
             _colours = Copy(colours, Roles);
@@ -126,13 +129,14 @@ namespace Kunio.Game.Presentation.Modern
         // The scoreboard and its supports on the second name table stay legible in every design.
         public static bool Scoreboard(int x, int y) => x >= 288 && x < 480 && y >= 32 && y < 144;
 
-        public byte StandPixel(int x, int y, byte original, byte white)
+        public byte StandPixel(int x, int y, byte original, byte white, int tilePixel = -1)
         {
             x &= 511;
             if (y < 0) y = ((y % 128) + 128) % 128;
             if (y >= StandHeight) y = 232 + (y & 7);
             if (Scoreboard(x, y)) return original;
             byte ink = _stands[y * StandWidth + x];
+            if (ink == 0 && _tiles != null && tilePixel >= 0) ink = _tiles[tilePixel];
             if (ink == 0)
             {
                 // Colours measured on the T358 half-time background, including the original fade.

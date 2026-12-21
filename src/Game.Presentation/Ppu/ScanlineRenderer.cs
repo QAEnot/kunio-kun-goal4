@@ -127,7 +127,7 @@ namespace Kunio.Game.Presentation.Ppu
         private void Output(PpuFrame frame, int row, int x)
         {
             PpuState s = _state;
-            int value = 0, palette = 0;
+            int value = 0, palette = 0, tilePixel = -1;
             if (s.BackgroundEnabled && (x >= 8 || (s.Mask & 0x02) != 0 || Skin != null))   // T358 does not hide the left 8 pixels
             {
                 int position = (x & 7) + s.FineX;
@@ -136,13 +136,15 @@ namespace Kunio.Game.Presentation.Ppu
                 value = Skin != null ? Skin.Value(_tileId[slot], _tileRow[slot], position & 7)
                     : (((_tileHigh[slot] >> bit) & 1) << 1) | ((_tileLow[slot] >> bit) & 1);
                 palette = _tilePalette[slot];
+                if (Stands != null) tilePixel = Kunio.Game.Presentation.Modern.StadiumArt.AtlasIndex(
+                    _tileId[slot], palette, position, _tileRow[slot]);
             }
 
             bool opaque = value != 0;
             frame.BackgroundOpaque[row + x] = opaque;
             byte colour = !opaque ? s.PaletteColor(0) : Skin != null ? Skin.Colour(palette, value, s.Palette[1]) : s.PaletteColor((palette << 2) | value);
             if (Stands != null && s.BackgroundEnabled)
-                colour = Stands.StandPixel(StandX + x, StandY + row / PpuFrame.Width, colour, s.Palette[1]);
+                colour = Stands.StandPixel(StandX + x, StandY + row / PpuFrame.Width, colour, s.Palette[1], tilePixel);
             if (s.SpritesEnabled && s.ShowSprites && (x >= 8 || (s.Mask & 0x04) != 0))
             {
                 byte sprite = SpriteRenderer.Pixel(s, _sprites[x], opaque);

@@ -296,7 +296,18 @@ those banks. Rules fixed now:
 
 ### 3.8 Local music (E39.a)
 
-The content editor (KunioTeamEditor.exe, Music tab) imports trusted NSF v1 files up to 1 MiB.
+Open KunioEditor.exe for Home or KunioTeamEditor.exe to go straight to Teams. With Godot use
+--content-editor after the argument separator. The Home page previews the pitch and stands of a saved
+design. Choose the human and CPU teams, a stadium and optionally a track. Test in game starts a separate
+local Kunio.exe using the same pack and mods. The two halves last 60 seconds each, without overtime,
+penalties or referee reports. F10 on the pitch closes the test. Save and test in Stadiums saves first
+and starts the test with the selected teams. The normal client and editor share local preferences.
+
+The Music tab imports trusted NSF v1 files up to 1 MiB. NSF folder includes subfolders and keeps existing
+track edits. It reads one-based NSF entries from adjacent same-basename M3U playlists, including escaped
+commas in titles and optional durations. Other paths in playlists are ignored. Bulk import enables
+playlist entries in the locker room and random selection. Unlisted subsongs, including possible sound
+effects, remain available in the editor. Search by title, album or author. For a single file use Add NSF.
 Check one or more tracks, adjust title, album, author, level, looping, non-looping duration,
 locker-room visibility and random eligibility, then save. Restart the client to pick up changes.
 In the locker room use Left/Right for groups, Up/Down to preview, Select to toggle a favorite,
@@ -320,12 +331,27 @@ The optional KUNIO_TEST_NSF path enables the client smoke with a trusted two-tra
 
 ### 3.8.1 Local stadiums (E40.a)
 
-Open KunioTeamEditor.exe and select Stadiums. Use New or Duplicate, name the design and choose
+Open KunioEditor.exe and select Stadiums. Use New or Duplicate, name the design and choose
 Pitch or Stands. Select Paint or a colour role above the NES swatches. Original restores a role.
 Left-drag to draw, right-click to sample, scroll to zoom, middle-drag to pan. Undo and redo retain
 16 artwork changes. PNG export contains just the user's paint with transparency. Import replaces the
 current paint layer, snaps RGB to the closest system colour and treats alpha below 128 as transparent.
 Use a 1024 × 368 pitch or 512 × 240 stands PNG up to 4 MiB. The scoreboard is protected.
+
+#### Stand tiles and templates (E41.a)
+
+Choose Tiles, then click a tile in the stand preview or select its number and palette P1–P4.
+Pick a colour and paint on the 8 × 8 grid with the left button. The right button restores individual
+pixels. Restore clears all overrides on this tile and palette. Changes affect every occurrence of the
+same combination. Paint and objects cover edited tiles. The scoreboard keeps its live contents.
+
+Template PNG saves either the original 512 × 240 stand background or a 512 × 128 sheet. The sheet
+has four 128 × 128 pages from left to right, each with a 16 × 16 grid of tiles in row-major order.
+My tiles exports the sheet including overrides. Import on either row replaces the corresponding
+paint or tile layer with differences from the original template. Fully transparent pixels restore
+the base layer. For a transparent paint-only PNG use Paint instead. Keep ROM-derived exports local.
+
+#### Stadium objects
 
 In Objects, add a team emblem, advertising banner, flag or fan section to either background.
 Drag the rectangle to move it or the blue lower-right corner to resize it. X and Y are the upper-left
@@ -379,6 +405,7 @@ Each mods/Stadiums/<id>.stadium.json stores one version 1 design. The filename u
 digits of the Id GUID. Name has 1–40 characters. Music is an optional local track ID (empty by default).
 Weather is optional. Pattern 0–3 selects original, stripes, checks or diagonal. Colours holds six bytes
 for turf, shade, markings, goal outline, crowd and boards. Field and Stands are row-major byte arrays.
+The optional Tiles array uses the 512 × 128 sheet layout. Older designs default to zero tile overrides.
 All arrays use base64 and store zero for unchanged or NES index plus one. Only the user's changes are
 stored. The directory needs no manifest and is outside pack hashes and automatic mod transfer.
 E40.b adds an optional Objects array to version 1. Its absence means no objects. It contains at most
