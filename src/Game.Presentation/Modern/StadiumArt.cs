@@ -1,4 +1,5 @@
 using System;
+using Kunio.Game.Core;
 using Kunio.Game.Presentation.Ppu;
 
 namespace Kunio.Game.Presentation.Modern
@@ -41,7 +42,8 @@ namespace Kunio.Game.Presentation.Modern
         /// <param name="palette">4 rows × 16 NES colours.</param>
         /// <param name="tiles">256 stadium tiles × 64 colour numbers.</param>
         /// <param name="hud">256 HUD tiles × 64 colour numbers.</param>
-        public StadiumArt(ReadOnlySpan<byte> palette, ReadOnlySpan<byte> tiles, ReadOnlySpan<byte> hud)
+        /// <param name="rom">The local pack's match data, including the status layouts at 07:E219.</param>
+        public StadiumArt(ReadOnlySpan<byte> palette, ReadOnlySpan<byte> tiles, ReadOnlySpan<byte> hud, ClassicPrgRom? rom = null)
         {
             if (palette.Length != 64) throw new ArgumentException("Four rows of 16 colours.", nameof(palette));
             if (tiles.Length != Tiles * TilePixels) throw new ArgumentException("256 tiles of 64 pixels.", nameof(tiles));
@@ -49,6 +51,51 @@ namespace Kunio.Game.Presentation.Modern
             _colours = palette.ToArray();
             _tiles = tiles.ToArray();
             _hud = hud.ToArray();
+            if (rom != null)
+                for (int kind = 0; kind < _messages.Length; kind++)
+                    if (kind != (int)MatchBanner.Goal) _messages[kind] = ReadMessage(rom, kind);
+        }
+
+        private readonly byte[]?[] _messages = new byte[6][];
+        internal ReadOnlySpan<byte> Message(MatchBanner kind) => _messages[(int)kind];
+
+        // 07:E170 writes 21, 20 and 21 tiles, starting at the same column (ClassicStatusBar).
+        // Trim the blank ends before fitting the lettering to the map. Keep short messages at native size.
+        private byte[]? ReadMessage(ClassicPrgRom rom, int kind)
+        {
+            const int stride = 21 * 8;
+            Span<byte> source = stackalloc byte[stride * Hud.BannerHeight];
+            source.Fill(Hud.Backdrop);
+            int left = stride, right = -1;
+            try
+            {
+                ushort pointer = rom.ReadWord(ClassicRomAddress.Source(7, (ushort)(0xE219 + kind * 2)));
+                var tiles = rom.Slice(ClassicRomAddress.Source(7, pointer), 0x3E);
+                for (int i = 0; i < tiles.Length; i++)
+                {
+                    int row = i < 0x15 ? 0 : i < 0x29 ? 1 : 2;
+                    int column = i - (row == 0 ? 0 : row == 1 ? 0x15 : 0x29);
+                    for (int p = 0; p < TilePixels; p++)
+                    {
+                        int value = _hud[tiles[i] * TilePixels + p];
+                        if (value != 1 && value != 3) continue;
+                        int x = column * 8 + p % 8;
+                        source[(row * 8 + p / 8) * stride + x] = BandRows[2][value];
+                        if (x < left) left = x;
+                        if (x > right) right = x;
+                    }
+                }
+            }
+            catch (ClassicDataMissingException) { return null; } // Sparse pack. Hud uses the interface font.
+            if (right < left) return null;
+            int length = right - left + 1, width = length < Hud.MapWidth - 8 ? length : Hud.MapWidth - 8;
+            var result = new byte[Hud.MapWidth * Hud.BannerHeight];
+            result.AsSpan().Fill(Hud.Backdrop);
+            for (int y = 0; y < Hud.BannerHeight; y++)
+                for (int x = 0; x < width; x++)
+                    result[y * Hud.MapWidth + (Hud.MapWidth - width) / 2 + x] =
+                        source[y * stride + left + (2 * x + 1) * length / (2 * width)];
+            return result;
         }
 
         /// <summary>Sub-screens drawn with the stadium: 00/05, 00/08, 00/0A, 00/0C.</summary>

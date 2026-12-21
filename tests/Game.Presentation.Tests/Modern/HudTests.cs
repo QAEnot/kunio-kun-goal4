@@ -385,6 +385,7 @@ public sealed class HudTests
         if (!File.Exists(Path.Combine(packPath, "manifest.json")))                 // a worktree: the main checkout's pack
             packPath = Path.GetFullPath(Path.Combine(LocalAssets.RepositoryRoot, "..", "..", "artifacts", "packs", "classic"));
         ResolvedContent? pack = File.Exists(Path.Combine(packPath, "manifest.json")) ? ContentPack.LoadSet(packPath) : null;
+        p.Stadium = MatchBannerTests.Art(pack);
         var image = pack?.SpriteImage is byte[] data ? T358SpriteImage.Parse(data) : null;
         if (image != null && pack?.SystemPalette is { } system)
             p.Sprites.Players = T358Players.WithDefaultKits(image, system);
@@ -425,9 +426,12 @@ public sealed class HudTests
                         Assert.Equal(Hud.Frame, canvas[panel * width + x]);
                         Assert.Equal(Hud.Frame, canvas[(height - 1) * width + x]);
                     }
-                    var ground = hud.Map.Slice(hud.Map.Length - Hud.MapWidth);
-                    Assert.True(ground.SequenceEqual(canvas.AsSpan((panel + 1) * width + 64, Hud.MapWidth)));
-                    Assert.True(ground.SequenceEqual(canvas.AsSpan((height - 2) * width + 64, Hud.MapWidth)));
+                    if (p.FrameRam[0x59] is 2 or 6)
+                    {
+                        var ground = hud.Map.Slice(hud.Map.Length - Hud.MapWidth);
+                        Assert.True(ground.SequenceEqual(canvas.AsSpan((panel + 1) * width + 64, Hud.MapWidth)));
+                        Assert.True(ground.SequenceEqual(canvas.AsSpan((height - 2) * width + 64, Hud.MapWidth)));
+                    }
                 }
                 else Assert.Equal(Hud.Frame, canvas[(panel + 1) * width + 2]);
                 for (int y = 0; y < ClassicPresentation.FieldLines; y++)

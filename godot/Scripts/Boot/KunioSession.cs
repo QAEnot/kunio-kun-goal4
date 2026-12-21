@@ -99,7 +99,7 @@ public static class KunioSession
             {
                 s_stadiumFile = file;
                 s_stadium = file == null ? null : new Kunio.Game.Presentation.Modern.StadiumArt(Kunio.Game.Content.Packs.T358Stadium.Palette(file),
-                    Kunio.Game.Content.Packs.T358Stadium.TilePixelValues(file), Kunio.Game.Content.Packs.T358Stadium.HudPixelValues(file));
+                    Kunio.Game.Content.Packs.T358Stadium.TilePixelValues(file), Kunio.Game.Content.Packs.T358Stadium.HudPixelValues(file), Prg);
             }
             return s_stadium;
         }

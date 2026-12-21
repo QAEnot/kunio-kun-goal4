@@ -110,6 +110,7 @@ public sealed class CommentaryTests
                 ram[0x52B] = 1;
             }
             var p = new ClassicPresentation(LocalAssets.Rom.Chr) { Field = new FieldLayer(), Sprites = new SpriteLayer() };
+            p.Stadium = MatchBannerTests.Art(pack);
             var players = T358Players.WithDefaultKits(sprites, pack.SystemPalette);
             p.Sprites.Players = players;
             p.StepState.ViewRule = view;
@@ -137,9 +138,13 @@ public sealed class CommentaryTests
                 p.StepState.Facts.Clear();
                 p.Step(ram, rom, pads, frame =>
                 {
-                    if (shown || step < 12 || !p.FieldViewRendered || p.FrameRam[0x5B2] < 0x80) return;
+                    // A shootout goes straight to play when the fade finishes. Capture its
+                    // last brightness level (07:D0CB) while the kick is still being set up.
+                    if (!p.FieldViewRendered || p.FrameRam[0x59] != 1) return;
+                    if (pk ? p.FrameRam[0x5B4] != 0x40 : p.FrameRam[0x5B2] < 0x80) return;
+                    Assert.Equal(pk ? MatchBanner.Shootout : MatchBanner.FreeKick, Hud.BannerFor(p.FrameRam));
                     ModernView.Compose(p, frame, canvas, hud);
-                    shown = true;
+                    shown = canvas.Any(pixel => pixel >= T358Players.FirstColour);
                 });
                 hud.Advance(ram, p.StepState.Facts, p.StepState.Humans);
             }
@@ -157,45 +162,68 @@ public sealed class CommentaryTests
     {
         int left = (width + Hud.MapWidth) / 2 + 2, box = width - left;
         int height = Hud.HeightFor(width);
-        var sheet = new byte[3 * box * 3 * height];
+        const int columns = 5, rows = 5;
+        var sheet = new byte[columns * box * rows * height];
+        var captions = new HashSet<string>();
         var ram = new byte[ClassicMatch.StateSize];
         var canvas = new byte[width * height];
         var state = new ClassicStepState();
         int index = 0;
-        void Cell(MatchAction action, int detail, int age, bool repeat = false)
+        void Cell(MatchAction? action = null, int detail = 0, int age = 0, bool repeat = false)
         {
             var hud = create();
             hud.PlayerName = h => repeat ? "Нападающий12" : "Миша";
             var actor = action == MatchAction.Contact ? 10 : 0;
             ram[0x568] = (byte)actor;
-            var fact = new MatchFact(action, actor, detail);
+            MatchFact[] facts = action.HasValue ? [new MatchFact(action.Value, actor, detail)] : [];
             if (repeat)
             {
-                hud.Advance(ram, [fact]);
+                hud.Advance(ram, facts);
                 for (int i = 0; i < 40; i++) hud.Advance(ram, []);
             }
-            hud.Advance(ram, [fact]);
+            hud.Advance(ram, facts);
             for (int i = 0; i < age; i++) hud.Advance(ram, []);
             hud.Render(ram, state, canvas, width, 0);
+            Assert.True(captions.Add(hud.CurrentCall), hud.CurrentCall);
             int inset = width == ModernView.ClassicWidth ? 0 : 1;
             for (int r = inset; r < height - inset; r++)
             {
                 Assert.Equal(Hud.Frame, canvas[r * width + left]);
                 Assert.Equal(Hud.Frame, canvas[r * width + width - (width == 256 ? 1 : 3)]);
-                canvas.AsSpan(r * width + left, box).CopyTo(sheet.AsSpan(((index / 3 * height + r) * 3 + index % 3) * box, box));
+                canvas.AsSpan(r * width + left, box).CopyTo(sheet.AsSpan(((index / columns * height + r) * columns + index % columns) * box, box));
             }
             index++;
         }
-        Cell(MatchAction.Goal, 0, 0);
+        Cell();
+        Cell(MatchAction.Goal);
         Cell(MatchAction.Goal, 0, 10, true);
+        Cell(MatchAction.Frame);
         Cell(MatchAction.Frame, 0, 2, true);
+        Cell(MatchAction.FreeKickFoul);
         Cell(MatchAction.FreeKickFoul, 0, 2, true);
+        Cell(MatchAction.PenaltyFoul);
+        Cell(MatchAction.Corner);
+        Cell(MatchAction.GoalKick);
         Cell(MatchAction.Shot, 1, 0);
         Cell(MatchAction.Shot, 1, 10, true);
+        Cell(MatchAction.Shot);
+        Cell(MatchAction.Shot, 0, 2, true);
+        Cell(MatchAction.ShootoutKick);
+        Cell(MatchAction.Contact, 0x0F);
         Cell(MatchAction.Contact, 0x0F, 2, true);
+        Cell(MatchAction.Contact, 0x10);
+        Cell(MatchAction.Contact, 0x10, 2, true);
+        Cell(MatchAction.Pass);
         Cell(MatchAction.Pass, 0, 1, true);
+        Cell(MatchAction.ThrowIn);
         Cell(MatchAction.ThrowIn, 0, 6, true);
-        Save(sheet, 3 * box, 3 * height, palette, $"{view}-expressions");
+        ram[0x5C2] = 1;
+        Cell();
+        ram[0x5C2] = 0;
+        ram[0x59] = ram[0x55B] = 1;
+        Cell();
+        Assert.Equal(columns * rows, captions.Count);
+        Save(sheet, columns * box, rows * height, palette, $"{view}-expressions");
     }
 
     private static void Save(byte[] canvas, int width, int height, byte[] palette, string name, ReadOnlySpan<byte> extra = default)
