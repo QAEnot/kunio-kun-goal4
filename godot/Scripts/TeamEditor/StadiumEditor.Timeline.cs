@@ -111,13 +111,20 @@ public partial class StadiumEditor
         else ChangeClip(_clip with { Frames = frames.ToArray(), Width = w, Height = h }, append ? _clip.Frames.Length : 0);
     }
 
-    private void ClipHistory(List<(StadiumAnimation Clip, int Index)> from, List<(StadiumAnimation Clip, int Index)> to)
+    private ClipState SaveClipState() => new(_clip, _celIndex, Targets, _drawing.Selection);
+
+    private void ClipHistory(List<ClipState> from, List<ClipState> to)
     {
         if (from.Count == 0) return;
-        to.Add((_clip, _celIndex));
-        (_clip, _celIndex) = from[^1];
+        to.Add(SaveClipState());
+        var state = from[^1];
         from.RemoveAt(from.Count - 1);
+        _clip = state.Clip;
+        _rangeStart = _celIndex = state.Index;
+        _markedCels.Clear();
+        _markedCels.UnionWith(state.Targets);
         SyncTimeline();
+        _drawing.Mark(state.Selection);
     }
 
     private void ChangeClip(StadiumAnimation clip, int index)
@@ -129,7 +136,12 @@ public partial class StadiumEditor
             return;
         }
         if (_past.Count >= 32) _past.RemoveAt(0);
-        _past.Add((_clip, _celIndex));
+        _past.Add(SaveClipState());
+        if (index != _celIndex || _clip.Frames.Length != clip.Frames.Length)
+        {
+            _rangeStart = index;
+            _markedCels.Clear();
+        }
         _future.Clear();
         _clip = clip;
         _celIndex = index;
@@ -164,19 +176,6 @@ public partial class StadiumEditor
         if (_clip.Frames.Length == 1) return;
         var frames = _clip.Frames.Where((_, i) => i != _celIndex).ToArray();
         ChangeClip(_clip with { Frames = frames }, Math.Min(_celIndex, frames.Length - 1));
-    }
-
-    private void TransformCel(int dx, int dy, bool flipX, bool flipY)
-    {
-        int w = _clip.Width, h = _clip.Height;
-        var data = new byte[w * h];
-        for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
-        {
-            int u = (flipX ? w - 1 - x : x) + dx, v = (flipY ? h - 1 - y : y) + dy;
-            if ((uint)u < w && (uint)v < h) data[v * w + u] = CurrentCel.Pixels.Span[y * w + x];
-        }
-        ChangeCel(new StadiumCel(CurrentCel.Ticks, data));
     }
 
     private void ResizeClip()
@@ -227,7 +226,8 @@ public partial class StadiumEditor
                 TextureFilter = TextureFilterEnum.Nearest, VerticalIconAlignment = VerticalAlignment.Top,
                 IconAlignment = HorizontalAlignment.Center, CustomMinimumSize = new Vector2(82, 72)
             };
-            button.Pressed += () => SelectCel(index);
+            button.TooltipText = L("Ctrl — выбор кадров, Shift — диапазон", "Ctrl to toggle, Shift for range");
+            button.Pressed += () => PickCel(index, Godot.Input.IsKeyPressed(Key.Ctrl), Godot.Input.IsKeyPressed(Key.Shift));
             _strip.AddChild(button);
         }
         _syncClip = false;
@@ -242,7 +242,11 @@ public partial class StadiumEditor
         _beforeCel.Disabled = index == 0;
         _afterCel.Disabled = index + 1 == _clip.Frames.Length;
         for (int i = 0; i < _strip.GetChildCount(); i++)
-            _strip.GetChild<Button>(i).SetPressedNoSignal(i == index);
+        {
+            var button = _strip.GetChild<Button>(i);
+            button.SetPressedNoSignal(i == index || _markedCels.Contains(i));
+            button.Text = (i == index ? "› " : "") + $"{i + 1} · {_timings[i]}";
+        }
         _syncClip = false;
         Callable.From(() =>
         {
@@ -251,8 +255,6 @@ public partial class StadiumEditor
         }).CallDeferred();
         _clipTime = 0;
         _previewIndex = -1;
-        _clipStatus.Text = $"{_clip.Width} × {_clip.Height}   •   " + L($"Кадр {index + 1} из {_timings.Length}", $"Frame {index + 1} of {_timings.Length}") +
-            $"   •   {CurrentCel.Ticks * 1000 / 60} ms";
         ShowCel();
         TickAnimation(0);
     }
@@ -261,6 +263,7 @@ public partial class StadiumEditor
     {
         _drawing.Zoom = _scaleClip.Selected <= 0 ? 0 : 1 << _scaleClip.Selected;
         _drawing.SetFrame(_clip, _celIndex, _onion.ButtonPressed && _celIndex > 0 ? _thumbnailsClip[_celIndex - 1] : null);
+        PixelStatus();
     }
 
     private void TickAnimation(double delta)

@@ -563,6 +563,27 @@ Ticks and base64 Pixels (row-major, zero transparent, 1–64 palette ink). Mode 
 PingPong or Once. Trigger 0–5 selects Always, Goal, HomeGoal, AwayGoal, Miss or Victory. Older
 clients cannot load kind 8. Use the current editor to preserve layer metadata.
 
+#### Pixel editor (E41.n)
+
+Open Edit frames… on an animation or Pixel editor… on a crowd reaction or a stand tile.
+Drag with Select (M) to mark a rectangle. Ctrl+A selects the canvas. Ctrl+D removes the
+selection. Brush (B), eraser (E), four-connected fill (G), clear, shifts and mirrors operate
+inside the rectangle or on the whole canvas when no rectangle is selected. Arrows crop at the
+region edges. Rotation replaces the source rectangle and writes the rotated pixels starting
+at its upper left, shifting inward if necessary. A whole animation can swap its dimensions
+when all frames are selected. Oversized rotations are rejected.
+
+Ctrl+click toggles frames and Shift+click selects a range. Each brush stroke or operation is
+one undo step across all targets. Fill follows each frame's own boundaries. Ctrl+C and Ctrl+X
+copy or cut to a local clipboard that survives closing the dialog. Ctrl+V previews the result.
+Left-click places it, right-click or Esc cancels placement. Skip clear preserves destination
+pixels under transparent source pixels. One copied frame can be stamped onto many frames.
+For multiple copied frames, select the same number of targets. Pairing follows timeline order.
+
+Crowd and tile canvases keep their size (12 × 14 and 8 × 8). Edits affect only changed
+overrides. Erasing restores the underlying pose or tile when applied. Frame durations, source
+poses and unedited palette defaults remain intact. Apply and save as for animations.
+
 #### Layer timeline (E41.m)
 
 In Stadiums → Objects → Timeline, each row represents a layer on the current map. Scrub or

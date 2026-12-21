@@ -84,6 +84,7 @@ public partial class StadiumEditor
             if (on) StopCrowd();
         };
         Row(_fanControls, _drawFan);
+        AddButton(_fanControls, L("Редактор пикселей…", "Pixel editor…"), OpenFanPixels);
         var sheet = Row(_fanControls);
         SheetButton(sheet, false);
         SheetButton(sheet, true);
@@ -217,6 +218,15 @@ public partial class StadiumEditor
     {
         _reaction.Selected = (int)StadiumSkin.Reaction.Goal;
         SyncCrowd();
+        OpenFanPixels();
+        MarkAll();
+        var mask = new bool[168];
+        mask[0] = true;
+        PaintMask(mask, 0x11);
+        ApplyAnimation();
+        if (Frames.Any(f => f.Paint?.Pixels.Span[0] != 0x11)) throw new InvalidOperationException("Multi-frame fan paint");
+        Restore(_undo, _redo);
+        if (Frames.Any(f => f.Paint != null)) throw new InvalidOperationException("Multi-frame fan undo");
         _ticks.Value = 7;
         _drawFan.ButtonPressed = true;
         SetInk(0x27);

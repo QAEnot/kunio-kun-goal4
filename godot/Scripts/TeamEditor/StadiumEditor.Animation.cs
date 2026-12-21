@@ -20,7 +20,8 @@ public partial class StadiumEditor
     private int[] _timings = [];
     private bool _syncClip;
     private double _clipTime;
-    private readonly List<(StadiumAnimation Clip, int Index)> _past = new(), _future = new();
+    private sealed record ClipState(StadiumAnimation Clip, int Index, int[] Targets, Rect2I? Selection);
+    private readonly List<ClipState> _past = new(), _future = new();
     private readonly List<ImageTexture> _thumbnailsClip = new();
     private readonly StadiumAnimationCanvas _drawing = new()
     {
@@ -30,7 +31,7 @@ public partial class StadiumEditor
     private readonly TextureRect _clipSample = new()
     {
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-        TextureFilter = TextureFilterEnum.Nearest, CustomMinimumSize = new Vector2(0, 94), SizeFlagsVertical = SizeFlags.ExpandFill
+        TextureFilter = TextureFilterEnum.Nearest, CustomMinimumSize = new Vector2(0, 68), SizeFlagsVertical = SizeFlags.ExpandFill
     };
     private readonly SpinBox _cellW = Count(256), _cellH = Count(192), _duration = Count(600),
         _columns = Count(32), _rows = Count(32);
@@ -122,13 +123,7 @@ public partial class StadiumEditor
         };
         AddChild(win);
         win.CloseRequested += win.Hide;
-        win.WindowInput += e =>
-        {
-            if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
-            if (key.Keycode == Key.Escape) win.Hide();
-            if (key.CtrlPressed && key.Keycode == Key.Z) ClipHistory(_past, _future);
-            if (key.CtrlPressed && key.Keycode == Key.Y) ClipHistory(_future, _past);
-        };
+        _drawing.Shortcut = PixelKey;
         var panel = new ColorRect { Color = EditorTheme.Panel };
         win.AddChild(panel);
         panel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -140,9 +135,11 @@ public partial class StadiumEditor
         var tools = Row(body);
         _undoClip = AddButton(tools, L("Отменить", "Undo"), () => ClipHistory(_past, _future));
         _redoClip = AddButton(tools, L("Повторить", "Redo"), () => ClipHistory(_future, _past));
-        var tool = Choice();
-        Options(tool, i => _drawing.Tool = i, L("Кисть", "Brush"), L("Ластик", "Eraser"), L("Заливка", "Fill"));
-        tools.AddChild(tool);
+        Options(_paintTool, i => { _drawing.Tool = i; _drawing.Mark(_drawing.Selection); },
+            L("Кисть", "Brush"), L("Ластик", "Eraser"), L("Заливка", "Fill"), L("Выделение", "Select"));
+        _paintTool.TooltipText = L("B — кисть, E — ластик, G — заливка, M — выделение",
+            "B brush, E eraser, G fill, M select");
+        tools.AddChild(_paintTool);
         tools.AddChild(_pickedInk);
         _showGrid.Text = L("Сетка", "Grid");
         _onion.Text = L("Прошлый кадр", "Onion skin");
@@ -152,6 +149,7 @@ public partial class StadiumEditor
         _onion.Toggled += _ => ShowCel();
         Options(_scaleClip, _ => ShowCel(), L("Вписать", "Fit"), "2×", "4×", "8×", "16×", "32×");
         tools.AddChild(_scaleClip);
+        BuildPixelTools(body);
         var split = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         body.AddChild(split);
         var left = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -159,22 +157,24 @@ public partial class StadiumEditor
         var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         left.AddChild(scroll);
         scroll.AddChild(_drawing);
-        _drawing.Commit = cel => ChangeCel(cel);
         _drawing.Pick = ink => { _drawing.Ink = ink; _pickedInk.Color = NesColour(ink); };
         _drawing.Pick(0x31);
         var transform = Row(left);
         foreach (var (symbol, dx, dy) in new[] { ("←", -1, 0), ("→", 1, 0), ("↑", 0, -1), ("↓", 0, 1) })
-            AddButton(transform, symbol, () => TransformCel(dx, dy, false, false));
-        AddButton(transform, L("Зеркало X", "Flip X"), () => TransformCel(0, 0, true, false));
-        AddButton(transform, L("Зеркало Y", "Flip Y"), () => TransformCel(0, 0, false, true));
-        AddButton(transform, L("Очистить", "Clear"), () => ChangeCel(new StadiumCel(CurrentCel.Ticks, new byte[_clip.Width * _clip.Height])));
-        var size = Row(left, new Label { Text = L("Холст", "Canvas") }, _cellW, new Label { Text = "×" }, _cellH);
+            AddButton(transform, symbol, () => EditRegion(p => p.Shift(dx, dy)));
+        AddButton(transform, L("Зеркало X", "Flip X"), () => EditRegion(p => p.Turn(PixelTurn.MirrorX)));
+        AddButton(transform, L("Зеркало Y", "Flip Y"), () => EditRegion(p => p.Turn(PixelTurn.MirrorY)));
+        AddButton(transform, L("Очистить", "Clear"), ClearPixels);
+        var rotation = Row(left);
+        AddButton(rotation, "−90°", () => RotatePixels(PixelTurn.Counterclockwise));
+        AddButton(rotation, "+90°", () => RotatePixels(PixelTurn.Clockwise));
+        var size = Row(rotation, new Label { Text = L("Холст", "Canvas") }, _cellW, new Label { Text = "×" }, _cellH);
         AddButton(size, L("Размер", "Resize"), ResizeClip).TooltipText = L(
             "Все кадры. Центр сохраняется, лишние края обрезаются.", "Center all frames and crop any overflow.");
         var side = new VBoxContainer { CustomMinimumSize = new Vector2(312, 0) };
         split.AddChild(side);
         var sample = new ColorRect { Color = EditorTheme.Background, SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 100) };
+            CustomMinimumSize = new Vector2(0, 76) };
         side.AddChild(sample);
         sample.AddChild(_clipSample);
         _clipSample.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, margin: 4);
@@ -184,7 +184,7 @@ public partial class StadiumEditor
         _playClip.Toggled += on =>
         {
             _playClip.Text = on ? L("Пауза", "Pause") : L("Смотреть", "Preview");
-            if (!on && _previewIndex >= 0) SelectCel(_previewIndex);
+            if (!on && _previewIndex >= 0 && Targets.Length == 1) PickCel(_previewIndex, false, false);
             if (on) _clipTime = _timings.Take(_celIndex).Sum() / 60.0;
             TickAnimation(0);
         };
@@ -194,7 +194,7 @@ public partial class StadiumEditor
         Options(_activation, i => ChangeClip(_clip with { Trigger = (ClipTrigger)i }, _celIndex),
             L("Всегда", "Always"), L("Любой гол", "Any goal"), L("Гол хозяев", "Home goal"),
             L("Гол гостей", "Away goal"), L("Промах", "Miss"), L("Победа", "Victory"));
-        Row(side, _loopMode, _activation);
+        var activation = Row(side, _loopMode, _activation);
         var palette = new GridContainer { Columns = 16 };
         palette.AddThemeConstantOverride("h_separation", 2);
         palette.AddThemeConstantOverride("v_separation", 2);
@@ -208,6 +208,7 @@ public partial class StadiumEditor
             palette.AddChild(chip);
         }
         side.AddChild(new Label { Text = L("ПКМ — стереть   •   Ctrl+ЛКМ — цвет", "Right to erase   •   Ctrl+left to pick") });
+        side.AddChild(new Label { Text = L("Кадры   Ctrl — выбор   •   Shift — ряд", "Frames   Ctrl to toggle   •   Shift for range") });
         body.AddChild(_timeline);
         _timeline.AddChild(_strip);
         var frames = Row(body);
@@ -228,6 +229,7 @@ public partial class StadiumEditor
         {
             Frames = _clip.Frames.Select(c => new StadiumCel(CurrentCel.Ticks, c.Pixels)).ToArray()
         }, _celIndex));
+        _animationControls = [files, size, activation, frames];
         _clipStatus.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         var bottom = Row(body, _clipStatus);
         AddButton(bottom, L("Отмена", "Cancel"), win.Hide);
@@ -251,18 +253,13 @@ public partial class StadiumEditor
             _clip = new StadiumAnimation(pic.Width, pic.Height, [new StadiumCel(6, pic.Pixels)]);
         }
         else _clip = new StadiumAnimation(32, 32, [new StadiumCel(6, new byte[1024])]);
-        _past.Clear();
-        _future.Clear();
-        _scaleClip.Selected = 0;
-        _celIndex = 0;
-        SyncTimeline();
-        _playClip.ButtonPressed = true;
-        _clipWindow!.PopupCenteredClamped(new Vector2I(964, 650), 0.96f);
+        BeginPixels(PixelSource.Animation, 0);
     }
 
     private void ApplyAnimation()
     {
         _drawing.Finish();
+        if (_pixelSource != PixelSource.Animation) { ApplyFixedPixels(); return; }
         if (!_clip.Frames.Any(f => f.Pixels.Span.IndexOfAnyExcept((byte)0) >= 0))
         {
             _clipStatus.Text = L("Нарисуйте или импортируйте хотя бы один кадр.", "Draw or import at least one frame.");

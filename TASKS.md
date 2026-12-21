@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 500 из 502 листовых задач (отложенные не считаются). Свободны и готовы к старту: 2.
+Готово 501 из 502 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -495,7 +495,7 @@
 | E40.c | &nbsp;&nbsp;&nbsp;&nbsp;[Import PNG images as movable stadium objects](tasks/E40-stadiums/c-png/TASK.md) | ✅ | 30m | E40.b | → codex |
 | E40.d | &nbsp;&nbsp;&nbsp;&nbsp;[Reuse imported pictures across stadiums](tasks/E40-stadiums/d-library/TASK.md) | ✅ | 35m | E40.c | → codex |
 | E40.e | &nbsp;&nbsp;&nbsp;&nbsp;[Rotate stadium advertising text and images during matches](tasks/E40-stadiums/e-boards/TASK.md) | ✅ | 40m | E40.d | → codex |
-| E41 | **[Content editor and match testing](tasks/E41-content-editor/GROUP.md)** | ◐ |  | E40 |  |
+| E41 | **[Content editor and match testing](tasks/E41-content-editor/GROUP.md)** | ✅ |  | E40 |  |
 | E41.a | &nbsp;&nbsp;&nbsp;&nbsp;[Edit stand tiles, load local music and test matches from KunioEditor](tasks/E41-content-editor/a-workshop/TASK.md) | ✅ | 55m | E40.e | → codex |
 | E41.b | &nbsp;&nbsp;&nbsp;&nbsp;[Animate stadium crowds and preview match reactions](tasks/E41-content-editor/b-crowd/TASK.md) | ✅ | 55m | E41.a | → codex |
 | E41.c | &nbsp;&nbsp;&nbsp;&nbsp;[Animate flags and fabric banners and import fan PNG sheets](tasks/E41-content-editor/c-cloth/TASK.md) | ✅ | 45m | E41.b | → codex |
@@ -509,7 +509,7 @@
 | E41.k | &nbsp;&nbsp;&nbsp;&nbsp;[Share stadium objects and animated groups through a live catalogue](tasks/E41-content-editor/k-object-catalogue/TASK.md) | ✅ | 55m | E41.j | → codex |
 | E41.l | &nbsp;&nbsp;&nbsp;&nbsp;[Create catalogue controls only when the window opens](tasks/E41-content-editor/l-catalogue-lifetime/TASK.md) | ✅ | 10m | E41.k | → codex |
 | E41.m | &nbsp;&nbsp;&nbsp;&nbsp;[Direct synchronized stadium layers with motion keys and event sequences](tasks/E41-content-editor/m-scene-timeline/TASK.md) | ✅ | 55m | E41.l | → codex |
-| E41.n | &nbsp;&nbsp;&nbsp;&nbsp;[Select, copy and transform stadium pixels across frames](tasks/E41-content-editor/n-pixel-tools/TASK.md) | ☐ ▶ | 55m | E41.m | → codex |
+| E41.n | &nbsp;&nbsp;&nbsp;&nbsp;[Select, copy and transform stadium pixels across frames](tasks/E41-content-editor/n-pixel-tools/TASK.md) | ✅ | 55m | E41.m | → codex |
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ✅ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ✅ | 60m | E5.a | → claude |
