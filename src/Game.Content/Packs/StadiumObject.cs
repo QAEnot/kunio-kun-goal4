@@ -1,12 +1,16 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json.Serialization;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core.Sprites;
 
 namespace Kunio.Game.Content.Packs;
 
-public enum StadiumObjectKind { Emblem, Banner, Flag, Fans, Picture }
+public enum StadiumObjectKind { Emblem, Banner, Flag, Fans, Picture, Drum, Smoke, Confetti }
+
+/// <summary>Side -1 reacts to either team. Speed and density range from 1 to 10.</summary>
+public sealed record StadiumEffect(int Side = -1, int Speed = 5, int Density = 5, bool GoalOnly = false);
 
 /// <summary>Embedded, palette-indexed pixels. Edits and undo snapshots share the immutable source.</summary>
 public sealed class StadiumPicture
@@ -70,12 +74,21 @@ public sealed partial record StadiumObject(StadiumObjectKind Kind, bool Stands, 
     public StadiumCrowd? Crowd { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StadiumCloth? Cloth { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StadiumEffect? Effect { get; init; }
+
+    public StadiumObject Copy() => Slides == null && Crowd == null ? this :
+        this with { Slides = Slides?.ToArray(), Crowd = Crowd?.Copy() };
     [JsonIgnore] public int Minimum => Kind == StadiumObjectKind.Picture ? 1 : MinSize;
 
     internal bool Valid()
     {
         int w = Stands ? StadiumFile.StandWidth : StadiumFile.PitchWidth;
         int h = Stands ? StadiumFile.StandHeight : StadiumFile.PitchHeight;
+        if ((Kind is StadiumObjectKind.Drum or StadiumObjectKind.Smoke or StadiumObjectKind.Confetti) != (Effect != null))
+            return false;
+        if (Effect is { } fx && (fx.Side is < -1 or > 1 || fx.Speed is < 1 or > 10 || fx.Density is < 1 or > 10 ||
+            (Kind != StadiumObjectKind.Smoke && fx.GoalOnly))) return false;
         if (Cloth != null && (Kind is not (StadiumObjectKind.Flag or StadiumObjectKind.Banner)
             || Cloth.Amplitude is < 1 or > 12 || Cloth.Ticks is < 1 or > 12)) return false;
         if (Crowd != null && (Kind != StadiumObjectKind.Fans || !Crowd.Valid())) return false;
@@ -98,6 +111,7 @@ public sealed partial record StadiumObject(StadiumObjectKind Kind, bool Stands, 
         int stride = Stands ? StadiumFile.StandWidth : StadiumFile.PitchWidth;
         if (!Valid() || (owners != null && owners.Length != layer.Length) || layer.Length != stride * (Stands ? StadiumFile.StandHeight : StadiumFile.PitchHeight))
             throw new ArgumentException("Invalid stadium object or destination");
+        if (Effect != null) return; // Procedural elements are composed with moving fabric.
         const int size = T358SpriteImage.EmblemSize;
         byte[]? badge = Kind is StadiumObjectKind.Emblem or StadiumObjectKind.Flag && Team.Length > 0 ? emblem(Team) : null;
         if (badge != null && badge.Length != size * size) throw new ArgumentException("Invalid team emblem");

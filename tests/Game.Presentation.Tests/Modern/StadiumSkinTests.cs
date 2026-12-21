@@ -7,6 +7,74 @@ namespace Kunio.Game.Presentation.Tests;
 
 public sealed class StadiumSkinTests
 {
+    [Fact]
+    public void ConfettiNeedsTheRightGoalEvenWithoutCrowdAndRestartsOnlyOnceOnCutaway()
+    {
+        var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], new byte[StadiumSkin.StandSize], new byte[6], 0);
+        skin.AddEffect(true, 0, 0, 144, 144, new byte[StadiumSkin.StandSize], 1,
+            StadiumSkin.Decoration.Confetti, 0x22, 0x27, 1, 5, 10, false);
+        Assert.False(skin.HasCrowd);
+        Assert.True(skin.HasReactions);
+        var ram = new byte[2048];
+        ram[0x59] = 2;
+        void Step(int ticks)
+        {
+            for (int i = 0; i < ticks; i++) { skin.TickCrowd(ram); skin.TickBoards(); }
+        }
+        byte[] Frame() => Enumerable.Range(0, 144 * 144).Select(i => skin.StandPixel(i % 144, i / 144, 0, 0x30)).ToArray();
+        Step(4);
+        var idle = Frame();
+        skin.ObserveCrowd(ram, [new MatchFact(MatchAction.Shot, 3), new MatchFact(MatchAction.Frame, 3)]);
+        Step(30);
+        Assert.Equal(idle, Frame());
+        skin.ObserveCrowd(ram, [new MatchFact(MatchAction.Goal, 2, 0)]);
+        Step(30);
+        Assert.Equal(idle, Frame());
+        skin.ObserveCrowd(ram, [new MatchFact(MatchAction.Goal, 2, 1)]);
+        Step(30);
+        var burst = Frame();
+        Assert.Contains((byte)0x21, burst);
+        Step(91);
+        Assert.Equal(idle, Frame());
+        ram[0x59] = 5;
+        ram[0x52B] = 1;
+        Step(30);
+        Assert.Equal(burst, Frame());
+        Step(130);
+        Assert.Equal(idle, Frame());
+        ram[0x59] = 8;
+        Step(1);
+        Assert.Equal(idle, Frame());
+    }
+
+    [Fact]
+    public void DrumTempoAndSmokeRespectTriggerBoundsLayerAndScoreboard()
+    {
+        var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], new byte[StadiumSkin.StandSize], new byte[6], 0);
+        var owners = new byte[StadiumSkin.StandSize];
+        owners[16 * 512 + 16] = 3;
+        skin.AddEffect(true, 0, 0, 32, 32, owners, 1, StadiumSkin.Decoration.Drum, 0x22, 0x27, 0, 5, 5, false);
+        skin.AddEffect(true, 272, 32, 32, 32, owners, 2, StadiumSkin.Decoration.Smoke, 0x22, 0x27, 1, 5, 8, true);
+        byte At(int x, int y) => skin.StandPixel(x, y, 0, 0x30);
+        byte[] Drum() => Enumerable.Range(0, 1024).Select(i => At(i % 32, i / 32)).ToArray();
+        skin.ShowDecorations(3, -1, -1);
+        var normal = Drum();
+        Assert.Equal(0, At(16, 16));
+        Assert.Equal(0, At(287, 63));
+        skin.ShowDecorations(3, 32, 1);
+        Assert.Equal(normal, Drum());
+        Assert.Equal(0x21, At(287, 63));
+        Assert.Equal(0, At(288, 63));
+        Assert.Equal(0, At(287, 64));
+        skin.ShowDecorations(3, 32, 0);
+        Assert.Equal(0, At(287, 63));
+        Assert.False(normal.SequenceEqual(Drum()));
+        var fast = Drum();
+        skin.ShowDecorations(6, -1, -1);
+        Assert.Equal(fast, Drum());
+        Assert.False(skin.ShowDecorations(6, -1, -1));
+    }
+
     private static StadiumSkin FanSections(bool wave)
     {
         var layer = new byte[StadiumSkin.StandSize];
@@ -234,6 +302,45 @@ public sealed class StadiumSkinTests
         Assert.Equal(0x22, skin.StandPixel(287, 32, 0, 0x30));
         Assert.Equal(9, skin.StandPixel(512 + 288, 32, 9, 0x30));
         Assert.Equal(9, skin.StandPixel(479, 143, 9, 0x30));
+    }
+
+    [SkippableTheory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void GoalCutawayShowsConfettiOnlyForTheScoringTeam(int side)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var chr = LocalAssets.Rom!.Chr;
+        var rom = new ClassicPrgRom(LocalAssets.Rom.Prg, chr);
+        var config = new MatchConfig(1, 0);
+        var ram = MatchStarter.Start(config, rom, 0x2468).Ram.ToArray();
+        var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], new byte[StadiumSkin.StandSize], new byte[6], 0);
+        skin.AddEffect(true, 0, 0, 288, 144, new byte[StadiumSkin.StandSize], 1,
+            StadiumSkin.Decoration.Confetti, 0x24, 0x24, side, 5, 10, false);
+        var p = new ClassicPresentation(chr) { Field = new FieldLayer(), StadiumSkin = skin, Sprites = new SpriteLayer() };
+        p.InterruptsFromState(ram);
+        p.StepState.ViewRule = ClassicViewRule.Wide;
+        p.StepState.Rules = new MatchRules(config);
+        var pads = new byte[4];
+        var pixels = new byte[ModernView.WideWidth * ModernView.WideHeight];
+        int visible = 0, shown = 0;
+        for (int step = 0; step < 72 && shown < 45; step++)
+        {
+            if (step == 18)
+            {
+                ram[0x52A] = ram[0x52E] = 1;
+                ram[0x59] = 4;
+            }
+            p.Step(ram, rom, pads, frame =>
+            {
+                if (!p.StadiumRendered || ram[0x59] != 5 || p.State.Palette[1] != 0x30) return;
+                shown++;
+                ModernView.Compose(p, frame, pixels);
+                if (pixels.Count(c => c == 0x23) >= 30) visible++;
+            });
+        }
+        Assert.True(shown >= 15);
+        Assert.True(side == 0 ? visible >= 5 : visible == 0, $"Confetti visible on {visible}/{shown} frames for side {side}");
     }
 
     [SkippableFact]

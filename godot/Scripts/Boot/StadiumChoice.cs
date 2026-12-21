@@ -31,21 +31,34 @@ internal static class StadiumChoice
             return badge;
         }
         bool animated = animate && design.Objects.Any(o => o.Slides is { Length: > 1 } || o.Crowd is { Enabled: true });
-        bool cloth = design.Objects.Any(o => o.Cloth != null);
-        var fieldOwners = animated || cloth ? new byte[field.Length] : null;
-        var standOwners = animated || cloth ? new byte[stands.Length] : null;
+        bool overlays = design.Objects.Any(o => o.Cloth != null || o.Effect != null);
+        var fieldOwners = animated || overlays ? new byte[field.Length] : null;
+        var standOwners = animated || overlays ? new byte[stands.Length] : null;
         for (int i = 0; i < design.Objects.Length; i++)
         {
             var item = design.Objects[i];
-            if (item.Cloth != null) continue;
+            if (item.Cloth != null || item.Effect != null) continue;
             item.Draw(item.Stands ? stands : field, font, Badge, item.Stands ? standOwners : fieldOwners,
                 (byte)(i + 1), i == selected && item.Slides != null ? slide : 0);
         }
         var skin = new StadiumSkin(field, stands, design.Colours, design.Pattern, design.Tiles);
-        if (!animated && !cloth) return skin;
+        if (!animated && !overlays) return skin;
         for (int i = 0; i < design.Objects.Length; i++)
         {
             var item = design.Objects[i];
+            if (item.Effect is { } fx)
+            {
+                var kind = item.Kind switch
+                {
+                    StadiumObjectKind.Drum => StadiumSkin.Decoration.Drum,
+                    StadiumObjectKind.Smoke => StadiumSkin.Decoration.Smoke,
+                    _ => StadiumSkin.Decoration.Confetti
+                };
+                skin.AddEffect(item.Stands, item.X, item.Y, item.Width, item.Height,
+                    (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1), kind, item.Primary, item.Secondary,
+                    fx.Side, fx.Speed, fx.Density, fx.GoalOnly);
+                continue;
+            }
             if (item.Cloth is { } motion)
             {
                 bool flag = item.Kind == StadiumObjectKind.Flag;
@@ -68,7 +81,7 @@ internal static class StadiumChoice
                 (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1),
                 pages.Select(s => s.Seconds).ToArray(), index => item.BannerPixels(font, index));
         }
-        if (cloth) skin.ShowCloth(0);
+        if (overlays) skin.ShowCloth(0);
         return skin;
     }
 

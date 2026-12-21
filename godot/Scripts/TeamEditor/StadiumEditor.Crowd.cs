@@ -162,7 +162,9 @@ public partial class StadiumEditor
         _fanPreview ??= StadiumChoice.Skin(_draft)!;
         long tick = (long)(_fanTime * 60);
         _fanPreview.ShowBoards(tick / 60);
-        return _fanPreview.ShowCloth(tick) | _fanPreview.ShowCrowd((StadiumSkin.Reaction)_reaction.Selected, crowd.Side, tick);
+        int goal = _reaction.Selected == (int)StadiumSkin.Reaction.Goal ? (int)(tick % 156) : -1;
+        return _fanPreview.ShowDecorations(tick, goal, crowd.Side) |
+            _fanPreview.ShowCrowd((StadiumSkin.Reaction)_reaction.Selected, crowd.Side, tick);
     }
 
     private void BuildFanGrid(Node inspector, ScrollContainer scroll)

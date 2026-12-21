@@ -167,7 +167,12 @@ public partial class StadiumEditor
             return preview;
         }
         if (!_play.ButtonPressed)
-            return StadiumChoice.Skin(_draft, animate: false, selected: _selectedObject, slide: _page)!;
+        {
+            var still = StadiumChoice.Skin(_draft, animate: false, selected: _selectedObject, slide: _page)!;
+            if (_canvas.ObjectMode && SelectedObject?.Effect is { } fx)
+                still.ShowDecorations(0, 40, Math.Max(0, fx.Side));
+            return still;
+        }
         PlayDecorations();
         return _animation!;
     }

@@ -410,6 +410,31 @@ A wave lasts 16 phases. The client composites moving fabric in object order on t
 lower layers. Areas covered by later objects and the live scoreboard remain protected. Objects with
 no Cloth use their original static shape.
 
+**Object library and supporter effects (E41.d)**
+
+Choose Pitch or Stands, then Objects → Object library. Search the 11 built-in designs and saved
+objects, preview an item and double-click or press Place. Use Save as… on any selected object
+to keep its settings, slides and animation frames under a unique name. Local templates live in
+mods/Stadiums/Objects/<id>.object.json. Each placement is an independent copy. Deleting the
+template leaves existing stadiums intact. On the original layer placement retains the saved
+position. Switching layers starts near the centre line or in the stands left of the scoreboard.
+Oversized pictures scale proportionally. Team badges still refer to the installed team ID.
+
+Drums alternate two mallets and double their tempo after a matching goal. They are visual only.
+Smoke runs continuously unless Only after a goal is checked. Confetti launches from both bottom
+corners after a goal. Choose any goal, home or away. Use the colour controls, size, speed, density
+and layer order to shape the effect. Preview repeats the goal and a short idle period. Choose the
+Goal reaction on a fan section to preview that side's effects together. Goal effects also start on
+entry to the stadium goal scene so the burst is visible after the field celebration.
+
+Drum, Smoke and Confetti require an Effect object. Side is -1 for either team, 0 for home and 1
+for away. Speed and Density range from 1 to 10. Drums ignore Density. Only Smoke accepts
+GoalOnly set to true. A celebration lasts up to 120 display ticks with a shorter flight for fast
+confetti. The original scoreboard mask and layer order apply. Older clients skip stadiums with
+unknown object kinds.
+
+**PNG objects**
+
 Use **Objects → + PNG** to place a separate picture on either background. Pick a PNG up to 4 MiB
 and 4096 × 4096. Import converts to NES colours with the same transparency threshold as paint.
 Oversized images are scaled to fit the map. The initial placement can be smaller to leave space to drag.
@@ -459,9 +484,10 @@ The optional Tiles array uses the 512 × 128 sheet layout. Older designs default
 All arrays use base64 and store zero for unchanged or NES index plus one. Only the user's changes are
 stored. The directory needs no manifest and is outside pack hashes and automatic mod transfer.
 E40.b adds an optional Objects array to version 1. Its absence means no objects. It contains at most
-64 entries in back-to-front order. Kind is Emblem (0), Banner (1), Flag (2), Fans (3) or Picture (4).
+64 entries in back-to-front order. Kind is Emblem (0), Banner (1), Flag (2), Fans (3), Picture (4),
+Drum (5), Smoke (6) or Confetti (7).
 Stands selects the background. X, Y, Width and Height are integers and the entire object fits the map.
-The minimum is 8 × 8 for the first four kinds and 1 × 1 for pictures. E40.c embeds a Picture with Width,
+The minimum is 8 × 8 for all kinds except pictures, which allow 1 × 1. E40.c embeds a Picture with Width,
 Height and base64 Pixels in the same row-major encoding as paint. There is no filesystem path. Only
 the converted pixels are stored. The reader accepts designs up to 34 MiB to accommodate all 64
 full-size pictures. Earlier editors cannot open designs containing pictures.
