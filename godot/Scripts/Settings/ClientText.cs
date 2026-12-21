@@ -1,7 +1,9 @@
 using Godot;
 using Kunio.Client.Boot;
 using Kunio.Game.Content.Packs;
+using Kunio.Game.Content.TeamFiles;
 using Kunio.Game.Content.Text;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Settings;
@@ -26,9 +28,17 @@ public static class ClientText
     public static PixelFont Font() => PixelFont.Create(KunioSession.Content?.Fonts);
 
     /// <summary>The match HUD (E14.f) in the language of <paramref name="settings"/>, drawn with <see cref="Font"/>.</summary>
-    public static Hud Hud(ClientSettings settings)
+    public static Hud Hud(ClientSettings settings, MatchConfig? config = null)
     {
         var hud = CreateHud(settings);
+        if (config != null)
+        {
+            var sheets = new TeamSheet?[2];
+            for (int side = 0; side < 2; side++)
+                if (TeamChoice.Entry(config, side ^ config.HostTeam) is { } entry)
+                    sheets[side] = TeamSheet.Of(entry, For(settings));
+            hud.CustomPlayerName = (side, character) => sheets[side]?.Characters[character].Name;
+        }
         hud.WarmUp();
         return hud;
     }

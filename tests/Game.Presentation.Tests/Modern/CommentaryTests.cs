@@ -11,6 +11,105 @@ namespace Kunio.Game.Presentation.Tests;
 public sealed class CommentaryTests
 {
     [Fact]
+    public void PossessionWaitsForQuietPlayAndYieldsEvenToAPass()
+    {
+        var calls = new Commentary();
+        void Hold(int steps, int actor = 2)
+        {
+            for (int i = 0; i < steps; i++) calls.Advance(0, false, [], carrier: actor, dribbling: true);
+        }
+        Hold(17);
+        Assert.False(calls.Speaking);
+        Hold(1);
+        Assert.Equal("hud.dribble", calls.Caption);
+        Assert.Equal(2, calls.Actor);
+        Hold(60);
+        Assert.False(calls.Speaking);
+        Hold(119);
+        Assert.False(calls.Speaking);
+        Hold(1);
+        Assert.Equal("hud.possession", calls.Caption);
+        calls.Advance(0, false, [new MatchFact(MatchAction.Pass, 2)], carrier: 2);
+        Assert.Equal("hud.pass", calls.Caption);
+        Hold(23, 3);
+        Assert.Equal("hud.pass", calls.Caption);
+        Hold(17, 3);
+        Assert.False(calls.Speaking);
+        Hold(1, 3);
+        Assert.Equal(3, calls.Actor);
+        calls.Advance(0, false, [], seconds: 30, carrier: 3);
+        Assert.Equal("hud.thirty", calls.Caption);
+        calls.Advance(1, false, [], carrier: 3);
+        Assert.False(calls.Speaking);
+    }
+
+    [Fact]
+    public void PossessionUsesTheLineupOrActiveNetworkNameAndClearsOnTurnover()
+    {
+        var hud = new Hud(_ => new byte[8], new HudLabels(), translate: id => id switch
+        {
+            "player.0.0" => "Кунио", "player.1.1" => "Reserve", _ => id
+        });
+        var ram = new byte[ClassicMatch.StateSize];
+        ram[0x59] = 2;
+        ram[0x492] = 0x40;
+        ram[0x465] = 0x83;
+        ram[0x4D6] = 4;
+        var humans = new HumanControl();
+        humans.SetObject(12, 3);
+        void Hold(int steps = 18)
+        {
+            for (int i = 0; i < steps; i++) hud.Advance(ram, [], humans);
+        }
+        Hold();
+        Assert.Equal("Кунио", hud.ActorName);
+        Assert.Equal("hud.possession", hud.CurrentCall);
+        ram[0x4D6] = 3;
+        ram[0x532 + 3] = 7;
+        ram[0x404 + 3] = 1;
+        hud.PlayerName = human => human == 12 ? "Enot" : null;
+        Hold(1);
+        Assert.Null(hud.ActorName);
+        Assert.Equal("hud.live", hud.CurrentCall);
+        Hold(17);
+        Assert.Equal("Enot", hud.ActorName);
+        Assert.Equal("hud.dribble", hud.CurrentCall);
+        ram[0x492] = 0;
+        Hold();
+        Assert.Null(hud.ActorName);
+        ram[0x492] = 0x40;
+        ram[0x650 + 3] = 0x80;
+        Hold();
+        Assert.Equal("Reserve", hud.ActorName);
+        hud.CustomPlayerName = (side, character) => side == 1 && character == 1 ? "Custom" : null;
+        ram[0x559]++;
+        Hold();
+        Assert.Equal("Custom", hud.ActorName);
+    }
+
+    [Theory]
+    [InlineData(0x58, 1)]
+    [InlineData(0x59, 1)]
+    [InlineData(0x59, 6)]
+    [InlineData(0x5C, 0x80)]
+    [InlineData(0x57, 0x20)]
+    [InlineData(0x465, 0x90)]
+    [InlineData(0x4D6, 12)]
+    public void StoppagesAndInvalidOwnersNeverTriggerPossession(int address, byte value)
+    {
+        var hud = new Hud(_ => new byte[8], new HudLabels());
+        var ram = new byte[ClassicMatch.StateSize];
+        ram[0x59] = 2;
+        ram[0x492] = 0x40;
+        ram[address] = value;
+        for (int i = 0; i < 80; i++)
+        {
+            hud.Advance(ram, []);
+            Assert.Equal("hud.live", hud.CurrentCall);
+        }
+    }
+
+    [Fact]
     public void TheClockBuildsPressureWithoutOverrulingPlay()
     {
         var calls = new Commentary();
@@ -31,6 +130,29 @@ public sealed class CommentaryTests
         Assert.Equal(3, calls.Actor);
         calls.Advance(1, false, [new MatchFact(MatchAction.Shot, 3)], seconds: 9, margin: 4);
         Assert.Equal("hud.shot", calls.Caption);
+    }
+
+    [SkippableFact]
+    public void OpenPlayProducesNamedDribblesWithoutInjectedEvents()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        var config = new MatchConfig(0, 0);
+        var match = MatchStarter.Start(config, rom, 0x1357).Match(rom, new MatchRules(config));
+        match.Facts = new List<MatchFact>();
+        var hud = new Hud(_ => new byte[8], new HudLabels());
+        var pads = new byte[HumanControl.Humans];
+        for (int step = 0; step < 1200; step++)
+        {
+            match.Step(pads);
+            hud.Advance(match.Ram, match.Facts);
+            if (hud.CurrentCall != "hud.dribble") continue;
+            int actor = match.Ram[0x4D6];
+            var (team, character) = Teams.FromEngine(match.Ram[0x52C + (actor & 1)], match.Ram[0x532 + actor]);
+            Assert.Equal($"#{Teams.Number(team, character)}", hud.ActorName);
+            return;
+        }
+        Assert.Fail("No dribble called in the opening minute.");
     }
 
     [Fact]
@@ -211,7 +333,7 @@ public sealed class CommentaryTests
         Skip.If(pack.SpriteImage == null || pack.SystemPalette == null, "T358 art and palette needed.");
         var sprites = T358SpriteImage.Parse(pack.SpriteImage);
         var font = PixelFont.Create(pack.Fonts);
-        var text = Strings.Create("ru");
+        var text = Strings.Create("ru", pack.Text);
         var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
         int width = ModernView.Width(view), height = ModernView.Height(view);
         var canvas = new byte[width * height];
@@ -278,10 +400,40 @@ public sealed class CommentaryTests
             Save(canvas, width, height, pack.SystemPalette!, $"{view}-{name}", players.Colours);
             if (variant == 3)
             {
+                CheckPossession(Create, width, pack.SystemPalette!, view, text);
                 CheckExpressions(Create, width, pack.SystemPalette!, view);
                 CheckStudio(Create, width, pack.SystemPalette!, view, rom);
             }
         }
+    }
+
+    private static void CheckPossession(Func<Hud> create, int width, byte[] palette, ClassicViewRule view, Strings text)
+    {
+        int left = (width + Hud.MapWidth) / 2 + 2, box = width - left, height = Hud.HeightFor(width);
+        var sheet = new byte[box * 2 * height];
+        var canvas = new byte[width * height];
+        var ram = new byte[ClassicMatch.StateSize];
+        ram[0x59] = 2;
+        ram[0x492] = 0x40;
+        ram[0x465] = 0x83;
+        ram.AsSpan(0x569, 3).Fill(0xFF);
+        for (int i = 0; i < 2; i++)
+        {
+            var hud = create();
+            if (i == 1)
+            {
+                hud.PlayerName = h => h == 1 ? "Enot" : null;
+                ram[0x3F6] = 1;
+            }
+            for (int step = 0; step < 18; step++) hud.Advance(ram, []);
+            string key = T358Names.Id(0, 0);
+            Assert.Equal(i == 1 ? "Enot" : text[key] == key ? "#1" : text[key], hud.ActorName);
+            Assert.Equal(i == 1 ? "hud.dribble" : "hud.possession", hud.CurrentCall);
+            hud.Render(ram, new ClassicStepState(), canvas, width, 0);
+            for (int y = 0; y < height; y++)
+                canvas.AsSpan(y * width + left, box).CopyTo(sheet.AsSpan((y * 2 + i) * box, box));
+        }
+        Save(sheet, box * 2, height, palette, $"{view}-possession");
     }
 
     private static void CheckStudio(Func<Hud> create, int width, byte[] palette, ClassicViewRule view, ClassicPrgRom rom)

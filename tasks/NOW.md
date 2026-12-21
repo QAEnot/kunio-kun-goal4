@@ -25,18 +25,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E33.i: Name the ball carrier during quiet play and yield to match events (2026-12-21)
 - E41.m: Direct stadium layers with shared timing, motion keys and match reactions (2026-12-21)
 - E25.ag: Award online penalties without a wall, shrink numbers and refresh locker teams (2026-12-21)
 - E41.l: Create catalogue controls only when opening the library to avoid orphan nodes (2026-12-21)
 - E41.k: Share stadium objects and animated groups through a live catalogue (2026-12-21)
 - E36.g: Validate all four career round translations in the lobby and draft (2026-12-21)
-- E36.f: Share career saves, the locker and negotiated positions (2026-12-21)
 
 ## In progress
 - none
 
 ## Ready for codex
-- none
+- E41.n 55m: [Select, copy and transform stadium pixels across frames](E41-content-editor/n-pixel-tools/TASK.md)
 
 ## Waiting on the developer (needs: user)
 - none

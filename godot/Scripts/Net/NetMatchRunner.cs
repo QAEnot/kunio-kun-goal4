@@ -107,6 +107,7 @@ public partial class NetMatchRunner : Node
         OwnSuper = DescribeOwnSuper(_picture.Teams, ballArt);
         _picture.SetApuRegisters(tap.Inner.Match.Apu.Registers);                 // E5.n: both shadows start from the session's
         tap.Audio = _rollbackAudio;
+        TeamChoice.SetNet(_config, client.LastStart.ModTeams);
         if (KunioSession.Palette is { } system && view != null)
         {
             if (KunioSession.Content?.Kits is { Count: > 0 } kits) _picture.UseKits(kits, system);
@@ -118,13 +119,12 @@ public partial class NetMatchRunner : Node
             if (KunioSession.SpriteImage is { } sprites)
             {
                 _picture.UseT358Players(sprites, system);
-                TeamChoice.SetNet(_config, client.LastStart.ModTeams);              // E7.x: a mod team's own art (RAM side 0 = the host's team)
                 for (int side = 0; side < 2; side++) _picture.SetArtTeam(side, TeamChoice.ArtTeam(_config, _config.HostTeam ^ side));
             }
         }
         if (view != null)
         {
-            _picture.Hud = ClientText.Hud(settings);
+            _picture.Hud = ClientText.Hud(settings, _config);
             _picture.Hud.SetSeries(_config, client.LastStart.Series);
             tap.Inner.PadHumans.CopyTo(_picture.Hud.PadHumans);
             _picture.Hud.PlayerName = ActiveName;

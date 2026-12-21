@@ -15,8 +15,10 @@ namespace Kunio.Game.Presentation.Modern
         private const int PortraitWidth = 20, PortraitHeight = 22;
         private const byte Accent = 0x28, Studio = 0x1C;
 
-        /// <summary>Network-only lookup by human number. Null or an unmapped actor keeps the generic call.</summary>
+        /// <summary>Network-only lookup by human number.</summary>
         public Func<int, string?>? PlayerName { get; set; }
+        /// <summary>Optional custom team names by RAM side and character within the team.</summary>
+        public Func<int, int, string?>? CustomPlayerName { get; set; }
         internal string? ActorName { get; private set; }
         internal string CurrentCall => _commentary.Caption;
         private int[] _nameElements = Array.Empty<int>();
@@ -108,20 +110,41 @@ namespace Kunio.Game.Presentation.Modern
                     whistle = Commentary.Whistle.Final;
             }
             int kicker = !shootout && setup == Commentary.Restart.Penalty ? ClassicKickoffSetup.PenaltyKicker(ram, humans) : ram[0x5CC];
-            _commentary.Advance(ram[0x559], Loss(ram), facts, setup, kicker, seconds, margin, whistle);
+            // Same live ownership test as MatchReferee.Record. $04D6 alone also retains the last touch.
+            int movement = ram[0x465] & 0x7F;
+            int carrier = !shootout && ram[0x58] == 0 && ram[0x59] == 2 && ram[0x5C] == 0 &&
+                (ram[0x492] & 0x40) != 0 && movement != 0x10 && ram[0x4D6] < 12 ? ram[0x4D6] : -1;
+            // ClassicBallCarry (06:8D6A) and the planar velocity test in ClassicGroundMovement.
+            bool dribbling = carrier >= 0 && movement == 3 &&
+                (ram[0x3E8 + carrier] | ram[0x3F6 + carrier] | ram[0x404 + carrier] | ram[0x412 + carrier]) != 0;
+            _commentary.Advance(ram[0x559], Loss(ram), facts, setup, kicker, seconds, margin, whistle, carrier, dribbling);
             if (_commentary.Speaking && _commentary.Age != 0) return;
             ActorName = null;
             int actor = _commentary.Actor;
-            if (PlayerName == null || (uint)actor >= 12 || (ram[0x650 + actor] & 0x80) != 0) return;
+            if ((uint)actor >= 12) return;
+            string? name = NetworkName(ram, humans, shootout, actor);
+            if (_commentary.CallingPossession && string.IsNullOrWhiteSpace(name))
+            {
+                int side = actor & 1;
+                var (team, character) = Teams.FromEngine(ram[0x52C + side], ram[0x532 + actor] % 12);
+                string key = $"player.{team}.{character}";
+                name = CustomPlayerName?.Invoke(side, character) ?? _translate?.Invoke(key);
+                if (string.IsNullOrWhiteSpace(name) || name == key) name = $"#{Teams.Number(team, character)}";
+            }
+            if (string.IsNullOrWhiteSpace(name)) return;
+            ActorName = name.Trim();
+            _nameElements = StringInfo.ParseCombiningCharacters(ActorName);
+        }
+
+        private string? NetworkName(ReadOnlySpan<byte> ram, HumanControl? humans, bool shootout, int actor)
+        {
+            if (PlayerName == null || (ram[0x650 + actor] & 0x80) != 0) return null;
             Span<int> owners = stackalloc int[12];
             HumanMarkers.Fill(ram, humans, PadHumans, owners);
             int human = owners[actor];
             if (shootout && humans != null && (actor & 1) != (ram[0x5CC] & 1))
                 human = actor >= 10 ? Penalties.KeeperHuman(humans, actor & 1) : 0;
-            string? name = human == 0 ? null : PlayerName(human);
-            if (string.IsNullOrWhiteSpace(name)) return;
-            ActorName = name.Trim();
-            _nameElements = StringInfo.ParseCombiningCharacters(ActorName);
+            return human == 0 ? null : PlayerName(human);
         }
 
         private void DrawName(Span<byte> canvas, int width, int centre, int y, int cells)
