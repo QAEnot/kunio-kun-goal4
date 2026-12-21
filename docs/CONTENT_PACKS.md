@@ -453,15 +453,29 @@ A wave lasts 16 phases. The client composites moving fabric in object order on t
 lower layers. Areas covered by later objects and the live scoreboard remain protected. Objects with
 no Cloth use their original static shape.
 
-**Object library and supporter effects (E41.d)**
+**Object library and supporter effects (E41.d, E41.k)**
 
-Choose Pitch or Stands, then Objects → Object library. Search the 15 built-in designs and saved
-objects, preview an item and double-click or press Place. Use Save as… on any selected object
-to keep its settings, slides and animation frames under a unique name. Local templates live in
-mods/Stadiums/Objects/<id>.object.json. Each placement is an independent copy. Deleting the
-template leaves existing stadiums intact. On the original layer placement retains the saved
-position. Switching layers starts near the centre line or in the stands left of the scoreboard.
-Oversized pictures scale proportionally. Team badges still refer to the installed team ID.
+Choose Pitch or Stands, then Objects → Object library. Browse the 17 built-in templates and your
+saved items. Search by template name, layer name, banner text or slide caption. Choose a category
+or turn on Mine to show personal entries. A group appears in Groups and in the categories of its
+members. The six thumbnails on the current page and the larger preview play together. Use Pause
+to inspect a frame or choose a match event to check reactions.
+
+1. Select one or more layers and press Save as… to keep an independent template. Selecting any
+   member includes its whole group. The template retains draw order, relative positions, indexed
+   images, slides, frame durations, playback modes and event triggers.
+2. Open another design and double-click the template or press Place. Multiple layers form one new
+   group. Undo removes the entire placement. If the stadium lacks free layers, placement is disabled.
+   On the original map the saved positions are retained. Across maps, the editor positions the copy
+   near the sideline or in the stands and scales oversized groups together to fit.
+3. Choose Export… to share a single `.object.json` file outside the local library. Custom badge pixels
+   travel with the template. Classic badges use the installed pack. The file contains no music or
+   team pack. Use Import… to add a new independent copy. Name collisions receive a numeric suffix.
+   Rename or delete personal entries without affecting placed objects.
+
+The editor stores templates in `mods/Stadiums/Objects/<id>.object.json`. Existing single-object
+files still load. The first object stays in `Item` and any remaining layers follow in `Extra`.
+The reader accepts up to 64 objects on one map and limits a template to 34 MiB.
 
 Drums alternate two mallets and double their tempo after a matching goal. They are visual only.
 Smoke runs continuously unless Only after a goal is checked. Confetti launches from both bottom
@@ -510,8 +524,8 @@ selected position in their original order. A locked layer cannot be crossed. If 
 selected layer is visible, the group starts visible. Group names are unique within each map.
 Select any member to name the group, drag it, set coordinates, change visibility, lock, reorder,
 copy, remove or ungroup. Movement stops at the first map edge. Size, artwork and animation edits
-apply to the selected member. Duplicate makes an independent group. Save as… stores the selected
-object as a reusable template. Placing it starts visible, unlocked and outside any group.
+apply to the selected member. Duplicate makes an independent group. Save as… stores the selection
+as a reusable template. Copies start visible and unlocked, with a fresh group for multiple layers.
 Undo and redo operate on an entire group action. Use Play layers to see all visible items together
 during play, a home or away goal, a miss or victory.
 

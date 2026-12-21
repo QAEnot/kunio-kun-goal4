@@ -25,18 +25,18 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E41.k: Share stadium objects and animated groups through a live catalogue (2026-12-21)
 - E36.g: Validate all four career round translations in the lobby and draft (2026-12-21)
 - E36.f: Share career saves, the locker and negotiated positions (2026-12-21)
 - E36.e: Play a shared network career for Japan with up to six teammates (2026-12-21)
 - E41.j: Bundle the approved NSF collection in full releases alongside personal music (2026-12-21)
 - E41.i: Fix Hard AI and disconnected kickoffs, validate Windows exports and prepare v0.7.0 (2026-12-21)
-- E33.h: Animate the commentator through tense finishes, tea breaks and the final whistle (2026-12-21)
 
 ## In progress
 - none
 
 ## Ready for codex
-- E41.k 55m: [Share stadium objects and animated groups through a live catalogue](E41-content-editor/k-object-catalogue/TASK.md)
+- none
 
 ## Waiting on the developer (needs: user)
 - none
