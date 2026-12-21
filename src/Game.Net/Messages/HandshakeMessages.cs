@@ -26,7 +26,7 @@ namespace Kunio.Game.Net.Messages
         /// <summary>E5.l: the game version a Hello carries; the dedicated server and the client (E5.m) use this one, so both builds
         /// of one commit match. E30.c (developer 2026-12-17): informational; the match's results are guarded by the protocol and
         /// <see cref="Kunio.Game.Core.SimulationVersion"/>, so another game version may play.</summary>
-        public const string CurrentGameVersion = "0.7.0";   // the release's tag without "v" (docs/BUILD.md): updates and the newest start compare it
+        public const string CurrentGameVersion = "0.7.1";   // the release's tag without "v" (docs/BUILD.md): updates and the newest start compare it
 
         public Hello(ushort protocol, string gameVersion, string playerName, ushort? simulationVersion = null, HelloRole? role = null,
             string? platform = null, MessageTail? tail = null) : base(tail)
