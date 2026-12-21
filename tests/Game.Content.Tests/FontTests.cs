@@ -91,10 +91,21 @@ public sealed class FontTests : IDisposable
     {
         var font = PixelFont.Create(new[] { T358Font.Extract(T358()) });
         foreach (var table in Strings.BuiltIn)
-            foreach (var item in table.Strings.Where(s => s.Key.StartsWith("stats.", StringComparison.Ordinal) || s.Key == "settings.referee"))
+            foreach (var item in table.Strings.Where(s => s.Key.StartsWith("stats.", StringComparison.Ordinal)))
             {
                 Assert.True(PixelFont.Measure(item.Value) <= 240, item.Key);
                 Assert.All(item.Value, c => Assert.True(font.Covers(c.ToString()), item.Key + " " + c));
+            }
+    }
+
+    [Fact]
+    public void SettingsHelpFitsBesideTheCheerleader()
+    {
+        foreach (var table in Strings.BuiltIn)
+            foreach (var item in table.Strings.Where(s => s.Key.StartsWith("settings.help.", StringComparison.Ordinal)))
+            {
+                Assert.True(item.Value.Split('\n').Length <= 2, item.Key);
+                Assert.True(PixelFont.Measure(item.Value) <= 23 * PixelFont.Size, item.Value);
             }
     }
 

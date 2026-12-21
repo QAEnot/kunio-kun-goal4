@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 463 из 464 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 464 из 465 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -210,6 +210,7 @@
 | E22.r | &nbsp;&nbsp;&nbsp;&nbsp;[Adapt the modern HUD to 4:3, fit the window and animate scene gaps](tasks/E22-screen-polish/r-compact-hud/TASK.md) | ✅ | 60m | E22.q, E30.v | → codex |
 | E22.s | &nbsp;&nbsp;&nbsp;&nbsp;[Measure cold launch and first match, document runtime requirements and stack](tasks/E22-screen-polish/s-startup-study/TASK.md) | ✅ | 55m | E22.r | → codex |
 | E22.t | &nbsp;&nbsp;&nbsp;&nbsp;[Reduce boot work and first offline match hitches](tasks/E22-screen-polish/t-startup-optimization/TASK.md) | ✅ | 55m | E22.s | → codex |
+| E22.u | &nbsp;&nbsp;&nbsp;&nbsp;[Simplify settings and explain scaling, pixels and tap buffering](tasks/E22-screen-polish/u-settings-review/TASK.md) | ✅ | 55m | E38.a | → codex |
 | E23 | **[Super shot rules: Original or Hack (T358), a game setting](tasks/E23-super-rules/GROUP.md)** | ✅ |  | E17, E13 |  |
 | E23.a | &nbsp;&nbsp;&nbsp;&nbsp;[T358 super shots: finish the reading (no-super window, forced facing, new chains and scripts)](tasks/E23-super-rules/a-t358-supers-research/TASK.md) | ✅ | 90m |  | → claude |
 | E23.b | &nbsp;&nbsp;&nbsp;&nbsp;[Core: ShotRule Original / Hack and the T358 super shots](tasks/E23-super-rules/b-core-shot-rule/TASK.md) | ✅ | 120m | E23.a | → claude |

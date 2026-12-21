@@ -274,6 +274,34 @@ public sealed class HudTests
         }
     }
 
+    [Theory]
+    [InlineData(256)]
+    [InlineData(W)]
+    [InlineData(640)]
+    public void HidingCommentaryOnlyClearsTheBroadcastPanel(int width)
+    {
+        var hud = new Hud(Glyph, new HudLabels());
+        var ram = new byte[ClassicMatch.StateSize];
+        var state = new ClassicStepState();
+        int height = Hud.HeightFor(width);
+        var canvas = new byte[width * height];
+        hud.Advance(ram, new[] { new MatchFact(MatchAction.Goal, 0) });
+        hud.Render(ram, state, canvas, width, 0);
+        var visible = canvas.ToArray();
+        hud.ShowCommentator = false;
+        hud.Render(ram, state, canvas, width, 0);
+        int right = (width - Hud.MapWidth) / 2 + Hud.MapWidth + 2;
+        for (int y = 0; y < height; y++)
+        {
+            Assert.True(canvas.AsSpan(y * width, right).SequenceEqual(visible.AsSpan(y * width, right)));
+            Assert.All(canvas.AsSpan(y * width + right, width - right).ToArray(), pixel => Assert.Equal(Hud.Backdrop, pixel));
+        }
+        Assert.NotEqual(visible, canvas);
+        hud.ShowCommentator = true;
+        hud.Render(ram, state, canvas, width, 0);
+        Assert.Equal(visible, canvas);
+    }
+
     [Fact]
     public void CommentaryPrioritisesResultsAndReturnsToIdle()
     {

@@ -109,6 +109,8 @@ public sealed class PpuFrameSource : IDisposable
 
     private static (bool, int) Modern(ClassicPresentation presentation, ClassicViewRule? view)
     {
+        // All client views, including the console menus, show every sprite on a scanline.
+        presentation.State.SpriteLimit = false;
         if (view is not { } rule) return (false, MaxPixels);
         presentation.Field = new FieldLayer();
         presentation.Sprites = new SpriteLayer();
@@ -338,8 +340,6 @@ public sealed class PpuFrameSource : IDisposable
         }
     }
 
-    /// <summary>The PPU state of the presentation (client video options such as <c>SpriteLimit</c>, E4.7.b).</summary>
-    public PpuState Ppu => _presentation.State;
     public long Steps { get; private set; }
     public long Frames => _presentation.Frames;
     public int Queued { get { lock (_gate) return _frames.Count; } }

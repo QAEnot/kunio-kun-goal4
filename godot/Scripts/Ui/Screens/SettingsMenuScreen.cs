@@ -12,10 +12,10 @@ namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
 /// E22.e: the settings in the game's style (replaces E4.7.c's Godot controls), over <see cref="ClientSettings"/> and
-/// <see cref="PadBindings"/>, saved as before. Two pages:
+/// <see cref="PadBindings"/>, saved as before. Three pages:
 /// <list type="bullet">
-/// <item>Main: language, window, window size, scaling, screen, pixel shape, filter, VSync, FPS cap, sprite limit, volume, tap buffer, super
-/// shots, skills (E32.f); Управление opens the controls page; Назад (or B on the first row, or Escape) is <see cref="Done"/>.</item>
+/// <item>Main: language, display, volume, input, match rules and commentary. Управление opens the controls page.
+/// Назад (or B on the first row, or Escape) is <see cref="Done"/>.</item>
 /// <item>Controls: the pad (1-4), its eight buttons' keys, its gamepad, the reset, Назад. E25.aa (developer 2026-12-16): a key pressed on a
 /// button's row is its new key at once (<see cref="Press"/>; Up/Down arrows move, Esc goes back, F1 opens the settings); a gamepad button
 /// pressed on the gamepad row picks that gamepad (<see cref="PressJoypad"/>), A there clears it.</item>
@@ -29,8 +29,9 @@ public sealed class SettingsMenuScreen : UiScreen
 {
     public enum Page { Main, Controls, Versions }
 
-    /// <summary>The main page's 19 rows fit the 224 lines at 10 pixels apart; the other pages keep 12.</summary>
+    /// <summary>Up to 18 rows on the main page leave room for two lines of help.</summary>
     public const int RowStep = 12, MainRowStep = 10, FirstRow = 24, CheerX = 224, CheerY = 168, HintY = 172;
+    internal const int MainHintY = 204;
 
     public static readonly (int Width, int Height)[] Sizes =
         { (1024, 720), (1280, 720), (1280, 960), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160) };
@@ -128,9 +129,10 @@ public sealed class SettingsMenuScreen : UiScreen
     protected override void Build()
     {
         Rows.Clear();
-        _y = FirstRow;
+        _y = Shown == Page.Main ? 20 : FirstRow;
         Strings t = Text;
-        Elements.Add(new UiHeader(t[Shown switch { Page.Main => "options.title", Page.Controls => "options.tab.controls", _ => "settings.versions" }]) { Y = 8, X = 16 });
+        string title = Shown switch { Page.Main => "options.title", Page.Controls => "options.tab.controls", _ => "settings.versions" };
+        Elements.Add(new UiHeader(t[title]) { Y = Shown == Page.Main ? 5 : 8, X = 16 });
         if (Shown == Page.Main) BuildMain(t); else if (Shown == Page.Controls) BuildControls(t); else BuildVersions(t);
         Elements.Add(new Cheerleader(this));
         Elements.Add(new Hint(this));
@@ -146,6 +148,8 @@ public sealed class SettingsMenuScreen : UiScreen
         });
         AddValue("window", t["settings.window"], new[] { t["options.window_mode.windowed"], t["settings.window.fullscreen"], t["settings.window.borderless"] },
             Array.IndexOf(WindowModes, Settings.WindowMode), i => { Settings.WindowMode = WindowModes[i]; WindowChanged?.Invoke(); });
+        AddValue("screen", t["options.screen"], new[] { "16:9", "4:3", t["settings.screen.fill"] }, Array.IndexOf(Screens, Settings.Screen),
+            i => { Settings.Screen = Screens[i]; Relabel(Text); WindowChanged?.Invoke(); });
         var size = VideoApplier.WindowSize(Settings.Screen, Settings.WindowWidth, Settings.WindowHeight);
         var sizes = SizesWith(Settings.WindowWidth, Settings.WindowHeight)
             .Select(s => VideoApplier.WindowSize(Settings.Screen, s.W, s.H)).Distinct().OrderBy(s => s.W * s.H).ToList();
@@ -156,16 +160,10 @@ public sealed class SettingsMenuScreen : UiScreen
         });
         AddValue("integer", t["settings.scaling"], new[] { t["settings.scaling.integer"], t["settings.scaling.any"] }, Settings.IntegerScaling ? 0 : 1,
             i => Settings.IntegerScaling = i == 0);
-        AddValue("screen", t["options.screen"], new[] { "16:9", "4:3", t["settings.screen.fill"] }, Array.IndexOf(Screens, Settings.Screen),
-            i => { Settings.Screen = Screens[i]; Relabel(Text); WindowChanged?.Invoke(); });
         AddValue("aspect", t["settings.aspect"], new[] { "8:7", "1:1" }, Array.IndexOf(Aspects, Settings.Aspect), i => Settings.Aspect = Aspects[i]);
         AddValue("filter", t["options.filter"], new[] { t["settings.filter.nearest"], t["settings.filter.linear"] }, Array.IndexOf(Filters, Settings.Filter),
             i => Settings.Filter = Filters[i]);
         AddValue("vsync", "V-Sync", OnOff(t), Settings.VSync ? 0 : 1, i => { Settings.VSync = i == 0; WindowChanged?.Invoke(); });
-        AddValue("fps", t["settings.fps"], ClientSettings.FpsCaps.Select(c => c == 0 ? t["common.none"] : c.ToString()),
-            Array.IndexOf(ClientSettings.FpsCaps, Settings.FpsCap), i => { Settings.FpsCap = ClientSettings.FpsCaps[i]; WindowChanged?.Invoke(); });
-        AddValue("sprites", t["settings.sprites"], new[] { t["settings.sprites.limit"], t["settings.sprites.all"] }, Settings.SpriteLimit ? 0 : 1,
-            i => Settings.SpriteLimit = i == 0);
         AddValue("volume", t["settings.volume"], Enumerable.Range(0, 21).Select(v => (v * 5).ToString()), (Settings.MasterVolume + 2) / 5,
             i => Settings.MasterVolume = i * 5);
         AddValue("tap", t["settings.tap_buffer"], OnOff(t), Settings.TapBuffer ? 0 : 1, i => Settings.TapBuffer = i == 0);
@@ -175,7 +173,7 @@ public sealed class SettingsMenuScreen : UiScreen
             i => Settings.ShotRule = ShotRules[i]);
         AddValue("skills", t["settings.skills"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(SkillRules, Settings.SkillRule),
             i => Settings.SkillRule = SkillRules[i]);   // E32.f
-        if (!InRoom) AddValue("referee", t["settings.referee"], OnOff(t), Settings.Referee ? 0 : 1, i => Settings.Referee = i == 0);
+        AddValue("commentator", t["settings.commentator"], OnOff(t), Settings.Commentator ? 0 : 1, i => Settings.Commentator = i == 0);
         AddAction("controls", t["options.tab.controls"], () => Open(Page.Controls));
         AddAction("versions", t["settings.versions"], () => Open(Page.Versions));      // E30.i
         if (InRoom) AddAction("leave", t["settings.leave_room"], () => LeaveRoom?.Invoke());   // E22.f
@@ -357,6 +355,7 @@ public sealed class SettingsMenuScreen : UiScreen
     {
         string key = name == "pad" ? name : $"{Shown}.{name}";
         var row = new UiValueRow(label, values, Math.Max(0, selected)) { Y = NextY(), Picked = _picked.Contains(key) };
+        if (Shown == Page.Main) row.ValueX = 168;
         row.Changed += i => _picked.Add(key);
         row.Changed += changed;
         Rows[name] = row;
@@ -381,12 +380,24 @@ public sealed class SettingsMenuScreen : UiScreen
         public Cheerleader(SettingsMenuScreen s) => _s = s;
 
         public override void Draw(UiCanvas canvas, bool focused) =>
-            canvas.Objects.Add(new UiObject(T358SpriteImage.VictoryType, MusicScreen.CheerFrame(_s.Frame), CheerX,
-                (_s.Shown == Page.Main ? 218 : CheerY) - 7,
+            canvas.Objects.Add(new UiObject(T358SpriteImage.VictoryType, MusicScreen.CheerFrame(_s.Frame), _s.Shown == Page.Main ? 232 : CheerX,
+                _s.Shown == Page.Main ? 216 : CheerY - 7,
                 Kit: T358SpriteImage.MenuKits[0], Block: T358SpriteImage.CheerleaderBlock));
     }
 
-    /// <summary>E25.aa: under the rows while a button or the gamepad row has the focus: what to press.</summary>
+    private string? MainHint()
+    {
+        if (Focused == Rows["integer"])
+            return Text[Settings.Screen == ScreenFormat.Fill ? "settings.help.fill"
+                : Settings.IntegerScaling ? "settings.help.integer" : "settings.help.fit"];
+        if (Focused == Rows["aspect"]) return Text["settings.help.aspect"];
+        if (Focused == Rows["tap"]) return Text[Settings.TapBuffer ? "settings.help.tap_on" : "settings.help.tap_off"];
+        if (Focused == Rows["simulation_fps"]) return Text["settings.help.rate"];
+        if (Focused == Rows["commentator"]) return Text["settings.help.commentator"];
+        return null;
+    }
+
+    /// <summary>Contextual help for the focused setting or control.</summary>
     private sealed class Hint : UiElement
     {
         private readonly SettingsMenuScreen _s;
@@ -394,6 +405,8 @@ public sealed class SettingsMenuScreen : UiScreen
 
         public override void Draw(UiCanvas canvas, bool focused)
         {
+            if (_s.Shown == Page.Main && _s.MainHint() is string hint)
+                canvas.Text(16, MainHintY, hint, UiColors.Tab);
             if (_s.FocusedButton is not int button) return;
             Strings t = _s.Text;
             canvas.Text(16, HintY, t[button < 0 ? "settings.rebind_pad" : "settings.rebind_key"], UiColors.Other);

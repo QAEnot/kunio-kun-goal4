@@ -23,6 +23,9 @@ public partial class SettingsOverlay : Node
     /// <summary>The settings are open over the game.</summary>
     public static bool IsOpen => Instance?._view != null;
 
+    /// <summary>Local options that can follow the player into an already running match.</summary>
+    public static event System.Action<ClientSettings>? Applied;
+
     /// <summary>The open settings view (the smoke steers it), or null.</summary>
     public OptionsScreen? View => _view;
 
@@ -57,7 +60,11 @@ public partial class SettingsOverlay : Node
         if (_view != null) return;
         _layer = new CanvasLayer { Layer = 100, ProcessMode = ProcessModeEnum.Always };
         _view = new OptionsScreen { Overlay = true, InRoom = InRoom, ProcessMode = ProcessModeEnum.Always };
-        _view.Closed += () => Close();
+        _view.Closed += () =>
+        {
+            Applied?.Invoke(_view.Settings);
+            Close();
+        };
         _view.LeaveRoom += LeaveRoom;
         PadReader.Block(true);
         _paused = !InRoom && !GetTree().Paused;

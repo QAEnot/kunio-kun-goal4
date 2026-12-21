@@ -5,7 +5,8 @@ namespace Kunio.Client.Settings;
 
 /// <summary>
 /// Loads and saves <see cref="ClientSettings"/> in <c>user://settings.cfg</c>: sections <c>video</c>, <c>audio</c>
-/// (only <c>master_volume</c>; the rest of that section belongs to E4.6.c), <c>interface</c> (<c>language</c>, E15.a), <c>gameplay</c> and <c>kits</c> (<c>teams</c>: 14 kit picks by team id, "-" for none, E20.h). Every other key and
+/// (only <c>master_volume</c>), <c>interface</c> (language and commentator), <c>gameplay</c> and <c>kits</c>
+/// (<c>teams</c>: 14 kit picks by team id, "-" for none, E20.h). Every other key and
 /// section (<c>rom</c>, <c>input</c>, ...) is kept: the file is loaded, our keys are set, the file is saved.
 /// Values are stored as names (<c>window_mode = "windowed"</c>) so the file stays readable and hand-editable; unknown
 /// or invalid values fall back through <see cref="ClientSettings.Validate"/>.
@@ -34,14 +35,12 @@ public sealed class SettingsStore
         s.Screen = Enum<ScreenFormat>(c, "video", "screen", s.Screen);
         s.Filter = Enum<ScreenFilter>(c, "video", "filter", s.Filter);
         s.VSync = (bool)c.GetValue("video", "vsync", s.VSync);
-        s.FpsCap = (int)c.GetValue("video", "fps_cap", s.FpsCap);
-        s.SpriteLimit = (bool)c.GetValue("video", "sprite_limit", s.SpriteLimit);
         s.MasterVolume = (int)c.GetValue("audio", "master_volume", s.MasterVolume);
         s.SimulationFps = (int)c.GetValue("gameplay", "simulation_fps", s.SimulationFps);
         s.TapBuffer = (bool)c.GetValue("gameplay", "tap_buffer", s.TapBuffer);
         s.ShotRule = Enum<Kunio.Game.Core.Flow.ShotRule>(c, "gameplay", "super_shots", s.ShotRule);
         s.SkillRule = Enum<Kunio.Game.Core.Flow.SkillRule>(c, "gameplay", "skills", s.SkillRule);   // E32.f
-        s.Referee = (bool)c.GetValue("network", "referee", s.Referee);
+        s.Commentator = (bool)c.GetValue("interface", "commentator", s.Commentator);
         s.Language = c.GetValue("interface", "language", s.Language).AsString();
         string[] kits = c.GetValue("kits", "teams", "").AsString().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         for (int i = 0; i < kits.Length && i < ClientSettings.KitTeams; i++) s.Kits[i] = kits[i] == "-" ? "" : kits[i];
@@ -64,14 +63,12 @@ public sealed class SettingsStore
         c.SetValue("video", "screen", Name(s.Screen));
         c.SetValue("video", "filter", Name(s.Filter));
         c.SetValue("video", "vsync", s.VSync);
-        c.SetValue("video", "fps_cap", s.FpsCap);
-        c.SetValue("video", "sprite_limit", s.SpriteLimit);
         c.SetValue("audio", "master_volume", s.MasterVolume);
         c.SetValue("gameplay", "simulation_fps", s.SimulationFps);
         c.SetValue("gameplay", "tap_buffer", s.TapBuffer);
         c.SetValue("gameplay", "super_shots", Name(s.ShotRule));
         c.SetValue("gameplay", "skills", Name(s.SkillRule));
-        c.SetValue("network", "referee", s.Referee);
+        c.SetValue("interface", "commentator", s.Commentator);
         c.SetValue("interface", "language", s.Language);
         c.SetValue("kits", "teams", string.Join(" ", System.Array.ConvertAll(s.Kits, k => k.Length == 0 ? "-" : k)));   // E20.h: by team id
         Error e = c.Save(Path);

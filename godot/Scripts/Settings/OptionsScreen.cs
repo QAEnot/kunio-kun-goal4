@@ -12,8 +12,8 @@ namespace Kunio.Client.Settings;
 /// <summary>
 /// The settings scene: E22.e's <see cref="SettingsMenuScreen"/> in the game's style (it replaced E4.7.c's Godot controls). Window
 /// settings take effect at once (<see cref="VideoApplier.ApplyWindow"/>); the language relabels the screen at once; everything is saved
-/// when the screen is left (Назад, B on the first row, Escape) and the boot screen comes back. The match-only options (layout, filter,
-/// sprite limit, tap buffer, volume) apply when the next match starts. E25.aa: on the controls page a key pressed on a button's row is its
+/// when the screen is left (Назад, B on the first row, Escape) and the boot screen comes back. Layout, filter and volume apply
+/// when the next match starts. E25.aa: on the controls page a key pressed on a button's row is its
 /// new key, a gamepad button on the gamepad row picks that gamepad (<see cref="Feed"/>); each change is saved at once.
 /// </summary>
 public partial class OptionsScreen : UiScreenView

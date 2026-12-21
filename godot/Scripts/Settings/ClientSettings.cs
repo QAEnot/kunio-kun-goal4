@@ -19,7 +19,6 @@ public enum ScreenFilter { Nearest, Linear }
 /// </summary>
 public sealed class ClientSettings
 {
-    public static readonly int[] FpsCaps = { 0, 60, 120, 144 };
     public const int MinWidth = 256, MinHeight = 240, MaxSize = 16384;
 
     // video
@@ -32,11 +31,7 @@ public sealed class ClientSettings
     public ScreenFormat Screen { get; set; } = ScreenFormat.Wide;
     public ScreenFilter Filter { get; set; } = ScreenFilter.Nearest;
     public bool VSync { get; set; } = true;
-    /// <summary>0 = no cap, or one of 60, 120, 144.</summary>
-    public int FpsCap { get; set; }
     public int SimulationFps { get; set; } = 20;
-    /// <summary>On = at most 8 sprites per scanline, like the NES (sprites flicker); off = unlimited.</summary>
-    public bool SpriteLimit { get; set; } = true;
 
     // audio
     /// <summary>0..100.</summary>
@@ -45,6 +40,9 @@ public sealed class ClientSettings
     // interface
     /// <summary>Language code of the text (E15.a), e.g. "ru" or "en"; empty = the system's. A language no table has shows English.</summary>
     public string Language { get; set; } = "";
+
+    /// <summary>Local HUD portrait and match calls, independent of the referee's reports.</summary>
+    public bool Commentator { get; set; } = true;
 
     // gameplay
     /// <summary>Count presses shorter than one logic step (E4.4.c PadReader.TapBuffer); off = like the NES.</summary>
@@ -57,8 +55,6 @@ public sealed class ClientSettings
     /// <summary>E32.f: the character skills of the new modes, the original's or the T358 hack's (developer, 2026-12-18: default Hack). A
     /// hosted network match takes the host's value.</summary>
     public Kunio.Game.Core.Flow.SkillRule SkillRule { get; set; } = Kunio.Game.Core.Flow.SkillRule.Hack;
-
-    public bool Referee { get; set; }
 
     // kits
     /// <summary>E20.h: the kit each team was last given by a human (index: team id 0-13), in <c>KitPick</c>'s saved form ("0A3A":
@@ -100,7 +96,6 @@ public sealed class ClientSettings
         int w = Math.Clamp(WindowWidth, MinWidth, MaxSize), h = Math.Clamp(WindowHeight, MinHeight, MaxSize);
         if (w != WindowWidth || h != WindowHeight) { WindowWidth = w; WindowHeight = h; changed = true; }
         if (!Kunio.Game.Core.Flow.MatchRate.IsValid(SimulationFps)) { SimulationFps = 20; changed = true; }
-        if (Array.IndexOf(FpsCaps, FpsCap) < 0) { FpsCap = 0; changed = true; }
         if (Language is null || Language.Length > 0 && !Kunio.Game.Content.Text.TextTable.IsLanguage(Language)) { Language = ""; changed = true; }
         if (Kits is null || Kits.Length != KitTeams) { string[] old = Kits ?? Array.Empty<string>(); Kits = NewKits(); Array.Copy(old, Kits, Math.Min(old.Length, KitTeams)); changed = true; }
         for (int i = 0; i < KitTeams; i++)
@@ -116,10 +111,11 @@ public sealed class ClientSettings
 
     public override bool Equals(object? obj) =>
         obj is ClientSettings o && o.WindowMode == WindowMode && o.WindowWidth == WindowWidth && o.WindowHeight == WindowHeight
-        && o.IntegerScaling == IntegerScaling && o.Aspect == Aspect && o.Screen == Screen && o.Filter == Filter && o.VSync == VSync && o.FpsCap == FpsCap && o.SimulationFps == SimulationFps
-        && o.SpriteLimit == SpriteLimit && o.MasterVolume == MasterVolume && o.TapBuffer == TapBuffer && o.Language == Language
+        && o.IntegerScaling == IntegerScaling && o.Aspect == Aspect && o.Screen == Screen && o.Filter == Filter && o.VSync == VSync && o.SimulationFps == SimulationFps
+        && o.Commentator == Commentator && o.MasterVolume == MasterVolume && o.TapBuffer == TapBuffer && o.Language == Language
+        && o.ShotRule == ShotRule && o.SkillRule == SkillRule
         && System.Linq.Enumerable.SequenceEqual(o.Kits, Kits) && System.Linq.Enumerable.SequenceEqual(o.HiddenTeams, HiddenTeams)
         && System.Linq.Enumerable.SequenceEqual(o.Mods, Mods);
 
-    public override int GetHashCode() => HashCode.Combine(WindowMode, WindowWidth, WindowHeight, Aspect, FpsCap, MasterVolume);
+    public override int GetHashCode() => HashCode.Combine(WindowMode, WindowWidth, WindowHeight, Aspect, Commentator, MasterVolume);
 }
