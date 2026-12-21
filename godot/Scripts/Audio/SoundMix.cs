@@ -13,6 +13,20 @@ internal sealed class SoundMix : IDisposable
     internal static int Request(byte sound, bool music, byte field) =>
         int.MinValue | sound | (music ? 256 : 0) | (field << 9);
 
+    // Distinct from raw APU writes and from signed driver requests. Only local frame
+    // queues carry these words. No sound controller runs on the render worker.
+    private const int Stadium = -1073741824;
+    internal const int Running = Stadium, Strike = Stadium + 1, Paused = Stadium + 2;
+    internal static int Reaction(StadiumSynth.Reaction reaction) => Stadium + 3 + (int)reaction;
+    internal StadiumSynth? Supporters { get; private set; }
+    private bool _stadiumPaused;
+
+    internal void UseStadium(StadiumAmbience? sound)
+    {
+        _stadiumPaused = false;
+        Supporters = sound is { Enabled: true } ? new StadiumSynth(sound.Crowd, sound.Chant, sound.Drum) : null;
+    }
+
     private sealed class Voice
     {
         private readonly byte[] _ram = new byte[ClassicMatch.StateSize];
@@ -84,6 +98,17 @@ internal sealed class SoundMix : IDisposable
 
     internal void Apply(int word)
     {
+        if (word >= Stadium && word <= Stadium + 3 + (int)StadiumSynth.Reaction.Goal)
+        {
+            if (word == Paused) _stadiumPaused = true;
+            else if (word == Running || word == Strike)
+            {
+                _stadiumPaused = false;
+                if (word == Strike) Supporters?.Strike();
+            }
+            else Supporters?.React((StadiumSynth.Reaction)(word - Stadium - 3));
+            return;
+        }
         byte sound = (byte)word;
         if ((word & 256) != 0)
         {
@@ -108,6 +133,12 @@ internal sealed class SoundMix : IDisposable
     }
 
     internal void Render(Span<float> output)
+    {
+        RenderMusicAndEffects(output);
+        if (!_stadiumPaused) Supporters?.Mix(output, Soundtrack.Preferences.Stands);
+    }
+
+    private void RenderMusicAndEffects(Span<float> output)
     {
         if (_nsf == null && _music == null)
         {

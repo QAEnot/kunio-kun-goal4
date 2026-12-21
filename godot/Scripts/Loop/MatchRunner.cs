@@ -164,7 +164,7 @@ public partial class MatchRunner : Node
         _audio = new ApuPlayer { Name = "Audio", Log = Array.IndexOf(OS.GetCmdlineUserArgs(), "--audio-log") >= 0 };
         // Headless smoke runs have no audio device: the synth runs and counts, nothing is played.
         _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless", _match.Sound);
-        _match.ObserveAudio();
+        _match.ObserveAudio(_audio.Mix);
         _audio.Mix.MatchKey = () => Ui.Screens.LockerRoomView.TrackForMatch();
         AddChild(_audio);
         _startupLog = Array.IndexOf(OS.GetCmdlineUserArgs(), "--startup-log") >= 0;
@@ -263,7 +263,7 @@ public partial class MatchRunner : Node
                 if (KunioSession.SmokeMatchSeconds > 0 && !_audioReported && _audio.Frames == 60)
                 {
                     _audioReported = true;
-                    if (EditorTest.Active) GD.Print($"EDITOR TEST NSF playing={_audio.Mix.Playing}");
+                    if (EditorTest.Active) GD.Print($"EDITOR TEST NSF playing={_audio.Mix.Playing} stands={_audio.Mix.Supporters != null}");
                     GD.Print($"KUNIO SMOKE AUDIO samples={_audio.Samples} frames={_audio.Frames} writes={_audio.Writes} " +
                         $"peak={_audio.Peak:F3} dmc_missing={_audio.DmcMissing}");
                 }

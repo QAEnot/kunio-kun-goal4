@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using Kunio.Game.Core;
+using Kunio.Game.Audio;
+using Kunio.Game.Content.Packs;
 using Kunio.Game.Presentation;
 using Kunio.Game.Presentation.Modern;
 using Kunio.Game.Presentation.Ppu;
@@ -179,10 +181,15 @@ public sealed class PpuFrameSource : IDisposable
     /// <summary>Bytes of the RGB of the colour indices 64-255.</summary>
     public const int ExtraColours = SpritePalettes.Bytes;
 
-    /// <summary>E22.c: draw the stadium screens and the "GOAL!" band as T358 (null: the original's pictures).</summary>
-    internal void UseDesign(Kunio.Game.Content.Packs.StadiumFile? design) =>
+    private StadiumAmbience? _ambience;
+    private bool _supporters;
+    internal void UseDesign(StadiumFile? design)
+    {
         _presentation.StadiumSkin = Kunio.Client.Boot.StadiumChoice.Skin(design);
+        _ambience = design?.Sound;
+    }
 
+    /// <summary>E22.c: draw the stadium screens and the "GOAL!" band as T358 (null: the original's pictures).</summary>
     public void UseStadium(Kunio.Game.Presentation.Modern.StadiumArt? art) => _presentation.Stadium = art;
 
     /// <summary>E16.c: draw the players of the modern view with the T358 hack's graphics (<paramref name="image"/>; null: the
@@ -312,6 +319,32 @@ public sealed class PpuFrameSource : IDisposable
     // Presentation only. Negative words travel alongside register writes in the same frame queue.
     public void ObserveAudio() => _apu.Requested = (sound, music) =>
         _writeTarget.Add(Audio.SoundMix.Request(sound, music, _ram[0x55A]));
+
+    internal void ObserveAudio(Audio.SoundMix mix)
+    {
+        mix.UseStadium(_ambience);
+        _supporters = mix.Supporters != null;
+        ObserveAudio();
+    }
+
+    internal static StadiumSynth.Reaction? CrowdCue(IReadOnlyList<MatchFact> facts)
+    {
+        StadiumSynth.Reaction? cue = null;
+        for (int i = 0; i < facts.Count; i++)
+        {
+            var fact = facts[i];
+            StadiumSynth.Reaction? next = fact.Action switch
+            {
+                MatchAction.Goal => StadiumSynth.Reaction.Goal,
+                MatchAction.Frame => StadiumSynth.Reaction.Post,
+                MatchAction.Contact when fact.ThreatensGoal => StadiumSynth.Reaction.Save,
+                MatchAction.Shot or MatchAction.PassShot or MatchAction.ShootoutKick => StadiumSynth.Reaction.Shot,
+                _ => null
+            };
+            if (cue == null || next > cue) cue = next;
+        }
+        return cue;
+    }
 
     /// <summary>E5.n: sets the register shadow without writing anything (the synth already has these values).</summary>
     public void SetApuRegisters(ReadOnlySpan<byte> registers)
@@ -565,9 +598,11 @@ public sealed class PpuFrameSource : IDisposable
             bool field = _ram[0x58] == 0 && _ram[0x59] is 0 or 1 or 2 or 3 or 6;
             _facts.Clear();
             var crowd = _presentation.StadiumSkin;
-            if (_referee != null || (field && (Hud != null || crowd?.HasReactions == true))) state.Facts = _facts;
+            if (_referee != null || (field && (Hud != null || _supporters || crowd?.HasReactions == true))) state.Facts = _facts;
             _presentation.Step(_ram, _rom, pads, Enqueue, _apu);
             if (field && state.Pause == 0) crowd?.ObserveCrowd(_ram, _facts);
+            if (field && state.Pause == 0 && _supporters && CrowdCue(_facts) is { } cue)
+                _carry.Add(Audio.SoundMix.Reaction(cue));
             if (field && state.Pause == 0) Hud?.Advance(_ram, _facts, state.Humans);
             if (_referee != null)
             {
@@ -658,6 +693,9 @@ public sealed class PpuFrameSource : IDisposable
         else ModernView.Art(_presentation, f.Art);
         f.Field = _presentation.FieldViewRendered;
         f.Stadium = _presentation.StadiumRendered && _modern;
+        if (_supporters)
+            f.Writes.Add(_presentation.StepState.Pause != 0 ? Audio.SoundMix.Paused :
+                _presentation.StadiumSkin?.DrumStrike == true ? Audio.SoundMix.Strike : Audio.SoundMix.Running);
         f.Writes.AddRange(_carry);
         _carry.Clear();
         _writeTarget = f.Writes;

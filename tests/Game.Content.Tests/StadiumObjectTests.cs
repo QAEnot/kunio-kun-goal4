@@ -12,6 +12,25 @@ public sealed class StadiumObjectTests : IDisposable
     public void Dispose() => _root.Delete(true);
 
     [Fact]
+    public void StadiumSoundIsLocalAndLevelsSurviveSaving()
+    {
+        var library = new StadiumLibrary(_root.FullName);
+        var original = new StadiumFile { Name = "Quiet" };
+        Assert.False(original.Sound.Enabled);
+        var drum = Sign with { Kind = StadiumObjectKind.Drum, Effect = new() };
+        var animated = original with { Objects = [drum] };
+        Assert.True(animated.Sound.Enabled);
+        var fans = Sign with { Kind = StadiumObjectKind.Fans, Crowd = StadiumCrowd.Default() };
+        Assert.True((original with { Objects = [fans] }).Sound.Enabled);
+        var muted = animated with { Ambience = new(false, 37, 0, 100) };
+        library.Save(muted);
+        Assert.Equal(muted.Sound, new StadiumLibrary(_root.FullName).Designs.Single().Sound);
+        foreach (var value in new[] { new StadiumAmbience(Crowd: 101), new StadiumAmbience(Chant: -1),
+            new StadiumAmbience(Drum: 256) })
+            Assert.Throws<InvalidDataException>(() => library.Save(muted with { Ambience = value }));
+    }
+
+    [Fact]
     public void ObjectPresetsAreIsolatedAcrossFilesCopiesAndLayers()
     {
         var lib = new StadiumObjectLibrary(_root.FullName);

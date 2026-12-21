@@ -31,6 +31,8 @@ public partial class MenuMusic : Node
     /// <summary>The tune started last (0: none).</summary>
     public byte Current { get; private set; }
     internal string Track { get; private set; } = "";
+    internal SoundMix? Mixer => _player?.Mix;
+    internal System.Action<long>? PreviewFrame;
     internal bool PlayingNsf => _player?.Mix.Playing == true;
     internal static bool PreviewEnded => s_player == null || s_player._player?.Mix.Ended == true;
 
@@ -121,6 +123,7 @@ public partial class MenuMusic : Node
         for (int i = 0; i < frames; i++)
         {
             ClassicSoundDriver.Update(_ram, prg, _apu, KunioSession.SoundImage);
+            PreviewFrame?.Invoke(Frames);
             _player.PushFrame(_writes);
             _writes.Clear();
             Frames++;

@@ -8,6 +8,29 @@ namespace Kunio.Game.Presentation.Tests;
 public sealed class StadiumSkinTests
 {
     [Fact]
+    public void DrumHitsFollowMalletContactsIncludingFastSkippedPhases()
+    {
+        var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], new byte[StadiumSkin.StandSize], new byte[6], 0);
+        skin.AddEffect(true, 0, 0, 32, 32, new byte[StadiumSkin.StandSize], 1,
+            StadiumSkin.Decoration.Drum, 0x22, 0x27, 0, 7, 5, false);
+        int Hits(int side)
+        {
+            skin.ShowDecorations(0, 0, side);
+            int hits = 0;
+            for (int i = 1; i <= 96; i++)
+            {
+                skin.ShowDecorations(i, i, side);
+                if (skin.DrumStrike) hits++;
+                skin.ShowDecorations(i, i, side);
+                Assert.False(skin.DrumStrike);
+            }
+            return hits;
+        }
+        Assert.Equal(10, Hits(1));
+        Assert.Equal(20, Hits(0));
+    }
+
+    [Fact]
     public void ConfettiNeedsTheRightGoalEvenWithoutCrowdAndRestartsOnlyOnceOnCutaway()
     {
         var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], new byte[StadiumSkin.StandSize], new byte[6], 0);
