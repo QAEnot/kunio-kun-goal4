@@ -21,10 +21,10 @@ public partial class StadiumEditor
     private readonly List<StadiumPreset> _matches = new();
     private StadiumPreset? _chosen;
     private Button _renamePreset = null!, _exportPreset = null!, _prevPresets = null!, _nextPresets = null!;
-    private readonly OptionButton _category = Choice(), _presetEvent = Choice();
-    private readonly CheckButton _mine = new();
-    private readonly CheckBox _pausePresets = new();
-    private readonly Label _presetPageLabel = new();
+    private OptionButton _category = null!, _presetEvent = null!;
+    private CheckButton _mine = null!;
+    private CheckBox _pausePresets = null!;
+    private Label _presetPageLabel = null!;
     private readonly List<PresetPreview> _thumbs = new();
     private PresetPreview? _sample;
     private const int PageSize = 6;
@@ -136,7 +136,8 @@ public partial class StadiumEditor
         body.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, margin: 14);
         _presetFilter = new LineEdit { PlaceholderText = L("Название, слой или текст", "Name, layer or text"),
             ClearButtonEnabled = true, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _mine.Text = L("Мои", "Mine");
+        _mine = new CheckButton { Text = L("Мои", "Mine") };
+        _category = Choice();
         Options(_category, _ => ListPresets(), L("Все категории", "All categories"), L("Флаги", "Flags"),
             L("Болельщики", "Fans"), L("Баннеры", "Banners"), L("Рекламные щиты", "Ad boards"),
             L("Декорации", "Decorations"), L("Анимации", "Animations"), L("Группы", "Groups"));
@@ -159,8 +160,7 @@ public partial class StadiumEditor
         shelf.AddChild(_presetList);
         var nav = Row(shelf);
         _prevPresets = AddButton(nav, "‹", () => ShowPage(_presetPage - 1));
-        _presetPageLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _presetPageLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _presetPageLabel = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill, HorizontalAlignment = HorizontalAlignment.Center };
         nav.AddChild(_presetPageLabel);
         _nextPresets = AddButton(nav, "›", () => ShowPage(_presetPage + 1));
         var detail = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -169,7 +169,8 @@ public partial class StadiumEditor
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TextureFilter = TextureFilterEnum.Nearest,
             SizeFlagsVertical = SizeFlags.ExpandFill };
         detail.AddChild(_presetPicture);
-        _pausePresets.Text = L("Пауза", "Pause");
+        _pausePresets = new CheckBox { Text = L("Пауза", "Pause") };
+        _presetEvent = Choice();
         _presetEvent.AddItem(L("Автопоказ", "Auto preview"));
         SceneOptions(_presetEvent, () => { _sampleTime = 0; AdvancePreset(0); });
         Row(detail, _presetEvent, _pausePresets);
