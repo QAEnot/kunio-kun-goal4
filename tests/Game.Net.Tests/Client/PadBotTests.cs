@@ -98,11 +98,15 @@ public sealed class PadBotTests
         Assert.True(carries > 0, "the bot's player never carried the ball for 8 steps");
     }
 
-    [SkippableFact]
-    public void BotsBringTheBallToAGoalAndScore()
+    [SkippableTheory]
+    // Keep the original E31.d input stream under its pre-E32 skill rules. Hack
+    // changes possession and shot timing, so also exercise a scoring Hack match.
+    [InlineData(SkillRule.Original, 0)]
+    [InlineData(SkillRule.Hack, 1)]
+    public void BotsBringTheBallToAGoalAndScore(SkillRule skills, int seed)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
-        var run = new Run();
+        var run = new Run(seed, new MatchConfig(3, 3, skillRule: skills));
         int nearGoal = 0, goals = 0, kickoffs = 0, sub = 0;
         byte score0 = 0, score1 = 0;
         for (int i = 0; i < 2500; i++)                                     // about 2 minutes of match time (3 frames a step)

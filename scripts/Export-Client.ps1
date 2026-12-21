@@ -92,12 +92,19 @@ try {
     foreach ($name in $buildEnv.Keys) { [Environment]::SetEnvironmentVariable($name, $buildEnv[$name]) }
     $ErrorActionPreference = 'Continue'                                     # Godot writes progress to stderr
     & $KunioGodot --headless --path $KunioGodotProject --export-release 'Windows Desktop' $exe *> $log
+    $exportExit = $LASTEXITCODE
 }
 finally {
     $ErrorActionPreference = 'Stop'
     foreach ($name in $buildEnv.Keys) { [Environment]::SetEnvironmentVariable($name, $savedEnv[$name]) }   # null: removed
 }
-if (-not (Test-Path -LiteralPath $exe)) { Get-Content $log -Tail 40; throw "Export failed (see $log)." }
+try {
+    & (Join-Path $PSScriptRoot 'Assert-ClientExport.ps1') -GameDir $gameDir -Log $log -ExitCode $exportExit
+}
+catch {
+    if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 40 | Out-Host }
+    throw
+}
 New-Item -ItemType Directory -Force -Path (Join-Path $gameDir 'packs') | Out-Null
 # E39.a: the game and editor share a dynamically linked, replaceable NSF decoder.
 . (Join-Path $PSScriptRoot 'Get-MainCheckout.ps1')

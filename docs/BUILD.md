@@ -80,6 +80,16 @@ dotnet run --project tools/Kunio.ReleaseManifest -c Release -- verify <папк�
 `versions/start.txt`). Защита от петли: перенаправляет только `<корень>/game/`, никогда в себя, а запущенная получает
 `--no-redirect` и переменную `KUNIO_REDIRECTED=1`. Запустить именно эту копию: `game\Kunio.exe -- --no-redirect`.
 
+Перед упаковкой скрипт проверяет код выхода Godot, журнал экспорта и наличие непустых EXE, PCK,
+сборок .NET и файлов среды выполнения. Для проверки обработки сбоев запустите
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-ClientExport.ps1
+
+Для длительной проверки запуска из мастерской к аргументам тестового матча можно добавить
+    --smoke-editor-match --smoke-seconds 60 --smoke-autoplay --smoke-perf --startup-log
+
+Первые четыре флага задают длительность, автоматическое управление и замеры времени кадра.
+Последний флаг записывает момент и длительность задержек часов NES.
+
 ## Проверка после сборки
 
 1. Распаковать архив в чистую папку, запустить `game\Kunio.exe`: титул, матч.

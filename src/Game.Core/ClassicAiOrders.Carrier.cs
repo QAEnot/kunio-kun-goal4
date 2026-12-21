@@ -61,18 +61,20 @@ namespace Kunio.Game.Core
         }
 
         /// <summary>9ABA: $2A = sign of (angle − X's new angle) for the first $2C triple within $20 of it.</summary>
-        private static void BlockingSide(Span<byte> ram, int x)
+        internal static void BlockingSide(Span<byte> ram, int x)
         {
-            for (int y = 0; ; y = (y + 3) & 0xFF)
+            // 03:9ABC uses absolute,Y. Only Y wraps (three INYs at 9AD0), so $0100..$012C
+            // are ordinary data below ClassicCpuSpace.StackFloor. All 256 offsets occur once.
+            for (int y = 0, n = 0; n < 256; y = (y + 3) & 0xFF, n++)
             {
                 int d = (ram[0x2D + y] - ram[0x4B0 + x]) & 0xFF;
-                if (0x2D + y >= 0x100) throw new NotSupportedException("03:9ABA ran into the stack page.");
                 ram[0x1E] = (byte)d;
                 int abs = d >= 0x80 ? (-d) & 0xFF : d;
                 if (abs >= 0x21) continue;
                 ram[0x2A] = d >= 0x80 ? (byte)0xFF : (byte)0;
                 return;
             }
+            throw new NotSupportedException("03:9ABA exhausted all offsets without a matching angle.");
         }
 
         /// <summary>8BCE..8D01: rotate the $1C mask away from the blocking side until 8F70 passes, then 8D04.</summary>

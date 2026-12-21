@@ -8,9 +8,9 @@ the reason and the whole path.
 
 | Layer | What | Where | Must match to |
 |---|---|---|---|
-| Game version | the build (`Hello.CurrentGameVersion`, `0.6.0` now) | Hello | optional for direct play after a successful DTLS connection |
-| Protocol | message layouts (`Hello.CurrentProtocol`: **9** from E32.f; the floor is 8, E30.b) | Hello | play or watch fully (anything above the floor, §2) |
-| Simulation version | deterministic results of Game.Core (`Kunio.Game.Core.SimulationVersion`, 9) | Hello tail (§2) | play or watch fully |
+| Game version | the build (`Hello.CurrentGameVersion`, `0.7.0` now) | Hello | optional for direct play after a successful DTLS connection |
+| Protocol | message layouts (`Hello.CurrentProtocol`: **11** from E39.a; the floor is 8, E30.b) | Hello | play or watch fully (anything above the floor, §2) |
+| Simulation version | deterministic results of Game.Core (`Kunio.Game.Core.SimulationVersion`, 11) | Hello tail (§2) | play or watch fully |
 | Content | the gameplay hash (pack + mods, E7.w) | PeerInfo | play; already handled (mods come from the server, the base pack never) |
 
 The simulation version is bumped whenever a gameplay change alters a result. A golden test fixes the hash of a reference match

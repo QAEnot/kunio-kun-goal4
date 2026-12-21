@@ -9,6 +9,34 @@ public class ClassicAiTests(ITestOutputHelper output)
     private const int Cases = 12000;
 
     [SkippableTheory]
+    [InlineData(0x102, -32)] // first page-one address with Y = 3n
+    [InlineData(0x12C, 32)]  // Y = $FF
+    [InlineData(0x02F, -1)]  // Y wraps to 2
+    [InlineData(0x100, 0)]   // reached after a wrap
+    public void BlockingSideScansPageOneLikeTheRom(int target, int delta)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var ram = new byte[0x800];
+        ram[0x4B0 + 5] = 0x80;
+        ram[target] = (byte)(0x80 + delta);
+        var expected = (byte[])ram.Clone();
+        var result = new SubroutineRunner(LocalAssets.Rom!).Call(0x9ABA, expected, new CpuRegisters(0, 5, 0), 0, 6, 7);
+        Assert.False(result.UnknownRead);
+        ClassicAiOrders.BlockingSide(ram, 5);
+        Assert.Equal(unchecked((byte)delta), ram[0x1E]);
+        Assert.Equal(delta < 0 ? 255 : 0, ram[0x2A]);
+        ClassicActionMotionTests.AssertRam(expected, ram, $"03:9ABA target {target:X4}");
+    }
+
+    [Fact]
+    public void BlockingSideStopsIfTheRomWouldRepeatForever()
+    {
+        var ram = new byte[0x800];
+        ram[0x4B0] = 0x80;
+        Assert.Throws<NotSupportedException>(() => ClassicAiOrders.BlockingSide(ram, 0));
+    }
+
+    [SkippableTheory]
     [InlineData((ushort)0xF469)]
     [InlineData((ushort)0xF564)]
     [InlineData((ushort)0xFA6D)]

@@ -1379,6 +1379,14 @@ namespace Kunio.Game.Net.Server
                 applied.Add(command);
             }
 
+            // Confirm a single A press through normal input history. Keep _last neutral:
+            // a returning player must never inherit a predicted pass.
+            if (match is ClassicNetMatch game)
+            {
+                int kicker = game.KickoffHuman();
+                if (kicker != 0 && HealthOf(kicker) == HealthState.Disconnected) inputs[kicker - 1] = 0x80;
+            }
+
             match.Step(inputs);
             if (_referee != null && match is ClassicNetMatch classic)
             {

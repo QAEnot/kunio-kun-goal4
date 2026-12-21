@@ -227,7 +227,10 @@ public partial class MatchRunner : Node
             _warmup.Start(KunioSession.Prg!, KunioSession.Chr!, start, view, kickoff,
                 KunioSession.StartTeams, KunioSession.StartHumans, _settings);
         }
+        int previousDrops = _clock.Dropped;
         int frames = _clock.Advance(micros);
+        if (_startupLog && previousDrops != _clock.Dropped)
+            GD.Print($"KUNIO CLOCK atMs={_elapsedUsec / 1000} deltaUs={micros} dropped={_clock.Dropped - previousDrops}");
         if (_fill) FollowWindow();
         _reader.Sample();
         long stepsBefore = _match.Steps;

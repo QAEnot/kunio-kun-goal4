@@ -108,7 +108,9 @@ if (-not $KeepPack -and (Test-Path -LiteralPath $rom) -and (Test-Path -LiteralPa
 }
 elseif (-not (Test-Path -LiteralPath (Join-Path $pack 'manifest.json'))) { throw "No content pack in $pack and no ROMs to build it." }
 else { Write-Output 'Pack: the current artifacts/packs/classic' }
-$packInfo = & dotnet run --project (Join-Path $repo 'tools/Kunio.PackBuilder') -c Release -- --check $pack | Select-Object -First 1
+$checkedPack = & dotnet run --project (Join-Path $repo 'tools/Kunio.PackBuilder') -c Release -- --check $pack
+if ($LASTEXITCODE -ne 0 -or !$checkedPack) { throw 'Content pack verification failed.' }
+$packInfo = $checkedPack | Select-Object -First 1
 
 # 2. The game and the team editor (Godot export; the editor is the same build under its own name).
 & (Join-Path $PSScriptRoot 'Export-Client.ps1') -Out $root -Version 'game' -NoZip | Out-Null
@@ -155,6 +157,8 @@ foreach ($f in @('run-server.cmd', 'run-server.sh')) {
 # 3b. The components' manifests (E30.f, see Write-Manifests).
 Write-Manifests $root
 $versions = (& dotnet run --no-build --project (Join-Path $repo 'tools/Kunio.ReleaseManifest') -c Release -- versions) -join ', '
+
+if ($LASTEXITCODE -ne 0 -or !$versions) { throw 'Reading release versions failed.' }
 
 # 4. Instructions and build info.
 $readme = [System.IO.File]::ReadAllText((Join-Path $repo 'deploy/release/README.ru.txt'), [System.Text.Encoding]::UTF8)

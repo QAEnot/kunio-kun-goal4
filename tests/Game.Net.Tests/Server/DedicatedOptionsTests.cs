@@ -56,7 +56,8 @@ public sealed class DedicatedOptionsTests
     [Fact]
     public void MaxPlayersRejectsTheNextAuthAsFull()
     {
-        var room = new Room(setup: o => o.MaxPlayers = 2);
+        // E30.c allows fallback to watching. Exercise a full players-only room.
+        var room = new Room(setup: o => { o.MaxPlayers = 2; o.MaxSpectators = 0; });
         room.Join("a");
         room.Join("b");
         var c = new Peer(room.Network, room.ServerEnd, "c");

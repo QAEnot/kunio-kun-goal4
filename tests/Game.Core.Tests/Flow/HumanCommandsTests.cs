@@ -157,10 +157,14 @@ public sealed class HumanCommandsTests(ITestOutputHelper output)
         ClassicPrgRom rom = Rom();
         ClassicMatch match = Start6(rom, SixAgainstSix());
         var random = new Random(0x5E7);
+        // Use the same four-step holds as CornerGuardTests: a new direction every step
+        // no longer carries the ball over a touchline with the current skill rules.
+        var held = new byte[12];
         int taker = -1;
         for (int s = 0; s < 30000 && taker < 0; s++)
         {
-            match.Step(Pads(random));
+            if (s % 4 == 0) held = Pads(random);
+            match.Step(held);
             if (match.Ram[0x59] == 6 && match.Ram[0x4D6] < 0x0A) taker = match.Ram[0x4D6];
         }
 

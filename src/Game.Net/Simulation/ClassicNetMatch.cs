@@ -49,6 +49,19 @@ namespace Kunio.Game.Net.Simulation
         /// pads through the presentation).</summary>
         public ReadOnlySpan<byte> PadHumans => _padHumans;
 
+        // Classic line-ups cannot use SetController. A missing owner otherwise waits at
+        // 04:B850 forever. Match the CPU pass cadence (the step increments $0300 before polling).
+        internal int KickoffHuman()
+        {
+            ReadOnlySpan<byte> ram = Match.Ram;
+            if (Match.Humans != null || ram[0x58] != 0 || ram[0x59] != 1 || (ram[0x5C] & 1) == 0 ||
+                (ram[0x57] & 0x20) != 0 || (ram[0x492] & 0x40) == 0 || ram[0x4D6] > 1 ||
+                ((ram[0x300] + 1) & 0x1F) != 0) return 0;
+            for (int pad = 0; pad < _padHumans.Length; pad++)
+                if (ram[0x568 + pad] == ram[0x4D6]) return _padHumans[pad];
+            return 0;
+        }
+
         public int Frames => Match.Ram[0x5E6] == 0 ? 1 : Match.Ram[0x5E6];
 
         public bool Over => Match.Over;
