@@ -108,7 +108,7 @@ length, bytes)*` to the end of the message, ids strictly ascending; unknown ids 
 or value is malformed. An empty tail writes nothing, so the protocol-7 bytes of these messages are valid protocol-8 messages; the
 sizes above are without tail fields. Every other message keeps an exact length. A protocol-7 peer drops a Hello with a tail as
 malformed (the client times out after 5 s). Implementation: `MessageTail`, `FrozenMessage`; `Kunio.Game.Core.SimulationVersion`
-(11 in v0.7.0, 9 in v0.5.2, v0.5.3 and v0.6.0, 6 in v0.5.0 and v0.5.1) with its golden test.
+(12 in v0.7.1, 11 in v0.7.0, 9 in v0.5.2, v0.5.3 and v0.6.0, 6 in v0.5.0 and v0.5.1) with its golden test.
 Direct connections in v0.6.0 require DTLS before Hello. Upgrade both ends manually when moving from v0.5.x.
 
 Kits (E20.e, `MatchKits` wire form, design `tasks/E20-kit-colours/a-design/NOTES.md` §2): 4 kits (screen side 0 field players,
