@@ -7,6 +7,75 @@ namespace Kunio.Game.Presentation.Tests;
 
 public sealed class StadiumSkinTests
 {
+    private static StadiumSkin FanSections(bool wave)
+    {
+        var layer = new byte[StadiumSkin.StandSize];
+        layer[3] = 0x2A;
+        var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], layer, new byte[6], 0);
+        Array.Fill(layer, (byte)1);
+        layer[3] = 2;
+        for (int side = 0; side < 2; side++)
+            skin.AddCrowd(true, side * 144, 0, 144, 14, layer, 1, side, wave,
+                Enumerable.Range(0, 5).Select(_ => new[] { 4, 4 }).ToArray(),
+                (r, f) => Enumerable.Repeat((byte)(0x11 + r * 2 + f), 336).ToArray());
+        return skin;
+    }
+
+    [Fact]
+    public void WaveUsesColumnPhaseAndHonoursCoveredPixels()
+    {
+        var skin = FanSections(true);
+        Assert.True(skin.ShowCrowd(StadiumSkin.Reaction.Goal, 0, 0));
+        Assert.False(skin.ShowCrowd(StadiumSkin.Reaction.Goal, 0, 0));
+        Assert.Equal(0x12, skin.StandPixel(0, 0, 1, 0x30));
+        Assert.Equal(0x13, skin.StandPixel(12, 0, 1, 0x30));
+        Assert.Equal(0x29, skin.StandPixel(3, 0, 1, 0x30));
+        skin.ShowCrowd(StadiumSkin.Reaction.Goal, 0, 4, still: true);
+        Assert.Equal(0x13, skin.StandPixel(0, 0, 1, 0x30));
+        Assert.Equal(0x13, skin.StandPixel(12, 0, 1, 0x30));
+        Assert.Equal(0x19, skin.StandPixel(144, 0, 1, 0x30));
+        skin.ShowCrowd(StadiumSkin.Reaction.Goal, 0, 8);
+        Assert.Equal(0x12, skin.StandPixel(0, 0, 1, 0x30));
+    }
+
+    [Fact]
+    public void ReactionsFollowShotFactsScoringSideAndFinalScore()
+    {
+        var skin = FanSections(false);
+        var ram = new byte[2048];
+        ram[0x59] = 2;
+        ram[0x465] = 4;
+        void Event(params MatchFact[] facts) => skin.ObserveCrowd(ram, facts);
+        void Check(int home, int away)
+        {
+            skin.TickCrowd(ram);
+            Assert.Equal(home, (skin.StandPixel(0, 0, 0, 0x30) - 0x10) / 2);
+            Assert.Equal(away, (skin.StandPixel(144, 0, 0, 0x30) - 0x10) / 2);
+        }
+        Check(0, 0);
+        Event(new MatchFact(MatchAction.ThrowIn, 2));
+        Check(0, 0);
+        Event(new MatchFact(MatchAction.Shot, 3), new MatchFact(MatchAction.Contact, 10), new MatchFact(MatchAction.Corner, 3));
+        Check(0, 0);
+        Event(new MatchFact(MatchAction.Shot, 2));
+        Event(new MatchFact(MatchAction.Frame, 2));
+        for (int i = 0; i < 120; i++) Check(2, 1);
+        Check(0, 0);
+        Event(new MatchFact(MatchAction.Goal, 2, 1));
+        ram[0x59] = 5;
+        for (int i = 0; i < 180; i++) Check(4, 1);
+        ram[0x59] = 8;
+        Check(0, 0);
+        ram[0x59] = 10;
+        ram[0x52E] = 0x10;
+        ram[0x52F] = 9;
+        Check(3, 4);
+        ram[0x52F] = 0x11;
+        Check(4, 3);
+        ram[0x59] = 12;
+        Check(0, 0);
+    }
+
     [Fact]
     public void TileOverridesRespectPageFadePaintAndScoreboard()
     {

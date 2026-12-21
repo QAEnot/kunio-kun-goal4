@@ -141,6 +141,14 @@ public partial class StadiumEditor : VBoxContainer
         var inspector = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         scroll.AddChild(inspector);
         BuildObjects(inspector);
+        AddButton(tools, L("+ Сектор", "+ Fans"), () =>
+        {
+            if (_draft.Objects.Length == StadiumFile.MaxObjects) { Message(L("Лимит объектов", "Object limit")); return; }
+            tabs.CurrentTab = 1;
+            _kind.Selected = (int)StadiumObjectKind.Fans;
+            AddObject(StadiumObjectKind.Fans);
+            scroll.ScrollVertical = 0;
+        }).TooltipText = L("Добавить анимированных зрителей на текущий слой", "Add animated fans to this layer");
         BuildTiles(inspector, main);
         inspector.AddChild(_paintTools);
         Options(_tool, i => _canvas.Tool = i, L("Кисть", "Brush"), L("Ластик", "Eraser"), L("Линия", "Line"), L("Прямоугольник", "Rectangle"));
@@ -162,6 +170,7 @@ public partial class StadiumEditor : VBoxContainer
             chip.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) SetInk(ink); };
             palette.AddChild(chip);
         }
+        BuildFanGrid(inspector, scroll);
         Options(_pattern, i => { Snapshot(); _draft = _draft with { Pattern = i }; Edit(); },
             L("Исходный", "Original"), L("Полосы", "Stripes"), L("Шахматы", "Checks"), L("Диагональ", "Diagonal"));
         Row(inspector, new Label { Text = L("Рисунок поля", "Pitch pattern") }, _pattern);
@@ -329,6 +338,7 @@ public partial class StadiumEditor : VBoxContainer
     {
         if (_filling) return;
         _play.ButtonPressed = false;
+        StopCrowd();
         _dirty = _pending = true;
         Message("");
         Buttons();
@@ -385,6 +395,12 @@ public partial class StadiumEditor : VBoxContainer
     public override void _Process(double delta)
     {
         if (!IsVisibleInTree()) return;
+        if (_fanPlay.ButtonPressed && SelectedObject?.Crowd is { } crowd)
+        {
+            long previous = (long)_fanTime;
+            _fanTime += delta;
+            _pending |= PlayCrowd(crowd) || (long)_fanTime != previous;
+        }
         if (_play.ButtonPressed)
         {
             long previous = (long)_elapsed;
@@ -452,6 +468,7 @@ public partial class StadiumEditor : VBoxContainer
         ImportPaint(png);
         AddObject(StadiumObjectKind.Fans);
         Replace(SelectedObject! with { X = 0, Y = 0, Width = 288, Height = 144, Primary = 0x17, Secondary = 0x29 });
+        SmokeCrowd();
         AddObject(StadiumObjectKind.Banner);
         Replace(SelectedObject! with { X = 0, Text = "ВПЕРЁД!" });
         DuplicateObject();
@@ -474,7 +491,7 @@ public partial class StadiumEditor : VBoxContainer
         byte[] before = _pixels.ToArray();
         Open(file.Copy());
         RenderPreview();
-        if (file.Objects.Length != 8 || file.Objects[6].Picture is not { Width: 16, Height: 12 } ||
+        if (file.Objects.Length != 8 || file.Objects[1].Crowd?.Reactions[1][0].Paint?.Pixels.Span[0] != 0x27 || file.Objects[6].Picture is not { Width: 16, Height: 12 } ||
             file.Objects[7] is not { X: 480, Width: 24, Height: 18 } || !before.SequenceEqual(_pixels) || file.Objects[0].Width != 48 ||
             file.Objects[2].Text != "ВПЕРЁД!" || file.Objects[5].X != 224)
             throw new InvalidOperationException("Stadium objects reload");

@@ -5,7 +5,7 @@ namespace Kunio.Game.Presentation.Modern
 {
     /// <summary>Local artwork in field and stadium name-table coordinates. Zero keeps the live pixel.
     /// Other entries are NES index + 1. Never changes the tile, its priority bit or the gameplay map.</summary>
-    public sealed class StadiumSkin
+    public sealed partial class StadiumSkin
     {
         public const int StandWidth = 512, StandHeight = 240;
         public const int PitchSize = FieldLayer.Width * FieldLayer.Height, StandSize = StandWidth * StandHeight;

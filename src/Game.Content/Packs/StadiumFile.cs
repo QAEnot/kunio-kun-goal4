@@ -30,7 +30,7 @@ public sealed record StadiumFile
     public StadiumObject[] Objects { get; init; } = Array.Empty<StadiumObject>();
 
     public StadiumFile Copy() => this with { Objects = Objects.Select(o =>
-        o.Slides == null ? o : o with { Slides = o.Slides.ToArray() }).ToArray(), Tiles = Tiles.ToArray(), Colours = Colours.ToArray(), Field = Field.ToArray(), Stands = Stands.ToArray() };
+        o.Slides == null && o.Crowd == null ? o : o with { Slides = o.Slides?.ToArray(), Crowd = o.Crowd?.Copy() }).ToArray(), Tiles = Tiles.ToArray(), Colours = Colours.ToArray(), Field = Field.ToArray(), Stands = Stands.ToArray() };
 
     internal void Validate()
     {

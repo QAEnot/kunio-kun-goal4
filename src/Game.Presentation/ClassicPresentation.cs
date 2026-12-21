@@ -492,6 +492,7 @@ namespace Kunio.Game.Presentation
                 Frames++;
                 return;
             }
+            if (StepState.Pause == 0) StadiumSkin?.TickCrowd(ram);
             StadiumSkin?.TickBoards(); // quiet rollback replays do not advance local advertising
             RenderProbe?.Invoke(0);
             RenderField(ram);

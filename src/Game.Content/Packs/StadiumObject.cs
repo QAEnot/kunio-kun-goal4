@@ -55,7 +55,7 @@ public sealed record StadiumSlide(string Text, int Seconds = 2, StadiumPicture? 
 }
 
 /// <summary>One non-destructive layer. Positions are in background pixels, colours are NES index + 1.</summary>
-public sealed record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, int Y, int Width, int Height,
+public sealed partial record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, int Y, int Width, int Height,
     byte Primary, byte Secondary, string Team = "", string Text = "")
 {
     public const int MinSize = 8, MaxText = 32;
@@ -63,12 +63,15 @@ public sealed record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, i
     public StadiumPicture? Picture { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StadiumSlide[]? Slides { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StadiumCrowd? Crowd { get; init; }
     [JsonIgnore] public int Minimum => Kind == StadiumObjectKind.Picture ? 1 : MinSize;
 
     internal bool Valid()
     {
         int w = Stands ? StadiumFile.StandWidth : StadiumFile.PitchWidth;
         int h = Stands ? StadiumFile.StandHeight : StadiumFile.PitchHeight;
+        if (Crowd != null && (Kind != StadiumObjectKind.Fans || !Crowd.Valid())) return false;
         if (Slides != null && (Kind != StadiumObjectKind.Banner || Slides.Length is < 1 or > StadiumSlide.Limit ||
             Array.Exists(Slides, slide => slide == null || !slide.Valid()))) return false;
         return Enum.IsDefined(Kind) && (Kind == StadiumObjectKind.Picture) == (Picture != null) &&
@@ -95,6 +98,7 @@ public sealed record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, i
 
         var board = Kind == StadiumObjectKind.Banner ? BannerPixels(font, slide) : null;
 
+        var supporter = Crowd is { Enabled: true } ? FanPixels(Crowd.Reactions[0][0]) : null;
         for (int y = 0; y < Height; y++)
         for (int x = 0; x < Width; x++)
         {
@@ -104,7 +108,7 @@ public sealed record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, i
                 StadiumObjectKind.Emblem => badge![y * size / Height * size + x * size / Width],
                 StadiumObjectKind.Flag => Flag(x, y, badge),
                 StadiumObjectKind.Banner => board![y * Width + x],
-                _ => Fan(x, y)
+                _ => Fan(x, y, supporter)
             };
             if (ink == 0) continue;
             int dest = (Y + y) * stride + X + x;
@@ -184,11 +188,12 @@ public sealed record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, i
         "..AAAAAAAA..", ".##########."
     };
 
-    private byte Fan(int x, int y)
+    private byte Fan(int x, int y, byte[]? sprite)
     {
         int row = y / 14;
         x += (row & 1) * 6;
         bool alternate = ((x / 12 + row) & 1) != 0;
+        if (sprite != null) return sprite[(alternate ? 168 : 0) + (y % 14) * 12 + x % 12];
         return Supporter[y % 14][x % 12] switch
         {
             'A' => alternate ? Secondary : Primary,
