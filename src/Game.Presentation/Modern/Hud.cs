@@ -129,15 +129,10 @@ namespace Kunio.Game.Presentation.Modern
             Clock(ram, state, canvas, width, left + (compact ? 3 : 6), top + (compact ? 3 : 4));
             if (!compact) Box(canvas, width, left + clock + 1, top + 1, map - 3 - left - clock, Height - 2);
             Weather(ram, canvas, width, left + clock + 4, top + (compact ? 40 : 4), map - 16);
-            if (goalFrame > 0 && stadium != null)
+            MatchBanner message = BannerFor(ram, goalFrame);
+            if (message != MatchBanner.None)
             {
-                // StadiumArt rows 24..26 begin five lines into the band. Centre the lettering
-                // in the map so the full-width black strip cannot hide the score and reaction.
-                const int lines = 24;
-                Span<byte> banner = stackalloc byte[MapWidth * lines];
-                stadium.RenderBand(goalFrame, banner, MapWidth, 5, lines);
-                for (int r = 0; r < lines; r++)
-                    banner.Slice(r * MapWidth, MapWidth).CopyTo(canvas.Slice((top + (height - lines) / 2 + r) * width + map, MapWidth));
+                DrawBanner(canvas, width, map, top + (height - BannerHeight) / 2, message, stadium, goalFrame);
             }
             else
             {
