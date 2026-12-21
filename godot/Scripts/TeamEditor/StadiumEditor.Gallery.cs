@@ -100,9 +100,12 @@ public partial class StadiumEditor
         AddButton(actions, L("Закрыть", "Close"), window.Hide);
     }
 
-    private void OpenGallery(Guid? select = null)
+    private void OpenGallery(Guid? select = null, bool toBoard = false)
     {
         if (_gallery == null) BuildGallery();
+        _toBoard = toBoard;
+        _insert.Text = toBoard ? L("Добавить слайд", "Add slide") : L("Разместить", "Place");
+        _swap.Visible = !toBoard;
         _search.Text = "";
         ShowPictures(select);
         if (Pictures.Errors.Count > 0) GalleryMessage(string.Join("\n", Pictures.Errors));
@@ -164,13 +167,14 @@ public partial class StadiumEditor
         _pictureName.Text = item?.Name ?? "";
         _pictureName.Editable = item != null;
         _rename.Disabled = _removePicture.Disabled = item == null;
-        _insert.Disabled = item == null || _draft.Objects.Length >= StadiumFile.MaxObjects;
+        _insert.Disabled = item == null || (!_toBoard && _draft.Objects.Length >= StadiumFile.MaxObjects);
         _swap.Disabled = item == null || SelectedObject?.Picture == null;
         GalleryMessage(item == null
             ? (_search.Text.Length == 0 ? L("Добавьте PNG или сохраните картинку со стадиона.", "Add PNG files or save a picture from a stadium.")
                 : L("Ничего не найдено", "No matches"))
-            : $"{item.Picture.Width} × {item.Picture.Height}   •   " +
-              L("При размещении в стадион сохраняется копия.", "Placing a picture embeds a copy in the stadium."));
+            : $"{item.Picture.Width} × {item.Picture.Height}   •   " + (_toBoard
+                ? L("Слайд сохранится в баннере. Максимум 256 × 96.", "The slide is embedded at up to 256 × 96.")
+                : L("При размещении в стадион сохраняется копия.", "Placing a picture embeds a copy in the stadium.")));
     }
 
     private void RemovePicture() => GalleryAction(() =>
@@ -192,7 +196,9 @@ public partial class StadiumEditor
     private void UsePicture(bool replace) => GalleryAction(() =>
     {
         if (_picked == null || (replace ? _swap.Disabled : _insert.Disabled)) return;
-        PlacePicture(_picked.Picture, replace);
+        if (_toBoard)
+            AddSlide(new StadiumSlide("", Picture: _picked.Picture.FitInside(StadiumSlide.MaxWidth, StadiumSlide.MaxHeight)));
+        else PlacePicture(_picked.Picture, replace);
         _gallery!.Hide();
     });
 

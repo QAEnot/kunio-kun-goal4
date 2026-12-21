@@ -27,7 +27,8 @@ public sealed record StadiumFile
     public const int MaxObjects = 64;
     public StadiumObject[] Objects { get; init; } = Array.Empty<StadiumObject>();
 
-    public StadiumFile Copy() => this with { Objects = Objects.ToArray(), Colours = Colours.ToArray(), Field = Field.ToArray(), Stands = Stands.ToArray() };
+    public StadiumFile Copy() => this with { Objects = Objects.Select(o =>
+        o.Slides == null ? o : o with { Slides = o.Slides.ToArray() }).ToArray(), Colours = Colours.ToArray(), Field = Field.ToArray(), Stands = Stands.ToArray() };
 
     internal void Validate()
     {

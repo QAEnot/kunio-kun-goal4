@@ -355,6 +355,20 @@ the library source intact. Import reuses entries with identical dimensions and c
 Different pictures with the same name get a numeric suffix. To move the gallery to a new installation,
 copy the Pictures directory. Sharing individual stadiums requires only the stadium file.
 
+**Animated boards (E40.e).** On Pitch or Stands, add or select a Banner in Objects. Its current
+caption is the first slide. Under Banner slides, use + Text or + PNG (opens the picture library).
+Choose a slide to edit its caption and duration (1–60 seconds). The arrows move it earlier or later.
+Remove slide keeps at least one. Preview plays all boards together and Stop returns to the selected
+slide. Each board loops independently. A board on the pitch is visible when in camera range. The
+stands appear during goals, breaks and results. The reserved scoreboard stays clear.
+
+A banner may have an optional Slides array of 1–12 entries. Each has Text and Seconds. An image slide
+has empty Text and an embedded Picture fitted to at most 256 × 96. Its aspect ratio is preserved.
+Transparent pixels show the board background. Slides share the object's position, dimensions, border
+and colours. A banner without Slides uses its original Text. Old editors can discard slide data.
+Each second corresponds to 60 rendered console frames. Quiet replays skip the animation clock.
+No board timing or artwork is sent to other players.
+
 Save adds a choice to mini-battle match settings. Assign sets the default for all teams or an override
 for one home team. Reset removes that assignment. The surface picker previews a dry field. Enable the
 conditions checkbox to suggest that surface and the four weather levels on the next weather screen.
