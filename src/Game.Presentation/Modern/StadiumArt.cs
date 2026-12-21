@@ -90,16 +90,29 @@ namespace Kunio.Game.Presentation.Modern
         /// Background colour of name table pixel (<paramref name="px"/>, <paramref name="py"/>) (0-511 × 0-239, the two name tables side by
         /// side): through this art, or through the PPU's own tiles and palette when <paramref name="art"/> is null.
         /// </summary>
-        public static byte Sample(PpuState s, StadiumArt? art, int px, int py)
+        public static byte Sample(PpuState s, StadiumArt? art, int px, int py) => Sample(s, art, px, py, out _);
+
+        // Four 128 x 128 palette pages, each with 16 x 16 tiles in hardware order.
+        public static int AtlasIndex(int tile, int palette, int x, int y) =>
+            ((tile >> 4) * 8 + (y & 7)) * StadiumSkin.AtlasWidth + palette * 128 + (tile & 15) * 8 + (x & 7);
+
+        internal static byte Sample(PpuState s, StadiumArt? art, int px, int py, out int index)
         {
             int tx = (px >> 3) & 63, ty = py >> 3;
             int nt = 0x2000 | (tx >= 32 ? 0x400 : 0);
             int tile = s.Vram[s.VramIndex(nt | ty << 5 | (tx & 31))];
             int attribute = s.Vram[s.VramIndex(nt | 0x3C0 | (ty >> 2) << 3 | (tx & 31) >> 2)];
             int row = (attribute >> (((ty & 2) << 1) | (tx & 2))) & 3;
+            if (art != null) tile = Tile(tile, ty);
+            index = AtlasIndex(tile, row, px, py);
+            return TileColour(s, art, tile, row, px, py);
+        }
+
+        internal static byte TileColour(PpuState s, StadiumArt? art, int tile, int row, int px, int py)
+        {
             if (art != null)
             {
-                int value = art.Value(Tile(tile, ty), py & 7, px & 7);
+                int value = art.Value(tile, py & 7, px & 7);
                 return value == 0 ? s.PaletteColor(0) : art.Colour(row, value, s.Palette[1]);
             }
             int address = ((s.Control & 0x10) << 8) | (tile << 4) | (py & 7), bit = 7 - (px & 7);
@@ -125,8 +138,8 @@ namespace Kunio.Game.Presentation.Modern
                 for (int x = 0; x < width; x++)
                 {
                     int px = (scrollX + x0 + x - frameX) & 511;
-                    byte colour = Sample(s, art, px, py);
-                    line[x] = skin == null ? colour : skin.StandPixel(px, py, colour, s.Palette[1]);
+                    byte colour = Sample(s, art, px, py, out int index);
+                    line[x] = skin == null ? colour : skin.StandPixel(px, py, colour, s.Palette[1], index);
                 }
             }
         }

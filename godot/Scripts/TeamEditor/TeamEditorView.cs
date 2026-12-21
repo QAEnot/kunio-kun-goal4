@@ -54,7 +54,10 @@ public partial class TeamEditorView : Control
     private string _track = "";
 
     /// <summary>The editor was asked for: the executable's name or the command line.</summary>
-    public static bool Requested() =>
+    private static bool Workshop => Path.GetFileNameWithoutExtension(OS.GetExecutablePath())
+        .Equals("KunioEditor", StringComparison.OrdinalIgnoreCase) || OS.GetCmdlineUserArgs().Contains("--content-editor");
+
+    public static bool Requested() => Workshop ||
         Path.GetFileNameWithoutExtension(OS.GetExecutablePath()).Contains("TeamEditor", StringComparison.OrdinalIgnoreCase)
         || Array.IndexOf(OS.GetCmdlineUserArgs(), "--team-editor") >= 0;
 
@@ -103,6 +106,8 @@ public partial class TeamEditorView : Control
         var sections = new TabContainer();
         sections.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(sections);
+        var home = new EditorHome { Name = _text.Language == "ru" ? "Главная" : "Home" };
+        sections.AddChild(home);
         split.Name = _text["editor.teams"];
         sections.AddChild(split);
         LibraryView = new MusicEditor { Name = _text.Language == "ru" ? "Музыка" : "Music" };
@@ -114,11 +119,11 @@ public partial class TeamEditorView : Control
         sections.TabChanged += i =>
         {
             MenuMusic.Stop();
-            if (i == 2) Stadiums.RefreshOptions();
-            if (i == 0 && Draft != null && _musicChoice != null) MusicChoices(Draft);
+            if (i == 0) home.Refresh();
+            if (i == 3) Stadiums.RefreshOptions();
+            if (i == 1 && Draft != null && _musicChoice != null) MusicChoices(Draft);
         };
-        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--music") >= 0) sections.CurrentTab = 1;
-        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--stadiums") >= 0) sections.CurrentTab = 2;
+        sections.CurrentTab = 1;
 
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(230, 0) };   // E27.a: the new-team button is pinned over the list
         var head = new HBoxContainer();
@@ -208,6 +213,9 @@ public partial class TeamEditorView : Control
         string[] args = OS.GetCmdlineUserArgs();                                // --team <stable id>: open on that team
         int at = Array.IndexOf(args, "--team");
         FillList(at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
+        home.Build(_text, sections, Stadiums);
+        sections.CurrentTab = args.Contains("--stadiums") ? 3 : args.Contains("--music") ? 2 :
+            Workshop && at < 0 && !args.Any(a => a is "--art" or "--supers" or "--skills" or "--new-super") ? 0 : 1;
         if (Array.IndexOf(args, "--art") >= 0) Callable.From(() => tabs.CurrentTab = 1).CallDeferred();   // E7.v: open on the graphics tab
         if (Array.IndexOf(args, "--supers") >= 0) Callable.From(() => tabs.CurrentTab = 2).CallDeferred();   // E27.c: the supers tab
         if (Array.IndexOf(args, "--skills") >= 0) Callable.From(() => tabs.CurrentTab = 3).CallDeferred();
@@ -297,7 +305,7 @@ public partial class TeamEditorView : Control
         int n = 256;
         foreach (var song in Soundtrack.Songs(_text, KunioSession.SoundImage != null))
         {
-            list.AddItem(song.Name, song.Track == null ? song.Tune : n++);
+            list.AddItem(song.Track == null ? song.Name : $"{song.Track.Album} / {song.Name}", song.Track == null ? song.Tune : n++);
             list.SetItemMetadata(list.ItemCount - 1, song.Track?.Id ?? "");
         }
         int index = list.GetItemIndex(draft.Music);

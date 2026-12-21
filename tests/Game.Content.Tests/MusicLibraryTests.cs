@@ -66,6 +66,24 @@ public sealed class MusicLibraryTests : IDisposable
         Assert.Equal("[null]", File.ReadAllText(path));
     }
 
+    [Fact]
+    public void FolderImportUsesOnlyAdjacentMetadataAndKeepsEdits()
+    {
+        var path = Header();
+        File.WriteAllText(Path.ChangeExtension(path, ".m3u"),
+            "other.nsf::NSF,1,Ignore\nin.nsf::NSF,2,Album - Author - Goal\\, again,0:01:25.185,,\n");
+        File.WriteAllText(Path.Combine(_mods, "bad.nsf"), "bad");
+        var result = NsfCollection.Import(_mods, new MusicLibrary(_mods));
+        Assert.Single(result.Errors);
+        Assert.Equal(3, result.Added);
+        var library = new MusicLibrary(_mods);
+        var track = Assert.Single(library.Tracks.Values.Where(t => t.Visible));
+        Assert.Equal(("Goal, again", 86, true), (track.Name, track.Seconds, track.Random));
+        library.Save(null, [track with { Name = "My title" }]);
+        Assert.Equal(0, NsfCollection.Import(_mods, library).Added);
+        Assert.Equal("My title", new MusicLibrary(_mods).Tracks[track.Id].Name);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(128)]

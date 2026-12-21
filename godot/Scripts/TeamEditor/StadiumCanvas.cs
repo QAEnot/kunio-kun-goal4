@@ -9,7 +9,9 @@ public partial class StadiumCanvas : Control
 {
     internal Action BeginStroke = null!, Changed = null!;
     internal Action<byte> Pick = null!;
-    internal bool ObjectMode;
+    internal bool ObjectMode, TileMode;
+    internal Action<Vector2I> SelectTile = null!;
+    internal Vector2I? TileOrigin;
     internal Rect2I? Selection;
     internal Action<Vector2I, bool> SelectObject = null!;
     internal Action<Vector2I> TransformObject = null!;
@@ -54,6 +56,16 @@ public partial class StadiumCanvas : Control
         if (_texture == null || ScaleFactor <= 0) return;
         var rect = new Rect2(Origin, _texture.GetSize() * ScaleFactor);
         DrawTextureRect(_texture, rect, false);
+        if (TileMode)
+        {
+            if (TileOrigin is { } pos)
+            {
+                var outline = new Rect2(Origin + (Vector2)pos * ScaleFactor, Vector2.One * 8 * ScaleFactor);
+                DrawRect(outline.Grow(1), Colors.Black, false, 2);
+                DrawRect(outline, Colors.Yellow, false);
+            }
+            return;
+        }
         if (ObjectMode)
         {
             if (Selection is { } box)
@@ -97,6 +109,12 @@ public partial class StadiumCanvas : Control
             {
                 _moving = false;
                 _painting = false;
+                if (TileMode)
+                {
+                    if (b.Pressed && Inside(p) && Width == StadiumSkin.StandWidth && !Protected(p)) SelectTile(p);
+                    QueueRedraw();
+                    return;
+                }
                 if (ObjectMode)
                 {
                     if (b.Pressed)

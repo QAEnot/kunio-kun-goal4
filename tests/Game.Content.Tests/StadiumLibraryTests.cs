@@ -17,9 +17,11 @@ public sealed class StadiumLibraryTests : IDisposable
         first.Field[^1] = 64;
         first.Colours[4] = 12;
         first.Stands[1] = 1;
+        first.Tiles[^1] = 64;
         lib.Save(first);
         var second = first.Copy() with { Name = "South", Id = Guid.NewGuid() };
         second.Field[^1] = 13;
+        second.Tiles[^1] = 15;
         lib.Save(second);
         lib.Assign("", first.Id);
         lib.Assign("mod/home", second.Id);
@@ -30,6 +32,8 @@ public sealed class StadiumLibraryTests : IDisposable
         var file = lib.For("classic/brazil")!;
         Assert.Equal(first.Field, file.Field);
         Assert.Equal(first.Stands, file.Stands);
+        Assert.Equal(64, file.Tiles[^1]);
+        Assert.Equal(15, lib.For("mod/home")!.Tiles[^1]);
         Assert.Equal(first.Colours, file.Colours);
         Assert.Equal(first.Weather, file.Weather);
         Assert.Equal(2, file.Pattern);
@@ -50,6 +54,10 @@ public sealed class StadiumLibraryTests : IDisposable
         Assert.Throws<InvalidDataException>(() => lib.Save(file with { Field = new byte[1] }));
         Assert.Throws<InvalidDataException>(() => lib.Save(file with { Pattern = 4 }));
         Assert.Throws<InvalidDataException>(() => lib.Save(file with { Weather = new StadiumWeather(FieldSurface.Grass, 5, 0, 0, 0) }));
+        Assert.Throws<InvalidDataException>(() => lib.Save(file with { Tiles = new byte[1] }));
+        file.Tiles[^1] = 65;
+        Assert.Throws<InvalidDataException>(() => lib.Save(file));
+        file.Tiles[^1] = 0;
         file.Stands[^1] = 65;
         Assert.Throws<InvalidDataException>(() => lib.Save(file));
         Assert.Equal(0, Assert.Single(new StadiumLibrary(_root.FullName).Designs).Stands[^1]);

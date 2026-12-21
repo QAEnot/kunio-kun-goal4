@@ -147,7 +147,7 @@ public partial class StadiumEditor
         Edit();
     }
 
-    private (Vector2I Size, byte[] Pixels) DecodePng(byte[] bytes, bool paint)
+    private (Vector2I Size, byte[] Pixels) DecodePng(byte[] bytes, bool paint, bool template = false)
     {
         using var image = new Image();
         if (bytes.Length is < 33 or > MaxPng || BinaryPrimitives.ReadUInt64BigEndian(bytes) != 0x89504E470D0A1A0AUL ||
@@ -155,6 +155,8 @@ public partial class StadiumEditor
             throw new InvalidDataException(L("Некорректный PNG", "Invalid PNG"));
         int width = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16));
         int height = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20));
+        if (template && !paint && (width != StadiumSkin.AtlasWidth || height != StadiumSkin.AtlasHeight))
+            throw new InvalidDataException(L("Нужен PNG 512 × 128", "Expected PNG 512 × 128"));
         if (paint && (width != MapWidth || height != MapHeight))
             throw new InvalidDataException(L("Нужен PNG ", "Expected PNG ") + $"{MapWidth} × {MapHeight}");
         if (width is < 1 or > 4096 || height is < 1 or > 4096)
@@ -173,10 +175,12 @@ public partial class StadiumEditor
         var rgba = image.GetData();
         var palette = KunioSession.Palette!;
         var pixels = new byte[width * height];
+        ReadOnlySpan<byte> original = template ? (paint ? Map.OriginalStands : Map.Atlas) : default;
         for (int i = 0; i < pixels.Length; i++)
         {
             int p = i * 4;
             if (rgba[p + 3] < 128 || (paint && Stands && StadiumSkin.Scoreboard(i % width, i / width))) continue;
+            if (template && rgba.AsSpan(p, 3).SequenceEqual(palette.AsSpan(original[i] * 3, 3))) continue;
             pixels[i] = StadiumChoice.Nearest(palette, rgba[p], rgba[p + 1], rgba[p + 2]);
         }
         return (new Vector2I(width, height), pixels);

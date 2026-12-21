@@ -76,6 +76,11 @@ public partial class MatchRunner : Node
     private readonly ulong[] _perfWeatherMax = new ulong[7];
     private readonly int[] _perfHistogram = new int[6];                       // < 2, 4, 8, 16, 32, more ms
 
+    public override void _Input(InputEvent e)
+    {
+        if (EditorTest.Active && e is InputEventKey { Pressed: true, Keycode: Key.F10 }) GetTree().Quit();
+    }
+
     public override void _Ready()
     {
         ulong entered = Time.GetTicksUsec();
@@ -258,6 +263,7 @@ public partial class MatchRunner : Node
                 if (KunioSession.SmokeMatchSeconds > 0 && !_audioReported && _audio.Frames == 60)
                 {
                     _audioReported = true;
+                    if (EditorTest.Active) GD.Print($"EDITOR TEST NSF playing={_audio.Mix.Playing}");
                     GD.Print($"KUNIO SMOKE AUDIO samples={_audio.Samples} frames={_audio.Frames} writes={_audio.Writes} " +
                         $"peak={_audio.Peak:F3} dmc_missing={_audio.DmcMissing}");
                 }
@@ -569,7 +575,7 @@ public partial class MatchRunner : Node
 
     private void ObserveOffline(MatchConfig config)
     {
-        if (config.Mode == MatchMode.PenaltyTraining || KunioSession.SmokeMatchSeconds > 0) return;
+        if (EditorTest.Active || config.Mode == MatchMode.PenaltyTraining || KunioSession.SmokeMatchSeconds > 0) return;
         var series = Kunio.Client.Ui.Screens.TeamSelectView.Series;
         if (series == null || series != s_recordedSeries)
         {
@@ -692,6 +698,7 @@ public partial class MatchRunner : Node
     /// E14.g: the results screen, then the team select.</summary>
     private void Finish(MatchConfig config)
     {
+        if (EditorTest.Active) { GetTree().Quit(); return; }
         ReadOnlySpan<byte> ram = _match!.Ram;
         int left = ram[0x52E], right = ram[0x52F];                              // BCD: the order of the values is the order of the scores
         int engineWinner = left > right ? 0 : right > left ? 1 : -1;
