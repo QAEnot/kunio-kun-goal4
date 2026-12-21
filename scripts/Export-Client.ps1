@@ -99,6 +99,16 @@ finally {
 }
 if (-not (Test-Path -LiteralPath $exe)) { Get-Content $log -Tail 40; throw "Export failed (see $log)." }
 New-Item -ItemType Directory -Force -Path (Join-Path $gameDir 'packs') | Out-Null
+# E39.a: the game and editor share a dynamically linked, replaceable NSF decoder.
+. (Join-Path $PSScriptRoot 'Get-MainCheckout.ps1')
+$gme = Join-Path $KunioMainCheckout 'artifacts/gme-0.6.4'
+if (!(Test-Path (Join-Path $gme 'kunio-gme.dll'))) { & (Join-Path $PSScriptRoot 'Build-Gme.ps1') }
+foreach ($file in 'kunio-gme.dll','libgme-license.txt','libgme-gpl2.txt') { Copy-Item (Join-Path $gme $file) $gameDir }
+$source = Join-Path $gameDir 'libgme-source'
+New-Item -ItemType Directory -Force -Path "$source/artifacts/gme-0.6.4","$source/scripts" | Out-Null
+Copy-Item (Join-Path $gme 'gme.zip') "$source/artifacts/gme-0.6.4"
+Copy-Item (Join-Path $PSScriptRoot 'Build-Gme.ps1') "$source/scripts"
+Copy-Item (Join-Path $PSScriptRoot 'Get-MainCheckout.ps1') "$source/scripts"
 # E7.k: the team editor is the same build under its own name (it opens the editor by its file name) and reads mods/ like the game.
 Copy-Item -LiteralPath $exe -Destination (Join-Path $gameDir 'KunioTeamEditor.exe') -Force
 Copy-Item -LiteralPath ([System.IO.Path]::ChangeExtension($exe, '.pck')) -Destination (Join-Path $gameDir 'KunioTeamEditor.pck') -Force
@@ -109,7 +119,9 @@ Kunio-kun no Nekketsu Soccer League - fan remake, preview build ($Version).
 1. Put the classic content pack in packs/classic next to Kunio.exe
    (the folder that holds manifest.json). The pack is built from your own ROM and is not part of this archive.
 2. Run Kunio.exe. Options: Video -> Screen 16:9 / 4:3.
-3. Mods (teams): put each mod's folder (with its manifest.json) in mods/. KunioTeamEditor.exe shows every team.
+3. Mods (teams): put each mod's folder (with its manifest.json) in mods/. KunioTeamEditor.exe edits teams and music.
+4. To import trusted NSF v1 files (up to 1 MiB), open Music in the editor, add a file, check tracks and save.
+   Restart the game. Your library is in mods/MyMusic/music. Keep kunio-gme.dll alongside both executables.
 "@ | Set-Content -LiteralPath (Join-Path $gameDir 'README.txt') -Encoding utf8
 
 if ($NoZip) { Write-Output "Game: $gameDir"; return }

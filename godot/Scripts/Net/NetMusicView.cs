@@ -5,7 +5,6 @@ using Kunio.Client.Boot;
 using Kunio.Client.Settings;
 using Kunio.Client.Ui;
 using Kunio.Client.Ui.Screens;
-using Kunio.Game.Content.Packs;
 
 namespace Kunio.Client.Net;
 
@@ -29,17 +28,16 @@ public partial class NetMusicView : UiScreenView
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         MenuMusic player = MenuMusic.Get(this);
-        var screen = new MusicScreen(ClientText.For(settings), KunioSession.SoundImage != null, 0);
-        screen.Preview += player.Play;
-        screen.Chosen += row =>
+        var screen = new MusicScreen(ClientText.For(settings), KunioSession.SoundImage != null, 0, ReadPads);
+        screen.Preview += song => MusicView.Preview(player, song);
+        screen.Chosen += song =>
         {
-            byte tune = MusicView.TuneOf(screen, row, new RandomNumberGenerator());
-            Wishes.Music = tune;
-            NetSession.AddLog($"music: row {row}, tune ${tune:X2}");
+            Wishes.Music = song.Tune;
+            Wishes.Track = song.Track?.Id ?? "";
             Close?.Invoke();
         };
         screen.Closed += () => Close?.Invoke();
-        player.Play(T358Music.List[screen.Row]);
+        MusicView.Preview(player, screen.Current);
         _screen = screen;
         return screen;
     }

@@ -19,9 +19,30 @@ public partial class LockerRoomView : UiScreenView
     /// <summary>The half the locker room is before (1-4).</summary>
     public static int Half { get; internal set; } = 1;
 
+    private static byte _music;
+
     /// <summary>E14.h.5: the match's tune chosen in the locker room (<c>$055A</c>, as 02/0B writes it), 0: the default. One for the match:
     /// a later choice replaces it (T358 keeps one byte too).</summary>
-    public static byte Music { get; internal set; }
+    public static byte Music
+    {
+        get => _music;
+        internal set { _music = value; Track = ""; }
+    }
+    internal static string Track { get; set; } = "";
+    internal static string TrackForMatch()
+    {
+        if (Music != 0 || KunioSession.Career != null) return Track;
+        if (KunioSession.Config is { } config)
+        {
+            string? id = TeamChoice.Id(config, config.HostTeam);
+            if (id == null && KunioSession.Content?.Teams is { } registry)
+                id = registry.Entries[config.Team(config.HostTeam)].StableId;
+            if (id != null && Audio.Soundtrack.Assigned("team/" + id) is { Length: > 0 } own) return own;
+        }
+        return Audio.Soundtrack.Assigned("match");
+    }
+
+    protected override string MusicKey => Music != 0 ? Track : Audio.Soundtrack.Assigned(Half > 1 ? "break" : "locker");
 
     /// <summary>Index into <see cref="Captains"/> of the captain at the menu.</summary>
     public static int Turn { get; internal set; }

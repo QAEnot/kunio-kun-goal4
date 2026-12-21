@@ -25,6 +25,9 @@ public partial class ApuPlayer : Node
     /// <summary>A fill below this (5 ms) before a push counts as a stall: silence up to the target goes first.</summary>
     public const int StallSamples = 240;
 
+    internal SoundMix Mix { get; private set; } = null!;
+    public override void _ExitTree() => Mix?.Dispose();
+
     private ApuSynth _synth = null!;
     private readonly AudioPacer _pacer = new(MixRate, NesFrameRate, TargetSamples);
     private ClassicPrgRom? _prg;
@@ -52,11 +55,12 @@ public partial class ApuPlayer : Node
 
     /// <summary>Call before adding the node. <paramref name="content"/> is the loaded pack (null in ROM mode): its DMC
     /// samples are read first. <paramref name="volume"/> is the settings' master volume 0..100.</summary>
-    public void Init(ClassicPrgRom prg, ResolvedContent? content, int volume, bool godotOutput)
+    public void Init(ClassicPrgRom prg, ResolvedContent? content, int volume, bool godotOutput, ClassicSoundImage? sound = null)
     {
         _prg = prg;
         _content = content;
         _synth = new ApuSynth(MixRate, ReadDmc);
+        Mix = new SoundMix(prg, sound, ReadDmc);
         _gain = Math.Clamp(volume, 0, 100) / 100f;
         if (!godotOutput) return;
         _player = new AudioStreamPlayer { Stream = new AudioStreamGenerator { MixRate = MixRate, BufferLength = 0.1f } };
@@ -74,7 +78,9 @@ public partial class ApuPlayer : Node
     /// <summary>Applies writes without producing samples (frames skipped by a fast-forward).</summary>
     public void Apply(List<int> writes)
     {
-        foreach (int w in writes) _synth.Write(w >> 8, (byte)w);
+        foreach (int w in writes)
+            if (w < 0) Mix.Apply(w);
+            else _synth.Write(w >> 8, (byte)w);
         Writes += writes.Count;
     }
 
@@ -102,6 +108,7 @@ public partial class ApuPlayer : Node
         if (_samples.Length < n) _samples = new float[n];
         Span<float> span = _samples.AsSpan(0, n);
         _synth.Render(span);
+        Mix.Render(span);
         Samples += n;
         Frames++;
         for (int i = 0; i < n; i++) Peak = Math.Max(Peak, Math.Abs(span[i]));

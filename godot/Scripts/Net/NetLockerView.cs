@@ -35,6 +35,10 @@ public partial class NetLockerView : UiScreenView
     public LockerRoomScreen Locker => _screen;
 
     /// <summary>E25.s: the own side's chosen tune plays here once there is one (as offline), else the menu tune.</summary>
+    protected override string MusicKey =>
+        NetSession.Acting is { Lobby: { } state, HumanNumber: > 0 } client && state.Music[NetSession.SideOf(client.HumanNumber)] != 0
+            ? state.Tracks[NetSession.SideOf(client.HumanNumber)] : Audio.Soundtrack.Assigned(InBreak ? "break" : "locker");
+
     protected override byte Tune =>
         NetSession.Acting is { Lobby: { } lobby, HumanNumber: > 0 } c && lobby.Music[NetSession.SideOf(c.HumanNumber)] is > 0 and var tune
             ? tune : Kunio.Client.Audio.MenuMusic.Menu;

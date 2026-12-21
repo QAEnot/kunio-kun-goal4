@@ -1,4 +1,4 @@
-# Netplay (protocol 10)
+# Netplay (protocol 11)
 
 Status: specification, milestone M2; E5.b-g implemented. Written by E5.a (2026-11-19), revised by E5.o (2026-12-08) for the new match flow (E13-E18) and
 the 12-player mode (E6.a, `research/notes/TWELVE_PLAYERS.md`). Implemented by the E5 leaves
@@ -77,7 +77,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..64, E30.b), H32 server proof, 16 B reconnect token | 50 |
 | 0x05 | Reject | S→C | 0 | B reason (§10), S text | ≤ 35 |
-| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name, Draft (E24, protocol 3), 2 × B mod team (E7.m, protocol 4: config team 0/1, registry number 14-254, 255 none), B team count (14-255), 2 × B tune (E25.s, 0 none) | ≤ 386 |
+| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name, Draft (E24, protocol 3), 2 × B mod team (E7.m, protocol 4: config team 0/1, registry number 14-254, 255 none), B team count (14-255), 2 × B tune (E25.s, 0 none), optional 3 × S local music keys (E39.a) | ≤ 473 |
 | 0x11 | LobbyRequest | C→S | 0 | B action, B argument 1, B argument 2 (protocol 3, E24; actions and arguments below) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..7), U16 base revision, B length, bytes | ≤ 260 |
@@ -225,11 +225,17 @@ phase):
   LobbyRequest 7 from the host when every taken number is ready; Match → Result when the server ends the match; Result → Team
   select (MenuEdit 6, 0) or Room (MenuEdit 6, 1: new series). Ready flags are cleared at each change.
 - **Captains' music** (E25.s, developer 2026-12-15; protocol 6). The locker room's Музыка sends MenuEdit 7 (B config team, B tune
-  1-127) in Tactics or a held break, by that side's captain; LobbyState ends with the two tunes (B, B; 0 none). The server decides
+  1-127) in Tactics or a held break, by that side's captain; LobbyState includes the two tunes (B, B; 0 none). The server decides
   the match's tune (`Lobby.TakeMusic`) when the match starts and when a break ends, only if a captain chose since the last time:
   both chose → one of the two (the server's random), one chose → that one, none → nothing (the field's default at the start, the
   tune playing after a break). The result goes into the confirmed history as command 6 Music before step 0 or before EndBreak
   (§8). Entering Tactics clears the choices.
+- **Local NSF music** (E39.a, protocol 11). A captain can append a 28-byte ASCII key to MenuEdit 7 with tune 4.
+  The key consists of the first 24 uppercase hex digits of the source SHA-256, a hyphen and the three-digit
+  one-based track number (001–255). If any key is present LobbyState appends three strings in order, team 0,
+  team 1 and the chosen track. Empty means stock audio. The server chooses a single side for the tune and key
+  and retains the key through a break with no new choices. Only the fallback byte enters the simulation and
+  recorded commands. Clients without the file hear tune 4. No files are sent.
 - **Captains' draft** (E24, developer 2026-12-09; the Room phase, replaces the human numbers taken by the players):
   - *Places.* The common list in the middle (players in join order) and per side six positions: 0-4 field players and 5 the
     keeper (developer: the keeper is drafted too, up to 6 v 6). An empty position is played by the AI. Every player is in the list

@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using Godot;
 using Kunio.Game.Core.Sprites;
 using Kunio.Client.Boot;
+using Kunio.Client.Audio;
 using Kunio.Client.Settings;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.TeamFiles;
@@ -47,6 +48,9 @@ public partial class TeamEditorView : Control
     private readonly List<TeamEntry> _teams = new();
     private int _selected = -1;
     private bool _filling;
+    internal MusicEditor LibraryView { get; private set; } = null!;
+    private OptionButton? _musicChoice;
+    private string _track = "";
 
     /// <summary>The editor was asked for: the executable's name or the command line.</summary>
     public static bool Requested() =>
@@ -89,14 +93,26 @@ public partial class TeamEditorView : Control
         RomPicker.LoadContentOnce();                                            // started on its own (F6 in the Godot editor)
         if (ModsDir.Length == 0) ModsDir = RomPicker.ModsFolder();
         _text = ClientText.For(_settings);                                      // with the pack's text (players' names)
-        GetWindow().Title = _text["editor.title"];
+        GetWindow().Title = _text.Language == "ru" ? "Kunio • Редактор контента" : "Kunio • Content editor";
         Theme = EditorTheme.Build();                                             // E27.m: visible, distinct controls
         var background = new Panel();
         background.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(background);
         var split = new HSplitContainer { SplitOffsets = new[] { 230 } };
-        split.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(split);
+        var sections = new TabContainer();
+        sections.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(sections);
+        split.Name = _text["editor.teams"];
+        sections.AddChild(split);
+        LibraryView = new MusicEditor { Name = _text.Language == "ru" ? "Музыка" : "Music" };
+        sections.AddChild(LibraryView);
+        LibraryView.Build(_text);
+        sections.TabChanged += i =>
+        {
+            MenuMusic.Stop();
+            if (i == 0 && Draft != null && _musicChoice != null) MusicChoices(Draft);
+        };
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--music") >= 0) sections.CurrentTab = 1;
 
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(230, 0) };   // E27.a: the new-team button is pinned over the list
         var head = new HBoxContainer();
@@ -268,6 +284,29 @@ public partial class TeamEditorView : Control
         ShowDraft();
     }
 
+    private void MusicChoices(TeamDraft draft)
+    {
+        var list = _musicChoice!;
+        list.Clear();
+        int n = 256;
+        foreach (var song in Soundtrack.Songs(_text, KunioSession.SoundImage != null))
+        {
+            list.AddItem(song.Name, song.Track == null ? song.Tune : n++);
+            list.SetItemMetadata(list.ItemCount - 1, song.Track?.Id ?? "");
+        }
+        int index = list.GetItemIndex(draft.Music);
+        if (index < 0)
+        {
+            list.AddItem($"#{draft.Music}", draft.Music);
+            index = list.ItemCount - 1;
+            list.SetItemMetadata(index, "");
+        }
+        if (_track.Length > 0)
+            for (int i = 0; i < list.ItemCount; i++)
+                if (list.GetItemMetadata(i).AsString() == _track) index = i;
+        list.Select(index);
+    }
+
     private void ShowDraft()
     {
         TeamDraft d = Draft!;
@@ -294,7 +333,25 @@ public partial class TeamEditorView : Control
         Field("editor.field.stadium", Spin(d.Stadium, 0, 3, edit, v => d.Stadium = v));
         Field("editor.field.field", Spin(d.Field, 0, 3, edit, v => d.Field = v));
         Field("editor.field.weather", Spin(d.Weather, 0, 15, edit, v => d.Weather = v));
-        Field("editor.field.music", Spin(d.Music, 0, 255, edit, v => d.Music = v));
+        _track = Entry != null ? Soundtrack.Assigned("team/" + Entry.StableId) : "";
+        _musicChoice = new OptionButton { Disabled = !edit, FitToLongestItem = false, CustomMinimumSize = new Vector2(146, 0) };
+        MusicChoices(d);
+        _musicChoice.ItemSelected += i =>
+        {
+            _track = _musicChoice.GetItemMetadata((int)i).AsString();
+            if (_musicChoice.GetItemId((int)i) < 256) d.Music = _musicChoice.GetItemId((int)i);
+            Changed();
+        };
+        var listen = new Button { Text = "♪" };
+        listen.Pressed += () =>
+        {
+            var player = MenuMusic.Get(this);
+            if (player.Track == _track && (player.PlayingNsf || player.Current == d.Music)) MenuMusic.Stop();
+            else if (_track.Length > 0) player.Play(4, _track);
+            else if (Soundtrack.Songs(_text, KunioSession.SoundImage != null).Any(s => s.Tune == d.Music))
+                MenuMusic.Get(this).Play((byte)d.Music);
+        };
+        Field("editor.field.music", Pair(_musicChoice, listen));
         Field("editor.field.palettes", Pair(Spin(d.Palette0, 0, 255, edit, v => d.Palette0 = v), Spin(d.Palette1, 0, 255, edit, v => d.Palette1 = v)));
         SpinBox points = Spin(d.SeriesPoints ?? 0, 0, 255, edit && d.SeriesPoints != null, v => d.SeriesPoints = v);
         CheckBox own = Check(d.SeriesPoints != null, edit, v => { d.SeriesPoints = v ? (int)points.Value : null; points.Editable = v; });
@@ -620,6 +677,8 @@ public partial class TeamEditorView : Control
             string folder = ModWriter.SaveTeam(ModsDir, pack, _text["editor.my_teams"], list[0], list.Length > 1 ? list[1] : "1.0.0", d, IsNew,
                 ArtToSave(Entry?.ClassicIndex ?? ClassicOf(d.Template)));
             string id = $"{pack}/{d.Id}";
+            Soundtrack.Preferences.Assignments["team/" + id] = _track;
+            Soundtrack.Save();
             string skipped = Reload(id);
             bool loaded = KunioSession.Content!.Teams.Find(id) != null;
             _status.Text = (loaded ? _text.Format("editor.saved", folder) : _text.Format("editor.save_failed", id)) + skipped;

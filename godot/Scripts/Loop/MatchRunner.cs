@@ -158,7 +158,9 @@ public partial class MatchRunner : Node
         _frame = screen.GetParent().GetNodeOrNull<Kunio.Client.Video.FillFrame>(Kunio.Client.Video.FillFrame.NodeName);
         _audio = new ApuPlayer { Name = "Audio", Log = Array.IndexOf(OS.GetCmdlineUserArgs(), "--audio-log") >= 0 };
         // Headless smoke runs have no audio device: the synth runs and counts, nothing is played.
-        _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless");
+        _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless", _match.Sound);
+        _match.ObserveAudio();
+        _audio.Mix.MatchKey = () => Ui.Screens.LockerRoomView.TrackForMatch();
         AddChild(_audio);
         _startupLog = Array.IndexOf(OS.GetCmdlineUserArgs(), "--startup-log") >= 0;
         if (_startupLog) GD.Print($"KUNIO STARTUP versus={_versus} setupMs={(Time.GetTicksUsec() - entered) / 1000}");

@@ -4,6 +4,7 @@ using Kunio.Client.Boot;
 using Kunio.Client.Loop;
 using Kunio.Client.Settings;
 using Kunio.Game.Core;
+using Kunio.Game.Content.Packs;
 
 namespace Kunio.Client.Audio;
 
@@ -29,6 +30,9 @@ public partial class MenuMusic : Node
 
     /// <summary>The tune started last (0: none).</summary>
     public byte Current { get; private set; }
+    internal string Track { get; private set; } = "";
+    internal bool PlayingNsf => _player?.Mix.Playing == true;
+    internal static bool PreviewEnded => s_player == null || s_player._player?.Mix.Ended == true;
 
     /// <summary>Driver frames run so far.</summary>
     public long Frames { get; private set; }
@@ -43,10 +47,10 @@ public partial class MenuMusic : Node
     }
 
     /// <summary>Plays <paramref name="sound"/> unless it is the tune playing already.</summary>
-    public static void Want(Node from, byte sound)
+    public static void Want(Node from, byte sound, string key = "")
     {
         MenuMusic m = Get(from);
-        if (m.Current != sound) m.Play(sound);
+        if (m.Current != sound || m.Track != key) m.Play(sound, key);
     }
 
     /// <summary>E22.h: sound effects asked for by the menus so far (the smoke counts them).</summary>
@@ -78,26 +82,35 @@ public partial class MenuMusic : Node
     /// <summary>The menus are over (a match starts): the player goes.</summary>
     public static void Stop()
     {
-        if (s_player != null && IsInstanceValid(s_player)) s_player.QueueFree();
+        if (s_player != null && IsInstanceValid(s_player))
+        {
+            s_player._player?.Mix.Dispose();
+            s_player.QueueFree();
+        }
         s_player = null;
     }
 
     public MenuMusic()
     {
+        _apu.Requested = (id, music) => _writes.Add(SoundMix.Request(id, music, 0));
         _apu.Write = (address, value) => _writes.Add(address << 8 | value);
         _writes.Add(0x4017 << 8 | 0x40);
         if (KunioSession.Prg is not { } prg) return;
         ClassicSoundDriver.Request(_ram, prg, 0, _apu, KunioSession.SoundImage);   // silence: the driver's RAM set up
         // Made here, not in _Ready: the player joins the tree deferred, and a tune may be asked for before.
         _player = new ApuPlayer { Name = "Audio" };
-        _player.Init(prg, KunioSession.Content, new SettingsStore().Load().MasterVolume, DisplayServer.GetName() != "headless");
+        _player.Init(prg, KunioSession.Content, new SettingsStore().Load().MasterVolume, DisplayServer.GetName() != "headless", KunioSession.SoundImage);
         AddChild(_player);
     }
 
     /// <summary>Starts sound <paramref name="sound"/> (1-$7F) on the next frame, also when it is playing (from its start).</summary>
-    public void Play(byte sound)
+    public void Play(byte sound) => Play(sound, "");
+
+    internal void Play(byte sound, string key, MusicTrack? preview = null, byte[]? data = null)
     {
         Current = sound;
+        Track = key;
+        _player?.Mix.Replace(key, preview, data);
         if (KunioSession.Prg is { } prg) ClassicSoundDriver.Request(_ram, prg, sound, _apu, KunioSession.SoundImage);
     }
 

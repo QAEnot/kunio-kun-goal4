@@ -6,7 +6,7 @@ E8.d (client), E7.h–j (teams, supers), E7.e–g (music, graphics). Sections ma
 A content pack is a folder (or a zip of that folder) with a `manifest.json` and data files. The game runs from
 exactly one **base** pack (the classic pack, built from the player's or developer's ROM by E8.c) plus zero or more
 **mods** applied on top in a fixed order. Nothing in a pack is code that the game executes natively; the only
-6502 code is inside `.nsf` music, which runs in the audio emulator (E7.e).
+6502 code is inside local NSF files, decoded separately on the client (E39.a).
 
 Words: *must*, *must not*, *should* as in RFC 2119. Offsets are hexadecimal strings `"0x1C000"`; sizes are decimal
 numbers. All text files are UTF-8 without BOM; JSON follows RFC 8259 (no comments, no trailing commas).
@@ -20,14 +20,12 @@ classic/                         (base pack, built by E8.c; never committed to g
   rom/prg.index.json             where each range of prg.bin goes in PRG
   rom/chr.bin                    the whole 128 KiB CHR ROM (tiles; also the screen streams Core reads)
   palette/nes.pal                64 × RGB system palette for display (192 bytes)
-  music/                         optional in the classic pack (E7.e): songs as .nsf
   LICENSE.txt                    distribution note (non-commercial, fan use)
 
 my-team-mod/                     (a mod)
   manifest.json
   teams/nekketsu.team.json       typed data (E7.c)
   graphics/players-a.png         indexed PNG replacing CHR banks (E7.f)
-  music/title.nsf                replaces one song (E7.e)
   patches/fix-cursor.patch.json  raw byte patch inside the classic ranges
 ```
 
@@ -92,7 +90,7 @@ Unknown top-level fields: rejected (`UnknownField`), so typos fail loudly; futur
 | `team` | mod | yes | a new team: behaviour, characters, supers picked, art (JSON) | E7.h, §3.5 |
 | `shot` | mod | yes | reserved: composed supers (deferred) | E7.h, §3.6 |
 | `graphics` | mod | no² | indexed PNG replacing CHR tiles, palette swaps | E7.f, §3.7 |
-| `music` | base, mod | no | songs as `.nsf` | E7.e, §3.8 |
+| `music` | reserved | no | use the local library | E39.a, §3.8 |
 | `sfx` | mod | no | sound effect replacement | E7.e, §3.8 |
 | `text` | base, mod | no | player-facing text of one language (JSON) | this spec, §3.10 (E15.a) |
 | `font` | base, mod | no | 8 × 8 glyphs of the interface font (JSON) | this spec, §3.11 (E15.b) |
@@ -296,13 +294,28 @@ those banks. Rules fixed now:
   collision maps `ClassicTerrain` and the movement code read from PRG) is gameplay data and changes only through
   a typed kind defined later (E7.f leaves a `field` survey) or a `patch`.
 
-### 3.8 Music and sound effects — **pending E7.e**
+### 3.8 Local music (E39.a)
 
-`music/<name>.nsf` (kind `music`) with field `"song": <classic song id>` and optional `"track": <NSF track, 1-based>`
-replaces what the client plays for that song id. The classic sound driver keeps running in Core (its RAM state is
-part of the simulation); a music file changes only the audio output, so it is not in the gameplay hash. `sfx`
-entries replace sound effects the same way (format defined by E7.e). NSF limits (header version, size ≤ 1 MiB,
-bank switching, expansion chips not allowed in format 1) are defined by E7.e.
+The content editor (KunioTeamEditor.exe, Music tab) imports trusted NSF v1 files up to 1 MiB.
+Check one or more tracks, adjust title, album, author, level, looping, non-looping duration,
+locker-room visibility and random eligibility, then save. Restart the client to pick up changes.
+In the locker room use Left/Right for groups, Up/Down to preview, Select to toggle a favorite,
+A/Start to accept, B to cancel. Random draws from eligible tracks in this group.
+
+The editor writes mods/MyMusic/music/tracks.json and one HASH.nsf per source (full uppercase SHA-256).
+The index is a JSON array of MusicTrack records with one-based Number. Removing a row retains the file.
+To install another local collection copy its music directory under mods/<collection>/ without a manifest.
+MyMusic takes precedence, then the first folder by ordinal name. Other collections are read-only.
+The client verifies the source digest, ignores unavailable songs and uses the original driver as fallback.
+Music is outside both pack hashes and automatic mod transfer. Manifest kinds music and sfx remain reserved.
+
+Favorites, last selection, mix levels and local cue assignments live in user://music.json. A manual choice
+wins over the home team's local NSF setting and the local match default. In netplay the captains decide.
+Win and loss cues refer to the home team. A looping NSF follows its own program and restarts on decoder end.
+A non-looping track fades after the specified duration. The editor reads title and author as Latin-1.
+On Windows x64 run scripts/Build-Gme.ps1 once with MSVC C++ x64 installed before development playback.
+Export-Client builds the cached decoder when missing and includes its source, build script and license.
+The optional KUNIO_TEST_NSF path enables the client smoke with a trusted two-track audible test file.
 
 ### 3.9 DMC samples (E8.e)
 
@@ -609,9 +622,7 @@ contain only their own work; a `patch` that copies large parts of the ROM is dis
 E7.c/E7.d: answered by §3.5, §3.6 and §3.19 (2026-12-10). Open for E7.g: the team sheet layout (`art`); for later: composed
 supers (kind `shot`).
 
-For E7.e (music): NSF version and limits; how the classic song ids map to NSF tracks for the classic pack
-(export the classic songs to NSF, or keep the classic driver's output as the default and NSF only for mods);
-sfx format.
+E39.a implements local NSF playback. The sfx format is still open.
 
 For E7.f (graphics): sheet layout (one PNG per bank or per sheet), how palettes for the PNG preview are chosen,
 whether sprite and background banks have separate kinds.

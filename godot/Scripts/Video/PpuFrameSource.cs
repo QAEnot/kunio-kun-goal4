@@ -306,6 +306,10 @@ public sealed class PpuFrameSource : IDisposable
     /// <summary>E5.n: the APU registers as the picture's sound driver (and <see cref="WriteApu"/>) last wrote them.</summary>
     public ReadOnlySpan<byte> ApuRegisters => _apu.Registers;
 
+    // Presentation only. Negative words travel alongside register writes in the same frame queue.
+    public void ObserveAudio() => _apu.Requested = (sound, music) =>
+        _writeTarget.Add(Audio.SoundMix.Request(sound, music, _ram[0x55A]));
+
     /// <summary>E5.n: sets the register shadow without writing anything (the synth already has these values).</summary>
     public void SetApuRegisters(ReadOnlySpan<byte> registers)
     {

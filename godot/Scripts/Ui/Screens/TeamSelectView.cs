@@ -11,6 +11,7 @@ namespace Kunio.Client.Ui.Screens;
 /// Done keeps the config in <see cref="NextMatch"/> (the match start from it is E14.g) and returns to the boot screen; back goes to the menu.</summary>
 public partial class TeamSelectView : UiScreenView
 {
+    protected override string MusicKey => Audio.Soundtrack.Assigned("teams");
     public const string ScenePath = "res://Scenes/Ui/TeamSelect.tscn";
 
     /// <summary>The minibattle series of this run (wins, used and banned teams, picks).</summary>
