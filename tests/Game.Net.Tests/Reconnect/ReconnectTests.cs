@@ -134,6 +134,13 @@ public sealed class ReconnectTests
         Assert.Null(Listed(ps[0], oldId));
         Assert.DoesNotContain(run.Core.Sessions.All, s => s.Dropped);
         Assert.Contains(run.Log, l => l.Contains("slot of human 2 freed"));
+        // This two-pad match reaches a kickoff owned by the absent second human.
+        // Confirm the server actually transmitted a pass and went back to neutral.
+        var holds = run.Core.History.Skip(200).Select(s => s.Inputs[1]).ToArray();
+        Assert.Contains((byte)0x80, holds);
+        Assert.All(holds, pad => Assert.True(pad == 0 || pad == 0x80));
+        Assert.DoesNotContain(Enumerable.Range(1, holds.Length - 1), i => holds[i] != 0 && holds[i - 1] != 0);
+        Assert.Equal(0, ps[0].Desyncs);
         Assert.Contains(run.Log, l => l.Contains("half break held"));                        // h1's client waited in it (no prediction past it)
         Assert.Null(ps[0].Left);
 

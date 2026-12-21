@@ -108,7 +108,7 @@ length, bytes)*` to the end of the message, ids strictly ascending; unknown ids 
 or value is malformed. An empty tail writes nothing, so the protocol-7 bytes of these messages are valid protocol-8 messages; the
 sizes above are without tail fields. Every other message keeps an exact length. A protocol-7 peer drops a Hello with a tail as
 malformed (the client times out after 5 s). Implementation: `MessageTail`, `FrozenMessage`; `Kunio.Game.Core.SimulationVersion`
-(9 in v0.5.2, v0.5.3 and v0.6.0, 6 in v0.5.0 and v0.5.1) with its golden test.
+(11 in v0.7.0, 9 in v0.5.2, v0.5.3 and v0.6.0, 6 in v0.5.0 and v0.5.1) with its golden test.
 Direct connections in v0.6.0 require DTLS before Hello. Upgrade both ends manually when moving from v0.5.x.
 
 Kits (E20.e, `MatchKits` wire form, design `tasks/E20-kit-colours/a-design/NOTES.md` §2): 4 kits (screen side 0 field players,
@@ -495,7 +495,9 @@ Pause and resume themselves are pad input (Start; `PauseFlow`): no command is ne
   *active* gets neutral input (0, not its last byte) and, with controller commands (`INetMatch.PositionOf`), SetController(AI) for
   its object at the next step. Back to *active*, the position returns with SetController(human) as soon as the match is
   `Changeable` (a pause or a break: a human takes a position only then, developer 2026-11-27), if the AI still drives it. A classic
-  line-up (four pads) has no controller commands: neutral input only. "Away" on request: CommandRequest SetController of the
+  line-up (four pads) has no controller commands. It gets neutral input except when a disconnected
+  human owns a normal kickoff. On the CPU kickoff cadence the server then confirms a single A press
+  through the input history so play can resume. Active players and shootouts are unaffected. "Away" on request: CommandRequest SetController of the
   human's own position to the AI (0).
 
   **Waiting to join** (developer 2026-12-09): a human active again while the AI still plays its position *waits*; Players sets

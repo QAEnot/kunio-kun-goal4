@@ -42,7 +42,14 @@ internal static class EditorTest
             KunioSession.StartState![0x55A] = LockerRoomView.Music;
         }
         Active = true;
-        if (args.Contains("--smoke-editor-match")) KunioSession.SmokeMatchSeconds = 3;
+        if (args.Contains("--smoke-editor-match"))
+        {
+            int at = Array.IndexOf(args, "--smoke-seconds");
+            KunioSession.SmokeMatchSeconds = at >= 0 && at + 1 < args.Length &&
+                int.TryParse(args[at + 1], out int seconds) && seconds > 0 ? seconds : 3;
+            KunioSession.SmokeAutoplay = args.Contains("--smoke-autoplay");
+            KunioSession.SmokePerf = args.Contains("--smoke-perf");
+        }
         GD.Print($"EDITOR TEST {home.StableId} vs {away.StableId} stadium={id} track={LockerRoomView.TrackForMatch()}");
         return true;
     }
