@@ -115,16 +115,16 @@ public sealed class HudTests
             r[0x568] = 0;                                                       // pad 0 plays object 0 (human 1)
             void At(int o, int x, int y) { r[0x314 + o] = (byte)x; r[0x327 + o] = (byte)(x >> 8); r[0x34D + o] = (byte)y; r[0x360 + o] = (byte)(y >> 8); }
             for (int o = 0; o < 13; o++) At(o, 0, 0);
-            At(0, 0x200, 0xB8);                                                 // map (64, 23)
-            At(3, 0x100, 0x40);                                                 // map (32, 8)
-            At(12, 0x300, 0x100);                                               // map (96, 32)
+            At(0, 512, 193);                                                    // kickoff spot
+            At(3, 160, 48);                                                     // far left corner
+            At(12, 901, 348);                                                   // near right corner
         });
         int mx = Hud.MapLeft, my = Top + Hud.MapTop;
-        Assert.Equal(Hud.TeamColours[1], c[(my + 8) * W + mx + 32]);            // a bot of the right team
-        Assert.Equal(Hud.Backdrop, c[(my + 8) * W + mx + 33]);                 // 2 x 2 (31-32, 7-8) in a dark rim (30-33, 6-9)
-        Assert.Equal(Hud.Backdrop, c[(my + 6) * W + mx + 31]);
-        Assert.All(new[] { 95, 96, 97 }, x => Assert.Equal(Hud.Ball, c[(my + 31) * W + mx + x]));   // the ball 3 x 3
-        Assert.Equal(Hud.Backdrop, c[(my + 32) * W + mx + 94]);                // in a dark rim
+        Assert.Equal(Hud.TeamColours[1], c[(my + 3) * W + mx + 5]);
+        Assert.Equal(Hud.Backdrop, c[(my + 3) * W + mx + 6]);
+        Assert.Equal(Hud.Backdrop, c[(my + 1) * W + mx + 5]);
+        Assert.All(new[] { 122, 123, 124 }, x => Assert.Equal(Hud.Ball, c[(my + 43) * W + mx + x]));
+        Assert.Equal(Hud.Backdrop, c[(my + 43) * W + mx + 121]);
         Assert.Equal(1, Tiny(c, mx + 63, my + 21));                            // the human: only the number (3 x 5), centred on the player
         int box = 0;
         for (int y = my + 19; y < my + 28; y++) for (int x = mx + 61; x < mx + 67; x++) if (c[y * W + x] == Hud.TeamColours[0]) box++;
@@ -138,7 +138,7 @@ public sealed class HudTests
         (byte[] c, _) = Render(hud, r =>
         {
             r[0x568] = 0;
-            r[0x314] = 0x00; r[0x327] = 0x02; r[0x34D] = 0x10; r[0x360] = 0;      // map (64, 2)
+            r[0x314] = 0x00; r[0x327] = 0x02; r[0x34D] = 0x10; r[0x360] = 0;      // beyond the far touchline
         });
         int mx = Hud.MapLeft, my = Top + Hud.MapTop;
         Assert.Equal(1, Tiny(c, mx + 63, my + 1));                             // one pixel down for the outline
@@ -348,9 +348,9 @@ public sealed class HudTests
         var hud = new Hud(Glyph, new HudLabels { Pause = "Пауза", Wind = "Ветер", Humidity = "HUMIDITY", Tornado = "TORNADO" });
         hud.PadHumans[1] = 12;
         hud.SeriesWins = new[] { 10, 11 };
-        (byte[] wide, byte[] ram) = Render(hud, r =>
+        var (_, ram) = Render(hud, r =>
         {
-            r[0x52E] = 0x12; r[0x52F] = 0x34; r[0x5FD] = 9; r[0x5FE] = 0x40; r[0x327 + 12] = 2;
+            r[0x52E] = 0x12; r[0x52F] = 0x34; r[0x5FD] = 9; r[0x5FE] = 0x40; r[0x327 + 12] = 2; r[0x34D + 12] = 48;
         }, pause: 2);
         var c = new byte[width * Hud.CompactHeight];
         hud.Render(ram, new ClassicStepState { Pause = 2 }, c, width, 0);
@@ -361,11 +361,8 @@ public sealed class HudTests
         Assert.Equal(Hud.MeterOn, c[51 * width + 11]);
         Assert.Equal(Hud.MeterOff, c[51 * width + 23]);
         Assert.Equal("LIVE", Read(c, 209, 22, 4, width: width));
-        for (int y = 0; y < Hud.MapHeight; y++)
-        {
-            Assert.True(wide.AsSpan((Top + Hud.MapTop + y) * W + Hud.MapLeft, Hud.MapWidth)
-                .SequenceEqual(c.AsSpan((5 + y) * width + 64, Hud.MapWidth)));
-        }
+        Assert.Equal(Hud.Ball, c[5 * width + 128]);                            // far touchline, expanded compact pitch
+        Assert.Equal(Hud.Backdrop, c[7 * width + 128]);
         for (int y = 0; y < Hud.CompactHeight; y++)
             foreach (int x in new[] { 0, 61, 63, 192, 194, 255 }) Assert.Equal(Hud.Frame, c[y * width + x]);
     }
@@ -432,10 +429,9 @@ public sealed class HudTests
                 else Assert.Equal(Hud.Frame, canvas[(panel + 1) * width + 2]);
                 for (int y = 0; y < ClassicPresentation.FieldLines; y++)
                     Assert.True(canvas.AsSpan(y * width, width).SequenceEqual(p.ViewPixels.AsSpan(y * width, width)));
-                // Lit field (palette $37 $0F $17 on ground): the lines are the light colour.
-                // The rest of the field one row darker (ground $18 -> $08).
+                // Wet ground uses the same dimmed dry surface as a clear match.
                 byte[] map = hud.Map.ToArray();
-                lines |= map.Count(b => b == 0x37) is > 100 and < 3000 && map.Count(b => b == 0x08) > 2000 && !map.Contains((byte)0x18);
+                lines |= map.Count(b => b == 0x37) is > 100 and < 3000 && map.Count(b => b == Hud.Dim(0x27)) > 2000 && !map.Contains((byte)0x18);
                 if (map.Count(b => b == 0x37) > best) { best = map.Count(b => b == 0x37); histogram = string.Join(" ", map.GroupBy(b => b).Select(g => $"{g.Key:X2}={g.Count()}")); }
                 if (folder != null && palette != null && fieldFrames % 300 == 150)
                     StartScreenshots.SavePng(canvas, width, height, palette, Path.Combine(folder, $"e14f-hud-{rule}-{shots++:D2}.png"));

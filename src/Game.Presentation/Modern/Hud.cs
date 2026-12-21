@@ -4,7 +4,6 @@ using System.Globalization;
 using Kunio.Game.Core;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Core.Sprites;
-using Kunio.Game.Presentation.Ppu;
 
 namespace Kunio.Game.Presentation.Modern
 {
@@ -30,7 +29,7 @@ namespace Kunio.Game.Presentation.Modern
     /// <list type="bullet">
     /// <item>left: "Время" (paused: "Пауза" and the human number of the player who paused; in the countdown the digit 4-3-2-1 after "Время"),
     /// the half 1-4 in a box and the clock m:ss ($05C1, $05C0, $05BF), "Счёт", the game's score ($052E-$052F) and series wins when available;</item>
-    /// <item>centre: the field at 1/8 (one pixel a tile: 128 × 46), the humans' numbers on their players, dots for the bots, the ball;</item>
+    /// <item>centre: a top-down pitch, the humans' numbers on their players, dots for the bots, the ball;</item>
     /// <item>left with the clock: wind direction, humidity, rain, storm and tornado. Right: live commentary.</item>
     /// </list>
     /// Text is drawn with the interface font through <c>glyph</c> (8 bytes a character, bit 7 left). Engine-free; one instance per
@@ -41,7 +40,7 @@ namespace Kunio.Game.Presentation.Modern
         public const int Width = ModernView.WideWidth, Height = ModernView.HudLines;
         public const int CompactHeight = ModernView.ClassicHeight - ClassicPresentation.FieldLines;
         public static int HeightFor(int width) => width == ModernView.ClassicWidth ? CompactHeight : Height;
-        public const int MapWidth = FieldLayer.Columns, MapHeight = FieldLayer.Rows;
+        public const int MapWidth = 128, MapHeight = Height - 4, CompactMapHeight = CompactHeight - 2;
         public const int MapLeft = (Width - MapWidth) / 2, MapTop = 2;
 
         // NES colour indices.
@@ -50,11 +49,6 @@ namespace Kunio.Game.Presentation.Modern
 
         private readonly Func<string, byte[]> _glyph;
         private readonly Dictionary<string, byte[]> _glyphs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        private readonly byte[] _map = new byte[MapWidth * MapHeight];
-        private readonly byte[] _counts = new byte[MapWidth * MapHeight * 4], _palettes = new byte[MapWidth * MapHeight];
-        private readonly byte[] _common = new byte[4 * 4];                     // per palette: the counts of its most frequent tile
-        private int _mapVersion = -1;
-        private readonly byte[] _mapPalette = new byte[16];
 
         public Hud(Func<string, byte[]> glyph, HudLabels labels, T358SpriteImage? image = null, Func<string, string>? translate = null)
         {
@@ -62,7 +56,6 @@ namespace Kunio.Game.Presentation.Modern
             Labels = labels ?? throw new ArgumentNullException(nameof(labels));
             _translate = translate;
             if (image?.HasCommentator == true) LoadPortraits(image);
-            for (int i = 0; i < _map.Length; i++) _map[i] = Backdrop;
         }
 
         public HudLabels Labels { get; }
@@ -95,10 +88,6 @@ namespace Kunio.Game.Presentation.Modern
                     Render(ram, new ClassicStepState { Pause = (byte)(d % 3 == 0 ? 1 : d % 3 == 1 ? 5 : 5 + 16 * (d & 3)) }, canvas, Width, 0);
                 }
             SeriesWins = series;
-            var blank = new PpuState(new byte[0x2000]);                         // the map's counting and colouring (E14.k) on a blank field
-            Count(new FieldLayer(), blank);
-            Colour(blank);
-            for (int i = 0; i < _map.Length; i++) _map[i] = Backdrop;           // Follow recounts at the first real field (its version)
         }
 
         /// <summary>Human number (1-12) of each of the four pads; 0 = none. Default: pad n plays human n + 1.</summary>
@@ -115,125 +104,6 @@ namespace Kunio.Game.Presentation.Modern
                 : new[] { series.Wins(config.HostTeam), series.Wins(config.HostTeam ^ 1) };
         }
 
-        /// <summary>The map's background, one colour a field tile (<see cref="MapWidth"/> × <see cref="MapHeight"/>).</summary>
-        public ReadOnlySpan<byte> Map => _map;
-
-        /// <summary>Follows the field (call it right after the field is rendered, while the PPU holds the field's CHR banks:
-        /// <see cref="ModernView.Attach"/>). When the map was (re)built the share of the pixel values 0-3 of every tile is counted once;
-        /// every call colours the map with the current palette, so it fades with the field.</summary>
-        public void Follow(FieldLayer field, PpuState ppu)
-        {
-            if (field is null) throw new ArgumentNullException(nameof(field));
-            if (ppu is null) throw new ArgumentNullException(nameof(ppu));
-            if (!field.Loaded) return;
-            bool changed = false;
-            if (field.Version != _mapVersion)
-            {
-                _mapVersion = field.Version;
-                MapUpdates++;
-                Count(field, ppu);
-                changed = true;
-            }
-            for (int i = 0; i < 16; i++)
-            {
-                byte c = ppu.PaletteColor(i);
-                if (c != _mapPalette[i]) { _mapPalette[i] = c; changed = true; }
-            }
-            if (changed) Colour(ppu);
-        }
-
-        /// <summary>How many times the tile counts were rebuilt (diagnostics).</summary>
-        public int MapUpdates { get; private set; }
-
-        // Per tile: its attribute palette and how many of its 64 pixels have the values 0-3; per palette the counts of its most frequent
-        // tile (the bare ground of that palette).
-        private void Count(FieldLayer field, PpuState ppu)
-        {
-            Span<short> frequency = stackalloc short[256 * 4];
-            // A field has at most 256 different tiles: count each pattern once (E11.f's frame budget).
-            int patternBase = (ppu.Control & 0x10) << 8;
-            Span<bool> known = stackalloc bool[256];
-            Span<byte> byTile = stackalloc byte[256 * 4];
-            for (int ty = 0; ty < MapHeight; ty++)
-                for (int tx = 0; tx < MapWidth; tx++)
-                {
-                    int t = ty * MapWidth + tx, tile = field.ShownTile(tx, ty, ppu);
-                    Span<byte> counts = byTile.Slice(tile * 4, 4);
-                    if (!known[tile])
-                    {
-                        known[tile] = true;
-                        for (int row = 0; row < 8; row++)
-                        {
-                            int address = patternBase | tile << 4 | row;
-                            int low = ppu.ReadChr(address), high = ppu.ReadChr(address | 8);
-                            for (int bit = 0; bit < 8; bit++) counts[(high >> bit & 1) << 1 | (low >> bit & 1)]++;
-                        }
-                    }
-                    counts.CopyTo(_counts.AsSpan(t * 4, 4));
-                    int palette = field.Palette(tx, ty) & 3;
-                    _palettes[t] = (byte)palette;
-                    frequency[palette << 8 | tile]++;
-                }
-            for (int palette = 0; palette < 4; palette++)
-            {
-                int most = 0;
-                for (int tile = 1; tile < 256; tile++) if (frequency[palette << 8 | tile] > frequency[palette << 8 | most]) most = tile;
-                byTile.Slice(most * 4, 4).CopyTo(_common.AsSpan(palette * 4, 4));
-            }
-        }
-
-        /// <summary>A tile is a line when it has this many more pixels of its palette's lightest colour than the palette's most frequent
-        /// tile: the ground's texture has 3-8 of them on earth and sand ($37 / $30 specks), line tiles 9-35 (measured on the three surfaces,
-        /// dry and wet; E14.k).</summary>
-        public const int LineExcess = 5;
-
-        // A line tile (LineExcess) shows its palette's lightest colour (the lines: $30 on grass and sand, $37 on earth) at full brightness;
-        // any other tile the colour most of its pixels have, one brightness row darker (developer 2026-12-02: dimmer colours, the markings
-        // clearly visible).
-        private void Colour(PpuState ppu)
-        {
-            Span<byte> colour = stackalloc byte[4];
-            Span<bool> line = stackalloc bool[_map.Length];
-            for (int t = 0; t < _map.Length; t++)
-            {
-                int palette = _palettes[t];
-                int light = 1;
-                for (int v = 2; v < 4; v++)
-                    if (Lightness(ppu.PaletteColor(palette << 2 | v)) > Lightness(ppu.PaletteColor(palette << 2 | light))) light = v;
-                line[t] = _counts[t * 4 + light] - _common[palette * 4 + light] >= LineExcess;
-            }
-            for (int t = 0; t < _map.Length; t++)
-            {
-                colour[0] = ppu.PaletteColor(0);
-                int light = 1;
-                for (int v = 1; v < 4; v++)
-                {
-                    colour[v] = ppu.PaletteColor(_palettes[t] << 2 | v);
-                    if (Lightness(colour[v]) > Lightness(colour[light])) light = v;
-                }
-                int best = 0;
-                for (int v = 1; v < 4; v++) if (_counts[t * 4 + v] > _counts[t * 4 + best]) best = v;
-                _map[t] = line[t] && Connected(line, t) ? colour[light] : Dim(colour[best]);
-            }
-        }
-
-        // A line tile has a line neighbour (8 around); a lone one is a speck of the ground's texture.
-        private static bool Connected(ReadOnlySpan<bool> line, int t)
-        {
-            int x = t % MapWidth, y = t / MapWidth;
-            for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    int nx = x + dx, ny = y + dy;
-                    if ((dx != 0 || dy != 0) && nx >= 0 && nx < MapWidth && ny >= 0 && ny < MapHeight && line[ny * MapWidth + nx]) return true;
-                }
-            return false;
-        }
-
-        // NES colours: the row $x0-$xC is the brightness; $xD-$xF are black. In a row the grey/white $x0 is the lightest (sand $37 with
-        // white $30 lines).
-        private static int Lightness(byte c) => (c & 0x0F) >= 0x0D ? -1 : (c >> 4 & 3) * 2 + ((c & 0x0F) == 0 ? 1 : 0);
-
         /// <summary>One brightness row darker ($2A -> $1A); the darkest row and black stay.</summary>
         public static byte Dim(byte c) => (c & 0x0F) >= 0x0D || c < 0x10 ? c : (byte)(c - 0x10);
 
@@ -248,13 +118,12 @@ namespace Kunio.Game.Presentation.Modern
             int height = HeightFor(width);
             if ((!compact && width < Width) || canvas.Length < (top + height) * width) throw new ArgumentException("The canvas is too small.", nameof(canvas));
             canvas.Slice(top * width, height * width).Fill(Backdrop);
-            // Keep the map and its markers pixel-for-pixel. In 4:3 each side has 62 px including the border.
+            // In 4:3 each side has 62 px including the border.
             int map = (width - MapWidth) / 2;
             int left = compact ? 0 : 2;
             int right = map + MapWidth + 2;
             int clock = compact ? 62 : 68;
             int inset = compact ? 0 : 1;
-            int mapOffset = (height - MapHeight) / 2;
             Box(canvas, width, left, top + inset, clock, height - 2 * inset);
             Box(canvas, width, map - 1, top + inset, MapWidth + 2, height - 2 * inset);
             Clock(ram, state, canvas, width, left + (compact ? 3 : 6), top + (compact ? 3 : 4));
@@ -272,15 +141,7 @@ namespace Kunio.Game.Presentation.Modern
             }
             else
             {
-                // The top edge includes a bright stadium strip. Extend the bare ground from the bottom
-                // into both margins before drawing markers, keeping the 1:8 map centred.
-                ReadOnlySpan<byte> ground = _map.AsSpan(_map.Length - MapWidth);
-                for (int row = inset + 1; row < mapOffset; row++)
-                {
-                    ground.CopyTo(canvas.Slice((top + row) * width + map, MapWidth));
-                    ground.CopyTo(canvas.Slice((top + height - 1 - row) * width + map, MapWidth));
-                }
-                MiniMap(ram, state.Humans, canvas, width, map, top + mapOffset);
+                MiniMap(ram, state.Humans, canvas, width, map, top + inset + 1, compact ? _compactMap : _map);
             }
             if (ShowCommentator)
             {
@@ -332,34 +193,46 @@ namespace Kunio.Game.Presentation.Modern
 
         private static string Bcd(byte v) => (v >> 4) == 0 ? Digit(v & 0x0F) : Digit(v >> 4) + Digit(v & 0x0F);
 
-        // Centre: the field at 1/8, the players and the ball. Object position: X $0314/$0327, ground Y $034D/$0360 (field pixels).
+        // Centre: the pitch, the players and the ball. Object position: X $0314/$0327, ground Y $034D/$0360 (field pixels).
         // Bots: 2 x 2 dots in a dark rim; the ball: 3 x 3 with a dark rim; a human's player: only the human's number, white in a black outline, centred on
         // the player. Sizes: developer 2026-12-02 (the ball and the own player a little larger).
-        private void MiniMap(ReadOnlySpan<byte> ram, HumanControl? humans, Span<byte> canvas, int width, int x0, int y0)
+        private void MiniMap(ReadOnlySpan<byte> ram, HumanControl? humans, Span<byte> canvas, int width, int x0, int y0, PitchMap pitch)
         {
-            for (int y = 0; y < MapHeight; y++) _map.AsSpan(y * MapWidth, MapWidth).CopyTo(canvas.Slice((y0 + y) * width + x0, MapWidth));
+            for (int y = 0; y < pitch.Height; y++) pitch.Pixels.AsSpan(y * MapWidth, MapWidth).CopyTo(canvas.Slice((y0 + y) * width + x0, MapWidth));
             Span<int> human = stackalloc int[12];
             HumanMarkers.Fill(ram, humans, PadHumans, human);                   // E6.h: every human, also those outside the RAM's slots
             for (int o = 0; o < 12; o++)
             {
                 if (human[o] != 0 || Hidden(ram, o)) continue;
-                (int px, int py) = Position(ram, o);
-                Dot(canvas, width, x0, y0, px, py, BotSize + 2, Backdrop);     // a dark rim: seen on any surface (developer 2026-12-02)
-                Dot(canvas, width, x0, y0, px, py, BotSize, TeamColours[o & 1]);
+                (int px, int py) = pitch.Position(ram, o);
+                Dot(canvas, width, x0, y0, px, py, BotSize, TeamColours[o & 1], pitch.Height);
             }
             for (int o = 0; o < 12; o++)
             {
                 if (human[o] == 0 || Hidden(ram, o)) continue;
-                (int px, int py) = Position(ram, o);
+                (int px, int py) = pitch.Position(ram, o);
                 string n = human[o].ToString(CultureInfo.InvariantCulture);
                 int w = n.Length * (TinyWidth + 1) - 1;
-                int hx = Clamp(px - w / 2, 1, MapWidth - w - 1), hy = Clamp(py - TinyHeight / 2, 1, MapHeight - TinyHeight - 1);
+                int hx = Clamp(px - w / 2, 1, MapWidth - w - 1), hy = Clamp(py - TinyHeight / 2, 1, pitch.Height - TinyHeight - 1);
                 Tiny(canvas, width, x0 + hx, y0 + hy, n);                        // the digits alone in a black outline (developer 2026-12-02)
             }
             if (Hidden(ram, 12)) return;
-            (int bx, int by) = Position(ram, 12);                               // the ball last: always seen
-            Dot(canvas, width, x0, y0, bx, by, BallSize + 2, Backdrop);
-            Dot(canvas, width, x0, y0, bx, by, BallSize, Ball);
+            (int bx, int by) = pitch.Position(ram, 12);                         // the ball last: always seen
+            Dot(canvas, width, x0, y0, bx, by, BallSize, Ball, pitch.Height);
+        }
+
+        // The live light in the commentary panel uses the plain square.
+        private static void Dot(Span<byte> canvas, int width, int x0, int y0, int x, int y, int size, byte colour, int mapHeight = 0)
+        {
+            x -= size / 2;
+            y -= size / 2;
+            if (mapHeight != 0)
+            {
+                x = Clamp(x, 1, MapWidth - size - 1);
+                y = Clamp(y, 1, mapHeight - size - 1);
+                Box(canvas, width, x0 + x - 1, y0 + y - 1, size + 2, size + 2, Backdrop);
+            }
+            for (int r = 0; r < size; r++) canvas.Slice((y0 + y + r) * width + x0 + x, size).Fill(colour);
         }
 
         // E25.c: the ROM leaves an object with animation $7F out of the sprite list (07:EBA3, EBBF): the penalty modes' benched players.
@@ -396,16 +269,6 @@ namespace Kunio.Game.Presentation.Modern
 
         /// <summary>Mark sizes on the map, pixels.</summary>
         public const int BotSize = 2, BallSize = 3;
-
-        private static (int X, int Y) Position(ReadOnlySpan<byte> ram, int o) =>
-            ((ram[0x314 + o] | ram[0x327 + o] << 8) >> 3, (ram[0x34D + o] | ram[0x360 + o] << 8) >> 3);
-
-        private static void Dot(Span<byte> canvas, int width, int x0, int y0, int x, int y, int size, byte colour)
-        {
-            x = Clamp(x - size / 2, 0, MapWidth - size);
-            y = Clamp(y - size / 2, 0, MapHeight - size);
-            for (int r = 0; r < size; r++) canvas.Slice((y0 + y + r) * width + x0 + x, size).Fill(colour);
-        }
 
         // Current weather. Meters 0-4 (choices of E14.f, research/notes in NOTES.md):
         // wind: strength $05FD (0-9) -> (s + 1) / 2, at most 4; humidity: $05FB bits 4-6 (0-5, 20 % steps) -> * 4 / 5 rounded;
@@ -523,11 +386,11 @@ namespace Kunio.Game.Presentation.Modern
             }
         }
 
-        private static void Box(Span<byte> canvas, int width, int x, int y, int w, int h)
+        private static void Box(Span<byte> canvas, int width, int x, int y, int w, int h, byte ink = Frame)
         {
-            canvas.Slice(y * width + x, w).Fill(Frame);
-            canvas.Slice((y + h - 1) * width + x, w).Fill(Frame);
-            for (int r = y; r < y + h; r++) { canvas[r * width + x] = Frame; canvas[r * width + x + w - 1] = Frame; }
+            canvas.Slice(y * width + x, w).Fill(ink);
+            canvas.Slice((y + h - 1) * width + x, w).Fill(ink);
+            for (int r = y; r < y + h; r++) { canvas[r * width + x] = ink; canvas[r * width + x + w - 1] = ink; }
         }
 
         private static int Clamp(int v, int lo, int hi) => v < lo ? lo : v > hi ? hi : v;

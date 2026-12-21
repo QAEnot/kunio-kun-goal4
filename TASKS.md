@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 483 из 484 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 484 из 485 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -387,6 +387,7 @@
 | E33.d | &nbsp;&nbsp;&nbsp;&nbsp;[Verify restart pictures and add expressive calls with network player names](tasks/E33-match-stats/d-live-calls/TASK.md) | ✅ | 60m | E33.c | → codex |
 | E33.e | &nbsp;&nbsp;&nbsp;&nbsp;[Show series wins alongside the game score in match HUDs](tasks/E33-match-stats/e-series-score/TASK.md) | ✅ | 30m | E33.d | → codex |
 | E33.f | &nbsp;&nbsp;&nbsp;&nbsp;[Use the full classic HUD band under the field](tasks/E33-match-stats/f-compact-height/TASK.md) | ✅ | 30m | E33.e | → codex |
+| E33.g | &nbsp;&nbsp;&nbsp;&nbsp;[Draw a clean weather-independent minimap on the match HUD](tasks/E33-match-stats/g-minimap/TASK.md) | ✅ | 45m | E33.f | → codex |
 | E34 | **[Experimental Mednafen rooms for native clients](tasks/E34-mednafen/GROUP.md)** | ✅ |  | E31, E30 |  |
 | E34.a | &nbsp;&nbsp;&nbsp;&nbsp;[Experimental native netplay via Mednafen-Server in the network menu](tasks/E34-mednafen/a-relay/TASK.md) | ✅ | 60m | E31, E30 | → codex |
 | E34.b | &nbsp;&nbsp;&nbsp;&nbsp;[Reduce Mednafen traffic and support a dedicated room authority](tasks/E34-mednafen/b-host/TASK.md) | ✅ | 60m | E34.a | → codex |
