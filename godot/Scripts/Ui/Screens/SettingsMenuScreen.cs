@@ -23,7 +23,7 @@ namespace Kunio.Client.Ui.Screens;
 /// version, <see cref="StartVersionChanged"/>) and each one's start (<see cref="RunVersion"/>), Назад.</item>
 /// </list>
 /// E25.aa: the mouse: a row under it takes the focus, a click chooses it (a value row steps to the next value).
-/// T358's cheerleader (the music screen's, E18.n) dances in the bottom right corner.
+/// Misako points to the hints. Older packs keep the music screen's cheerleader.
 /// </summary>
 public sealed class SettingsMenuScreen : UiScreen
 {
@@ -45,15 +45,20 @@ public sealed class SettingsMenuScreen : UiScreen
     public static readonly string[] ButtonNames = { "button.a", "button.b", "button.select", "button.start", "button.up", "button.down", "button.left", "button.right" };
 
     private readonly IReadOnlyList<(string Code, string Name)> _languages;
-    private readonly string _system;
+    internal const int GuideX = 209, GuideY = 179, GuideColour = 0x50;
+    private readonly byte[]? _idle, _speaking;
 
     public SettingsMenuScreen(Strings text, ClientSettings settings, PadBindings bindings, IReadOnlyList<(string Code, string Name)> languages,
-        string systemLanguage) : base(text)
+        T358SpriteImage? image) : base(text)
     {
         Settings = settings ?? throw new ArgumentNullException(nameof(settings));
         Bindings = bindings ?? throw new ArgumentNullException(nameof(bindings));
         _languages = languages;
-        _system = systemLanguage;
+        if (image?.HasMisako == true)
+        {
+            _idle = image.MisakoPose(false);
+            _speaking = image.MisakoPose(true);
+        }
         Init();
     }
 
@@ -83,7 +88,7 @@ public sealed class SettingsMenuScreen : UiScreen
     /// <summary>E25.aa: a key or the gamepad changed (or the reset): the view saves and reads the pads again.</summary>
     public event Action? BindingsChanged;
 
-    /// <summary>Frames since the screen opened (the cheerleader).</summary>
+    /// <summary>Frames since the screen opened, at 60 Hz.</summary>
     public long Frame { get; set; } = 1;
 
     /// <summary>A window setting changed (the view applies it at once).</summary>
@@ -134,7 +139,6 @@ public sealed class SettingsMenuScreen : UiScreen
         string title = Shown switch { Page.Main => "options.title", Page.Controls => "options.tab.controls", _ => "settings.versions" };
         Elements.Add(new UiHeader(t[title]) { Y = Shown == Page.Main ? 5 : 8, X = 16 });
         if (Shown == Page.Main) BuildMain(t); else if (Shown == Page.Controls) BuildControls(t); else BuildVersions(t);
-        Elements.Add(new Cheerleader(this));
         Elements.Add(new Hint(this));
     }
 
@@ -373,16 +377,23 @@ public sealed class SettingsMenuScreen : UiScreen
         Elements.Add(row);
     }
 
-    /// <summary>T358's cheerleader (type 7, colour block $35, the music screen's 100-frame dance).</summary>
-    private sealed class Cheerleader : UiElement
+    private void DrawGuide(UiCanvas canvas, bool explaining)
     {
-        private readonly SettingsMenuScreen _s;
-        public Cheerleader(SettingsMenuScreen s) => _s = s;
-
-        public override void Draw(UiCanvas canvas, bool focused) =>
-            canvas.Objects.Add(new UiObject(T358SpriteImage.VictoryType, MusicScreen.CheerFrame(_s.Frame), _s.Shown == Page.Main ? 232 : CheerX,
-                _s.Shown == Page.Main ? 216 : CheerY - 7,
+        // E22.u preview coordinates and palette. Only the mouth moves during a hint.
+        byte[]? pose = explaining && (Frame - 1) / 8 % 2 == 0 ? _speaking : _idle;
+        if (pose == null)
+        {
+            canvas.Objects.Add(new UiObject(T358SpriteImage.VictoryType, MusicScreen.CheerFrame(Frame), Shown == Page.Main ? 232 : CheerX,
+                Shown == Page.Main ? 216 : CheerY - 7,
                 Kit: T358SpriteImage.MenuKits[0], Block: T358SpriteImage.CheerleaderBlock));
+            return;
+        }
+        for (int y = 0; y < T358SpriteImage.MisakoHeight; y++)
+            for (int x = 0; x < T358SpriteImage.MisakoWidth; x++)
+            {
+                byte ink = pose[y * T358SpriteImage.MisakoWidth + x];
+                if (ink != 0) canvas.Pixels[(GuideY + y) * canvas.Width + GuideX + x] = (byte)(GuideColour + ink);
+            }
     }
 
     private string? MainHint()
@@ -405,9 +416,11 @@ public sealed class SettingsMenuScreen : UiScreen
 
         public override void Draw(UiCanvas canvas, bool focused)
         {
-            if (_s.Shown == Page.Main && _s.MainHint() is string hint)
-                canvas.Text(16, MainHintY, hint, UiColors.Tab);
-            if (_s.FocusedButton is not int button) return;
+            string? hint = _s.Shown == Page.Main ? _s.MainHint() : null;
+            int? binding = _s.FocusedButton;
+            _s.DrawGuide(canvas, hint != null || binding != null);
+            if (hint != null) canvas.Text(16, MainHintY, hint, UiColors.Tab);
+            if (binding is not int button) return;
             Strings t = _s.Text;
             canvas.Text(16, HintY, t[button < 0 ? "settings.rebind_pad" : "settings.rebind_key"], UiColors.Other);
             canvas.Text(16, HintY + 10, t[button < 0 ? "settings.rebind_pad_clear" : "settings.rebind_keys"], UiColors.Dim);

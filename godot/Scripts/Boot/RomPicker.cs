@@ -408,6 +408,34 @@ public partial class RomPicker : Control
             bool relabelled = ru > 0 && s.Language == "ru" && title == "Настройки" && ((Kunio.Client.Ui.UiValueRow)menu.Rows["window"]).Values[0] == "В окне";
             if (!relabelled) throw new InvalidOperationException($"options language: index {ru}, setting '{s.Language}', title '{title}'");
 
+            // E22.v: the idle pose stays still. A hint alternates the two mouth frames.
+            if (KunioSession.SpriteImage?.HasMisako == true)
+            {
+                byte[] Guide(string row, long frame)
+                {
+                    Focus(row);
+                    menu.Frame = frame;
+                    options.Redraw();
+                    var c = options.Canvas;
+                    return Enumerable.Range(Ui.Screens.SettingsMenuScreen.GuideY, 37)
+                        .SelectMany(y => c.Pixels.AsSpan(y * c.Width + Ui.Screens.SettingsMenuScreen.GuideX, 26).ToArray()).ToArray();
+                }
+                var idle = Guide("language", 1);
+                var speaking = Guide("aspect", 1);
+                if (!idle.SequenceEqual(Guide("language", 9)) || !idle.SequenceEqual(Guide("aspect", 9))
+                    || idle.Zip(speaking).Count(p => p.First != p.Second) != 2)
+                    throw new InvalidOperationException("Settings guide did not follow the hint.");
+                if (shots != null)
+                {
+                    Directory.CreateDirectory(shots);
+                    menu.Frame = 1;
+                    options.Redraw();
+                    options.SavePng(Path.Combine(shots, "e22v-misako.png"));
+                }
+            }
+            else if (!options.Canvas.Objects.Any(o => o.Type == Kunio.Game.Core.Sprites.T358SpriteImage.VictoryType))
+                throw new InvalidOperationException("Missing fallback for settings without Misako.");
+
             if (menu.Rows.ContainsKey("fps") || menu.Rows.ContainsKey("sprites") || menu.Rows.ContainsKey("referee")
                 || menu.Rows["screen"].Y >= menu.Rows["size"].Y || menu.Rows["size"].Y >= menu.Rows["integer"].Y)
                 throw new InvalidOperationException("Unexpected settings rows or order.");

@@ -219,6 +219,9 @@ namespace Kunio.Game.Core.Sprites
 
             // E33.c: optional portrait sheet. Keep HasMenuObjects compatible with older packs.
             units.Add(full.CommentatorSheet / ChrUnit);
+            // E22.v: the two extended-hand poses cross the boundary between units $52 and $53.
+            units.Add(full.MisakoSheet / ChrUnit);
+            units.Add(full.MisakoSheet / ChrUnit + 1);
 
             // E18.d: the menu objects' own tiles and the heads the small type-5 frames take.
             foreach (int bank in MenuBanks) units.Add(full.Chr(MenuOuter, bank, 0) / ChrUnit);
@@ -553,6 +556,27 @@ namespace Kunio.Game.Core.Sprites
         /// <summary>Four 32 × 32 poses across CHR 1:$51. Older sprite files omit this unit.</summary>
         public int CommentatorSheet => Chr(MenuOuter, 0x51, 0);
         public bool HasCommentator => _hasChr(CommentatorSheet);
+
+        private int MisakoSheet => Chr(MenuOuter, 0x52, 0);
+        public bool HasMisako => _hasChr(MisakoSheet) && _hasChr(MisakoSheet + ChrUnit);
+        public const int MisakoWidth = 26, MisakoHeight = 37;
+
+        /// <summary>Palette indices of the settings guide. The two poses start at (29,14) and (61,14)
+        /// relative to CHR 1:$52, on a sheet 16 tiles across. Index zero is transparent.</summary>
+        public byte[] MisakoPose(bool speaking)
+        {
+            if (!HasMisako) throw new InvalidOperationException("The sprite image has no settings guide.");
+            var pose = new byte[MisakoWidth * MisakoHeight];
+            for (int y = 0; y < MisakoHeight; y++)
+                for (int x = 0; x < MisakoWidth; x++)
+                {
+                    int sx = (speaking ? 29 : 61) + x, sy = 14 + y;
+                    int tile = MisakoSheet + ((sy >> 3) * 16 + (sx >> 3)) * 32;
+                    pose[y * MisakoWidth + x] = (byte)Pixel(tile, sy & 7, sx & 7);
+                }
+            return pose;
+        }
+
         public const int MenuOwnFrames = 0x10;
 
         private static readonly int[] MenuBanks = { 0x54, 0x55, 0x56, 0x57, 0x58, 0x59 };

@@ -99,7 +99,7 @@ public sealed class FontTests : IDisposable
     }
 
     [Fact]
-    public void SettingsHelpFitsBesideTheCheerleader()
+    public void SettingsHelpFitsBesideTheGuide()
     {
         foreach (var table in Strings.BuiltIn)
             foreach (var item in table.Strings.Where(s => s.Key.StartsWith("settings.help.", StringComparison.Ordinal)))
