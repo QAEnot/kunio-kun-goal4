@@ -383,6 +383,33 @@ A goal triggers the scoring section's goal clip and the opposing loss clip. A mi
 the shooting section's miss clip and the opposite goal clip. At full time the winner celebrates and
 the loser plays the loss clip. A draw and the interval use idle.
 
+**Fan PNG sheets (E41.c)**
+
+In Objects select an animated fan section and a reaction. Export PNG saves a single horizontal row
+of 12 × 14 frames. Import PNG accepts a tightly packed row or grid of 1–12 cells with no gutters.
+Cells read from left to right, then top to bottom. Maximum file size is 4 MiB. A partial cell or
+an entirely transparent frame rejects the sheet. Undo restores the previous reaction in one step.
+
+Import keeps the existing duration at each position. Extra frames start at eight display ticks.
+The optional Source on a FanFrame embeds one 12 × 14 StadiumPicture. The sheet supplies fixed NES
+colours for both shirt variants. Alpha below 128 reveals the dark supporter background. Paint sits
+above the imported source. Right-clicking a painted cell restores the imported pixel. Switching the
+pose replaces the source with a built-in pose. PNG contains the rendered artwork only. Keep the
+stadium JSON to retain timing, base images, colour roles, motion settings and separate brush edits.
+
+**Flags and fabric banners (E41.c)**
+
+Choose Flag or Fabric banner in Objects, then Add. New flags wave by default. Wave flag enables motion
+on a legacy flag. Fabric banner turns an existing advertising board into a hanging banner. The mast
+and attached edge remain fixed on flags. Banners are pinned at both ends. Artwork and captions move
+with the fabric and any timed slides keep rotating. Preview shows motion together with the crowd.
+
+The optional Cloth field on Flag and Banner objects stores Amplitude (1–12 pixels, limited by height)
+and Ticks (1–12 display ticks per phase). The speed control sets Ticks to 13 minus the displayed speed.
+A wave lasts 16 phases. The client composites moving fabric in object order on top of any exposed
+lower layers. Areas covered by later objects and the live scoreboard remain protected. Objects with
+no Cloth use their original static shape.
+
 Use **Objects → + PNG** to place a separate picture on either background. Pick a PNG up to 4 MiB
 and 4096 × 4096. Import converts to NES colours with the same transparency threshold as paint.
 Oversized images are scaled to fit the map. The initial placement can be smaller to leave space to drag.

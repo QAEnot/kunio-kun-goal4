@@ -67,9 +67,11 @@ public partial class StadiumEditor
         _cloneFrame.TooltipText = L("Копировать кадр", "Duplicate frame");
         _deleteFrame = AddButton(controls, "−", () => SetFrames(Frames.Where((_, i) => i != _frameIndex).ToArray()));
         _deleteFrame.TooltipText = L("Удалить кадр", "Delete frame");
-        Options(_pose, i => UpdateFrame(f => f with { Pose = (FanPose)i }),
+        Options(_pose, i => UpdateFrame(f => f with { Pose = (FanPose)i, Source = null }),
             L("Стоит", "Standing"), L("Хлопает", "Clapping"), L("Руки вверх", "Cheering"), L("Прыжок", "Jump"),
             L("Шарф", "Scarf"), L("Влево", "Left"), L("Вправо", "Right"), L("Огорчение", "Dismay"));
+        _pose.AddItem(L("Из PNG", "From PNG"));
+        _pose.SetItemDisabled(_pose.ItemCount - 1, true);
         _ticks.Suffix = "/ 60 " + L("с", "s");
         _ticks.TooltipText = L("Длительность кадра в долях секунды", "Frame duration in sixtieths of a second");
         _ticks.ValueChanged += n => UpdateFrame(f => f with { Ticks = (int)n });
@@ -81,6 +83,9 @@ public partial class StadiumEditor
             if (on) StopCrowd();
         };
         Row(_fanControls, _drawFan);
+        var sheet = Row(_fanControls);
+        SheetButton(sheet, false);
+        SheetButton(sheet, true);
     }
 
     private FanFrame[] Frames => SelectedObject!.Crowd!.Reactions[_reaction.Selected];
@@ -142,7 +147,7 @@ public partial class StadiumEditor
             for (int i = 0; i < frames.Length; i++)
                 _frameList.AddItem(L("Кадр ", "Frame ") + $"{i + 1} / {frames.Length}");
             _frameList.Selected = _frameIndex;
-            _pose.Selected = (int)frames[_frameIndex].Pose;
+            _pose.Selected = frames[_frameIndex].Source == null ? (int)frames[_frameIndex].Pose : _pose.ItemCount - 1;
             _ticks.Value = frames[_frameIndex].Ticks;
             _leftFrame.Disabled = _frameIndex == 0;
             _rightFrame.Disabled = _frameIndex == frames.Length - 1;
@@ -157,7 +162,7 @@ public partial class StadiumEditor
         _fanPreview ??= StadiumChoice.Skin(_draft)!;
         long tick = (long)(_fanTime * 60);
         _fanPreview.ShowBoards(tick / 60);
-        return _fanPreview.ShowCrowd((StadiumSkin.Reaction)_reaction.Selected, crowd.Side, tick);
+        return _fanPreview.ShowCloth(tick) | _fanPreview.ShowCrowd((StadiumSkin.Reaction)_reaction.Selected, crowd.Side, tick);
     }
 
     private void BuildFanGrid(Node inspector, ScrollContainer scroll)
@@ -239,6 +244,7 @@ public partial class StadiumEditor
             using var image = Image.CreateFromData(512, 240, false, Image.Format.Rgb8, _rgb);
             File.WriteAllBytes(Path.Combine(dir, "crowd-goal.png"), image.SavePngToBuffer());
         }
+        SmokeFanSheet();
         _reaction.Selected = 0;
         SyncCrowd();
         GD.Print("KUNIO SMOKE CROWD frame edit, order, paint, undo, redo and wave preview OK");

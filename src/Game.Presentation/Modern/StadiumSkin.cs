@@ -99,7 +99,8 @@ namespace Kunio.Game.Presentation.Modern
         // MatchRate.FramesPerStep keeps presentation at 60 frames/second at each simulation rate.
         internal void TickBoards()
         {
-            if (_boards.Count == 0) return;
+            if (_boards.Count == 0 && _cloth.Count == 0) return;
+            ShowCloth(_shownFrames);
             if (_shownFrames % 60 == 0) ShowBoards(_shownFrames / 60);
             _shownFrames++;
         }
@@ -111,7 +112,9 @@ namespace Kunio.Game.Presentation.Modern
         // Leave puddles and changed tiles (footprints and moving net) to the live layer.
         public byte FieldPixel(int x, int y, int slot, byte original, byte white, byte light, byte shade)
         {
-            byte ink = _field[y * FieldLayer.Width + x];
+            int index = y * FieldLayer.Width + x;
+            byte ink = _pitchCloth?[index] ?? 0;
+            if (ink == 0) ink = _field[index];
             if (ink != 0) return Tint(ink, original, white);
             if (slot == 1 || slot == 5 || slot == 13) return Tint(_colours[Line], original, white);
             if (slot == 2 || slot == 14) return Tint(_colours[Goal], original, white);
@@ -135,7 +138,9 @@ namespace Kunio.Game.Presentation.Modern
             if (y < 0) y = ((y % 128) + 128) % 128;
             if (y >= StandHeight) y = 232 + (y & 7);
             if (Scoreboard(x, y)) return original;
-            byte ink = _stands[y * StandWidth + x];
+            int index = y * StandWidth + x;
+            byte ink = _standCloth?[index] ?? 0;
+            if (ink == 0) ink = _stands[index];
             if (ink == 0 && _tiles != null && tilePixel >= 0) ink = _tiles[tilePixel];
             if (ink == 0)
             {

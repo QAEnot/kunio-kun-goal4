@@ -53,6 +53,8 @@ public partial class StadiumEditor
         bool field = false, stands = false, changed = false;
         byte[]? firstCrowd = null;
         bool motion = false;
+        var flagSeams = new HashSet<int>();
+        var bannerSeams = new HashSet<int>();
         for (int step = 0; step < 80 && !changed; step++)
         {
             if (step == 18) ram[0x59] = 7;
@@ -62,6 +64,17 @@ public partial class StadiumEditor
                 bool secondSlide = p.Frames > 120;
                 bool halftime = p.StadiumRendered && p.State.Palette[0] == 0x0F && p.State.Palette[1] == 0x30 &&
                     (secondSlide ? !changed : !stands);
+                if (p.StadiumRendered && p.State.Palette[1] == 0x30)
+                {
+                    var skin = p.StadiumSkin!;
+                    var flag = file.Objects[4];
+                    var cloth = file.Objects[2];
+                    // Sample the colour seam near the free end, away from the central badge.
+                    flagSeams.Add(Enumerable.Range(0, 10).Count(j =>
+                        skin.StandPixel(flag.X + 60, flag.Y + 21 + j, 0, 0x30) == flag.Secondary - 1));
+                    bannerSeams.Add(Enumerable.Range(0, 7).First(j =>
+                        skin.StandPixel(cloth.X + 128, cloth.Y + j, 0, 0x30) == cloth.Secondary - 1));
+                }
                 if (p.StadiumRendered && p.State.Palette[1] == 0x30 && !motion)
                 {
                     var skin = p.StadiumSkin!;
@@ -104,6 +117,8 @@ public partial class StadiumEditor
                 image.SavePng(System.IO.Path.Combine(dir, kickoff ? "stadium-kickoff.png" : secondSlide ? "stadium-ad.png" : "stadium-break.png"));
             });
         }
+        if (flagSeams.Count < 2 || bannerSeams.Count < 2) throw new InvalidOperationException("Frozen match fabric");
+        GD.Print("KUNIO SMOKE CLOTH flag and banner motion at half-time OK");
         if (!motion) throw new InvalidOperationException("Frozen half-time crowd");
         GD.Print("KUNIO SMOKE CROWD motion during a match break OK");
         if (!field || !stands || !changed) throw new InvalidOperationException($"Stadium match {field}/{stands}/{changed}");
@@ -112,10 +127,14 @@ public partial class StadiumEditor
     private void BuildObjects(VBoxContainer inspector)
     {
         inspector.AddChild(_objects);
-        foreach (var label in new[] { L("Эмблема", "Emblem"), L("Баннер", "Banner"), L("Флаг", "Flag"), L("Сектор трибун", "Fan section") })
+        foreach (var label in new[] { L("Эмблема", "Emblem"), L("Баннер", "Banner"), L("Флаг", "Flag"), L("Сектор трибун", "Fan section"), L("Растяжка", "Fabric banner") })
             _kind.AddItem(label);
         var addRow = Row(_objects, _kind);
-        _addObject = AddButton(addRow, L("+ Добавить", "+ Add"), () => AddObject((StadiumObjectKind)_kind.Selected));
+        _addObject = AddButton(addRow, L("+ Добавить", "+ Add"), () =>
+        {
+            if (_kind.Selected == _kind.ItemCount - 1) AddObject(StadiumObjectKind.Banner, fabric: true);
+            else AddObject((StadiumObjectKind)_kind.Selected);
+        });
         BuildGalleryButtons();
         _objects.AddChild(_objectList);
         _objectList.ItemSelected += i => { if (!_syncing) SelectItem(_indices[(int)i]); };
@@ -191,7 +210,8 @@ public partial class StadiumEditor
             var item = _draft.Objects[i];
             if (item.Stands != Stands) continue;
             _indices.Add(i);
-            string label = item.Picture is { } pic ? $"PNG   {pic.Width} × {pic.Height}" : _kind.GetItemText((int)item.Kind);
+            string label = item.Kind == StadiumObjectKind.Banner && item.Cloth != null ? L("Растяжка", "Fabric banner") :
+                item.Picture is { } pic ? $"PNG   {pic.Width} × {pic.Height}" : _kind.GetItemText((int)item.Kind);
             _objectList.AddItem($"{_indices.Count}. {label}");
         }
         _addObject.Disabled = _addPng.Disabled = _duplicateObject.Disabled = _draft.Objects.Length >= StadiumFile.MaxObjects;
@@ -257,7 +277,7 @@ public partial class StadiumEditor
         _canvas.QueueRedraw();
     }
 
-    private void AddObject(StadiumObjectKind kind)
+    private void AddObject(StadiumObjectKind kind, bool fabric = false)
     {
         string team = _teams.ElementAtOrDefault(Math.Max(1, _team.Selected)) ?? "";
         if (kind == StadiumObjectKind.Emblem && team == "") { Message(L("Нет команд", "No teams")); return; }
@@ -284,7 +304,9 @@ public partial class StadiumEditor
         }
         Append(new StadiumObject(kind, Stands, x, y, w, h, 0x13, 0x31,
             kind is StadiumObjectKind.Emblem or StadiumObjectKind.Flag ? team : "",
-            kind == StadiumObjectKind.Banner ? L("ВПЕРЁД!", "GO TEAM!") : ""));
+            kind == StadiumObjectKind.Banner ? L("ВПЕРЁД!", "GO TEAM!") : "")
+            { Cloth = fabric || kind == StadiumObjectKind.Flag ? new StadiumCloth() : null });
+        if (fabric || kind == StadiumObjectKind.Flag) _play.ButtonPressed = true;
     }
 
     private void Append(StadiumObject item)

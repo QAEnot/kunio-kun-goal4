@@ -405,7 +405,7 @@ public partial class StadiumEditor : VBoxContainer
         {
             long previous = (long)_elapsed;
             _elapsed += delta;
-            if ((long)_elapsed != previous) _pending = true;
+            _pending |= PlayDecorations() || (long)_elapsed != previous;
         }
         if (!_pending) return;
         _pending = false;
@@ -483,6 +483,7 @@ public partial class StadiumEditor : VBoxContainer
         RenderPreview();
         SmokePicture();
         SmokeSlides();
+        SmokeCloth();
         RenderPreview();
         Capture("stadium-stands", 512);
         Assign(true);
@@ -491,7 +492,8 @@ public partial class StadiumEditor : VBoxContainer
         byte[] before = _pixels.ToArray();
         Open(file.Copy());
         RenderPreview();
-        if (file.Objects.Length != 8 || file.Objects[1].Crowd?.Reactions[1][0].Paint?.Pixels.Span[0] != 0x27 || file.Objects[6].Picture is not { Width: 16, Height: 12 } ||
+        if (file.Objects.Length != 8 || file.Objects[2].Cloth?.Amplitude != 3 || file.Objects[4].Cloth == null ||
+            file.Objects[1].Crowd?.Reactions[1][0].Paint?.Pixels.Span[0] != 0x27 || file.Objects[6].Picture is not { Width: 16, Height: 12 } ||
             file.Objects[7] is not { X: 480, Width: 24, Height: 18 } || !before.SequenceEqual(_pixels) || file.Objects[0].Width != 48 ||
             file.Objects[2].Text != "ВПЕРЁД!" || file.Objects[5].X != 224)
             throw new InvalidOperationException("Stadium objects reload");

@@ -26,7 +26,7 @@ public partial class StadiumEditor
         _addText = AddButton(sequence, L("+ Текст", "+ Text"), () => AddSlide(new StadiumSlide(L("ГОЛ!", "GOAL!"))));
         _addImage = AddButton(sequence, "+ PNG", () => OpenGallery(toBoard: true));
         _play = new Button { Text = L("Просмотр", "Preview"), ToggleMode = true };
-        sequence.AddChild(_play);
+        BuildClothTools();
         _play.Toggled += playing =>
         {
             _elapsed = 0;
@@ -97,6 +97,7 @@ public partial class StadiumEditor
     {
         _play.ButtonPressed = false;
         _pending = true;
+        SyncCloth();
         bool banner = SelectedObject?.Kind == StadiumObjectKind.Banner;
         _boardTools.Visible = banner;
         _captionRow.Visible = false;
@@ -116,7 +117,7 @@ public partial class StadiumEditor
         _captionRow.Visible = slides[_page].Picture == null;
         _caption.Text = slides[_page].Text;
         _seconds.Value = slides[_page].Seconds;
-        _play.Disabled = _removeSlide.Disabled = slides.Length < 2;
+        _removeSlide.Disabled = slides.Length < 2;
         _earlier.Disabled = _page == 0;
         _later.Disabled = _page == slides.Length - 1;
         _addText.Disabled = _addImage.Disabled = slides.Length >= StadiumSlide.Limit;
@@ -138,13 +139,15 @@ public partial class StadiumEditor
             throw new InvalidOperationException("Stadium slides editing");
         _play.ButtonPressed = true;
         RenderPreview();
-        var original = _pixels.ToArray();
+        // This fixed board loops independently of the adjacent flag and the crowd.
+        byte[] Board() => _pixels.Skip(512 * 155 + 320).Take(120).ToArray();
+        var original = Board();
         _elapsed = 2;
         RenderPreview();
-        if (original.SequenceEqual(_pixels)) throw new InvalidOperationException("Stadium slide preview");
+        if (original.SequenceEqual(Board())) throw new InvalidOperationException("Stadium slide preview");
         _elapsed = 6;
         RenderPreview();
-        if (!original.SequenceEqual(_pixels)) throw new InvalidOperationException("Stadium slides loop");
+        if (!original.SequenceEqual(Board())) throw new InvalidOperationException("Stadium slides loop");
         _play.ButtonPressed = false;
         SelectSlide(0);
     }
@@ -165,8 +168,7 @@ public partial class StadiumEditor
         }
         if (!_play.ButtonPressed)
             return StadiumChoice.Skin(_draft, animate: false, selected: _selectedObject, slide: _page)!;
-        _animation ??= StadiumChoice.Skin(_draft)!;
-        _animation.ShowBoards((long)_elapsed);
-        return _animation;
+        PlayDecorations();
+        return _animation!;
     }
 }
