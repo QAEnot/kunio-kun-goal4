@@ -1,21 +1,51 @@
 using System;
+using System.IO;
+using System.Text.Json.Serialization;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Core.Sprites;
 
 namespace Kunio.Game.Content.Packs;
 
-public enum StadiumObjectKind { Emblem, Banner, Flag, Fans }
+public enum StadiumObjectKind { Emblem, Banner, Flag, Fans, Picture }
+
+/// <summary>Embedded, palette-indexed pixels. Edits and undo snapshots share the immutable source.</summary>
+public sealed class StadiumPicture
+{
+    public int Width { get; }
+    public int Height { get; }
+    public ReadOnlyMemory<byte> Pixels { get; }
+
+    public StadiumPicture(int width, int height, ReadOnlyMemory<byte> pixels)
+    {
+        if (width is < 1 or > StadiumFile.PitchWidth || height is < 1 or > StadiumFile.PitchHeight ||
+            pixels.Length != width * height || pixels.Span.IndexOfAnyExceptInRange((byte)0, (byte)64) >= 0 ||
+            pixels.Span.IndexOfAnyExcept((byte)0) < 0)
+            throw new InvalidDataException("Invalid or empty stadium picture");
+        Width = width;
+        Height = height;
+        Pixels = pixels.ToArray();
+    }
+
+    internal byte Sample(int x, int y, int width, int height) =>
+        Pixels.Span[((2 * y + 1) * Height / (2 * height)) * Width + (2 * x + 1) * Width / (2 * width)];
+}
 
 /// <summary>One non-destructive layer. Positions are in background pixels, colours are NES index + 1.</summary>
 public sealed record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, int Y, int Width, int Height,
     byte Primary, byte Secondary, string Team = "", string Text = "")
 {
     public const int MinSize = 8, MaxText = 32;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StadiumPicture? Picture { get; init; }
+    [JsonIgnore] public int Minimum => Kind == StadiumObjectKind.Picture ? 1 : MinSize;
+
     internal bool Valid()
     {
         int w = Stands ? StadiumFile.StandWidth : StadiumFile.PitchWidth;
         int h = Stands ? StadiumFile.StandHeight : StadiumFile.PitchHeight;
-        return Enum.IsDefined(Kind) && Width >= MinSize && Width <= w && Height >= MinSize && Height <= h &&
+        return Enum.IsDefined(Kind) && (Kind == StadiumObjectKind.Picture) == (Picture != null) &&
+            (Picture == null || (Picture.Width <= w && Picture.Height <= h)) &&
+            Width >= Minimum && Width <= w && Height >= Minimum && Height <= h &&
             X >= 0 && X <= w - Width && Y >= 0 && Y <= h - Height &&
             Primary is >= 1 and <= 64 && Secondary is >= 1 and <= 64 &&
             Team is { Length: <= 160 } && (Kind != StadiumObjectKind.Emblem || Team.Length > 0) &&
@@ -43,6 +73,7 @@ public sealed record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, i
         {
             byte ink = Kind switch
             {
+                StadiumObjectKind.Picture => Picture!.Sample(x, y, Width, Height),
                 StadiumObjectKind.Emblem => badge![y * size / Height * size + x * size / Width],
                 StadiumObjectKind.Flag => Flag(x, y, badge),
                 StadiumObjectKind.Banner => Banner(x, y, glyphs, textWidth),

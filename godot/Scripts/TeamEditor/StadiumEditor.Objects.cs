@@ -65,6 +65,11 @@ public partial class StadiumEditor
                 {
                     if (pixels.Count(c => c == file.Objects[3].Primary - 1) < 4000)
                         throw new InvalidOperationException("Stadium banner missing in match");
+                    var logo = file.Objects[6];
+                    int x = logo.X + 9 - p.StadiumScrollX + (width - 256) / 2;
+                    int y = logo.Y - p.StadiumScrollY - ModernView.PillarboxTop;
+                    if (pixels[y * width + x] != logo.Picture!.Pixels.Span[6] - 1)
+                        throw new InvalidOperationException("PNG missing on half-time board");
                     stands = true;
                 }
                 if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is not { } dir) return;
@@ -82,7 +87,8 @@ public partial class StadiumEditor
         inspector.AddChild(_objects);
         foreach (var label in new[] { L("Эмблема", "Emblem"), L("Баннер", "Banner"), L("Флаг", "Flag"), L("Сектор трибун", "Fan section") })
             _kind.AddItem(label);
-        _addObject = AddButton(Row(_objects, _kind), L("+ Добавить", "+ Add"), () => AddObject((StadiumObjectKind)_kind.Selected));
+        var addRow = Row(_objects, _kind);
+        _addObject = AddButton(addRow, L("+ Добавить", "+ Add"), () => AddObject((StadiumObjectKind)_kind.Selected));
         _objects.AddChild(_objectList);
         _objectList.ItemSelected += i => { if (!_syncing) SelectItem(_indices[(int)i]); };
         _objects.AddChild(_properties);
@@ -93,6 +99,7 @@ public partial class StadiumEditor
         _raise = AddButton(actions, "↑", () => Reorder(1));
         _raise.TooltipText = L("На слой выше", "Bring forward");
         AddButton(actions, L("Убрать", "Remove"), RemoveObject);
+        BuildPictureTools(addRow);
         _badgeRow = Row(_properties, new Label { Text = L("Команда", "Team") }, _badgeTeam);
         _badgeTeam.ItemSelected += i =>
         {
@@ -158,9 +165,10 @@ public partial class StadiumEditor
             var item = _draft.Objects[i];
             if (item.Stands != Stands) continue;
             _indices.Add(i);
-            _objectList.AddItem($"{_indices.Count}. {_kind.GetItemText((int)item.Kind)}");
+            string label = item.Picture is { } pic ? $"PNG   {pic.Width} × {pic.Height}" : _kind.GetItemText((int)item.Kind);
+            _objectList.AddItem($"{_indices.Count}. {label}");
         }
-        _addObject.Disabled = _duplicateObject.Disabled = _draft.Objects.Length >= StadiumFile.MaxObjects;
+        _addObject.Disabled = _addPng.Disabled = _duplicateObject.Disabled = _draft.Objects.Length >= StadiumFile.MaxObjects;
         _objectList.Disabled = _indices.Count == 0;
         _syncing = false;
         SelectItem(SelectedObject != null ? _selectedObject : _indices.LastOrDefault(-1));
@@ -179,7 +187,8 @@ public partial class StadiumEditor
             _raise.Disabled = _objectList.Selected == _indices.Count - 1;
             _badgeRow.Visible = item.Kind is StadiumObjectKind.Emblem or StadiumObjectKind.Flag;
             _captionRow.Visible = item.Kind == StadiumObjectKind.Banner;
-            _colours.Visible = item.Kind != StadiumObjectKind.Emblem;
+            _pictureTools.Visible = item.Picture != null;
+            _colours.Visible = item.Kind != StadiumObjectKind.Emblem && item.Picture == null;
             _caption.Text = item.Text;
             _badgeTeam.Clear();
             _badgeTeam.AddItem(L("Без эмблемы", "No emblem"));
@@ -201,6 +210,7 @@ public partial class StadiumEditor
             _syncing = true;
             _bounds[0].MaxValue = MapWidth - item.Width;
             _bounds[1].MaxValue = MapHeight - item.Height;
+            _bounds[2].MinValue = _bounds[3].MinValue = item.Minimum;
             _bounds[2].MaxValue = MapWidth - item.X;
             _bounds[3].MaxValue = MapHeight - item.Y;
             _bounds[0].Value = item.X;
@@ -288,7 +298,7 @@ public partial class StadiumEditor
     private void SetInk(byte ink)
     {
         if (!_canvas.ObjectMode) { Colour(ink); return; }
-        if (SelectedObject is not { } item || item.Kind == StadiumObjectKind.Emblem) return;
+        if (SelectedObject is not { } item || item.Kind == StadiumObjectKind.Emblem || item.Picture != null) return;
         Replace(_inkRole.Selected == 0 ? item with { Primary = ink } : item with { Secondary = ink });
         ShowInk();
     }
@@ -313,13 +323,21 @@ public partial class StadiumEditor
         Vector2I delta = point - _dragPoint;
         var next = _resizing ? item with
         {
-            Width = Math.Clamp(item.Width + delta.X, StadiumObject.MinSize, MapWidth - item.X),
-            Height = Math.Clamp(item.Height + delta.Y, StadiumObject.MinSize, MapHeight - item.Y)
+            Width = Math.Clamp(item.Width + delta.X, item.Minimum, MapWidth - item.X),
+            Height = Math.Clamp(item.Height + delta.Y, item.Minimum, MapHeight - item.Y)
         } : item with
         {
             X = Math.Clamp(item.X + delta.X, 0, MapWidth - item.Width),
             Y = Math.Clamp(item.Y + delta.Y, 0, MapHeight - item.Height)
         };
+        if (_resizing && _keepRatio.ButtonPressed && item.Picture is { } source)
+        {
+            int w = MapWidth - item.X, h = MapHeight - item.Y;
+            if (Math.Abs(delta.X) >= Math.Abs(delta.Y)) w = next.Width;
+            else h = next.Height;
+            var size = FitSize(source.Width, source.Height, w, h);
+            next = next with { Width = size.X, Height = size.Y };
+        }
         if (next == SelectedObject) return;
         Replace(next, !_dragStarted);
         _dragStarted = true;

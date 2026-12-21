@@ -83,7 +83,9 @@ public sealed class StadiumLibrary
     private static T Read<T>(string file) where T : class
     {
         using var stream = File.OpenRead(file);
-        if (stream.Length > 1024 * 1024) throw new InvalidDataException("File exceeds 1 MiB");
+        // Allow base64 for 64 full-resolution pictures, both paint layers and metadata.
+        long limit = typeof(T) == typeof(StadiumFile) ? 34L * 1024 * 1024 : 1024 * 1024;
+        if (stream.Length > limit) throw new InvalidDataException("Stadium file too large");
         return JsonSerializer.Deserialize<T>(stream) ?? throw new InvalidDataException("Empty stadium file");
     }
 
