@@ -1,6 +1,6 @@
 # E10.b: builds the release archive: the Windows game and team editor, the dedicated server (Windows x64 and Linux x64), the
 # classic content pack and the Russian instructions, in one zip (docs/BUILD.md; developer's rule 2026-12-10, docs/DECISIONS.md).
-#   ./scripts/Build-Release.ps1 [-Version 20261210-abc1234] [-Out artifacts/release] [-KeepPack] [-Mods <folder>]
+#   ./scripts/Build-Release.ps1 [-Version 20261210-abc1234] [-Out artifacts/release] [-KeepPack] [-Mods <folder>] [-MusicSource <folder>]
 #   ./scripts/Build-Release.ps1 -ManifestsOnly <unpacked release folder>    (E30.f: only (re)write the components' manifests)
 # The content pack is rebuilt from the ROMs in research/roms (both ROMs needed; with -KeepPack, or without the ROMs, the current
 # artifacts/packs/classic is used). A rebuilt pack that differs replaces artifacts/packs/classic (the old one is kept as
@@ -12,7 +12,8 @@ param(
     [switch]$KeepPack,
     [string]$Mods = '',
     [string]$SigningKey = '',
-    [string]$ManifestsOnly = ''
+    [string]$ManifestsOnly = '',
+    [string]$MusicSource = 'E:\.music'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Use-Godot.ps1')                                 # $KunioGodot, the workspace dotnet on PATH
@@ -72,6 +73,13 @@ if ($ManifestsOnly -ne '') {                                                # th
     return
 }
 
+if (-not (Test-Path -LiteralPath $MusicSource -PathType Container)) {
+    throw "Missing approved NSF collection: $MusicSource. Specify -MusicSource <folder>."
+}
+$MusicSource = (Resolve-Path -LiteralPath $MusicSource).Path
+if ($Mods -and (Test-Path -LiteralPath (Join-Path $Mods 'KunioMusic'))) {
+    throw 'KunioMusic is reserved for the release collection.'
+}
 $main = $KunioMainCheckout
 $commit = (& git -C $repo rev-parse --short HEAD).Trim()
 if ($Version -eq '') { $Version = (Get-Date -Format 'yyyyMMdd') + '-' + $commit }
@@ -120,6 +128,10 @@ Move-Item -LiteralPath (Join-Path $root 'kunio-game') -Destination $game
 Remove-Item -LiteralPath (Join-Path $game 'README.txt')
 Copy-Item -LiteralPath $pack -Destination (Join-Path $game 'packs/classic') -Recurse
 Remove-Item -LiteralPath (Join-Path $root 'export.log') -ErrorAction SilentlyContinue
+# E41.j: local audio stays outside server packs, personal MyMusic and update manifests.
+$music = & dotnet run --no-build --project (Join-Path $repo 'tools/Kunio.PackBuilder') -c Release -- --music $MusicSource (Join-Path $game 'mods')
+if ($LASTEXITCODE -ne 0 -or !$music) { throw 'Music collection build failed.' }
+Write-Output "Music: $music"
 if ($Mods -ne '') { Get-ChildItem -LiteralPath $Mods -Directory | Copy-Item -Destination (Join-Path $game 'mods') -Recurse }
 
 # 2b. E30.i: Kunio.Updater.exe next to Kunio.exe (one self-contained, trimmed file; part of the client's manifest): it installs a
@@ -180,6 +192,7 @@ foreach ($file in @('referee.py', 'overlay.html', 'export.py')) {
     "commit   $(& git -C $repo rev-parse HEAD)",
     "built    $(Get-Date -Format 'yyyy-MM-dd HH:mm')",
     "pack     $packInfo",
+    "music    $music",
     "versions $versions"
 ) | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.txt') -Encoding ascii
 

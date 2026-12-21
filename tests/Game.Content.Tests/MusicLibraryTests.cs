@@ -84,6 +84,27 @@ public sealed class MusicLibraryTests : IDisposable
         Assert.Equal("My title", new MusicLibrary(_mods).Tracks[track.Id].Name);
     }
 
+    [Fact]
+    public void ReleaseCollectionCoexistsWithPersonalOverrides()
+    {
+        var source = NsfSource.Read(Header());
+        var first = new MusicTrack(source.Hash, 1, "First", "", "");
+        var other = first with { Number = 2, Name = "Second" };
+        new MusicLibrary(_mods).Save(source, [first, other]);
+        Directory.Move(Path.Combine(_mods, "MyMusic"), Path.Combine(_mods, "KunioMusic"));
+        var library = new MusicLibrary(_mods);
+        Assert.False(library.Owned(first.Id));
+        Assert.Empty(ModSet.Folders(_mods, null));
+        library.Save(source, [first with { Name = "Personal mix" }]);
+        var merged = new MusicLibrary(_mods);
+        Assert.Empty(merged.Errors);
+        Assert.Equal(2, merged.Tracks.Count);
+        Assert.Equal("Personal mix", merged.Tracks[first.Id].Name);
+        Assert.True(merged.Owned(first.Id));
+        Assert.False(merged.Owned(other.Id));
+        Assert.Equal(source.Data, merged.Read(other));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(128)]
