@@ -15,6 +15,19 @@ public partial class ResultsView : UiScreenView
     public static (MatchConfig Config, int[] Goals, int Winner)? Last { get; internal set; }
     public static (string Series, string Match)? Recording { get; internal set; }
 
+    protected override string MusicKey
+    {
+        get
+        {
+            if (Last is { Winner: >= 0 } result)
+            {
+                string key = Audio.Soundtrack.Assigned(result.Winner == result.Config.HostTeam ? "win" : "loss");
+                if (key.Length > 0) return key;
+            }
+            return base.MusicKey;
+        }
+    }
+
     protected override byte Tune => Kunio.Client.Audio.MenuMusic.Results;                    // E14.o
 
     protected override UiScreen CreateScreen(ClientSettings settings)

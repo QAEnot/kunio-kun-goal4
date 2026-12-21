@@ -55,7 +55,7 @@ internal sealed partial class CareerScreen : UiScreen
 
     private void Locker(int opponent)
     {
-        if (_opponent != opponent) _tune = 0;
+        if (_opponent != opponent) { _tune = 0; Track = ""; }
         Run.EnterLocker(opponent);
         _opponent = opponent;
         Open(Page.Locker);

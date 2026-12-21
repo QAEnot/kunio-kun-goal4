@@ -121,6 +121,6 @@ public sealed class FrozenFloorTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new PlayerEntry(1, "c", 32));
         Assert.Equal(LobbyAction.ToList, ((LobbyRequest)MessageCodec.Read(Bytes(new LobbyRequest(LobbyAction.ToList)))).Action);
         Assert.Equal(32, Welcome.MaxPlayers);
-        Assert.Equal(10, Hello.CurrentProtocol);  // E38.a: MatchConfig v5; the frozen floor stays 8
+        Assert.Equal(11, Hello.CurrentProtocol);  // E38.a: MatchConfig v5; the frozen floor stays 8
     }
 }

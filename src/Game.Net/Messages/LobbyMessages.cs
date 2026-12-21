@@ -40,6 +40,13 @@ namespace Kunio.Game.Net.Messages
 
         /// <summary>E25.s (protocol 6): config team 0's and 1's captain's tune for the match, 0 = none chosen.</summary>
         public byte[] Music { get; set; } = { 0, 0 };
+        public string[] Tracks { get; set; } = { "", "" };
+        public string MatchTrack { get; set; } = "";
+
+        // The key is opaque to the server and is never a filename.
+        internal static bool ValidTrack(string key) => key.Length == 28 && key[24] == '-' &&
+            key.Take(24).All(c => c >= '0' && c <= '9' || c >= 'A' && c <= 'F') &&
+            key.Skip(25).All(c => c >= '0' && c <= '9') && byte.TryParse(key.Substring(25), out byte n) && n > 0;
 
         /// <summary>E7.m: the teams the room offers (registry numbers 0..count-1; CONTENT_PACKS.md §3.19).</summary>
         public int TeamCount { get; set; } = MatchConfig.TeamCount;
@@ -157,6 +164,12 @@ namespace Kunio.Game.Net.Messages
             w.U8((byte)TeamCount);
             w.U8(Music[0]);
             w.U8(Music[1]);
+            if (Tracks[0].Length + Tracks[1].Length + MatchTrack.Length != 0)
+            {
+                w.String(Tracks[0]);
+                w.String(Tracks[1]);
+                w.String(MatchTrack);
+            }
         }
 
         internal static LobbyState ReadBody(ref SpanReader r)
@@ -180,7 +193,15 @@ namespace Kunio.Game.Net.Messages
             if (count < MatchConfig.TeamCount || mods.Any(m => m >= count)) throw new FormatException("Bad team count.");
             byte[] music = { r.U8(), r.U8() };
             if (music[0] > MatchCommands.MaxTune || music[1] > MatchCommands.MaxTune) throw new FormatException("A tune is 0-127.");
-            return new LobbyState(revision, slots, host, hash, config, series, phase, room, kits, picks, flags == 1, draft) { ModTeams = mods, TeamCount = count, Music = music };
+            var result = new LobbyState(revision, slots, host, hash, config, series, phase, room, kits, picks, flags == 1, draft) { ModTeams = mods, TeamCount = count, Music = music };
+            if (!r.Rest.IsEmpty)
+            {
+                result.Tracks = new[] { r.String(), r.String() };
+                result.MatchTrack = r.String();
+                if (result.Tracks.Append(result.MatchTrack).Any(key => key.Length > 0 && !ValidTrack(key)))
+                    throw new FormatException("Invalid NSF track key.");
+            }
+            return result;
         }
 
         internal static void WriteKits(ref SpanWriter w, MatchKits kits)

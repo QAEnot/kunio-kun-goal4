@@ -2,7 +2,6 @@ using Godot;
 using Kunio.Client.Audio;
 using Kunio.Client.Boot;
 using Kunio.Client.Settings;
-using Kunio.Game.Content.Packs;
 
 namespace Kunio.Client.Ui.Screens;
 
@@ -22,17 +21,16 @@ public partial class MusicView : UiScreenView
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         Player = MenuMusic.Get(this);
-        var screen = new MusicScreen(ClientText.For(settings), KunioSession.SoundImage != null, Pad);
-        screen.Preview += Player.Play;
-        screen.Chosen += row =>
+        var screen = new MusicScreen(ClientText.For(settings), KunioSession.SoundImage != null, Pad, ReadPads);
+        screen.Preview += song => Preview(Player, song);
+        screen.Chosen += song =>
         {
-            LockerRoomView.Music = TuneOf(screen, row, new RandomNumberGenerator());
-            GD.Print($"Music: row {row}, tune ${LockerRoomView.Music:X2}");
+            LockerRoomView.Music = song.Tune;
+            LockerRoomView.Track = song.Track?.Id ?? "";
             if (ReadPads) GetTree().ChangeSceneToFile(LockerRoomView.ScenePath);
         };
-        // B: back without a change; the locker room's tune (the chosen one or the menu's) comes back there.
         screen.Closed += () => { if (ReadPads) GetTree().ChangeSceneToFile(LockerRoomView.ScenePath); };
-        Player.Play(T358Music.List[screen.Row]);
+        Preview(Player, screen.Current);
         _screen = screen;
         return screen;
     }
@@ -47,12 +45,6 @@ public partial class MusicView : UiScreenView
         base._Process(delta);
     }
 
-    /// <summary>The tune of a row; Рандом (row 0): one of the other available rows.</summary>
-    public static byte TuneOf(MusicScreen screen, int row, RandomNumberGenerator random)
-    {
-        if (row != 0) return T358Music.List[row];
-        var rows = new System.Collections.Generic.List<int>();
-        for (int r = 1; r < T358Music.List.Length; r++) if (screen.Available(r)) rows.Add(r);
-        return T358Music.List[rows[random.RandiRange(0, rows.Count - 1)]];
-    }
+    internal static void Preview(MenuMusic player, Song? song) =>
+        player.Play(song?.Tune ?? MenuMusic.Menu, song?.Track?.Id ?? "");
 }

@@ -230,6 +230,25 @@ public sealed class LobbyTests
     }
 
     [Fact]
+    public void LocalMusicIsChosenWithItsCaptainAndSurvivesAStateRoundTrip()
+    {
+        Lobby lobby = InTactics();
+        const string key = "1234567890ABCDEF12345678-007";
+        byte[] Payload(string id) => new byte[] { 0, 4 }.Concat(System.Text.Encoding.ASCII.GetBytes(id)).ToArray();
+        Assert.NotEmpty(Edit(lobby, 3, MenuEditKind.Music, Payload(key)));
+        Assert.NotEmpty(Edit(lobby, 1, MenuEditKind.Music, Payload(key.Replace("007", "000"))));
+        Assert.Empty(Edit(lobby, 1, MenuEditKind.Music, Payload(key)));
+        Assert.Equal(4, lobby.TakeMusic(_ => 0));
+        Assert.Equal(0, lobby.TakeMusic(_ => 0));
+        var state = (LobbyState)MessageCodec.Read(MessageCodec.ToBytes(lobby.State));
+        Assert.Equal(key, state.MatchTrack);
+        Assert.Equal(key, state.Tracks[0]);
+        Assert.Empty(Edit(lobby, 2, MenuEditKind.Music, 1, 4));
+        Assert.Equal(4, lobby.TakeMusic(_ => 1));
+        Assert.Empty(lobby.State.MatchTrack);
+    }
+
+    [Fact]
     public void TheCaptainsTunesGiveTheMatchsMusic()
     {
         // E25.s (developer 2026-12-15): both chose: one of the two at random; one chose: that one; none: the field's default (0).

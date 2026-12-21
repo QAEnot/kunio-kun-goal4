@@ -62,9 +62,9 @@ public partial class CareerView : UiScreenView
         screen.ExtraMusic = KunioSession.SoundImage != null;
         screen.Preview += tune =>
         {
-            if (ReadPads) Audio.MenuMusic.Want(this, tune == 0 ? Audio.MenuMusic.Menu : tune);
+            if (ReadPads) MusicView.Preview(Audio.MenuMusic.Get(this), tune);
         };
-        screen.ChooseTune = (music, row) => MusicView.TuneOf(music, row, new RandomNumberGenerator());
+        screen.RememberMusic = ReadPads;
         screen.Exit += () =>
         {
             if (!ReadPads) return;
@@ -74,6 +74,7 @@ public partial class CareerView : UiScreenView
         screen.Kickoff += ram =>
         {
             if (!ReadPads) return;
+            LockerRoomView.Track = screen.Track;
             KunioSession.Career = screen.Career;
             KunioSession.StartState = ram;
             GetTree().ChangeSceneToFile("res://Scenes/Match.tscn");
@@ -118,6 +119,8 @@ public partial class CareerView : UiScreenView
             Tap(PadBits.A);
             Check(CareerScreen.Page.Music);
             Tap(PadBits.Right);
+            Tap(PadBits.Down);
+            Tap(PadBits.Down);
             Tap(PadBits.A);
             Tap(PadBits.Left);
             Tap(PadBits.Up);

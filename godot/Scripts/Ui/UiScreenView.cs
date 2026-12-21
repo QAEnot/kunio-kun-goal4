@@ -80,6 +80,11 @@ public abstract partial class UiScreenView : Control
     protected abstract UiScreen CreateScreen(ClientSettings settings);
 
     /// <summary>E14.o: the menu tune of this screen (<see cref="Kunio.Client.Audio.MenuMusic"/>); 0: the one playing goes on.</summary>
+    protected virtual string MusicKey => Audio.Soundtrack.Assigned(Tune switch
+    {
+        Audio.MenuMusic.Title => "title", Audio.MenuMusic.Results => "results", _ => "menu"
+    });
+
     protected virtual byte Tune => Kunio.Client.Audio.MenuMusic.Menu;
 
     public override void _Ready()
@@ -112,7 +117,7 @@ public abstract partial class UiScreenView : Control
         AddChild(_rect);
         Screen = CreateScreen(Settings);
         Screen.Sound += sound => Kunio.Client.Audio.MenuMusic.Effect(this, sound);   // E22.h
-        if (Tune != 0 && ReadPads) Kunio.Client.Audio.MenuMusic.Want(this, Tune);
+        if (Tune != 0 && ReadPads) Kunio.Client.Audio.MenuMusic.Want(this, Tune, MusicKey);
         Redraw();
         Resized += Layout;
         Layout();

@@ -12,8 +12,9 @@ internal sealed partial class CareerScreen
     private UiScreen? _detail;
     private byte _tune;
     internal bool ExtraMusic { get; set; }
-    internal event Action<byte>? Preview;
-    internal Func<MusicScreen, int, byte>? ChooseTune { get; set; }
+    internal event Action<Audio.Song?>? Preview;
+    internal string Track { get; private set; } = "";
+    internal bool RememberMusic { get; set; }
 
     private string Mode(int humans, int difficulty) => T("mode." + humans) + "   " + T("level." + difficulty);
 
@@ -48,13 +49,15 @@ internal sealed partial class CareerScreen
 
     private void Music()
     {
-        var music = new MusicScreen(Text, ExtraMusic, 0);
+        var music = new MusicScreen(Text, ExtraMusic, 0, RememberMusic);
         music.Preview += tune => Preview?.Invoke(tune);
-        music.Closed += () => { Preview?.Invoke(0); Open(Page.Locker, 6); };
-        music.Chosen += row =>
+        Preview?.Invoke(music.Current);
+        music.Closed += () => { Preview?.Invoke(null); Open(Page.Locker, 6); };
+        music.Chosen += song =>
         {
-            _tune = ChooseTune?.Invoke(music, row) ?? 0;
-            Preview?.Invoke(0);
+            _tune = song.Tune;
+            Track = song.Track?.Id ?? "";
+            Preview?.Invoke(null);
             Open(Page.Locker, 6);
         };
         _detail = music;
@@ -76,6 +79,7 @@ internal sealed partial class CareerScreen
                     Career = new ClassicCareer(_rom, _difficulty, _humans);
                     for (int i = 0; i < _awards.Length; i++) _awards[i] = Run.Award(i);
                     _tune = 0;
+                    Track = "";
                     Checkpoint(Page.League);
                 }
                 else if (dx != 0 || choose)

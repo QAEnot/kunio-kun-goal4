@@ -48,6 +48,8 @@ namespace Kunio.Game.Net.Lobbies
         private bool _breakOpen;
         private readonly KitPick[] _picks = { KitPick.Default(0), KitPick.Default(1) };   // E20.k: by config team
         private readonly byte[] _music = new byte[2];                                     // E25.s: the captains' tunes by config team
+        private readonly string[] _tracks = { "", "" };
+        private string _matchTrack = "";
         private bool _musicFresh;                                                         // a tune chosen since the last TakeMusic
         private readonly bool[] _aiPicked = new bool[2];
 
@@ -86,11 +88,13 @@ namespace Kunio.Game.Net.Lobbies
                 Phase = previous.Phase;
                 Config = previous.Config;
                 Kits = previous.Kits;
+                _matchTrack = previous.MatchTrack;
                 for (int side = 0; side < 2; side++)
                 {
                     _mod[side] = previous.ModTeams[side];
                     _picks[side] = previous.Pick(side);
                     _music[side] = previous.Music[side];
+                    _tracks[side] = previous.Tracks[side];
                 }
             }
             else Config = ConfigEdit.Humans(previous.Config, 0, 0);
@@ -203,8 +207,13 @@ namespace Kunio.Game.Net.Lobbies
         {
             if (!_musicFresh) return 0;
             _musicFresh = false;
-            if (_music[0] != 0 && _music[1] != 0) return _music[pick(2) == 0 ? 0 : 1];
-            return _music[0] != 0 ? _music[0] : _music[1];
+            int side = _music[0] == 0 ? 1 : _music[1] == 0 || pick(2) == 0 ? 0 : 1;
+            if (_matchTrack != _tracks[side])
+            {
+                _matchTrack = _tracks[side];
+                Changed();
+            }
+            return _music[side];
         }
 
         public bool HasPlayer(int playerId) => _players.ContainsKey(playerId);
@@ -649,11 +658,14 @@ namespace Kunio.Game.Net.Lobbies
                 {
                     // E25.s: B config team, B tune (1-127): that side's captain, in Tactics or a held break.
                     if (Phase != LobbyPhase.Tactics && !(Phase == LobbyPhase.Match && _breakOpen)) return "not in tactics or a break";
-                    if (data.Length != 2) return "payload: side, tune";
+                    if (data.Length != 2 && data.Length != 30) return "payload: side, tune";
+                    string key = System.Text.Encoding.ASCII.GetString(data.Slice(2));
+                    if (key.Length != 0 && (data[1] != 4 || !LobbyState.ValidTrack(key))) return "invalid track";
                     if (data[0] > 1) return "no such side";
                     if (data[1] < 1 || data[1] > Simulation.MatchCommands.MaxTune) return "a tune 1-127";
                     if (!MayDecide(data[0], own, host)) return "only that side's captain";
-                    if (_music[data[0]] != data[1]) _musicFresh = true;
+                    if (_music[data[0]] != data[1] || _tracks[data[0]] != key) _musicFresh = true;
+                    _tracks[data[0]] = key;
                     _music[data[0]] = data[1];
                     return "";
                 }
@@ -810,6 +822,7 @@ namespace Kunio.Game.Net.Lobbies
                 Config = ConfigEdit.Teams(Config, Series.Pick(0), Series.Pick(1));
                 Phase = LobbyPhase.Tactics;
                 ClearReady();
+                _tracks[0] = _tracks[1] = _matchTrack = "";
                 Array.Clear(_music, 0, 2);                                                  // E25.s: a new match, no tune chosen
                 _musicFresh = false;
                 UpdateKits();                                                               // the team select's picks stay
@@ -1201,6 +1214,8 @@ namespace Kunio.Game.Net.Lobbies
             {
                 ModTeams = new[] { ModTeam(0), ModTeam(1) },                                // E7.m
                 TeamCount = _looks.Count,
+                Tracks = (string[])_tracks.Clone(),
+                MatchTrack = _matchTrack,
                 Music = (byte[])_music.Clone(),                                             // E25.s
             };
         }

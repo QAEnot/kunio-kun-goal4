@@ -9,6 +9,9 @@ namespace Kunio.Game.Core
         public byte[] Registers { get; } = new byte[0x18];
         public Action<ushort, byte>? Write { get; set; }
 
+        /// <summary>Optional presentation tap after a request. Init80B0 sets $0700 for a music header.</summary>
+        public Action<byte, bool>? Requested { get; set; }
+
         internal void Store(int address, byte value)
         {
             if (address < 0x4000 || address > 0x4017)
@@ -34,6 +37,7 @@ namespace Kunio.Game.Core
             ClassicRam.Validate(ram);
             var d = new Driver(ram, rom ?? throw new ArgumentNullException(nameof(rom)), apu, image);
             d.Entry8006(sound);
+            apu?.Requested?.Invoke(sound, sound > 0 && sound < 0x80 && ram[0x700] == sound);
         }
 
         public static void Update(Span<byte> ram, ClassicPrgRom rom, ClassicApu? apu = null, ClassicSoundImage? image = null)

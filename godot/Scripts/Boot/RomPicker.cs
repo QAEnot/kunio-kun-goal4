@@ -920,6 +920,8 @@ public partial class RomPicker : Control
             RomPicker.PackPath = packPath;
             view = GD.Load<PackedScene>(Kunio.Client.TeamEditor.TeamEditorView.ScenePath).Instantiate<Kunio.Client.TeamEditor.TeamEditorView>();
             AddChild(view);
+            if (System.Environment.GetEnvironmentVariable("KUNIO_TEST_NSF") is { Length: > 0 } path)
+                NsfSmoke(view.LibraryView, path);
             int last = view.Teams.Count - 1;
             view.Select(last);
             var wolves = view.Draft;
@@ -1085,10 +1087,68 @@ public partial class RomPicker : Control
         {
             if (view != null) { RemoveChild(view); view.QueueFree(); }
             Kunio.Client.TeamEditor.TeamEditorView.ModsDir = "";
+            Audio.Soundtrack.Reload(ModsFolder());
             KunioSession.Content = saved;                                       // E7.t: the editor's reload replaced the whole session
             (KunioSession.Prg, KunioSession.Rom, KunioSession.RomPath, KunioSession.SourceName) = (savedPrg, savedRom, savedRomPath, savedSource);
             try { System.IO.Directory.Delete(mods, true); } catch (System.IO.IOException) { }
         }
+    }
+
+    // Optional integration fixture, a developer-supplied NSF with at least two audible tracks.
+    private void NsfSmoke(TeamEditor.MusicEditor editor, string path)
+    {
+        editor.Import(path);
+        editor.CheckTrack(1);
+        editor.CheckTrack(2);
+        editor.Preview();
+        var player = Audio.MenuMusic.Get(this);
+        for (int i = 0; i < 10; i++) player._Process(1 / 60.0);
+        if (!player.PlayingNsf) throw new InvalidOperationException("NSF preview did not start");
+        editor.SaveRows();
+        var songs = Audio.Soundtrack.Library.Tracks.Values.ToArray();
+        if (songs.Length != 2 || songs[0].Hash != songs[1].Hash) throw new InvalidOperationException("NSF import");
+        var track = songs[1];
+        var browser = new Ui.Screens.MusicScreen(ClientText.For(new ClientSettings()), false, 0, remember: false);
+        Audio.Song? picked = null;
+        browser.Chosen += song => picked = song;
+        void Tap(byte bits) { browser.Update(new byte[] { bits, 0, 0, 0 }); browser.Update(new byte[4]); }
+        Tap(PadBits.Right);
+        Tap(PadBits.Right); // Custom
+        Tap(PadBits.Down);
+        Tap(PadBits.Select);
+        Tap(PadBits.Right); // Favorites
+        Tap(PadBits.A);
+        if (picked?.Track?.Id != track.Id) throw new InvalidOperationException("NSF favorite or selection");
+        Tap(PadBits.Select);
+        using var mix = new Audio.SoundMix(KunioSession.Prg!, KunioSession.SoundImage, _ => 0) { MatchKey = () => track.Id };
+        var config = new MatchConfig(1, 0);
+        var start = MatchStarter.Start(config, KunioSession.Prg!, 0x2468);
+        var state = start.Ram.ToArray();
+        state[0x55A] = 4;
+        using var field = new Video.PpuFrameSource(KunioSession.Prg!, KunioSession.Chr!, state)
+            { Rules = new MatchRules(config), Sound = KunioSession.SoundImage };
+        field.ObserveAudio();
+        var commands = new List<int>();
+        for (int step = 0; step < 100 && !mix.Playing; step++)
+        {
+            field.Step(new byte[4]);
+            commands.Clear();
+            field.DropQueued(commands);
+            foreach (int command in commands) if (command < 0) mix.Apply(command);
+        }
+        var samples = new float[800];
+        mix.Render(samples);
+        if (!mix.Playing || !samples.Any(s => Math.Abs(s) > 0.001f)) throw new InvalidOperationException("Silent NSF");
+        mix.Replace(track.Id, track with { Volume = 0 });
+        mix.Render(samples);
+        if (samples.Any(s => Math.Abs(s) > 0.001f)) throw new InvalidOperationException("Music leaked");
+        mix.Apply(Audio.SoundMix.Request(0x32, false, 4));
+        bool heard = false;
+        for (int i = 0; i < 15; i++) { mix.Render(samples); heard |= samples.Any(s => Math.Abs(s) > 0.001f); }
+        if (!heard) throw new InvalidOperationException("Missing effect");
+        mix.Replace("absent");
+        if (mix.Playing) throw new InvalidOperationException("Missing NSF fallback");
+        GD.Print("KUNIO SMOKE NSF ok: two tracks, preview, kickoff PCM, mute, effect and fallback");
     }
 
     private static void LayerSmoke(Kunio.Client.TeamEditor.ArtEditorView art)
@@ -1617,6 +1677,7 @@ public partial class RomPicker : Control
     /// pack's sound image; the preview runs the driver with it.</summary>
     private void MusicSmoke()
     {
+        string track = Ui.Screens.LockerRoomView.Track;
         byte saved = Kunio.Client.Ui.Screens.LockerRoomView.Music;
         Kunio.Client.Ui.Screens.LockerRoomView.Music = 0;
         Kunio.Client.Ui.Screens.MusicView.Pad = 0;
@@ -1628,16 +1689,16 @@ public partial class RomPicker : Control
             var s = (Kunio.Client.Ui.Screens.MusicScreen)view.Screen;
             var pads = new byte[4];
             var played = new System.Collections.Generic.List<byte>();
-            s.Preview += played.Add;
+            s.Preview += song => played.Add(song?.Tune ?? 2);
             void Tap(int pad, byte bits) { pads[pad] = bits; s.Update(pads); pads[pad] = 0; s.Update(pads); }
             bool t358 = KunioSession.SoundImage != null;
             bool first = s.Row == 0;                                            // E18.n: Рандом, as the hack's $05CA
             Tap(1, PadBits.Down);                                               // not the captain
-            Tap(0, PadBits.Right);                                              // the same line of the right column: УнбаБиБонба $03
-            Tap(0, PadBits.Up);                                                 // Гимн Кубка Technos: $06
-            Tap(0, PadBits.Up);                                                 // Карнавал Nekketsu: $04
-            Tap(0, PadBits.Up);                                                 // Ромхак5 ($55) with the image, else back on Рандом
-            bool moves = played.Count == 4 && played[0] == 0x03 && played[1] == 0x06 && played[2] == 0x04 && played[3] == (t358 ? 0x55 : 0x02);
+            Tap(0, PadBits.Right); // original category
+            Tap(0, PadBits.Down);
+            Tap(0, PadBits.Down);
+            Tap(0, PadBits.Up);
+            bool moves = played.SequenceEqual(new byte[] { 4, 6, 3, 6 });
             long before = view.Player.Frames;
             for (int i = 0; i < 30; i++) view.Player._Process(1 / 60.0);
             bool preview = view.Player.Frames - before >= 25 && view.Player.Current == played[^1];
@@ -1645,9 +1706,9 @@ public partial class RomPicker : Control
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14h5-music.png")); }
             int chosen = -1;
-            s.Chosen += r => chosen = r;
+            s.Chosen += song => chosen = song.Tune;
             Tap(0, PadBits.A);
-            if (!first || !moves || !preview || chosen != s.Row)
+            if (!first || !moves || !preview || chosen != 6)
                 throw new InvalidOperationException($"music: first={first} moves={moves} ({string.Join(",", played)}) preview={preview} chosen={chosen}");
             GD.Print($"KUNIO SMOKE MUSIC ok (T358 tunes {(t358 ? "available" : "not in the pack")})");
         }
@@ -1656,6 +1717,7 @@ public partial class RomPicker : Control
             RemoveChild(view);
             view.QueueFree();
             Kunio.Client.Ui.Screens.LockerRoomView.Music = saved;
+            Ui.Screens.LockerRoomView.Track = track;
         }
     }
 

@@ -29,6 +29,7 @@ public sealed class NetWishes
 
     /// <summary>E25.s: the captain's tune for the match (MenuEdit 7), in Tactics and in a break.</summary>
     public byte? Music { get; set; }
+    public string Track { get; set; } = "";
 
     /// <summary>Sends the first wish the lobby does not have yet (Tactics phase; E25.q: or a held half break, <paramref name="inBreak"/>);
     /// a human who is not a captain is made ready in Tactics. In a break the line-up goes out as MenuEdit 5 too, ready as CommandRequest
@@ -61,8 +62,16 @@ public sealed class NetWishes
         }
         if (Music is { } tune)
         {
-            if (lobby.Music[side] == tune) Music = null;
-            else { Send(lobby, () => _client.Edit(MenuEditKind.Music, (byte)side, tune)); return; }
+            if (lobby.Music[side] == tune && lobby.Tracks[side] == Track) Music = null;
+            else
+            {
+                byte[] payload = new byte[2 + Track.Length];
+                payload[0] = (byte)side;
+                payload[1] = tune;
+                System.Text.Encoding.ASCII.GetBytes(Track).CopyTo(payload, 2);
+                Send(lobby, () => _client.Edit(MenuEditKind.Music, payload));
+                return;
+            }
         }
         if (Ready is { } ready)
         {
