@@ -1,5 +1,8 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
+using Kunio.Game.Core.Sprites;
+using Kunio.Client.Settings;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Presentation.Modern;
@@ -13,8 +16,63 @@ internal static class StadiumChoice
     internal static void Choose(StadiumFile? design) { Selected = design; Chosen = true; }
     internal static void Reset() { Selected = null; Chosen = false; }
 
-    internal static StadiumSkin? Skin(StadiumFile? design) => design == null ? null :
-        new StadiumSkin(design.Field, design.Stands, design.Colours, design.Pattern);
+    internal static StadiumSkin? Skin(StadiumFile? design)
+    {
+        if (design == null) return null;
+        if (design.Objects.Length == 0) return new StadiumSkin(design.Field, design.Stands, design.Colours, design.Pattern);
+
+        var field = (byte[])design.Field.Clone();
+        var stands = (byte[])design.Stands.Clone();
+        var font = ClientText.Font();
+        var badges = new Dictionary<string, byte[]?>();
+        byte[]? Badge(string team)
+        {
+            if (!badges.TryGetValue(team, out var badge)) badges[team] = badge = Emblem(team);
+            return badge;
+        }
+        foreach (var item in design.Objects) item.Draw(item.Stands ? stands : field, font, Badge);
+        return new StadiumSkin(field, stands, design.Colours, design.Pattern);
+    }
+
+    // Use slot zero for transparency so black outlines survive conversion to the NES palette.
+    private static byte[]? Emblem(string id)
+    {
+        if (KunioSession.Content?.Teams.Find(id) is not { } entry || KunioSession.SpriteImage is not { } image ||
+            KunioSession.Palette is not { } palette) return null;
+        int team = KunioSession.ArtTeam(entry);
+        if (team < 0) team = entry.ClassicIndex;
+        var pixels = new byte[T358SpriteImage.EmblemSize * T358SpriteImage.EmblemSize];
+        var rgb = new byte[16 * 3];
+        if (image.Art(team) is { } art)
+        {
+            art.Emblem.CopyTo(pixels, 0);
+            art.BadgeLayers.Overlay(pixels);
+            art.EmblemColours.CopyTo(rgb, 9);
+        }
+        else if (!image.EmblemSlots(team, pixels, rgb.AsSpan(9))) return null;
+        if (!image.StageColour(0x31, rgb.AsSpan(3, 3)) || !image.StageColour(0x32, rgb.AsSpan(6, 3))) return null;
+        var colours = new byte[16];
+        for (int i = 1; i < 16; i++)
+            colours[i] = Nearest(palette, rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]);
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = colours[pixels[i]];
+        return pixels;
+    }
+
+    internal static byte Nearest(byte[] palette, byte red, byte green, byte blue)
+    {
+        int best = int.MaxValue;
+        byte ink = 0;
+        for (int k = 0; k < 64; k++)
+        {
+            int r = red - palette[k * 3], g = green - palette[k * 3 + 1], b = blue - palette[k * 3 + 2];
+            int distance = r * r + g * g + b * b;
+            if (distance >= best) continue;
+            best = distance;
+            ink = (byte)(k + 1);
+            if (distance == 0) break;
+        }
+        return ink;
+    }
 
     internal static string Home(MatchConfig config, int[]? netTeams = null)
     {

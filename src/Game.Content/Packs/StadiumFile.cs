@@ -24,7 +24,10 @@ public sealed record StadiumFile
     [JsonRequired] public byte[] Field { get; init; } = new byte[PitchWidth * PitchHeight];
     [JsonRequired] public byte[] Stands { get; init; } = new byte[StandWidth * StandHeight];
 
-    public StadiumFile Copy() => this with { Colours = Colours.ToArray(), Field = Field.ToArray(), Stands = Stands.ToArray() };
+    public const int MaxObjects = 64;
+    public StadiumObject[] Objects { get; init; } = Array.Empty<StadiumObject>();
+
+    public StadiumFile Copy() => this with { Objects = Objects.ToArray(), Colours = Colours.ToArray(), Field = Field.ToArray(), Stands = Stands.ToArray() };
 
     internal void Validate()
     {
@@ -33,6 +36,8 @@ public sealed record StadiumFile
             || Music is not { Length: <= 64 } || Pattern is < 0 or > 3 || !Pixels(Colours, 6)
             || !Pixels(Field, PitchWidth * PitchHeight) || !Pixels(Stands, StandWidth * StandHeight))
             throw new InvalidDataException("Invalid stadium file");
+        if (Objects == null || Objects.Length > MaxObjects || Objects.Any(o => o == null || !o.Valid()))
+            throw new InvalidDataException("Invalid stadium object");
         if (Weather is { } w && (!Enum.IsDefined(w.Surface) || w.Rain is < 0 or > 4 || w.Wind is < 0 or > 4
             || w.Lightning is < 0 or > 3 || w.Tornado is < 0 or > 3))
             throw new InvalidDataException("Invalid stadium weather");

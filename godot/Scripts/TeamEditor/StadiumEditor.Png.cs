@@ -64,16 +64,7 @@ public partial class StadiumEditor
         {
             int p = i * 4;
             if (rgba[p + 3] < 128 || (Stands && StadiumSkin.Scoreboard(i % width, i / width))) continue;
-            int best = int.MaxValue;
-            for (int k = 0; k < 64; k++)
-            {
-                int r = rgba[p] - palette[k * 3], g = rgba[p + 1] - palette[k * 3 + 1], b = rgba[p + 2] - palette[k * 3 + 2];
-                int distance = r * r + g * g + b * b;
-                if (distance >= best) continue;
-                best = distance;
-                pixels[i] = (byte)(k + 1);
-                if (distance == 0) break;
-            }
+            pixels[i] = StadiumChoice.Nearest(palette, rgba[p], rgba[p + 1], rgba[p + 2]);
         }
         Snapshot();
         pixels.CopyTo(Paint, 0);

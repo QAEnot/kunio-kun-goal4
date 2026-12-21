@@ -9,6 +9,11 @@ public partial class StadiumCanvas : Control
 {
     internal Action BeginStroke = null!, Changed = null!;
     internal Action<byte> Pick = null!;
+    internal bool ObjectMode;
+    internal Rect2I? Selection;
+    internal Action<Vector2I, bool> SelectObject = null!;
+    internal Action<Vector2I> TransformObject = null!;
+    private bool _moving;
     internal byte Ink = 0x31;
     internal int Brush = 4, Tool;
     private ImageTexture? _texture;
@@ -49,6 +54,19 @@ public partial class StadiumCanvas : Control
         if (_texture == null || ScaleFactor <= 0) return;
         var rect = new Rect2(Origin, _texture.GetSize() * ScaleFactor);
         DrawTextureRect(_texture, rect, false);
+        if (ObjectMode)
+        {
+            if (Selection is { } box)
+            {
+                var outline = new Rect2(Origin + (Vector2)box.Position * ScaleFactor, (Vector2)box.Size * ScaleFactor);
+                DrawRect(outline.Grow(1), Colors.Black, false, 2);
+                DrawRect(outline, Colors.White, false);
+                var handle = new Rect2(outline.End - Vector2.One * 5, Vector2.One * 10);
+                DrawRect(handle.Grow(1), Colors.Black);
+                DrawRect(handle, EditorTheme.Accent);
+            }
+            return;
+        }
         var point = Pixel(GetLocalMousePosition());
         if (!Inside(point) || !GetRect().HasPoint(GetParent<Control>().GetLocalMousePosition())) return;
         var cursor = new Rect2(rect.Position + (Vector2)(point - Vector2I.One * (Brush / 2)) * ScaleFactor,
@@ -70,6 +88,20 @@ public partial class StadiumCanvas : Control
             if (b.ButtonIndex == MouseButton.Middle) _panning = b.Pressed;
             if (b.ButtonIndex == MouseButton.Left)
             {
+                _moving = false;
+                _painting = false;
+                if (ObjectMode)
+                {
+                    if (b.Pressed)
+                    {
+                        bool resize = Selection is { } box &&
+                            (b.Position - Origin - (Vector2)box.End * ScaleFactor).Length() <= 9;
+                        SelectObject(p, resize);
+                        _moving = Selection != null;
+                    }
+                    QueueRedraw();
+                    return;
+                }
                 _painting = b.Pressed && Inside(p);
                 if (!_painting) return;
                 BeginStroke();
@@ -91,6 +123,7 @@ public partial class StadiumCanvas : Control
         if (e is InputEventMouseMotion m)
         {
             if (_panning) _pan += m.Relative;
+            else if (_moving && ObjectMode && Selection != null) TransformObject(Pixel(m.Position));
             else if (_painting)
             {
                 Vector2I p = Pixel(m.Position).Clamp(Vector2I.Zero, new Vector2I(Width - 1, Height - 1));
@@ -98,6 +131,21 @@ public partial class StadiumCanvas : Control
             }
         }
         QueueRedraw();
+    }
+
+    internal void SmokeDrag(Vector2I from, Vector2I delta)
+    {
+        Size = new Vector2(Width, Height);
+        var start = Origin + (Vector2)from * ScaleFactor;
+        var end = start + (Vector2)delta * ScaleFactor;
+        using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = start };
+        using var motion = new InputEventMouseMotion { Position = (start + end) / 2 };
+        using var release = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = end };
+        _GuiInput(press);
+        _GuiInput(motion);
+        motion.Position = end;
+        _GuiInput(motion);
+        _GuiInput(release);
     }
 
     private void Stroke(Vector2I end)
