@@ -1,4 +1,4 @@
-# Netplay (protocol 12)
+# Netplay (protocol 13)
 
 Status: specification, milestone M2; E5.b-g implemented. Written by E5.a (2026-11-19), revised by E5.o (2026-12-08) for the new match flow (E13-E18) and
 the 12-player mode (E6.a, `research/notes/TWELVE_PLAYERS.md`). Implemented by the E5 leaves
@@ -72,16 +72,16 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 
 | Type | Name | Dir | Ch | Layout (after type) | Size |
 |---|---|---|---|---|---|
-| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 12 from E36.e, floor 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32), 4 B optional match reports (1 for v1) } | ≤ 70 + tail |
+| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 13 from E36.f, floor 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32), 4 B optional match reports (1 for v1) } | ≤ 70 + tail |
 | 0x02 | Challenge | S→C | 0 | 16 B server nonce, U32 room id | 21 |
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..64, E30.b), H32 server proof, 16 B reconnect token | 50 |
 | 0x05 | Reject | S→C | 0 | B reason (§10), S text | ≤ 35 |
-| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name, Draft (E24, protocol 3), 2 × B mod team (E7.m, protocol 4: config team 0/1, registry number 14-254, 255 none), B team count (14-255), 2 × B tune (E25.s, 0 none), optional 3 × S local music keys (E39.a) followed by optional career state (E36.e, §5) | ≤ 642 |
+| 0x10 | LobbyState | S→C | 0 | U16 revision, 12 × (B player id or 0, B flags: bit0 ready, bit1 captain), B host player id (0: none yet), H32 gameplay hash, Cfg, Ser, Kits (E20.e), Picks (E20.k), B kit flags (bit0 the kits clash), B phase (§5), S room name, Draft (E24, protocol 3), 2 × B mod team (E7.m, protocol 4: config team 0/1, registry number 14-254, 255 none), B team count (14-255), 2 × B tune (E25.s, 0 none), optional 3 × S local music keys (E39.a) followed by optional career state (E36.f, §5) | ≤ 8192 |
 | 0x11 | LobbyRequest | C→S | 0 | B action, B argument 1, B argument 2 (protocol 3, E24; actions and arguments below) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
-| 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..8), U16 base revision, B length, bytes | ≤ 260 |
-| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms), 2 × B mod team (E7.m) | 220-252 |
+| 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..8), U16 base revision, length (U16 for kind 8, B otherwise), bytes | ≤ 6407 |
+| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms), 2 × B mod team (E7.m), optional 20-byte Japan squad | 220-272 |
 | 0x15 | Players | S→C | 0 | B count (0..64, E30.b), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), bit 4 spectator (E30.b), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 2241 |
 | 0x16 | ModList | S→C | 0 | B count (0..16), count × (S id, S version, B file count (1..255), files × (B path length, path: lower-case a-z 0-9 . _ - segments joined by /, no . or .., ≤ 96; U32 size ≤ 4 MiB; H32 SHA-256)); manifest.json among each mod's files (E7.w, protocol 5) | ≤ 8192 |
 | 0x17 | ModRequest | C→S | 0 | B mod, B file (indices into ModList), U32 offset (E7.w) | 7 |
@@ -194,31 +194,63 @@ No encryption in protocol 1 (inputs are not secret). A later protocol may add AE
 
 ## 5. Lobby, menus and series
 
-### Online career (E36.e, protocol 12)
+### Online career (E36.f, protocol 13)
 
-In the Room, the host selects Online career (button or Select) and Play as Japan. Configure match length, bot level and field settings
-before entering. The first six eligible players fill Japan's five field positions and keeper in join order. The captain
-can swap positions and hand over the captaincy. Other eligible players wait in the list. Empty positions and the entire
-opposition use AI. The captain readies the draft, then chooses Play in the network locker. Other teammates ready
-automatically. There is no two-team selection or autoban. Regulation ties go directly to penalties.
+The host configures the fixture settings, opens Online career with Select and chooses Play as Japan.
+Six people can play Japan against the AI. A new teammate gets a free position. The keeper is sixth.
+The first position carries the captaincy. Additional eligible players can propose an exchange from the list.
+The captain may exchange with a teammate, keeping the first position occupied.
+Up and down cycle through the pitch and its buttons. A chooses a free spot or proposes an exchange.
+The other player accepts with A. Either participant can cancel with B. An offer expires after 30 seconds.
 
-The server accepts MenuEdit 8 in Room from the host only, with one byte (0 enter/resume, 1 return to normal play,
-2 previous available opponent, 3 next available opponent). Japan uses the Japan 1 network roster. The host can cycle
-opponents in qualification. After a decisive result the server records the actual Japan and opponent scores and the
-final frame in ClassicCareer. Qualification uses the existing 16 wins and 70 points rules. Entry into the cup is
-automatic and the draw fixes each opponent. MenuEdit 6 at Result returns to Room for another fixture (0) or exits
-career (1). After a season ending only exit is offered. A new entry then starts a new season.
+Everyone readies individually. A change to the squad, positions, opponent or locker state clears readiness.
+Team opens a personal menu for the twelve players, talks, gifts, choosing a reserve for your position,
+the team's eight latest actions and fixture history. The captain can call contacts, substitute players,
+set tactics and choose the next available opponent under Season. A substitution changes the character and
+keeps the controller on its position. After everyone agrees the captain selects the kit, music and Play.
+An agreed exchange during a held break uses a confirmed SwapPositions command. Human numbers stay fixed
+until the next draft. The existing reconnect, temporary captain and absence vote rules apply.
 
-While active, LobbyState always includes the three music strings (possibly empty), followed by wins, points,
-cup round plus one (0 in qualification), CareerEnd, next rival team ID, previous meetings, win award, flags
-(bit 0 save failed, bit 1 persistent host), match count and four bytes per result (opponent index, goals, goals
-against, frame). All fields are bytes. The history supports relay host succession. Start and simulation are unchanged.
+Qualification requires 16 wins and 70 points. Ties go directly to penalties. Only the server records the
+final score and frame. Cup entry is automatic and the draw fixes each opponent. At Result the captain sends
+MenuEdit 6 to return to the pitch (0) or leave career (1). After the season ends only exit is offered.
 
-One network checkpoint per host, separate from offline saves. The direct host uses `user://network-career.bin`
-and the dedicated server uses `network-career.bin` in the configuration folder. The file contains version byte 1
-followed by completed four-byte records, replayed in order. Server restart resumes after the last finished fixture.
-Draft seats, momentary settings and unfinished matches are transient. Client-hosted relay and debug rooms keep
-the season in memory. An invalid checkpoint stays intact and players see a save error.
+#### Checkpoints
+
+The server keeps the active season in `network-career.bin` under the listen host's Godot user directory
+or the dedicated configuration directory. Relay hosts keep it in memory. An invalid file stays untouched.
+Version 1 score records are still read. Version 2 includes the season ID, creation time, revision, opponent,
+formation, plan, RNG state, roster, conditions and completed match records. Each record includes six
+participant rows with names (up to 20 UTF-8 bytes), goals, shots and assists. Counters require an active
+referee. Empty rows represent bots. Draft seats and unfinished fixtures are transient.
+
+In regular play every seated participant, including the captain, keeps a copy and one previous version per
+season in `user://network-careers/`. From Saves the captain can start a new season or load one before the
+first fixture of a session. The server validates the roster, locked gear and results, replays standings and
+distributes the accepted checkpoint. Local saves are editable user content. Historical results and personal
+statistics are unsuitable for competitive rankings.
+
+#### Wire format
+
+MenuEdit 8 takes one action byte followed by the following arguments. Indices are zero based.
+
+| Action | Arguments |
+|---|---|
+| 0 enter, 1 leave, 2 previous, 3 next | none |
+| 4 position | position 0–5 |
+| 5 accept, 6 decline or cancel | none |
+| 7 talk, 8 give | character 0–11, then item 0–11 for give |
+| 9 call | contact 0–3 |
+| 10 swap, 11 tactics | two roster positions, or formation and plan |
+| 12 new, 13 load | none for new, up to 6400 checkpoint bytes for load |
+| 14 favorite | reserve position 6–11 |
+
+LobbyState carries the three music strings followed by the career fields from protocol 12 (wins, points,
+round plus one, end, rival, meetings, award, flags, count, four bytes per result). Four more bytes give
+requester, recipient, requested position and held break. A U16 size precedes the checkpoint, followed by
+a byte count and up to eight events (actor ID, name string, action, two arguments, question and reply).
+Start appends six roster IDs, twelve condition bytes, plan and cup round plus one. Both peers use those
+values for Japan's setup and apply career conditions in both halves.
 
 ### Standard lobby
 

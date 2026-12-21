@@ -27,7 +27,7 @@ namespace Kunio.Game.Net.Lobbies
     /// reserved (empty) for a reconnect (E5.k).</item>
     /// </list>
     /// </remarks>
-    public sealed class Lobby
+    public sealed partial class Lobby
     {
         public const int Humans = LobbyState.Humans;
 
@@ -191,6 +191,7 @@ namespace Kunio.Game.Net.Lobbies
                 if (value && Phase != LobbyPhase.Match) throw new InvalidOperationException("A break needs a running match.");
                 if (_breakOpen == value) return;
                 _breakOpen = value;
+                ClearOffer();
                 ClearReady();                                                               // E25.q: the slots show break readiness
                 Changed();
             }
@@ -305,6 +306,7 @@ namespace Kunio.Game.Net.Lobbies
         public void Leave(int playerId)
         {
             if (!_players.ContainsKey(playerId)) return;
+            if (playerId == _offerBy || playerId == _offerTo) ClearOffer();
             if (Host == playerId) Host = NextHost(playerId);                              // the lowest remaining id, players first (E30.c)
 
             if (Placed(playerId)) Unplace(playerId);
@@ -347,6 +349,8 @@ namespace Kunio.Game.Net.Lobbies
                 if (controllers[p] == number) _at[team, p] = playerId;
             _list.Remove(playerId);
             _players[playerId].Spectator = false;                                           // E30.c: back to its team
+            if (Cooperative && controllers[0] == number)
+                Config = ConfigEdit.Captain(Config, team, (byte)number);
             if (Config.Lineup(team).Captain == number) _captain[team] = playerId;
             Changed();
             return true;
@@ -378,7 +382,13 @@ namespace Kunio.Game.Net.Lobbies
 
                 case LobbyAction.Ready:
                 case LobbyAction.NotReady:
-                    if (Phase == LobbyPhase.Room) _draftReady[side] = request.Action == LobbyAction.Ready;
+                    if (Cooperative && Phase == LobbyPhase.Room)
+                    {
+                        if (request.Action == LobbyAction.Ready) _confirmed.Add(playerId);
+                        else _confirmed.Remove(playerId);
+                        Draft();
+                    }
+                    else if (Phase == LobbyPhase.Room) _draftReady[side] = request.Action == LobbyAction.Ready;
                     else _ready[own - 1] = request.Action == LobbyAction.Ready;
                     Advance();
                     break;
@@ -408,6 +418,7 @@ namespace Kunio.Game.Net.Lobbies
                     break;
 
                 case LobbyAction.ToSpectators:                                              // E30.c
+                    if (playerId == _offerBy || playerId == _offerTo) ClearOffer();
                     if (Placed(playerId)) Unplace(playerId);
                     _list.Remove(playerId);
                     _players[playerId].Spectator = true;
@@ -453,6 +464,7 @@ namespace Kunio.Game.Net.Lobbies
                 : side != 0 && side != 1 ? "a list player needs a side"
                 : _captain[side] == 0 ? "the side has no captain" : "";
             if (reason.Length > 0) return false;
+            if (Cooperative) { reason = "use career positions"; return false; }
             GiveCaptaincy(own >= 0 ? own : side, playerId);
             if (Phase == LobbyPhase.Room) Draft();
             Changed();
@@ -482,6 +494,7 @@ namespace Kunio.Game.Net.Lobbies
             bool captain = side >= 0 && _captain[side] == playerId;
             bool drafting = r.Action == LobbyAction.Select || r.Action == LobbyAction.Place || r.Action == LobbyAction.Return
                 || r.Action == LobbyAction.ResetAsk || r.Action == LobbyAction.ResetAnswer;
+            if (Cooperative && (drafting || r.Action == LobbyAction.GiveCaptaincy)) return "use career positions";
             if (drafting)
             {
                 if (Phase != LobbyPhase.Room) return "the draft is in the room";
@@ -521,6 +534,7 @@ namespace Kunio.Game.Net.Lobbies
                 case LobbyAction.NotReady:
                     if (Phase == LobbyPhase.Room)
                     {
+                        if (Cooperative) return own == 0 ? "no position" : _offerBy != 0 ? "pending exchange" : "";
                         if (!captain) return "only a captain";
                         if (r.Action == LobbyAction.Ready && !Full(side) && Placeable()) return "players left to pick";
                         return "";
@@ -605,31 +619,13 @@ namespace Kunio.Game.Net.Lobbies
             switch (edit.Kind)
             {
                 case MenuEditKind.Career:
-                    if (!host || Phase != LobbyPhase.Room || Career == null) return "only the host in the room";
-                    switch ((CareerAction)data[0])
-                    {
-                        case CareerAction.Enter when !Cooperative:
-                            _beforeCareer = Config;
-                            Career.Enter();
-                            Redraft();
-                            break;
-                        case CareerAction.Leave when Cooperative:
-                            StopCareer();
-                            Redraft();
-                            break;
-                        case CareerAction.Previous when Cooperative:
-                        case CareerAction.Next when Cooperative:
-                            if (Career.Finished || Career.Cup) return "fixed cup draw";
-                            Career.Cycle((CareerAction)data[0] == CareerAction.Next ? 1 : -1);
-                            break;
-                        default: return "invalid career action";
-                    }
-                    return "";
+                    return CareerEdit(playerId, data);
 
                 case MenuEditKind.Settings:
                     if (Phase != LobbyPhase.Room) return "settings are edited in the room";
                     if (!host) return "only the host";
                     Config = ConfigEdit.Settings(Config, MatchConfig.Read(data));
+                    if (Cooperative) { ResetConfirmations(); Draft(); }
                     return "";
 
                 case MenuEditKind.TeamPick:
@@ -673,6 +669,7 @@ namespace Kunio.Game.Net.Lobbies
 
                 case MenuEditKind.Lineup:
                 {
+                    if (Cooperative) return "use career positions";
                     if (Phase != LobbyPhase.Tactics && !(Phase == LobbyPhase.Match && _breakOpen)) return "not in tactics or a break";
                     if (data.Length != 2 + 2 * TeamLineup.Positions + 1) return "payload: side, formation, 6 characters, 6 controllers, captain";
                     int side = data[0];
@@ -704,7 +701,11 @@ namespace Kunio.Game.Net.Lobbies
 
                 case MenuEditKind.NextGame:
                     if (Phase != LobbyPhase.Result) return "not at the result";
-                    if (!host) return "only the host";
+                    if (Cooperative && Config.Lineup(0).Captain != 0 && HolderOf(Config.Lineup(0).Captain) != 0)
+                    {
+                        if (!IsTeamCaptain(playerId)) return "only the captain";
+                    }
+                    else if (!host) return "only the host";
                     if (data.Length != 1 || data[0] > 1) return "payload: 0 next game, 1 end the series";
                     if (Cooperative && Career!.Finished && data[0] == 0) return "season over";
                     GoOn(data[0] == 1);
@@ -718,6 +719,7 @@ namespace Kunio.Game.Net.Lobbies
         // On a mode change, discard old team picks and rebuild positions in join order.
         private void Redraft()
         {
+            ResetConfirmations();
             Array.Clear(_captain, 0, 2);
             ResetDraft();
             Series = new Series(_seeds(), Config.AllowSameTeam);
@@ -789,6 +791,7 @@ namespace Kunio.Game.Net.Lobbies
             reason = Phase != LobbyPhase.Room ? "settings are edited in the room" : "";
             if (reason.Length > 0) return false;
             Config = ConfigEdit.Settings(Config, from);
+            if (Cooperative) { ResetConfirmations(); Draft(); }
             Changed();
             return true;
         }
@@ -799,6 +802,11 @@ namespace Kunio.Game.Net.Lobbies
             reason = Phase != LobbyPhase.Room ? "the draft is in the room" : "";
             if (reason.Length > 0) return false;
             ResetDraft();
+            if (Cooperative)
+            {
+                ResetConfirmations();
+                foreach (int id in _list.ToArray()) SeatTeammate(id);
+            }
             Draft();
             Changed();
             return true;
@@ -867,7 +875,7 @@ namespace Kunio.Game.Net.Lobbies
         }
 
         /// <summary>The server ends the match: <paramref name="winner"/> 0, 1 or -1 (draw) goes into the series; phase Result.</summary>
-        public void FinishMatch(int winner, Simulation.MatchClock? clock = null, byte frame = 0)
+        public void FinishMatch(int winner, Simulation.MatchClock? clock = null, byte frame = 0, Appearance[]? players = null, byte[]? conditions = null)
         {
             if (Phase != LobbyPhase.Match) throw new InvalidOperationException("No match is running.");
             if (Cooperative)
@@ -879,7 +887,8 @@ namespace Kunio.Game.Net.Lobbies
                     AbandonMatch();
                     return;
                 }
-                Career!.Finish(score.Score0, score.Score1, frame);
+                if (conditions != null) Career!.Book.Season.CaptureConditions(conditions);
+                Career!.Finish(score.Score0, score.Score1, frame, players);
             }
             Series.FinishGame(winner);
             Phase = LobbyPhase.Result;
@@ -916,6 +925,10 @@ namespace Kunio.Game.Net.Lobbies
                     Series.SetPick(0, Teams.Japan1);
                     Series.SetPick(1, Career!.Rival);
                     Config = ConfigEdit.Career(Config, Career.Rival);
+                    var team = Config.Lineup(0);
+                    Config = ConfigEdit.Lineup(Config, 0, new TeamLineup(Career.Book.Season.Shape,
+                        new byte[] { 0, 1, 2, 3, 4, 5 }, team.Controllers, team.Captain));
+                    ResetConfirmations();
                     EnterTactics();
                 }
             }
@@ -1073,6 +1086,7 @@ namespace Kunio.Game.Net.Lobbies
         // A change of the side's team: its captain is no longer ready, a reset request ends.
         private void TeamChanged(int side)
         {
+            if (Cooperative) ResetConfirmations();
             _draftReady[side] = false;
             _resetAsk = -1;
         }
@@ -1235,6 +1249,17 @@ namespace Kunio.Game.Net.Lobbies
         /// </summary>
         private void Draft()
         {
+            if (Cooperative)
+            {
+                int next = _at[0, 0] == 0 ? Successor(0) : 0;
+                if (next != 0)
+                {
+                    _at[0, PositionOf(next)] = 0;
+                    _at[0, 0] = next;
+                    ResetConfirmations();
+                }
+                _captain[0] = _at[0, 0];
+            }
             for (int side = 0; side < 2; side++)
             {
                 if (Cooperative && side == 1) continue;
@@ -1276,6 +1301,17 @@ namespace Kunio.Game.Net.Lobbies
 
             Config = ConfigEdit.People(Config, count[0], count[1], lineups[0], lineups[1]);
             ClearReady();
+            if (Cooperative)
+            {
+                _draftReady[0] = _offerBy == 0 && _captain[0] != 0;
+                for (int i = 0; i < Humans; i++)
+                {
+                    if (_slots[i] == 0) continue;
+                    _ready[i] = _confirmed.Contains(_slots[i]);
+                    if (!_ready[i]) _draftReady[0] = false;
+                }
+                return;
+            }
             for (int side = 0; side < 2; side++)
             {
                 int n = HumanNumberOf(_captain[side]);
@@ -1321,7 +1357,7 @@ namespace Kunio.Game.Net.Lobbies
             return new LobbyState(Revision, slots, Host, _hash, Config, Series, Phase, RoomName, Kits, _picks, KitClash, DraftState())
             {
                 ModTeams = new[] { ModTeam(0), ModTeam(1) },                                // E7.m
-                Career = Career?.Snapshot(),
+                Career = CareerSnapshot(),
                 TeamCount = _looks.Count,
                 Tracks = (string[])_tracks.Clone(),
                 MatchTrack = _matchTrack,

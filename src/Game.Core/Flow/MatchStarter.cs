@@ -66,11 +66,17 @@ namespace Kunio.Game.Core.Flow
         public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed) => Start(config, rom, seed, Records(config, rom));
 
         /// <summary>E7.i: <paramref name="teams"/> null: the setup reads the original's tables (tests compare both ways).</summary>
-        public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed, TeamRecord[]? teams)
+        public static MatchStart Start(MatchConfig config, ClassicPrgRom rom, ushort seed, TeamRecord[]? teams, JapanSquad? squad = null)
         {
             using var scope = ClassicStepState.Enter(new ClassicStepState { Teams = teams });   // E7.i: the setup reads the records
             byte[] ram = Prepare(config, rom, seed, out byte[] pads, out HumanControl? humans);
-            ClassicStartTransition.Run(ram, rom);
+            if (squad != null)
+            {
+                if (config.HostTeam != 0 || config.Team(0) != Teams.Japan1 || config.Humans(1) != 0)
+                    throw new ArgumentException("Expected Japan against the computer.");
+                squad.Apply(ram, config.Lineup(0).Characters);
+            }
+            ClassicStartTransition.Run(ram, rom, squad != null);
             ram[0x55A] = ClassicHalfTimeMenu.Read(ram, rom, 0xA6D1 + ram[0x529]);
             MenuRemains(ram);
             ram[0x496] = 0x40;                                                  // the last direction of object 0, from the menus

@@ -115,6 +115,8 @@ namespace Kunio.Game.Net.Server
             _handshake.Failed += (peer, why) => Log?.Invoke($"peer {peer}: handshake failed: {why}");
             Lobby = new Lobby(options.GameplayHash, options.RoomName, options.Config, Seed)
             {
+                CareerClock = options.Clock,
+                ExchangeAtBreak = ExchangeAtBreak,
                 Career = options.CareerRom == null ? null : new CoopCareer(options.CareerRom, options.CareerPath),
                 KitTable = options.KitTable, MaxPlayers = options.MaxPlayers, MaxSpectators = options.MaxSpectators,
             };
@@ -140,6 +142,7 @@ namespace Kunio.Game.Net.Server
         /// <summary>The running match, null outside phase Match.</summary>
         public INetMatch? Match { get; private set; }
         private Core.IMatchObserver? _referee;
+        private readonly string[] _careerNames = new string[Humans];
         private Core.Flow.Series? _recordedSeries;
         private Guid _seriesId;
 
@@ -211,6 +214,7 @@ namespace Kunio.Game.Net.Server
             _transport.Poll();
             _handshake.Tick();
             long now = _options.Clock();
+            Lobby.ExpireOffer(now);
             for (int i = _closing.Count - 1; i >= 0; i--)
             {
                 if (now < _closing[i].Value) continue;
@@ -901,6 +905,8 @@ namespace Kunio.Game.Net.Server
                 return "the match cannot start: " + e.Message;
             }
 
+            if (match is ClassicNetMatch game && Lobby.Career is { Active: true } career)
+                game.ConfigureCareer(_options.CareerRom!, seed, career.Squad);
             string reason = enter();
             if (reason.Length == 0) Begin(match, seed);
             return reason;
@@ -925,6 +931,8 @@ namespace Kunio.Game.Net.Server
             int a = start.ModTeams[0], b = start.ModTeams[1];
             var match = _options.TeamMatchFactory != null && (a >= 0 || b >= 0)
                 ? _options.TeamMatchFactory(start.Config, start.Seed, a, b) : _options.MatchFactory(start.Config, start.Seed);
+            if (match is ClassicNetMatch game && start.Squad != null)
+                game.ConfigureCareer(_options.CareerRom!, start.Seed, start.Squad);
             if (match.Hash() != start.StartStateHash) throw new InvalidOperationException("Incompatible match start.");
             match.LoadState(state.Snapshot);
             _start = start;
@@ -965,7 +973,7 @@ namespace Kunio.Game.Net.Server
             for (int n = 1; n <= Humans; n++)
                 if (Lobby.HolderOf(n) != 0) _health[n - 1] = new PlayerHealth(due);
             _start = new Start(_start.Config, _start.Series, _start.Seed, _start.StartStateHash, (uint)due,
-                _start.Kits, new[] { _start.Pick(0), _start.Pick(1) }) { ModTeams = _start.ModTeams };
+                _start.Kits, new[] { _start.Pick(0), _start.Pick(1) }) { ModTeams = _start.ModTeams, Squad = _start.Squad };
             Flush();
             var state = new State(NextStep, Match.SaveState());
             foreach (var pair in _playerOfPeer)
@@ -1013,15 +1021,22 @@ namespace Kunio.Game.Net.Server
             Flush();                                                                    // LobbyState (phase Match) before Start
             _start = new Start(Lobby.Config, Lobby.Series, seed, hash, (uint)t0, Lobby.Kits, new[] { Lobby.Pick(0), Lobby.Pick(1) })
             {
+                Squad = Lobby.Career is { Active: true } career ? career.Squad : null,
                 ModTeams = _options.TeamMatchFactory != null ? new[] { Lobby.ModTeam(0), Lobby.ModTeam(1) } : new[] { -1, -1 },
             };
+            if (_start.Squad != null)
+                for (int n = 1; n <= Humans; n++)
+                {
+                    int id = Lobby.HolderOf(n);
+                    _careerNames[n - 1] = id == 0 ? "" : Lobby.NameOf(id);
+                }
             Broadcast(_start);
             if (_options.Referee != null && match is ClassicNetMatch classic && Lobby.Config.Mode != Core.Flow.MatchMode.PenaltyTraining)
             {
                 if (_recordedSeries != Lobby.Series)
                 {
                     _recordedSeries = Lobby.Series;
-                    _seriesId = Guid.NewGuid();
+                    _seriesId = _start.Squad == null ? Guid.NewGuid() : Lobby.Career!.Book.Id;
                 }
                 var names = new string[Humans + 1];
                 for (int n = 1; n <= Humans; n++)
@@ -1082,10 +1097,12 @@ namespace Kunio.Game.Net.Server
                 case CommandId.EndBreak:
                     if (!captain) return "only a captain";
                     if (!Match.HeldBreak || _breakSince < 0) return "no held break";
+                    if (Lobby.State.Career?.OfferedBy > 0) return "pending exchange";
                     _breakReady[team] = true;                                           // the server sends EndBreak itself
                     Lobby.MarkBreakReady(number);                                       // E25.q: every client sees it
                     return "";
                 case CommandId.SwapPositions:
+                    if (Lobby.Career?.Active == true) return "use career positions";
                     if (!captain) return "only a captain";
                     if (command.Args[0] != (team ^ Lobby.Config.HostTeam)) return "the other side";
                     return Schedule(command, out string why) ? "" : why;
@@ -1107,6 +1124,7 @@ namespace Kunio.Game.Net.Server
                         return "";
                     }
 
+                    if (Lobby.Career?.Active == true) return "use career positions";
                     return Replace(number, team, obj, target);
                 }
                 default:
@@ -1176,7 +1194,24 @@ namespace Kunio.Game.Net.Server
             }
         }
 
-        // A held break: false while it waits; true when it ends now (EndBreak scheduled, the clock re-based).
+        // Project agreed commands waiting for the first step of the next half.
+        private bool ExchangeAtBreak(int from, int to)
+        {
+            if (Match == null || !Match.HeldBreak || _breakReady[0]) return false;
+            var pads = Lobby.Config.Lineup(0).Controllers;
+            var projected = new int[6];
+            for (int i = 0; i < 6; i++) projected[i] = Match.HumanAt(2 * i);
+            foreach (var command in _pending)
+            {
+                var a = command.Args;
+                if (command.Id == CommandId.SwapPositions && a[0] == 0)
+                    (projected[a[1]], projected[a[2]]) = (projected[a[2]], projected[a[1]]);
+                if (command.Id == CommandId.SetController && a[0] == 0) projected[a[1]] = a[2];
+            }
+            return projected[from] == pads[from] && projected[to] == pads[to]
+                && Schedule(MatchCommands.SwapPositions(0, from, to), out _);
+        }
+
         private bool HoldBreak(long now)
         {
             if (_breakSince < 0)
@@ -1504,10 +1539,25 @@ namespace Kunio.Game.Net.Server
         private void Finish(INetMatch match)
         {
             int winner = match.Winner;
+            Appearance[]? participants = null;
+            byte[]? conditions = null;
+            if (Lobby.Career?.Active == true)
+            {
+                participants = new Appearance[6];
+                for (int i = 0; i < participants.Length; i++)
+                {
+                    int number = 1 + 2 * i;
+                    int id = Lobby.HolderOf(number);
+                    var stats = (_referee as Core.IMatchPlayerTotals)?.Totals(number) ?? default;
+                    participants[i] = new Appearance(_careerNames[number - 1] ?? (id == 0 ? "" : Lobby.NameOf(id)),
+                        stats.Goals, stats.Shots, stats.Assists);
+                }
+                if (match is ClassicNetMatch game) conditions = game.Match.Ram.ToArray();
+            }
             _finalClock = match.Clock;                                                  // E30.j: the result's score for RoomInfo
             EndObservation(finished: true);
             Match = null;
-            Lobby.FinishMatch(winner, _finalClock, match is ClassicNetMatch classic ? classic.Match.Ram[0x300] : (byte)0);
+            Lobby.FinishMatch(winner, _finalClock, match is ClassicNetMatch classic ? classic.Match.Ram[0x300] : (byte)0, participants, conditions);
             if (Lobby.State.Career?.SaveFailed == true) Log?.Invoke("career checkpoint unavailable, progress held in memory");
             Log?.Invoke($"match over after {_history.Count} steps, winner {winner}");
         }

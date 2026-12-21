@@ -240,7 +240,7 @@ public static class HostCommand
                 CareerPath = options.AdminFile("network-career.bin"),
                 Referee = options.RefereeDir is { } stats ? (start, names, series) => new Kunio.Game.Content.Statistics.MatchReferee(
                     stats, content.Teams, Kunio.Game.Content.Text.Strings.Create("ru", content.Text), start.Config, start.ModTeams, names,
-                    series, start.Series.Games + 1) : null,
+                    series, start.Series.Games + 1, start.Squad != null) : null,
                 RoomName = live.RoomName,                                           // E29.f: admin-state.json over server.conf
                 MaxPlayers = live.MaxPlayers,
                 MaxSpectators = options.MaxSpectators,                              // E30.c

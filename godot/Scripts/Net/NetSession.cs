@@ -29,6 +29,7 @@ public static partial class NetSession
     public static long Now => s_watch.ElapsedMilliseconds;
 
     public static NetClient? Client { get; private set; }
+    public static CareerArchive? Careers { get; private set; }
     private static ServerThread? s_directHost;
     private static MednafenRoom? s_room;
     public static ServerThread? Host => s_room?.Host ?? s_directHost;
@@ -89,7 +90,7 @@ public static partial class NetSession
             CareerPath = relay || debug || SmokeSeconds > 0 ? null : ProjectSettings.GlobalizePath("user://network-career.bin"),
             Referee = stats != null && registry != null ? (start, names, series) =>
                 new Kunio.Game.Content.Statistics.MatchReferee(stats, registry, text, start.Config, start.ModTeams, names,
-                    series, start.Series.Games + 1) : null,
+                    series, start.Series.Games + 1, start.Squad != null) : null,
             // E7.m: the registry's teams; a mod team's record from the registry (listen server).
             TeamLooks = KunioSession.Content?.Teams.Looks(),
             // E30.u: RoomInfo names a mod team as this host does (a classic one: by its number, in the reader's language).
@@ -196,10 +197,14 @@ public static partial class NetSession
             clock => Options(clock, key, name, true));
         NetClient client = Connect(address, port, key, name, token, role, connection: s_room);
         Client = client;
+        Careers = SmokeSeconds > 0 || DebugRoom != null ? null :
+            new CareerArchive(KunioSession.Prg!, ProjectSettings.GlobalizePath("user://network-careers"));
         if (token == null) LastRoom = null;
         JoinedAddress = $"{address}:{port}";
         client.LobbyChanged += () =>
         {
+            if (client.HumanNumber > 0 && client.Lobby?.Career is { } career)
+                Careers?.Store(career.Checkpoint.Span);
             if (Migrating || Host != null) LastRoom = null;
             else if (client.ReconnectToken.Length > 0)
                 LastRoom = (address, port, key, name, client.ReconnectToken, client.WishedRole, mednafen, password);
@@ -236,6 +241,7 @@ public static partial class NetSession
             {
                 var match = ClassicNetMatch.Create(prg, start.Config, start.Seed,      // E7.m: the Start's mod teams
                     KunioSession.Content?.Teams.MatchRecords(start.Config, prg, start.ModTeams[0], start.ModTeams[1]));
+                match.ConfigureCareer(prg, start.Seed, start.Squad);
                 if (!tapped) return match;
                 var tap = new TappedNetMatch(match);
                 if (ReferenceEquals(client, Client)) Tap = tap;

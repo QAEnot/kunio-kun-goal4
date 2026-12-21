@@ -88,7 +88,7 @@ public partial class NetDebugSmoke : Node
         if (_frame % 20 != 0) return;
         if (!_lagChanged && view is NetDraftView) { lobby.OpenLag(); return; }
         if (_career && view is NetDraftView && state.Career == null) { view.Screen.Update(Pads(PadBits.Select)); return; }
-        if (_career && !_draftShot && view is NetDraftView && state.Career != null)
+        if (_career && !_draftShot && view is CoopView && state.Career != null)
         {
             _draftShot = true;
             Shot(view, "coop-draft.png");
@@ -97,6 +97,7 @@ public partial class NetDebugSmoke : Node
         {
             RoomInfoView menu when _career && menu.Info.Actions.FirstOrDefault().Id == "enterCareer" => PadBits.A,
             NetDebugLagView lag => LagPress(lag),
+            CoopView => CareerPress(view, state, act.HumanNumber),
             NetDraftView draft => DraftPress(draft),
             NetTeamSelectView teams => TeamPress(teams.TeamSelect, NetSession.SideOf(act.HumanNumber), state),
             NetLockerView => state.Slots[act.HumanNumber - 1].Ready ? (byte)0
@@ -126,6 +127,23 @@ public partial class NetDebugSmoke : Node
             return PadBits.B;
         }
         return view.Menu.Column != 2 ? PadBits.A : PadBits.Right;
+    }
+
+    private int _careerStep;
+    private byte CareerPress(UiScreenView view, LobbyState state, int number)
+    {
+        const byte a = PadBits.A, b = PadBits.B, down = PadBits.Down;
+        // Team, profile, talk, give the first unlocked item, call, then ready.
+        System.ReadOnlySpan<byte> keys = [down, a, a, a, a, down, a, a, a, b, down, down, a, a, a, b, b, PadBits.Up];
+        if (_careerStep >= keys.Length) return state.Slots[number - 1].Ready ? (byte)0 : a;
+        var events = state.Career!.Events;
+        if (_careerStep == 4 && events.Length < 1 || _careerStep == 8 && events.Length < 2 || _careerStep == 14 && events.Length < 3)
+            return 0;
+        if (_careerStep == 2) Shot(view, "coop-team.png");
+        if (_careerStep == 4) Shot(view, "coop-talk.png");
+        if (_careerStep == 7) Shot(view, "coop-gifts.png");
+        if (_careerStep == 14) Shot(view, "coop-call.png");
+        return keys[_careerStep++];
     }
 
     private byte DraftPress(NetDraftView view)
