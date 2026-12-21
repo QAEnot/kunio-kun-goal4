@@ -15,6 +15,9 @@ namespace Kunio.Game.Presentation.Modern
         {
             public int X, Y, Width, Height, Stride;
             public byte Owner;
+            public LayerClock? Clock;
+            public int AnchorX, AnchorY;
+            public bool Visible = true;
             public byte[] Surface = null!, Owners = null!;
             public abstract bool Advance(long frame, int goalFrame, int scorer);
             public abstract void Draw();
@@ -116,19 +119,44 @@ namespace Kunio.Game.Presentation.Modern
             DrumStrike = false;
             foreach (var element in _overlays)
             {
+                long local = frame;
+                int goal = goalFrame;
+                if (element.Clock != null)
+                {
+                    var trigger = goalFrame >= 0 ? (scorer == 1 ? Activation.AwayGoal : Activation.HomeGoal) :
+                        reaction == Reaction.Miss ? Activation.Miss : reaction == Reaction.Victory ? Activation.Victory : Activation.Always;
+                    int elapsed = goalFrame >= 0 ? goalFrame : reactionFrame >= 0 && reactionFrame < 120 ? (int)reactionFrame : -1;
+                    var sample = element.Clock(frame, trigger, elapsed);
+                    if (sample == null)
+                    {
+                        changed |= element.Visible;
+                        element.Visible = false;
+                        continue;
+                    }
+                    var pose = sample.Value;
+                    local = pose.Tick;
+                    int x = Bound(element.AnchorX, pose.X, element.Stride - element.Width);
+                    int y = Bound(element.AnchorY, pose.Y, element.Surface.Length / element.Stride - element.Height);
+                    changed |= !element.Visible || element.X != x || element.Y != y;
+                    element.Visible = true;
+                    element.X = x;
+                    element.Y = y;
+                    if (element is MovingFans fans) fans.Current = reaction;
+                    if (element is Effect timed && timed.GoalOnly) goal = pose.Tick % 120;
+                }
                 if (element is AnimationOverlay clip)
                 {
                     bool show = (clip.Trigger == Activation.Miss && reaction == Reaction.Miss) ||
                         (clip.Trigger == Activation.Victory && reaction == Reaction.Victory);
                     clip.EventFrame = show ? reactionFrame : -1;
                 }
-                changed |= element.Advance(frame, goalFrame, scorer);
+                changed |= element.Advance(local, goal, scorer);
                 if (element is Effect effect && effect.Strike) DrumStrike = true;
             }
             if (!changed) return false;
             if (_pitchOverlay != null) Array.Clear(_pitchOverlay, 0, _pitchOverlay.Length);
             if (_standOverlay != null) Array.Clear(_standOverlay, 0, _standOverlay.Length);
-            foreach (var element in _overlays) element.Draw();
+            foreach (var element in _overlays) if (element.Visible) element.Draw();
             return true;
         }
     }

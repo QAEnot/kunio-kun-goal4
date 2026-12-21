@@ -225,7 +225,7 @@ public partial class StadiumEditor
         ShowFrame();
     }
 
-    private Image RenderBrowser(StadiumFile file, StadiumSkin skin, bool stands)
+    private Image RenderBrowser(StadiumFile file, StadiumSkin skin, bool stands, FieldSurface? surface = null)
     {
         int width = stands ? StadiumFile.StandWidth : StadiumFile.PitchWidth;
         int height = stands ? StadiumFile.StandHeight : StadiumFile.PitchHeight;
@@ -234,7 +234,7 @@ public partial class StadiumEditor
             _frame = new byte[width * height];
             _frameRgb = new byte[_frame.Length * 3];
         }
-        PreviewMap(file.Weather?.Surface ?? FieldSurface.Ground).Render(skin, stands, _frame);
+        PreviewMap(surface ?? file.Weather?.Surface ?? FieldSurface.Ground).Render(skin, stands, _frame);
         new NesPalette(KunioSession.Palette!).ToRgb(_frame, _frameRgb);
         return Image.CreateFromData(width, height, false, Image.Format.Rgb8, _frameRgb);
     }

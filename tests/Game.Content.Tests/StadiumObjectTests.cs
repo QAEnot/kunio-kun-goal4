@@ -93,6 +93,59 @@ public sealed class StadiumObjectTests : IDisposable
         Assert.Empty(new StadiumObjectLibrary(_root.FullName).Entries);
     }
 
+    [Fact]
+    public void TimelineUsesLocalTicksAndChoosesTheMostSpecificReaction()
+    {
+        var track = new StadiumTimeline(60, [
+            new(ClipTrigger.Always, 3, 10, [new(4, -8, 4), new(8, 4, -8)]),
+            new(ClipTrigger.Goal, 0, 4, [new(0, 12, 0)]),
+            new(ClipTrigger.AwayGoal, 4, 6, [new(0, 1, 2)]),
+            new(ClipTrigger.AwayGoal, 11, 6, [new(0, 2, 1)])]);
+        Assert.True(track.Valid());
+        Assert.Null(track.Sample(2, ClipTrigger.Always, 0));
+        Assert.Equal((2, -4, 2), track.Sample(65, ClipTrigger.Always, 0)!.Value);
+        Assert.Equal((6, -2, -2), track.Sample(9, ClipTrigger.Miss, 2)!.Value);
+        Assert.Equal((9, 4, -8), track.Sample(12, ClipTrigger.HomeGoal, 120)!.Value);
+        Assert.Null(track.Sample(13, ClipTrigger.Always, 0));
+        Assert.Equal((1, 12, 0), track.Sample(5, ClipTrigger.HomeGoal, 1)!.Value);
+        Assert.Null(track.Sample(5, ClipTrigger.AwayGoal, 1));
+        Assert.Equal((0, 1, 2), track.Sample(5, ClipTrigger.AwayGoal, 4)!.Value);
+        Assert.Null(track.Sample(5, ClipTrigger.AwayGoal, 10));
+        Assert.Equal((0, 2, 1), track.Sample(5, ClipTrigger.AwayGoal, 11)!.Value);
+    }
+
+    [Fact]
+    public void TimelineSurvivesUndoObjectAndArchiveTransfer()
+    {
+        var keys = new StadiumKey[] { new(0, 32, -8), new(4, 40, 4) };
+        var layer = Sign with { X = 0, Y = 0, Stands = false, Width = 1024, Timeline = new(30, [
+            new(ClipTrigger.Victory, 10, 20, keys)]) };
+        var file = new StadiumFile { Name = "End", Objects = [layer] };
+        var copy = file.Copy();
+        var library = new StadiumObjectLibrary(_root.FullName);
+        library.Add("Banner", layer);
+        var zip = Path.Combine(_root.FullName, "stage.zip");
+        StadiumArchive.Export(zip, file, new MusicLibrary(_root.FullName), _ => null);
+        keys[0] = new(0, 0, 0);
+        Assert.Equal(32, copy.Objects[0].Timeline!.Segments[0].Keys[0].X);
+        Assert.Equal(32, StadiumArchive.Read(zip).Preview().Objects[0].Timeline!.Segments[0].Keys[0].X);
+        var pasted = new StadiumObjectLibrary(_root.FullName).Entries.Single().Place(true);
+        Assert.Equal((0, 16, -4), pasted.Timeline!.Sample(0, ClipTrigger.Victory, 10)!.Value);
+    }
+
+    [Fact]
+    public void RejectsOverlapsOutOfBoundsAndDuplicateKeys()
+    {
+        var segment = new StadiumSegment(ClipTrigger.Goal, 10, 30, [new(0, 2, 1)]);
+        var lib = new StadiumObjectLibrary(_root.FullName);
+        foreach (var invalid in new StadiumSegment[][] { [null!], [segment, segment], [segment with { Start = 91 }],
+            [segment with { Length = 0 }], [segment with { Keys = [new(30, 0, 0)] }],
+            [segment with { Keys = [new(4, 0, 0), new(4, 0, 0)] }], [segment with { Keys = [new(0, 1025, 0)] }],
+            [segment with { Keys = [null!] }], [segment with { Trigger = (ClipTrigger)77 }] })
+            Assert.Throws<InvalidDataException>(() => lib.Add("Bad", Sign with { Timeline = new(100, invalid) }));
+        Assert.Empty(lib.Entries);
+    }
+
     public void Dispose() => _root.Delete(true);
 
     [Fact]

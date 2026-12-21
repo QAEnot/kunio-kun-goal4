@@ -1,7 +1,7 @@
 ---
 id: E41.m
 title: Direct synchronized stadium layers with motion keys and event sequences
-status: todo
+status: done
 estimate: 55m
 depends: E41.l
 scope: src/Game.Content/Packs/Stadium*.cs; src/Game.Presentation/Modern/StadiumSkin*.cs; godot/Scripts/Boot/StadiumChoice.cs; godot/Scripts/TeamEditor/Stadium*.cs; godot/Scripts/TeamEditor/Stadium*.cs.uid; tests/Game.Content.Tests/Stadium*.cs; tests/Game.Presentation.Tests/Modern/Stadium*.cs; docs/CONTENT_PACKS.md; deploy/release/README.ru.txt; tasks/E41-content-editor/m-scene-timeline/
@@ -26,4 +26,4 @@ Change gameplay, network behavior, ROMs or release tags. Never commit assets.
 ## Verify
 Run Game.Content.Tests, Game.Presentation.Tests, Godot smoke and local exported client verification.
 ## Done when
-- [ ] Layers can be synchronized, moved with keyframes and sequenced by event in the editor and match.
+- [x] Layers can be synchronized, moved with keyframes and sequenced by event in the editor and match.

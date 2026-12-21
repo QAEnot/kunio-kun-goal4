@@ -73,10 +73,19 @@ public partial class StadiumEditor
         {
             Extra =
             [
-                new(StadiumObjectKind.Flag, true, 12, 35, 54, 72, 0x13, 0x31) { Cloth = new(6, 3) },
+                new(StadiumObjectKind.Flag, true, 12, 35, 54, 72, 0x13, 0x31)
+                {
+                    Cloth = new(6, 3),
+                    Timeline = new(360, [new(ClipTrigger.Always, 0, 360, []),
+                        new(ClipTrigger.HomeGoal, 0, 120, [new(18, 8, -24), new(48, 0, -8), new(68, 8, -24), new(119, 0, 0)])])
+                },
                 new(drum, true, 84, 94, 40, 42, 0x13, 0x2A) { Effect = new(0, 6) },
                 new(StadiumObjectKind.Banner, true, 0, 142, 144, 28, 0x13, 0x31, Text: L("ВПЕРЁД!", "GO TEAM!"))
-                    { Cloth = new(3, 5) }
+                {
+                    Cloth = new(3, 5),
+                    Timeline = new(360, [new(ClipTrigger.Always, 0, 360, []),
+                        new(ClipTrigger.HomeGoal, 12, 108, [new(20, 0, -24), new(80, 0, -24), new(107, 0, 0)])])
+                }
             ]
         };
     }
@@ -366,6 +375,7 @@ public partial class StadiumEditor
         private readonly StadiumSkin _skin;
         private readonly StadiumObject _focus;
         private readonly int _w, _h, _drawW, _drawH;
+        private readonly ClipTrigger? _autoEvent;
         public int Width { get; }
         public int Height { get; }
         public byte[] Rgb { get; }
@@ -373,13 +383,32 @@ public partial class StadiumEditor
 
         public PresetPreview(StadiumPreset p, int w, int h)
         {
+            // Include the complete path so the moving object never leaves its thumbnail.
             int left = p.Layers().Min(o => o.X), top = p.Layers().Min(o => o.Y);
+            int right = p.Layers().Max(o => o.X + o.Width), bottom = p.Layers().Max(o => o.Y + o.Height);
+            foreach (var o in p.Layers())
+            {
+                if (o.Timeline == null) continue;
+                foreach (var segment in o.Timeline.Segments)
+                {
+                    if (segment.Trigger != ClipTrigger.Always) _autoEvent ??= segment.Trigger;
+                    foreach (var key in segment.Keys)
+                    {
+                        int x = Math.Clamp(o.X + key.X, 0, StadiumFile.PitchWidth - o.Width);
+                        int y = Math.Clamp(o.Y + key.Y, 0, StadiumFile.PitchHeight - o.Height);
+                        left = Math.Min(left, x);
+                        top = Math.Min(top, y);
+                        right = Math.Max(right, x + o.Width);
+                        bottom = Math.Max(bottom, y + o.Height);
+                    }
+                }
+            }
             var items = p.Layers().Select(o => o with { X = o.X - left, Y = o.Y - top, Stands = false, Hidden = false }).ToArray();
             _skin = StadiumChoice.Skin(new StadiumFile { Objects = items })!;
             _focus = items.FirstOrDefault(o => o.Animation is { Trigger: not ClipTrigger.Always }) ??
                 items.FirstOrDefault(o => o.Effect != null) ?? items.FirstOrDefault(o => o.Crowd != null) ?? items[0];
-            Width = items.Max(o => o.X + o.Width);
-            Height = items.Max(o => o.Y + o.Height);
+            Width = right - left;
+            Height = bottom - top;
             _w = w;
             _h = h;
             _drawW = Math.Clamp(h * Width / Height, 1, w);
@@ -391,6 +420,7 @@ public partial class StadiumEditor
 
         public void Draw(long tick, ClipTrigger? trigger, bool force)
         {
+            trigger ??= _autoEvent;
             if (!AnimateExample(_skin, trigger == null ? _focus : null, tick, trigger) && !force) return;
             var palette = KunioSession.Palette!;
             for (int y = 0; y < _drawH; y++)

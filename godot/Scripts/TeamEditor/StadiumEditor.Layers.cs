@@ -52,7 +52,7 @@ public partial class StadiumEditor
         string type = item.Animation is { } clip ? L($"Анимация × {clip.Frames.Length}", $"Animation × {clip.Frames.Length}") :
             item.Kind == StadiumObjectKind.Banner && item.Cloth != null ? L("Растяжка", "Fabric banner") :
             item.Picture is { } pic ? $"PNG {pic.Width} × {pic.Height}" : _kind.GetItemText((int)item.Kind);
-        return (item.Hidden ? L("[Скрыт] ", "[Hidden] ") : "") + (item.Locked ? L("[Замок] ", "[Locked] ") : "") +
+        return (item.Timeline == null ? "" : L("[Шкала] ", "[Timed] ")) + (item.Hidden ? L("[Скрыт] ", "[Hidden] ") : "") + (item.Locked ? L("[Замок] ", "[Locked] ") : "") +
             (item.Group == null ? "" : item.Group + " / ") + (item.Name == null ? type : $"{item.Name} · {type}");
     }
 

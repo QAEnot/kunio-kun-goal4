@@ -53,6 +53,7 @@ public partial class StadiumEditor
         _editClip = AddButton(row, "", () => OpenAnimation(true));
         _scenePlay.Text = L("Все слои", "Play layers");
         Row(_objects, _scenePlay, _sceneEvent);
+        AddButton(_objects, L("Шкала времени…", "Timeline…"), OpenTracks);
         SceneOptions(_sceneEvent, StartScene);
         _scenePlay.Toggled += playing =>
         {

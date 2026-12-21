@@ -86,6 +86,8 @@ public sealed partial record StadiumObject(StadiumObjectKind Kind, bool Stands, 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StadiumAnimation? Animation { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StadiumTimeline? Timeline { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Name { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Group { get; init; }
@@ -94,8 +96,8 @@ public sealed partial record StadiumObject(StadiumObjectKind Kind, bool Stands, 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Locked { get; init; }
 
-    public StadiumObject Copy() => Slides == null && Crowd == null && Animation == null ? this :
-        this with { Slides = Slides?.ToArray(), Crowd = Crowd?.Copy(), Animation = Animation?.Copy() };
+    public StadiumObject Copy() => Slides == null && Crowd == null && Animation == null && Timeline == null ? this :
+        this with { Slides = Slides?.ToArray(), Crowd = Crowd?.Copy(), Animation = Animation?.Copy(), Timeline = Timeline?.Copy() };
     [JsonIgnore] public int Minimum => Kind is StadiumObjectKind.Picture or StadiumObjectKind.Animation ? 1 : MinSize;
 
     internal bool Valid()
@@ -105,7 +107,7 @@ public sealed partial record StadiumObject(StadiumObjectKind Kind, bool Stands, 
         if (Badge is { } badge && (Kind is not (StadiumObjectKind.Emblem or StadiumObjectKind.Flag)
             || string.IsNullOrEmpty(Team) || badge.Length != T358SpriteImage.EmblemSize * T358SpriteImage.EmblemSize
             || badge.Span.IndexOfAnyExceptInRange((byte)0, (byte)64) >= 0)) return false;
-        if (!StadiumLayers.ValidName(Name) || !StadiumLayers.ValidName(Group) ||
+        if (Timeline?.Valid() == false || !StadiumLayers.ValidName(Name) || !StadiumLayers.ValidName(Group) ||
             (Kind == StadiumObjectKind.Animation) != (Animation != null) || Animation?.Valid() == false) return false;
         if ((Kind is StadiumObjectKind.Drum or StadiumObjectKind.Smoke or StadiumObjectKind.Confetti) != (Effect != null))
             return false;

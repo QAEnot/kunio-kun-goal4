@@ -68,7 +68,7 @@ public partial class StadiumEditor
             trigger == ClipTrigger.Miss && phase < 120 ? StadiumSkin.Reaction.Miss :
             trigger == ClipTrigger.Victory ? StadiumSkin.Reaction.Victory : StadiumSkin.Reaction.Idle;
         skin.ShowBoards(tick / 60);
-        return skin.ShowDecorations(tick, goal, side, reaction, trigger == ClipTrigger.Miss ? phase : tick) |
+        return skin.ShowDecorations(tick, goal, side, reaction, trigger is ClipTrigger.Miss or ClipTrigger.Victory ? phase : tick) |
             skin.ShowCrowd(reaction, side, tick);
     }
 }

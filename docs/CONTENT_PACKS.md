@@ -563,6 +563,29 @@ Ticks and base64 Pixels (row-major, zero transparent, 1–64 palette ink). Mode 
 PingPong or Once. Trigger 0–5 selects Always, Goal, HomeGoal, AwayGoal, Miss or Victory. Older
 clients cannot load kind 8. Use the current editor to preserve layer metadata.
 
+#### Layer timeline (E41.m)
+
+In Stadiums → Objects → Timeline, each row represents a layer on the current map. Scrub or
+step the common playhead, pick a trigger and add a segment. Drag the selected layer in the
+preview to set a position key, or enter pixel offsets and set the key explicitly. Sync checked
+layers copies the selected segment's timing to the corresponding segment by order within the
+trigger, keeping destination keys. Missing segments are added. Locked layers are skipped.
+Overlaps and keys outside a shortened segment reject the entire edit. Set cycle aligns periods
+across the current map. Apply makes a single undoable change. Save the stadium to persist it.
+
+The optional object property Timeline contains Period (1–3600 ticks at 60 Hz) and 1–32 Segments.
+Each segment has a ClipTrigger value in Trigger, a zero-based Start, positive Length and a Keys
+array of up to 32 entries. Segments for one trigger cannot overlap. The end tick is exclusive.
+Keys contain strictly increasing segment-local Tick values and integer X and Y offsets from
+the layer anchor. Motion interpolates linearly in whole pixels, starting at zero offset unless
+a tick-zero key overrides it. The final position holds. Moving between map scales also scales
+offsets. Stadium archives and object templates preserve timelines. Older editors can drop them.
+
+Always segments repeat with Period. A matching goal, miss or victory track replaces the loop
+for 120 ticks from the event, including gaps. A side-specific goal takes precedence over a
+generic goal. Without a matching event track the normal loop continues. Timed layers disappear
+in gaps. Removing the last segment restores the original behavior of an untimed layer.
+
 **PNG objects**
 
 Use **Objects → + PNG** to place a separate picture on either background. Pick a PNG up to 4 MiB

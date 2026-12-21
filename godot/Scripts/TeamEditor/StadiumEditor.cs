@@ -413,6 +413,7 @@ public partial class StadiumEditor : VBoxContainer
     public override void _Process(double delta)
     {
         if (!IsVisibleInTree()) return;
+        if (_timeWindow?.Visible == true) { TickTime(delta); return; }
         if (_browser?.Visible == true) { TickBrowser(delta); return; }
         if (_sceneSkin != null) TickScene(delta);
         if (_clipWindow?.Visible == true) TickAnimation(delta);
