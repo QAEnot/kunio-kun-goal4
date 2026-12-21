@@ -20,6 +20,12 @@ namespace Kunio.Game.Net.Lobbies
             humans0 == c.Humans(0) ? c.Lineup(0) : TeamLineup.Default(0, humans0),
             humans1 == c.Humans(1) ? c.Lineup(1) : TeamLineup.Default(1, humans1));
 
+        // A competitive fixture with Japan on the left. Keep room timing, AI, weather and skill settings.
+        public static MatchConfig Career(MatchConfig c, int rival) => new MatchConfig(
+            c.Humans(0), 0, MatchMode.Minibattle, false, c.OvertimeSeconds, true, 0, false, c.HalfSeconds, c.BotSpeed,
+            c.Humidity, c.Rain, c.Wind, c.Surface, c.Lightning, c.Tornado, Kunio.Game.Core.Flow.Teams.Japan1, rival, false, 0,
+            c.CaptainMayMoveHumans, false, c.ViewRule, c.Lineup(0), null, c.ShotRule, c.SkillRule, c.SimulationFps);
+
         public static MatchConfig Teams(MatchConfig c, int team0, int team1) =>
             Make(c, c.Humans(0), c.Humans(1), team0, team1, c.Lineup(0), c.Lineup(1));
 

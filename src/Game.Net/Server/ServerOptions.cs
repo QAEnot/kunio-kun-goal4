@@ -18,6 +18,9 @@ namespace Kunio.Game.Net.Server
             MatchFactory = matchFactory ?? throw new ArgumentNullException(nameof(matchFactory));
         }
 
+        public Core.ClassicPrgRom? CareerRom { get; set; }
+        public string? CareerPath { get; set; }
+
         public RoomKey Key { get; }
         public string GameVersion { get; }
 

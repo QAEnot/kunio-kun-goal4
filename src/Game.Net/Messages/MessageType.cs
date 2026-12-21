@@ -108,6 +108,7 @@ namespace Kunio.Game.Net.Messages
         NextGame = 6,
         /// <summary>E25.s: a captain's tune for the match (B config team, B tune 1-127), in Tactics or a held break.</summary>
         Music = 7,
+        Career = 8,
     }
 
     /// <summary>Match commands (NETPLAY.md §8).</summary>

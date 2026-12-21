@@ -15,7 +15,7 @@ namespace Kunio.Game.Net.Messages
     public sealed class Hello : FrozenMessage
     {
         /// <summary>Protocol 1 of NETPLAY.md.</summary>
-        public const ushort CurrentProtocol = 11; // E39.a: local music references in LobbyState. E38.a: 10, MatchConfig v5. E32.f: 9, MatchConfig v4 (skill rule) in Start and LobbyState; E30.b: 8, the frozen floor, update and spectator messages (E29.i: 7, ServerNotice, Banned/Locked; E25.s: 6, captains' music; E7.w: 5, mod transfer; E7.m: 4, mod teams; E24: 3, the captains' draft; E20.k: 2, kit picks)
+        public const ushort CurrentProtocol = 12; // E36.e: co-op campaign. E39.a: 11, local music references in LobbyState. E38.a: 10, MatchConfig v5. E32.f: 9, MatchConfig v4 (skill rule) in Start and LobbyState; E30.b: 8, the frozen floor, update and spectator messages (E29.i: 7, ServerNotice, Banned/Locked; E25.s: 6, captains' music; E7.w: 5, mod transfer; E7.m: 4, mod teams; E24: 3, the captains' draft; E20.k: 2, kit picks)
 
         /// <summary>E30.b: the first protocol with the frozen handshake floor (docs/UPDATES.md §2).</summary>
         public const ushort FloorProtocol = 8;

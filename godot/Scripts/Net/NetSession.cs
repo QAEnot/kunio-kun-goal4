@@ -56,17 +56,17 @@ public static partial class NetSession
     public static string GameplayHashText => KunioSession.Content?.GameplayHash ?? "";
 
     /// <summary>Starts the in-client host on <paramref name="port"/> (0: a free one) with the loaded pack.</summary>
-    public static ServerThread StartHost(int port, string key, string roomName)
+    public static ServerThread StartHost(int port, string key, string roomName, bool debug = false)
     {
         StopHost();
-        s_directHost = ServerThread.Start(port, clock => Options(clock, key, roomName, false));
+        s_directHost = ServerThread.Start(port, clock => Options(clock, key, roomName, false, debug));
         s_directHost.Hashed += (step, h) => { lock (HostHashes) HostHashes[step] = h; };
         AddLog($"hosting on UDP {s_directHost.Port}");
         PrepareOwnUpdates(s_directHost);
         return s_directHost;
     }
 
-    private static ServerOptions Options(Func<long> clock, string key, string roomName, bool relay)
+    private static ServerOptions Options(Func<long> clock, string key, string roomName, bool relay, bool debug = false)
     {
         var prg = KunioSession.Prg ?? throw new InvalidOperationException("No game data loaded.");
         byte[] hash = Convert.FromHexString(GameplayHashText);
@@ -85,6 +85,8 @@ public static partial class NetSession
             (config, seed) => ClassicNetMatch.Create(prg, config, seed))
         {
             RoomName = roomName,
+            CareerRom = prg,
+            CareerPath = relay || debug || SmokeSeconds > 0 ? null : ProjectSettings.GlobalizePath("user://network-career.bin"),
             Referee = stats != null && registry != null ? (start, names, series) =>
                 new Kunio.Game.Content.Statistics.MatchReferee(stats, registry, text, start.Config, start.ModTeams, names,
                     series, start.Series.Games + 1) : null,

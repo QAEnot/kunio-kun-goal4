@@ -39,6 +39,7 @@ namespace Kunio.Game.Net.Messages
         public int[] ModTeams { get; set; } = { -1, -1 };
 
         /// <summary>E25.s (protocol 6): config team 0's and 1's captain's tune for the match, 0 = none chosen.</summary>
+        public CareerState? Career { get; internal set; }
         public byte[] Music { get; set; } = { 0, 0 };
         public string[] Tracks { get; set; } = { "", "" };
         public string MatchTrack { get; set; } = "";
@@ -164,11 +165,12 @@ namespace Kunio.Game.Net.Messages
             w.U8((byte)TeamCount);
             w.U8(Music[0]);
             w.U8(Music[1]);
-            if (Tracks[0].Length + Tracks[1].Length + MatchTrack.Length != 0)
+            if (Career != null || Tracks[0].Length + Tracks[1].Length + MatchTrack.Length != 0)
             {
                 w.String(Tracks[0]);
                 w.String(Tracks[1]);
                 w.String(MatchTrack);
+                Career?.Write(ref w);
             }
         }
 
@@ -200,6 +202,7 @@ namespace Kunio.Game.Net.Messages
                 result.MatchTrack = r.String();
                 if (result.Tracks.Append(result.MatchTrack).Any(key => key.Length > 0 && !ValidTrack(key)))
                     throw new FormatException("Invalid NSF track key.");
+                if (!r.Rest.IsEmpty) result.Career = CareerState.Read(ref r);
             }
             return result;
         }
@@ -379,8 +382,10 @@ namespace Kunio.Game.Net.Messages
 
         public MenuEdit(MenuEditKind kind, ushort baseRevision, ReadOnlySpan<byte> payload)
         {
-            Wire.Range((int)kind, (int)MenuEditKind.Settings, (int)MenuEditKind.Music, nameof(kind));
+            Wire.Range((int)kind, (int)MenuEditKind.Settings, (int)MenuEditKind.Career, nameof(kind));
             Wire.Range(payload.Length, 0, MaxPayload, nameof(payload));
+            if (kind == MenuEditKind.Career && (payload.Length != 1 || payload[0] > (byte)CareerAction.Next))
+                throw new ArgumentException("Expected one career action.", nameof(payload));
             Kind = kind;
             BaseRevision = baseRevision;
             _payload = payload.ToArray();

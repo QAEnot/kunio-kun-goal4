@@ -351,6 +351,14 @@ namespace Kunio.Game.Core.Flow
             return true;
         }
 
+        // An external match host supplies the final score in Japan/rival order.
+        // Share the save replay path so qualification and the cup draw have a single implementation.
+        public void RecordResult(int opponent, int goals, int against, byte frame)
+        {
+            if (_playing >= 0) throw new InvalidOperationException("A local match is in progress.");
+            Record(new CareerGame(opponent, goals, against, frame, Cup));
+        }
+
         private void Record(CareerGame g)
         {
             if (g == null || (uint)g.Goals > 99 || (uint)g.Against > 99 || g.Goals == g.Against)
