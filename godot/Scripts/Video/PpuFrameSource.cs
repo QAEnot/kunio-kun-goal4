@@ -619,7 +619,8 @@ public sealed class PpuFrameSource : IDisposable
             if (field && state.Pause == 0) crowd?.ObserveCrowd(_ram, _facts);
             if (field && state.Pause == 0 && _supporters && CrowdCue(_facts) is { } cue)
                 _carry.Add(Audio.SoundMix.Reaction(cue));
-            if (field && state.Pause == 0) Hud?.Advance(_ram, _facts, state.Humans);
+            if (field && state.Pause == 0) Hud?.Advance(_ram, _facts, state.Humans,
+                state.Rules is { EndlessShootout: false } ? state.Kick : null);
             if (_referee != null)
             {
                 try { _referee.Record(_ram, Humans, _facts); }

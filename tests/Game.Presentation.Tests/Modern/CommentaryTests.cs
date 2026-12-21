@@ -11,6 +11,82 @@ namespace Kunio.Game.Presentation.Tests;
 public sealed class CommentaryTests
 {
     [Fact]
+    public void TheClockBuildsPressureWithoutOverrulingPlay()
+    {
+        var calls = new Commentary();
+        calls.Advance(0, false, [], seconds: 31);
+        Assert.Equal("hud.live", calls.Caption);
+        calls.Advance(0, false, [], seconds: 30);
+        Assert.Equal("hud.thirty", calls.Caption);
+        for (int i = 0; i < 50; i++) calls.Advance(0, false, [], seconds: 27);
+        Assert.Equal(Commentary.Expression.Nervous, calls.Face);
+        calls.Advance(0, false, [], seconds: 10);
+        Assert.Equal("hud.ten", calls.Caption);
+        calls.Advance(0, false, [new MatchFact(MatchAction.Shot, 3)], seconds: 9);
+        Assert.Equal("hud.chance", calls.Caption);
+        calls.Advance(0, false, [new MatchFact(MatchAction.Contact, 10, 0x10, true)], seconds: 9);
+        Assert.Equal("hud.rescue", calls.Caption);
+        calls.Advance(0, true, [new MatchFact(MatchAction.Frame, 3), new MatchFact(MatchAction.Goal, 3, 1)], seconds: 0);
+        Assert.Equal("hud.level", calls.Caption);
+        Assert.Equal(3, calls.Actor);
+        calls.Advance(1, false, [new MatchFact(MatchAction.Shot, 3)], seconds: 9, margin: 4);
+        Assert.Equal("hud.shot", calls.Caption);
+    }
+
+    [Fact]
+    public void OnlyTheDecidingPairCanEndAShootout()
+    {
+        var hud = new Hud(_ => new byte[8], new HudLabels());
+        var ram = new byte[ClassicMatch.StateSize];
+        ram[0x59] = 3;
+        ram[0x5C] = 0x40;
+        ram[0x5F8] = 3;
+        hud.Advance(ram, []);
+        Assert.Equal("hud.shootout", hud.CurrentCall);
+        ram[0x57] = 0x20;
+        ram[0x5F8] = 6;
+        ram[0x5E2] = 14;
+        ram[0x52E] = 1;
+        foreach (int? kick in new int?[] { null, 1, 10, 12 })
+        {
+            hud.Advance(ram, [], shootoutKick: kick);
+            Assert.Equal("hud.live", hud.CurrentCall);
+        }
+        ram[0x52F] = 1;
+        hud.Advance(ram, [], shootoutKick: 11);
+        Assert.Equal("hud.live", hud.CurrentCall);
+        ram[0x52F] = 2;
+        hud.Advance(ram, [], shootoutKick: 13);
+        Assert.Equal("hud.encore", hud.CurrentCall);
+    }
+
+    [Fact]
+    public void LateDramaUsesBcdScoresAndResetsBetweenHalves()
+    {
+        var hud = new Hud(_ => new byte[8], new HudLabels());
+        var ram = new byte[ClassicMatch.StateSize];
+        ram[0x52E] = 0x10;
+        ram[0x52F] = 9;
+        ram[0x59] = 2;
+        ram[0x5BF] = 3;
+        hud.Advance(ram, [new MatchFact(MatchAction.Frame, 0)]);
+        Assert.Equal("hud.so_close", hud.CurrentCall);
+        ram[0x59] = 3;
+        ram[0x5C] = 0x40;
+        ram[0x5F8] = 6;
+        hud.Advance(ram, []);
+        Assert.Equal("hud.tea", hud.CurrentCall);
+        ram[0x559]++;
+        ram[0x5F8] = 0x82;
+        hud.Advance(ram, []);
+        Assert.Equal("hud.encore", hud.CurrentCall);
+        ram[0x559]++;
+        ram[0x52F] = 8;
+        hud.Advance(ram, []);
+        Assert.Equal("hud.breathe", hud.CurrentCall);
+    }
+
+    [Fact]
     public void NamesFollowTheActorAtTheTimeOfTheCall()
     {
         string? active = "Рыжий";
@@ -76,6 +152,50 @@ public sealed class CommentaryTests
         Assert.Equal("hud.spot", calls.Caption);
         calls.Advance(0, false, [new MatchFact(MatchAction.Shot, 0)]);
         Assert.Equal("hud.boom", calls.Caption);
+    }
+
+    [SkippableTheory]
+    [InlineData(0, 0, "hud.hot")]
+    [InlineData(1, 0, "hud.hot")] // extra time follows
+    [InlineData(1, 1, "hud.encore")]
+    [InlineData(3, 0, "hud.shootout")]
+    public void TheFieldShowsTheWholeReactionBeforeTheScoreboard(byte half, byte lead, string expected)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        var config = new MatchConfig(1, 1, overtime: true, penalties: true, viewRule: ClassicViewRule.Wide);
+        var start = MatchStarter.Start(config, rom, 0x1357);
+        var ram = start.Ram.ToArray();
+        var p = new ClassicPresentation(LocalAssets.Rom.Chr) { Field = new FieldLayer(), Sprites = new SpriteLayer() };
+        p.StepState.ViewRule = config.ViewRule;
+        p.StepState.Rules = new MatchRules(config);
+        p.StepState.Teams = start.Teams;
+        p.StepState.Facts = new List<MatchFact>();
+        p.InterruptsFromState(ram);
+        var hud = new Hud(_ => new byte[8], new HudLabels());
+        ModernView.Attach(p, hud);
+        var pads = new byte[4];
+        int visible = 0;
+        for (int step = 0; step < 300; step++)
+        {
+            if (ram[0x59] == 2)
+            {
+                ram[0x559] = half;
+                ram[0x52E] = lead;
+                ram.AsSpan(0x5BE, 8).Clear();
+            }
+            pads[0] = pads[1] = (byte)(ram[0x59] == 1 && step % 8 == 0 ? 0x80 : 0);
+            p.StepState.Facts.Clear();
+            bool shown = false;
+            p.Step(ram, rom, pads, _ =>
+            {
+                if (p.FieldViewRendered && p.FrameRam[0x59] == 3 && hud.CurrentCall == expected) shown = true;
+            });
+            if (shown) visible++;
+            if (ram[0x59] is 7 or 9 or 11) break;
+            hud.Advance(ram, p.StepState.Facts);
+        }
+        Assert.True(visible >= 30, $"Only {visible} field steps for {expected}, last call {hud.CurrentCall}");
     }
 
     [SkippableTheory]
@@ -153,8 +273,83 @@ public sealed class CommentaryTests
             Assert.Equal(pk, (ram[0x57] & 0x20) != 0);
             Assert.Contains(canvas, pixel => pixel >= T358Players.FirstColour);
             Save(canvas, width, height, pack.SystemPalette!, $"{view}-{(pk ? "penalty" : $"free-{variant}")}", players.Colours);
-            if (variant == 3) CheckExpressions(Create, width, pack.SystemPalette!, view);
+            if (variant == 3)
+            {
+                CheckExpressions(Create, width, pack.SystemPalette!, view);
+                CheckStudio(Create, width, pack.SystemPalette!, view, rom);
+            }
         }
+    }
+
+    private static void CheckStudio(Func<Hud> create, int width, byte[] palette, ClassicViewRule view, ClassicPrgRom rom)
+    {
+        int left = (width + Hud.MapWidth) / 2 + 2, box = width - left, height = Hud.HeightFor(width);
+        var canvas = new byte[width * height];
+        var state = new ClassicStepState();
+        const int steps = 64;
+        var strip = new byte[box * steps * height * 4];
+        var sheet = new byte[box * 4 * height * 4];
+        int[] samples = [1, 13, 27, 38];
+        for (int scene = 0; scene < 4; scene++)
+        {
+            var hud = create();
+            var ram = new byte[ClassicMatch.StateSize];
+            ram[0x59] = 2;
+            ram[0x5F8] = 6;
+            ram[0x559] = (byte)(scene == 0 ? 0 : 1);
+            ram[0x52E] = 1;
+            if (scene < 3)
+            {
+                ram[0x5BF] = 1;
+                hud.Advance(ram, [new MatchFact(scene == 2 ? MatchAction.Frame : MatchAction.Goal, 0)]);
+                ram[0x5BF] = 0;
+                ClassicMatchClock.Tick(ram, rom);
+                ClassicFieldEvents.Run(ram, rom);
+                Assert.Equal(3, ram[0x59]);
+            }
+            else ram[0x5C0] = 1;
+            hud.ShowCommentator = false;
+            hud.Render(ram, state, canvas, width, 0);
+            byte[] baseline = canvas.ToArray();
+            hud.ShowCommentator = true;
+            var frames = new HashSet<int>();
+            for (int t = 0; t < steps; t++)
+            {
+                MatchFact[] facts = (scene, t) switch
+                {
+                    (3, 12) => [new MatchFact(MatchAction.Shot, 3)],
+                    (3, 25) => [new MatchFact(MatchAction.Contact, 10, 0x10, true)],
+                    (3, 38) => [new MatchFact(MatchAction.Frame, 3)],
+                    _ => []
+                };
+                hud.Advance(ram, facts);
+                Assert.Equal(scene switch
+                {
+                    0 => t < 25 ? "hud.tea" : "hud.hot",
+                    1 => "hud.encore",
+                    2 => t < 32 ? "hud.enough" : "hud.rebound",
+                    _ => t < 12 ? "hud.ten" : t < 25 ? "hud.chance" : t < 38 ? "hud.rescue" : "hud.so_close"
+                }, hud.CurrentCall);
+                hud.Render(ram, state, canvas, width, 0);
+                var previous = canvas.ToArray();
+                hud.Render(ram, state, canvas, width, 0);
+                Assert.True(previous.AsSpan().SequenceEqual(canvas));
+                var hash = new HashCode();
+                hash.AddBytes(canvas);
+                frames.Add(hash.ToHashCode());
+                int sample = Array.IndexOf(samples, t);
+                for (int y = 0; y < height; y++)
+                {
+                    Assert.True(baseline.AsSpan(y * width, left).SequenceEqual(canvas.AsSpan(y * width, left)));
+                    var row = canvas.AsSpan(y * width + left, box);
+                    row.CopyTo(strip.AsSpan(((scene * height + y) * steps + t) * box, box));
+                    if (sample >= 0) row.CopyTo(sheet.AsSpan(((scene * height + y) * 4 + sample) * box, box));
+                }
+            }
+            Assert.True(frames.Count >= 12, $"Only {frames.Count} poses for {scene}");
+        }
+        Save(sheet, box * 4, height * 4, palette, $"{view}-studio");
+        Save(strip, box * steps, height * 4, palette, $"{view}-strip");
     }
 
     // Controlled event examples. The names here are test data, separate from the network smoke.
