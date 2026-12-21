@@ -312,8 +312,8 @@ public partial class NetMatchRunner : Node
         }
         else new Kunio.Client.Debug.DebugFrameSource().Render(_picture.Ram, _rgb);
         if (_backdrop != null)
-            _backdrop.Color = _picture.TakenField || _palette == null || _picture.TakenStadium ? Colors.Black   // E22.p: steady stadium bars
-                : Kunio.Client.Video.Backdrop.FillPillarbox(_rgb, _width, _height);
+            _backdrop.Color = _picture.TakenField || _palette == null || _picture.TakenStadium ? Backdrop.Colour
+                : Backdrop.FillPillarbox(_rgb, _width, _height);
         _blankFrame = _palette != null && SceneTransition.IsBlank(_rgb, _width, _picture.TakenField);
         _image!.SetData(_width, _height, false, Image.Format.Rgb8, _rgb);
         _texture!.Update(_image);

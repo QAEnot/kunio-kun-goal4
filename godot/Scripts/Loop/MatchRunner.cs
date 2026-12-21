@@ -283,11 +283,11 @@ public partial class MatchRunner : Node
                     _match.PaintTakenArt(_rgb, _width, _height);                // E27.i: a custom super's own ball art
                 }
                 if (_versus) _versusArt?.Draw(_rgb, _width, _height, _versusFrames - 1, vehicle: false);
-                // E22.a: a screen other than the field: the bars (and in Fill the frame's place) take its background colour.
+                // The stadium and pitch use the full picture. Only the outer window margins need a background.
                 bool field = _match.TakenField;
                 if (_backdrop != null)
-                    _backdrop.Color = field || _match.TakenStadium ? Colors.Black   // E22.p: the panning crowd made the stadium's edge colour flicker
-                        : Kunio.Client.Video.Backdrop.FillPillarbox(_rgb, _width, _height);
+                    _backdrop.Color = field || _match.TakenStadium ? Backdrop.Colour
+                        : Backdrop.FillPillarbox(_rgb, _width, _height, presentation: _versus && _versusArt != null);
                 if (_frame != null) _frame.Visible = field && FrameArt(field);
                 if (_versus) _versusArt?.DrawVehicle(_rgb, _width, _height);      // E25.af: over the bars, which FillPillarbox has just painted
             }

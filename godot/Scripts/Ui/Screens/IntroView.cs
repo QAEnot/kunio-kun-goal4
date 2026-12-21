@@ -57,9 +57,22 @@ public partial class IntroView : UiScreenView
         int set = _intro.Colours().Set;
         for (int p = 0; p < T358Intro.Positions; p++)
             for (int k = 0; k < 3; k++) extra[(IntroScreen.FirstColour - 64 + p) * 3 + k] = _intro.Rgb(set, p, k);
+        // The logo switches its background slot to white after the flash. Keep the menu navy under the art.
+        if (set != T358Intro.Story) UiColors.BackgroundRgb.CopyTo(extra, (IntroScreen.FirstColour - 64) * 3);
     }
 
     internal bool BlankFrame { get; private set; } = true;
+
+    protected override Color BackgroundColour
+    {
+        get
+        {
+            int level = _intro?.Colours().Level ?? T358Intro.Full;
+            if (level == T358Intro.Full) return base.BackgroundColour;
+            var bg = UiColors.BackgroundRgb;
+            return Color.Color8(T358Intro.Dim(bg[0], level), T358Intro.Dim(bg[1], level), T358Intro.Dim(bg[2], level));
+        }
+    }
 
     protected override void Finish(byte[] rgb)
     {
