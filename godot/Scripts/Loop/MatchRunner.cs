@@ -119,6 +119,7 @@ public partial class MatchRunner : Node
         {
             // E14.n: back from the locker room at half time: the same match, its break ended by the locker room.
             _match = held;
+            if (held.Hud is { } hud) hud.ShowCommentator = settings.Commentator;
             KunioSession.HeldMatch = null;
         }
         else if (!KunioSession.PowerOn && KunioSession.VersusState is { } versus)
@@ -126,7 +127,6 @@ public partial class MatchRunner : Node
             // E14.m: the original's versus screen first (its own RAM, the menu's sound and pads); the match follows from StartState.
             _versus = true;
             _match = new PpuFrameSource(KunioSession.Prg, chr, versus, view);
-            _match.Ppu.SpriteLimit = settings.SpriteLimit;
             if (_palette != null && KunioSession.Config is { } versusConfig)
                 _versusArt = Kunio.Client.Ui.VersusArt.Create(KunioSession.SpriteImage, versusConfig, ClientText.For(settings), ClientText.Font());
         }
@@ -153,6 +153,7 @@ public partial class MatchRunner : Node
         _texture = ImageTexture.CreateFromImage(_image);
         screen.Texture = _texture;
         VideoApplier.Attach(settings, screen);                                  // E4.7.b; the layout uses the texture size
+        SettingsOverlay.Applied += ApplyLocalOptions;
         _backdrop = Kunio.Client.Video.Backdrop.Create(screen.GetParent());      // E22.a: bars in the screen's background colour
         _frame = screen.GetParent().GetNodeOrNull<Kunio.Client.Video.FillFrame>(Kunio.Client.Video.FillFrame.NodeName);
         _audio = new ApuPlayer { Name = "Audio", Log = Array.IndexOf(OS.GetCmdlineUserArgs(), "--audio-log") >= 0 };
@@ -449,8 +450,16 @@ public partial class MatchRunner : Node
         GetTree().Quit(0);
     }
 
+    private void ApplyLocalOptions(ClientSettings settings)
+    {
+        _reader.TapBuffer = settings.TapBuffer;
+        _settings.Commentator = settings.Commentator;
+        if (_match?.Hud is { } hud) hud.ShowCommentator = settings.Commentator;
+    }
+
     public override void _ExitTree()
     {
+        SettingsOverlay.Applied -= ApplyLocalOptions;
         _warmup?.Cancel();
         _match?.Dispose();
     }
@@ -558,7 +567,7 @@ public partial class MatchRunner : Node
 
     private void ObserveOffline(MatchConfig config)
     {
-        if ((!_settings.Referee && FlowPilot.ReportDirectory == null) || config.Mode == MatchMode.PenaltyTraining || KunioSession.SmokeMatchSeconds > 0) return;
+        if (config.Mode == MatchMode.PenaltyTraining || KunioSession.SmokeMatchSeconds > 0) return;
         var series = Kunio.Client.Ui.Screens.TeamSelectView.Series;
         if (series == null || series != s_recordedSeries)
         {
@@ -584,7 +593,6 @@ public partial class MatchRunner : Node
         if (KunioSession.Config != null) s_fieldOpened = true;
         byte[] chr = KunioSession.Chr!;
         _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg!, chr, _view) : new PpuFrameSource(KunioSession.Prg!, chr, KunioSession.StartState!, _view);
-        _match.Ppu.SpriteLimit = _settings.SpriteLimit;                         // the console frame: menus and score screens
         if (KunioSession.Career != null)
         {
             _match.ClassicSimulationFps = _settings.SimulationFps;

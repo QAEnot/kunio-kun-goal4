@@ -74,18 +74,30 @@ public sealed class PadReader
     public void Sample()
     {
         if (!TapBuffer) return;
-        for (int pad = 0; pad < PadBindings.Pads; pad++) _latched[pad] |= Current(pad);
+        for (int pad = 0; pad < PadBindings.Pads; pad++) Buffer(pad, Current(pad));
     }
+
+    // A render frame can poll the network without taking a simulation step.
+    // Keep its presses until that step, but never carry them across the overlay.
+    internal byte Buffer(int pad, byte held)
+    {
+        if (!TapBuffer || (!Overlay && s_blocked))
+        {
+            _latched[pad] = 0;
+            return held;
+        }
+        _latched[pad] |= held;
+        return _latched[pad];
+    }
+
+    internal void ClearTaps() => Array.Clear(_latched);
 
     /// <summary>The pad bytes for this logic step (4 bytes), then clears the latches.</summary>
     public void Read(Span<byte> pads)
     {
         if (pads.Length != PadBindings.Pads) throw new ArgumentException("Four pad bytes are required.", nameof(pads));
-        for (int pad = 0; pad < PadBindings.Pads; pad++)
-        {
-            pads[pad] = (byte)(Current(pad) | (TapBuffer ? _latched[pad] : 0));
-            _latched[pad] = 0;
-        }
+        for (int pad = 0; pad < PadBindings.Pads; pad++) pads[pad] = Buffer(pad, Current(pad));
+        ClearTaps();
     }
 
     /// <summary>
@@ -94,6 +106,7 @@ public sealed class PadReader
     /// </summary>
     public void IgnoreHeld()
     {
+        ClearTaps();
         for (int pad = 0; pad < PadBindings.Pads; pad++) _ignored[pad] = Held(pad);
     }
 

@@ -4,9 +4,8 @@ using Godot;
 namespace Kunio.Client.Settings;
 
 /// <summary>
-/// Applies the video options of <see cref="ClientSettings"/> (E4.7.b): window mode and size, VSync, FPS cap, filter,
-/// and the screen layout (integer scaling, 8:7 aspect, black letterbox). The sprite-per-line limit is a PPU option
-/// (<c>PpuState.SpriteLimit</c>) that the match runner sets. Takes effect immediately; call again after a change.
+/// Applies the video options of <see cref="ClientSettings"/> (E4.7.b): window mode and size, VSync, filter
+/// and screen layout (integer scaling, 8:7 aspect, black letterbox). Call again after a change.
 /// <para>Window modes: <see cref="WindowMode.Fullscreen"/> is Godot's exclusive fullscreen (the display mode may change,
 /// cheapest for weak PCs); <see cref="WindowMode.Borderless"/> is Godot's non-exclusive fullscreen (a borderless window
 /// over the whole screen). Headless runs (smoke tests) have no window: only the engine options and the layout apply.</para>
@@ -15,11 +14,11 @@ public static class VideoApplier
 {
     public const int NesWidth = 256, NesHeight = 240;
 
-    /// <summary>Window mode, size, VSync and FPS cap.</summary>
+    /// <summary>Window mode, size and VSync. Rendering has no separate frame cap.</summary>
     public static void ApplyWindow(ClientSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        Engine.MaxFps = settings.FpsCap;
+        Engine.MaxFps = 0;
         RenderingServer.SetDefaultClearColor(Colors.Black);
         if (DisplayServer.GetName() == "headless") return;
         DisplayServer.WindowSetVsyncMode(settings.VSync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);

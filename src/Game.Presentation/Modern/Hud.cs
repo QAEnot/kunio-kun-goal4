@@ -67,6 +67,10 @@ namespace Kunio.Game.Presentation.Modern
 
         public HudLabels Labels { get; }
 
+        // The local settings overlay can change this while a worker renders a match.
+        private volatile bool _showCommentator = true;
+        public bool ShowCommentator { get => _showCommentator; set => _showCommentator = value; }
+
         /// <summary>Runs every branch of <see cref="Render"/> once on a scratch canvas (pause, countdown, series, every wind direction,
         /// the glyphs of digits and labels), so that the first match frames that need them are not slowed by just-in-time compilation
         /// (E11.f's 8 ms budget). Leaves no state behind.</summary>
@@ -252,7 +256,6 @@ namespace Kunio.Game.Presentation.Modern
             int inset = compact ? 0 : 1;
             int mapOffset = (height - MapHeight) / 2;
             Box(canvas, width, left, top + inset, clock, height - 2 * inset);
-            Box(canvas, width, right, top + inset, width - right - left, height - 2 * inset);
             Box(canvas, width, map - 1, top + inset, MapWidth + 2, height - 2 * inset);
             Clock(ram, state, canvas, width, left + (compact ? 3 : 6), top + (compact ? 3 : 4));
             if (!compact) Box(canvas, width, left + clock + 1, top + 1, map - 3 - left - clock, Height - 2);
@@ -279,7 +282,11 @@ namespace Kunio.Game.Presentation.Modern
                 }
                 MiniMap(ram, state.Humans, canvas, width, map, top + mapOffset);
             }
-            Broadcast(canvas, width, right, top, width - right - left, compact);
+            if (ShowCommentator)
+            {
+                Box(canvas, width, right, top + inset, width - right - left, height - 2 * inset);
+                Broadcast(canvas, width, right, top, width - right - left, compact);
+            }
         }
 
         // 07:DE83..DEAD checks all four LOSS bytes, including the fraction.

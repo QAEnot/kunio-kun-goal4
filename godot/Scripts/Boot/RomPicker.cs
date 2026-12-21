@@ -331,25 +331,38 @@ public partial class RomPicker : Control
         var other = new ConfigFile();
         other.SetValue("rom", "path", "C:/keep/me.nes");
         other.SetValue("video", "unknown_key", 7);
+        other.SetValue("video", "fps_cap", 60);
+        other.SetValue("video", "sprite_limit", true);
+        other.SetValue("network", "referee", false);
         other.Save(path);
         var store = new SettingsStore(path);
+        if (!store.Load().Commentator) throw new InvalidOperationException("Commentator missing on upgrade.");
         var changed = new ClientSettings
         {
             WindowMode = WindowMode.Borderless, WindowWidth = 1280, WindowHeight = 960, IntegerScaling = false,
-            Aspect = AspectMode.SquarePixels, Screen = ScreenFormat.Classic, Filter = ScreenFilter.Linear, VSync = false, FpsCap = 144, SimulationFps = 60, SpriteLimit = false,
-            MasterVolume = 35, TapBuffer = true, Language = "ru",
+            Aspect = AspectMode.SquarePixels, Screen = ScreenFormat.Classic, Filter = ScreenFilter.Linear, VSync = false, SimulationFps = 60,
+            MasterVolume = 35, TapBuffer = true, Language = "ru", Commentator = false,
         };
         store.Save(changed);
         ClientSettings back = store.Load();
         var check = new ConfigFile();
         check.Load(path);
         bool kept = (string)check.GetValue("rom", "path", "") == "C:/keep/me.nes" && (int)check.GetValue("video", "unknown_key", 0) == 7;
-        var bad = new ClientSettings { WindowWidth = 10, FpsCap = 75, SimulationFps = 45, MasterVolume = 300 };
-        bool clamped = bad.Validate() && bad.WindowWidth == ClientSettings.MinWidth && bad.FpsCap == 0 && bad.SimulationFps == 20 && bad.MasterVolume == 100;
+        var bad = new ClientSettings { WindowWidth = 10, SimulationFps = 45, MasterVolume = 300 };
+        bool clamped = bad.Validate() && bad.WindowWidth == ClientSettings.MinWidth && bad.SimulationFps == 20 && bad.MasterVolume == 100;
         bool defaults = new SettingsStore("user://does-not-exist.cfg").Load().Equals(new ClientSettings());
         DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(path));
         if (!back.Equals(changed) || !kept || !clamped || !defaults)
             throw new InvalidOperationException($"settings round trip: equal={back.Equals(changed)} kept={kept} clamped={clamped} defaults={defaults}");
+        var reader = new PadReader(PadBindings.Defaults()) { TapBuffer = back.TapBuffer };
+        reader.Buffer(0, PadBits.A);
+        if (reader.Buffer(0, 0) != PadBits.A || reader.Buffer(0, PadBits.Right) != (PadBits.A | PadBits.Right))
+            throw new InvalidOperationException("Tap missed between simulation steps.");
+        reader.ClearTaps();
+        if (reader.Buffer(0, 0) != 0) throw new InvalidOperationException("Tap repeated on the next step.");
+        reader.TapBuffer = false;
+        reader.Buffer(0, PadBits.A);
+        if (reader.Buffer(0, 0) != 0) throw new InvalidOperationException("Tap buffered while disabled.");
         GD.Print("KUNIO SMOKE SETTINGS ok");
     }
 
@@ -395,7 +408,10 @@ public partial class RomPicker : Control
             bool relabelled = ru > 0 && s.Language == "ru" && title == "Настройки" && ((Kunio.Client.Ui.UiValueRow)menu.Rows["window"]).Values[0] == "В окне";
             if (!relabelled) throw new InvalidOperationException($"options language: index {ru}, setting '{s.Language}', title '{title}'");
 
-            bool integer = !s.IntegerScaling, vsync = !s.VSync, limit = !s.SpriteLimit, tap = !s.TapBuffer;
+            if (menu.Rows.ContainsKey("fps") || menu.Rows.ContainsKey("sprites") || menu.Rows.ContainsKey("referee")
+                || menu.Rows["screen"].Y >= menu.Rows["size"].Y || menu.Rows["size"].Y >= menu.Rows["integer"].Y)
+                throw new InvalidOperationException("Unexpected settings rows or order.");
+            bool integer = !s.IntegerScaling, vsync = !s.VSync, tap = !s.TapBuffer;
             Set("window", 2);
             Set("screen", 2);
             Set("size", Kunio.Client.Ui.Screens.SettingsMenuScreen.SizesWith(s.WindowWidth, s.WindowHeight).IndexOf((1280, 960)));
@@ -413,21 +429,36 @@ public partial class RomPicker : Control
             Set("aspect", 1);
             Set("filter", 1);
             Set("vsync", vsync ? 0 : 1);
-            Set("fps", 3);
             Set("simulation_fps", 1);
-            Set("sprites", limit ? 0 : 1);
             Set("volume", 7);
             Set("tap", tap ? 0 : 1);
             Set("shots", 1);
             Set("skills", 1);                                                    // E32.f
-            bool referee = !s.Referee;
-            Set("referee", referee ? 0 : 1);
-            if (s.Referee != referee) throw new InvalidOperationException("options: referee was not changed");
+            Set("commentator", 1);
+            if (ClientText.CreateHud(s).ShowCommentator) throw new InvalidOperationException("Commentator still on.");
+            Set("commentator", 0);
+            if (!ClientText.CreateHud(s).ShowCommentator) throw new InvalidOperationException("Commentator still off.");
             bool video = s.WindowMode == WindowMode.Borderless && s.WindowWidth == 1280 && s.WindowHeight == 960 && s.IntegerScaling == integer
-                && s.Aspect == AspectMode.SquarePixels && s.Screen == ScreenFormat.Classic && s.Filter == ScreenFilter.Linear && s.VSync == vsync && s.FpsCap == 144 && s.SimulationFps == 30
-                && s.SpriteLimit == limit && s.MasterVolume == 35 && s.TapBuffer == tap && s.ShotRule == Kunio.Game.Core.Flow.ShotRule.Original
+                && s.Aspect == AspectMode.SquarePixels && s.Screen == ScreenFormat.Classic && s.Filter == ScreenFilter.Linear && s.VSync == vsync && s.SimulationFps == 30
+                && s.MasterVolume == 35 && s.TapBuffer == tap && s.ShotRule == Kunio.Game.Core.Flow.ShotRule.Original
                 && s.SkillRule == Kunio.Game.Core.Flow.SkillRule.Original;
             if (shots != null) { Directory.CreateDirectory(shots); options.Redraw(); options.SavePng(Path.Combine(shots, "e22e-settings.png")); }
+
+            menu.InRoom = true;
+            menu.Relabel(menu.Text);
+            const int helpY = Ui.Screens.SettingsMenuScreen.MainHintY;
+            if (!menu.Rows.ContainsKey("leave") || !menu.Rows.ContainsKey("commentator") || menu.Rows["back"].Y + 8 >= helpY)
+                throw new InvalidOperationException("Room settings overlap the help text.");
+            foreach (string row in new[] { "integer", "aspect", "tap" })
+            {
+                menu.Pointer(40, menu.Rows[row].Y, click: false);
+                options.Redraw();
+                if (!options.Canvas.Pixels.AsSpan(helpY * options.Canvas.Width).Contains(Ui.UiColors.Tab))
+                    throw new InvalidOperationException($"Missing settings hint for {row}.");
+                if (shots != null) options.SavePng(Path.Combine(shots, $"e22u-{row}.png"));
+            }
+            menu.InRoom = false;
+            menu.Relabel(menu.Text);
 
             Focus("controls");
             Tap(PadBits.A);

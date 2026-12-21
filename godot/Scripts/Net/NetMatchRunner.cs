@@ -39,7 +39,6 @@ public partial class NetMatchRunner : Node
     private const int MaxQueued = 6, KeepQueued = 3, MaxStepsPerFrame = 4;
 
     private readonly NesClock _clock = new();
-    private readonly byte[] _pads = new byte[4];
     private readonly byte[] _stepPads = new byte[4];
     private readonly List<int> _writes = new();
     private readonly byte[] _colours = new byte[PpuFrameSource.ExtraColours];
@@ -89,13 +88,12 @@ public partial class NetMatchRunner : Node
         _tap = tap;
         AddChild(NoticeBanner.For(client, _text));                                      // E29.i
         _config = client.LastStart.Config;
-        _reader = new PadReader(PadBindings.Load()) { TapBuffer = settings.TapBuffer };
+        _reader = new PadReader(PadBindings.Load()) { TapBuffer = NetSession.SmokeSeconds > 0 || settings.TapBuffer };
         _reader.IgnoreHeld();
         if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
         ClassicViewRule? view = _palette == null ? null : _config.ViewRule;
         byte[] start = tap.Inner.SaveState();
         _picture = new PpuFrameSource(KunioSession.Prg, KunioSession.Chr, start.AsSpan(0, ClassicMatch.StateSize), view);
-        _picture.Ppu.SpriteLimit = settings.SpriteLimit;
         _picture.Rules = MatchRules.ForNetplay(_config);
         _picture.LoadSnapshot(start);
         _picture.UseStadium(KunioSession.Stadium);                              // E22.c: T358's stadium screens and GOAL! band
@@ -142,11 +140,19 @@ public partial class NetMatchRunner : Node
         _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless");
         AddChild(_audio);
         client.MatchEnded += OnMatchEnded;
+        SettingsOverlay.Applied += ApplyLocalOptions;
         GD.Print($"NetMatch: human {client.HumanNumber}, start step {_drawn}, view {view?.ToString() ?? "debug"}");
+    }
+
+    private void ApplyLocalOptions(ClientSettings settings)
+    {
+        _reader.TapBuffer = settings.TapBuffer;
+        if (_picture.Hud is { } hud) hud.ShowCommentator = settings.Commentator;
     }
 
     public override void _ExitTree()
     {
+        SettingsOverlay.Applied -= ApplyLocalOptions;
         if (_client != null) _client.MatchEnded -= OnMatchEnded;
         _picture?.Dispose();
     }
@@ -169,12 +175,13 @@ public partial class NetMatchRunner : Node
         if (_leaving) return;
         long micros = (long)(delta * 1_000_000);
         _elapsedUsec += micros;
-        _reader.Sample();
-        _reader.Read(_pads);
-        byte own = NetSession.SmokeSeconds > 0 ? NetSession.SmokePad(0) : NetDebugSmoke.OwnPad() ?? _pads[0];
-        NetSession.Tick(own);
+        long? due = _client.Match?.Clock.DueUnits;
+        byte own = NetSession.SmokeSeconds > 0 ? NetSession.SmokePad(0) : NetDebugSmoke.OwnPad() ?? _reader.Current(0);
+        NetSession.Tick(_reader.Buffer(0, own));
         if (_leaving) return;
         if (_client.Match is not { } match) { OnMatchEnded(); return; }
+        // Tick polls every frame. Only a step or clock reset consumes the buffered input.
+        if (match.Clock.DueUnits != due || match.Session.InHeldBreak) _reader.ClearTaps();
 
         DrawNewSteps(match.Session);
         int frames = _clock.Advance(micros);

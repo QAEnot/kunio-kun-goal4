@@ -74,7 +74,7 @@ public static partial class NetSession
         var text = Kunio.Client.Settings.ClientText.For(settings);
         var registry = KunioSession.Content?.Teams;
         var teams = registry?.Entries;
-        string? stats = settings.Referee && SmokeSeconds == 0 ? ProjectSettings.GlobalizePath("user://referee") : null;
+        string? stats = SmokeSeconds == 0 ? ProjectSettings.GlobalizePath("user://referee") : null;
         if (relay)
         {
             string label = text.Format("net.med.room_name", roomName);

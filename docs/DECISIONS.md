@@ -26,6 +26,7 @@ the linked file.
   [E19.j](../tasks/E19-fill-view/j-sprite-frame/TASK.md)
 
 ## Game flow, modes, UI
+- 2026-12-21: settings show aspect ratio before window size. No render cap or sprite limit. Local and listen-server match reporting is on by default. HUD commentary has its own local switch, on by default. [E22.u](../tasks/E22-screen-polish/u-settings-review/NOTES.md)
 - 2026-11-25: series pool (12 teams + Japan split into Japan 1/2), autoban, player stats on the lineup screen.
   [E13](../tasks/E13-game-flow/GROUP.md), [E14](../tasks/E14-new-ui/GROUP.md)
 - 2026-12-01: half 120-600 s, overtime half 30-600 s; no win limit; used teams marked, not blocked; pause shows its
