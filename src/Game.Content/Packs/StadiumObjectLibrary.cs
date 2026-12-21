@@ -35,7 +35,7 @@ public sealed record StadiumPreset(Guid Id, string Name, StadiumObject Item)
         return Layers().Select(o =>
         {
             int ow = Math.Max(o.Minimum, Fit(o.Width)), oh = Math.Max(o.Minimum, Fit(o.Height));
-            return o.Copy() with { Group = group, Hidden = false, Locked = false, Stands = stands,
+            return o.Copy() with { Timeline = o.Timeline?.Scale(numerator, denominator), Group = group, Hidden = false, Locked = false, Stands = stands,
                 X = Math.Min(w - ow, x + Fit(o.X - left)), Y = Math.Min(h - oh, y + Fit(o.Y - top)),
                 Width = ow, Height = oh, Picture = o.Picture?.FitInside(w, h) };
         }).ToArray();
@@ -56,7 +56,10 @@ public sealed record StadiumPreset(Guid Id, string Name, StadiumObject Item)
         }
         int x = source.Stands == stands ? source.X : ((stands ? 288 : w) - width) / 2;
         int y = source.Stands == stands ? source.Y : stands ? 144 - height : 0;
-        return source with { Stands = stands, Width = width, Height = height, X = Math.Clamp(x, 0, w - width),
+        return source with { Stands = stands, Width = width, Height = height,
+            Timeline = source.Width == width && source.Height == height ? source.Timeline :
+                source.Width * height > source.Height * width ? source.Timeline?.Scale(width, source.Width) :
+                source.Timeline?.Scale(height, source.Height), X = Math.Clamp(x, 0, w - width),
             Y = Math.Clamp(y, 0, h - height), Picture = source.Picture?.FitInside(w, h) };
     }
 }

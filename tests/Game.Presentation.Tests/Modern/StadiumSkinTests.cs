@@ -8,6 +8,54 @@ namespace Kunio.Game.Presentation.Tests;
 public sealed class StadiumSkinTests
 {
     [Fact]
+    public void SharedClockMovesOnlyVisibleLayersAndRestartsClips()
+    {
+        var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], new byte[StadiumSkin.StandSize], new byte[6], 0);
+        var owners = new byte[StadiumSkin.StandSize];
+        owners[12] = 5;
+        skin.AddMovingPicture(true, 10, 0, 1, 1, owners, 1, [1], _ => [0x12]);
+        skin.SetLayerClock(1, (t, _, _) => t < 5 ? ((int)t, (int)t, 0) : null);
+        skin.AddAnimation(true, 20, 0, 1, 1, owners, 2, 1, 1, [1, 1], StadiumSkin.Playback.Once,
+            StadiumSkin.Activation.Goal, i => new byte[] { (byte)(0x21 + i) });
+        skin.SetLayerClock(2, (t, _, _) => t < 2 ? null : ((int)(t - 2), -8, 1));
+        byte At(int x, int y = 0) => skin.StandPixel(x, y, 0x0F, 0x30);
+        skin.ShowCloth(0);
+        Assert.Equal(0x11, At(10));
+        skin.ShowCloth(1);
+        Assert.Equal(0x0F, At(10));
+        Assert.Equal(0x11, At(11));
+        skin.ShowCloth(2);
+        Assert.Equal(0x0F, At(12));
+        Assert.Equal(0x20, At(12, 1));
+        skin.ShowCloth(3);
+        Assert.Equal(0x21, At(12, 1));
+        skin.ShowCloth(5);
+        Assert.Equal(0x0F, At(13));
+        skin.ShowCloth(2);
+        Assert.Equal(0x20, At(12, 1));
+    }
+
+    [Fact]
+    public void MovingCrowdFollowsEventClockAndClampsAtMapEdge()
+    {
+        var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], new byte[StadiumSkin.StandSize], new byte[6], 0);
+        skin.AddCrowd(true, 2, 1, 12, 14, new byte[StadiumSkin.StandSize], 1, 1, true,
+            [[2],[2],[2],[2],[2]], (r, _) => Enumerable.Repeat((byte)(0x11 + r), 336).ToArray(), moving: true);
+        skin.SetLayerClock(1, (t, trigger, elapsed) =>
+            trigger == StadiumSkin.Activation.AwayGoal && elapsed >= 4 ? (elapsed - 4, 800, -5) : null);
+        Assert.True(skin.HasCrowd);
+        byte At() => skin.StandPixel(511, 0, 0x0F, 0x30);
+        skin.ShowDecorations(400, 4, 0, StadiumSkin.Reaction.Goal);
+        Assert.Equal(0x0F, At());
+        skin.ShowDecorations(401, 3, 1, StadiumSkin.Reaction.Goal);
+        Assert.Equal(0x0F, At());
+        skin.ShowDecorations(402, 4, 1, StadiumSkin.Reaction.Goal);
+        Assert.Equal(0x11, At());
+        skin.ShowCloth(405);
+        Assert.Equal(0x0F, At());
+    }
+
+    [Fact]
     public void VariableFrameLengthsLoopReverseAndHold()
     {
         int[] Frames(StadiumSkin.Playback mode) => Enumerable.Range(0, 10)

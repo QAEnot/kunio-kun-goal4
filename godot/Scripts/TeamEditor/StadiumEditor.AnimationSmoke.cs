@@ -10,8 +10,69 @@ namespace Kunio.Client.TeamEditor;
 public partial class StadiumEditor
 {
     // TeamEditorSmoke runs against a private, disposable mods folder.
+    private void SmokeSceneTracks()
+    {
+        var picture = new StadiumPicture(1, 1, new byte[] { 0x31 });
+        var item = new StadiumObject(StadiumObjectKind.Picture, true, 10, 4, 8, 8, 1, 2) { Picture = picture };
+        Open(NewFile() with { Objects = [item, item with { X = 60 }] });
+        ObjectMode(true);
+        SelectItem(0);
+        OpenTracks();
+        _timeLength.Value = 90;
+        SetPeriod();
+        _startAt.Value = 10;
+        _spanTicks.Value = 30;
+        SetSegment(true);
+        Seek(30);
+        _shiftX.Value = 20;
+        SetPosition(false);
+        _partners.Add(1);
+        SyncSegments();
+        Seek(20);
+        byte Ink(int x) => _stageSkin!.StandPixel(x, 4, 0x0F, 0x30);
+        if (Ink(10) != 0x0F || Ink(20) != 0x30 || Ink(60) != 0x30 || _shiftX.Value != 10)
+            throw new InvalidOperationException("Motion key, shared clock or static ghost");
+        Seek(5);
+        if (Ink(10) != 0x0F || Ink(60) != 0x0F) throw new InvalidOperationException("Layer start delay");
+        _timeEvent.Selected = (int)ClipTrigger.AwayGoal;
+        Seek(4);
+        _spanTicks.Value = 12;
+        SetSegment(true);
+        _shiftX.Value = 32;
+        SetPosition(false);
+        Seek(18);
+        _spanTicks.Value = 4;
+        SetSegment(true);
+        if (CurrentSegment?.Start != 18) throw new InvalidOperationException("Second reaction");
+        TimeHistory(_timePast, _timeFuture);
+        if (CurrentSegment != null) throw new InvalidOperationException("Track undo");
+        TimeHistory(_timeFuture, _timePast);
+        Seek(4);
+        if (Ink(42) != 0x30) throw new InvalidOperationException("Away trigger");
+        _runTime.ButtonPressed = true;
+        TickTime(0.25);
+        if (_frameAt != 19 || Ink(10) != 0x30) throw new InvalidOperationException("Timeline playback");
+        ApplyTracks();
+        var skin = StadiumChoice.Skin(_draft)!;
+        skin.ShowDecorations(82, 4, 1);
+        if (skin.StandPixel(42, 4, 0x0F, 0x30) != 0x30) throw new InvalidOperationException("Match timeline");
+        var template = Presets.AddLayers("Timed pair", _draft.Objects);
+        var pair = Presets.Entries.Single(p => p.Id == template).PlaceAll(true, "Timed");
+        Presets.Remove(template);
+        if (pair[0].Timeline?.Segments.Length != 3 || pair[1].Timeline?.Period != 90)
+            throw new InvalidOperationException("Library lost timeline");
+        OpenTracks();
+        RemoveSegment();
+        _timeWindow!.Hide();
+        if (_draft.Objects[0].Timeline?.Segments.Length != 3) throw new InvalidOperationException("Discard timeline");
+        Restore(_undo, _redo);
+        if (_draft.Objects.Any(o => o.Timeline != null)) throw new InvalidOperationException("Scene undo");
+        GD.Print("KUNIO SMOKE SCENE TIMELINE movement, segments, sync, event, seek, history, discard, library and match OK");
+    }
+
     private void SmokeLayersAndAnimation()
     {
+        SmokeSceneTracks();
         Open(NewFile());
         ObjectMode(true);
         var red = Enumerable.Repeat((byte)0x17, 16 * 12).ToArray();

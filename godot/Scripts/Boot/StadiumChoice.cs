@@ -31,22 +31,31 @@ internal static class StadiumChoice
             return badge;
         }
         bool animated = animate && design.Objects.Any(o => !o.Hidden && (o.Slides is { Length: > 1 } || o.Crowd is { Enabled: true }));
-        bool overlays = design.Objects.Any(o => !o.Hidden && (o.Cloth != null || o.Effect != null || o.Animation != null));
+        bool overlays = design.Objects.Any(o => !o.Hidden && (o.Cloth != null || o.Effect != null || o.Animation != null || (animate && o.Timeline != null)));
         var fieldOwners = animated || overlays ? new byte[field.Length] : null;
         var standOwners = animated || overlays ? new byte[stands.Length] : null;
         for (int i = 0; i < design.Objects.Length; i++)
         {
             var item = design.Objects[i];
-            if (item.Hidden || item.Cloth != null || item.Effect != null || item.Animation != null) continue;
+            if (item.Hidden || item.Cloth != null || item.Effect != null || item.Animation != null || (animate && item.Timeline != null)) continue;
             item.Draw(item.Stands ? stands : field, font, Badge, item.Stands ? standOwners : fieldOwners,
                 (byte)(i + 1), i == selected && item.Slides != null ? slide : 0);
         }
         var skin = new StadiumSkin(field, stands, design.Colours, design.Pattern, design.Tiles);
         if (!animated && !overlays) return skin;
+        byte[]? scratch = null;
         for (int i = 0; i < design.Objects.Length; i++)
         {
             var item = design.Objects[i];
             if (item.Hidden) continue;
+            var timeline = animate ? item.Timeline : null;
+            byte owner = (byte)(i + 1);
+            void Bind()
+            {
+                if (timeline != null)
+                    skin.SetLayerClock(owner, (tick, trigger, elapsed) =>
+                        timeline.Sample(tick, (ClipTrigger)trigger, elapsed));
+            }
             if (item.Animation is { } clip)
             {
                 var trigger = !animate && selected == i ? StadiumSkin.Activation.Always : (StadiumSkin.Activation)clip.Trigger;
@@ -54,6 +63,7 @@ internal static class StadiumChoice
                     (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1), clip.Width, clip.Height,
                     clip.Frames.Select(f => f.Ticks).ToArray(), (StadiumSkin.Playback)clip.Mode, trigger,
                     index => clip.Frames[index].Pixels);
+                Bind();
                 continue;
             }
             if (item.Effect is { } fx)
@@ -67,6 +77,7 @@ internal static class StadiumChoice
                 skin.AddEffect(item.Stands, item.X, item.Y, item.Width, item.Height,
                     (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1), kind, item.Primary, item.Secondary,
                     fx.Side, fx.Speed, fx.Density, fx.GoalOnly);
+                Bind();
                 continue;
             }
             if (item.Cloth is { } motion)
@@ -78,14 +89,39 @@ internal static class StadiumChoice
                     (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1), flag, motion.Amplitude, motion.Ticks,
                     durations, index => flag ? item.FlagPixels(item.ResolveBadge(Badge)) :
                         item.BannerPixels(font, animate ? index : page));
+                Bind();
                 continue;
             }
             if (!animate) continue;
             if (item.Crowd is { Enabled: true } crowd)
+            {
                 skin.AddCrowd(item.Stands, item.X, item.Y, item.Width, item.Height,
                     (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1), crowd.Side, crowd.Wave,
                     crowd.Reactions.Select(clip => clip.Select(f => f.Ticks).ToArray()).ToArray(),
-                    (r, f) => item.FanPixels(crowd.Reactions[r][f]));
+                    (r, f) => item.FanPixels(crowd.Reactions[r][f]), moving: timeline != null);
+                Bind();
+                continue;
+            }
+            if (timeline != null)
+            {
+                // Capture only the layer's pixels. Its original location must stay transparent when it moves.
+                byte[] Page(int page)
+                {
+                    if (item.Kind == StadiumObjectKind.Banner) return item.BannerPixels(font, page);
+                    scratch ??= new byte[StadiumSkin.PitchSize];
+                    Array.Clear(scratch);
+                    (item with { X = 0, Y = 0, Stands = false }).Draw(scratch, font, Badge);
+                    byte[] pixels = new byte[item.Width * item.Height];
+                    for (int row = 0; row < item.Height; row++)
+                        Array.Copy(scratch, row * StadiumFile.PitchWidth, pixels, row * item.Width, item.Width);
+                    return pixels;
+                }
+                skin.AddMovingPicture(item.Stands, item.X, item.Y, item.Width, item.Height,
+                    (item.Stands ? standOwners : fieldOwners)!, owner,
+                    item.Slides?.Select(s => s.Seconds).ToArray() ?? [1], Page);
+                Bind();
+                continue;
+            }
             if (item.Slides is not { Length: > 1 } pages) continue;
             skin.AddBoard(item.Stands, item.X, item.Y, item.Width, item.Height,
                 (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1),

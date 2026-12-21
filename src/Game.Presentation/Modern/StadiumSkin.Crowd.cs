@@ -25,7 +25,8 @@ namespace Kunio.Game.Presentation.Modern
         }
 
         private readonly List<Section> _sections = new List<Section>();
-        public bool HasCrowd => _sections.Count != 0;
+        private bool _movingCrowd;
+        public bool HasCrowd => _movingCrowd || _sections.Count != 0;
         public bool HasReactions => HasCrowd || _hasEffects;
         private int _goalFrame = -1;
         private bool _onGoalScreen;
@@ -34,7 +35,7 @@ namespace Kunio.Game.Presentation.Modern
         private Reaction _event;
 
         public void AddCrowd(bool stands, int x, int y, int width, int height, byte[] owners, byte owner,
-            int side, bool wave, int[][] durations, Func<int, int, byte[]> sprite)
+            int side, bool wave, int[][] durations, Func<int, int, byte[]> sprite, bool moving = false)
         {
             int stride = stands ? StandWidth : FieldLayer.Width;
             byte[] layer = stands ? _stands : _field;
@@ -43,7 +44,7 @@ namespace Kunio.Game.Presentation.Modern
                 throw new ArgumentException("Invalid crowd section");
             var section = new Section { Side = side, Layer = layer, Groups = new Phase[wave ? 8 : 1] };
             for (int i = 0; i < section.Groups.Length; i++) section.Groups[i] = new Phase();
-            for (int j = 0; j < height; j++)
+            for (int j = 0; !moving && j < height; j++)
             for (int i = 0; i < width; i++)
             {
                 int dest = (y + j) * stride + x + i;
@@ -66,8 +67,23 @@ namespace Kunio.Game.Presentation.Modern
                 }
                 section.Timeline[r] = ticks.ToArray();
             }
-            _sections.Add(section);
+            if (moving)
+            {
+                RegisterOverlay(new MovingFans { X = x, Y = y, Width = width, Height = height, Owner = owner,
+                    Stride = stride, Data = section }, stands, owners);
+                _movingCrowd = true;
+            }
+            else _sections.Add(section);
         }
+
+        private static Reaction Response(int supported, Reaction reaction, int side) => supported == side ? reaction : reaction switch
+        {
+            Reaction.Victory => Reaction.Loss,
+            Reaction.Goal => Reaction.Loss,
+            Reaction.Loss => Reaction.Victory,
+            Reaction.Miss => Reaction.Goal,
+            _ => Reaction.Idle
+        };
 
         public bool ShowCrowd(Reaction reaction, int side, long frame, bool still = false)
         {
@@ -75,14 +91,7 @@ namespace Kunio.Game.Presentation.Modern
             bool changed = false;
             foreach (var section in _sections)
             {
-                var response = section.Side == side ? reaction : reaction switch
-                {
-                    Reaction.Victory => Reaction.Loss,
-                    Reaction.Goal => Reaction.Loss,
-                    Reaction.Loss => Reaction.Victory,
-                    Reaction.Miss => Reaction.Goal,
-                    _ => Reaction.Idle
-                };
+                var response = Response(section.Side, reaction, side);
                 byte[][] clip = section.Timeline[(int)response];
                 for (int i = 0; i < section.Groups.Length; i++)
                 {

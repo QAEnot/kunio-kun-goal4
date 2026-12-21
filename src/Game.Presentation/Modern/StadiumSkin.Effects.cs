@@ -39,7 +39,7 @@ namespace Kunio.Game.Presentation.Modern
 
             public override bool Advance(long frame, int goalFrame, int scorer)
             {
-                bool active = goalFrame >= 0 && goalFrame < 120 && (Side < 0 || Side == scorer);
+                bool active = (Clock != null && GoalOnly) || (goalFrame >= 0 && goalFrame < 120 && (Side < 0 || Side == scorer));
                 int tick;
                 if (GoalOnly && !active) tick = -1;
                 else if (Kind == Decoration.Confetti) tick = goalFrame * (Speed + 5) / 10;
