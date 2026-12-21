@@ -70,10 +70,14 @@ namespace Kunio.Game.Presentation.Modern
                 " rr..rr ", "  ++++  ", "   ##   ");
             Detail(Commentary.Expression.Dazzled, 2, 3, 7, " *    * ", "*+*..*+*", " *    * ", "  .##.  ", "  .rr.  ");
             Detail(Commentary.Expression.Furious, 0, 3, 7, "##    ##", " +#..#+ ", " +#..#+ ", "  ....  ", "  .##.  ", "  #..#  ");
+            Detail(Commentary.Expression.BitingLip, 0, 3, 7, " ##  ## ", " +#..#+ ", " ++..++ ", " .####. ", " .++++. ", "  ####  ");
+            Detail(Commentary.Expression.Screaming, 0, 3, 7, " ++  ++ ", " ##..## ", " ++..++ ", "r.####.r", " .#rr#. ", "  ####  ");
+            Detail(Commentary.Expression.Relieved, 0, 3, 7, " ..  .. ", " ...... ", " ##..## ", "rr....rr", " .#..#. ", "  .##.  ");
+            Detail(Commentary.Expression.Stunned, 0, 3, 7, "+++  +++", "+#+..+#+", "+++..+++", " ...... ", " .####. ", "  ....  ");
         }
 
         /// <summary>Call once after a displayed, unpaused match step. Rendering multiple NMIs does not advance the face.</summary>
-        public void Advance(ReadOnlySpan<byte> ram, IReadOnlyList<MatchFact> facts, HumanControl? humans = null)
+        public void Advance(ReadOnlySpan<byte> ram, IReadOnlyList<MatchFact> facts, HumanControl? humans = null, int? shootoutKick = null)
         {
             bool shootout = (ram[0x57] & 0x20) != 0;
             var setup = Commentary.Restart.None;
@@ -82,7 +86,28 @@ namespace Kunio.Game.Presentation.Modern
                 if (shootout) setup = Commentary.Restart.Penalty;
                 else if (ram[0x55B] != 0) setup = Commentary.Restart.FreeKick;
             }
-            _commentary.Advance(ram[0x559], Loss(ram), facts, setup, ram[0x5CC]);
+            int Goals(byte score) => 10 * (score >> 4) + (score & 15);
+            int margin = Goals(ram[0x52E]) - Goals(ram[0x52F]);
+            if (margin < 0) margin = -margin;
+            int seconds = !shootout && (ram[0x59] == 2 || ram[0x59] == 3 || ram[0x59] == 6)
+                ? 60 * ram[0x5C1] + 10 * ram[0x5C0] + ram[0x5BF] : -1;
+            var whistle = Commentary.Whistle.None;
+            if (ram[0x58] == 0 && ram[0x59] == 3)
+            {
+                // 07:D77E and 07:C89C. A shootout catch also writes $40.
+                if (!shootout && ram[0x5C] == 0x40)
+                    whistle = BannerFor(ram) switch
+                    {
+                        MatchBanner.GameSet => Commentary.Whistle.Final,
+                        MatchBanner.Shootout => Commentary.Whistle.Penalties,
+                        _ => Commentary.Whistle.Interval
+                    };
+                // Penalties.Setup compares completed pairs. Give the last kick its own call first.
+                else if (shootout && shootoutKick is int kick && kick >= Penalties.Kicks - 1 &&
+                    (kick & 1) != 0 && margin != 0 && ram[0x5E2] >= 14)
+                    whistle = Commentary.Whistle.Final;
+            }
+            _commentary.Advance(ram[0x559], Loss(ram), facts, setup, ram[0x5CC], seconds, margin, whistle);
             if (_commentary.Speaking && _commentary.Age != 0) return;
             ActorName = null;
             int actor = _commentary.Actor;
@@ -106,6 +131,18 @@ namespace Kunio.Game.Presentation.Modern
             int start = (_nameElements.Length - count) * Clamp(_commentary.Age - 4, 0, 16) / 16;
             int end = start + count == _nameElements.Length ? ActorName.Length : _nameElements[start + count];
             Draw(canvas, width, centre - 4 * count, y, ActorName.Substring(_nameElements[start], end - _nameElements[start]), Accent);
+        }
+
+        private void CaptionLines(Span<byte> canvas, int width, int centre, int y, string call, int cells)
+        {
+            if (call.Length <= cells) CallLine(canvas, width, centre, y - 4, call, cells);
+            else
+            {
+                int split = call.LastIndexOf(' ', cells);
+                if (split < 1) split = cells;
+                CallLine(canvas, width, centre, y - 9, call.Substring(0, split), cells);
+                CallLine(canvas, width, centre, y + 1, call.Substring(split).TrimStart(), cells);
+            }
         }
 
         private void CallLine(Span<byte> canvas, int width, int centre, int y, string line, int cells)
@@ -147,10 +184,13 @@ namespace Kunio.Game.Presentation.Modern
             switch (_commentary.Face)
             {
                 case Commentary.Expression.Nervous:
+                case Commentary.Expression.BitingLip:
                     Stamp(canvas, width, x + 12 * scale, y + (5 + dy) * scale, scale, 0x3C, stackalloc byte[] { 4, 4, 14, 14, 4 });
                     break;
                 case Commentary.Expression.Dazzled:
                 case Commentary.Expression.Surprised:
+                case Commentary.Expression.Screaming:
+                case Commentary.Expression.Stunned:
                     Stamp(canvas, width, x - 3, y + (1 + dy) * scale, scale, Accent, stackalloc byte[] { 4, 4, 31, 4, 4 });
                     break;
                 case Commentary.Expression.Furious:
@@ -158,6 +198,7 @@ namespace Kunio.Game.Presentation.Modern
                     break;
                 case Commentary.Expression.Grinning:
                 case Commentary.Expression.Delighted:
+                case Commentary.Expression.Relieved:
                     Stamp(canvas, width, x + 15 * scale + 3, y + dy * scale, scale, 0x26, stackalloc byte[] { 10, 31, 31, 14, 4 });
                     break;
             }
@@ -177,6 +218,12 @@ namespace Kunio.Game.Presentation.Modern
             int right = left + size - 1;
             int centre = left + size / 2;
             bool portrait = _portraits.TryGetValue(_commentary.Face, out byte[]? pixels);
+            var scene = _commentary.Studio;
+            if (portrait && (scene == Commentary.Scene.Tea || scene == Commentary.Scene.Jump || scene == Commentary.Scene.Bottle))
+            {
+                StudioScene(canvas, width, left, top, size, compact, pixels!);
+                return;
+            }
             if (portrait)
             {
                 int px = compact ? centre - PortraitWidth / 2 : right - 4 - PortraitWidth * scale;
@@ -209,15 +256,7 @@ namespace Kunio.Game.Presentation.Modern
                 string call = _translate?.Invoke(_commentary.Caption) ?? live;
                 int cells = compact ? 8 : 11;
                 int y = top + (compact && portrait ? (ActorName == null ? 15 : 21) : 26);
-                if (call.Length <= cells) CallLine(canvas, width, centre, y - 4, call, cells);
-                else
-                {
-                    int split = call.LastIndexOf(' ', cells);
-                    if (split < 1) split = cells;
-                    string second = call.Substring(split).TrimStart();
-                    CallLine(canvas, width, centre, y - 9, call.Substring(0, split), cells);
-                    CallLine(canvas, width, centre, y + 1, second, cells);
-                }
+                CaptionLines(canvas, width, centre, y, call, cells);
             }
             // In 4:3 the bars flank the smaller portrait.
             int count = compact ? 4 : 9;

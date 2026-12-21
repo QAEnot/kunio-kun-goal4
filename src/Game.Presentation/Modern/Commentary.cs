@@ -6,8 +6,11 @@ namespace Kunio.Game.Presentation.Modern
     // One call per visible play step. Durations and priorities are presentation choices.
     internal sealed class Commentary
     {
-        internal enum Expression { Watching, Speaking, Delighted, Surprised, Nervous, Dazzled, Furious, Grinning, Blinking }
+        internal enum Expression { Watching, Speaking, Delighted, Surprised, Nervous, Dazzled, Furious, Grinning, Blinking,
+            BitingLip, Screaming, Relieved, Stunned }
         internal enum Restart { None, FreeKick, Penalty }
+        internal enum Whistle { None, Interval, Penalties, Final }
+        internal enum Scene { Live, Tea, Jump, Bottle, Relief, Shootout }
 
         private readonly Dictionary<string, int> _uses = new Dictionary<string, int>();
         private int _remaining, _priority, _step;
@@ -15,26 +18,46 @@ namespace Kunio.Game.Presentation.Modern
         private Expression _reaction;
         private bool _loss;
         private Restart _setup;
+        private int _urgency;
+        private bool _close;
+        private MatchAction? _lateEvent;
+        public Scene Studio { get; private set; }
 
         public string Caption { get; private set; } = "hud.live";
         public int Actor { get; private set; } = -1;
         public int Age { get; private set; }
         public bool Speaking => _remaining > 0;
-        public int Beat => _step / 2;
+        public int Beat => _urgency == 2 && _close ? _step : _step / 2;
         public Expression Face
         {
             get
             {
-                if (!Speaking) return _step % 88 < 3 && _step > 3 ? Expression.Blinking : Expression.Watching;
+                if (Studio != Scene.Live) return Studio switch
+                {
+                    Scene.Tea => Age < 10 ? Expression.Watching : Age < 25 ? Expression.Relieved :
+                        Age < 38 ? Expression.Screaming : Expression.Blinking,
+                    Scene.Bottle => Age < 32 ? Expression.Furious : Expression.Stunned,
+                    Scene.Jump => Age < 6 ? Expression.Surprised : Age < 40 ? Expression.Grinning : Expression.Delighted,
+                    Scene.Shootout => Expression.Nervous,
+                    _ => Expression.Relieved
+                };
+                if (!Speaking)
+                {
+                    if (_close && _urgency > 0) return _urgency == 2 && (_step / 6 & 1) == 0 ? Expression.BitingLip : Expression.Nervous;
+                    return _step % 88 < 3 && _step > 3 ? Expression.Blinking : Expression.Watching;
+                }
                 if (Age < 9 && _reaction != Expression.Speaking) return _reaction;
+                if (_reaction == Expression.Screaming && _priority == 6) return Expression.Grinning;
                 if (Age < 18 && _reaction == Expression.Delighted) return Expression.Grinning;
                 if (Age < 18 && _reaction == Expression.Surprised) return Expression.Dazzled;
                 if (Age < 18 && _reaction != Expression.Speaking) return _reaction;
+                if (_close && _urgency == 2) return (Age / 2 & 1) == 0 ? Expression.Speaking : Expression.BitingLip;
                 return (Age / 3 & 1) == 0 ? Expression.Speaking : Expression.Watching;
             }
         }
 
-        public void Advance(int half, bool loss, IReadOnlyList<MatchFact> facts, Restart setup = Restart.None, int kicker = -1)
+        public void Advance(int half, bool loss, IReadOnlyList<MatchFact> facts, Restart setup = Restart.None, int kicker = -1,
+            int seconds = -1, int margin = 0, Whistle whistle = Whistle.None)
         {
             if (_half != half)
             {
@@ -42,12 +65,33 @@ namespace Kunio.Game.Presentation.Modern
                 _loss = false;
                 _step = 0;
                 _setup = Restart.None;
+                _urgency = 0;
+                _lateEvent = null;
+                Studio = Scene.Live;
                 Clear();
             }
             _step++;
             Age++;
+            if (whistle != Whistle.None)
+            {
+                if (Studio == Scene.Live) StartScene(whistle, margin);
+                if (Studio == Scene.Tea && Age == 25) Caption = "hud.hot";
+                if (Studio == Scene.Bottle && Age == 32) Caption = "hud.rebound";
+                return;
+            }
+            if (Studio != Scene.Live)
+            {
+                Studio = Scene.Live;
+                _lateEvent = null;
+                Clear();
+            }
             if (_remaining > 0 && --_remaining == 0) Clear();
+            _close = margin <= 1;
+            int urgency = seconds < 0 || seconds > 30 ? 0 : seconds > 10 ? 1 : 2;
             if (loss && !_loss) Say("hud.added", Expression.Surprised, 2);
+            else if (urgency > _urgency && (seconds == 30 || seconds == 10))
+                Say(urgency == 1 ? "hud.thirty" : "hud.ten", _close ? Expression.BitingLip : Expression.Speaking, 1);
+            _urgency = urgency;
             _loss = loss;
             if (setup != Restart.None && setup != _setup)
             {
@@ -61,32 +105,78 @@ namespace Kunio.Game.Presentation.Modern
             {
                 MatchFact fact = facts[i];
                 int actor = fact.Player;
+                bool tense = _urgency > 0 && _close;
                 switch (fact.Action)
                 {
                     case MatchAction.Goal:
-                        Say("hud.goal", Expression.Delighted, 6, (actor & 1) == fact.Detail ? actor : -1, "hud.net");
+                        int scorer = (actor & 1) == fact.Detail ? actor : -1;
+                        if (tense)
+                        {
+                            _lateEvent = fact.Action;
+                            Say(margin == 0 ? "hud.level" : "hud.late_goal", Expression.Screaming, 6, scorer);
+                        }
+                        else Say("hud.goal", Expression.Delighted, 6, scorer, "hud.net");
+                        break;
+                    case MatchAction.Frame when tense:
+                        _lateEvent = fact.Action;
+                        Say("hud.so_close", Expression.Stunned, 5);
                         break;
                     case MatchAction.Frame: Say("hud.post", Expression.Nervous, 5, -1, "hud.ring"); break;
+                    case MatchAction.Contact when tense && actor >= 10 && fact.ThreatensGoal &&
+                        (fact.Detail == 0x0F || fact.Detail == 0x10 || fact.Detail == 0x17):
+                        _lateEvent = fact.Action;
+                        Say("hud.rescue", Expression.Relieved, 4, actor);
+                        break;
                     case MatchAction.Contact when actor >= 10 && fact.Detail == 0x0F:
                         Say("hud.catch", Expression.Grinning, 4, actor, "hud.glue"); break;
                     case MatchAction.Contact when actor >= 10 && (fact.Detail == 0x10 || fact.Detail == 0x17):
                         Say("hud.parry", Expression.Dazzled, 4, actor, "hud.wall"); break;
                     // The offence location is not the restart awarded by the game.
-                    case MatchAction.PenaltyFoul: Say("hud.box", Expression.Furious, 4, actor); break;
-                    case MatchAction.FreeKickFoul: Say("hud.foul", Expression.Furious, 4, actor, "hud.wrestling"); break;
+                    case MatchAction.PenaltyFoul:
+                    case MatchAction.FreeKickFoul:
+                        if (tense) _lateEvent = fact.Action;
+                        if (fact.Action == MatchAction.PenaltyFoul) Say("hud.box", Expression.Furious, 4, actor);
+                        else Say("hud.foul", Expression.Furious, 4, actor, "hud.wrestling");
+                        break;
                     case MatchAction.Corner: Say("hud.corner", Expression.Speaking, 3); break;
                     case MatchAction.ThrowIn: Say("hud.out", Expression.Speaking, 3, -1, "hud.runaway"); break;
                     case MatchAction.GoalKick: Say("hud.kick", Expression.Speaking, 3); break;
                     case MatchAction.ShootoutKick:
                         if (setup != Restart.Penalty) Say("hud.spot", Expression.Nervous, 1, actor);
                         break;
+                    case MatchAction.Shot when tense:
+                    case MatchAction.PassShot when tense:
+                        Say("hud.chance", Expression.Screaming, 3, actor, "hud.please"); break;
                     case MatchAction.Shot when fact.Detail != 0:
                         Say("hud.super", Expression.Surprised, 3, actor, "hud.rocket"); break;
                     case MatchAction.Shot:
                     case MatchAction.PassShot: Say("hud.shot", Expression.Speaking, 2, actor, "hud.boom"); break;
+                    case MatchAction.Pass when tense: Say("hud.hurry", Expression.BitingLip, 1, actor, "hud.quick"); break;
                     case MatchAction.Pass: Say("hud.pass", Expression.Speaking, 1, actor, "hud.delivery"); break;
                 }
             }
+        }
+
+        // The studio follows the last big play, regardless of which team the viewer controls.
+        private void StartScene(Whistle whistle, int margin)
+        {
+            Studio = whistle switch
+            {
+                Whistle.Interval => Scene.Tea,
+                Whistle.Penalties => Scene.Shootout,
+                _ when margin > 1 || (margin == 0 && _lateEvent == null) => Scene.Relief,
+                _ when _lateEvent == MatchAction.Frame || _lateEvent == MatchAction.FreeKickFoul || _lateEvent == MatchAction.PenaltyFoul => Scene.Bottle,
+                _ => Scene.Jump
+            };
+            Clear();
+            Say(Studio switch
+            {
+                Scene.Tea => "hud.tea",
+                Scene.Jump => "hud.encore",
+                Scene.Bottle => "hud.enough",
+                Scene.Shootout => "hud.shootout",
+                _ => "hud.breathe"
+            }, Expression.Watching, 7);
         }
 
         private void Clear()

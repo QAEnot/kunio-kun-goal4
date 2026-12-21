@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E33.h: Animate the commentator through tense finishes, tea breaks and the final whistle (2026-12-21)
 - E41.h: Browse stadiums and ZIPs with animated previews, music and author details (2026-12-21)
 - E22.ac: Show all six match banners over the minimap and keep goals visible through the scoreboard transition (2026-12-21)
 - E41.g: Share editable stadiums with animated layers, badges and music in one ZIP (2026-12-21)
 - E22.ab: Use T358 stadium art in career and render match previews with the client HUD and player colours (2026-12-21)
 - E41.f: Edit animated stadium objects and manage named layers and groups (2026-12-21)
-- E33.g: Draw a weather-independent minimap with clean pitch markings and grass bands (2026-12-21)
 
 ## In progress
 - none
