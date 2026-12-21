@@ -338,6 +338,31 @@ Left-drag to draw, right-click to sample, scroll to zoom, middle-drag to pan. Un
 current paint layer, snaps RGB to the closest system colour and treats alpha below 128 as transparent.
 Use a 1024 × 368 pitch or 512 × 240 stands PNG up to 4 MiB. The scoreboard is protected.
 
+#### Sharing a stadium (E41.g)
+
+In Stadiums choose Export ZIP to capture the current draft. The archive includes both maps, tiles,
+objects, layer groups, animations, ambience and weather. Custom emblems and flag badges travel as
+indexed snapshots. Pick a team again to replace its snapshot with a live link. Classic team badges
+and the base artwork still come from the recipient's classic pack. A missing custom emblem or track
+blocks export until the reference is fixed or cleared.
+
+Import ZIP checks the package before confirmation and adds an editable copy with a fresh ID.
+Name collisions receive a numeric suffix. Existing home-team assignments stay local.
+The editor tests the NSF decoder before installation. Only the selected song is registered.
+Matching songs keep local settings. The NSF itself contains all songs from that source.
+Only share content you have permission to distribute and only import files you trust.
+
+Version 1 uses a ZIP up to 36 MiB containing exactly these root members:
+
+- manifest.json (64 KiB maximum) contains Version, StadiumSha256 and a nullable MusicTrack named Track.
+- stadium.json (34 MiB maximum) uses the local StadiumFile schema. An optional Badge holds the custom
+  team's 56 × 56 indexed emblem on Flag or Emblem objects.
+- stadium.nsf (up to 1 MiB) is required exactly when Track is present. The NSF hash, song number and
+  stadium music ID must agree. Game default needs no music member.
+
+Archives are local files. They contain no team assignments, other music library rows, global preferences
+or ROM. The hashes check integrity and do not authenticate the author.
+
 #### Stand tiles and templates (E41.a)
 
 Choose Tiles, then click a tile in the stand preview or select its number and palette P1–P4.

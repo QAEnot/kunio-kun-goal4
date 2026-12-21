@@ -24,11 +24,16 @@ public sealed record NsfSource(byte[] Data, string Hash, string Title, string Au
         if (stream.Length is <= 128 or > 1048576) throw new InvalidDataException("NSF: 129 B - 1 MiB");
         var data = new byte[stream.Length];
         stream.ReadExactly(data);
-        if (!data.AsSpan(0, 6).SequenceEqual("NESM\u001a\u0001"u8) || data[6] == 0)
+        return Parse(data, Path.GetFileNameWithoutExtension(path));
+    }
+
+    internal static NsfSource Parse(byte[] data, string fallback)
+    {
+        if (data.Length is <= 128 or > 1048576 || !data.AsSpan(0, 6).SequenceEqual("NESM\u001a\u0001"u8) || data[6] == 0)
             throw new InvalidDataException("Expected NSF v1 with at least one track");
         string Field(int offset) => Encoding.Latin1.GetString(data, offset, 32).Split('\0')[0].Trim();
         string title = Field(14);
-        return new(data, Convert.ToHexString(SHA256.HashData(data)), title.Length > 0 ? title : Path.GetFileNameWithoutExtension(path), Field(46), data[6]);
+        return new(data, Convert.ToHexString(SHA256.HashData(data)), title.Length > 0 ? title : fallback, Field(46), data[6]);
     }
 }
 
@@ -99,7 +104,23 @@ public sealed class MusicLibrary
         return src.Hash == t.Hash ? src.Data : throw new InvalidDataException(t.Name);
     }
 
-    public void Save(NsfSource? source, IReadOnlyList<MusicTrack> edits, string? remove = null)
+    public void Save(NsfSource? source, IReadOnlyList<MusicTrack> edits, string? remove = null) =>
+        SaveRows(source, edits, remove, false);
+
+    // Keep an existing mix (including read-only mod tracks). Never overwrite a damaged source.
+    internal void InstallShared(NsfSource source, MusicTrack track)
+    {
+        if (Tracks.TryGetValue(track.Id, out var existing))
+        {
+            if (existing.Hash != source.Hash || !Read(existing).AsSpan().SequenceEqual(source.Data))
+                throw new InvalidDataException("Music source conflict");
+            return;
+        }
+        if (Owned(track.Id)) throw new InvalidDataException("Repair local music track first");
+        SaveRows(source, new[] { track }, null, true);
+    }
+
+    private void SaveRows(NsfSource? source, IReadOnlyList<MusicTrack> edits, string? remove, bool importing)
     {
         if (!_canSave) throw new InvalidDataException("Repair MyMusic/music/tracks.json first.");
         var rows = _owned.Where(t => t.Id != remove).ToList();
@@ -113,23 +134,38 @@ public sealed class MusicLibrary
             else if (source != null) rows.Add(t);
             else throw new InvalidDataException("Read-only track");
         }
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(rows, Json);
+        if (json.Length > 4 * 1024 * 1024) throw new InvalidDataException("Library too large");
         Directory.CreateDirectory(_folder);
+        string? added = null;
         if (source != null)
         {
             if (Convert.ToHexString(SHA256.HashData(source.Data)) != source.Hash) throw new InvalidDataException("NSF changed");
-            Write(Path.Combine(_folder, source.Hash + ".nsf"), source.Data);
+            string path = Path.Combine(_folder, source.Hash + ".nsf");
+            if (importing && File.Exists(path))
+            {
+                if (NsfSource.Read(path).Hash != source.Hash) throw new InvalidDataException("Music source conflict");
+            }
+            else
+            {
+                Write(path, source.Data, !importing);
+                if (importing) added = path;
+            }
         }
-        byte[] json = JsonSerializer.SerializeToUtf8Bytes(rows, Json);
-        if (json.Length > 4 * 1024 * 1024) throw new InvalidDataException("Library too large");
-        Write(Path.Combine(_folder, "tracks.json"), json);
+        try { Write(Path.Combine(_folder, "tracks.json"), json); }
+        catch
+        {
+            if (added != null) File.Delete(added);
+            throw;
+        }
         _owned.Clear();
         _owned.AddRange(rows);
     }
 
-    public static void Write(string path, byte[] bytes)
+    public static void Write(string path, byte[] bytes, bool overwrite = true)
     {
         string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { File.WriteAllBytes(tmp, bytes); File.Move(tmp, path, true); }
+        try { File.WriteAllBytes(tmp, bytes); File.Move(tmp, path, overwrite); }
         finally { File.Delete(tmp); }
     }
 }

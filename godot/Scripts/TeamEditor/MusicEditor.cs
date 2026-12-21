@@ -217,26 +217,37 @@ public partial class MusicEditor : VBoxContainer
         _rows.Clear();
         _tree.Clear();
         var root = _tree.CreateItem();
-        foreach (var song in songs)
-        {
-            var item = _tree.CreateItem(root);
-            if (_source != null)
-            {
-                item.SetCellMode(0, TreeItem.TreeCellMode.Check);
-                item.SetEditable(0, true);
-                item.SetChecked(0, _source.Count == 1);
-            }
-            item.SetText(0, song.Track != null ? $"{song.Track.Number:D2}" : song.Tune >= 0x51 ? "T358" : "NES");
-            item.SetText(1, song.Name);
-            if (song.Track is { } t) item.SetTooltipText(1, $"{t.Album}   •   {t.Author}");
-            _rows.Add(song);
-            _items.Add(item);
-        }
+        foreach (var song in songs) AppendSong(root, song);
         int index = Math.Max(0, _rows.FindIndex(s => s.Key == key));
         _items[index].Select(1);
         _tree.ScrollToItem(_items[index]);
         _filling = false;
         SelectRow(index);
+    }
+
+    private void AppendSong(TreeItem root, Song song)
+    {
+        var item = _tree.CreateItem(root);
+        if (_source != null)
+        {
+            item.SetCellMode(0, TreeItem.TreeCellMode.Check);
+            item.SetEditable(0, true);
+            item.SetChecked(0, _source.Count == 1);
+        }
+        item.SetText(0, song.Track != null ? $"{song.Track.Number:D2}" : song.Tune >= 0x51 ? "T358" : "NES");
+        item.SetText(1, song.Name);
+        if (song.Track is { } t) item.SetTooltipText(1, $"{t.Album}   •   {t.Author}");
+        _rows.Add(song);
+        _items.Add(item);
+    }
+
+    // Leave edits in progress and an open NSF selection intact.
+    internal void TrackImported(MusicTrack track)
+    {
+        ShowChoice();
+        if (_source != null || _rows.Any(s => s.Key == track.Id)) return;
+        AppendSong(_tree.GetRoot(), new Song(4, track.Name, track));
+        _items[^1].Visible = $"{track.Name} {track.Album} {track.Author}".Contains(_filter.Text.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     private void Capture()

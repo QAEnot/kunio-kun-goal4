@@ -76,7 +76,7 @@ internal static class StadiumChoice
                 var durations = animate && item.Slides != null ? item.Slides.Select(s => s.Seconds).ToArray() : new[] { 1 };
                 skin.AddCloth(item.Stands, item.X, item.Y, item.Width, item.Height,
                     (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1), flag, motion.Amplitude, motion.Ticks,
-                    durations, index => flag ? item.FlagPixels(item.Team.Length == 0 ? null : Badge(item.Team)) :
+                    durations, index => flag ? item.FlagPixels(item.ResolveBadge(Badge)) :
                         item.BannerPixels(font, animate ? index : page));
                 continue;
             }
@@ -96,7 +96,7 @@ internal static class StadiumChoice
     }
 
     // Use slot zero for transparency so black outlines survive conversion to the NES palette.
-    private static byte[]? Emblem(string id)
+    internal static byte[]? Emblem(string id)
     {
         if (KunioSession.Content?.Teams.Find(id) is not { } entry || KunioSession.SpriteImage is not { } image ||
             KunioSession.Palette is not { } palette) return null;

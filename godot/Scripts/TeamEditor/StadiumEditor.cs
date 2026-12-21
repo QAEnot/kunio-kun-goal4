@@ -97,7 +97,8 @@ public partial class StadiumEditor : VBoxContainer
             SavedTest?.Invoke(_draft.Id);
         }));
         AddChild(_confirm);
-        _confirm.Confirmed += () => _confirmed?.Invoke();
+        _confirm.Confirmed += () => { var action = _confirmed; _confirmed = null; action?.Invoke(); };
+        _confirm.Canceled += () => _confirmed = null;
 
         var body = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         AddChild(body);
@@ -196,7 +197,10 @@ public partial class StadiumEditor : VBoxContainer
         }
         inspector.AddChild(new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart,
             Text = L("Трибуны видны после гола и в перерыве. Область табло защищена.", "Stands appear after goals and at half-time. The scoreboard is protected.") });
-        AddChild(_status);
+        _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        var sharing = Row(this, _status);
+        ArchiveButton(sharing, false);
+        ArchiveButton(sharing, true);
         Open(_library.For()?.Copy() ?? _library.Designs.FirstOrDefault()?.Copy() ?? NewFile());
         if (_library.Errors.Count > 0) Message(string.Join("\n", _library.Errors));
     }
@@ -293,11 +297,16 @@ public partial class StadiumEditor : VBoxContainer
         Message(_assigned.Text);
     }
 
-    private void Save()
+    private StadiumFile CurrentDesign()
     {
         StadiumWeather? weather = _preset.ButtonPressed ? new StadiumWeather((FieldSurface)_surface.Selected,
             (int)_weather[0].Value, (int)_weather[1].Value, (int)_weather[2].Value, (int)_weather[3].Value) : null;
-        var file = _draft with { Name = _name.Text.Trim(), Music = _tracks[_track.Selected], Weather = weather };
+        return _draft with { Name = _name.Text.Trim(), Music = _tracks[_track.Selected], Weather = weather };
+    }
+
+    private void Save()
+    {
+        var file = CurrentDesign();
         _library.Save(file);
         _draft = file;
         _files.Clear();
@@ -522,6 +531,7 @@ public partial class StadiumEditor : VBoxContainer
         Open(file.Copy());
         SmokeGallery();
         SmokeLayersAndAnimation();
+        SmokeArchive();
         GD.Print("KUNIO SMOKE STADIUM pitch, stands, PNG, undo, save, assignment and weather OK");
     }
 

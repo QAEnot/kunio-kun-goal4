@@ -116,6 +116,7 @@ public partial class TeamEditorView : Control
         Stadiums = new StadiumEditor { Name = _text.Language == "ru" ? "Стадионы" : "Stadiums" };
         sections.AddChild(Stadiums);
         Stadiums.Build(_text);
+        Stadiums.TrackImported = LibraryView.TrackImported;
         sections.TabChanged += i =>
         {
             MenuMusic.Stop();
