@@ -12,8 +12,17 @@ namespace Kunio.Game.Net.Lobbies
     {
         private readonly ClassicPrgRom _rom;
         private readonly string? _path;
-        private ClassicCareer _season;
-        private int _opponent;
+        internal CareerBook Book { get; private set; }
+        private ClassicCareer _season => Book.Season;
+        private int _opponent { get => Book.Opponent; set => Book.Opponent = value; }
+        internal JapanSquad Squad => JapanSquad.From(_season.Save(), _season.CupRound);
+        private byte[]? _checkpoint;
+        private readonly System.Collections.Generic.Queue<CareerEvent> _events = new System.Collections.Generic.Queue<CareerEvent>();
+        internal void Log(CareerEvent entry)
+        {
+            if (_events.Count == 8) _events.Dequeue();
+            _events.Enqueue(entry);
+        }
         private bool _saveFailed;
         private bool _badFile;
 
@@ -21,14 +30,16 @@ namespace Kunio.Game.Net.Lobbies
         {
             _rom = rom;
             _path = path;
-            _season = new ClassicCareer(rom);
+            Book = new CareerBook(rom);
             if (path == null || !File.Exists(path)) return;
             try
             {
                 using var file = File.OpenRead(path);
-                if (file.Length > 161 || file.ReadByte() != 1) throw new FormatException();
+                if (file.Length > CareerBook.Limit) throw new FormatException();
                 using var reader = new BinaryReader(file);
-                Replay(reader.ReadBytes((int)file.Length - 1));
+                var data = reader.ReadBytes((int)file.Length);
+                if (data.Length > 0 && data[0] == 1) Replay(data.AsSpan(1).ToArray());
+                else Book = CareerBook.Decode(_rom, data);
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException ||
                 e is ArgumentException || e is InvalidOperationException)
@@ -47,8 +58,9 @@ namespace Kunio.Game.Net.Lobbies
         {
             if (Finished)
             {
-                _season = new ClassicCareer(_rom);
-                _opponent = 0;
+                Book = new CareerBook(_rom);
+                _events.Clear();
+                _checkpoint = null;
             }
             Active = true;
         }
@@ -65,24 +77,37 @@ namespace Kunio.Game.Net.Lobbies
             }
         }
 
-        private static void Score(ClassicCareer season, int opponent, int goals, int against, byte frame)
+        public void Replace(ReadOnlySpan<byte> bytes)
         {
-            season.RecordResult(opponent, goals, against, frame);
-            if (!season.Cup && season.Qualified) season.JoinCup();
+            var book = bytes.IsEmpty ? new CareerBook(_rom) : CareerBook.Decode(_rom, bytes);
+            if (book.Season.End != CareerEnd.None) throw new ArgumentException("Completed season.");
+            Book = book;
+            _events.Clear();
+            _checkpoint = null;
+            Save();
         }
 
-        public void Finish(int goals, int against, byte frame)
+        public void Finish(int goals, int against, byte frame, Appearance[]? participants = null)
         {
-            Score(_season, _opponent, goals, against, frame);
+            Book.Record(_opponent, goals, against, frame);
+            Book.Players.Add(participants ?? EmptyPlayers());
             Advance();
+            Save();
+        }
+
+        private static Appearance[] EmptyPlayers() => Array.ConvertAll(new int[6], _ => new Appearance(""));
+
+        public void Save()
+        {
+            if (Book.Revision < uint.MaxValue) Book.Revision++;
+            _checkpoint = Book.Encode();
             if (_path == null || _badFile) return;
             try
             {
                 string temporary = _path + ".tmp";
                 using (var stream = File.Create(temporary))
                 {
-                    stream.WriteByte(1);
-                    stream.Write(History());
+                    stream.Write(_checkpoint);
                 }
                 if (File.Exists(_path)) File.Replace(temporary, _path, null);
                 else File.Move(temporary, _path);
@@ -118,11 +143,15 @@ namespace Kunio.Game.Net.Lobbies
         private void Replay(byte[] history)
         {
             if (history.Length % 4 != 0 || history.Length > 160) throw new FormatException();
-            var season = new ClassicCareer(_rom);
+            var book = new CareerBook(_rom);
             for (int i = 0; i < history.Length; i += 4)
-                Score(season, history[i], history[i + 1], history[i + 2], history[i + 3]);
-            _season = season;
-            if (season.Last is CareerGame last)
+            {
+                book.Record(history[i], history[i + 1], history[i + 2], history[i + 3]);
+                book.Players.Add(EmptyPlayers());
+                book.Revision++;
+            }
+            Book = book;
+            if (_season.Last is CareerGame last)
             {
                 _opponent = last.Opponent;
                 Advance();
@@ -131,7 +160,10 @@ namespace Kunio.Game.Net.Lobbies
 
         internal void Restore(CareerState state)
         {
-            Replay(state.History);
+            Book = CareerBook.Decode(_rom, state.Checkpoint.Span);
+            _checkpoint = null;
+            _events.Clear();
+            foreach (var entry in state.Events) Log(entry);
             for (int i = 0; i < ClassicCareer.TeamsCount; i++)
                 if (_season.Available(i) && _season.Team(i) == state.Rival) _opponent = i;
             Active = true;
@@ -139,6 +171,7 @@ namespace Kunio.Game.Net.Lobbies
 
         public CareerState? Snapshot() => !Active ? null : new CareerState(_season.Wins, _season.Points,
             _season.CupRound, _season.End, Rival, _season.Meetings(_opponent), _season.Award(_opponent),
-            _saveFailed, _path != null, History());
+            _saveFailed, _path != null, History())
+            { Checkpoint = _checkpoint ??= Book.Encode(), Events = _events.ToArray() };
     }
 }

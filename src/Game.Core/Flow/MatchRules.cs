@@ -46,13 +46,14 @@ namespace Kunio.Game.Core.Flow
         }
 
         /// <summary>Shared by the network simulation and the client's picture, including after a snapshot restore.</summary>
-        public static MatchRules ForNetplay(MatchConfig config)
+        public static MatchRules ForNetplay(MatchConfig config, bool japanCareer = false)
         {
             if (config is null) throw new ArgumentNullException(nameof(config));
-            return new MatchRules(config, holdsBreaks: config.Humans(0) + config.Humans(1) > 0) { PrioritizeBallOwner = true };
+            return new MatchRules(config, holdsBreaks: config.Humans(0) + config.Humans(1) > 0) { PrioritizeBallOwner = true, JapanCareer = japanCareer };
         }
 
         /// <summary>E32.n: the human ball carrier's controls take precedence over calls to teammates.</summary>
+        public bool JapanCareer { get; private set; }
         public bool PrioritizeBallOwner { get; private set; }
 
         /// <summary>E14.n: a break between halves waits for <see cref="EndBreak"/> (the captains' half settings); the RAM stays where the
@@ -152,7 +153,7 @@ namespace Kunio.Game.Core.Flow
         // 05:929B as the menu's exit, then what the rules set for the next half.
         private void Resume(Span<byte> ram, ClassicPrgRom rom)
         {
-            ClassicStartTransition.Run(ram, rom);
+            ClassicStartTransition.Run(ram, rom, JapanCareer);
             MatchStarter.MenuRemains(ram);
             // The kickoff alternates (T358): bit 0 marks the team that does not kick off.
             bool left = (ram[0x559] & 1) == 0;

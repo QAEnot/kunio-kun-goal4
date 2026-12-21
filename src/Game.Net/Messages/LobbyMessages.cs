@@ -383,9 +383,30 @@ namespace Kunio.Game.Net.Messages
         public MenuEdit(MenuEditKind kind, ushort baseRevision, ReadOnlySpan<byte> payload)
         {
             Wire.Range((int)kind, (int)MenuEditKind.Settings, (int)MenuEditKind.Career, nameof(kind));
-            Wire.Range(payload.Length, 0, MaxPayload, nameof(payload));
-            if (kind == MenuEditKind.Career && (payload.Length != 1 || payload[0] > (byte)CareerAction.Next))
-                throw new ArgumentException("Expected one career action.", nameof(payload));
+            Wire.Range(payload.Length, 0, kind == MenuEditKind.Career ? CareerBook.Limit + 1 : MaxPayload, nameof(payload));
+            if (kind == MenuEditKind.Career)
+            {
+                int length = payload.IsEmpty ? -1 : (CareerAction)payload[0] switch
+                {
+                    CareerAction.Enter => 1,
+                    CareerAction.Leave => 1,
+                    CareerAction.Previous => 1,
+                    CareerAction.Next => 1,
+                    CareerAction.Accept => 1,
+                    CareerAction.Decline => 1,
+                    CareerAction.New => 1,
+                    CareerAction.Position => 2,
+                    CareerAction.Talk => 2,
+                    CareerAction.Call => 2,
+                    CareerAction.Favorite => 2,
+                    CareerAction.Give => 3,
+                    CareerAction.Swap => 3,
+                    CareerAction.Tactics => 3,
+                    CareerAction.Load when payload.Length > 1 => payload.Length,
+                    _ => -1,
+                };
+                if (payload.Length != length) throw new ArgumentException("Invalid career command.", nameof(payload));
+            }
             Kind = kind;
             BaseRevision = baseRevision;
             _payload = payload.ToArray();
@@ -400,7 +421,8 @@ namespace Kunio.Game.Net.Messages
         {
             w.U8((byte)Kind);
             w.U16(BaseRevision);
-            w.U8((byte)_payload.Length);
+            if (Kind == MenuEditKind.Career) w.U16((ushort)_payload.Length);
+            else w.U8((byte)_payload.Length);
             w.Bytes(_payload);
         }
 
@@ -408,7 +430,7 @@ namespace Kunio.Game.Net.Messages
         {
             var kind = (MenuEditKind)r.U8();
             ushort revision = r.U16();
-            return new MenuEdit(kind, revision, r.Bytes(r.U8()));
+            return new MenuEdit(kind, revision, r.Bytes(kind == MenuEditKind.Career ? r.U16() : r.U8()));
         }
     }
 
@@ -446,6 +468,7 @@ namespace Kunio.Game.Net.Messages
         public MatchConfig Config => MatchConfig.Read(_config);
         /// <summary>A fresh copy of the series each time.</summary>
         public Series Series => Series.Read(_series);
+        public JapanSquad? Squad { get; set; }
         public ushort Seed { get; }
         public ulong StartStateHash { get; }
         public uint StepZeroTimeMs { get; }
@@ -460,6 +483,7 @@ namespace Kunio.Game.Net.Messages
             w.U64(StartStateHash);
             w.U32(StepZeroTimeMs);
             LobbyState.WriteModTeams(ref w, ModTeams);
+            if (Squad != null) w.Bytes(Squad.Data);
         }
 
         internal static Start ReadBody(ref SpanReader r)
@@ -471,7 +495,8 @@ namespace Kunio.Game.Net.Messages
             ushort seed = r.U16();
             ulong hash = r.U64();
             uint t0 = r.U32();
-            return new Start(config, series, seed, hash, t0, kits, picks) { ModTeams = LobbyState.ReadModTeams(ref r) };
+            return new Start(config, series, seed, hash, t0, kits, picks) { ModTeams = LobbyState.ReadModTeams(ref r),
+                Squad = r.Rest.IsEmpty ? null : new JapanSquad(r.Bytes(JapanSquad.Size)) };
         }
     }
 

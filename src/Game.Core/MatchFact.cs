@@ -10,6 +10,12 @@ namespace Kunio.Game.Core
         byte[] ExportResult();
     }
 
+    /// <summary>Aggregate a participant across positions and substitutions.</summary>
+    public interface IMatchPlayerTotals
+    {
+        (int Goals, int Shots, int Assists) Totals(int human);
+    }
+
     /// <summary>Optional post-step consumer on the authoritative host. No callbacks run during simulation.</summary>
     public interface IMatchObserver
     {

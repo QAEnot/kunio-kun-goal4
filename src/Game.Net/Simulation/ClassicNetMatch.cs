@@ -43,7 +43,17 @@ namespace Kunio.Game.Net.Simulation
             return new ClassicNetMatch(match, config, start.PadHumans);
         }
 
-        public ClassicMatch Match { get; }
+        private JapanSquad? _squad;
+        public ClassicMatch Match { get; private set; }
+
+        public void ConfigureCareer(ClassicPrgRom rom, ushort seed, JapanSquad? squad)
+        {
+            if (squad == null) return;
+            _squad = squad;
+            var start = MatchStarter.Start(_config, rom, seed, Match.Teams, squad);
+            Match = start.Match(rom, MatchRules.ForNetplay(_config, japanCareer: true));
+            Match.ViewRule = _config.ViewRule;
+        }
 
         /// <summary>E5.m: the human number (1-12, 0 none) of each of the four pads of a classic line-up (the client's picture steps the same
         /// pads through the presentation).</summary>
@@ -153,6 +163,7 @@ namespace Kunio.Game.Net.Simulation
                             var lineup = new TeamLineup((Formation)args[side * 7], args.AsSpan(side * 7 + 1, TeamLineup.Positions),
                                 old.Controllers, old.Captain);
                             MatchRules.WriteLineup(ram, side, lineup, Teams.FirstCharacter(_config.Team(team)));
+                            if (side == 0) _squad?.Lineup(ram, lineup.Characters);
                         }
                     });
                     break;
@@ -161,6 +172,8 @@ namespace Kunio.Game.Net.Simulation
                     break;
                 case CommandId.SwapPositions:
                     Match.SwapControllers(a[0], a[1], a[2]);
+                    if (_squad != null && a[0] == 0 && Match.Humans!.HumanOf(0) is int captain && captain > 0)
+                        Match.Humans.SetCaptain(0, captain);
                     break;
                 case CommandId.Music:
                     // E25.s: $055A as offline's locker room writes it (LockerRoomView: the start state, or EndBreak's edit); the snapshot

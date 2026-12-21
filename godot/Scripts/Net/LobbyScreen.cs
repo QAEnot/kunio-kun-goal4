@@ -58,7 +58,7 @@ public partial class LobbyScreen : Control
     private bool _dirty = true, _leaving, _shot, _lockerShot, _refusedShot, _draftShot, _infoShot;
 
     // E20.l/E20.m: the game's screen over the lobby, by phase.
-    private enum Overlay { None, Draft, Career, Teams, Locker, Kit, Tactics, Settings, Music, Update, Download, Watch, Wait, Lag }
+    private enum Overlay { None, Draft, Coop, Career, Teams, Locker, Kit, Tactics, Settings, Music, Update, Download, Watch, Wait, Lag }
     private Overlay _shown = (Overlay)(-1), _tacticsScreen = Overlay.Locker, _roomScreen = Overlay.Draft;
     private UiScreenView? _overlay;
     private RoomInfoView? _info, _updateInfo;
@@ -161,7 +161,7 @@ public partial class LobbyScreen : Control
             : _lagOpen ? Overlay.Lag                                               // E31.f: the bots' links
             : wait != NetWaiting.Kind.None ? Overlay.Wait : phase switch
         {
-            LobbyPhase.Room => _roomScreen,                                        // E24.c: the captains' draft; E5.s: or the settings
+            LobbyPhase.Room => _roomScreen == Overlay.Draft && _act.Lobby?.Career != null ? Overlay.Coop : _roomScreen,                                        // E24.c: the captains' draft; E5.s: or the settings
             LobbyPhase.TeamSelect => Overlay.Teams,
             LobbyPhase.Tactics => _tacticsScreen,
             _ => _client.Lobby == null && update is { Optional: false } ? Overlay.Watch : Overlay.None,   // E30.j: an info spectator
@@ -302,6 +302,9 @@ public partial class LobbyScreen : Control
                     _overlay = _info = new RoomInfoView();                          // E22.l: the room in the UI kit
                     _info.Chosen += Choose;
                     _dirty = true;
+                    break;
+                case Overlay.Coop:
+                    _overlay = new CoopView { OpenSeason = OpenCareer };
                     break;
                 case Overlay.Draft:
                     var draft = new NetDraftView();
@@ -558,7 +561,7 @@ public partial class LobbyScreen : Control
             lines.Add(new(_text["net.career.about"], UiColors.Text));
             lines.Add(new(_text["career.intro"], UiColors.Other));
             lines.Add(new(_text["net.career.rules"], UiColors.Other));
-            lines.Add(new(_text[NetSession.Mednafen || NetSession.DebugRoom != null ? "net.career.session" : "net.career.resume"], UiColors.Other));
+            lines.Add(new(_text[NetSession.DebugRoom != null ? "net.career.session" : "net.career.resume"], UiColors.Other));
             if (host) actions.Add(("enterCareer", _text["net.career.play"]));
             else lines.Add(new(_text["net.settings.host_only"], UiColors.Used));
         }
@@ -579,8 +582,10 @@ public partial class LobbyScreen : Control
                     lines.Add(new(_text.Format("net.career.fixture", season.Meetings + 1, season.Award), UiColors.Other));
             }
             else lines.Add(new(_text["career." + season.End.ToString().ToLowerInvariant()], UiColors.Tab));
-            lines.Add(new(_text[season.SaveFailed ? "career.error" : !season.Persistent ? "net.career.session" :
-                result ? "career.saved" : "career.auto"], season.SaveFailed ? UiColors.Used : UiColors.Other));
+            lines.Add(new(_text[season.SaveFailed || NetSession.Careers?.Failed == true ? "career.error" :
+                NetSession.Careers != null && _client?.HumanNumber > 0 ? "coop.saved" :
+                !season.Persistent ? "net.career.session" : result ? "career.saved" : "career.auto"],
+                season.SaveFailed || NetSession.Careers?.Failed == true ? UiColors.Used : UiColors.Other));
             if (result)
             {
                 if (host && season.End == CareerEnd.None) actions.Add(("next", _text["net.career.go"]));
@@ -753,7 +758,8 @@ public partial class LobbyScreen : Control
 
         if (_shown == Overlay.Career || lobby.Phase == LobbyPhase.Result && lobby.Career != null)
         {
-            CareerMenu(info, lobby, c.IsHost);
+            CareerMenu(info, lobby, lobby.Career == null || !lobby.Slots.Any(s => s.PlayerId != 0 && s.Captain)
+                ? c.IsHost : NetWaiting.IsCaptain(c, lobby));
             return;
         }
         info.Title = lobby.RoomName;

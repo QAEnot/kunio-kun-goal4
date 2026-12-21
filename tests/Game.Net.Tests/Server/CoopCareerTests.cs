@@ -1,5 +1,6 @@
 using Kunio.Game.Core;
 using Kunio.Game.Core.Flow;
+using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Lobbies;
 using Kunio.Game.Net.Messages;
 using Kunio.Game.Net.Simulation;
@@ -14,6 +15,135 @@ public sealed class CoopCareerTests
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         return new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+    }
+
+    [SkippableFact]
+    public void PositionIsPersonalAndCaptainFollowsTheFirstPosition()
+    {
+        var rom = Rom();
+        var room = new Room(setup: o => o.CareerRom = rom);
+        var one = room.Join("host");
+        var two = room.Join("second");
+        var three = room.Join("third");
+        var fan = room.Join("fan", HelloRole.Watch);
+        var lobby = room.Core.Lobby;
+        room.Edit(one, MenuEditKind.Career, (byte)CareerAction.Enter);
+        room.Request(one, LobbyAction.Ready);
+        Assert.Equal(LobbyPhase.Room, lobby.Phase);
+        Assert.True(lobby.State.Slots[0].Ready);
+        room.Edit(fan, MenuEditKind.Career, (byte)CareerAction.Position, 5);
+        Assert.Equal(0, lobby.State.Draft.At(0, 5));
+        room.Edit(two, MenuEditKind.Career, (byte)CareerAction.Position, 5);
+        Assert.Equal(two.PlayerId, lobby.State.Draft.At(0, 5));
+        Assert.False(lobby.State.Slots[0].Ready);
+        room.Edit(two, MenuEditKind.Career, (byte)CareerAction.Position, 0);
+        Assert.Equal(one.PlayerId, lobby.State.Career!.OfferedTo);
+        room.Edit(three, MenuEditKind.Career, (byte)CareerAction.Accept);
+        Assert.Equal(one.PlayerId, lobby.State.Draft.Captain(0));
+        room.Edit(one, MenuEditKind.Career, (byte)CareerAction.Decline);
+        Assert.Equal(0, lobby.State.Career!.OfferedBy);
+        room.Edit(two, MenuEditKind.Career, (byte)CareerAction.Position, 0);
+        room.Edit(one, MenuEditKind.Career, (byte)CareerAction.Accept);
+        Assert.Equal(two.PlayerId, lobby.State.Draft.Captain(0));
+        Assert.Equal(one.PlayerId, lobby.State.Draft.At(0, 5));
+        Assert.Equal(1, lobby.HumanNumberOf(two.PlayerId));
+        room.Edit(one, MenuEditKind.Career, (byte)CareerAction.Call, 0);
+        Assert.Empty(lobby.State.Career!.Events);
+        room.Edit(two, MenuEditKind.Career, (byte)CareerAction.Call, 0);
+        Assert.Single(lobby.State.Career!.Events);
+        room.Edit(three, MenuEditKind.Career, (byte)CareerAction.Position, 0);
+        lobby.ExpireOffer(long.MaxValue);
+        Assert.Equal(0, lobby.State.Career!.OfferedBy);
+        room.Edit(three, MenuEditKind.Career, (byte)CareerAction.Position, 0);
+        lobby.Leave(two.PlayerId);
+        Assert.Equal(0, lobby.State.Career!.OfferedBy);
+        Assert.Equal(lobby.State.Draft.Captain(0), lobby.State.Draft.At(0, 0));
+        Assert.NotEqual(0, lobby.State.Draft.Captain(0));
+    }
+
+    [SkippableFact]
+    public void StandInReturnsCaptaincyWhenFirstPositionReconnects()
+    {
+        var rom = Rom();
+        var room = new Room(setup: o => o.CareerRom = rom);
+        var host = room.Join("host");
+        var second = room.Join("second");
+        var reserve = room.Join("watch", HelloRole.Watch);
+        var lobby = room.Core.Lobby;
+        room.Edit(host, MenuEditKind.Career, (byte)CareerAction.Enter);
+        room.Request(host, LobbyAction.Ready);
+        room.Request(second, LobbyAction.Ready);
+        Assert.True(lobby.ForceStart(out _));
+        lobby.Leave(host.PlayerId);
+        Assert.Equal(3, lobby.Config.Lineup(0).Captain);
+        Assert.True(lobby.Reclaim(reserve.PlayerId, 1, out _));
+        Assert.Equal(1, lobby.Config.Lineup(0).Captain);
+        Assert.Equal(reserve.PlayerId, lobby.State.Draft.Captain(0));
+    }
+
+    [SkippableFact]
+    public void LockerAndPortableCheckpointsRoundTripAcrossHosts()
+    {
+        var rom = Rom();
+        var room = new Room(setup: o => o.CareerRom = rom);
+        var host = room.Join("one");
+        var two = room.Join("two");
+        var lobby = room.Core.Lobby;
+        room.Edit(host, MenuEditKind.Career, (byte)CareerAction.Enter);
+        var before = lobby.State.Career!.Checkpoint.ToArray();
+        room.Edit(two, MenuEditKind.Career, (byte)CareerAction.Give, 0, (byte)CareerItem.Shoes);
+        room.Edit(two, MenuEditKind.Career, (byte)CareerAction.Talk, 12);
+        room.Edit(two, MenuEditKind.Career, (byte)CareerAction.Swap, 1, 7);
+        Assert.Equal(before, lobby.State.Career!.Checkpoint.ToArray());
+        var expected = new ClassicCareer(rom);
+        var talk = expected.Talk(7, (byte)lobby.Revision);
+        room.Edit(two, MenuEditKind.Career, (byte)CareerAction.Talk, 7);
+        Assert.Equal(talk.Reply, lobby.State.Career!.Events.Single().Reply);
+        expected.Give(7, CareerItem.Towel);
+        room.Edit(two, MenuEditKind.Career, (byte)CareerAction.Give, 7, (byte)CareerItem.Towel);
+        expected.Call(CareerContact.Hotline);
+        room.Edit(host, MenuEditKind.Career, (byte)CareerAction.Call, 3);
+        room.Edit(two, MenuEditKind.Career, (byte)CareerAction.Favorite, 7);
+        room.Edit(host, MenuEditKind.Career, (byte)CareerAction.Tactics, (byte)Formation.F122, 0x11);
+        var after = two.Got<LobbyState>().Last().Career!.Checkpoint.ToArray();
+        var book = CareerBook.Decode(rom, after);
+        Assert.Equal(expected.Save().Mood, book.Season.Save().Mood);
+        Assert.Equal(expected.Save().Seed, book.Season.Save().Seed);
+        Assert.Equal(7, book.Season.Player(1));
+        Assert.Equal(Formation.F122, book.Season.Shape);
+        Assert.Equal(0x11, book.Season.Plan);
+
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var archive = new CareerArchive(rom, path);
+            archive.Store(before);
+            archive.Store(after);
+            archive.Store(after);
+            Assert.False(archive.Failed);
+            Assert.Equal(2, archive.List().Count);
+            Assert.Equal(before, archive.List().Single(x => x.Backup).Bytes);
+            var file = archive.List().Single(x => !x.Backup);
+            var other = new Room(setup: o => o.CareerRom = rom);
+            var next = other.Join("two");
+            var guest = other.Join("guest");
+            other.Edit(next, MenuEditKind.Career, (byte)CareerAction.Enter);
+            CareerBook Shared() => CareerBook.Decode(rom, guest.Got<LobbyState>().Last().Career!.Checkpoint.Span);
+            byte[] upload = [(byte)CareerAction.Load, .. file.Bytes];
+            other.Edit(guest, MenuEditKind.Career, upload);
+            Assert.NotEqual(book.Id, Shared().Id);
+            other.Edit(next, MenuEditKind.Career, upload);
+            Assert.Equal(book.Id, Shared().Id);
+            Assert.Equal(expected.Save().Mood, Shared().Season.Save().Mood);
+            other.Edit(next, MenuEditKind.Career, upload[..^1]);
+            Assert.Equal(book.Revision + 1, Shared().Revision);
+            other.Edit(next, MenuEditKind.Career, (byte)CareerAction.New);
+            Assert.NotEqual(book.Id, Shared().Id);
+        }
+        finally
+        {
+            if (Directory.Exists(path)) Directory.Delete(path, true);
+        }
     }
 
     [SkippableFact]
@@ -42,7 +172,7 @@ public sealed class CoopCareerTests
         Assert.Equal(rival, lobby.State.Career!.Rival);
         room.Edit(host, MenuEditKind.Career, (byte)CareerAction.Next);
         Assert.NotEqual(rival, lobby.State.Career!.Rival);
-        room.Request(host, LobbyAction.Ready);
+        foreach (var member in players) room.Request(member, LobbyAction.Ready);
         Assert.Equal(LobbyPhase.Tactics, lobby.Phase);
         Assert.Equal(Teams.Japan1, lobby.Config.Team(0));
         Assert.Equal(lobby.State.Career!.Rival, lobby.Config.Team(1));
@@ -81,7 +211,7 @@ public sealed class CoopCareerTests
         Assert.Equal(LobbyPhase.Room, lobby.Phase);
         Assert.Equal(6, lobby.Config.Humans(0));
         Assert.False(lobby.State.Draft.Ready(0));
-        room.Request(host, LobbyAction.Ready);
+        foreach (var member in players) room.Request(member, LobbyAction.Ready);
         Assert.Equal(LobbyPhase.Tactics, lobby.Phase);
         room.Request(two, LobbyAction.ToSpectators);
         Assert.Equal(LobbyPhase.Room, lobby.Phase);
@@ -102,17 +232,27 @@ public sealed class CoopCareerTests
         var pads = Enumerable.Range(1, 6).Select(i => new Kunio.Game.Net.Client.PadBot(i)).ToArray();
         var host = clients[0];
         room.Edit(host, MenuEditKind.Career, (byte)CareerAction.Enter);
-        room.Request(host, LobbyAction.Ready);
+        room.Edit(clients[1], MenuEditKind.Career, (byte)CareerAction.Favorite, 7);
+        room.Edit(host, MenuEditKind.Career, (byte)CareerAction.Give, 7, (byte)CareerItem.Towel);
+        foreach (var member in clients) room.Request(member, LobbyAction.Ready);
         foreach (var client in clients) room.Request(client, LobbyAction.Ready);
         room.Request(host, LobbyAction.StartMatch);
         Assert.NotNull(game);
         Start start = host.Got<Start>().Single();
+        Assert.NotNull(start.Squad);
+        Assert.Equal(7, game.Match.Ram[0x534]);
+        Assert.Equal(3, (game.Match.Ram[0x5D5 + 7] >> 4) & 3);
+        Assert.Equal(game.Match.Ram[0x5D5 + 7] & 15, game.Match.Ram[0x652] & 15);
+        Assert.Equal(3, game.HumanAt(2));
         bool resumed = false;
         for (int tick = 0; tick < 16000 && room.Core.Match != null; tick++)
         {
             if (room.Core.Lobby.BreakOpen && !resumed)
             {
-                host.Send(new CommandRequest(MatchCommands.EndBreak(start.Config)));
+                room.Edit(clients[1], MenuEditKind.Career, (byte)CareerAction.Position, 0);
+                room.Edit(host, MenuEditKind.Career, (byte)CareerAction.Accept);
+                Assert.Equal(3, room.Core.Lobby.Config.Lineup(0).Captain);
+                clients[1].Send(new CommandRequest(MatchCommands.EndBreak(room.Core.Lobby.Config)));
                 resumed = true;
             }
             for (int i = 0; i < clients.Length; i++)
@@ -123,6 +263,9 @@ public sealed class CoopCareerTests
             room.Pump(50);
         }
         Assert.True(resumed);
+        Assert.Equal(3, game.HumanAt(0));
+        Assert.Equal(1, game.HumanAt(2));
+        Assert.Equal(7, game.Match.Ram[0x534]);
         Assert.Equal(LobbyPhase.Result, room.Core.Lobby.Phase);
         Assert.True(game.Over);
         Assert.NotEqual(-1, game.Winner);
@@ -130,10 +273,12 @@ public sealed class CoopCareerTests
         {
             CareerState result = client.Got<LobbyState>().Last().Career!;
             Assert.Equal(1, result.Games);
+            Assert.Equal("pad2", CareerBook.Decode(rom, result.Checkpoint.Span).Game(0)[1].Name);
             Assert.Equal(game.Clock!.Value.Score0, result.LastGoals);
             Assert.Equal(game.Clock.Value.Score1, result.LastAgainst);
         }
         var replay = ClassicNetMatch.Create(rom, start.Config, start.Seed);
+        replay.ConfigureCareer(rom, start.Seed, start.Squad);
         foreach (var step in room.Core.History)
         {
             foreach (var command in step.Commands) replay.Apply(command);
@@ -183,6 +328,36 @@ public sealed class CoopCareerTests
         Assert.False(lobby.Edit(host.PlayerId, new MenuEdit(MenuEditKind.NextGame, lobby.Revision, new byte[] { 0 }), out _));
         Assert.True(lobby.NextGame(true, out _));
         Assert.Null(lobby.State.Career);
+    }
+
+    [SkippableFact]
+    public void LargeCheckpointAndJournalFitTheReliableChannel()
+    {
+        var rom = Rom();
+        var room = new Room(setup: o => o.CareerRom = rom);
+        var host = room.Join("host");
+        room.Edit(host, MenuEditKind.Career, (byte)CareerAction.Enter);
+        var campaign = room.Core.Lobby.Career!;
+        string name = new string('я', 16);
+        var players = Enumerable.Range(1, 6).Select(i => new Appearance(name, i, 9, 1)).ToArray();
+        for (int i = 0; i < 35; i++) campaign.Finish(0, 1, (byte)i, players);
+        for (int i = 0; i < 10; i++) campaign.Log(new CareerEvent(1, name, CareerAction.Talk, 1, 0, 13, 16));
+        // The fixture builder above bypasses normal lobby actions. Publish its snapshot.
+        room.Core.Lobby.SetHost(host.PlayerId);
+        var state = room.Core.Lobby.State;
+        var bytes = MessageCodec.ToBytes(state);
+        var read = Assert.IsType<LobbyState>(MessageCodec.Read(bytes)).Career!;
+        Assert.Equal(8, read.Events.Length);
+        Assert.True(read.Checkpoint.Length > 4096);
+        Assert.True(bytes.Length <= MessageCodec.MaxSize);
+        var receiver = new Room(setup: o => o.CareerRom = rom);
+        var captain = receiver.Join("captain");
+        receiver.Edit(captain, MenuEditKind.Career, (byte)CareerAction.Enter);
+        receiver.Edit(captain, MenuEditKind.Career, [(byte)CareerAction.Load, .. read.Checkpoint.ToArray()]);
+        var book = CareerBook.Decode(rom, captain.Got<LobbyState>().Last().Career!.Checkpoint.Span);
+        Assert.Equal(35, book.Season.Count);
+        Assert.Equal(6, book.Game(34)[5].Goals);
+        Assert.Equal(new string('я', 10), book.Game(34)[5].Name);
     }
 
     [SkippableFact]

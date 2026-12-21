@@ -9,8 +9,16 @@ using Kunio.Game.Core.Flow;
 namespace Kunio.Game.Content.Statistics;
 
 /// <summary>One instance per authoritative match. No predictions, wall clock or network identifiers.</summary>
-public sealed class MatchReferee : IMatchObserver, IMatchResultSource
+public sealed class MatchReferee : IMatchObserver, IMatchResultSource, IMatchPlayerTotals
 {
+    private readonly TeamSheet? _bench;
+
+    public (int Goals, int Shots, int Assists) Totals(int human)
+    {
+        var rows = _rows.Values.Where(x => x.Who.Human == human);
+        return (rows.Sum(x => x.Stats.Goals), rows.Sum(x => x.Stats.Shots), rows.Sum(x => x.Stats.Assists));
+    }
+
     private sealed record Entry(Participant Who, Counters Stats);
     private sealed record Attempt(Entry Kicker, string Kind, Entry? Passer);
 
@@ -37,8 +45,9 @@ public sealed class MatchReferee : IMatchObserver, IMatchResultSource
     private bool _shootout, _ended, _paused;
 
     public MatchReferee(string directory, TeamRegistry registry, Strings text, MatchConfig config, int[] mods, string[] names,
-        Guid series, int game)
+        Guid series, int game, bool career = false)
     {
+        if (career) _bench = TeamSheet.Of(registry.Entries[Teams.Japan2], text);
         _series = series.ToString("N");
         _game = game;
         _config = config;
@@ -125,7 +134,7 @@ public sealed class MatchReferee : IMatchObserver, IMatchResultSource
         for (int obj = 0; obj < 12; obj++)
         {
             int side = obj & 1, position = obj >> 1;
-            int character = ram[0x532 + obj] % TeamLineup.Positions;
+            int character = ram[0x532 + obj] % (side == 0 && _bench != null ? 12 : TeamLineup.Positions);
             int human = humans?.HumanOf(obj) ?? ClassicHuman(ram, obj);
             if (_shootout && humans != null && side != (ram[0x5CC] & 1))
             {
@@ -141,7 +150,7 @@ public sealed class MatchReferee : IMatchObserver, IMatchResultSource
             };
             if (!_rows.TryGetValue((obj, human, character, role), out var entry))
             {
-                var ch = _sheets[side].Characters[character];
+                var ch = character >= 6 ? _bench!.Characters[character - 6] : _sheets[side].Characters[character];
                 var who = new Participant(_rows.Count + 1, side, human, human == 0 ? "CPU" : _names[human],
                     position, role, character, ch.Number, ch.Name);
                 _rows.Add((obj, human, character, role), entry = new Entry(who, new Counters()));

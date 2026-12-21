@@ -19,19 +19,19 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicTeamStats
     {
-        public static void Run(Span<byte> ram, ClassicPrgRom rom)
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, bool japanCareer = false)
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             for (int team = 0; team < 2; team++)
             {
                 ram[0x43] = (byte)team;
-                Team(ram, rom, team);
+                Team(ram, rom, team, japanCareer);
             }
         }
 
         // BC1F
-        private static void Team(Span<byte> ram, ClassicPrgRom rom, int team)
+        private static void Team(Span<byte> ram, ClassicPrgRom rom, int team, bool japanCareer)
         {
             int y = (ram[0x52C + team] & 0x0F) << 1;
             TeamRecord? record = TeamRecord.Current(team);                      // E7.i
@@ -42,7 +42,7 @@ namespace Kunio.Game.Core
             {
                 ram[0x1C] = 0;
                 int control;
-                if (ram[0x57] >= 0x80 && (x & 1) == 0 && (ram[0x52C] & 0x0F) == 0)
+                if ((japanCareer || ram[0x57] >= 0x80) && (x & 1) == 0 && (ram[0x52C] & 0x0F) == 0)
                 {
                     int number = ram[0x532 + x];
                     ram[0x1D] = (byte)(ram[0x5D5 + number] & 0x0F);

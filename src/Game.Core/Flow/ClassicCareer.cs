@@ -351,8 +351,15 @@ namespace Kunio.Game.Core.Flow
             return true;
         }
 
+        // The network match owns the live roster. Keep the saved bench order intact.
+        public void CaptureConditions(ReadOnlySpan<byte> ram)
+        {
+            if (_playing >= 0 || ram.Length < ClassicMatch.StateSize) throw new InvalidOperationException();
+            ram.Slice(0x5D5, _condition.Length).CopyTo(_condition);
+            _seed = SeedOf(ram);
+        }
+
         // An external match host supplies the final score in Japan/rival order.
-        // Share the save replay path so qualification and the cup draw have a single implementation.
         public void RecordResult(int opponent, int goals, int against, byte frame)
         {
             if (_playing >= 0) throw new InvalidOperationException("A local match is in progress.");

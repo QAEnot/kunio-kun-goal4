@@ -117,7 +117,8 @@ namespace Kunio.Game.Net.Client
             LobbySlot slot = lobby.Slots[own - 1];
             if (slot.Ready) return;
             bool lobbyReady = _client.Stage == NetClientStage.Lobby && !slot.Captain
-                && (lobby.Phase == LobbyPhase.TeamSelect || lobby.Phase == LobbyPhase.Tactics);
+                && (lobby.Phase == LobbyPhase.TeamSelect || lobby.Phase == LobbyPhase.Tactics
+                    || _endsBreaks && lobby.Career != null && lobby.Phase == LobbyPhase.Room);
             bool breakReady = _endsBreaks && slot.Captain && _client.Stage == NetClientStage.Match && lobby.Phase == LobbyPhase.Match
                 && _client.Match?.Session.Match.HeldBreak == true;
             if (!lobbyReady && !breakReady) return;

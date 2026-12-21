@@ -94,7 +94,7 @@ public partial class NetMatchRunner : Node
         ClassicViewRule? view = _palette == null ? null : _config.ViewRule;
         byte[] start = tap.Inner.SaveState();
         _picture = new PpuFrameSource(KunioSession.Prg, KunioSession.Chr, start.AsSpan(0, ClassicMatch.StateSize), view);
-        _picture.Rules = MatchRules.ForNetplay(_config);
+        _picture.Rules = MatchRules.ForNetplay(_config, client.LastStart.Squad != null);
         _picture.LoadSnapshot(start);
         var stadiums = new Kunio.Game.Content.Packs.StadiumLibrary(RomPicker.ModsFolder());
         _picture.UseDesign(stadiums.For(StadiumChoice.Home(_config, client.LastStart.ModTeams)));
@@ -378,7 +378,7 @@ public partial class NetMatchRunner : Node
         }
     }
 
-    private enum BreakScreen { None, Locker, Tactics, Music, Wait, Vote }
+    private enum BreakScreen { None, Coop, Locker, Tactics, Music, Wait, Vote }
 
     private Button? _breakLeave;
     private int _breakHalf = 1;
@@ -415,12 +415,17 @@ public partial class NetMatchRunner : Node
         // round trip before the session leaves it, which brought the locker room back for those frames.
         bool ready = _breakReady |= captain && _client.Lobby!.Slots[own - 1].Ready;
         BreakScreen want = !captain || ready ? (BreakWait.Votes(_client) ? BreakScreen.Vote : BreakScreen.Wait) : _breakOpen;
+        if (!ready && own > 0 && _client.Lobby?.Career is { BreakOpen: true } && !BreakWait.Votes(_client))
+            want = BreakScreen.Coop;
         if (want != _breakShown)
         {
             _breakView?.QueueFree();
             _breakShown = want;
             switch (want)
             {
+                case BreakScreen.Coop:
+                    _breakView = new CoopView { InBreak = true, ContinueMatch = () => _breakWishes.Ready = true };
+                    break;
                 case BreakScreen.Tactics:
                     var tactics = new NetTacticsView { Wishes = _breakWishes };
                     tactics.Close += () => _breakOpen = BreakScreen.Locker;

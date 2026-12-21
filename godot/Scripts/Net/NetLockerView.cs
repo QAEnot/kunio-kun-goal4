@@ -63,7 +63,7 @@ public partial class NetLockerView : UiScreenView
         _screen = new LockerRoomScreen(ClientText.For(settings), Math.Clamp(Half, 1, 4), 0, figures);
         if (_captain)
         {
-            _screen.Enabled.Add(LockerRoomScreen.Item.Tactics);
+            if (lobby.Career == null) _screen.Enabled.Add(LockerRoomScreen.Item.Tactics);
             _screen.Enabled.Add(LockerRoomScreen.Item.Music);                    // E25.s
             if (KunioSession.SpriteImage != null && !InBreak) _screen.Enabled.Add(LockerRoomScreen.Item.Kit);
             if (!InBreak) _screen.PlayBlocked = () => _client.Lobby is { KitClash: true };
