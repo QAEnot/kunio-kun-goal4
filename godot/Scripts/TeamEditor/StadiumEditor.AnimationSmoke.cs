@@ -70,9 +70,60 @@ public partial class StadiumEditor
         GD.Print("KUNIO SMOKE SCENE TIMELINE movement, segments, sync, event, seek, history, discard, library and match OK");
     }
 
+    private void SmokePixelTools()
+    {
+        Open(NewFile());
+        ObjectMode(true);
+        OpenAnimation(false);
+        var original = new StadiumAnimation(4, 3,
+        [
+            new(3, new byte[] { 1, 8, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0 }),
+            new(5, new byte[] { 2, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0 }),
+            new(9, new byte[] { 4, 6, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0 })
+        ]);
+        ChangeClip(original, 0);
+        PickCel(2, true, false);
+        _drawing.Mark(new Rect2I(0, 0, 2, 1));
+        CopyPixels();
+        StartPaste();
+        if (!_drawing.Pasting) throw new InvalidOperationException("Paste preview");
+        PastePixels(new(2, 1));
+        if (_clip.Frames[0].Pixels.Span[6] != 1 || _clip.Frames[2].Pixels.Span[6] != 4 ||
+            _clip.Frames[1] != original.Frames[1]) throw new InvalidOperationException("Multi-frame paste");
+        RotatePixels(PixelTurn.Clockwise);
+        if (_drawing.Region.Size != new Vector2I(1, 2)) throw new InvalidOperationException("Selection rotation");
+        EditRegion(p => p.Turn(PixelTurn.MirrorY));
+        if (CurrentCel.Pixels.Span[10] != 4 || CurrentCel.Ticks != 9) throw new InvalidOperationException("Mirror region");
+        ClipHistory(_past, _future);
+        if (CurrentCel.Pixels.Span[6] != 4 || Targets.Length != 2) throw new InvalidOperationException("Selection history");
+        ClipHistory(_past, _future);
+        if (_drawing.Region.Size.X != 2) throw new InvalidOperationException("Undo rotation");
+        ClipHistory(_past, _future);
+        if (_clip != original) throw new InvalidOperationException("Atomic paste undo");
+        PickCel(1, false, false);
+        StartPaste();
+        if (_drawing.Pasting) throw new InvalidOperationException("Unequal clipboard counts");
+        CopyPixels();
+        PickCel(2, false, true);
+        StartPaste();
+        PastePixels(new(2, 1));
+        if (_clip.Frames[2].Pixels.Span[6] != 2 || _clip.Frames[0] != original.Frames[0])
+            throw new InvalidOperationException("Range stamp");
+        _drawing.Mark(null);
+        MarkAll();
+        RotatePixels(PixelTurn.Clockwise);
+        if (_clip.Width != 3 || _clip.Height != 4 || _clip.Frames[1].Pixels.Span[2] != 2)
+            throw new InvalidOperationException("Rotate clip");
+        _drawing.Flood(new(2, 0), 12);
+        if (_clip.Frames.Any(f => f.Pixels.Span[2] != 12)) throw new InvalidOperationException("Per-frame flood");
+        _clipWindow!.Hide();
+        GD.Print("KUNIO SMOKE PIXEL TOOLS selection, clipboard, rotation, range, fill and undo OK");
+    }
+
     private void SmokeLayersAndAnimation()
     {
         SmokeSceneTracks();
+        SmokePixelTools();
         Open(NewFile());
         ObjectMode(true);
         var red = Enumerable.Repeat((byte)0x17, 16 * 12).ToArray();
@@ -96,7 +147,7 @@ public partial class StadiumEditor
         ImportClip(ClipFile.Sheet, 1, _ => sheet);
         if (!_clip.Sheet(2).SequenceEqual(good.Sheet(2))) throw new InvalidOperationException("Animation PNG reload");
         InsertCel(true);
-        TransformCel(0, 0, true, false);
+        EditRegion(p => p.Turn(PixelTurn.MirrorX));
         if (CurrentCel.Pixels.Span[15] != 0) throw new InvalidOperationException("Mirror frame");
         _duration.Value = 11;
         MoveCel(1);

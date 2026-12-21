@@ -32,6 +32,7 @@ public partial class StadiumEditor
             for (int y = 0; y < 8; y++) Array.Clear(_draft.Tiles, TileStart + y * 512, 8);
             Edit();
         });
+        AddButton(_tileTools, L("Редактор пикселей…", "Pixel editor…"), OpenTilePixels);
         _tileTools.AddChild(_grid);
         _grid.Draw += () =>
         {
@@ -171,6 +172,14 @@ public partial class StadiumEditor
         int start = Map.TileAt(8, 8);
         if (TileStart != start) throw new InvalidOperationException("Stand tile picker");
         byte ink = Map.Atlas[start] == 0x26 ? (byte)0x12 : (byte)0x27;
+        OpenTilePixels();
+        var mask = new bool[64];
+        mask[0] = true;
+        PaintMask(mask, ink);
+        ApplyAnimation();
+        if (_draft.Tiles[start] != ink || _draft.Tiles.Count(p => p != 0) != 1)
+            throw new InvalidOperationException("Tile pixel editor");
+        Restore(_undo, _redo);
         _canvas.Ink = ink;
         using var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = new Vector2(4, 4) };
         _grid.EmitSignal(Control.SignalName.GuiInput, press);

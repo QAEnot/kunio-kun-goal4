@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 499 из 500 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 500 из 501 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -508,6 +508,7 @@
 | E41.k | &nbsp;&nbsp;&nbsp;&nbsp;[Share stadium objects and animated groups through a live catalogue](tasks/E41-content-editor/k-object-catalogue/TASK.md) | ✅ | 55m | E41.j | → codex |
 | E41.l | &nbsp;&nbsp;&nbsp;&nbsp;[Create catalogue controls only when the window opens](tasks/E41-content-editor/l-catalogue-lifetime/TASK.md) | ✅ | 10m | E41.k | → codex |
 | E41.m | &nbsp;&nbsp;&nbsp;&nbsp;[Direct synchronized stadium layers with motion keys and event sequences](tasks/E41-content-editor/m-scene-timeline/TASK.md) | ✅ | 55m | E41.l | → codex |
+| E41.n | &nbsp;&nbsp;&nbsp;&nbsp;[Select, copy and transform stadium pixels across frames](tasks/E41-content-editor/n-pixel-tools/TASK.md) | ✅ | 55m | E41.m | → codex |
 | E5 | **[Netplay up to 12 players (dedicated Linux server and host in the client)](tasks/E5-netplay/GROUP.md)** | ✅ |  |  |  |
 | E5.a | &nbsp;&nbsp;&nbsp;&nbsp;[Netplay protocol and timing specification, split into leaves](tasks/E5-netplay/a-protocol-spec/TASK.md) | ✅ | 60m |  | → claude |
 | E5.b | &nbsp;&nbsp;&nbsp;&nbsp;[Transport wrapper (LiteNetLib) and in-memory test transport](tasks/E5-netplay/b-transport/TASK.md) | ✅ | 60m | E5.a | → claude |
