@@ -1,0 +1,172 @@
+using System;
+using System.Collections.Generic;
+using Kunio.Game.Core;
+
+namespace Kunio.Game.Presentation.Modern
+{
+    public sealed partial class StadiumSkin
+    {
+        public enum Reaction { Idle, Goal, Miss, Victory, Loss }
+
+        // Copy only the 12 x 14 source poses, never a full layer per frame. The owner map
+        // excludes pixels covered by later objects. A phase is redrawn only when its pose changes.
+        private sealed class Phase
+        {
+            public readonly List<(int Destination, int Source)> Pixels = new List<(int, int)>();
+            public byte[]? Last;
+        }
+
+        private sealed class Section
+        {
+            public byte[] Layer = null!;
+            public int Side;
+            public Phase[] Groups = null!;
+            public readonly byte[][][] Timeline = new byte[5][][];
+        }
+
+        private readonly List<Section> _sections = new List<Section>();
+        public bool HasCrowd => _sections.Count != 0;
+        private long _crowdClock;
+        private int _shot = -1, _eventSide = -1, _remaining;
+        private Reaction _event;
+
+        public void AddCrowd(bool stands, int x, int y, int width, int height, byte[] owners, byte owner,
+            int side, bool wave, int[][] durations, Func<int, int, byte[]> sprite)
+        {
+            int stride = stands ? StandWidth : FieldLayer.Width;
+            byte[] layer = stands ? _stands : _field;
+            if (width <= 0 || height <= 0 || x < 0 || y < 0 || x > stride - width || y > layer.Length / stride - height ||
+                owners.Length != layer.Length || owner == 0 || (uint)side > 1 || durations.Length != 5)
+                throw new ArgumentException("Invalid crowd section");
+            var section = new Section { Side = side, Layer = layer, Groups = new Phase[wave ? 8 : 1] };
+            for (int i = 0; i < section.Groups.Length; i++) section.Groups[i] = new Phase();
+            for (int j = 0; j < height; j++)
+            for (int i = 0; i < width; i++)
+            {
+                int dest = (y + j) * stride + x + i;
+                if (owners[dest] != owner) continue;
+                int row = j / 14, u = i + (row & 1) * 6, column = u / 12;
+                int source = ((column + row) & 1) * 168 + (j % 14) * 12 + u % 12;
+                section.Groups[column % section.Groups.Length].Pixels.Add((dest, source));
+            }
+            for (int r = 0; r < 5; r++)
+            {
+                var clip = durations[r];
+                if (clip.Length < 1 || clip.Length > 12) throw new ArgumentException("Invalid crowd sequence");
+                var ticks = new List<byte[]>();
+                for (int f = 0; f < clip.Length; f++)
+                {
+                    if (clip[f] < 2 || clip[f] > 60) throw new ArgumentException("Invalid frame duration");
+                    byte[] pixels = Copy(sprite(r, f), 336);
+                    if (Array.IndexOf(pixels, (byte)0) >= 0) throw new ArgumentException("Incomplete fan sprite");
+                    for (int k = 0; k < clip[f]; k++) ticks.Add(pixels);
+                }
+                section.Timeline[r] = ticks.ToArray();
+            }
+            _sections.Add(section);
+        }
+
+        public bool ShowCrowd(Reaction reaction, int side, long frame, bool still = false)
+        {
+            if ((uint)reaction > 4 || (uint)side > 1 || frame < 0) throw new ArgumentOutOfRangeException();
+            bool changed = false;
+            foreach (var section in _sections)
+            {
+                var response = section.Side == side ? reaction : reaction switch
+                {
+                    Reaction.Victory => Reaction.Loss,
+                    Reaction.Goal => Reaction.Loss,
+                    Reaction.Loss => Reaction.Victory,
+                    Reaction.Miss => Reaction.Goal,
+                    _ => Reaction.Idle
+                };
+                byte[][] clip = section.Timeline[(int)response];
+                for (int i = 0; i < section.Groups.Length; i++)
+                {
+                    var group = section.Groups[i];
+                    int tick = (int)(frame % clip.Length);
+                    if (!still) tick = (tick + clip.Length - i * clip.Length / 8) % clip.Length;
+                    var pixels = clip[tick];
+                    if (group.Last == pixels) continue;
+                    changed = true;
+                    group.Last = pixels;
+                    foreach (var p in group.Pixels) section.Layer[p.Destination] = pixels[p.Source];
+                }
+            }
+            return changed;
+        }
+
+        // Consume the same post-step facts as commentary and the referee. No simulation writes.
+        public void ObserveCrowd(ReadOnlySpan<byte> ram, IReadOnlyList<MatchFact> facts)
+        {
+            if (!HasCrowd) return;
+            for (int i = 0; i < facts.Count; i++)
+            {
+                var fact = facts[i];
+                switch (fact.Action)
+                {
+                    case MatchAction.PassShot:
+                    case MatchAction.Shot:
+                        _shot = fact.Player & 1;
+                        break;
+                    case MatchAction.Goal:
+                        React(Reaction.Goal, fact.Detail & 1);
+                        break;
+                    case MatchAction.Frame:
+                    case MatchAction.GoalKick:
+                    case MatchAction.ThrowIn:
+                    case MatchAction.Corner:
+                        if (_shot >= 0) React(Reaction.Miss, _shot);
+                        break;
+                    case MatchAction.Contact:
+                    case MatchAction.Pass:
+                    case MatchAction.ShootoutKick:
+                    case MatchAction.FreeKickFoul:
+                    case MatchAction.PenaltyFoul:
+                        _shot = -1;
+                        break;
+                }
+            }
+            if (_shot < 0) return;
+            // MatchReferee.Record also settles a stopped, loose ball as a miss.
+            if (ram[0x59] == 2 && ram[0x5C] == 0 && ((ram[0x465] & 0x7F) == 1 || (ram[0x465] & 0x7F) == 7) &&
+                (ram[0x3F4] | ram[0x402] | ram[0x410] | ram[0x41E]) == 0) React(Reaction.Miss, _shot);
+            if (ram[0x59] != 1 && ram[0x59] != 2 && ram[0x59] != 6) _shot = -1;
+        }
+
+        private void React(Reaction reaction, int side)
+        {
+            _event = reaction;
+            _shot = -1;
+            _eventSide = side;
+            _remaining = 120;
+            _crowdClock = 0;
+        }
+
+        internal void TickCrowd(ReadOnlySpan<byte> ram)
+        {
+            if (!HasCrowd) return;
+            int scene = ram[0x58] == 0 ? ram[0x59] : -1;
+            if (scene == 5)
+            {
+                // ClassicBallBounds.Goal marks the scoring side. Holds across the goal cutaway.
+                if (_event != Reaction.Goal) React(Reaction.Goal, (ram[0x52A] & 1) != 0 ? 0 : 1);
+                _remaining = 1;
+            }
+            else if (scene == 10 && ram[0x52E] != ram[0x52F])
+            {
+                int winner = ram[0x52E] > ram[0x52F] ? 0 : 1;
+                if (_event != Reaction.Victory || _eventSide != winner) React(Reaction.Victory, winner);
+                _remaining = 1;
+            }
+            else if (scene == 8 || scene == 12 || _remaining == 0 || _event == Reaction.Victory)
+            {
+                _event = Reaction.Idle;
+                _eventSide = 0;
+                _remaining = 0;
+            }
+            else _remaining--;
+            ShowCrowd(_event, _eventSide, _crowdClock++);
+        }
+    }
+}

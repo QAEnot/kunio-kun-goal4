@@ -51,6 +51,8 @@ public partial class StadiumEditor
         const int width = ModernView.WideWidth, height = ModernView.WideHeight;
         var pixels = new byte[width * height];
         bool field = false, stands = false, changed = false;
+        byte[]? firstCrowd = null;
+        bool motion = false;
         for (int step = 0; step < 80 && !changed; step++)
         {
             if (step == 18) ram[0x59] = 7;
@@ -60,6 +62,17 @@ public partial class StadiumEditor
                 bool secondSlide = p.Frames > 120;
                 bool halftime = p.StadiumRendered && p.State.Palette[0] == 0x0F && p.State.Palette[1] == 0x30 &&
                     (secondSlide ? !changed : !stands);
+                if (p.StadiumRendered && p.State.Palette[1] == 0x30 && !motion)
+                {
+                    var skin = p.StadiumSkin!;
+                    firstCrowd ??= new byte[48 * 14];
+                    for (int i = 0; i < firstCrowd.Length; i++)
+                    {
+                        byte colour = skin.StandPixel(i % 48, i / 48, 0, 0x30);
+                        if (firstCrowd[i] != 0 && firstCrowd[i] != colour + 1) motion = true;
+                        firstCrowd[i] = (byte)(colour + 1);
+                    }
+                }
                 if (!kickoff && !halftime) return;
                 ModernView.Compose(p, frame, pixels);
                 if (kickoff) field = true;
@@ -91,6 +104,8 @@ public partial class StadiumEditor
                 image.SavePng(System.IO.Path.Combine(dir, kickoff ? "stadium-kickoff.png" : secondSlide ? "stadium-ad.png" : "stadium-break.png"));
             });
         }
+        if (!motion) throw new InvalidOperationException("Frozen half-time crowd");
+        GD.Print("KUNIO SMOKE CROWD motion during a match break OK");
         if (!field || !stands || !changed) throw new InvalidOperationException($"Stadium match {field}/{stands}/{changed}");
     }
 
@@ -119,6 +134,7 @@ public partial class StadiumEditor
             if (_syncing || SelectedObject is not { } item) return;
             Replace(item with { Team = _teams[(int)i] });
         };
+        BuildCrowdTools();
         BuildBoardTools();
         _captionRow = Row(_properties, new Label { Text = L("Текст", "Text") }, _caption);
         _caption.TextChanged += EditCaption;
@@ -188,8 +204,15 @@ public partial class StadiumEditor
     {
         _syncing = true;
         int page = index == _selectedObject ? _page : 0;
+        if (index != _selectedObject)
+        {
+            _reaction.Selected = 0;
+            _frameIndex = 0;
+            _drawFan.ButtonPressed = false;
+        }
         _selectedObject = index;
         SelectSlide(page);
+        SyncCrowd();
         _objectList.Selected = _indices.IndexOf(index);
         _properties.Visible = SelectedObject != null;
         _collectPicture.Visible = SelectedObject?.Picture != null;
@@ -251,6 +274,14 @@ public partial class StadiumEditor
             x = kind == StadiumObjectKind.Banner ? 256 : 288 - w;
             y = kind == StadiumObjectKind.Banner ? 144 : 72 - h / 2;
         }
+        if (kind == StadiumObjectKind.Fans)
+        {
+            if (!Stands) y = 0;
+            Append(new StadiumObject(kind, Stands, x, y, w, Stands ? h : 28, 0x13, 0x31)
+                { Crowd = StadiumCrowd.Default() });
+            _fanPlay.ButtonPressed = true;
+            return;
+        }
         Append(new StadiumObject(kind, Stands, x, y, w, h, 0x13, 0x31,
             kind is StadiumObjectKind.Emblem or StadiumObjectKind.Flag ? team : "",
             kind == StadiumObjectKind.Banner ? L("ВПЕРЁД!", "GO TEAM!") : ""));
@@ -310,6 +341,12 @@ public partial class StadiumEditor
     {
         if (!_canvas.ObjectMode) { Colour(ink); return; }
         if (SelectedObject is not { } item || item.Kind == StadiumObjectKind.Emblem || item.Picture != null) return;
+        if (item.Crowd is { Enabled: true } && _drawFan.ButtonPressed)
+        {
+            _fanInk = ink;
+            _fanChip.Color = NesColour(ink);
+            return;
+        }
         Replace(_inkRole.Selected == 0 ? item with { Primary = ink } : item with { Secondary = ink });
         ShowInk();
     }

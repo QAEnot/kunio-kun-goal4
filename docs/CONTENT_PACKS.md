@@ -360,6 +360,29 @@ objects. The arrows change their stacking order within this background. Copy and
 on the selected object. Undo and redo cover paint and objects together. A drag counts as one change.
 The two colours use the same swatches as the brush. Banners accept up to 32 characters of game-font
 text. Flags may include an emblem. Resizing a fan section repeats the crowd at its original scale.
+
+**Animated fan sections (E41.b)**
+
+Choose Pitch or Stands, then **+ Fans** to create a section and play its idle loop. To animate an
+existing section, select it in Objects and check Animate fans. Unchecking the box keeps the clips.
+Choose Home fans or Away fans, switch Wave on for a staggered crowd, and select a reaction.
+Preview plays both sides. Stop to inspect a pose. Duplicate, remove or move frames with +, −, ← and →.
+Each frame holds a pose and a duration between 2 and 60 display ticks (60 ticks per second).
+Paint frame opens a 12 × 14 grid below the palette. Left paints a fixed NES colour, right restores the
+pose pixel. Clear removes the current frame's paint. With painting off, the palette edits the section colours.
+
+Place sections along the pitch edge for in-play reactions. A miss does not cut to the stands.
+The goal, half-time and result scenes use the separate Stands layer. Sectors behind a flag stay behind
+it throughout the loop. The live scoreboard remains protected. Graphics and timing are local to the client.
+
+The optional Crowd field on a Fans object stores Enabled, Side (0 home, 1 away), Wave and Reactions.
+The five sequences in order are idle, goal, miss, victory and loss. Each holds 1–12 frames with Pose
+(0–7 in the order standing, clap, cheer, jump, scarf, lean left, lean right, dismay), Ticks and
+optional Paint in StadiumPicture format. Old fan objects without Crowd retain their static appearance.
+A goal triggers the scoring section's goal clip and the opposing loss clip. A missed shot triggers
+the shooting section's miss clip and the opposite goal clip. At full time the winner celebrates and
+the loser plays the loss clip. A draw and the interval use idle.
+
 Use **Objects → + PNG** to place a separate picture on either background. Pick a PNG up to 4 MiB
 and 4096 × 4096. Import converts to NES colours with the same transparency threshold as paint.
 Oversized images are scaled to fit the map. The initial placement can be smaller to leave space to drag.

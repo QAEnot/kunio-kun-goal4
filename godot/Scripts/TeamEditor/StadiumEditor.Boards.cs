@@ -151,6 +151,18 @@ public partial class StadiumEditor
 
     private StadiumSkin PreviewSkin()
     {
+        if (_canvas.ObjectMode && SelectedObject?.Crowd is { Enabled: true } crowd)
+        {
+            if (_fanPlay.ButtonPressed)
+            {
+                PlayCrowd(crowd);
+                return _fanPreview!;
+            }
+            var preview = StadiumChoice.Skin(_draft)!;
+            int tick = crowd.Reactions[_reaction.Selected].Take(_frameIndex).Sum(f => f.Ticks);
+            preview.ShowCrowd((StadiumSkin.Reaction)_reaction.Selected, crowd.Side, tick, still: true);
+            return preview;
+        }
         if (!_play.ButtonPressed)
             return StadiumChoice.Skin(_draft, animate: false, selected: _selectedObject, slide: _page)!;
         _animation ??= StadiumChoice.Skin(_draft)!;

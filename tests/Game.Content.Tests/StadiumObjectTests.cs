@@ -12,6 +12,50 @@ public sealed class StadiumObjectTests : IDisposable
     public void Dispose() => _root.Delete(true);
 
     [Fact]
+    public void CrowdPosesAreDistinctAndCopyPaintSurvivesReload()
+    {
+        var config = StadiumCrowd.Default();
+        var item = Sign with { Kind = StadiumObjectKind.Fans, Crowd = config, Primary = 0x13, Secondary = 0x31 };
+        var sprites = Enum.GetValues<FanPose>().Select(p => item.FanPixels(new FanFrame(p, 8))).ToArray();
+        Assert.Equal(8, sprites.Select(s => Convert.ToBase64String(s)).Distinct().Count());
+        Assert.All(sprites, s => Assert.All(s, ink => Assert.InRange(ink, (byte)1, (byte)64)));
+        var pixels = new byte[168];
+        pixels[3] = 0x24;
+        config.Reactions[1][1] = new FanFrame(FanPose.Jump, 30, new StadiumPicture(12, 14, pixels));
+        var file = new StadiumFile { Name = "Fans", Objects = [item] };
+        var lib = new StadiumLibrary(_root.FullName);
+        lib.Save(file);
+        file.Copy().Objects[0].Crowd!.Reactions[1][1] = new FanFrame(FanPose.Rest, 12);
+        Assert.Equal(30, config.Reactions[1][1].Ticks);
+        var saved = Assert.Single(new StadiumLibrary(_root.FullName).Designs).Objects[0];
+        var frame = saved.Crowd!.Reactions[1][1];
+        Assert.Equal(30, frame.Ticks);
+        Assert.Equal(0x24, saved.FanPixels(frame)[171]);
+        Assert.Equal(0x24, saved.FanPixels(frame)[3]);
+    }
+
+    [Fact]
+    public void RejectsWrongCrowdShapeTimingOrObject()
+    {
+        var lib = new StadiumLibrary(_root.FullName);
+        var crowd = StadiumCrowd.Default();
+        var fan = Sign with { Kind = StadiumObjectKind.Fans, Crowd = crowd };
+        void Reject(StadiumObject item) => Assert.Throws<InvalidDataException>(() =>
+            lib.Save(new StadiumFile { Name = "Test", Objects = [item] }));
+        Reject(Sign with { Crowd = crowd });
+        Reject(fan with { Crowd = crowd with { Side = 2 } });
+        Reject(fan with { Crowd = crowd with { Reactions = [] } });
+        crowd.Reactions[0] = [];
+        Reject(fan);
+        crowd.Reactions[0] = [new FanFrame(FanPose.Cheer, 0)];
+        Reject(fan);
+        crowd.Reactions[0] = [new FanFrame(FanPose.Cheer, 10, new StadiumPicture(1, 1, new byte[] { 1 }))];
+        Reject(fan);
+        crowd.Reactions[0] = Enumerable.Repeat(new FanFrame(FanPose.Jump, 4), 13).ToArray();
+        Reject(fan);
+    }
+
+    [Fact]
     public void OldDesignRemainsEditableAndObjectsSurviveCopyAndReload()
     {
         var lib = new StadiumLibrary(_root.FullName);

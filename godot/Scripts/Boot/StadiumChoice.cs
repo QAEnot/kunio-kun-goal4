@@ -30,7 +30,7 @@ internal static class StadiumChoice
             if (!badges.TryGetValue(team, out var badge)) badges[team] = badge = Emblem(team);
             return badge;
         }
-        bool animated = animate && design.Objects.Any(o => o.Slides is { Length: > 1 });
+        bool animated = animate && design.Objects.Any(o => o.Slides is { Length: > 1 } || o.Crowd is { Enabled: true });
         var fieldOwners = animated ? new byte[field.Length] : null;
         var standOwners = animated ? new byte[stands.Length] : null;
         for (int i = 0; i < design.Objects.Length; i++)
@@ -44,6 +44,11 @@ internal static class StadiumChoice
         for (int i = 0; i < design.Objects.Length; i++)
         {
             var item = design.Objects[i];
+            if (item.Crowd is { Enabled: true } crowd)
+                skin.AddCrowd(item.Stands, item.X, item.Y, item.Width, item.Height,
+                    (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1), crowd.Side, crowd.Wave,
+                    crowd.Reactions.Select(clip => clip.Select(f => f.Ticks).ToArray()).ToArray(),
+                    (r, f) => item.FanPixels(crowd.Reactions[r][f]));
             if (item.Slides is not { Length: > 1 } pages) continue;
             skin.AddBoard(item.Stands, item.X, item.Y, item.Width, item.Height,
                 (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1),

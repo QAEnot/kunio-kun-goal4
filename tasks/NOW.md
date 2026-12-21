@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E41.b: Animate editable stadium fan sections with team reactions (2026-12-21)
 - E41.a: Unify editor, test local matches and edit stand tiles (2026-12-21)
 - E40.e: Rotate local advertising captions and pictures on stadium banners (2026-12-21)
 - E40.d: Share imported PNG pictures across stadium designs (2026-12-21)
 - E40.c: Import PNG images as movable stadium objects (2026-12-21)
 - E40.b: Place and resize team emblems, flags, banners and fan sections (2026-12-21)
-- E40.a: Create reusable stadium designs for the pitch and stands (2026-12-21)
 
 ## In progress
 - none
