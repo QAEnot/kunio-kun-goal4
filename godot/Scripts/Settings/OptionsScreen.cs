@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Godot;
+using Kunio.Client.Boot;
 using Kunio.Client.Input;
 using Kunio.Client.Ui;
 using Kunio.Client.Ui.Screens;
@@ -48,7 +49,7 @@ public partial class OptionsScreen : UiScreenView
     {
         Strings t = ClientText.For(settings);
         (string, string)[] languages = new[] { ("", "") }.Concat(t.Languages.Select(l => (l.Code, l.Name))).ToArray();
-        _menu = new SettingsMenuScreen(t, settings, PadBindings.Load(), languages, ClientText.SystemLanguage);
+        _menu = new SettingsMenuScreen(t, settings, PadBindings.Load(), languages, KunioSession.SpriteImage);
         _menu.WindowChanged += () => { if (Live) VideoApplier.ApplyWindow(settings); };
         _menu.LanguageChanged += () => CallDeferred(MethodName.Relabel);
         _menu.Done += Leave;
@@ -88,10 +89,22 @@ public partial class OptionsScreen : UiScreenView
 
     private void Relabel() => _menu.Relabel(ClientText.For(Settings));
 
+    // Local UI colours chosen for the E22.u preview. Slot zero is transparent.
+    private static readonly byte[] GuideRgb =
+    {
+        0, 0, 0,         0, 0, 0,         255, 255, 255, 120, 0, 70,
+        56, 16, 56,      0, 120, 168,     0, 0, 0,       255, 189, 136,
+        255, 189, 136,   204, 108, 70,    0, 0, 0,       0, 0, 0,
+        148, 255, 255,
+    };
+
+    protected override void Recolour(byte[] extra) =>
+        GuideRgb.CopyTo(extra, (SettingsMenuScreen.GuideColour - 64) * 3);
+
     public override void _Process(double delta)
     {
         _time += delta;
-        if (_menu != null) _menu.Frame = 1 + (long)(_time * 60);               // the cheerleader
+        if (_menu != null) _menu.Frame = 1 + (long)(_time * 60);
         base._Process(delta);
     }
 
