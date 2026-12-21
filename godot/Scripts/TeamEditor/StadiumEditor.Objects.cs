@@ -47,6 +47,10 @@ public partial class StadiumEditor
         p.InterruptsFromState(ram);
         p.StepState.ViewRule = ClassicViewRule.Wide;
         p.StepState.Rules = new MatchRules(config);
+        var hud = Settings.ClientText.Hud(new Settings.SettingsStore().Load());
+        ModernView.Attach(p, hud);
+        if (KunioSession.SpriteImage is { } sprites && KunioSession.Palette is { } palette)
+            p.Sprites.Players = T358Players.WithDefaultKits(sprites, palette);
         var pads = new byte[4];
         const int width = ModernView.WideWidth, height = ModernView.WideHeight;
         var pixels = new byte[width * height];
@@ -87,7 +91,7 @@ public partial class StadiumEditor
                     }
                 }
                 if (!kickoff && !halftime) return;
-                ModernView.Compose(p, frame, pixels);
+                ModernView.Compose(p, frame, pixels, hud);
                 if (kickoff) field = true;
                 if (halftime)
                 {
@@ -112,7 +116,7 @@ public partial class StadiumEditor
                 }
                 if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is not { } dir) return;
                 var rgb = new byte[pixels.Length * 3];
-                new NesPalette(KunioSession.Palette!).ToRgb(pixels, rgb);
+                new NesPalette(KunioSession.Palette!).ToRgb(pixels, rgb, p.Sprites.Palettes?.Colours.ToArray());
                 using var image = Image.CreateFromData(width, height, false, Image.Format.Rgb8, rgb);
                 image.SavePng(System.IO.Path.Combine(dir, kickoff ? "stadium-kickoff.png" : secondSlide ? "stadium-ad.png" : "stadium-break.png"));
             });

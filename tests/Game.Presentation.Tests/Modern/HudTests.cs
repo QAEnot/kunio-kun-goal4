@@ -385,13 +385,16 @@ public sealed class HudTests
         if (!File.Exists(Path.Combine(packPath, "manifest.json")))                 // a worktree: the main checkout's pack
             packPath = Path.GetFullPath(Path.Combine(LocalAssets.RepositoryRoot, "..", "..", "artifacts", "packs", "classic"));
         ResolvedContent? pack = File.Exists(Path.Combine(packPath, "manifest.json")) ? ContentPack.LoadSet(packPath) : null;
+        var image = pack?.SpriteImage is byte[] data ? T358SpriteImage.Parse(data) : null;
+        if (image != null && pack?.SystemPalette is { } system)
+            p.Sprites.Players = T358Players.WithDefaultKits(image, system);
         PixelFont font = PixelFont.Create(pack?.Fonts);
         Strings ru = Strings.Create("ru");
         var hud = new Hud(c => font.Glyph(c).ToArray(), new HudLabels
         {
             Time = ru["hud.time"], Score = ru["hud.score"], Game = ru["hud.game"], Series = ru["hud.series"], Pause = ru["hud.pause"],
             Wind = ru["hud.wind"], Humidity = ru["hud.humidity"], Rain = ru["hud.rain"], Storm = ru["hud.storm"], Tornado = ru["hud.tornado"],
-        }, pack?.SpriteImage is byte[] data ? T358SpriteImage.Parse(data) : null, ru.Get) { SeriesWins = new[] { 1, 0 } };
+        }, image, ru.Get) { SeriesWins = new[] { 1, 0 } };
         p.StepState.Facts = new List<MatchFact>();
         ModernView.Attach(p, hud);
         int width = ModernView.Width(rule), height = ModernView.Height(rule);
@@ -434,7 +437,8 @@ public sealed class HudTests
                 lines |= map.Count(b => b == 0x37) is > 100 and < 3000 && map.Count(b => b == Hud.Dim(0x27)) > 2000 && !map.Contains((byte)0x18);
                 if (map.Count(b => b == 0x37) > best) { best = map.Count(b => b == 0x37); histogram = string.Join(" ", map.GroupBy(b => b).Select(g => $"{g.Key:X2}={g.Count()}")); }
                 if (folder != null && palette != null && fieldFrames % 300 == 150)
-                    StartScreenshots.SavePng(canvas, width, height, palette, Path.Combine(folder, $"e14f-hud-{rule}-{shots++:D2}.png"));
+                    StartScreenshots.SavePng(canvas, width, height, palette, Path.Combine(folder, $"e14f-hud-{rule}-{shots++:D2}.png"),
+                        p.Sprites.Players is { } players ? players.Colours : default);
             });
             if (ram[0x59] is 2 or 6) hud.Advance(ram, p.StepState.Facts);
         }

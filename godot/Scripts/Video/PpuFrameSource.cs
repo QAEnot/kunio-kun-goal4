@@ -222,13 +222,14 @@ public sealed class PpuFrameSource : IDisposable
         sprites.Players = image == null ? null : new T358Players(image, sprites.Palettes ?? new SpritePalettes(systemPalette));
     }
 
-    // Career rebuilds the field every half. Japan stays side 0 even when a reserve starts.
-    public void UseCareerPlayers(Kunio.Game.Core.Sprites.T358SpriteImage? image, byte[] systemPalette)
+    // Both assets are needed for T358 figures at half-time and after a goal.
+    public void UseClassicArt(Kunio.Game.Core.Sprites.T358SpriteImage? image, byte[] systemPalette, StadiumArt? stadium)
     {
+        UseStadium(stadium);
+        if (_presentation.Sprites is not { } sprites) return;
         if (image != null)
         {
-            SetMatchKits(KitPick.ToMatchKits(image, KitPick.Default(0), KitPick.Default(1)), systemPalette);
-            UseT358Players(image, systemPalette);
+            sprites.Players = T358Players.WithDefaultKits(image, systemPalette);
             return;
         }
 
