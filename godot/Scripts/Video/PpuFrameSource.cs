@@ -222,6 +222,21 @@ public sealed class PpuFrameSource : IDisposable
         sprites.Players = image == null ? null : new T358Players(image, sprites.Palettes ?? new SpritePalettes(systemPalette));
     }
 
+    // Career rebuilds the field every half. Japan stays side 0 even when a reserve starts.
+    public void UseCareerPlayers(Kunio.Game.Core.Sprites.T358SpriteImage? image, byte[] systemPalette)
+    {
+        if (image != null)
+        {
+            SetMatchKits(KitPick.ToMatchKits(image, KitPick.Default(0), KitPick.Default(1)), systemPalette);
+            UseT358Players(image, systemPalette);
+            return;
+        }
+
+        // The original sprites use the same white kit colour for all teams.
+        Kit away = KitClash.Darkened(Kit.Original, _rom, SpritePalettes.TeamOf(_ram, 1), systemPalette);
+        SetMatchKits(MatchKits.Original.WithSide(1, away, away, ""), systemPalette);
+    }
+
     /// <summary>E16.a: colour the players of the modern view by the kits of <paramref name="kits"/> (the pack's entries in load order;
     /// a later entry's colour replaces an earlier one's role by role). Set before the first step; call before <see cref="UseT358Players"/>
     /// or after, both share the table.</summary>

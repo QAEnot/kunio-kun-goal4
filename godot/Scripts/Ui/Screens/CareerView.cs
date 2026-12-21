@@ -6,6 +6,7 @@ using Kunio.Client.Boot;
 using Kunio.Client.Input;
 using Kunio.Client.Settings;
 using Kunio.Game.Core.Flow;
+using Kunio.Game.Presentation.Modern;
 
 namespace Kunio.Client.Ui.Screens;
 
@@ -197,14 +198,32 @@ public partial class CareerView : UiScreenView
                 {
                     Hud = ClientText.Hud(view.Settings), Sound = KunioSession.SoundImage
                 };
-                if (KunioSession.SpriteImage is { } art && KunioSession.Palette is { } palette)
-                    field.UseT358Players(art, palette);
+                var art = KunioSession.SpriteImage;
+                var palette = KunioSession.Palette;
+                if (palette != null) field.UseCareerPlayers(art, palette);
+                var pixels = new byte[field.Width * field.Height];
+                var colours = new byte[Video.PpuFrameSource.ExtraColours];
+                bool checkKits = art != null && palette != null;
                 for (int i = 0; i < 2500 && field.Ram[0x58] == 0; i++)
                 {
                     pads[0] = i % 20 == 0 ? PadBits.A : (byte)0;
                     field.Step(pads);
+                    // Wait for live play, past the pitch fade-in.
+                    while (checkKits && field.Ram[0x59] == 2 && field.TryTake(pixels, null, colours))
+                    {
+                        if (!field.TakenField || !CheckFieldKits(art!, pixels, colours, half)) continue;
+                        if (shots != null)
+                        {
+                            var rgb = new byte[pixels.Length * 3];
+                            new Video.NesPalette(palette!).ToRgb(pixels, rgb, colours);
+                            using var frame = Image.CreateFromData(field.Width, field.Height, false, Image.Format.Rgb8, rgb);
+                            frame.SavePng(Path.Combine(shots, $"career-field-{half + 1}.png"));
+                        }
+                        checkKits = false;
+                    }
                     field.DropQueued();
                 }
+                if (checkKits) throw new InvalidOperationException($"Career shirts never visible in half {half + 1}");
                 if (!career.LeaveField(field.Ram) || career.HalfTime != (half == 0))
                     throw new InvalidOperationException($"Career half {half + 1} stalled");
                 ReturnToMenu(career);
@@ -298,5 +317,22 @@ public partial class CareerView : UiScreenView
             File.Delete(slot);
             File.Delete(slot + ".tmp");
         }
+    }
+
+    private static bool CheckFieldKits(Kunio.Game.Core.Sprites.T358SpriteImage art, ReadOnlySpan<byte> pixels,
+        ReadOnlySpan<byte> colours, int half)
+    {
+        Span<byte> expected = stackalloc byte[12]; // Shirt and shorts, including shades, in slots 3-6.
+        int visibleSides = 0;
+        for (int player = 0; player < SpritePalettes.Objects; player++)
+        {
+            int side = player & 1;
+            int shirt = SpritePalettes.SheetColour(player, 3);
+            if (pixels.Contains((byte)shirt)) visibleSides |= 1 << side;
+            art.KitColours(KitPick.Default(side).For(player >= 10), expected);
+            if (!colours.Slice((shirt - SpritePalettes.FirstColour) * 3, expected.Length).SequenceEqual(expected))
+                throw new InvalidOperationException($"Career kit mismatch for player {player} in half {half + 1}");
+        }
+        return visibleSides == 3;
     }
 }
