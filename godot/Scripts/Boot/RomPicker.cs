@@ -11,6 +11,7 @@ using Kunio.Game.Content;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.Statistics;
 using StatsScreen = Kunio.Client.Ui.Screens.StatisticsScreen;
+using BootItem = Kunio.Client.Boot.BootMenuScreen.Item;
 using MovePreset = Kunio.Client.TeamEditor.SkillsView.Preset;
 using ArtTool = Kunio.Client.TeamEditor.ArtEditorView.Tool;
 using Kunio.Game.Core.Flow;
@@ -43,7 +44,7 @@ public partial class RomPicker : Control
     private bool _checkingVersion;
     internal bool Loading => _checkingVersion || _pending != null;
 
-    /// <summary>E25.y: the boot menu's view (the flow smoke presses Играть on it), null in the smoke run.</summary>
+    /// <summary>The title view (the flow smoke chooses Game, then Play), null in the smoke run.</summary>
     internal BootView? BootMenu => _boot;
     private static bool s_smoked;                                               // E25.y: the smoke ran (a reset back here keeps its data)
     private static bool s_versionChecked;                                       // E30.i: once per run
@@ -132,6 +133,7 @@ public partial class RomPicker : Control
                     break;
                 case BootMenuScreen.Item.Network: GetTree().ChangeSceneToFile(Kunio.Client.Net.JoinScreen.ScenePath); break;     // E5.m
                 case BootMenuScreen.Item.Options: GetTree().ChangeSceneToFile(OptionsScreen.ScenePath); break;                  // E4.7.c
+                case BootMenuScreen.Item.Exit: GetTree().Quit(); break;
                 case BootMenuScreen.Item.Stats: Kunio.Client.Ui.Screens.StatisticsView.Open(view); break;
                 case BootMenuScreen.Item.Classic: Play(); break;                                                                 // E4.8
                 case BootMenuScreen.Item.Rom: ShowPicker(ref _romDialog, "boot.dialog.rom", "*.nes ; NES ROM", Load, romPath); break;
@@ -156,7 +158,6 @@ public partial class RomPicker : Control
         {
             Show(_text.Format("boot.pack_loaded", KunioSession.Content?.PackList ?? "rom", (KunioSession.Content?.GameplayHash ?? "0000000000000000")[..16]), ok: true);
             SetLoaded(true, network: true);
-            _menu.Select(BootMenuScreen.Item.Play);
         }
         else if (OS.IsDebugBuild() && romPath.Length != 0 && File.Exists(romPath)) Load(romPath);
         else Show(_text["boot.pack_missing"], ok: false);
@@ -247,10 +248,8 @@ public partial class RomPicker : Control
             s_packPath = path;
             string loaded = _text.Format("boot.pack_loaded", KunioSession.Content!.PackList, KunioSession.Content.GameplayHash[..16]);
             foreach (string s in skipped) loaded += "\n" + _text.Format("boot.mod_skipped", s);
-            Show(loaded, ok: true);
+            _menu.Show(loaded, ok: true, skippedMods: skipped.Count > 0);
             SetLoaded(true, network: true);
-            // E25.y (developer 2026-12-16): the boot menu is the game's first screen in every build, the cursor on Играть.
-            _menu.Select(BootMenuScreen.Item.Play);
             if (Kunio.Client.TeamEditor.TeamEditorView.Requested())                   // E7.k: the team editor's executable
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.TeamEditor.TeamEditorView.ScenePath);
             else if (VersionLauncher.TakeJoin() is { } join)                    // E30.i: started to join a room (the updater, a version start)
@@ -1833,9 +1832,7 @@ public partial class RomPicker : Control
         throw new FormatException("no ram= line.");
     }
 
-    // E22.m: the items that need the game's data (the network game needs a pack: the server checks its hash).
-    /// <summary>E22.m: the boot screen in the UI kit: Play is disabled until the data is loaded, then the cursor walks the items;
-    /// a picture with the pack's message (KUNIO_SCREENSHOTS).</summary>
+    /// <summary>Exercise the title without quitting the smoke process, then check both builds' game lists.</summary>
     private void BootSmoke()
     {
         var view = new BootView { Create = settings => new BootMenuScreen(ClientText.For(settings), developer: true), ReadPads = false };
@@ -1846,27 +1843,62 @@ public partial class RomPicker : Control
             var t = ClientText.For(new SettingsStore().Load());
             _menu = menu;
             SetLoaded(false);
-            bool before = menu.Current == BootMenuScreen.Item.Options && !menu.IsEnabled(BootMenuScreen.Item.Play);
-            SetLoaded(true, network: true);
-            menu.Show(t.Format("boot.pack_loaded", KunioSession.Content?.PackList ?? "rom", (KunioSession.Content?.GameplayHash ?? "0000000000000000")[..16]), ok: true);
-            BootMenuScreen.Item? chosen = null;
+            BootItem? chosen = null;
             menu.Chosen += item => chosen = item;
             var pads = new byte[4];
             void Tap(byte bits) { pads[0] = bits; menu.Update(pads); pads[0] = 0; menu.Update(pads); }
-            Tap(PadBits.Up); Tap(PadBits.Up); Tap(PadBits.Up);
-            Tap(PadBits.A);
-            bool walk = chosen == BootMenuScreen.Item.Play && menu.Items.Count == 8;
-            // E22.o: the boot screen made before the pack draws with the pack's font once it is loaded (Cyrillic, not boxes).
-            bool font = _boot == null || KunioSession.Content == null || _boot.Canvas.Font.Covers("Ж");
-            if (!before || !walk || !font) throw new InvalidOperationException($"boot menu: before={before} walk={walk} chosen={chosen} font={font}");
-            view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
-            if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e22m-boot.png")); }
+            void Shot(string name)
+            {
+                view.Redraw();
+                if (shots == null) return;
+                Directory.CreateDirectory(shots);
+                view.SavePng(Path.Combine(shots, name + ".png"));
+            }
+            if (!menu.Items.SequenceEqual([BootItem.Game, BootItem.Options, BootItem.Exit]) || menu.Current != BootItem.Game)
+                throw new InvalidOperationException("Title actions");
+            var fallback = BootFont.For(Kunio.Game.Content.Text.PixelFont.Create());
+            foreach (var table in Kunio.Game.Content.Text.Strings.BuiltIn)
+                foreach (string key in new[] { "boot.game", "boot.options", "boot.exit", "boot.warning", "boot.pack_missing" })
+                    if (table.Strings[key].Any(c => !fallback.Covers(c.ToString())))
+                        throw new InvalidOperationException($"Missing fallback glyph in {table.Language} {key}");
+            menu.Show(t["boot.pack_missing"], false);
+            Tap(PadBits.A);
+            if (menu.IsEnabled(BootItem.Play) || menu.Current != BootItem.Stats || !menu.Items.Contains(BootItem.Rom))
+                throw new InvalidOperationException("Missing pack");
+            Shot("e22w-missing");
+            Tap(PadBits.B);
+            Tap(PadBits.Up); Tap(PadBits.Start);
+            if (chosen != BootItem.Exit) throw new InvalidOperationException("Title exit");
+            if (!menu.Pointer(128, 172, true) || chosen != BootItem.Options) throw new InvalidOperationException("Title settings");
+            Tap(PadBits.Up);
+            SetLoaded(true, network: true);
+            menu.Show(t.Format("boot.pack_loaded", KunioSession.Content?.PackList ?? "rom", (KunioSession.Content?.GameplayHash ?? "0000000000000000")[..16]), ok: true);
+            foreach (string language in new[] { "ru", "en" })
+            {
+                menu.Relabel(t.WithLanguage(language));
+                Shot("e22w-title-" + language);
+            }
+            menu.Relabel(t);
+            Shot("e22m-boot");
+            var release = new BootMenuScreen(t, developer: false);
+            release.Update([PadBits.Start, 0, 0, 0]);
+            if (!release.Items.SequenceEqual([BootItem.Play, BootItem.Career, BootItem.Network, BootItem.Stats, BootItem.Return]))
+                throw new InvalidOperationException("Release actions");
+            Tap(PadBits.Start);
+            if (menu.Current != BootItem.Play || menu.Items.Count != 8) throw new InvalidOperationException("Developer actions");
+            Shot("e22w-game");
+            Tap(PadBits.Up); Tap(PadBits.A);
+            if (!menu.OnTitle || menu.Current != BootItem.Game) throw new InvalidOperationException("Title return");
+            Tap(PadBits.A); Tap(PadBits.A);
+            if (chosen != BootItem.Play) throw new InvalidOperationException("Title play");
             Tap(PadBits.Down); Tap(PadBits.A);
-            if (chosen != BootMenuScreen.Item.Career) throw new InvalidOperationException("No career on boot menu");
+            if (chosen != BootItem.Career) throw new InvalidOperationException("No career on boot menu");
             Kunio.Client.Ui.Screens.CareerView.Smoke(this, shots);
-            Tap(PadBits.Down); Tap(PadBits.Down); Tap(PadBits.Down); Tap(PadBits.A);
-            if (chosen != BootMenuScreen.Item.Stats) throw new InvalidOperationException("No archive on boot menu");
+            Tap(PadBits.Down); Tap(PadBits.A);
+            if (chosen != BootItem.Network) throw new InvalidOperationException("No network game on boot menu");
+            Tap(PadBits.Down); Tap(PadBits.A);
+            if (chosen != BootItem.Stats) throw new InvalidOperationException("No archive on boot menu");
             StatisticsSmoke(view, shots);
             GD.Print("KUNIO SMOKE BOOT ok");
         }
