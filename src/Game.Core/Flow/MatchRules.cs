@@ -18,7 +18,7 @@ namespace Kunio.Game.Core.Flow
     public sealed class MatchRules
     {
         public MatchRules(int halfSeconds, bool overtime, int overtimeSeconds, bool penalties, MatchMode mode = MatchMode.Minibattle, bool holdsBreaks = false,
-            ShotRule shotRule = ShotRule.Hack, BotSpeed botSpeed = BotSpeed.Normal, SkillRule skillRule = SkillRule.Hack)
+            ShotRule shotRule = ShotRule.Hack, BotSpeed botSpeed = BotSpeed.Normal, SkillRule skillRule = SkillRule.Hack, int simulationFps = 20)
         {
             if (mode != MatchMode.Minibattle && mode != MatchMode.PenaltyTournament && mode != MatchMode.PenaltyTraining)
                 throw new ArgumentOutOfRangeException(nameof(mode));
@@ -36,11 +36,12 @@ namespace Kunio.Game.Core.Flow
             BotSpeed = botSpeed;
             if (skillRule != SkillRule.Original && skillRule != SkillRule.Hack) throw new ArgumentOutOfRangeException(nameof(skillRule));
             SkillRule = skillRule;
+            SimulationFps = MatchRate.Validate(simulationFps);
         }
 
         public MatchRules(MatchConfig config, bool holdsBreaks = false)
             : this((config ?? throw new ArgumentNullException(nameof(config))).HalfSeconds, config.Overtime, config.OvertimeSeconds, config.Penalties, config.Mode, holdsBreaks,
-                config.ShotRule, config.BotSpeed, config.SkillRule)
+                config.ShotRule, config.BotSpeed, config.SkillRule, config.SimulationFps)
         {
         }
 
@@ -66,6 +67,7 @@ namespace Kunio.Game.Core.Flow
 
         /// <summary>E32.c: the character skills (<see cref="Flow.SkillRule"/>; <see cref="T358Skills"/> for Hack). The game setting: <see cref="MatchConfig.SkillRule"/> (E32.f).</summary>
         public SkillRule SkillRule { get; }
+        public int SimulationFps { get; }
 
 
         public int HalfSeconds { get; }

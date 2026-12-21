@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E38.a: Add 20, 30 and 60 FPS match speeds for local and network play (2026-12-21)
 - E10.l: Prepare v0.6.0 with classic career, HUD commentary and DTLS migration notes (2026-12-21)
 - E33.f: Fit the compact HUD to all 56 rows below the classic field (2026-12-20)
 - E33.e: Show series wins in network matches and penalty tournaments in HUD score order (2026-12-20)
 - E37.g: Animate network waits and version checks over the dimmed game menu (2026-12-20)
 - E37.g.1: Provide isolated player names for automated release joins (2026-12-20)
-- E33.d: Animate live commentary, identify online actors and show restart calls (2026-12-20)
 
 ## In progress
 - none

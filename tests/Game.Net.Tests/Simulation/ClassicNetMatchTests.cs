@@ -9,6 +9,34 @@ namespace Kunio.Game.Net.Tests.Simulation;
 
 public sealed class ClassicNetMatchTests
 {
+    [SkippableTheory]
+    [InlineData(20, 3, 1)]
+    [InlineData(30, 2, 2)]
+    [InlineData(60, 1, 3)]
+    public void SimulationRateSurvivesStartAndRestore(int fps, int frames, int lead)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
+        var config = new MatchConfig(6, 6, simulationFps: fps);
+        var server = ClassicNetMatch.Create(rom, config, 0x2468);
+        var packet = new Start(config, new Series(1), 0x2468, server.Hash(), 1000);
+        var start = Assert.IsType<Start>(MessageCodec.Read(MessageCodec.ToBytes(packet)));
+        var client = ClassicNetMatch.Create(rom, start.Config, start.Seed);
+        var timing = new Kunio.Game.Net.Client.Timing.ClientTiming();
+        timing.OnPong(0, 40, 80, -1, -1);
+        _ = new Kunio.Game.Net.Client.MatchClient(client, start, 1, timing, 80, _ => { });
+        Assert.Equal(lead, timing.TargetLead);
+        var pads = new byte[12];
+        for (int i = 0; i < 200; i++)
+        {
+            server.Step(pads);
+            if (i == 149) client.LoadState(server.SaveState());
+            else client.Step(pads);
+            Assert.Equal(frames, server.Frames);
+            Assert.Equal(server.Hash(), client.Hash());
+        }
+    }
+
     [SkippableFact]
     public void ReconnectedCarrierShootsWithAStaleTeamTarget()
     {

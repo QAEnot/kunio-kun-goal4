@@ -3,7 +3,7 @@
 Сгенерировано `python scripts/tasks.py` из `tasks/**/TASK.md` и `GROUP.md`; руками не править.
 Правила работы агентов — [tasks/README.md](tasks/README.md).
 
-Готово 462 из 463 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
+Готово 463 из 464 листовых задач (отложенные не считаются). Свободны и готовы к старту: 1.
 
 Статусы: ✅ готово · ◐ в работе · ☐ не начато · ⛔ заблокировано · ⏸ отложено · ▶ можно брать.
 
@@ -415,6 +415,8 @@
 | E37.f.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Verify Windows key protection and track the generated client UID](tasks/E37-security/f-review/windows/TASK.md) | ✅ | 15m | E37.d | → codex |
 | E37.g | &nbsp;&nbsp;&nbsp;&nbsp;[Animate connection waits and version checks in the game UI](tasks/E37-security/g-loader/TASK.md) | ✅ | 55m | E37.f, E37.g.1 | → codex |
 | E37.g.1 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[Supply the release smoke name without reading a saved profile](tasks/E37-security/g1-smoke-name/TASK.md) | ✅ | 10m | E37.f | → codex |
+| E38 | **[Selectable match simulation rate](tasks/E38-simulation-rate/GROUP.md)** | ✅ |  | E32 |  |
+| E38.a | &nbsp;&nbsp;&nbsp;&nbsp;[Choose 20, 30 or 60 Hz for match simulation](tasks/E38-simulation-rate/a-rate/TASK.md) | ✅ | 60m |  | → codex |
 | E4 | **[Offline Godot client (4 local pads, classic picture and sound)](tasks/E4-client/GROUP.md)** | ✅ |  |  |  |
 | E4.0 | &nbsp;&nbsp;&nbsp;&nbsp;[Scaffold Game.Presentation and its test project](tasks/E4-client/E4.0-presentation-scaffold/TASK.md) | ✅ | 30m |  |  |
 | E4.1 | &nbsp;&nbsp;&nbsp;&nbsp;[Survey the presentation code and split into tasks](tasks/E4-client/E4.1-presentation-survey/TASK.md) | ✅ | 60m |  |  |

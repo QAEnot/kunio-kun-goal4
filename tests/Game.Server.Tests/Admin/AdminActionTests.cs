@@ -105,6 +105,21 @@ public sealed class AdminActionTests
     }
 
     [Fact]
+    public void SimulationRateOptionAndAdminState()
+    {
+        Assert.Equal(20, Options().Options.SimulationFps);
+        Assert.False(HostOptions.TryParse(new[] { "--simulation-fps", "45" }, out _, out _));
+        var (options, _) = Options("simulation-fps 30\n");
+        LiveConfig live = Live(options);
+        Assert.Equal(30, live.SimulationFps);
+        var room = new MemoryRoom();
+        using JsonDocument body = JsonDocument.Parse("{\"simulationFps\":60}");
+        Assert.Equal("", live.ChangeSettings(room.Core, AdminSettings.Apply(room.Core.Lobby.Config, body.RootElement)));
+        Assert.Equal(60, room.Core.Lobby.Config.SimulationFps);
+        Assert.Equal(60, Live(options).SimulationFps);
+    }
+
+    [Fact]
     public async Task AdminActionEndpointsMapResults()
     {
         await using AdminServer s = await AdminServer.Start();

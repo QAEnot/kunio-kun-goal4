@@ -1,4 +1,4 @@
-# Netplay (protocol 2)
+# Netplay (protocol 10)
 
 Status: specification, milestone M2; E5.b-g implemented. Written by E5.a (2026-11-19), revised by E5.o (2026-12-08) for the new match flow (E13-E18) and
 the 12-player mode (E6.a, `research/notes/TWELVE_PLAYERS.md`). Implemented by the E5 leaves
@@ -12,7 +12,10 @@ Words *must*, *should* as in RFC 2119. All integers little-endian; sizes in byte
 - **Every peer simulates the whole match** (developer, 2026-11-27): the input of all 12 humans is needed every step. The server
   never waits for a late input: it repeats that human's last confirmed input.
 - **Steps, not frames.** The game polls the pads once per logic step (`ClassicMatch.Step(pads)`); a step lasts `max($05E6, 1)` NES
-  frames (3 in a match = 49.92 ms at 60.0988 Hz). Step numbers count from 0 at each match's start.
+  frames. The room chooses 20, 30 or 60 match FPS (3, 2 or 1 NTSC frames at 60.0988 Hz). The default is 20.
+  Each step advances the complete simulation, so 30 and 60 speed up movement, ball physics and the game clock by
+  1.5× and 3×. Weather keeps three simulation updates per step. Audio plays at the original rate.
+  Step numbers count from 0 at each match's start.
 - **Server = input arbiter and authority.** It runs the simulation, fixes every step's inputs and commands, broadcasts them and
   publishes the state hash every 20 confirmed steps. Its state is the truth on desync.
 - **Clients = rollback.** A client applies its own input at once (after the input delay), predicts the others (repeat the last
@@ -61,7 +64,7 @@ has not completed authentication after 5 s is dropped.
 ## 3. Messages
 
 Every message starts with a 1-byte type. "B" = byte, "U16/U32/I32/U64" = integers, "S" = string (U8 length + UTF-8, ≤ 32 bytes for
-names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 4: then the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c), the super shot rule, 0 Original, 1 Hack (E23), and last the skill rule, 0 Original, 1 Hack (E32.f)), "Ser" = `Series`
+names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 5, E38.a: after both lineups one byte of simulation FPS (20, 30 or 60), then the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c), the super shot rule, 0 Original, 1 Hack (E23), and last the skill rule, 0 Original, 1 Hack (E32.f)), "Ser" = `Series`
 binary form (`Series.Size` bytes, version 2). "Cmd" = a command (§8): B id (1..4), B length (0..61), argument bytes.
 
 The serializer is `Kunio.Game.Net.Messages.MessageCodec` (E5.c). A message is exactly its layout: trailing bytes, a truncated
@@ -69,7 +72,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 
 | Type | Name | Dir | Ch | Layout (after type) | Size |
 |---|---|---|---|---|---|
-| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 9 from E32.f, floor 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32), 4 B optional match reports (1 for v1) } | ≤ 70 + tail |
+| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 10 from E38.a, floor 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32), 4 B optional match reports (1 for v1) } | ≤ 70 + tail |
 | 0x02 | Challenge | S→C | 0 | 16 B server nonce, U32 room id | 21 |
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..64, E30.b), H32 server proof, 16 B reconnect token | 50 |
@@ -78,7 +81,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x11 | LobbyRequest | C→S | 0 | B action, B argument 1, B argument 2 (protocol 3, E24; actions and arguments below) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..7), U16 base revision, B length, bytes | ≤ 260 |
-| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms), 2 × B mod team (E7.m) | 218-250 |
+| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms), 2 × B mod team (E7.m) | 220-252 |
 | 0x15 | Players | S→C | 0 | B count (0..64, E30.b), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), bit 4 spectator (E30.b), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 2241 |
 | 0x16 | ModList | S→C | 0 | B count (0..16), count × (S id, S version, B file count (1..255), files × (B path length, path: lower-case a-z 0-9 . _ - segments joined by /, no . or .., ≤ 96; U32 size ≤ 4 MiB; H32 SHA-256)); manifest.json among each mod's files (E7.w, protocol 5) | ≤ 8192 |
 | 0x17 | ModRequest | C→S | 0 | B mod, B file (indices into ModList), U32 offset (E7.w) | 7 |
@@ -305,10 +308,14 @@ checks that every resolved path stays inside `net-mods/`, so no server can write
 
 ## 6. Timing
 
+The host's saved rate initializes a listen server. A dedicated server accepts `--simulation-fps 20|30|60`
+or `simulation-fps` in server.conf. The room host can edit the rate before kickoff. The admin settings API uses
+the integer field `simulationFps`. All players and spectators receive the same rate through LobbyState and Start.
+
 **Server clock.** Step k is due at `T0 + Σ_{j<k} frames(j) · 16 639.27 µs`, where `frames(j) = max($05E6, 1)` read from the server's
 state after step j (exact integer clock as `NesClock`, 10¹⁰ / 600 988 µs per frame).
 
-**Deadline.** The server confirms step k at `due(k) + D`, D = 1 step (50 ms) grace. Inputs for k that arrive later are dropped; the
+**Deadline.** The server confirms step k at `due(k) + D`, D = 3 NTSC frames (49.92 ms) grace. Inputs for k that arrive later are dropped; the
 human gets its prediction (its last confirmed byte) for k. The server then sends Confirmed(k) (with the 7 previous) and simulates k.
 **Early confirmation** (E25.m). Step k is confirmed before its deadline as soon as every active human holding a number has sent its
 input for k, at most 3 steps (`ServerCore.EarlySteps`) ahead of the deadline: each step of waiting was one more mispredicted step on
@@ -320,7 +327,7 @@ the clients' lead below follows the deadline and does not chase the early confir
 offset (offset from the sample with the smallest RTT).
 
 **Lead.** The client runs its step counter ahead of the server so its input for step s arrives before the deadline: target lead
-`L = ceil((RTT/2 + jitter) / 50 ms)` steps, jitter = (max − min of the last 9 RTTs) / 2. Adjusted by stretching the step clock by
+`L = ceil((RTT/2 + jitter) / step duration)` steps, jitter = (max − min of the last 9 RTTs) / 2. Adjusted by stretching the step clock by
 ±2 % (never jumps).
 
 **Input delay.** The local input sampled at local step s is used for step `s + d`. `d = 0` when RTT ≤ 80 ms and jitter ≤ 15 ms, else

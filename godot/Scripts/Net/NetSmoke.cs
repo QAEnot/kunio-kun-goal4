@@ -189,7 +189,8 @@ public static class NetSmoke
         own.LobbyChanged += () =>
         {
             if (own.Lobby is { Phase: LobbyPhase.Tactics, KitClash: true }) _clashSeen = true;
-            if (_settingsWant > 0 && own.Lobby is { } any && any.Config.HalfSeconds == _settingsWant * 60) _settingsOk = true;   // E5.s
+            if (_settingsWant > 0 && own.Lobby is { } any && any.Config.HalfSeconds == _settingsWant * 60
+                && any.Config.SimulationFps == _rateWant) _settingsOk = true;
             // E24: the captains are the first two players to join: "two" joins once "one" is side 0's captain, "three" once "two"
             // captains side 1 ("three" waits in the list for the own captain's pick, E24.c's screenshot).
             if (own.Lobby is not { Phase: LobbyPhase.Room } room) return;
@@ -270,6 +271,7 @@ public static class NetSmoke
 
     private static bool _settingsOpened, _settingsOk, _settingsShot;
     private static int _settingsWant;
+    private static int _rateWant;
 
     /// <summary>E5.s: true once, for the host in the Room: the lobby opens the match settings (the half time to change is noted).</summary>
     public static bool WantsSettings(NetClient client)
@@ -279,6 +281,8 @@ public static class NetSmoke
         int from = lobby.Config.HalfSeconds / 60;
         // E30.o: the shortest half, so the match reaches the held break (a 1 min half is 1200 steps of the clock, 07:D6E7)
         _settingsWant = from != MatchSettingsScreen.MinMinutes ? MatchSettingsScreen.MinMinutes : from + 1;
+        _rateWant = System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_MATCH_FPS") is { } rate
+            ? Game.Core.Flow.MatchRate.Validate(int.Parse(rate)) : lobby.Config.SimulationFps;
         return true;
     }
 
@@ -293,6 +297,8 @@ public static class NetSmoke
         }
         if (KunioSession.SmokeScreen == ScreenFormat.Classic && RoomSettingsScreen.Views[s.View] != Game.Core.ClassicViewRule.Classic)
             return s.Focused == s.ViewRow ? PadBits.Right : PadBits.Down;
+        if (s.SimulationFps != _rateWant)
+            return s.Focused != s.RateRow ? PadBits.Down : s.SimulationFps < _rateWant ? PadBits.Right : PadBits.Left;
         if (!_settingsShot && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots)
         {
             _settingsShot = true;
@@ -999,7 +1005,7 @@ public static class NetSmoke
         kitsOk &= Esc == true;
         bool fillOk = Filled > 0 && Unfilled == 0;                                     // E22.n: the lobby's screens fill the lobby
         string fillText = $"fill={(fillOk ? "ok" : "WRONG")} {Filled}/{Unfilled}";
-        string settingsText = $"settings={(_settingsOk ? "ok" : "WRONG")} {_settingsWant} min";   // E5.s
+        string settingsText = $"settings={(_settingsOk ? "ok" : "WRONG")} {_settingsWant} min {_rateWant} fps";
         stats += " " + kitText + " " + draftText + " " + fillText + " " + settingsText;
         kitsOk &= draftOk && fillOk && _settingsOk;
         string modText = ModCheck(own, out bool modOk);                               // E7.x

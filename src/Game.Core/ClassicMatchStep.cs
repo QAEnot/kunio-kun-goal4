@@ -116,8 +116,21 @@ namespace Kunio.Game.Core
                     break;
                 default: throw new NotSupportedException($"Screen ${ram[0x58]:X2} is outside the main-loop table.");
             }
+            // E38.a: shorten the field wait set by CF93. The net clocks and offline observer read this
+            // same byte. Keep all three gameplay weather updates, including tornado and lightning timers.
+            int extraWeather = 0;
+            if (state != null && ram[0x58] == 0 && ram[0x5E6] != 0)
+            {
+                int fps = state.Rules?.SimulationFps ?? state.ClassicSimulationFps;
+                if (fps != 20)
+                {
+                    ram[0x5E6] = (byte)Flow.MatchRate.FramesPerStep(fps);
+                    extraWeather = 3 - ram[0x5E6];
+                }
+            }
             // C4C3: wait for the NMIs of this step; every NMI runs the sound driver (07:C308 -> 00:8183).
             ClassicNmi.StepFrames(ram, rom, apu, host.Frames(ram));
+            for (int i = 0; i < extraWeather; i++) ClassicNmi.Weather(ram, rom);
         }
 
         /// <summary>07:C506.</summary>

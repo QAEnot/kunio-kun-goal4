@@ -155,6 +155,11 @@ public sealed class PpuFrameSource : IDisposable
         set => _presentation.StepState.Humans = value;
     }
 
+    public int ClassicSimulationFps
+    {
+        set => _presentation.StepState.ClassicSimulationFps = Kunio.Game.Core.Flow.MatchRate.Validate(value);
+    }
+
     /// <summary>The rules of a match of the new menus (E13, E14.e); null: the original's. Set before the first step.</summary>
     public Kunio.Game.Core.Flow.MatchRules? Rules
     {

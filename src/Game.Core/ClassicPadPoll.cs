@@ -37,6 +37,9 @@ namespace Kunio.Game.Core
         /// <summary>The match's rules (E13.d); null: the original's. A setting of the match, not changed by the steps.</summary>
         public Flow.MatchRules? Rules { get; set; }
 
+        /// <summary>The classic campaign has no MatchRules. Its local rate changes only the field wait.</summary>
+        public int ClassicSimulationFps { get; set; } = 20;
+
         /// <summary>E14.h.5: the sound data the driver reads (<see cref="ClassicSoundImage"/>); null: the ROM's. A setting of the match.</summary>
         public ClassicSoundImage? Sound { get; set; }
 
