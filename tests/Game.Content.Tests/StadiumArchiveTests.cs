@@ -24,6 +24,7 @@ public sealed class StadiumArchiveTests : IDisposable
         new MusicLibrary(mods).Save(source, [track, track with { Number = 1 }]);
         var file = new StadiumFile
         {
+            Author = "Иван", Description = "Городская арена\nНа берегу Волги",
             Name = "Арена", Music = track.Id, Ambience = new(true, 90, 43, 26),
             Weather = new(FieldSurface.Grass, 3, 2, 1, 0), Pattern = 2,
             Objects = [
@@ -50,6 +51,12 @@ public sealed class StadiumArchiveTests : IDisposable
     {
         var (original, track, source) = Make();
         var archive = StadiumArchive.Read(Zip);
+        var preview = archive.Preview();
+        Assert.True(preview.Matches("ивАН"));
+        Assert.True(preview.Matches("Арена"));
+        Assert.True(preview.Matches("ВОЛГИ"));
+        Assert.False(preview.Matches("Пропуск"));
+        preview.Tiles[43] = 15;
         Assert.Null(original.Objects[1].Badge);
         Assert.Equal(track, archive.Track);
         Assert.False(Directory.Exists(Target));
@@ -60,6 +67,7 @@ public sealed class StadiumArchiveTests : IDisposable
         Assert.Equal((original.Name, original.Music, original.Pattern, original.Weather, original.Sound),
             (file.Name, file.Music, file.Pattern, file.Weather, file.Sound));
         Assert.Equal((4, 32, 28), ((int)file.Tiles[43], (int)file.Field[0], (int)file.Stands[123]));
+        Assert.Equal((original.Author, original.Description), (file.Author, file.Description));
         var clip = file.Objects[0].Animation!;
         Assert.Equal((ClipMode.PingPong, ClipTrigger.HomeGoal, 6), (clip.Mode, clip.Trigger, clip.Frames[1].Ticks));
         Assert.Equal(new byte[] { 4, 2 }, clip.Frames[1].Pixels.ToArray());
@@ -161,6 +169,26 @@ public sealed class StadiumArchiveTests : IDisposable
         Assert.Throws<InvalidDataException>(() => StadiumArchive.Export(Zip, file, empty, _ => null));
         Assert.Throws<InvalidDataException>(() => StadiumArchive.Export(Zip, file with { Objects = [] }, empty, _ => null));
         Assert.Equal(saved, File.ReadAllBytes(Zip));
+    }
+
+    [Fact]
+    public void CreditsAreOptionalBoundedAndMultiline()
+    {
+        var library = new StadiumLibrary(Target);
+        var old = new StadiumFile { Name = "Legacy" };
+        library.Save(old);
+        var path = Directory.GetFiles(Target, "*.stadium.json", SearchOption.AllDirectories).Single();
+        var legacy = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        legacy.Remove("Author");
+        legacy.Remove("Description");
+        File.WriteAllText(path, legacy.ToJsonString());
+        var loaded = Assert.Single(new StadiumLibrary(Target).Designs);
+        Assert.Equal(("", ""), (loaded.Author, loaded.Description));
+        library.Save(old with { Author = new string('A', 64), Description = new string('B', 499) + "\n" });
+        Assert.Throws<InvalidDataException>(() => library.Save(old with { Author = "two\nlines" }));
+        Assert.Throws<InvalidDataException>(() => library.Save(old with { Author = new string('x', 65) }));
+        Assert.Throws<InvalidDataException>(() => library.Save(old with { Description = "\0" }));
+        Assert.Throws<InvalidDataException>(() => library.Save(old with { Description = new string('x', 501) }));
     }
 
     public void Dispose() => Directory.Delete(_root, true);

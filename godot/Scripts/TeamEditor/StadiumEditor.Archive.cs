@@ -25,7 +25,7 @@ public partial class StadiumEditor
         dialog.FileSelected += path => ArchiveAction(() =>
         {
             if (export) ExportArchive(path);
-            else PreviewArchive(StadiumArchive.Read(path));
+            else BrowseStadiums(StadiumArchive.Read(path));
         });
         AddButton(parent, label, () =>
         {
@@ -61,7 +61,7 @@ public partial class StadiumEditor
         Message(L("Архив создан • ", "Exported • ") + path);
     }
 
-    private void PreviewArchive(StadiumArchive archive)
+    private void ConfirmArchive(StadiumArchive archive)
     {
         string prompt = L("Добавить стадион «", "Add stadium “") + _library.ImportName(archive) + L("»?", "”?") +
             L("\nСлоёв • ", "\nLayers • ") + archive.Layers;

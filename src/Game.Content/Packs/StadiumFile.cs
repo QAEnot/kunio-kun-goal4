@@ -19,7 +19,18 @@ public sealed record StadiumFile
     [JsonRequired] public int Version { get; init; } = 1;
     public Guid Id { get; init; } = Guid.NewGuid();
     public string Name { get; init; } = "";
+    public const int AuthorLimit = 64, DescriptionLimit = 500;
+    public string Author { get; init; } = "";
+    public string Description { get; init; } = "";
     public string Music { get; init; } = "";
+
+    public bool Matches(string query) =>
+        Name.Contains(query, StringComparison.OrdinalIgnoreCase) || Author.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        Description.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    public static bool ValidCredits(string? author, string? description) =>
+        author is { Length: <= AuthorLimit } && !author.Any(char.IsControl) &&
+        description is { Length: <= DescriptionLimit } && !description.Any(c => char.IsControl(c) && c != '\n');
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StadiumAmbience? Ambience { get; init; }
     [JsonIgnore] public StadiumAmbience Sound => Ambience ?? new StadiumAmbience(
@@ -45,6 +56,7 @@ public sealed record StadiumFile
             || Music is not { Length: <= 64 } || Pattern is < 0 or > 3 || !Pixels(Colours, 6)
             || !Pixels(Tiles, 512 * 128) || !Pixels(Field, PitchWidth * PitchHeight) || !Pixels(Stands, StandWidth * StandHeight))
             throw new InvalidDataException("Invalid stadium file");
+        if (!ValidCredits(Author, Description)) throw new InvalidDataException("Invalid stadium author or description");
         if (Objects == null || Objects.Length > MaxObjects || Objects.Any(o => o == null || !o.Valid()))
             throw new InvalidDataException("Invalid stadium object");
         foreach (bool stands in new[] { false, true })

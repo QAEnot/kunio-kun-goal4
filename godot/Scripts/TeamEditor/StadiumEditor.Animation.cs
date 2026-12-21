@@ -53,8 +53,7 @@ public partial class StadiumEditor
         _editClip = AddButton(row, "", () => OpenAnimation(true));
         _scenePlay.Text = L("Все слои", "Play layers");
         Row(_objects, _scenePlay, _sceneEvent);
-        Options(_sceneEvent, _ => StartScene(), L("Игра", "Play"), L("Гол хозяев", "Home goal"),
-            L("Гол гостей", "Away goal"), L("Промах", "Miss"), L("Победа", "Victory"));
+        SceneOptions(_sceneEvent, StartScene);
         _scenePlay.Toggled += playing =>
         {
             if (playing) StartScene();
@@ -80,16 +79,22 @@ public partial class StadiumEditor
         if (_sceneSkin == null) return;
         long before = (long)_sceneTime;
         _sceneTime += delta;
-        var trigger = _sceneEvent.Selected switch
-        {
-            1 => ClipTrigger.HomeGoal,
-            2 => ClipTrigger.AwayGoal,
-            3 => ClipTrigger.Miss,
-            4 => ClipTrigger.Victory,
-            _ => ClipTrigger.Always
-        };
-        _pending |= AnimateExample(_sceneSkin, null, (long)(_sceneTime * 60), trigger) || before != (long)_sceneTime;
+        _pending |= AnimateExample(_sceneSkin, null, (long)(_sceneTime * 60), SceneTrigger(_sceneEvent.Selected))
+            || before != (long)_sceneTime;
     }
+
+    private void SceneOptions(OptionButton events, Action restart) =>
+        Options(events, _ => restart(), L("Игра", "Play"), L("Гол хозяев", "Home goal"),
+            L("Гол гостей", "Away goal"), L("Промах", "Miss"), L("Победа", "Victory"));
+
+    private static ClipTrigger SceneTrigger(int index) => index switch
+    {
+        1 => ClipTrigger.HomeGoal,
+        2 => ClipTrigger.AwayGoal,
+        3 => ClipTrigger.Miss,
+        4 => ClipTrigger.Victory,
+        _ => ClipTrigger.Always
+    };
 
     private void StopScene()
     {

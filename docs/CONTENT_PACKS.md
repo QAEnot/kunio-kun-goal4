@@ -338,6 +338,24 @@ Left-drag to draw, right-click to sample, scroll to zoom, middle-drag to pan. Un
 current paint layer, snaps RGB to the closest system colour and treats alpha below 128 as transparent.
 Use a 1024 × 368 pitch or 512 × 240 stands PNG up to 4 MiB. The scoreboard is protected.
 
+#### Stadium gallery (E41.h)
+
+Use Stadium gallery on Home or Gallery in Stadiums. Search matches any part of the name, author
+or description, ignoring case. A draft replaces its own saved card while it is being edited.
+Selecting a card only changes the preview. Open in editor or double-click to switch stadiums.
+The editor asks before discarding a dirty draft.
+
+The preview uses the same pitch, stands, animations and match events as the layer editor.
+Pause stops motion independently of the music. Listen plays the selected NSF on request.
+Changing stadiums or closing the gallery stops playback. A stadium using Game default has
+no dedicated track to audition.
+
+Author and description in Stadiums edits optional Author (one line, 64 UTF-16 code units)
+and Description (500 UTF-16 code units including line feeds). Apply updates the draft with undo.
+Save writes the stadium. Version 1 designs without either field open with empty strings.
+Export ZIP includes both fields. Import ZIP opens a preview of the archive first. It reads
+the bundled music and artwork without installing anything until the user confirms.
+
 #### Sharing a stadium (E41.g)
 
 In Stadiums choose Export ZIP to capture the current draft. The archive includes both maps, tiles,

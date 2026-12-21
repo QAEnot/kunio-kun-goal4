@@ -16,6 +16,7 @@ public sealed class StadiumArchive
     private readonly NsfSource? _source;
     public MusicTrack? Track { get; }
     public byte[] MusicBytes() => _source?.Data.ToArray() ?? Array.Empty<byte>();
+    public StadiumFile Preview() => _design.Copy();
     public string Name => _design.Name;
     public int Layers => _design.Objects.Length;
 
