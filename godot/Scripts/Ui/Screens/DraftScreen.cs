@@ -2,6 +2,7 @@ using System;
 using Kunio.Client.Input;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Net.Messages;
+using Kunio.Game.Core.Flow;
 
 namespace Kunio.Client.Ui.Screens;
 
@@ -31,6 +32,9 @@ public sealed class DraftScreen : UiScreen
     private Column _back = Column.List;
 
     public DraftScreen(Strings text) : base(text) => Init();
+
+    public CareerState? Career { get; set; }
+    public event Action? OpenCareer;
 
     /// <summary>The server's draft (each LobbyState).</summary>
     public LobbyDraft Draft { get; set; } = LobbyDraft.Empty;
@@ -91,15 +95,18 @@ public sealed class DraftScreen : UiScreen
         _ => 0,
     };
 
-    protected override void Build()
-    {
-        Elements.Add(new UiHeader(Text["draft.title"]) { Y = 8, X = 96 });
-        Elements.Add(new Board(this));
-    }
+    protected override void Build() => Elements.Add(new Board(this));
 
     protected override bool Handle(int pad, byte pressed)
     {
+        if (!Question && (pressed & PadBits.Select) != 0)
+        {
+            OpenCareer?.Invoke();
+            return true;
+        }
         int own = OwnSide;
+        if (Career != null && _back == Column.Right) _back = Column.List;
+        if (Career != null && CursorColumn == Column.Right) CursorColumn = Column.List;
         if (own < 0) { Offer = 0; return true; }
         if (Question && CursorColumn != Column.Items) { _back = CursorColumn; CursorColumn = Column.Items; CursorRow = 0; }
         if (CursorColumn != Column.Items) CursorRow = Math.Min(CursorRow, Rows(CursorColumn) - 1);
@@ -119,7 +126,7 @@ public sealed class DraftScreen : UiScreen
             if (CursorColumn == Column.Items) CursorRow ^= 1;
             else
             {
-                CursorColumn = (Column)Math.Clamp((int)CursorColumn + step, (int)Column.Left, (int)Column.Right);
+                CursorColumn = (Column)Math.Clamp((int)CursorColumn + step, (int)Column.Left, (int)(Career == null ? Column.Right : Column.List));
                 CursorRow = Math.Min(CursorRow, Rows(CursorColumn) - 1);
             }
         }
@@ -177,6 +184,9 @@ public sealed class DraftScreen : UiScreen
         if (Offer != 0) return Text.Format("draft.offer", Short(NameOf(Offer), 12));
         if (Answering) return Text["draft.reset_ask"];
         if (Draft.ResetAskedBy >= 0) return Text["draft.reset_wait"];
+        if (Career is { } career)
+            return career.SaveFailed ? Text["career.error"] : career.Round >= 0 ? Text["career.round" + career.Round] :
+                Text.Format("net.career.standings", career.Wins, ClassicCareer.RequiredWins, career.Points, ClassicCareer.RequiredPoints);
         if (own < 0 && OwnSpectator) return Text["draft.spectator"];
         if (own < 0) return OwnWatching ? Text["draft.own_other_pack"] : Text["draft.watch"];
         int turn = Draft.Turn, captain = Draft.Captain(turn);
@@ -197,11 +207,30 @@ public sealed class DraftScreen : UiScreen
         {
             LobbyDraft d = _s.Draft;
             Strings t = _s.Text;
-            canvas.Text(NameX[0], 32, Owed(t["draft.side0"], d.Owed(0)), UiColors.Tab);
+            CareerState? career = _s.Career;
+            canvas.Centred(8, UiHeader.Ball + " " + t[career == null ? "draft.title" : "net.career.title"], UiColors.Text);
+            canvas.Text(NameX[0], 32, career == null ? Owed(t["draft.side0"], d.Owed(0)) : t["career.team"], UiColors.Tab);
             canvas.Text(ListNameX, 32, t["draft.list"], UiColors.Tab);
-            canvas.Text(NameX[1], 32, Owed(t["draft.side1"], d.Owed(1)), UiColors.Tab);
+            if (career == null) canvas.Text(NameX[1], 32, Owed(t["draft.side1"], d.Owed(1)), UiColors.Tab);
+            else
+            {
+                const int x = 168;
+                canvas.Text(x, 32, t["career.rival"], UiColors.Tab);
+                canvas.Text(x, Top, t["team." + career.Rival], Captain);
+                if (career.Round < 0)
+                {
+                    canvas.Text(x, Top + 24, t["net.career.group"], UiColors.Other);
+                    canvas.Text(x, Top + 40, t["career.played"] + " " + career.Meetings + "/3", UiColors.Text);
+                    canvas.Text(x, Top + 56, t["career.award"] + " +" + career.Award, UiColors.Text);
+                }
+                else
+                {
+                    canvas.Text(x, Top + 24, t["net.career.cup"], UiColors.Other);
+                    canvas.Text(x, Top + 40, (career.Round + 1) + "/4", UiColors.Text);
+                }
+            }
             int cursorSide = _s.OwnSide;
-            for (int side = 0; side < 2; side++)
+            for (int side = 0; side < (career == null ? 2 : 1); side++)
             {
                 for (int p = 0; p < Positions; p++)
                 {
@@ -233,6 +262,7 @@ public sealed class DraftScreen : UiScreen
             int under = cursorSide >= 0 && !question ? _s.Under : 0;
             if (under != 0 && !_s.Playable(under))                                     // E25.v: why a grey player cannot be picked
                 canvas.Centred(HintY, t.Format("draft.other_pack", Short(_s.NameOf(under), 7)), UiColors.Used);
+            else if (career != null && !question && !_s.OwnWatching) canvas.Centred(HintY, t["net.career.hint"], UiColors.Other);
             else if (cursorSide >= 0) canvas.Centred(HintY, t["draft.hint"], UiColors.Other);
             else if (_s.OwnWatching && _s.WatchReason.Length > 0) canvas.Centred(HintY, _s.WatchReason, UiColors.Other);
             if (_s.Spectators.Length > 0) canvas.Centred(SpectatorsY, Short(_s.Spectators, 32), UiColors.Other);   // E30.d

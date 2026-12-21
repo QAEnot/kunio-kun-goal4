@@ -6,6 +6,7 @@ using Kunio.Client.Settings;
 using Kunio.Client.Ui;
 using Kunio.Client.Ui.Screens;
 using Kunio.Game.Content.Text;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Messages;
 using Kunio.Game.Presentation.Modern;
@@ -57,11 +58,11 @@ public partial class LobbyScreen : Control
     private bool _dirty = true, _leaving, _shot, _lockerShot, _refusedShot, _draftShot, _infoShot;
 
     // E20.l/E20.m: the game's screen over the lobby, by phase.
-    private enum Overlay { None, Draft, Teams, Locker, Kit, Tactics, Settings, Music, Update, Download, Watch, Wait, Lag }
+    private enum Overlay { None, Draft, Career, Teams, Locker, Kit, Tactics, Settings, Music, Update, Download, Watch, Wait, Lag }
     private Overlay _shown = (Overlay)(-1), _tacticsScreen = Overlay.Locker, _roomScreen = Overlay.Draft;
     private UiScreenView? _overlay;
     private RoomInfoView? _info, _updateInfo;
-    private Button? _overlayLeave, _settingsButton, _roleButton, _hideButton, _openUpdateButton;
+    private Button? _overlayLeave, _settingsButton, _careerButton, _roleButton, _hideButton, _openUpdateButton;
     private RoomInfoRecord? _roomInfoShown;
     private (UpdateFlow?, bool, UpdateFlow.Step) _updateSeen;
     private Label? _roleReason;
@@ -184,6 +185,7 @@ public partial class LobbyScreen : Control
         StartWhenReady();
         if (_dirty) { _dirty = false; Rebuild(); }
         _info?.Info.SetLog(NetSession.Log);
+        ShowCareerButton();
         ShowRoleButton();
         ShowDebugButtons();
     }
@@ -267,7 +269,7 @@ public partial class LobbyScreen : Control
         _roleButton.Text = label;
         _roleButton.Disabled = reason.Length > 0;
         _roleButton.TooltipText = reason;
-        Button left = _settingsButton ?? _overlayLeave!;
+        Button left = _careerButton ?? _settingsButton ?? _overlayLeave!;
         float x = left.Position.X + left.GetCombinedMinimumSize().X + 8;
         _roleButton.Position = new Vector2(x, 8);
         _roleReason!.Text = reason;
@@ -295,13 +297,16 @@ public partial class LobbyScreen : Control
             _shown = want;
             switch (want)
             {
+                case Overlay.Career:
                 case Overlay.None:
                     _overlay = _info = new RoomInfoView();                          // E22.l: the room in the UI kit
                     _info.Chosen += Choose;
                     _dirty = true;
                     break;
                 case Overlay.Draft:
-                    _overlay = new NetDraftView();
+                    var draft = new NetDraftView();
+                    draft.OpenCareer += OpenCareer;
+                    _overlay = draft;
                     break;
                 case Overlay.Update:                                                // E30.h: the offer
                     _overlay = _updateInfo = new RoomInfoView();
@@ -380,7 +385,7 @@ public partial class LobbyScreen : Control
                 MoveChild(_overlayLeave, -1);
                 NetSession.AddLog($"{want} on the game's screen");
             }
-            ShowSettingsButton(want == Overlay.Draft);
+            if (want != Overlay.Draft) ShowSettingsButton(false);
         }
         // Welcome can precede the first LobbyState by several frames without a LobbyChanged event.
         // Never cover an update decision or an existing waiting screen.
@@ -517,6 +522,84 @@ public partial class LobbyScreen : Control
     public void OpenSettings()
     {
         if (_client?.Lobby?.Phase == LobbyPhase.Room) _roomScreen = Overlay.Settings;
+    }
+
+    private void OpenCareer() => _roomScreen = Overlay.Career;
+
+    private void ShowCareerButton()
+    {
+        if (_shown != Overlay.Draft || _client?.Lobby == null || _overlayLeave == null)
+        {
+            _careerButton?.QueueFree();
+            _careerButton = null;
+            return;
+        }
+        bool active = _client.Lobby.Career != null;
+        if (active == (_settingsButton != null)) ShowSettingsButton(!active);
+        if (_careerButton == null)
+        {
+            _careerButton = new Button { Text = _text["net.career.title"], TooltipText = "SELECT", FocusMode = FocusModeEnum.None };
+            _careerButton.Pressed += OpenCareer;
+            AddChild(_careerButton);
+        }
+        Button left = _settingsButton ?? _overlayLeave;
+        _careerButton.Position = new Vector2(left.Position.X + left.GetCombinedMinimumSize().X + 8, 8);
+        MoveChild(_careerButton, -1);
+    }
+
+    private void CareerMenu(RoomInfoScreen info, LobbyState lobby, bool host)
+    {
+        var lines = new List<RoomInfoScreen.Line>();
+        var actions = new List<(string, string)>();
+        info.Title = _text["net.career.title"];
+        bool result = lobby.Phase == LobbyPhase.Result;
+        if (lobby.Career is not { } season)
+        {
+            lines.Add(new(_text["net.career.about"], UiColors.Text));
+            lines.Add(new(_text["career.intro"], UiColors.Other));
+            lines.Add(new(_text["net.career.rules"], UiColors.Other));
+            lines.Add(new(_text[NetSession.Mednafen || NetSession.DebugRoom != null ? "net.career.session" : "net.career.resume"], UiColors.Other));
+            if (host) actions.Add(("enterCareer", _text["net.career.play"]));
+            else lines.Add(new(_text["net.settings.host_only"], UiColors.Used));
+        }
+        else
+        {
+            if (result)
+            {
+                string team = _text["team." + lobby.Config.Team(1)];
+                lines.Add(new(_text.Format("net.career.result", season.LastGoals, season.LastAgainst, team), UiColors.Text));
+            }
+            lines.Add(new(_text.Format("net.career.standings", season.Wins, ClassicCareer.RequiredWins,
+                season.Points, ClassicCareer.RequiredPoints), UiColors.Other));
+            if (season.End == CareerEnd.None)
+            {
+                lines.Add(new(_text[season.Round < 0 ? "career.league" : "career.round" + season.Round], UiColors.Tab));
+                lines.Add(new(_text["career.rival"] + " — " + _text["team." + season.Rival], UiColors.Text));
+                if (season.Round < 0)
+                    lines.Add(new(_text.Format("net.career.fixture", season.Meetings + 1, season.Award), UiColors.Other));
+            }
+            else lines.Add(new(_text["career." + season.End.ToString().ToLowerInvariant()], UiColors.Tab));
+            lines.Add(new(_text[season.SaveFailed ? "career.error" : !season.Persistent ? "net.career.session" :
+                result ? "career.saved" : "career.auto"], season.SaveFailed ? UiColors.Used : UiColors.Other));
+            if (result)
+            {
+                if (host && season.End == CareerEnd.None) actions.Add(("next", _text["net.career.go"]));
+                if (NetSession.CurrentReport) actions.Add(("stats", _text["stats.title"]));
+                if (host) actions.Add(("end", _text["net.career.leave"]));
+                actions.Add(("leave", _text["net.leave_room"]));
+                info.Set(lines, actions);
+                return;
+            }
+            if (host && season.Round < 0)
+            {
+                actions.Add(("nextRival", _text["net.career.next"]));
+                actions.Add(("prevRival", _text["net.career.prev"]));
+            }
+            actions.Add(("draft", _text["net.career.lineup"]));
+            if (host) actions.Add(("leaveCareer", _text["net.career.leave"]));
+        }
+        if (lobby.Career == null) actions.Add(("draft", _text["career.back"]));
+        info.Set(lines, actions);
     }
 
     // E5.s: Настройки матча right of Leave while the draft is shown.
@@ -668,6 +751,11 @@ public partial class LobbyScreen : Control
             return;
         }
 
+        if (_shown == Overlay.Career || lobby.Phase == LobbyPhase.Result && lobby.Career != null)
+        {
+            CareerMenu(info, lobby, c.IsHost);
+            return;
+        }
         info.Title = lobby.RoomName;
         string phase = _text[$"net.phase.{(int)lobby.Phase}"];
         lines.Add(new(_text.Format("net.room", lobby.RoomName, phase, c.PlayerId), UiColors.Other));
@@ -734,6 +822,14 @@ public partial class LobbyScreen : Control
     {
         switch (id)
         {
+            case "enterCareer":
+            case "leaveCareer":
+                _client?.Edit(MenuEditKind.Career, (byte)(id == "enterCareer" ? CareerAction.Enter : CareerAction.Leave));
+                _roomScreen = Overlay.Draft;
+                break;
+            case "nextRival": _client?.Edit(MenuEditKind.Career, (byte)CareerAction.Next); break;
+            case "prevRival": _client?.Edit(MenuEditKind.Career, (byte)CareerAction.Previous); break;
+            case "draft": _roomScreen = Overlay.Draft; break;
             case "next": _client?.Edit(MenuEditKind.NextGame, 0); break;
             case "stats" when _info != null: StatisticsView.Open(_info, NetSession.Reports.ToArray()); break;
             case "end": _client?.Edit(MenuEditKind.NextGame, 1); break;

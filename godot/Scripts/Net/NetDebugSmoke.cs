@@ -28,6 +28,7 @@ public partial class NetDebugSmoke : Node
     private int _bots;
     private long _started, _matchAt = -1, _frame;
     private string? _overlap;
+    private bool _career;
     private bool _lagChanged, _draftShot, _lagShot;
 
     public static void Start(SceneTree tree, double seconds)
@@ -35,6 +36,8 @@ public partial class NetDebugSmoke : Node
         string[] args = OS.GetCmdlineUserArgs();
         int at = System.Array.IndexOf(args, "--smoke-bots");
         var settings = new DebugRoomSettings { Count = at >= 0 && at + 1 < args.Length && int.TryParse(args[at + 1], out int n) ? n : 3 };
+        bool career = args.Contains("--smoke-coop");
+        if (career) settings.Count = 5;
         settings.Bots[0].Ping = Ping;
         settings.Bots[0].Jitter = Jitter;
         settings.Bots[0].Loss = Loss;
@@ -42,7 +45,7 @@ public partial class NetDebugSmoke : Node
         NetDebugScreen.Preset = settings;                                       // the developer's own settings stay untouched
         NetDebugScreen.PlayerName = "player";
         s_ownBot = new PadBot(1);
-        tree.Root.CallDeferred(Node.MethodName.AddChild, new NetDebugSmoke { _seconds = seconds, _bots = settings.Count, Name = "NetDebugSmoke" });
+        tree.Root.CallDeferred(Node.MethodName.AddChild, new NetDebugSmoke { _career = career, _seconds = seconds, _bots = settings.Count, Name = "NetDebugSmoke" });
         tree.CallDeferred(SceneTree.MethodName.ChangeSceneToFile, NetDebugScreen.ScenePath);
     }
 
@@ -84,8 +87,15 @@ public partial class NetDebugSmoke : Node
         if (_frame % 20 == 1) { view.Screen.Update(Released); return; }
         if (_frame % 20 != 0) return;
         if (!_lagChanged && view is NetDraftView) { lobby.OpenLag(); return; }
+        if (_career && view is NetDraftView && state.Career == null) { view.Screen.Update(Pads(PadBits.Select)); return; }
+        if (_career && !_draftShot && view is NetDraftView && state.Career != null)
+        {
+            _draftShot = true;
+            Shot(view, "coop-draft.png");
+        }
         byte press = view switch
         {
+            RoomInfoView menu when _career && menu.Info.Actions.FirstOrDefault().Id == "enterCareer" => PadBits.A,
             NetDebugLagView lag => LagPress(lag),
             NetDraftView draft => DraftPress(draft),
             NetTeamSelectView teams => TeamPress(teams.TeamSelect, NetSession.SideOf(act.HumanNumber), state),
@@ -179,9 +189,16 @@ public partial class NetDebugSmoke : Node
             else if (bot.Pressed == 0) problems.Add($"{bot.Name} never pressed");
         }
         if (_overlap != null) problems.Add(_overlap);
-        if (NetSession.ActingSwitches < 3) problems.Add($"only {NetSession.ActingSwitches} switches of control");
+        if (_career)
+        {
+            if (!_draftShot || own.Lobby is not { Career: { Persistent: false } } season ||
+                season.Config.Humans(0) != 6 || season.Config.Humans(1) != 0 ||
+                season.Config.Team(0) != Kunio.Game.Core.Flow.Teams.Japan1 || season.Config.Team(1) != season.Career.Rival)
+                problems.Add("expected six Japan players against the campaign opponent");
+        }
+        else if (NetSession.ActingSwitches < 3) problems.Add($"only {NetSession.ActingSwitches} switches of control");
         string playing = string.Join(",", NetSession.Bots.Select(b => $"{b.Name}#{b.Client!.HumanNumber}:{b.Pressed}/rtt{b.Client.Timing.Rtt}"));
-        string stats = $"bots={playing} lag={Ping}/{Jitter}/{Loss} first-loss={NetSession.Bots[0].Lag!.LossPercent} switches={NetSession.ActingSwitches} "
+        string stats = $"career={_career} bots={playing} lag={Ping}/{Jitter}/{Loss} first-loss={NetSession.Bots[0].Lag!.LossPercent} switches={NetSession.ActingSwitches} "
             + $"steps={host.Keys.DefaultIfEmpty(0).Max()} compared={compared} resimulated={match.Session.ResimulatedSteps} resyncs={match.ResyncRequests}";
         Finish(problems.Count == 0, problems.Count == 0 ? stats : string.Join("; ", problems) + "; " + stats);
     }

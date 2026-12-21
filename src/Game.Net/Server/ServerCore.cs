@@ -115,6 +115,7 @@ namespace Kunio.Game.Net.Server
             _handshake.Failed += (peer, why) => Log?.Invoke($"peer {peer}: handshake failed: {why}");
             Lobby = new Lobby(options.GameplayHash, options.RoomName, options.Config, Seed)
             {
+                Career = options.CareerRom == null ? null : new CoopCareer(options.CareerRom, options.CareerPath),
                 KitTable = options.KitTable, MaxPlayers = options.MaxPlayers, MaxSpectators = options.MaxSpectators,
             };
             _handshake.AssignRole = AssignRole;                                         // E30.c: players and spectators apart
@@ -1506,7 +1507,8 @@ namespace Kunio.Game.Net.Server
             _finalClock = match.Clock;                                                  // E30.j: the result's score for RoomInfo
             EndObservation(finished: true);
             Match = null;
-            Lobby.FinishMatch(winner);
+            Lobby.FinishMatch(winner, _finalClock, match is ClassicNetMatch classic ? classic.Match.Ram[0x300] : (byte)0);
+            if (Lobby.State.Career?.SaveFailed == true) Log?.Invoke("career checkpoint unavailable, progress held in memory");
             Log?.Invoke($"match over after {_history.Count} steps, winner {winner}");
         }
 

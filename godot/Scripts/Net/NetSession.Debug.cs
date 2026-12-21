@@ -121,7 +121,7 @@ public static partial class NetSession
     {
         Leave();
         string key = "debug-" + Guid.NewGuid().ToString("N").Substring(0, 8);
-        ServerThread host = StartHost(0, key, (player.Length <= 20 ? player : player.Substring(0, 20)) + "'s debug room");
+        ServerThread host = StartHost(0, key, (player.Length <= 20 ? player : player.Substring(0, 20)) + "'s debug room", debug: true);
         Join("127.0.0.1", host.Port, key, player);
         DebugRoom = (host.Port, key);
         for (int i = 0; i < settings.Count; i++) Bots.Add(new DebugBot(names[i], settings.Bots[i], seed + i + 1));

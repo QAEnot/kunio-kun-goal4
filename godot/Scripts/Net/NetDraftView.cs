@@ -17,11 +17,13 @@ public partial class NetDraftView : UiScreenView
     private NetClient _client = null!;
 
     public DraftScreen Draft => _screen;
+    public event System.Action? OpenCareer;
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         _client = NetSession.Acting!;                                          // E31.f
         _screen = new DraftScreen(ClientText.For(settings));
+        _screen.OpenCareer += () => OpenCareer?.Invoke();
         _screen.NameOf = NameOf;
         _screen.Playable = Playable;
         _screen.Request += (action, a, b) =>
@@ -39,6 +41,7 @@ public partial class NetDraftView : UiScreenView
     {
         if (_screen == null || _client.Lobby is not { } lobby) return;
         _screen.Draft = lobby.Draft;
+        _screen.Career = lobby.Career;
         _screen.PlayerId = _client.PlayerId;
         _screen.WatchReason = WatchReason(_client, _screen.Text);
         _screen.OwnSpectator = _client.IsSpectator;

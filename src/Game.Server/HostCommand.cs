@@ -236,6 +236,8 @@ public static class HostCommand
                 (config, seed) => ClassicNetMatch.Create(content.Rom, config, seed))
             {
                 RoomId = id,
+                CareerRom = content.Rom,
+                CareerPath = options.AdminFile("network-career.bin"),
                 Referee = options.RefereeDir is { } stats ? (start, names, series) => new Kunio.Game.Content.Statistics.MatchReferee(
                     stats, content.Teams, Kunio.Game.Content.Text.Strings.Create("ru", content.Text), start.Config, start.ModTeams, names,
                     series, start.Series.Games + 1) : null,
