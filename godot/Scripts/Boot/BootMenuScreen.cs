@@ -7,140 +7,203 @@ using Kunio.Game.Content.Text;
 
 namespace Kunio.Client.Boot;
 
-/// <summary>
-/// E22.m: the boot screen in the UI kit (E15.c made it with Godot controls): the game's title, the hint, the items Играть, Сетевая
-/// игра, Настройки and, in developer builds, the original game, a ROM instead of the pack and a start from a capture; the pack's
-/// or the ROM's message under them (white when loaded, red on an error). Up/Down move over the enabled items, A or Start chooses
-/// (<see cref="Chosen"/>).
-/// </summary>
+/// <summary>The title has three actions. Game opens the modes, archive and data diagnostics.</summary>
 public sealed class BootMenuScreen : UiScreen
 {
-    public enum Item { Play, Career, Network, Options, Stats, Classic, Rom, Capture }
+    public enum Item { Game, Options, Exit, Play, Career, Network, Stats, Classic, Rom, Capture, Return }
 
-    private const int Chars = 30, ItemX = 40, RowStep = 13;
-    private readonly List<Item> _items;
-    private readonly HashSet<Item> _enabled = new();
+    internal const int BannerHeight = 128;
+    private const int BandWidth = 164, BandHeight = 22;
+    internal const byte Ink = 0x4A; // after UiColors.TitleRed
+    private const byte Gold = Ink + 1, Orange = Ink + 2, Blue = Ink + 3, Ice = Ink + 4, Disabled = Ink + 5;
+    internal static readonly byte[] Colours = [12, 12, 45, 255, 213, 28, 255, 85, 32, 54, 65, 142, 123, 197, 255, 112, 121, 160];
+    private static readonly Item[] Title = [Item.Game, Item.Options, Item.Exit];
+    private readonly List<Item> _game = [Item.Play, Item.Career, Item.Network, Item.Stats];
+    private readonly HashSet<Item> _enabled = [Item.Game, Item.Options, Item.Exit, Item.Stats, Item.Rom, Item.Return];
 
     public BootMenuScreen(Strings text, bool developer) : base(text)
     {
-        _items = new List<Item> { Item.Play, Item.Career, Item.Network, Item.Options, Item.Stats };
-        if (developer) _items.AddRange(new[] { Item.Classic, Item.Rom, Item.Capture });
+        if (developer) _game.AddRange([Item.Classic, Item.Rom, Item.Capture]);
+        _game.Add(Item.Return);
         Developer = developer;
-        _enabled.Add(Item.Options);
-        _enabled.Add(Item.Stats);
-        _enabled.Add(Item.Rom);
         Init();
     }
 
     public bool Developer { get; }
-
-    public IReadOnlyList<Item> Items => _items;
-
+    public bool OnTitle { get; private set; } = true;
+    public IReadOnlyList<Item> Items => OnTitle ? Title : _game;
     public int Cursor { get; private set; }
+    public Item Current => Items[Cursor];
+    private int FirstY => OnTitle ? BannerHeight + 18 : 32;
+    private int StepY => OnTitle ? 26 : 14;
 
-    public Item Current => _items[Cursor];
-
-    /// <summary>The message under the items (the pack loaded, or why not), null for none.</summary>
     public string? Message { get; private set; }
-
     public bool MessageOk { get; private set; }
-
+    private bool _warning;
     public event Action<Item>? Chosen;
 
-    public void Show(string text, bool ok)
+    public void Show(string text, bool ok, bool skippedMods = false)
     {
         Message = text;
         MessageOk = ok;
+        _warning = !ok || skippedMods;
     }
 
     public bool IsEnabled(Item item) => _enabled.Contains(item);
 
-    /// <summary>Enables or disables <paramref name="item"/>; the cursor goes to the first enabled item when its own is disabled.</summary>
     public void Enable(Item item, bool on)
     {
         if (on) _enabled.Add(item); else _enabled.Remove(item);
-        if (!IsEnabled(Current)) Cursor = Math.Max(0, _items.FindIndex(IsEnabled));
-    }
-
-    /// <summary>E25.y: puts the cursor on <paramref name="item"/> when it is shown and enabled (Играть once the game data loads).</summary>
-    public void Select(Item item)
-    {
-        int at = _items.IndexOf(item);
-        if (at >= 0 && IsEnabled(item)) Cursor = at;
+        if (!IsEnabled(Current)) Step(1);
     }
 
     protected override void Build() => Elements.Add(new Body(this));
 
     protected override bool Handle(int pad, byte pressed)
     {
+        if ((pressed & PadBits.B) != 0)
+        {
+            if (!OnTitle) SwitchPage();
+            return true;
+        }
         if ((pressed & PadBits.Up) != 0) Step(-1);
-        if ((pressed & PadBits.Down) != 0) Step(+1);
-        if ((pressed & (PadBits.A | PadBits.Start)) != 0 && IsEnabled(Current)) Chosen?.Invoke(Current);
+        if ((pressed & PadBits.Down) != 0) Step(1);
+        if ((pressed & (PadBits.A | PadBits.Start)) != 0) Choose();
         return true;
+    }
+
+    public override bool Pointer(int x, int y, bool click)
+    {
+        int margin = OnTitle ? (UiCanvas.DefaultWidth - BandWidth) / 2 : 8;
+        int top = FirstY - (OnTitle ? BandHeight / 2 - 4 : 3);
+        if (x < margin || x >= UiCanvas.DefaultWidth - margin || y < top) return false;
+        int row = (y - top) / StepY;
+        if (row >= Items.Count || (OnTitle && (y - top) % StepY >= BandHeight) || !IsEnabled(Items[row])) return false;
+        if (Cursor != row) { Cursor = row; PlaySound(MoveSound); }
+        if (click) { PlaySound(ChooseSound); Choose(); }
+        return true;
+    }
+
+    private void Choose()
+    {
+        if (!IsEnabled(Current)) return;
+        if (Current is Item.Game or Item.Return) SwitchPage();
+        else Chosen?.Invoke(Current);
+    }
+
+    private void SwitchPage()
+    {
+        OnTitle = !OnTitle;
+        Cursor = 0;
+        if (!IsEnabled(Current)) Step(1);
     }
 
     private void Step(int delta)
     {
-        for (int i = 1; i <= _items.Count; i++)
+        for (int i = 0; i < Items.Count; i++)
         {
-            int next = ((Cursor + delta * i) % _items.Count + _items.Count) % _items.Count;
-            if (!IsEnabled(_items[next])) continue;
-            Cursor = next;
-            return;
+            Cursor = (Cursor + delta + Items.Count) % Items.Count;
+            if (IsEnabled(Current)) break;
         }
     }
 
     private string Label(Item item) => Text[item switch
     {
+        Item.Game => "boot.game",
+        Item.Options => "boot.options",
+        Item.Exit => "boot.exit",
         Item.Play => "boot.play",
         Item.Career => "career.title",
         Item.Network => "boot.network",
-        Item.Options => "boot.options",
         Item.Stats => "stats.title",
         Item.Classic => "boot.classic",
         Item.Rom => "boot.use_rom",
-        _ => "boot.capture",
+        Item.Capture => "boot.capture",
+        Item.Return => "common.back",
+        _ => throw new ArgumentOutOfRangeException(nameof(item)),
     }];
 
-    private sealed class Body : UiElement
+    private sealed class Body(BootMenuScreen menu) : UiElement
     {
-        private readonly BootMenuScreen _s;
-        public Body(BootMenuScreen s) => _s = s;
-
         public override void Draw(UiCanvas canvas, bool focused)
         {
-            int y = 16;
-            foreach (string line in JoinMenuScreen.Wrap(_s.Text["boot.title"], Chars))
+            canvas.Clear(Ink);
+            if (menu.OnTitle) DrawTitle(canvas);
+            else DrawGame(canvas);
+        }
+
+        private static void Centre(UiCanvas canvas, int y, string text, byte colour) =>
+            BootFont.For(canvas.Font).Draw(canvas.Pixels, canvas.Width, (canvas.Width - UiCanvas.Measure(text)) / 2, y, text, colour);
+
+        private void DrawTitle(UiCanvas canvas)
+        {
+            int centre = canvas.Width / 2;
+            Span<byte> label = stackalloc byte[BandWidth / 2 * PixelFont.Size];
+            for (int i = 0; i < Title.Length; i++)
             {
-                canvas.Centred(y, line, UiColors.Text);
-                y += 10;
+                int y = menu.FirstY + i * menu.StepY;
+                bool selected = i == menu.Cursor;
+                if (selected)
+                {
+                    // A slanted band and speed stripes echo the lettering above it.
+                    for (int line = 0; line < BandHeight; line++)
+                    {
+                        int x = centre - BandWidth / 2 + (BandHeight / 2 - line) / 2;
+                        int row = y + 4 - BandHeight / 2 + line;
+                        canvas.Fill(x, row, BandWidth, 1, line >= BandHeight - 2 ? Orange : Gold);
+                        for (int j = 1; j <= 3; j++)
+                        {
+                            byte colour = j == 1 ? Orange : j == 2 ? Gold : Blue;
+                            canvas.Fill(x - 9 * j, row, 6, 1, colour);
+                            canvas.Fill(x + BandWidth - 6 + 9 * j, row, 6, 1, colour);
+                        }
+                    }
+                }
+                string text = menu.Label(Title[i]);
+                int width = UiCanvas.Measure(text);
+                byte ink = selected ? Ink : UiColors.Text;
+                if (width > BandWidth / 2 || width == 0) { Centre(canvas, y, text, ink); continue; }
+                // Double the pack's own glyphs on the title only.
+                label.Clear();
+                BootFont.For(canvas.Font).Draw(label, width, 0, 0, text, ink);
+                for (int row = 0; row < PixelFont.Size; row++)
+                    for (int col = 0; col < width; col++)
+                        if (label[row * width + col] != 0) canvas.Fill(centre - width + 2 * col, y - 4 + 2 * row, 2, 2, ink);
             }
-            y += 4;
-            canvas.Dots(16, canvas.Width - 16, y, UiColors.Text);
-            y += 12;
-            for (int i = 0; i < _s._items.Count; i++, y += RowStep)
+            if (menu._warning) Centre(canvas, 215, menu.Text["boot.warning"], Gold);
+        }
+
+        private void DrawGame(UiCanvas canvas)
+        {
+            Centre(canvas, 10, menu.Label(Item.Game), Gold);
+            canvas.Fill(12, 23, canvas.Width - 24, 1, Blue);
+            int y = menu.FirstY;
+            for (int i = 0; i < menu.Items.Count; i++, y += menu.StepY)
             {
-                Item item = _s._items[i];
-                byte colour = _s.IsEnabled(item) ? (item >= Item.Classic ? UiColors.Other : UiColors.Text) : UiColors.Dim;
-                string label = _s.Label(item);
-                if (label.Length > Chars - 2) label = label.Substring(0, Chars - 2);
-                canvas.Text(ItemX - (item >= Item.Classic ? 24 : 0), y, label, colour);
-                if (i == _s.Cursor) canvas.Marker(ItemX - (item >= Item.Classic ? 24 : 0) - 8, y);
+                Item item = menu.Items[i];
+                bool selected = i == menu.Cursor;
+                if (selected) canvas.Fill(8, y - 3, canvas.Width - 16, 13, Blue);
+                byte colour = !menu.IsEnabled(item) ? Disabled : selected ? Gold :
+                    item is Item.Classic or Item.Rom or Item.Capture ? Ice : UiColors.Text;
+                Centre(canvas, y, menu.Label(item), colour);
             }
-            y += 6;
-            var lines = new List<(string, byte)>();
-            if (_s.Message != null)
-                foreach (string line in JoinMenuScreen.Wrap(_s.Message, Chars)) lines.Add((line, _s.MessageOk ? UiColors.Text : UiColors.Used));
-            if (!_s.MessageOk)                                                  // the hint where the pack is missing or broken
+            canvas.Fill(12, y + 1, canvas.Width - 24, 1, Blue);
+            y += 9;
+            void Write(string text, byte colour)
             {
-                string hint = _s.Text["boot.hint"] + (_s.Developer ? " " + _s.Text["boot.hint_developer"] : "");
-                foreach (string line in JoinMenuScreen.Wrap(hint, Chars)) lines.Add((line, UiColors.Dim));
+                foreach (string paragraph in text.Split('\n'))
+                    foreach (string line in JoinMenuScreen.Wrap(paragraph, 30))
+                    {
+                        if (y > canvas.Height - 10) return;
+                        BootFont.For(canvas.Font).Draw(canvas.Pixels, canvas.Width, 8, y, line, colour);
+                        y += 10;
+                    }
             }
-            foreach ((string line, byte colour) in lines)
+            if (menu.Message != null) Write(menu.Message, menu.MessageOk ? Ice : Gold);
+            if (!menu.MessageOk)
             {
-                if (y > canvas.Height - 16) break;
-                canvas.Text(16, y, line, colour);
-                y += 10;
+                Write(menu.Text["boot.hint"], Ice);
+                if (menu.Developer) Write(menu.Text["boot.hint_developer"], Ice);
             }
         }
     }
