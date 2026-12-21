@@ -89,6 +89,7 @@ public partial class StadiumEditor
             _kind.AddItem(label);
         var addRow = Row(_objects, _kind);
         _addObject = AddButton(addRow, L("+ Добавить", "+ Add"), () => AddObject((StadiumObjectKind)_kind.Selected));
+        BuildGalleryButtons();
         _objects.AddChild(_objectList);
         _objectList.ItemSelected += i => { if (!_syncing) SelectItem(_indices[(int)i]); };
         _objects.AddChild(_properties);
@@ -180,6 +181,7 @@ public partial class StadiumEditor
         _selectedObject = index;
         _objectList.Selected = _indices.IndexOf(index);
         _properties.Visible = SelectedObject != null;
+        _collectPicture.Visible = SelectedObject?.Picture != null;
         _dragStart = null;
         if (SelectedObject is { } item)
         {

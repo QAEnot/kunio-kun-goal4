@@ -64,7 +64,7 @@ public partial class StadiumEditor
         dialog.FileSelected += path => Try(() =>
         {
             if (new FileInfo(path).Length > MaxPng) throw new InvalidDataException("PNG > 4 MiB");
-            ImportPicture(File.ReadAllBytes(path), replacing);
+            ImportPicture(File.ReadAllBytes(path), replacing, Path.GetFileNameWithoutExtension(path));
         });
         void OpenDialog(bool replace)
         {
@@ -94,12 +94,33 @@ public partial class StadiumEditor
             Math.Clamp((int)Math.Round(height * scale), 1, maxHeight));
     }
 
-    private void ImportPicture(byte[] bytes, bool replacing)
+    private void ImportPicture(byte[] bytes, bool replacing, string name = "PNG")
+    {
+        var picture = DecodePicture(bytes);
+        PlacePicture(picture, replacing);
+        try
+        {
+            var entry = Pictures.Add(name, picture);
+            Message(L("В библиотеке   •   ", "In library   •   ") + entry.Name);
+        }
+        catch (Exception e) when (StadiumLibrary.FileError(e))
+        {
+            Message(L("PNG размещён. Ошибка библиотеки — ", "PNG placed. Library error — ") + e.Message);
+        }
+    }
+
+    private StadiumPicture DecodePicture(byte[] bytes)
     {
         var (size, pixels) = DecodePng(bytes, false);
         if (!Array.Exists(pixels, p => p != 0))
             throw new InvalidDataException(L("На картинке нет видимых пикселей.", "No visible pixels in this image."));
-        var picture = new StadiumPicture(size.X, size.Y, pixels);
+        return new StadiumPicture(size.X, size.Y, pixels);
+    }
+
+    private void PlacePicture(StadiumPicture source, bool replacing)
+    {
+        var picture = source.FitInside(MapWidth, MapHeight);
+        var size = new Vector2I(picture.Width, picture.Height);
         if (replacing)
         {
             if (SelectedObject is not { Picture: not null } current) return;
@@ -140,9 +161,10 @@ public partial class StadiumEditor
             throw new InvalidDataException(L("Размер PNG до 4096 × 4096", "Maximum PNG dimensions 4096 × 4096"));
         if (image.LoadPngFromBuffer(bytes) != Error.Ok || image.GetWidth() != width || image.GetHeight() != height)
             throw new InvalidDataException(L("Не удалось прочитать PNG", "Could not read PNG"));
-        if (width > MapWidth || height > MapHeight)
+        // Keep a single reusable source regardless of which background is open.
+        if (width > StadiumFile.PitchWidth || height > StadiumFile.PitchHeight)
         {
-            var size = FitSize(width, height, MapWidth, MapHeight);
+            var size = FitSize(width, height, StadiumFile.PitchWidth, StadiumFile.PitchHeight);
             width = size.X;
             height = size.Y;
             image.Resize(width, height, Image.Interpolation.Nearest);

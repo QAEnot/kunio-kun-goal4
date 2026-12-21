@@ -80,7 +80,7 @@ public sealed class StadiumLibrary
     }
 
     private static string FileName(Guid id) => $"{id:N}.stadium.json";
-    private static T Read<T>(string file) where T : class
+    internal static T Read<T>(string file) where T : class
     {
         using var stream = File.OpenRead(file);
         // Allow base64 for 64 full-resolution pictures, both paint layers and metadata.
@@ -124,7 +124,7 @@ public sealed class StadiumLibrary
         _designs.Remove(id);
     }
 
-    private static void Write<T>(string file, T value)
+    internal static void Write<T>(string file, T value)
     {
         string temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try

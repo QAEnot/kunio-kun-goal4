@@ -463,6 +463,7 @@ public partial class StadiumEditor : VBoxContainer
             file.Stands[32 * 512 + 288] != 0 || file.Stands[146 * 512 + 12] != 0x26 ||
             file.Field[8 * 1024 + 490] != 0x31 || file.Colours[StadiumSkin.Fans] != 0x29)
             throw new InvalidOperationException("Stadium settings");
+        SmokeGallery();
         GD.Print("KUNIO SMOKE STADIUM pitch, stands, PNG, undo, save, assignment and weather OK");
     }
 
