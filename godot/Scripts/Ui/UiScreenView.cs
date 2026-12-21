@@ -10,7 +10,7 @@ namespace Kunio.Client.Ui;
 /// <summary>
 /// Shows a <see cref="UiScreen"/> (E14.a): the canvas in NES colours of the pack's palette (and T358's navy background, E18.f), the hack's
 /// menu objects over it (<see cref="MenuSprites"/>, E18.f), scaled to the window (by a whole number with integer scaling, else to fit)
-/// and centred; the bars around it take the picture's background colour (<see cref="Video.Backdrop"/>, E22.a); the pads (keyboard or gamepads, <see cref="PadReader"/>) drive it once a frame. No Godot theme or font: all text is the pack font.
+/// and centred on the shared menu background. The pads (keyboard or gamepads, <see cref="PadReader"/>) drive it once a frame. No Godot theme or font: all text is the pack font.
 /// Subclasses create the screen in <see cref="CreateScreen"/>.
 /// </summary>
 public abstract partial class UiScreenView : Control
@@ -20,6 +20,7 @@ public abstract partial class UiScreenView : Control
     private NesPalette _palette = null!;
     private TextureRect _rect = null!;
     private ColorRect _backdrop = null!;
+    protected virtual Color BackgroundColour => Backdrop.Colour;
     private Image _image = null!;
     private ImageTexture _texture = null!;
     private byte[] _rgb = Array.Empty<byte>();
@@ -91,8 +92,7 @@ public abstract partial class UiScreenView : Control
         }
         (Settings, var bindings) = InitialSettings ?? LoadSettings();
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);                     // E22.n: also when added from code (the lobby's screens)
-        _backdrop = new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1, MouseFilter = MouseFilterEnum.Ignore };
-        AddChild(_backdrop);
+        _backdrop = Backdrop.Create(this);
         _canvas = new UiCanvas(ClientText.Font());
         _palette = new NesPalette(KunioSession.Palette ?? FallbackPalette());
         UiColors.BackgroundRgb.CopyTo(_extra, (UiColors.Background - 64) * 3);
@@ -183,7 +183,8 @@ public abstract partial class UiScreenView : Control
         _sprites?.Draw(_rgb, _canvas.Width, _canvas.Height, _canvas.Objects);
         Finish(_rgb);
         _busy?.Draw(_rgb, _canvas.Width, _palette, _extra);
-        _backdrop.Color = Kunio.Client.Video.Backdrop.EdgeColour(_rgb, _canvas.Width, _canvas.Height);
+        // BusyPanel halves the picture brightness behind its dialog, including the surrounding margins.
+        _backdrop.Color = Busy ? BackgroundColour.Darkened(0.5f) : BackgroundColour;
         _image.SetData(_canvas.Width, _canvas.Height, false, Image.Format.Rgb8, _rgb);
         _texture.Update(_image);
     }

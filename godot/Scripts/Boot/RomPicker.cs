@@ -64,6 +64,14 @@ public partial class RomPicker : Control
 
     private static void TransitionSmoke()
     {
+        var wide = new byte[416 * 234 * 3];
+        Video.Backdrop.FillPillarbox(wide, 416, 234);
+        if (!Video.SceneTransition.IsBlank(wide, 416)) throw new InvalidOperationException("Margins hid a blank frame.");
+        wide[80 * 3] = 255;
+        Video.Backdrop.FillPillarbox(wide, 416, 234);
+        if (wide[80 * 3] != 255 || !wide.AsSpan(0, 3).SequenceEqual(Ui.UiColors.BackgroundRgb)
+            || !wide.AsSpan(wide.Length - 3).SequenceEqual(Ui.UiColors.BackgroundRgb))
+            throw new InvalidOperationException("Wide picture margins");
         foreach (var (w, h) in new[] { (256, 240), (416, 234), (640, 306) })
         {
             var rgb = new byte[3 * w * h];
@@ -1439,7 +1447,9 @@ public partial class RomPicker : Control
                         // E14.q, E18.o: the hack's presentation screen, as the match runner draws it.
                         var art = Kunio.Client.Ui.VersusArt.Create(KunioSession.SpriteImage, config,
                             Kunio.Client.Settings.ClientText.For(new Kunio.Client.Settings.SettingsStore().Load()), Kunio.Client.Settings.ClientText.Font());
-                        art?.Draw(rgb, vs.Width, vs.Height, versusSteps);
+                        art?.Draw(rgb, vs.Width, vs.Height, versusSteps, vehicle: false);
+                        Video.Backdrop.FillPillarbox(rgb, vs.Width, vs.Height, presentation: art != null);
+                        art?.DrawVehicle(rgb, vs.Width, vs.Height);
                         GD.Print($"KUNIO SMOKE VERSUS art {(art != null ? "T358 presentation" : "none (pack without the hack's presentation objects)")}");
                         Image.CreateFromData(vs.Width, vs.Height, false, Image.Format.Rgb8, rgb).SavePng(Path.Combine(shots, "e14m-versus.png"));
                     }
@@ -1880,12 +1890,20 @@ public partial class RomPicker : Control
             void Shot(string name)
             {
                 view.Redraw();
+                if (view.Canvas.Pixels[^1] != Ui.UiColors.Background) throw new InvalidOperationException($"Background on {name}");
                 if (shots == null) return;
                 Directory.CreateDirectory(shots);
                 view.SavePng(Path.Combine(shots, name + ".png"));
             }
             if (!menu.Items.SequenceEqual([BootItem.Game, BootItem.Options, BootItem.Exit]) || menu.Current != BootItem.Game)
                 throw new InvalidOperationException("Title actions");
+            var backdrop = view.GetNode<ColorRect>("Backdrop");
+            view.SetBusy(t["net.check_files"]);
+            view.Redraw();
+            if (backdrop.Color != Video.Backdrop.Colour.Darkened(0.5f)) throw new InvalidOperationException("Busy margins");
+            view.SetBusy(null);
+            view.Redraw();
+            if (backdrop.Color != Video.Backdrop.Colour) throw new InvalidOperationException("Title margins");
             var fallback = BootFont.For(Kunio.Game.Content.Text.PixelFont.Create());
             foreach (var table in Kunio.Game.Content.Text.Strings.BuiltIn)
                 foreach (string key in new[] { "boot.game", "boot.options", "boot.exit", "boot.warning", "boot.pack_missing",

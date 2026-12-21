@@ -138,7 +138,6 @@ public sealed class BootMenuScreen : UiScreen
     {
         public override void Draw(UiCanvas canvas, bool focused)
         {
-            canvas.Clear(Ink);
             if (menu.Diagnostics) DrawDiagnostics(canvas);
             else DrawMenu(canvas);
         }
