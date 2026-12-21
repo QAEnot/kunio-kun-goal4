@@ -102,6 +102,42 @@ public sealed class LobbyTests
         Assert.Equal(LobbyPhase.Tactics, lobby.Phase);
         Assert.Equal((5, 7), (lobby.Config.Team(0), lobby.Config.Team(1)));
         Assert.Equal((14, -1), (lobby.ModTeam(0), lobby.ModTeam(1)));
+        ReadyAll(lobby);
+        Assert.True(Do(lobby, 1, LobbyAction.StartMatch));
+        lobby.FinishMatch(0);
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.NextGame, 0));
+        // The last mod may still describe Config, but cannot acknowledge a new pick.
+        Assert.Null(lobby.State.SelectedTeam(0));
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.TeamPick, 0, 14));
+        Assert.Equal((5, 14), lobby.State.SelectedTeam(0));
+    }
+
+    [Theory]
+    [InlineData(0, 7, 4)]
+    [InlineData(1, 7, 4)]
+    [InlineData(0, 9, 3)]
+    public void NextGameShowsOnlyCurrentPicksBeforeAndInsideTheLocker(int host, byte first, byte second)
+    {
+        var lobby = InTactics(new MatchConfig(hostTeam: host));
+        ReadyAll(lobby);
+        Assert.True(Do(lobby, 1, LobbyAction.StartMatch));
+        lobby.FinishMatch(0);
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.NextGame, 0));
+        Assert.Equal(LobbyPhase.TeamSelect, lobby.Phase);
+        Assert.Null(lobby.State.SelectedTeam(0));
+        Assert.Null(lobby.State.SelectedTeam(1));
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.TeamPick, 0, first));
+        Assert.Equal(first, lobby.State.SelectedTeam(0)?.Look);
+        Assert.Null(lobby.State.SelectedTeam(1));
+        Assert.True(Do(lobby, 1, LobbyAction.Ready));
+        Assert.Equal("", Edit(lobby, 2, MenuEditKind.TeamPick, 1, second));
+        Assert.Equal(second, lobby.State.SelectedTeam(1)?.Look);
+        Assert.True(Do(lobby, 2, LobbyAction.Ready));
+        Assert.True(Do(lobby, 3, LobbyAction.Ready));
+        Assert.Equal(LobbyPhase.Tactics, lobby.Phase);
+        Assert.Equal(first, lobby.State.SelectedTeam(0)?.Number);
+        Assert.Equal(second, lobby.State.SelectedTeam(1)?.Number);
+        Assert.Equal((first, second), ((byte)lobby.Config.Team(0), (byte)lobby.Config.Team(1)));
     }
 
     [Fact]

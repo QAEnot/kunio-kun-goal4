@@ -29,6 +29,10 @@ namespace Kunio.Game.Core
     /// </summary>
     public static class ClassicKickoffSetup
     {
+        // E25.ag: extend the saved restart selector (0 kickoff, 1..3 free kicks).
+        // C893 clears it on release. A single penalty never enters the $57 shootout mode.
+        public const byte PenaltyRestart = 4;
+
         /// <summary>07:C326 with bank 06 mapped by the caller.</summary>
         public static void Run(Span<byte> ram, ClassicPrgRom rom)
         {
@@ -51,10 +55,12 @@ namespace Kunio.Game.Core
             Faces(ram, rom);                                                    // far $19
             ClassicCpuSpace.FarCallEffects(ram, rom, 0x19);
             if (((ram[0x52A] | ram[0x52B]) & 0x01) == 0) ram[0x52B]++;
-            y = ((((ram[0x55B] << 1) | ram[0x52A]) << 1) & 0xFF);
+            bool penalty = ram[0x55B] == PenaltyRestart && ClassicStepState.Current?.Rules?.Netplay == true;
+            int formation = penalty ? 0 : ram[0x55B]; // leave the other field players at midfield
+            y = ((((formation << 1) | ram[0x52A]) << 1) & 0xFF);
             ram[0x2C] = Bank00(rom, 0xBDE8 + y);
             ram[0x2D] = Bank00(rom, 0xBDE9 + y);
-            y = ((((ram[0x55B] << 1) | ram[0x52B]) << 1) & 0xFF);
+            y = ((((formation << 1) | ram[0x52B]) << 1) & 0xFF);
             ram[0x2E] = Bank00(rom, 0xBDE8 + y);
             ram[0x2F] = Bank00(rom, 0xBDE9 + y);
             ram[0x2B] = ram[0x52A];
@@ -75,7 +81,8 @@ namespace Kunio.Game.Core
                 else Series(ram);
             }
             Objects(ram, rom);
-            Camera(ram, rom);
+            if (penalty) PlacePenalty(ram, rom);
+            Camera(ram, rom, penalty);
             Flow.HumanSetup.AfterSetup(ram);                                    // E6.d: a match with humans keeps its controllers
         }
 
@@ -163,12 +170,44 @@ namespace Kunio.Game.Core
             if (series && ClassicStepState.Current?.Rules != null) Flow.Penalties.Spot(ram);
         }
 
+        /// <summary>A single penalty goes to the first human in formation order (keeper last),
+        /// or the usual free-kick taker on an AI side. $052A bit 0 marks the defending left side.</summary>
+        public static int PenaltyKicker(ReadOnlySpan<byte> ram, Flow.HumanControl? humans)
+        {
+            int side = ram[0x52A] & 1;
+            if (humans != null)
+                for (int i = side; i < 12; i += 2)
+                    if (humans.HumanOf(i) != 0) return i;
+            return side;
+        }
+
+        // Use the shootout's first kicker, defending keeper and ball (00:BDFA), mirrored for the left goal.
+        private static void PlacePenalty(Span<byte> ram, ClassicPrgRom rom)
+        {
+            int kicker = PenaltyKicker(ram, ClassicStepState.Current?.Humans);
+            int defending = (kicker & 1) ^ 1;
+            Place(ram, rom, kicker, 0, defending);
+            Place(ram, rom, 10 + defending, 5, defending);
+            Place(ram, rom, 12, 6, defending);
+        }
+
+        private static void Place(Span<byte> ram, ClassicPrgRom rom, int obj, int row, int defending)
+        {
+            int at = 0xBDFA + 4 * row;
+            int offset = Bank00(rom, at) | Bank00(rom, at + 1) << 8;
+            int x = defending == 0 ? 0x200 - offset : 0x200 + offset;
+            ram[0x314 + obj] = (byte)x;
+            ram[0x327 + obj] = (byte)(x >> 8);
+            ram[0x34D + obj] = Bank00(rom, at + 2);
+            ram[0x360 + obj] = Bank00(rom, at + 3);
+        }
+
         // BD57..BDA6
-        private static void Camera(Span<byte> ram, ClassicPrgRom rom)
+        private static void Camera(Span<byte> ram, ClassicPrgRom rom, bool penalty)
         {
             ram[0x5F6] = 0x30;
             ram[0x3AD] = 0x0C;
-            int y = (ram[0x55B] << 2) & 0xFF;
+            int y = ((penalty ? 3 : ram[0x55B]) << 2) & 0xFF; // central free-kick camera at the same end
             if ((ram[0x2B] & 0x01) != 0) y += 2;
             if ((ram[0x57] & 0x20) != 0) { ram[0x3AD] = 0x4C; y = 0x10; }
             for (int x = 0; x < 2; x++, y++)

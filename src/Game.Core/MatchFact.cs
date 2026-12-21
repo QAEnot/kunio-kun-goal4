@@ -46,13 +46,13 @@ namespace Kunio.Game.Core
 
         // 06:9DFC determines whether a foul was called. Its restart variant is a Y band.
         // Classify the victim's position at impact using the keeper's actual penalty area.
-        internal static void Foul(ReadOnlySpan<byte> ram, int offender, int victim, int variant)
+        internal static bool Foul(ReadOnlySpan<byte> ram, int offender, int victim, int variant)
         {
-            if (!(ClassicStepState.Current?.Facts is { } facts)) return;
             Span<byte> copy = stackalloc byte[ClassicMatch.StateSize];
             ram.CopyTo(copy); // FieldBand writes $1C/$1D, which still contain the colliding players.
             bool inside = ClassicAiTeam.FieldBand(copy, victim) == (offender & 1);
-            facts.Add(new MatchFact(inside ? MatchAction.PenaltyFoul : MatchAction.FreeKickFoul, offender, variant, other: victim));
+            ClassicStepState.Current?.Facts?.Add(new MatchFact(inside ? MatchAction.PenaltyFoul : MatchAction.FreeKickFoul, offender, variant, other: victim));
+            return inside;
         }
 
         internal static void Contact(ReadOnlySpan<byte> ram, int player, int movement)

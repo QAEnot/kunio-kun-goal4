@@ -24,6 +24,7 @@ public partial class NetLockerView : UiScreenView
     private LockerRoomScreen _screen = null!;
     private NetClient _client = null!;
     private bool _captain;
+    private LobbyState? _shown;
     private double _time;
 
     /// <summary>The lobby's wishes for this phase (set before the view enters the tree).</summary>
@@ -53,14 +54,9 @@ public partial class NetLockerView : UiScreenView
     {
         _client = NetSession.Acting!;                                          // E31.f
         LobbyState lobby = _client.Lobby!;
-        MatchConfig config = lobby.Config;
         int own = _client.HumanNumber;
         _captain = own != 0 && lobby.Slots[own - 1].Captain;
-        int side = own != 0 ? NetSession.SideOf(own) : config.HostTeam;
-        TeamLineup lineup = config.Lineup(side);
-        TeamChoice.SetNet(config, lobby.ModTeams);                                // E7.x: a mod team's own art
-        var figures = new LockerFigures(TeamChoice.ImageTeam(config, side), lobby.Pick(side), lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
-        _screen = new LockerRoomScreen(ClientText.For(settings), Math.Clamp(Half, 1, 4), 0, figures);
+        _screen = new LockerRoomScreen(ClientText.For(settings), Math.Clamp(Half, 1, 4), 0);
         if (_captain)
         {
             if (lobby.Career == null) _screen.Enabled.Add(LockerRoomScreen.Item.Tactics);
@@ -90,6 +86,14 @@ public partial class NetLockerView : UiScreenView
     {
         if (_screen == null || _client.Lobby is not { } lobby) return;
         int own = _client.HumanNumber;
+        if (!ReferenceEquals(lobby, _shown))
+        {
+            _shown = lobby;
+            MatchConfig config = lobby.Config;
+            int side = own != 0 ? NetSession.SideOf(own) : config.HostTeam;
+            TeamChoice.SetNet(config, lobby.ModTeams);
+            _screen.TeamFigures = WaitingView.Figures(config, side, lobby.Pick(side));
+        }
         bool ready = own != 0 && lobby.Slots[own - 1].Ready;
         _screen.Status = !_captain ? _screen.Text["net.locker_watch"] : ready ? _screen.Text["net.locker_ready"] : null;
         if (InBreak && ready) _screen.Enabled.Remove(LockerRoomScreen.Item.Tactics);   // E25.q: ready ends the editing

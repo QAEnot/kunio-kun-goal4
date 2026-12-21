@@ -27,7 +27,11 @@ namespace Kunio.Game.Core
             int script = ram[0x5C];
             if ((script & 0x40) == 0) return;
             int status;
-            if ((script & 0x20) != 0) status = 0x84;
+            if ((script & 0x20) != 0)
+            {
+                // Online the whistle and the ensuing formation must name the same restart.
+                status = ClassicStepState.Current?.Rules?.Netplay == true && ram[0x55B] != ClassicKickoffSetup.PenaltyRestart ? 0x85 : 0x84;
+            }
             else if ((script & 0x0F) == 0)
             {
                 ram[0x3AD] = 0x8C;

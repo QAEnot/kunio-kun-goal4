@@ -49,12 +49,13 @@ namespace Kunio.Game.Core.Flow
         public static MatchRules ForNetplay(MatchConfig config, bool japanCareer = false)
         {
             if (config is null) throw new ArgumentNullException(nameof(config));
-            return new MatchRules(config, holdsBreaks: config.Humans(0) + config.Humans(1) > 0) { PrioritizeBallOwner = true, JapanCareer = japanCareer };
+            return new MatchRules(config, holdsBreaks: config.Humans(0) + config.Humans(1) > 0) { Netplay = true, JapanCareer = japanCareer };
         }
 
-        /// <summary>E32.n: the human ball carrier's controls take precedence over calls to teammates.</summary>
+        public bool Netplay { get; private set; }
         public bool JapanCareer { get; private set; }
-        public bool PrioritizeBallOwner { get; private set; }
+        /// <summary>E32.n: the human ball carrier's controls take precedence over calls to teammates.</summary>
+        public bool PrioritizeBallOwner => Netplay;
 
         /// <summary>E14.n: a break between halves waits for <see cref="EndBreak"/> (the captains' half settings); the RAM stays where the
         /// original's half-time menu would start (<c>$58</c> = 2, <c>$59</c> = 4, <c>$0559</c> the next half). A step there throws.</summary>

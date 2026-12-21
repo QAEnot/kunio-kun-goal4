@@ -21,12 +21,12 @@ public sealed class FieldNumbersTests
     }
 
     // The digit (scaled) at (x, y), -1 when none matches.
-    private static int Digit(byte[] view, int x, int y)
+    private static int Digit(byte[] view, int x, int y, int scale = FieldNumbers.Scale)
     {
         var rows = new byte[Hud.TinyHeight];
         for (int r = 0; r < Hud.TinyHeight; r++)
             for (int c = 0; c < Hud.TinyWidth; c++)
-                if (view[(y + r * FieldNumbers.Scale) * W + x + c * FieldNumbers.Scale] == Hud.Text) rows[r] |= (byte)(1 << (Hud.TinyWidth - 1 - c));
+                if (view[(y + r * scale) * W + x + c * scale] == Hud.Text) rows[r] |= (byte)(1 << (Hud.TinyWidth - 1 - c));
         return Array.FindIndex(Hud.TinyDigits, d => d.SequenceEqual(rows));
     }
 
@@ -46,6 +46,24 @@ public sealed class FieldNumbersTests
         // object 4: "12" (14 px) centred on x 90, lifted 90 − 8 = 82: rows 38-47.
         Assert.Equal(1, Digit(view, 83, 38));
         Assert.Equal(2, Digit(view, 91, 38));
+    }
+
+    [Fact]
+    public void OnlineNumbersUseFiveRowsAndTheMinimapMapping()
+    {
+        var ram = Ram(3, 40, 80, 0);
+        ram[0x568] = 3;
+        var view = new byte[W * H];
+        FieldNumbers.Draw(ram, null, view, W, H, 0, 0, new byte[] { 2, 0, 0, 0 }, compact: true);
+        Assert.Equal(2, Digit(view, 39, 41, 1));
+        Assert.Equal(Hud.Backdrop, view[40 * W + 39]);
+        var humans = new HumanControl();
+        humans.SetObject(12, 3);
+        Array.Clear(view);
+        FieldNumbers.Draw(ram, humans, view, W, H, 0, 0, compact: true);
+        Assert.Equal(1, Digit(view, 37, 41, 1));
+        Assert.Equal(2, Digit(view, 41, 41, 1));
+        Assert.DoesNotContain(Hud.Text, view.Take(41 * W));
     }
 
     [Fact]

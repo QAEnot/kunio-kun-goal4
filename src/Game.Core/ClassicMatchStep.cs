@@ -202,6 +202,7 @@ namespace Kunio.Game.Core
             CallFar(ram, rom, host, 0x03);
             byte status;
             if ((ram[0x57] & 0x20) != 0) { ram[0x55A] = 0x0D; status = 0x83; }
+            else if (ram[0x55B] == ClassicKickoffSetup.PenaltyRestart && ClassicStepState.Current?.Rules?.Netplay == true) status = 0x84;
             else status = ram[0x55B] != 0 ? (byte)0x85 : (byte)0x80;
             ram[0x5F8] = status;
             ram[0x5F9] = 0;

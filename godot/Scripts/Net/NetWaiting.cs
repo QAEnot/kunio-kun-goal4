@@ -58,22 +58,22 @@ public static class NetWaiting
         return any;
     }
 
-    /// <summary>The left (the host team) and right figures of the room's teams in their kits; null before the lobby (the view then takes
-    /// <see cref="KunioSession.Config"/>'s teams).</summary>
-    public static (LockerFigures Left, LockerFigures Right)? Figures(NetClient c)
+    /// <summary>Show each side only once picked, including when it took the opponent's previous team.</summary>
+    private static LockerFigures? Figures(LobbyState lobby, MatchConfig config, int side)
     {
-        if (c.Lobby is not { } lobby) return null;
-        MatchConfig config = lobby.Config;
-        TeamChoice.SetNet(config, lobby.ModTeams);                                // E7.x: a mod team's own art
-        int host = config.HostTeam;
-        return (WaitingView.Figures(config, host, lobby.Pick(host)), WaitingView.Figures(config, host ^ 1, lobby.Pick(host ^ 1)));
+        if (lobby.SelectedTeam(side) is not { } team) return null;
+        int image = team.Look;
+        if (team.Number >= MatchConfig.TeamCount && KunioSession.Content?.Teams.Entries is { } entries &&
+            team.Number < entries.Count && entries[team.Number].ClassicIndex == team.Look &&
+            KunioSession.ArtTeam(entries[team.Number]) is var art and >= 0) image = art;
+        TeamLineup lineup = config.Lineup(side);
+        return new LockerFigures(image, lobby.Pick(side), lineup.Characters[0], lineup.Characters[TeamLineup.Goalkeeper]);
     }
 
     /// <summary>A new waiting view for <paramref name="c"/> (filled by <see cref="Fill"/>).</summary>
     public static WaitingView View(NetClient c, Kind kind, Strings text)
     {
         var view = new WaitingView();
-        if (Figures(c) is { } f) { view.Left = f.Left; view.Right = f.Right; }
         Fill(view, c, kind, text);
         return view;
     }
@@ -81,6 +81,13 @@ public static class NetWaiting
     /// <summary>The message, the progress and the room's lines for <paramref name="kind"/> now (each frame).</summary>
     public static void Fill(WaitingView view, NetClient c, Kind kind, Strings text)
     {
+        if (c.Lobby is { } lobby)
+        {
+            MatchConfig config = lobby.Config;
+            int host = config.HostTeam;
+            view.SetFigures(Figures(lobby, config, host), Figures(lobby, config, host ^ 1));
+        }
+        else view.SetFigures(null, null);
         var download = NetSession.Download;
         view.Message = kind switch
         {
