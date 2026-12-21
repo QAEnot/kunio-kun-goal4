@@ -147,7 +147,7 @@ public partial class StadiumEditor
         Edit();
     }
 
-    private (Vector2I Size, byte[] Pixels) DecodePng(byte[] bytes, bool paint, bool template = false)
+    private (Vector2I Size, byte[] Pixels) DecodePng(byte[] bytes, bool paint, bool template = false, bool fanSheet = false)
     {
         using var image = new Image();
         if (bytes.Length is < 33 or > MaxPng || BinaryPrimitives.ReadUInt64BigEndian(bytes) != 0x89504E470D0A1A0AUL ||
@@ -155,6 +155,10 @@ public partial class StadiumEditor
             throw new InvalidDataException(L("Некорректный PNG", "Invalid PNG"));
         int width = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16));
         int height = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20));
+        if (fanSheet && (width < 12 || height < 14 || width % 12 != 0 || height % 14 != 0 ||
+            (long)width * height > StadiumCrowd.Limit * 168))
+            throw new InvalidDataException(L("Нужен PNG из 1–12 кадров по 12 × 14 без отступов.",
+                "Expected a PNG grid of 1–12 frames, 12 × 14 each, no gaps."));
         if (template && !paint && (width != StadiumSkin.AtlasWidth || height != StadiumSkin.AtlasHeight))
             throw new InvalidDataException(L("Нужен PNG 512 × 128", "Expected PNG 512 × 128"));
         if (paint && (width != MapWidth || height != MapHeight))
@@ -223,9 +227,10 @@ public partial class StadiumEditor
         catch (InvalidDataException) { }
     }
 
-    private byte[] ExportPaint()
+    private byte[] ExportPaint() => EncodePng(Paint, MapWidth, MapHeight);
+
+    private static byte[] EncodePng(ReadOnlySpan<byte> pixels, int width, int height)
     {
-        var pixels = Paint;
         var rgba = new byte[pixels.Length * 4];
         for (int i = 0; i < pixels.Length; i++)
         {
@@ -233,7 +238,7 @@ public partial class StadiumEditor
             Array.Copy(KunioSession.Palette!, 3 * (pixels[i] - 1), rgba, 4 * i, 3);
             rgba[4 * i + 3] = 255;
         }
-        using var image = Image.CreateFromData(MapWidth, MapHeight, false, Image.Format.Rgba8, rgba);
+        using var image = Image.CreateFromData(width, height, false, Image.Format.Rgba8, rgba);
         return image.SavePngToBuffer();
     }
 }

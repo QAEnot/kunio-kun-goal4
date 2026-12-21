@@ -54,6 +54,9 @@ public sealed record StadiumSlide(string Text, int Seconds = 2, StadiumPicture? 
         (Picture == null || (Picture.Width <= MaxWidth && Picture.Height <= MaxHeight && Text.Length == 0));
 }
 
+/// <summary>Maximum vertical travel in pixels and display ticks per wave phase.</summary>
+public sealed record StadiumCloth(int Amplitude = 4, int Ticks = 3);
+
 /// <summary>One non-destructive layer. Positions are in background pixels, colours are NES index + 1.</summary>
 public sealed partial record StadiumObject(StadiumObjectKind Kind, bool Stands, int X, int Y, int Width, int Height,
     byte Primary, byte Secondary, string Team = "", string Text = "")
@@ -65,12 +68,16 @@ public sealed partial record StadiumObject(StadiumObjectKind Kind, bool Stands, 
     public StadiumSlide[]? Slides { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StadiumCrowd? Crowd { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StadiumCloth? Cloth { get; init; }
     [JsonIgnore] public int Minimum => Kind == StadiumObjectKind.Picture ? 1 : MinSize;
 
     internal bool Valid()
     {
         int w = Stands ? StadiumFile.StandWidth : StadiumFile.PitchWidth;
         int h = Stands ? StadiumFile.StandHeight : StadiumFile.PitchHeight;
+        if (Cloth != null && (Kind is not (StadiumObjectKind.Flag or StadiumObjectKind.Banner)
+            || Cloth.Amplitude is < 1 or > 12 || Cloth.Ticks is < 1 or > 12)) return false;
         if (Crowd != null && (Kind != StadiumObjectKind.Fans || !Crowd.Valid())) return false;
         if (Slides != null && (Kind != StadiumObjectKind.Banner || Slides.Length is < 1 or > StadiumSlide.Limit ||
             Array.Exists(Slides, slide => slide == null || !slide.Valid()))) return false;
@@ -159,14 +166,27 @@ public sealed partial record StadiumObject(StadiumObjectKind Kind, bool Stands, 
         return ink == 0 ? Primary : ink;
     }
 
-    private byte Flag(int x, int y, byte[]? badge)
+    // Keep the original fixed silhouette for legacy objects. An animated flag carries
+    // the same badge on a flat source and the presenter bends the entire column.
+    public byte[] FlagPixels(byte[]? badge)
+    {
+        if (Kind != StadiumObjectKind.Flag || !Valid() ||
+            (badge != null && badge.Length != T358SpriteImage.EmblemSize * T358SpriteImage.EmblemSize))
+            throw new ArgumentException("Invalid flag or emblem");
+        var data = new byte[Width * Height];
+        for (int y = 0; y < Height; y++)
+        for (int x = 0; x < Width; x++) data[y * Width + x] = Flag(x, y, badge, flat: true);
+        return data;
+    }
+
+    private byte Flag(int x, int y, byte[]? badge, bool flat = false)
     {
         int pole = Math.Max(1, Width / 32);
         if (x < pole) return 0x31;
         x -= pole;
         int w = Width - pole, h = Height * 2 / 3;
         int wave = (x * 16 / w) switch { < 2 => 1, < 6 => 0, < 8 => 1, < 10 => 2, < 14 => 3, _ => 2 };
-        y -= wave * Math.Max(1, Height / 24);
+        if (!flat) y -= wave * Math.Max(1, Height / 24);
         if ((uint)y >= h) return 0;
         if (badge != null)
         {

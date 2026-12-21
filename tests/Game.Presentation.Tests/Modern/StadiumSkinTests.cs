@@ -21,6 +21,83 @@ public sealed class StadiumSkinTests
         return skin;
     }
 
+    [Theory]
+    [InlineData(true, 64, 48, 6)]
+    [InlineData(false, 128, 40, 4)]
+    [InlineData(false, 8, 8, 1)]
+    [InlineData(true, 8, 8, 12)]
+    public void ClothPinsEndsRevealsLiveLayerAndLoops(bool flag, int width, int height, int amplitude)
+    {
+        var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], new byte[StadiumSkin.StandSize], new byte[6], 0);
+        var owners = new byte[StadiumSkin.StandSize];
+        owners[3 * 512 + 3] = 4;
+        var source = Enumerable.Repeat((byte)0x25, width * height).ToArray();
+        skin.AddCloth(true, 0, 0, width, height, owners, 3, flag, amplitude, 2, new[] { 1 }, _ => source);
+        Array.Clear(owners);
+        Array.Clear(source);
+        byte At(int x, int y) => skin.StandPixel(x, y, 7, 0x30);
+        int CountAt(int x) => Enumerable.Range(0, height).Count(y => At(x, y) == 0x24);
+        int Top(int x) => Enumerable.Range(0, height).First(y => At(x, y) == 0x24);
+        var offsets = new HashSet<int>();
+        int moving = flag ? width - 1 : width / 2;
+        Assert.True(skin.ShowCloth(0));
+        Assert.False(skin.ShowCloth(1));
+        int left = Top(flag ? Math.Max(1, width / 32) : 0), right = Top(width - 1), first = Top(moving);
+        for (int tick = 0; tick <= 32; tick++)
+        {
+            skin.ShowCloth(tick);
+            Assert.Equal(7, At(3, 3));
+            Assert.Equal(7, At(moving, height));
+            Assert.Equal(left, Top(flag ? Math.Max(1, width / 32) : 0));
+            if (flag) Assert.Equal(height, CountAt(0));
+            else Assert.Equal(right, Top(width - 1));
+            Assert.Equal(flag ? height * 2 / 3 : height - 2 * amplitude, CountAt(moving));
+            offsets.Add(Top(moving));
+        }
+        Assert.True(offsets.Count > 1);
+        Assert.Equal(first, Top(moving));
+    }
+
+    [Fact]
+    public void ClothRevealsTheChangingCrowdAndProtectsScoreboard()
+    {
+        var skin = FanSections(false);
+        var owners = new byte[StadiumSkin.StandSize];
+        Array.Fill(owners, (byte)1);
+        skin.AddCloth(true, 0, 0, 32, 14, owners, 2, false, 3, 1, new[] { 1 },
+            _ => Enumerable.Repeat((byte)0x22, 32 * 14).ToArray());
+        skin.AddCloth(true, 288, 32, 32, 14, owners, 3, true, 2, 1, new[] { 1 },
+            _ => Enumerable.Repeat((byte)0x22, 32 * 14).ToArray());
+        var seen = new HashSet<byte>();
+        for (int i = 0; i < 32; i++)
+        {
+            skin.ShowCrowd(StadiumSkin.Reaction.Idle, 0, i);
+            skin.ShowCloth(i);
+            seen.Add(skin.StandPixel(16, 2, 1, 0x30));
+            Assert.Equal(7, skin.StandPixel(288, 35, 7, 0x30));
+        }
+        Assert.Equal(new byte[] { 0x10, 0x11, 0x21 }, seen.OrderBy(v => v));
+    }
+
+    [Fact]
+    public void PitchClothChangesPagesEvenWhenPhaseIsUnchanged()
+    {
+        var owners = new byte[StadiumSkin.PitchSize];
+        var skin = new StadiumSkin(owners, new byte[StadiumSkin.StandSize], new byte[6], 0);
+        int calls = 0;
+        skin.AddCloth(false, 5, 5, 32, 12, owners, 1, false, 2, 3, new[] { 1, 2 },
+            i => { calls++; return Enumerable.Repeat((byte)(0x21 + i), 384).ToArray(); });
+        for (int i = 0; i <= 180; i++)
+        {
+            skin.TickBoards();
+            Assert.Equal(i >= 60 && i < 180 ? 0x21 : 0x20, skin.FieldPixel(5, 8, 0, 2, 0x30, 0, 0));
+        }
+        skin.ShowCloth(0);
+        Assert.True(skin.ShowCloth(96));
+        Assert.Equal(0x11, skin.FieldPixel(5, 8, 0, 2, 0x20, 0, 0));
+        Assert.Equal(2, calls);
+    }
+
     [Fact]
     public void WaveUsesColumnPhaseAndHonoursCoveredPixels()
     {

@@ -12,6 +12,64 @@ public sealed class StadiumObjectTests : IDisposable
     public void Dispose() => _root.Delete(true);
 
     [Fact]
+    public void FanSheetGridPreservesOrderDurationAndEditableInk()
+    {
+        var crowd = StadiumCrowd.Default();
+        var fan = Sign with { Kind = StadiumObjectKind.Fans, Crowd = crowd };
+        var pixels = new byte[24 * 28];
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = (byte)(11 + i / (24 * 14) * 2 + i % 24 / 12);
+        pixels[1] = 0;
+        var clip = fan.ReadFanSheet(2, new StadiumPicture(24, 28, pixels));
+        Assert.Equal(new[] { 9, 22, 16, 8 }, clip.Select(f => f.Ticks));
+        Assert.Equal(new byte[] { 11, 12, 13, 14 }, clip.Select(f => fan.FanPixels(f)[0]));
+        Assert.Equal(0x10, fan.FanPixels(clip[0])[1]);
+        var brush = new byte[168];
+        brush[0] = 0x31;
+        clip[1] = clip[1] with { Paint = new StadiumPicture(12, 14, brush) };
+        crowd.Reactions[2] = clip;
+        var library = new StadiumLibrary(_root.FullName);
+        library.Save(new StadiumFile { Name = "Sheet", Objects = [fan] });
+        var loaded = Assert.Single(new StadiumLibrary(_root.FullName).Designs).Objects[0];
+        var sheet = loaded.FanSheet(2);
+        Assert.Equal((48, 14), (sheet.Width, sheet.Height));
+        Assert.Equal(0x31, sheet.Pixels.Span[12]);
+        Assert.Equal(12, loaded.Crowd!.Reactions[2][1].Source!.Pixels.Span[0]);
+        Assert.Equal(13, sheet.Pixels.Span[24]);
+    }
+
+    [Fact]
+    public void FanSheetRejectsPartialOversizedAndEmptyCells()
+    {
+        var fan = Sign with { Kind = StadiumObjectKind.Fans, Crowd = StadiumCrowd.Default() };
+        foreach (var (w, h) in new[] { (13, 14), (12, 13), (12, 14 * 13), (24, 14) })
+        {
+            var pixels = new byte[w * h];
+            pixels[0] = 1;
+            Assert.Throws<InvalidDataException>(() => fan.ReadFanSheet(0, new StadiumPicture(w, h, pixels)));
+        }
+        Assert.Equal(4, fan.Crowd.Reactions[0].Length);
+    }
+
+    [Fact]
+    public void FlagSourceAndClothSettingsRoundTrip()
+    {
+        var banner = Sign with { Cloth = new StadiumCloth(1, 12) };
+        var flag = banner with { Kind = StadiumObjectKind.Flag, Width = 48, Team = "classic/brazil" };
+        var badge = Enumerable.Repeat((byte)31, T358SpriteImage.EmblemSize * T358SpriteImage.EmblemSize).ToArray();
+        var source = flag.FlagPixels(badge);
+        Assert.Contains((byte)31, source);
+        Assert.Equal(0x31, source[^48]);
+        Assert.Equal(0, source[^1]);
+        var lib = new StadiumLibrary(_root.FullName);
+        var file = new StadiumFile { Name = "Cloth", Objects = [flag, banner] };
+        lib.Save(file);
+        Assert.Equal(file.Objects, Assert.Single(new StadiumLibrary(_root.FullName).Designs).Objects);
+        foreach (var invalid in new[] { banner with { Cloth = new StadiumCloth(0, 1) },
+            banner with { Cloth = new StadiumCloth(12, 13) }, flag with { Kind = StadiumObjectKind.Fans } })
+            Assert.Throws<InvalidDataException>(() => lib.Save(file with { Objects = [invalid] }));
+    }
+
+    [Fact]
     public void CrowdPosesAreDistinctAndCopyPaintSurvivesReload()
     {
         var config = StadiumCrowd.Default();

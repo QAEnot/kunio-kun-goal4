@@ -31,19 +31,33 @@ internal static class StadiumChoice
             return badge;
         }
         bool animated = animate && design.Objects.Any(o => o.Slides is { Length: > 1 } || o.Crowd is { Enabled: true });
-        var fieldOwners = animated ? new byte[field.Length] : null;
-        var standOwners = animated ? new byte[stands.Length] : null;
+        bool cloth = design.Objects.Any(o => o.Cloth != null);
+        var fieldOwners = animated || cloth ? new byte[field.Length] : null;
+        var standOwners = animated || cloth ? new byte[stands.Length] : null;
         for (int i = 0; i < design.Objects.Length; i++)
         {
             var item = design.Objects[i];
+            if (item.Cloth != null) continue;
             item.Draw(item.Stands ? stands : field, font, Badge, item.Stands ? standOwners : fieldOwners,
                 (byte)(i + 1), i == selected && item.Slides != null ? slide : 0);
         }
         var skin = new StadiumSkin(field, stands, design.Colours, design.Pattern, design.Tiles);
-        if (!animated) return skin;
+        if (!animated && !cloth) return skin;
         for (int i = 0; i < design.Objects.Length; i++)
         {
             var item = design.Objects[i];
+            if (item.Cloth is { } motion)
+            {
+                bool flag = item.Kind == StadiumObjectKind.Flag;
+                int page = i == selected ? slide : 0;
+                var durations = animate && item.Slides != null ? item.Slides.Select(s => s.Seconds).ToArray() : new[] { 1 };
+                skin.AddCloth(item.Stands, item.X, item.Y, item.Width, item.Height,
+                    (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1), flag, motion.Amplitude, motion.Ticks,
+                    durations, index => flag ? item.FlagPixels(item.Team.Length == 0 ? null : Badge(item.Team)) :
+                        item.BannerPixels(font, animate ? index : page));
+                continue;
+            }
+            if (!animate) continue;
             if (item.Crowd is { Enabled: true } crowd)
                 skin.AddCrowd(item.Stands, item.X, item.Y, item.Width, item.Height,
                     (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1), crowd.Side, crowd.Wave,
@@ -54,6 +68,7 @@ internal static class StadiumChoice
                 (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1),
                 pages.Select(s => s.Seconds).ToArray(), index => item.BannerPixels(font, index));
         }
+        if (cloth) skin.ShowCloth(0);
         return skin;
     }
 

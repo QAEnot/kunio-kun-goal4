@@ -7,7 +7,9 @@ public enum FanPose { Rest, Clap, Cheer, Jump, Scarf, LeanLeft, LeanRight, Disma
 
 public sealed record FanFrame(FanPose Pose, int Ticks, StadiumPicture? Paint = null)
 {
-    internal bool Valid() => Enum.IsDefined(Pose) && Ticks is >= 2 and <= 60 &&
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public StadiumPicture? Source { get; init; }
+    internal bool Valid() => (Source == null || Source is { Width: 12, Height: 14 }) && Enum.IsDefined(Pose) && Ticks is >= 2 and <= 60 &&
         (Paint == null || Paint is { Width: 12, Height: 14 });
 }
 
@@ -33,11 +35,57 @@ public sealed record StadiumCrowd(int Side, bool Wave, FanFrame[][] Reactions)
 
 public sealed partial record StadiumObject
 {
+    public StadiumPicture FanSheet(int reaction)
+    {
+        if (Crowd == null || (uint)reaction >= 5 || !Crowd.Valid()) throw new ArgumentException("Invalid reaction");
+        var clip = Crowd.Reactions[reaction];
+        int width = clip.Length * 12;
+        var pixels = new byte[width * 14];
+        for (int i = 0; i < clip.Length; i++)
+        {
+            var sprite = FanPixels(clip[i]);
+            for (int y = 0; y < 14; y++) Array.Copy(sprite, y * 12, pixels, y * width + i * 12, 12);
+        }
+        return new StadiumPicture(width, 14, pixels);
+    }
+
+    // One complete clip in row-major order. A transparent cell is invalid, so a failed import
+    // cannot partially replace the selected reaction. Preserve timing for existing slots.
+    public FanFrame[] ReadFanSheet(int reaction, StadiumPicture sheet)
+    {
+        if (Kind != StadiumObjectKind.Fans || Crowd == null || !Crowd.Valid() || (uint)reaction >= 5 ||
+            sheet.Width % 12 != 0 || sheet.Height % 14 != 0 || sheet.Width * sheet.Height > StadiumCrowd.Limit * 168)
+            throw new System.IO.InvalidDataException("Expected 1–12 frames of 12 × 14 pixels");
+        var old = Crowd.Reactions[reaction];
+        int columns = sheet.Width / 12;
+        var frames = new FanFrame[columns * (sheet.Height / 14)];
+        for (int i = 0; i < frames.Length; i++)
+        {
+            var pixels = new byte[168];
+            int start = i / columns * 14 * sheet.Width + i % columns * 12;
+            for (int y = 0; y < 14; y++)
+                sheet.Pixels.Span.Slice(start + y * sheet.Width, 12).CopyTo(pixels.AsSpan(y * 12));
+            frames[i] = new FanFrame(FanPose.Rest, i < old.Length ? old[i].Ticks : 8)
+                { Source = new StadiumPicture(12, 14, pixels) };
+        }
+        return frames;
+    }
+
     // One 12 x 14 supporter, then the same pose with the two shirt colours reversed.
     public byte[] FanPixels(FanFrame frame)
     {
         if (Kind != StadiumObjectKind.Fans || !frame.Valid()) throw new ArgumentException("Invalid fan frame");
         var data = new byte[336];
+        if (frame.Source is { } source)
+        {
+            for (int i = 0; i < 168; i++)
+            {
+                byte ink = frame.Paint?.Pixels.Span[i] ?? 0;
+                if (ink == 0) ink = source.Pixels.Span[i];
+                data[i] = data[168 + i] = ink == 0 ? (byte)0x10 : ink;
+            }
+            return data;
+        }
         var pose = frame.Pose;
         int dx = pose == FanPose.LeanLeft ? -1 : pose == FanPose.LeanRight ? 1 : 0;
         int top = pose switch { FanPose.Jump => 0, FanPose.Scarf => 4, FanPose.Dismay => 5, _ => 2 };
