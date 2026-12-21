@@ -433,6 +433,27 @@ GoalOnly set to true. A celebration lasts up to 120 display ticks with a shorter
 confetti. The original scoreboard mask and layer order apply. Older clients skip stadiums with
 unknown object kinds.
 
+**Stadium sound (E41.e)**
+
+Open Stadiums → Stadium sound to reach the sound controls below the stadium music selector.
+Listen previews the crowd with live levels. Include stadium music plays the selected local NSF
+alongside it. Choose Shot, Save, Post, Home goal or Away goal and press Test to try a reaction.
+The preview follows the current layer. On Stands the goal also animates the supporting sections.
+Stop or switch tabs to end playback. Use Save to keep the stadium's mix.
+
+The optional Ambience object has Enabled, Crowd, Chant and Drum. The levels are integer percentages
+from 0 to 100 and default to 60, 45 and 55. Crowd controls background noise and match reactions.
+Chant controls the wordless chorus. Each placed drum supplies percussion at its mallet contacts,
+including the faster rhythm after a matching goal. Without a drum object the percussion stays silent.
+When Ambience is absent, a drum or an enabled animated fan section turns on the default levels.
+A stadium without either stays quiet until explicitly enabled. Setting Enabled to false keeps the
+levels for later and overrides automatic activation. The built-in stadium has no additional sound.
+
+Music → Stands sets the listener's overall gain (0–100, default 65), saved as Stands in user://music.json.
+The local mix uses the game master volume and remains independent of the music and effects controls.
+The synthesizer generates voices and percussion on the client. No extra sample files, server changes
+or shared audio settings are required. The preview and match use the same generator.
+
 **PNG objects**
 
 Use **Objects → + PNG** to place a separate picture on either background. Pick a PNG up to 4 MiB

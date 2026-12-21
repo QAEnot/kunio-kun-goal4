@@ -131,6 +131,7 @@ public partial class MusicEditor : VBoxContainer
         AddChild(levels);
         Level(levels, L("Музыка", "Music"), Soundtrack.Preferences.Music, n => Soundtrack.Preferences.Music = n);
         Level(levels, L("Эффекты", "Effects"), Soundtrack.Preferences.Effects, n => Soundtrack.Preferences.Effects = n);
+        Level(levels, L("Трибуны", "Stands"), Soundtrack.Preferences.Stands, n => Soundtrack.Preferences.Stands = n);
         AddChild(_message);
         VisibilityChanged += () => { if (!IsVisibleInTree()) StopPreview(); };
         ShowLibrary();

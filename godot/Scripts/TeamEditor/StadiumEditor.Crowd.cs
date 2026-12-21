@@ -39,6 +39,7 @@ public partial class StadiumEditor
         _fanPlay.Text = L("Просмотр", "Preview");
         _fanPlay.Toggled += playing =>
         {
+            if (playing) StopSound();
             _fanPlay.Text = playing ? L("Стоп", "Stop") : L("Просмотр", "Preview");
             _fanTime = 0;
             _fanPreview = null;

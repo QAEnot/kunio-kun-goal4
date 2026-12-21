@@ -8,6 +8,8 @@ using Kunio.Game.Core.Flow;
 
 namespace Kunio.Game.Content.Packs;
 
+public sealed record StadiumAmbience(bool Enabled = true, int Crowd = 60, int Chant = 45, int Drum = 55);
+
 public sealed record StadiumWeather(FieldSurface Surface, int Rain, int Wind, int Lightning, int Tornado);
 
 /// <summary>One editable local design. Only the user's paint and preferences are stored.</summary>
@@ -18,6 +20,10 @@ public sealed record StadiumFile
     public Guid Id { get; init; } = Guid.NewGuid();
     public string Name { get; init; } = "";
     public string Music { get; init; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StadiumAmbience? Ambience { get; init; }
+    [JsonIgnore] public StadiumAmbience Sound => Ambience ?? new StadiumAmbience(
+        Objects.Any(o => o.Kind == StadiumObjectKind.Drum || o.Crowd?.Enabled == true));
     public StadiumWeather? Weather { get; init; }
     public int Pattern { get; init; }
     [JsonRequired] public byte[] Colours { get; init; } = new byte[6];
@@ -41,6 +47,8 @@ public sealed record StadiumFile
             throw new InvalidDataException("Invalid stadium file");
         if (Objects == null || Objects.Length > MaxObjects || Objects.Any(o => o == null || !o.Valid()))
             throw new InvalidDataException("Invalid stadium object");
+        if (Ambience is { } a && (a.Crowd is < 0 or > 100 || a.Chant is < 0 or > 100 || a.Drum is < 0 or > 100))
+            throw new InvalidDataException("Invalid stadium ambience");
         if (Weather is { } w && (!Enum.IsDefined(w.Surface) || w.Rain is < 0 or > 4 || w.Wind is < 0 or > 4
             || w.Lightning is < 0 or > 3 || w.Tornado is < 0 or > 3))
             throw new InvalidDataException("Invalid stadium weather");

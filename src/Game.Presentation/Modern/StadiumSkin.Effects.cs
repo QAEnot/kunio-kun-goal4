@@ -6,6 +6,8 @@ namespace Kunio.Game.Presentation.Modern
     {
         public enum Decoration { Drum, Smoke, Confetti }
         private bool _hasEffects;
+        // A single transient for simultaneous mallets, consumed with the displayed frame.
+        public bool DrumStrike { get; private set; }
 
         public void AddEffect(bool stands, int x, int y, int width, int height, byte[] owners, byte owner,
             Decoration kind, byte primary, byte secondary, int side, int speed, int density, bool goalOnly)
@@ -32,6 +34,7 @@ namespace Kunio.Game.Presentation.Modern
             public byte Primary, Secondary;
             public int Side, Speed, Density;
             public bool GoalOnly;
+            public bool Strike;
             private int _tick = -2;
 
             public override bool Advance(long frame, int goalFrame, int scorer)
@@ -42,6 +45,9 @@ namespace Kunio.Game.Presentation.Modern
                 else if (Kind == Decoration.Confetti) tick = goalFrame * (Speed + 5) / 10;
                 else if (Kind == Decoration.Smoke) tick = (int)((GoalOnly ? goalFrame : frame) * (Speed + 3) / 16 % 96);
                 else tick = (int)(frame * (Speed + 3) * (active ? 2 : 1) / 12 % 16);
+                // Each half-turn lands a mallet. Fast tempos can skip over the contact phase.
+                Strike = Kind == Decoration.Drum && _tick >= 0 && tick != _tick &&
+                    (tick % 8 == 0 || (tick % 8 < _tick % 8 && ((tick - _tick) & 15) <= 3));
                 if (tick == _tick) return false;
                 _tick = tick;
                 return true;

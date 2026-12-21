@@ -204,6 +204,7 @@ public partial class StadiumEditor
 
     private void RefreshObjects()
     {
+        SyncSound();
         _syncing = true;
         _indices.Clear();
         _objectList.Clear();

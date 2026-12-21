@@ -25,12 +25,12 @@ The top part is written by hand by the coordinator; the part below the marker is
 <!-- generated below by: python scripts/task.py now -->
 
 ## Recently merged
+- E41.e: Mix stadium chants, synchronized drums and crowd reactions with match music (2026-12-21)
 - E41.d: Add stadium object library and animate drums smoke and goal confetti (2026-12-21)
 - E41.c: Animate flags and fabric banners and import fan PNG sheets (2026-12-21)
 - E41.b: Animate editable stadium fan sections with team reactions (2026-12-21)
 - E41.a: Unify editor, test local matches and edit stand tiles (2026-12-21)
 - E40.e: Rotate local advertising captions and pictures on stadium banners (2026-12-21)
-- E40.d: Share imported PNG pictures across stadium designs (2026-12-21)
 
 ## In progress
 - none

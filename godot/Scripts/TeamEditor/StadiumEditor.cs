@@ -126,9 +126,11 @@ public partial class StadiumEditor : VBoxContainer
         AddButton(assignment, L("Назначить", "Assign"), () => Try(() => Assign(true)));
         AddButton(assignment, L("Сбросить", "Reset"), () => Try(() => Assign(false)));
         _team.ItemSelected += _ => Assigned();
-        main.AddChild(_assigned);
+        _assigned.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        var jumpSound = new Button { Text = L("Звук трибун", "Stadium sound") };
+        var shortcuts = Row(main, _assigned, jumpSound);
 
-        var side = new VBoxContainer { CustomMinimumSize = new Vector2(360, 0) };
+        var side = new VBoxContainer { CustomMinimumSize = new Vector2(388, 0) };
         body.AddChild(side);
         var tabs = new TabBar();
         tabs.AddTab(L("Рисование", "Paint"));
@@ -141,7 +143,7 @@ public partial class StadiumEditor : VBoxContainer
         var inspector = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         scroll.AddChild(inspector);
         BuildObjects(inspector);
-        AddButton(tools, L("+ Сектор", "+ Fans"), () =>
+        AddButton(shortcuts, L("+ Сектор", "+ Fans"), () =>
         {
             if (_draft.Objects.Length == StadiumFile.MaxObjects) { Message(L("Лимит объектов", "Object limit")); return; }
             tabs.CurrentTab = 1;
@@ -177,6 +179,7 @@ public partial class StadiumEditor : VBoxContainer
         inspector.AddChild(new HSeparator());
         Row(inspector, new Label { Text = L("Музыка", "Music") }, _track);
         _track.ItemSelected += _ => Edit();
+        BuildSound(inspector, scroll, jumpSound);
         _preset.Text = L("Предложить условия в минибаттле", "Suggest mini-battle settings");
         inspector.AddChild(_preset);
         _preset.Toggled += _ => { WeatherEnabled(); Edit(); };
@@ -216,6 +219,7 @@ public partial class StadiumEditor : VBoxContainer
     private void Open(StadiumFile draft, bool dirty = false)
     {
         _filling = true;
+        StopSound();
         _draft = draft;
         _selectedObject = -1;
         _files.Clear();
@@ -337,6 +341,8 @@ public partial class StadiumEditor : VBoxContainer
     private void Edit()
     {
         if (_filling) return;
+        StopSound();
+        SyncSound();
         _play.ButtonPressed = false;
         StopCrowd();
         _dirty = _pending = true;
@@ -509,6 +515,7 @@ public partial class StadiumEditor : VBoxContainer
             throw new InvalidOperationException("Stadium settings");
         SmokePresets();
         Capture("stadium-effects", 512);
+        SmokeSound();
         Open(file.Copy());
         SmokeGallery();
         GD.Print("KUNIO SMOKE STADIUM pitch, stands, PNG, undo, save, assignment and weather OK");

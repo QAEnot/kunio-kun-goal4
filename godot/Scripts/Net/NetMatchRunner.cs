@@ -140,7 +140,7 @@ public partial class NetMatchRunner : Node
         _backdrop = Kunio.Client.Video.Backdrop.Create(_screen.GetParent());     // E22.a
         _audio = new ApuPlayer { Name = "Audio" };
         _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless", KunioSession.SoundImage);
-        _picture.ObserveAudio();
+        _picture.ObserveAudio(_audio.Mix);
         _audio.Mix.MatchKey = () => client.Lobby?.MatchTrack ?? "";
         AddChild(_audio);
         client.MatchEnded += OnMatchEnded;

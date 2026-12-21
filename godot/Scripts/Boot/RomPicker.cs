@@ -923,6 +923,7 @@ public partial class RomPicker : Control
             view = GD.Load<PackedScene>(Kunio.Client.TeamEditor.TeamEditorView.ScenePath).Instantiate<Kunio.Client.TeamEditor.TeamEditorView>();
             AddChild(view);
             view.Stadiums.Smoke();
+            Audio.StadiumSoundSmoke.Check();
             if (System.Environment.GetEnvironmentVariable("KUNIO_TEST_NSF") is { Length: > 0 } path)
                 NsfSmoke(view.LibraryView, path);
             int last = view.Teams.Count - 1;
@@ -1145,6 +1146,11 @@ public partial class RomPicker : Control
         mix.Replace(track.Id, track with { Volume = 0 });
         mix.Render(samples);
         if (samples.Any(s => Math.Abs(s) > 0.001f)) throw new InvalidOperationException("Music leaked");
+        mix.UseStadium(new StadiumAmbience());
+        mix.Render(samples);
+        if (!mix.Playing || !samples.Any(s => Math.Abs(s) > 0.001f))
+            throw new InvalidOperationException("Muted NSF also muted the stadium");
+        mix.UseStadium(null);
         mix.Apply(Audio.SoundMix.Request(0x32, false, 4));
         bool heard = false;
         for (int i = 0; i < 15; i++) { mix.Render(samples); heard |= samples.Any(s => Math.Abs(s) > 0.001f); }

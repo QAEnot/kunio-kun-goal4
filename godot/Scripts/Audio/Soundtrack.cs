@@ -23,6 +23,7 @@ public sealed class MusicPreferences
     public Dictionary<string, string> Assignments { get; set; } = new();
     public string Last { get; set; } = "";
     public int Music { get; set; } = 100;
+    public int Stands { get; set; } = 65;
     public int Effects { get; set; } = 100;
 }
 
@@ -42,7 +43,7 @@ internal static class Soundtrack
         try
         {
             if (!Smoke && File.Exists(PreferencesPath) && JsonSerializer.Deserialize<MusicPreferences>(File.ReadAllBytes(PreferencesPath))
-                is { Stars: not null, Assignments: not null, Music: >= 0 and <= 100, Effects: >= 0 and <= 100 } p) return p;
+                is { Stars: not null, Assignments: not null, Music: >= 0 and <= 100, Effects: >= 0 and <= 100, Stands: >= 0 and <= 100 } p) return p;
         }
         catch (Exception e) when (MusicLibrary.IsFileError(e)) { GD.PushWarning(e.Message); }
         return new();

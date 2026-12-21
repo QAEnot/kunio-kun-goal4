@@ -113,7 +113,12 @@ namespace Kunio.Game.Presentation.Modern
         {
             if (frame < 0) throw new ArgumentOutOfRangeException(nameof(frame));
             bool changed = false;
-            foreach (var element in _overlays) changed |= element.Advance(frame, goalFrame, scorer);
+            DrumStrike = false;
+            foreach (var element in _overlays)
+            {
+                changed |= element.Advance(frame, goalFrame, scorer);
+                if (element is Effect effect && effect.Strike) DrumStrike = true;
+            }
             if (!changed) return false;
             if (_pitchOverlay != null) Array.Clear(_pitchOverlay, 0, _pitchOverlay.Length);
             if (_standOverlay != null) Array.Clear(_standOverlay, 0, _standOverlay.Length);
