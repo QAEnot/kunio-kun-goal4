@@ -25,6 +25,7 @@ public sealed class MatchBannerTests
             }
             Expect(1, 0, MatchBanner.KickOff);
             Expect(1, 5, MatchBanner.FreeKick);
+            Expect(1, 4, MatchBanner.Penalty, 0x20);
             Expect(1, 3, MatchBanner.Shootout);
             Expect(3, 1, MatchBanner.Goal, 0x42);
             Expect(3, 1, MatchBanner.Goal);
@@ -32,6 +33,7 @@ public sealed class MatchBannerTests
             Expect(3, 2, MatchBanner.GameSet, 0x40);
             Expect(3, 3, MatchBanner.Shootout, 0x40);
             Expect(3, 4, MatchBanner.Penalty, 0x60);
+            Expect(3, 5, MatchBanner.FreeKick, 0x60);
             Expect(3, 6, MatchBanner.None, 0x40); // half-time
             Expect(3, 6, MatchBanner.None, 0x48); // missed shootout kick
             for (int kind = 0; kind <= 6; kind++)

@@ -139,6 +139,10 @@ namespace Kunio.Game.Presentation
         /// frame is composed the status bar's CHR banks are mapped).</summary>
         public Action<FieldLayer, PpuState>? FieldRendered { get; set; }
 
+        // The network HUD and field use the same pad-to-human mapping even in a four-pad lineup.
+        internal byte[]? PadHumans { get; set; }
+        private bool DrawFieldNumbers => StepState.Humans != null || StepState.Rules?.Netplay == true && PadHumans != null;
+
         /// <summary>The RAM when the last field view was rendered (the HUD's input, E14.f).</summary>
         public byte[] FrameRam { get; } = new byte[ClassicMatch.StateSize];
 
@@ -184,8 +188,9 @@ namespace Kunio.Game.Presentation
             SpriteLayer.Render(State, _viewParts, offset, cameraY - top, width, height, ViewPixels, FieldOpaque,
                 rule == ClassicViewRule.Classic && (State.Mask & 0x04) == 0, Sprites.Players,
                 Sprites.Palettes, Sprites.Sheets);
-            if (StepState.Humans is { } humans && State.SpritesEnabled && State.ShowSprites)
-                Modern.FieldNumbers.Draw(ram, humans, ViewPixels, width, height, offset, cameraY - top);   // E25.k
+            if (DrawFieldNumbers && State.SpritesEnabled && State.ShowSprites)
+                Modern.FieldNumbers.Draw(ram, StepState.Humans, ViewPixels, width, height, offset, cameraY - top,
+                    PadHumans, compact: StepState.Rules?.Netplay == true);
             if (Sprites.BallArt is { } art && State.SpritesEnabled && State.ShowSprites)
             {
                 // E27.i: the art's offsets are from the ball's point as SpriteLayer.Render places a part's row 0 (Y + 1).
@@ -353,7 +358,7 @@ namespace Kunio.Game.Presentation
             {
                 Sprites?.Players?.Update(ram, rom, State, StepState);           // E16.c: T358's frames and colours of this frame
                 if (Sprites != null) Sprites.FullHeight = StepState.ViewRule == ClassicViewRule.Fill;
-                if (Sprites != null) Sprites.HideSlotMarkers = StepState.Humans != null;   // E25.k: the humans' numbers instead
+                if (Sprites != null) Sprites.HideSlotMarkers = DrawFieldNumbers;
                 if (Sprites != null) Sprites.Supers = StepState.CustomSupers;               // E27.i: whose ball art
                 Sprites?.Build(ram, rom);                                       // before 8031 consumes $F4
                 ClassicSpriteOam.Run(ram, rom);

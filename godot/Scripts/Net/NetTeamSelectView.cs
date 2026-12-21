@@ -83,9 +83,6 @@ public partial class NetTeamSelectView : UiScreenView
         return ids;
     }
 
-    // Config team side's pick as a registry number (-1: none).
-    private static int PickNumber(LobbyState lobby, int side) => lobby.ModTeams[side] >= 0 ? lobby.ModTeams[side] : lobby.Series.Pick(side);
-
     // A human side starts from the team's saved kit, else the side's default (left side $00, right side $3A); the computer side's
     // kit is the server's.
     private static TeamSelectScreen.TeamKits? Kits(MatchConfig config)
@@ -147,7 +144,7 @@ public partial class NetTeamSelectView : UiScreenView
         {
             int want = _wantPick[side];
             if (want < 0) continue;
-            if (PickNumber(lobby, side) == want) { _wantPick[side] = -1; continue; }
+            if (lobby.SelectedTeam(side)?.Number == want) { _wantPick[side] = -1; continue; }
             if (side == 1 && !SideDone(lobby, 0)) continue;
             Sent(lobby);
             _client.Edit(MenuEditKind.TeamPick, (byte)side, (byte)want);

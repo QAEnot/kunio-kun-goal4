@@ -71,7 +71,6 @@ public partial class LobbyScreen : Control
 
     // E30.l: what this client waits for on the waiting screen, and the figures it was made with (a change makes it again).
     private NetWaiting.Kind _waitKind;
-    private (LockerFigures, LockerFigures)? _waitFigures;
     private int _readySentOn = -1;
     private long _readySentAt;
 
@@ -150,13 +149,7 @@ public partial class LobbyScreen : Control
             _dirty = true;                                                          // the info screen's Обновление action
         }
         NetWaiting.Kind wait = NetWaiting.Of(_act, NetSession.Download != null);   // E30.l: who only waits
-        if (wait != NetWaiting.Kind.None)
-        {
-            var figures = NetWaiting.Figures(_act);
-            if (_shown == Overlay.Wait && (wait != _waitKind || figures != _waitFigures)) _shown = (Overlay)(-1);   // made again
-            _waitKind = wait;
-            _waitFigures = figures;
-        }
+        _waitKind = wait;
         ShowOverlay(update is { Hidden: false } ? (update.Now == UpdateFlow.Step.Downloading ? Overlay.Download : Overlay.Update)
             : _lagOpen ? Overlay.Lag                                               // E31.f: the bots' links
             : wait != NetWaiting.Kind.None ? Overlay.Wait : phase switch

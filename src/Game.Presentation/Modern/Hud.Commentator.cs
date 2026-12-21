@@ -83,7 +83,7 @@ namespace Kunio.Game.Presentation.Modern
             var setup = Commentary.Restart.None;
             if (ram[0x59] == 1)
             {
-                if (shootout) setup = Commentary.Restart.Penalty;
+                if (shootout || ram[0x55B] == ClassicKickoffSetup.PenaltyRestart) setup = Commentary.Restart.Penalty;
                 else if (ram[0x55B] != 0) setup = Commentary.Restart.FreeKick;
             }
             int Goals(byte score) => 10 * (score >> 4) + (score & 15);
@@ -107,7 +107,8 @@ namespace Kunio.Game.Presentation.Modern
                     (kick & 1) != 0 && margin != 0 && ram[0x5E2] >= 14)
                     whistle = Commentary.Whistle.Final;
             }
-            _commentary.Advance(ram[0x559], Loss(ram), facts, setup, ram[0x5CC], seconds, margin, whistle);
+            int kicker = !shootout && setup == Commentary.Restart.Penalty ? ClassicKickoffSetup.PenaltyKicker(ram, humans) : ram[0x5CC];
+            _commentary.Advance(ram[0x559], Loss(ram), facts, setup, kicker, seconds, margin, whistle);
             if (_commentary.Speaking && _commentary.Age != 0) return;
             ActorName = null;
             int actor = _commentary.Actor;

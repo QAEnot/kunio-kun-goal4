@@ -18,8 +18,8 @@ namespace Kunio.Game.Presentation.Modern
             var kind = (MatchBanner)(ram[0x5F8] & 0x7F);
             return ram[0x59] switch
             {
-                1 when kind == MatchBanner.KickOff || kind == MatchBanner.Shootout || kind == MatchBanner.FreeKick => kind,
-                3 when kind >= MatchBanner.Goal && kind <= MatchBanner.Penalty => kind,
+                1 when kind == MatchBanner.KickOff || kind == MatchBanner.Shootout || kind == MatchBanner.FreeKick || kind == MatchBanner.Penalty => kind,
+                3 when kind >= MatchBanner.Goal && kind <= MatchBanner.FreeKick => kind,
                 4 => MatchBanner.Goal, // 07:C91A cleared the status before the stadium replaces the field
                 _ => MatchBanner.None
             };

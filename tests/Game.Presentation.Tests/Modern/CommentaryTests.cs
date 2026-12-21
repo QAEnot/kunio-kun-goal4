@@ -215,11 +215,13 @@ public sealed class CommentaryTests
         var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
         int width = ModernView.Width(view), height = ModernView.Height(view);
         var canvas = new byte[width * height];
-        for (byte variant = 0; variant < 4; variant++)
+        for (byte variant = 0; variant <= ClassicKickoffSetup.PenaltyRestart; variant++)
         {
             bool pk = variant == 0;
+            bool onlinePenalty = variant == ClassicKickoffSetup.PenaltyRestart;
             var config = new MatchConfig(1, 1, mode: pk ? MatchMode.PenaltyTournament : MatchMode.Minibattle, viewRule: view);
-            var start = MatchStarter.Start(config, rom, 0x1357);
+            var restartRom = onlinePenalty ? pack.Rom : rom;
+            var start = MatchStarter.Start(config, restartRom, 0x1357);
             byte[] ram = start.Ram.ToArray();
             if (!pk)
             {
@@ -234,7 +236,7 @@ public sealed class CommentaryTests
             var players = T358Players.WithDefaultKits(sprites, pack.SystemPalette);
             p.Sprites.Players = players;
             p.StepState.ViewRule = view;
-            p.StepState.Rules = new MatchRules(config);
+            p.StepState.Rules = onlinePenalty ? MatchRules.ForNetplay(config) : new MatchRules(config);
             p.StepState.Humans = start.Humans();
             p.StepState.Teams = start.Teams;
             p.StepState.Facts = new List<MatchFact>();
@@ -256,23 +258,24 @@ public sealed class CommentaryTests
             for (int step = 0; step < 80 && !shown; step++)
             {
                 p.StepState.Facts.Clear();
-                p.Step(ram, rom, pads, frame =>
+                p.Step(ram, restartRom, pads, frame =>
                 {
                     // A shootout goes straight to play when the fade finishes. Capture its
                     // last brightness level (07:D0CB) while the kick is still being set up.
                     if (!p.FieldViewRendered || p.FrameRam[0x59] != 1) return;
                     if (pk ? p.FrameRam[0x5B4] != 0x40 : p.FrameRam[0x5B2] < 0x80) return;
-                    Assert.Equal(pk ? MatchBanner.Shootout : MatchBanner.FreeKick, Hud.BannerFor(p.FrameRam));
+                    Assert.Equal(pk ? MatchBanner.Shootout : onlinePenalty ? MatchBanner.Penalty : MatchBanner.FreeKick, Hud.BannerFor(p.FrameRam));
                     ModernView.Compose(p, frame, canvas, hud);
                     shown = canvas.Any(pixel => pixel >= T358Players.FirstColour);
                 });
                 hud.Advance(ram, p.StepState.Facts, p.StepState.Humans);
             }
             Assert.True(shown, $"No lit restart for {view}, variant {variant}");
-            Assert.Equal(pk ? "hud.spot" : "hud.free", hud.CurrentCall);
+            Assert.Equal(pk || onlinePenalty ? "hud.spot" : "hud.free", hud.CurrentCall);
             Assert.Equal(pk, (ram[0x57] & 0x20) != 0);
             Assert.Contains(canvas, pixel => pixel >= T358Players.FirstColour);
-            Save(canvas, width, height, pack.SystemPalette!, $"{view}-{(pk ? "penalty" : $"free-{variant}")}", players.Colours);
+            string name = pk ? "penalty" : onlinePenalty ? "online-penalty" : $"free-{variant}";
+            Save(canvas, width, height, pack.SystemPalette!, $"{view}-{name}", players.Colours);
             if (variant == 3)
             {
                 CheckExpressions(Create, width, pack.SystemPalette!, view);

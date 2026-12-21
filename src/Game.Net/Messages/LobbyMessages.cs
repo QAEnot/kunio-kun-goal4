@@ -140,6 +140,15 @@ namespace Kunio.Game.Net.Messages
         /// <summary>A fresh copy of the series each time.</summary>
         public Series Series => Series.Read(_series);
         public LobbyPhase Phase { get; }
+        /// <summary>The team's current look and registry number, or null until picked. During team
+        /// selection Config still describes the last match, even if a captain has already picked.</summary>
+        public (int Look, int Number)? SelectedTeam(int side)
+        {
+            int look = Phase == LobbyPhase.TeamSelect ? Series.Pick(side) : Config.Team(side);
+            if (look < 0) return null;
+            return (look, ModTeams[side] >= 0 ? ModTeams[side] : look);
+        }
+
         public string RoomName { get; }
 
         internal override void WriteBody(ref SpanWriter w)

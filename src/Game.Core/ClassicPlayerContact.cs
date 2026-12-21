@@ -100,11 +100,12 @@ namespace Kunio.Game.Core
             }
             int variant = Table(rom, 0x9E6D + k);
             if ((variant & 0x80) != 0) return;
-            ram[0x55B] = (byte)variant;
+            bool inside = MatchFact.Foul(ram, x, y, variant);
+            ram[0x55B] = inside && ClassicStepState.Current?.Rules?.Netplay == true && (ram[0x57] & 0x20) == 0
+                ? ClassicKickoffSetup.PenaltyRestart : (byte)variant;
             int team = ram[0x1E] ^ 1;
             ram[0x52A + team] |= 0x01;
             ram[0x5C] |= 0x60;
-            MatchFact.Foul(ram, x, y, variant);
             ClassicSoundEffects.Request(ram, 0x2D, rom);
         }
 

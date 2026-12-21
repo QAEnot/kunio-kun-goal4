@@ -31,6 +31,7 @@ namespace Kunio.Game.Presentation.Modern
         {
             if (presentation is null) throw new ArgumentNullException(nameof(presentation));
             presentation.FieldRendered = hud == null ? null : new Action<FieldLayer, PpuState>(hud.Follow);
+            presentation.PadHumans = hud?.PadHumans;
         }
 
         public static int Width(ClassicViewRule rule) => rule == ClassicViewRule.Wide ? WideWidth : ClassicWidth;

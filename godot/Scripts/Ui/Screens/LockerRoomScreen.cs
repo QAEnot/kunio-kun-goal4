@@ -47,7 +47,7 @@ public sealed class LockerRoomScreen : UiScreen
     private static int Y(int row) => row * 8 - 8;
 
     private readonly int _half;
-    private readonly LockerFigures? _figures;
+    public LockerFigures? TeamFigures { get; set; }
 
     /// <param name="half">1-4 (overtime 3-4).</param>
     /// <param name="pad">The captain's pad.</param>
@@ -57,7 +57,7 @@ public sealed class LockerRoomScreen : UiScreen
         if (half < 1 || half > 4) throw new ArgumentOutOfRangeException(nameof(half));
         if (pad < 0 || pad >= PadBindings.Pads) throw new ArgumentOutOfRangeException(nameof(pad));
         _half = half;
-        _figures = figures;
+        TeamFigures = figures;
         Owners = 1 << pad;
         Init();
     }
@@ -95,7 +95,7 @@ public sealed class LockerRoomScreen : UiScreen
         Strings t = Text;
         Elements.Add(new UiHeader(t["locker.title"]) { Y = Y(3), X = 72 });
         Elements.Add(new Board(this) { Y = Y(5) });
-        if (_figures != null) Elements.Add(new Figures(this, _figures.Value));
+        Elements.Add(new Figures(this));
         Elements.Add(new Menu(this) { Y = Y(16) });
     }
 
@@ -185,15 +185,15 @@ public sealed class LockerRoomScreen : UiScreen
     private sealed class Figures : UiElement
     {
         private readonly LockerRoomScreen _s;
-        private readonly LockerFigures _f;
-        public Figures(LockerRoomScreen s, LockerFigures f) { _s = s; _f = f; }
+        public Figures(LockerRoomScreen s) => _s = s;
 
         public override void Draw(UiCanvas canvas, bool focused)
         {
+            if (_s.TeamFigures is not { } figures) return;
             int coach = WaitingLayout.CoachFrame(_s.Frame), captain = WaitingLayout.CaptainFrame(_s.Frame);   // E30.e: shared with the waiting screen
             // E25.ab: the side's match pick (team select's or the Kit menu's), the keeper's kit on the captain.
-            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, coach, WaitingLayout.CoachX, WaitingLayout.CoachY, _f.Team, _f.Coach, Kit: _f.Kit.Field));
-            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, captain, WaitingLayout.CaptainX, WaitingLayout.CaptainY, _f.Team, _f.Captain, Keeper: true, Kit: _f.Kit.Keeper));
+            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, coach, WaitingLayout.CoachX, WaitingLayout.CoachY, figures.Team, figures.Coach, Kit: figures.Kit.Field));
+            canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, captain, WaitingLayout.CaptainX, WaitingLayout.CaptainY, figures.Team, figures.Captain, Keeper: true, Kit: figures.Kit.Keeper));
         }
     }
 
