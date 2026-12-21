@@ -12,6 +12,90 @@ public sealed class StadiumObjectTests : IDisposable
     public void Dispose() => _root.Delete(true);
 
     [Fact]
+    public void AnimationSheetIsRowMajorAndIndependentAcrossSaves()
+    {
+        byte[] source = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+        var clip = StadiumAnimation.FromSheet(4, 4, source, 2, 2, 9) with { Mode = ClipMode.PingPong, Trigger = ClipTrigger.HomeGoal };
+        Assert.Equal(new byte[] { 0, 1, 4, 5 }, clip.Frames[0].Pixels.ToArray());
+        Assert.Equal(new byte[] { 10, 11, 14, 15 }, clip.Frames[3].Pixels.ToArray());
+        Assert.Equal(source, clip.Sheet(2));
+        var item = Sign with { Kind = StadiumObjectKind.Animation, Animation = clip, Name = "Flash", Hidden = true,
+            Locked = true, Group = "Press" };
+        var file = new StadiumFile { Name = "Ground", Objects = [item, item with { X = 256 }] };
+        var backup = file.Copy();
+        var library = new StadiumLibrary(_root.FullName);
+        library.Save(file);
+        new StadiumObjectLibrary(_root.FullName).Add("Camera", item);
+        source[0] = 4;
+        clip.Frames[0] = clip.Frames[2];
+        var saved = new StadiumLibrary(_root.FullName).Designs.Single().Objects[0];
+        Assert.Equal(0, saved.Animation!.Frames[0].Pixels.Span[0]);
+        Assert.Equal(0, backup.Objects[0].Animation!.Frames[0].Pixels.Span[0]);
+        Assert.Equal(ClipMode.PingPong, saved.Animation.Mode);
+        Assert.Equal(ClipTrigger.HomeGoal, saved.Animation.Trigger);
+        Assert.True(saved.Locked && saved.Hidden);
+        Assert.Equal("Press", saved.Group);
+        var placed = new StadiumObjectLibrary(_root.FullName).Entries.Single().Place(false);
+        Assert.Null(placed.Group);
+        Assert.False(placed.Stands || placed.Hidden || placed.Locked);
+        Assert.Equal(9, placed.Animation!.Frames[0].Ticks);
+        Assert.Equal("Flash", placed.Name);
+    }
+
+    [Fact]
+    public void InvalidClipsAndLayerMetadataCannotOverwriteValidStadium()
+    {
+        Assert.Throws<InvalidDataException>(() => new StadiumCel(0, new byte[1]));
+        Assert.Throws<InvalidDataException>(() => new StadiumCel(601, new byte[1]));
+        Assert.Throws<InvalidDataException>(() => new StadiumCel(1, new byte[] { 65 }));
+        Assert.Throws<InvalidDataException>(() => StadiumAnimation.FromSheet(3, 4, new byte[12], 2, 2, 1));
+        Assert.False(StadiumAnimation.Fits(256, 192, 8));
+        Assert.True(StadiumAnimation.Fits(64, 64, 32));
+        var clip = StadiumAnimation.FromSheet(2, 2, new byte[4], 1, 1, 1);
+        var anim = Sign with { Kind = StadiumObjectKind.Animation, Animation = clip };
+        var valid = new StadiumFile { Name = "Test", Objects = [anim] };
+        var lib = new StadiumLibrary(_root.FullName);
+        lib.Save(valid);
+        foreach (var bad in new[] { Sign with { Animation = clip }, anim with { Animation = null },
+            anim with { Group = " " }, anim with { Name = "bad\nname" },
+            anim with { Animation = clip with { Mode = (ClipMode)100 } },
+            anim with { Animation = clip with { Trigger = (ClipTrigger)100 } },
+            anim with { Animation = clip with { Width = 4 } },
+            anim with { Animation = clip with { Frames = [null!] } },
+            anim with { Animation = clip with { Frames = [] } },
+            anim with { Animation = clip with { Frames = Enumerable.Repeat(clip.Frames[0], 33).ToArray() } } })
+            Assert.Throws<InvalidDataException>(() => lib.Save(valid with { Objects = [bad] }));
+        Assert.Single(new StadiumLibrary(_root.FullName).Designs);
+    }
+
+    [Fact]
+    public void GroupsKeepMapSlotsOrderBoundariesAndLocks()
+    {
+        var a = Sign with { X = 0, Width = 20, Group = "A" };
+        var b = a with { X = 32, Group = "B" };
+        StadiumObject[] items = [a, a with { Stands = false }, a with { X = 485 }, b, b with { X = 100 }];
+        var members = StadiumLayers.Members(items, 2);
+        Assert.Equal(new[] { 0, 2 }, members);
+        Assert.Equal((7, 48), StadiumLayers.ClampMove(items, members, 30, 240));
+        Assert.Equal((0, -144), StadiumLayers.ClampMove(items, members, -20, -160));
+        Assert.Equal(new[] { 3, 1, 4, 0, 2 }, StadiumLayers.Order(items, 0, 1));
+        Assert.Equal(new[] { 3, 1, 4, 0, 2 }, StadiumLayers.Order(items, 4, -1));
+        Assert.Null(StadiumLayers.Order(items, 2, -1));
+        items[2] = items[2] with { Locked = true };
+        Assert.Null(StadiumLayers.Order(items, 0, 1));
+        Assert.Equal((0, 0), StadiumLayers.ClampMove(items, members, 1, 1));
+        var lib = new StadiumLibrary(_root.FullName);
+        Assert.Throws<InvalidDataException>(() => lib.Save(new StadiumFile { Name = "Mixed lock", Objects = items }));
+        Assert.Throws<InvalidDataException>(() => lib.Save(new StadiumFile { Name = "Split", Objects = [a, b, a] }));
+        var free = items.Select(o => o with { Group = null, Locked = false }).ToArray();
+        Assert.Equal(new[] { 2, 1, 0, 3, 4 }, StadiumLayers.GroupOrder(free, [3, 0]));
+        Assert.Null(StadiumLayers.GroupOrder(free, [0, 1]));
+        free[2] = free[2] with { Locked = true };
+        Assert.Null(StadiumLayers.GroupOrder(free, [0, 3]));
+        Assert.False((new StadiumFile { Objects = [a with { Hidden = true, Kind = StadiumObjectKind.Drum, Effect = new() }] }).Sound.Enabled);
+    }
+
+    [Fact]
     public void StadiumSoundIsLocalAndLevelsSurviveSaving()
     {
         var library = new StadiumLibrary(_root.FullName);

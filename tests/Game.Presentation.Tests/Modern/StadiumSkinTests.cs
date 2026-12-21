@@ -8,6 +8,68 @@ namespace Kunio.Game.Presentation.Tests;
 public sealed class StadiumSkinTests
 {
     [Fact]
+    public void VariableFrameLengthsLoopReverseAndHold()
+    {
+        int[] Frames(StadiumSkin.Playback mode) => Enumerable.Range(0, 10)
+            .Select(t => StadiumSkin.FrameIndex(t, [2, 1, 3], mode)).ToArray();
+        Assert.Equal(new[] { 0,0,1,2,2,2,0,0,1,2 }, Frames(StadiumSkin.Playback.Loop));
+        Assert.Equal(new[] { 0,0,1,2,2,2,1,0,0,1 }, Frames(StadiumSkin.Playback.PingPong));
+        Assert.Equal(new[] { 0,0,1,2,2,2,2,2,2,2 }, Frames(StadiumSkin.Playback.Once));
+        Assert.Equal(0, StadiumSkin.FrameIndex(long.MaxValue, [1], StadiumSkin.Playback.PingPong));
+        Assert.Throws<ArgumentOutOfRangeException>(() => StadiumSkin.FrameIndex(0, [0], StadiumSkin.Playback.Once));
+    }
+
+    [Fact]
+    public void AnimatedLayersRevealLowerPixelsAndProtectLaterArtwork()
+    {
+        var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], new byte[StadiumSkin.StandSize], new byte[6], 0);
+        var owners = new byte[StadiumSkin.StandSize];
+        owners[32 * 512 + 287] = 5;
+        byte[] data = [0x12, 0x23];
+        skin.AddAnimation(true, 284, 32, 6, 2, owners, 1, 2, 1, [1], StadiumSkin.Playback.Loop,
+            StadiumSkin.Activation.Always, _ => data);
+        skin.AddAnimation(true, 284, 32, 6, 2, owners, 2, 2, 1, [2, 3], StadiumSkin.Playback.Loop,
+            StadiumSkin.Activation.Always, i => i == 0 ? new byte[] { 0x31, 0 } : new byte[] { 0, 0x31 });
+        data[0] = 0;
+        byte At(int x, int y = 32) => skin.StandPixel(x, y, 0x0F, 0x30);
+        Assert.True(skin.ShowCloth(0));
+        Assert.Equal(0x30, At(284));
+        Assert.Equal(0x22, At(287, 33));
+        Assert.False(skin.ShowCloth(1));
+        Assert.True(skin.ShowCloth(2));
+        Assert.Equal(0x11, At(284));
+        Assert.Equal(0x30, At(287, 33));
+        Assert.Equal(0x0F, At(287));
+        Assert.Equal(0x0F, At(288));
+    }
+
+    [Fact]
+    public void CustomPitchClipsObserveEventsEvenWithoutFans()
+    {
+        var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], new byte[StadiumSkin.StandSize], new byte[6], 0);
+        for (int i = 1; i <= 5; i++)
+            skin.AddAnimation(false, i, 0, 1, 1, new byte[StadiumSkin.PitchSize], (byte)i, 1, 1, [1, 1],
+                StadiumSkin.Playback.Once, (StadiumSkin.Activation)i, j => new byte[] { (byte)(0x12 + j) });
+        byte At(int x) => skin.FieldPixel(x, 0, 0, 0, 0x30, 0, 0);
+        Assert.True(skin.HasReactions);
+        skin.ShowCloth(20);
+        Assert.Equal(0, At(1));
+        skin.ShowDecorations(20, 0, 1);
+        Assert.Equal(0x11, At(1));
+        Assert.Equal(0, At(2));
+        Assert.Equal(0x11, At(3));
+        skin.ShowDecorations(21, 1, 0);
+        Assert.Equal(0x12, At(2));
+        Assert.Equal(0, At(3));
+        skin.ShowDecorations(200, 120, 0, StadiumSkin.Reaction.Miss, 1);
+        Assert.Equal(0, At(2));
+        Assert.Equal(0x12, At(4));
+        skin.ShowDecorations(201, -1, 0, StadiumSkin.Reaction.Victory, 0);
+        Assert.Equal(0, At(4));
+        Assert.Equal(0x11, At(5));
+    }
+
+    [Fact]
     public void DrumHitsFollowMalletContactsIncludingFastSkippedPhases()
     {
         var skin = new StadiumSkin(new byte[StadiumSkin.PitchSize], new byte[StadiumSkin.StandSize], new byte[6], 0);
@@ -379,6 +441,8 @@ public sealed class StadiumSkinTests
         Array.Fill(owners, (byte)1);
         skin.AddBoard(false, 0, 176, 1024, 32, owners, 1, new[] { 1, 1 },
             i => Enumerable.Repeat((byte)(0x24 + i), 1024 * 32).ToArray());
+        skin.AddAnimation(false, 0, 144, 1024, 24, owners, 2, 1, 1, [15, 15], StadiumSkin.Playback.Loop,
+            StadiumSkin.Activation.Always, i => new byte[] { (byte)(0x26 + i) });
         var p = new ClassicPresentation(chr) { Field = new FieldLayer(), StadiumSkin = skin };
         p.InterruptsFromState(ram);
         p.StepState.Rules = new MatchRules(config);
@@ -394,6 +458,8 @@ public sealed class StadiumSkinTests
                 {
                     byte ink = (byte)(0x23 + visible / 60 % 2);
                     Assert.True(p.FieldPixels.Count(c => c == ink) > 4000, $"Board missing at shown frame {visible}");
+                    byte animation = (byte)(0x25 + visible / 15 % 2);
+                    Assert.True(p.FieldPixels.Count(c => c == animation) > 2500, $"Clip missing at shown frame {visible}");
                     first |= visible < 60;
                     second |= visible >= 60;
                 }

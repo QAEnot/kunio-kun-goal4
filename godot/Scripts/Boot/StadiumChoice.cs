@@ -30,14 +30,14 @@ internal static class StadiumChoice
             if (!badges.TryGetValue(team, out var badge)) badges[team] = badge = Emblem(team);
             return badge;
         }
-        bool animated = animate && design.Objects.Any(o => o.Slides is { Length: > 1 } || o.Crowd is { Enabled: true });
-        bool overlays = design.Objects.Any(o => o.Cloth != null || o.Effect != null);
+        bool animated = animate && design.Objects.Any(o => !o.Hidden && (o.Slides is { Length: > 1 } || o.Crowd is { Enabled: true }));
+        bool overlays = design.Objects.Any(o => !o.Hidden && (o.Cloth != null || o.Effect != null || o.Animation != null));
         var fieldOwners = animated || overlays ? new byte[field.Length] : null;
         var standOwners = animated || overlays ? new byte[stands.Length] : null;
         for (int i = 0; i < design.Objects.Length; i++)
         {
             var item = design.Objects[i];
-            if (item.Cloth != null || item.Effect != null) continue;
+            if (item.Hidden || item.Cloth != null || item.Effect != null || item.Animation != null) continue;
             item.Draw(item.Stands ? stands : field, font, Badge, item.Stands ? standOwners : fieldOwners,
                 (byte)(i + 1), i == selected && item.Slides != null ? slide : 0);
         }
@@ -46,6 +46,16 @@ internal static class StadiumChoice
         for (int i = 0; i < design.Objects.Length; i++)
         {
             var item = design.Objects[i];
+            if (item.Hidden) continue;
+            if (item.Animation is { } clip)
+            {
+                var trigger = !animate && selected == i ? StadiumSkin.Activation.Always : (StadiumSkin.Activation)clip.Trigger;
+                skin.AddAnimation(item.Stands, item.X, item.Y, item.Width, item.Height,
+                    (item.Stands ? standOwners : fieldOwners)!, (byte)(i + 1), clip.Width, clip.Height,
+                    clip.Frames.Select(f => f.Ticks).ToArray(), (StadiumSkin.Playback)clip.Mode, trigger,
+                    index => clip.Frames[index].Pixels);
+                continue;
+            }
             if (item.Effect is { } fx)
             {
                 var kind = item.Kind switch

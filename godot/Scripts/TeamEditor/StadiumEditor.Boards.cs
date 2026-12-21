@@ -29,7 +29,7 @@ public partial class StadiumEditor
         BuildClothTools();
         _play.Toggled += playing =>
         {
-            if (playing) StopSound();
+            if (playing) { StopScene(); StopSound(); }
             _elapsed = 0;
             _animation = null;
             _pending = true;
@@ -155,6 +155,7 @@ public partial class StadiumEditor
 
     private StadiumSkin PreviewSkin()
     {
+        if (_sceneSkin != null) return _sceneSkin;
         if (_soundSkin != null) return _soundSkin;
         if (_canvas.ObjectMode && SelectedObject?.Crowd is { Enabled: true } crowd)
         {

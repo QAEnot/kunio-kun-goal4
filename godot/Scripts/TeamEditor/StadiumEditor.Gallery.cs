@@ -168,7 +168,7 @@ public partial class StadiumEditor
         _pictureName.Editable = item != null;
         _rename.Disabled = _removePicture.Disabled = item == null;
         _insert.Disabled = item == null || (!_toBoard && _draft.Objects.Length >= StadiumFile.MaxObjects);
-        _swap.Disabled = item == null || SelectedObject?.Picture == null;
+        _swap.Disabled = item == null || SelectedObject?.Picture == null || !_properties.Visible;
         GalleryMessage(item == null
             ? (_search.Text.Length == 0 ? L("Добавьте PNG или сохраните картинку со стадиона.", "Add PNG files or save a picture from a stadium.")
                 : L("Ничего не найдено", "No matches"))

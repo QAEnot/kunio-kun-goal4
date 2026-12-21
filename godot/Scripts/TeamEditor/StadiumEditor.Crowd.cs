@@ -39,7 +39,7 @@ public partial class StadiumEditor
         _fanPlay.Text = L("Просмотр", "Preview");
         _fanPlay.Toggled += playing =>
         {
-            if (playing) StopSound();
+            if (playing) { StopScene(); StopSound(); }
             _fanPlay.Text = playing ? L("Стоп", "Stop") : L("Просмотр", "Preview");
             _fanTime = 0;
             _fanPreview = null;
@@ -164,7 +164,7 @@ public partial class StadiumEditor
         long tick = (long)(_fanTime * 60);
         _fanPreview.ShowBoards(tick / 60);
         int goal = _reaction.Selected == (int)StadiumSkin.Reaction.Goal ? (int)(tick % 156) : -1;
-        return _fanPreview.ShowDecorations(tick, goal, crowd.Side) |
+        return _fanPreview.ShowDecorations(tick, goal, crowd.Side, (StadiumSkin.Reaction)_reaction.Selected, tick) |
             _fanPreview.ShowCrowd((StadiumSkin.Reaction)_reaction.Selected, crowd.Side, tick);
     }
 

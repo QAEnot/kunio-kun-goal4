@@ -15,7 +15,7 @@ namespace Kunio.Client.TeamEditor;
 public partial class StadiumEditor
 {
     private readonly VBoxContainer _paintTools = new(), _objects = new() { Visible = false }, _properties = new();
-    private readonly OptionButton _kind = Choice(), _objectList = Choice(), _badgeTeam = Choice();
+    private readonly OptionButton _kind = Choice(), _badgeTeam = Choice();
     private readonly OptionButton _inkRole = new();
     private readonly ColorRect _objectColour = new() { CustomMinimumSize = new Vector2(32, 0) };
     private readonly LineEdit _caption = new() { MaxLength = StadiumObject.MaxText, SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -128,7 +128,7 @@ public partial class StadiumEditor
     {
         inspector.AddChild(_objects);
         foreach (var label in new[] { L("Эмблема", "Emblem"), L("Баннер", "Banner"), L("Флаг", "Flag"), L("Сектор трибун", "Fan section"), L("Растяжка", "Fabric banner"),
-            L("Барабан", "Drum"), L("Дым", "Smoke"), L("Конфетти", "Confetti") })
+            L("Барабан", "Drum"), L("Дым", "Smoke"), L("Конфетти", "Confetti"), L("Анимация", "Animation") })
             _kind.AddItem(label);
         var addRow = Row(_objects, _kind);
         _addObject = AddButton(addRow, L("+ Добавить", "+ Add"), () =>
@@ -138,8 +138,8 @@ public partial class StadiumEditor
         });
         BuildPresetButtons();
         BuildGalleryButtons();
-        _objects.AddChild(_objectList);
-        _objectList.ItemSelected += i => { if (!_syncing) SelectItem(_indices[(int)i]); };
+        BuildAnimationButtons();
+        BuildLayers();
         _objects.AddChild(_properties);
         var actions = Row(_properties);
         _duplicateObject = AddButton(actions, L("Копия", "Copy"), DuplicateObject);
@@ -147,7 +147,7 @@ public partial class StadiumEditor
         _lower.TooltipText = L("На слой ниже", "Send backward");
         _raise = AddButton(actions, "↑", () => Reorder(1));
         _raise.TooltipText = L("На слой выше", "Bring forward");
-        AddButton(actions, L("Убрать", "Remove"), RemoveObject);
+        _removeLayer = AddButton(actions, L("Убрать", "Remove"), RemoveObject);
         BuildPictureTools(addRow);
         _badgeRow = Row(_properties, new Label { Text = L("Команда", "Team") }, _badgeTeam);
         _badgeTeam.ItemSelected += i =>
@@ -207,24 +207,23 @@ public partial class StadiumEditor
         SyncSound();
         _syncing = true;
         _indices.Clear();
-        _objectList.Clear();
+        _layers.Clear();
         for (int i = 0; i < _draft.Objects.Length; i++)
+            if (_draft.Objects[i].Stands == Stands) _indices.Add(i);
+        foreach (int i in Enumerable.Reverse(_indices))
         {
-            var item = _draft.Objects[i];
-            if (item.Stands != Stands) continue;
-            _indices.Add(i);
-            string label = item.Kind == StadiumObjectKind.Banner && item.Cloth != null ? L("Растяжка", "Fabric banner") :
-                item.Picture is { } pic ? $"PNG   {pic.Width} × {pic.Height}" : _kind.GetItemText((int)item.Kind);
-            _objectList.AddItem($"{_indices.Count}. {label}");
+            string label = LayerTitle(_draft.Objects[i]);
+            _layers.AddItem(label);
+            _layers.SetItemTooltip(_layers.ItemCount - 1, label);
         }
-        _addObject.Disabled = _addPng.Disabled = _duplicateObject.Disabled = _draft.Objects.Length >= StadiumFile.MaxObjects;
-        _objectList.Disabled = _indices.Count == 0;
+        _addObject.Disabled = _addPng.Disabled = _draft.Objects.Length >= StadiumFile.MaxObjects;
         _syncing = false;
         SelectItem(SelectedObject != null ? _selectedObject : _indices.LastOrDefault(-1));
     }
 
     private void SelectItem(int index)
     {
+        StopScene();
         _syncing = true;
         int page = index == _selectedObject ? _page : 0;
         if (index != _selectedObject)
@@ -236,18 +235,13 @@ public partial class StadiumEditor
         _selectedObject = index;
         SelectSlide(page);
         SyncCrowd();
-        _objectList.Selected = _indices.IndexOf(index);
-        _properties.Visible = SelectedObject != null;
-        _storeObject.Disabled = SelectedObject == null;
-        _collectPicture.Visible = SelectedObject?.Picture != null;
-        _dragStart = null;
+        SyncLayers();
+        SyncAnimationButtons();
         if (SelectedObject is { } item)
         {
-            _lower.Disabled = _objectList.Selected <= 0;
-            _raise.Disabled = _objectList.Selected == _indices.Count - 1;
             _badgeRow.Visible = item.Kind is StadiumObjectKind.Emblem or StadiumObjectKind.Flag;
             _pictureTools.Visible = item.Picture != null;
-            _colours.Visible = item.Kind != StadiumObjectKind.Emblem && item.Picture == null;
+            _colours.Visible = item.Kind != StadiumObjectKind.Emblem && item.Picture == null && item.Animation == null;
             _badgeTeam.Clear();
             _badgeTeam.AddItem(L("Без эмблемы", "No emblem"));
             _badgeTeam.SetItemDisabled(0, item.Kind == StadiumObjectKind.Emblem);
@@ -263,8 +257,18 @@ public partial class StadiumEditor
     private void SyncBounds()
     {
         _canvas.Selection = null;
-        if (SelectedObject is { } item)
+        _canvas.GroupMembers = [];
+        if (SelectedObject is { Locked: false } item && _properties.Visible)
         {
+            if (!item.Hidden)
+            {
+                _canvas.GroupMembers = Members.Where(i => i != _selectedObject).Select(i =>
+                {
+                    var o = _draft.Objects[i];
+                    return new Rect2I(o.X, o.Y, o.Width, o.Height);
+                }).ToArray();
+                _canvas.Selection = new Rect2I(item.X, item.Y, item.Width, item.Height);
+            }
             _syncing = true;
             _bounds[0].MaxValue = MapWidth - item.Width;
             _bounds[1].MaxValue = MapHeight - item.Height;
@@ -275,7 +279,6 @@ public partial class StadiumEditor
             _bounds[1].Value = item.Y;
             _bounds[2].Value = item.Width;
             _bounds[3].Value = item.Height;
-            _canvas.Selection = new Rect2I(item.X, item.Y, item.Width, item.Height);
             _syncing = false;
         }
         _canvas.QueueRedraw();
@@ -283,6 +286,7 @@ public partial class StadiumEditor
 
     private void AddObject(StadiumObjectKind kind, bool fabric = false)
     {
+        if (kind == StadiumObjectKind.Animation) { OpenAnimation(false); return; }
         if (kind is StadiumObjectKind.Drum or StadiumObjectKind.Smoke or StadiumObjectKind.Confetti)
         {
             PlacePreset(BuiltIns().First(p => p.Item.Kind == kind));
@@ -328,37 +332,21 @@ public partial class StadiumEditor
         Edit();
     }
 
-    private void DuplicateObject()
-    {
-        if (SelectedObject is { } item) Append(item with
-        {
-            X = Math.Min(MapWidth - item.Width, item.X + 12), Y = Math.Min(MapHeight - item.Height, item.Y + 12)
-        });
-    }
-
-    private void RemoveObject()
-    {
-        Snapshot();
-        _draft = _draft with { Objects = _draft.Objects.Where((_, i) => i != _selectedObject).ToArray() };
-        RefreshObjects();
-        Edit();
-    }
-
-    private void Reorder(int delta)
-    {
-        int to = _indices[_objectList.Selected + delta];
-        Snapshot();
-        var items = _draft.Objects;
-        (items[_selectedObject], items[to]) = (items[to], items[_selectedObject]);
-        _selectedObject = to;
-        RefreshObjects();
-        Edit();
-    }
-
     private void Replace(StadiumObject next, bool snapshot = true)
     {
-        if (SelectedObject == next) return;
+        if (SelectedObject is not { Locked: false } old || old == next || !_properties.Visible) return;
         if (snapshot) Snapshot();
+        if (old.Group != null && (old.X != next.X || old.Y != next.Y))
+        {
+            var ids = Members;
+            var (dx, dy) = StadiumLayers.ClampMove(_draft.Objects, ids, next.X - old.X, next.Y - old.Y);
+            foreach (int i in ids)
+            {
+                var other = _draft.Objects[i];
+                _draft.Objects[i] = other with { X = other.X + dx, Y = other.Y + dy };
+            }
+            next = next with { X = old.X + dx, Y = old.Y + dy };
+        }
         _draft.Objects[_selectedObject] = next;
         Edit();
     }
@@ -371,7 +359,7 @@ public partial class StadiumEditor
     private void SetInk(byte ink)
     {
         if (!_canvas.ObjectMode) { Colour(ink); return; }
-        if (SelectedObject is not { } item || item.Kind == StadiumObjectKind.Emblem || item.Picture != null) return;
+        if (SelectedObject is not { } item || item.Kind == StadiumObjectKind.Emblem || item.Picture != null || item.Animation != null || item.Locked || !_properties.Visible) return;
         if (item.Crowd is { Enabled: true } && _drawFan.ButtonPressed)
         {
             _fanInk = ink;
@@ -388,9 +376,9 @@ public partial class StadiumEditor
             SelectItem(_indices.LastOrDefault(i =>
             {
                 var part = _draft.Objects[i];
-                return new Rect2I(part.X, part.Y, part.Width, part.Height).HasPoint(point);
+                return !part.Hidden && !part.Locked && new Rect2I(part.X, part.Y, part.Width, part.Height).HasPoint(point);
             }, -1));
-        _dragStart = SelectedObject;
+        _dragStart = SelectedObject is { Hidden: false, Locked: false } movable ? movable : null;
         _dragPoint = point;
         _resizing = resize;
         _dragStarted = false;

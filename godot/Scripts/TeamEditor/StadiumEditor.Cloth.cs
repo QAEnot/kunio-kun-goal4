@@ -50,11 +50,11 @@ public partial class StadiumEditor
         _syncCloth = true;
         var item = SelectedObject;
         _waveCloth.Visible = item?.Kind is StadiumObjectKind.Flag or StadiumObjectKind.Banner;
-        _clothTools.Visible = _waveCloth.Visible || item?.Effect != null;
+        _clothTools.Visible = _waveCloth.Visible || item?.Effect != null || item?.Animation != null;
         SyncEffect(item);
         _waveCloth.Text = item?.Kind == StadiumObjectKind.Flag ? L("Развевать флаг", "Wave flag") : L("Растяжка", "Fabric banner");
         _waveCloth.ButtonPressed = _clothSettings.Visible = item?.Cloth != null;
-        _play.Disabled = item?.Effect == null && item?.Cloth == null && item?.Slides is not { Length: > 1 };
+        _play.Disabled = item?.Animation == null && item?.Effect == null && item?.Cloth == null && item?.Slides is not { Length: > 1 };
         if (item?.Cloth is { } motion)
         {
             _amplitude.Value = motion.Amplitude;

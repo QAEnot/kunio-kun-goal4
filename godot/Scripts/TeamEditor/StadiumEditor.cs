@@ -341,6 +341,7 @@ public partial class StadiumEditor : VBoxContainer
     private void Edit()
     {
         if (_filling) return;
+        StopScene();
         StopSound();
         SyncSound();
         _play.ButtonPressed = false;
@@ -401,6 +402,8 @@ public partial class StadiumEditor : VBoxContainer
     public override void _Process(double delta)
     {
         if (!IsVisibleInTree()) return;
+        if (_sceneSkin != null) TickScene(delta);
+        if (_clipWindow?.Visible == true) TickAnimation(delta);
         if (_presetWindow?.Visible == true) AdvancePreset(delta);
         if (_fanPlay.ButtonPressed && SelectedObject?.Crowd is { } crowd)
         {
@@ -518,6 +521,7 @@ public partial class StadiumEditor : VBoxContainer
         SmokeSound();
         Open(file.Copy());
         SmokeGallery();
+        SmokeLayersAndAnimation();
         GD.Print("KUNIO SMOKE STADIUM pitch, stands, PNG, undo, save, assignment and weather OK");
     }
 

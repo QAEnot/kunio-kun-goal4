@@ -100,7 +100,7 @@ namespace Kunio.Game.Presentation.Modern
         internal void TickBoards()
         {
             if (_boards.Count == 0 && _overlays.Count == 0) return;
-            ShowDecorations(_shownFrames, _goalFrame, _eventSide);
+            ShowDecorations(_shownFrames, _goalFrame, _eventSide, _event, _crowdClock - 1);
             if (_shownFrames % 60 == 0) ShowBoards(_shownFrames / 60);
             _shownFrames++;
         }
