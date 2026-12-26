@@ -1,8 +1,6 @@
 # Netplay (protocol 16)
 
-Status: specification, milestone M2; E5.b-g implemented. Written by E5.a (2026-11-19), revised by E5.o (2026-12-08) for the new match flow (E13-E18) and
-the 12-player mode (E6.a, `research/notes/TWELVE_PLAYERS.md`). Implemented by the E5 leaves
-(`tasks/E5-netplay/`). Developer's decisions: `docs/EXECUTION_PLAN.md` (2026-11-27 "сеть, позиции и капитан", 2026-12-01 modes).
+This specification covers match flow, inputs, rollback and the [12-player mode](../research/notes/TWELVE_PLAYERS.md).
 Words *must*, *should* as in RFC 2119. All integers little-endian; sizes in bytes.
 
 ## 1. Model
@@ -114,7 +112,7 @@ malformed (the client times out after 5 s). Implementation: `MessageTail`, `Froz
 (12 in v0.7.1, 11 in v0.7.0, 9 in v0.5.2, v0.5.3 and v0.6.0, 6 in v0.5.0 and v0.5.1) with its golden test.
 Direct connections in v0.6.0 require DTLS before Hello. Upgrade both ends manually when moving from v0.5.x.
 
-Kits (E20.e, `MatchKits` wire form, design `tasks/E20-kit-colours/a-design/NOTES.md` §2): 4 kits (screen side 0 field players,
+Kits (E20.e, `MatchKits` wire form): 4 kits (screen side 0 field players,
 side 0 keeper, side 1 field players, side 1 keeper) × 8 roles × 4 bytes (kind 0 default / 1 NES / 2 RGB, then NES index, 0, 0 /
 r, g, b / 0, 0, 0) = 128 bytes, then per side B name length (0-16) and the name (`a-z 0-9 -`): 130-162 bytes. Screen side 0 is
 config team `HostTeam`. Anything `MatchKits.Write` cannot produce is a malformed message. Presentation only: not in the gameplay
@@ -404,7 +402,7 @@ state after step j (exact integer clock as `NesClock`, 10¹⁰ / 600 988 µs per
 human gets its prediction (its last confirmed byte) for k. The server then sends Confirmed(k) (with the 7 previous) and simulates k.
 **Early confirmation** (E25.m). Step k is confirmed before its deadline as soon as every active human holding a number has sent its
 input for k, at most 3 steps (`ServerCore.EarlySteps`) ahead of the deadline: each step of waiting was one more mispredicted step on
-every client (rollback depth at RTT 40: 2.5 → 1.4 steps, `tasks/E25-review-fixes/m-early-confirm/NOTES.md`). Ping reports the
+every client (rollback depth at RTT 40: 2.5 → 1.4 steps). Ping reports the
 deadline's step (`ServerCore.DeadlineStep`: the next step to confirm less the steps confirmed early whose deadline has not come), so
 the clients' lead below follows the deadline and does not chase the early confirmations.
 
@@ -509,7 +507,7 @@ Implemented in E5.n (`godot/Scripts/Net/AudioRollback.cs`): the picture runs eac
 never reach the synthesizer; the session's `ClassicMatch.Apu` shadow is kept with every saved snapshot and restored on a rollback, and
 before each drawn step the registers that differ from the picture's are written ($4015 first). Measured on the loopback smoke: the
 first and the confirmed simulation of a step write differently in 0.2 % of the steps at one input change per 400 ms, 4.4 % at one per
-100 ms (numbers in `tasks/E5-netplay/n-audio-rollback/NOTES.md`).
+100 ms.
 
 ### 7.3 Snapshot and hash
 - The snapshot is `ClassicMatch.SaveState()`: the 2 KiB RAM, the step-state flags, pause, penalty kick and the pass, super shot, goal replay and skill states

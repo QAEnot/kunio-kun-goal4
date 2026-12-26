@@ -119,11 +119,9 @@ New-Item -ItemType Directory -Force -Path "$source/artifacts/gme-0.6.4","$source
 Copy-Item (Join-Path $gme 'gme.zip') "$source/artifacts/gme-0.6.4"
 Copy-Item (Join-Path $PSScriptRoot 'Build-Gme.ps1') "$source/scripts"
 Copy-Item (Join-Path $PSScriptRoot 'Get-MainCheckout.ps1') "$source/scripts"
-# E7.k: the team editor is the same build under its own name (it opens the editor by its file name) and reads mods/ like the game.
+# E7.k: the content editor is the same build under its own name (it opens the editor by its file name) and reads mods/ like the game.
 Copy-Item -LiteralPath $exe -Destination (Join-Path $gameDir 'KunioEditor.exe') -Force
 Copy-Item -LiteralPath ([System.IO.Path]::ChangeExtension($exe, '.pck')) -Destination (Join-Path $gameDir 'KunioEditor.pck') -Force
-Copy-Item -LiteralPath $exe -Destination (Join-Path $gameDir 'KunioTeamEditor.exe') -Force
-Copy-Item -LiteralPath ([System.IO.Path]::ChangeExtension($exe, '.pck')) -Destination (Join-Path $gameDir 'KunioTeamEditor.pck') -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $gameDir 'mods') | Out-Null
 @"
 Kunio-kun no Nekketsu Soccer League - fan remake, preview build ($Version).
@@ -132,7 +130,7 @@ Kunio-kun no Nekketsu Soccer League - fan remake, preview build ($Version).
    (the folder that holds manifest.json). The pack is built from your own ROM and is not part of this archive.
 2. Run Kunio.exe. Options: Video -> Screen 16:9 / 4:3.
 3. Mods (teams): put each mod's folder (with its manifest.json) in mods/. KunioEditor.exe edits teams, music and stadiums.
-   Save changes and use Home to launch a test match. KunioTeamEditor.exe opens Teams directly.
+   Save changes and use Home to launch a test match. KunioEditor.exe -- --team-editor opens Teams directly.
 4. To import trusted NSF v1 files (up to 1 MiB), open Music in the editor, add a file, check tracks and save.
    Restart the game. Your library is in mods/MyMusic/music. Keep kunio-gme.dll and Kunio.Nsf.exe next to Kunio.exe.
    Online music runs in this separate helper. If unavailable, the built-in music plays.

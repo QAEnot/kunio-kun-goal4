@@ -1,6 +1,6 @@
 # Сборка релиза (для разработчика)
 
-Правило (2026-12-10): после завершения крупного этапа или по запросу собирается **один архив**: игра и редактор команд (Windows),
+Правило (2026-12-10): после завершения крупного этапа или по запросу собирается **один архив**: игра и редактор контента (Windows),
 выделенный сервер (Windows и Linux), актуальный пак `packs/classic`, музыка T358 и инструкции. Пак в архиве есть всегда; перед раздачей
 разработчик сам убирает то, что может быть юридической проблемой (список — в `README.txt` архива).
 
@@ -34,7 +34,7 @@
 Скрипт:
 1. пересобирает пак из обоих ROM (`tools/Kunio.PackBuilder`) и сравнивает с `artifacts/packs/classic`; если отличается — заменяет
    (старый остаётся рядом как `classic.old-<дата>`);
-2. экспортирует клиент Godot (`scripts/Export-Client.ps1`): `Kunio.exe` и `KunioTeamEditor.exe`;
+2. экспортирует клиент Godot (`scripts/Export-Client.ps1`): `Kunio.exe` и `KunioEditor.exe`;
 3. публикует `Kunio.Updater.exe` (E30.i, `src/Kunio.Updater`: один самодостаточный файл ≈ 10 МБ, `win-x64`) рядом с `Kunio.exe`;
    он входит в манифест клиента и ставит скачанную версию рядом (`versions/<v>/`), см. ниже; затем публикует сервер одним файлом
    для `win-x64` и `linux-x64`;
@@ -43,7 +43,7 @@
    `SKILLS.ru.md`, `CUSTOM_SKILLS.ru.md`, `ART_EDITOR.ru.md`, `REFEREE.ru.md`, `MEDNAFEN.ru.md` и `scripts/obs/` для трансляций и экспорта CSV.
    Эти файлы доступны в полном архиве и не входят в обновления компонентов через сервер.
 5. пишет манифесты компонентов (E30.f, `docs/UPDATES.md` §3): `game/manifest.json` (клиент: `game/` без `packs/`, `mods/` и двух
-   файлов редактора), `game/manifest.editor.json` (`KunioTeamEditor.exe` и `.pck`), `server/manifest.server-windows-x64.json` и
+   файлов редактора), `game/manifest.editor.json` (`KunioEditor.exe` и `.pck`), `server/manifest.server-windows-x64.json` и
    `server/manifest.server-linux-x64.json` (исполняемый файл, `run-server.cmd/.sh`, `server.default.conf`, `DEPLOY.md`; паки, `key.txt`
    и `server.conf` никогда: его правит владелец сервера, E30.v; `run-server` создаёт его из `server.default.conf`, если его нет). В каждом: версия игры, протокол, версия симуляции, список файлов с размером и SHA-256, пустой `signatures`;
 6. упаковывает в `artifacts/release/kunio-<дата>-<коммит>.zip` (папка рядом остаётся для проверки).
@@ -100,7 +100,7 @@ dotnet run --project tools/Kunio.ReleaseManifest -c Release -- verify <папк�
 ## Проверка после сборки
 
 1. Распаковать архив в чистую папку, запустить `game\Kunio.exe`: титул, матч.
-2. `game\KunioTeamEditor.exe`: список команд открывается.
+2. `game\KunioEditor.exe`: открывается мастерская. Для перехода прямо к командам используйте `game\KunioEditor.exe -- --team-editor`.
 3. `server\run-server.cmd`: в консоли `Room key: ...` и строка о прослушивании порта; подключиться из игры к `127.0.0.1:7777`.
 
 ## Перед раздачей
@@ -119,8 +119,8 @@ dotnet run --project tools/Kunio.ReleaseManifest -c Release -- verify <папк�
    ```
    ./scripts/Publish-Release.ps1 -Tag v0.1.0 -Zip artifacts/release/kunio-<дата>-<коммит>.zip
    ```
-   Скрипт ставит тег на текущий коммит и пушит только его, создаёт релиз (заголовок и текст — раздел CHANGELOG с этим тегом)
-   и прикрепляет zip. Токен берётся из Git Credential Manager и не печатается. Повторный запуск обновляет текст и заменяет
+   Перед публикацией скрипт запускает `scripts/check_release.py` (Python 3.10+). Проверяются целостность ZIP, SHA-256 компонентов, совпадение версии и коммита, наличие музыки T358, отсутствие внешних дорожек и состав редактора. Скрипт ставит тег на текущий коммит и пушит только его, создаёт релиз (заголовок и текст — раздел CHANGELOG с этим тегом)
+   и прикрепляет zip. Новый выпуск остаётся черновиком до подтверждения размера и SHA-256 загруженного архива. Токен берётся из Git Credential Manager и не печатается. Повторный запуск обновляет текст и заменяет
    архив. `-Draft` — черновик, виден только владельцам репозитория.
 
 ## Если что-то не так

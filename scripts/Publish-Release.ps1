@@ -17,6 +17,9 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 $zipPath = if ([System.IO.Path]::IsPathRooted($Zip)) { $Zip } else { Join-Path $KunioMainCheckout $Zip }
 if (-not (Test-Path -LiteralPath $zipPath)) { throw "No zip at $zipPath." }
 
+& python (Join-Path $repoRoot 'scripts/check_release.py') $zipPath ($Tag -replace '^v', '')
+if ($LASTEXITCODE -ne 0) { throw 'Release archive verification failed.' }
+
 # Notes: the "## <tag>" section of CHANGELOG.md, up to the next "## ".
 $lines = Get-Content -LiteralPath (Join-Path $repoRoot 'CHANGELOG.md') -Encoding UTF8
 $start = -1
@@ -29,10 +32,14 @@ $notes = (($lines[($start + 1)..($end - 1)]) -join "`n").Trim()
 
 # The tag, on a commit origin already has.
 $commit = (& git -C $repoRoot rev-parse HEAD).Trim()
+$internalFiles = & git -C $repoRoot ls-tree -r --name-only $commit -- tasks AGENTS.md TASKS.md scripts/public_snapshot.py
+if ($LASTEXITCODE -ne 0 -or $internalFiles) { throw 'Publish from a clean public snapshot only.' }
+
 & git -C $repoRoot fetch -q origin
 $onOrigin = & git -C $repoRoot branch -r --contains $commit
 if (-not $onOrigin) { throw "Commit $commit is not on origin yet: push the branch first." }
 $tagged = & git -C $repoRoot rev-parse -q --verify "refs/tags/$Tag^{commit}" 2>$null
+if ($tagged -and $tagged -ne $commit) { throw "Tag $Tag already identifies another commit." }
 if (-not $tagged) { & git -C $repoRoot tag -a $Tag -m $title; $tagged = $commit }
 & git -C $repoRoot push -q origin "refs/tags/$Tag"
 if ($LASTEXITCODE -ne 0) { throw "Pushing tag $Tag failed." }
@@ -53,7 +60,12 @@ $release = $null
 try { $release = Invoke-RestMethod -Uri "$api/releases/tags/$Tag" -Headers $headers } catch { if ($_.Exception.Response.StatusCode.value__ -ne 404) { throw } }
 $fields = @{ tag_name = $Tag; name = $title; body = $notes; draft = [bool]$Draft; prerelease = $false }
 if ($release) { $release = Send-Json 'PATCH' "$api/releases/$($release.id)" $fields; Write-Output "Release: updated $($release.html_url)" }
-else { $release = Send-Json 'POST' "$api/releases" $fields; Write-Output "Release: created $($release.html_url)" }
+else {
+    # Never advertise a new release while its only downloadable asset is still in flight.
+    $fields.draft = $true
+    $release = Send-Json 'POST' "$api/releases" $fields
+    Write-Output "Draft: $($release.html_url)"
+}
 
 # The asset (an old one of the same name is replaced).
 $name = Split-Path $zipPath -Leaf
@@ -62,4 +74,11 @@ $size = (Get-Item -LiteralPath $zipPath).Length
 Write-Output ("Uploading {0} ({1:N0} MB)..." -f $name, ($size / 1MB))
 $upload = "https://uploads.github.com/repos/$Repo/releases/$($release.id)/assets?name=$([uri]::EscapeDataString($name))"
 $asset = Invoke-RestMethod -Method Post -Uri $upload -Headers $headers -InFile $zipPath -ContentType 'application/zip' -TimeoutSec 7200
+if ($asset.state -ne 'uploaded' -or $asset.size -ne $size) { throw 'Incomplete release asset.' }
+$expected = 'sha256:' + (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($asset.digest -ne $expected) { throw "GitHub digest does not match local ZIP: $($asset.digest)" }
+if ($release.draft -and -not $Draft) {
+    $release = Send-Json 'PATCH' "$api/releases/$($release.id)" @{ draft = $false }
+    Write-Output "Published: $($release.html_url)"
+}
 Write-Output "Asset: $($asset.browser_download_url)"

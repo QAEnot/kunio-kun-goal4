@@ -1436,7 +1436,7 @@
         "net.update.needed_info": "Playing or watching needs the server's version; without it you see the room's info only.",
         "net.update.none": "The server offers no update.",
         "net.update.client": "Game",
-        "net.update.editor": "Team editor",
+        "net.update.editor": "Content editor",
         "net.update.server": "Server {0}",
         "net.update.have": "{0} {1}: already there",
         "net.update.get": "Download the ticked",

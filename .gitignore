@@ -36,19 +36,19 @@ TestResults/
 # Written by scripts/Export-Client.ps1 with a local template path
 /godot/export_presets.cfg
 
-# Keep local workspace metadata out of release checkouts.
-/tasks/
-/AGENTS.md
-/TASKS.md
+# Local workspace metadata
 /.agents/
-/.codex/
 /.claude/
+/.codex/
+/AGENTS.md
 /CLAUDE.md
+/TASKS.md
 /docs/DECISIONS.md
 /docs/EXECUTION_PLAN.md
 /docs/PORTING_PLAN.md
 /research/RESEARCH_LOG.md
-/scripts/task.py
-/scripts/tasks.py
 /scripts/link_private.py
 /scripts/public_snapshot.py
+/scripts/task.py
+/scripts/tasks.py
+/tasks/

@@ -91,11 +91,7 @@ public sealed partial class PpuFrameSource
             Frame frame = pictures[index];
             var (x, y, width, height) = frame.Content;
             if (rgb.Length < width * height * 3) rgb = new byte[width * height * 3];
-            if (width == frame.Width)
-                palette.ToRgb(frame.Pixels.AsSpan(y * width, width * height), rgb, extra ? frame.Colours : null);
-            else
-                for (int i = 0; i < height; i++)
-                    palette.ToRgb(frame.Pixels.AsSpan((y + i) * frame.Width + x, width), rgb.AsSpan(i * width * 3), extra ? frame.Colours : null);
+            palette.ToRgbRect(frame.Pixels, frame.Width, frame.Content, rgb, extra ? frame.Colours : null);
             ModernView.PaintArt(frame.Art, rgb, width, height, x, y);
             return new(width, height, rgb);
         });

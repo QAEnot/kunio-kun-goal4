@@ -145,7 +145,7 @@ public static class NetSmoke
             _modDirIsArg = mods != null && (!System.IO.Directory.Exists(mods) || !System.IO.Directory.EnumerateFileSystemEntries(mods).Any());
             _modDir = _modDirIsArg ? mods!
                 : System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kunio-smoke-net-mods-" + System.Guid.NewGuid().ToString("N"));
-            RomPicker.WriteSmokeMod(System.IO.Path.Combine(_modDir, "smoke"), ownSuper: true);   // E27.i: with a custom super
+            ClientSmoke.WriteSmokeMod(System.IO.Path.Combine(_modDir, "smoke"), ownSuper: true);   // E27.i: with a custom super
             KunioSession.UsePack(Kunio.Game.Content.Packs.ModSet.Load(pack, _modDir, null, out _));
             content = KunioSession.Content!;
         }

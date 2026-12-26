@@ -239,8 +239,14 @@ public sealed class T358PlayersTests(Xunit.Abstractions.ITestOutputHelper output
         var history = Enumerable.Range(0, 12).Select(_ => new byte[ClassicMatch.StateSize]).ToArray();
         var ram = new byte[ClassicMatch.StateSize];
         int starts = 0, brakes = 0, turns = 0;
-        for (int step = 0; step < 1000; step++)
+        // A goal replay holds the simulation for a rate-dependent number of steps.
+        // Keep checking snapshots during playback, but count only actual match steps.
+        int matchSteps = 0, steps = 0;
+        for (int step = 0; matchSteps < 1000; step++)
         {
+            Assert.True(step < 5000, "Replay never returned to the match.");
+            if (!game.Replay.Playing) matchSteps++;
+            steps++;
             game.Step(pads);
             game.Ram.CopyTo(ram);
             if (step >= history.Length && step % 37 == 0)
@@ -311,7 +317,7 @@ public sealed class T358PlayersTests(Xunit.Abstractions.ITestOutputHelper output
                 ram[0x4A3 + o] ^= 0x80;
             }
         }
-        output.WriteLine($"{fps} Hz, starts={starts} brakes={brakes} turns={turns}");
+        output.WriteLine($"{fps} Hz, steps={steps} starts={starts} brakes={brakes} turns={turns}");
         foreach (var (key, cycle) in frames) output.WriteLine($"{key} poses {string.Join(',', cycle.Order())}");
         Assert.True(starts > 0 && brakes > 0 && turns > 0, $"starts={starts} brakes={brakes} turns={turns}");
         Assert.Equal(4, frames.Count);

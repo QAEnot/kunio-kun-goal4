@@ -21,7 +21,7 @@ namespace Kunio.Client.TeamEditor;
 /// E7.k/E7.l: the team editor (docs/CONTENT_PACKS.md §3.5, §3.19): the registry's teams (classic, then mod teams; hidden ones marked)
 /// and the selected team as a <see cref="TeamDraft"/>. A classic team is read-only (hide it, or make a new team from it); a mod team
 /// is edited and saved back into its mod (<see cref="ModWriter"/>); a new team goes into <see cref="ModWriter.EditorPackId"/>. Opened by
-/// the boot when the executable is <c>KunioTeamEditor.exe</c> or with <c>--team-editor</c>. Desktop controls, not the game's pixel UI.
+/// <c>KunioEditor.exe</c>. Use <c>--team-editor</c> to start on Teams. The legacy executable name still works.
 /// </summary>
 public partial class TeamEditorView : Control
 {
@@ -219,7 +219,8 @@ public partial class TeamEditorView : Control
         FillList(at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
         home.Build(_text, sections, Stadiums);
         sections.CurrentTab = args.Contains("--commentator") ? 4 : args.Contains("--stadiums") ? 3 : args.Contains("--music") ? 2 :
-            Workshop && at < 0 && !args.Any(a => a is "--art" or "--supers" or "--skills" or "--new-super") ? 0 : 1;
+            Workshop && at < 0 && !args.Any(a => a is "--team-editor" or "--art" or "--supers" or "--skills" or "--new-super") ? 0 : 1;
+        if (args.Contains("--startup-log")) GD.Print($"Editor section={sections.CurrentTab} teams={_teams.Count}");
         if (Array.IndexOf(args, "--art") >= 0) Callable.From(() => tabs.CurrentTab = 1).CallDeferred();   // E7.v: open on the graphics tab
         if (Array.IndexOf(args, "--supers") >= 0) Callable.From(() => tabs.CurrentTab = 2).CallDeferred();   // E27.c: the supers tab
         if (Array.IndexOf(args, "--skills") >= 0) Callable.From(() => tabs.CurrentTab = 3).CallDeferred();

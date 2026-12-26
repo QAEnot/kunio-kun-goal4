@@ -129,9 +129,9 @@ public partial class CareerView : UiScreenView
             Tap(PadBits.Up);
             Tap(PadBits.A);
             Check(CareerScreen.Page.Squad);
-            Kunio.Client.Boot.RomPicker.DragSmoke(view, 37, 54, 152, 54, "bench");
+            Kunio.Client.Boot.ClientSmoke.DragSmoke(view, 37, 54, 152, 54, "bench");
             if (screen.Career!.Player(0) != 6 || screen.Career.Player(6) != 0) throw new InvalidOperationException("Bench drag");
-            Kunio.Client.Boot.RomPicker.DragSmoke(view, 152, 54, 37, 54);
+            Kunio.Client.Boot.ClientSmoke.DragSmoke(view, 152, 54, 37, 54);
             Tap(PadBits.A);
             Tap(PadBits.Right);
             Tap(PadBits.A);
@@ -148,7 +148,7 @@ public partial class CareerView : UiScreenView
             Tap(PadBits.Down);
             Tap(PadBits.A);
             Check(CareerScreen.Page.Gifts);
-            Kunio.Client.Boot.RomPicker.DragSmoke(view, 30, 50 + screen.Career!.FirstItem * 11, 120, 34, "gift");
+            Kunio.Client.Boot.ClientSmoke.DragSmoke(view, 30, 50 + screen.Career!.FirstItem * 11, 120, 34, "gift");
             Check(CareerScreen.Page.Given);
             if (!screen.Career.Equipped(6, CareerItem.Towel)) throw new InvalidOperationException("Missing gift");
             Tap(PadBits.A);
@@ -168,7 +168,7 @@ public partial class CareerView : UiScreenView
             Tap(PadBits.Up);
             Tap(PadBits.A);
             Tap(PadBits.Right);
-            Kunio.Client.Boot.RomPicker.DragSmoke(view, 128, 46, 56, 71);
+            Kunio.Client.Boot.ClientSmoke.DragSmoke(view, 128, 46, 56, 71);
             Tap(PadBits.B);
             if (screen.Career.Shape != Formation.F212 || screen.Career.Player(0) != 6) throw new InvalidOperationException("Cancelled tactics were applied");
             Tap(PadBits.A);
@@ -177,7 +177,7 @@ public partial class CareerView : UiScreenView
             Tap(PadBits.Left);
             Check(CareerScreen.Page.Tactics);
             int defender = screen.Career.Player(4), keeper = screen.Career.Player(5);
-            Kunio.Client.Boot.RomPicker.DragSmoke(view, 80, 71, 56, 71);
+            Kunio.Client.Boot.ClientSmoke.DragSmoke(view, 80, 71, 56, 71);
             Tap(PadBits.A);
             Check(CareerScreen.Page.Locker);
             if (screen.Career.Player(4) != keeper || screen.Career.Player(5) != defender)

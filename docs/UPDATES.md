@@ -1,8 +1,7 @@
 # Versions, updates through the server, spectators (E30)
 
-Design: E30.a (2026-12-17), from the developer's answers of 2026-12-16 (`tasks/E30-updates-spectators/GROUP.md`, full text in
-`tasks/E30-updates-spectators/a-design/NOTES.md`). The wire details are written into `docs/NETPLAY.md` by E30.b; this document is
-the reason and the whole path.
+For the wire format see [NETPLAY.md](NETPLAY.md). Since v0.8.1 the editor component
+contains KunioEditor.exe and KunioEditor.pck. The shared runtime is part of the client.
 
 ## 1. Three layers of "version"
 
@@ -50,7 +49,7 @@ key is proven, so a private room gives neither its packages nor its info to stra
 ## 3. Packages
 
 Components are separate packages (developer: «предлагать обновить всё, но игрок должен иметь возможность обновить то что
-посчитает нужным»): `client` (the game), `editor` (the team editor), `server-windows-x64`, `server-linux-x64`. The offer lists the
+посчитает нужным»): `client` (the game), `editor` (the content editor), `server-windows-x64`, `server-linux-x64`. The offer lists the
 ones the server holds; the player ticks what to take. Playing needs a client of the room's protocol and simulation version
 (§1; another game version is fine); without one the player watches.
 
@@ -259,7 +258,7 @@ As built (E30.i, `src/Kunio.Updater`, `Kunio.Game.Update.UpdateInstaller`, `Vers
 - The client: «Перезапустить в версии X» (staged) starts the updater and quits; «Запустить версию X» (installed) starts that exe
   directly with the same arguments and quits. `--join <host:port>` at boot (after the pack loads) opens the join screen with the
   address and port filled in, the key field being typed into, Играть; Enter joins.
-- Start redirect: only a client started from `<root>/game/` (not the team editor) starts the chosen version (`versions/start.txt`, an
+- Start redirect: only a client started from `<root>/game/` (not the content editor) starts the chosen version (`versions/start.txt`, an
   id `game` or `versions/<v>`, Settings → «Версии») or else the newest installed client (versions compared part by part, numbers by
   value; the root's own wins a tie); never itself, never with `--no-redirect` or `KUNIO_REDIRECTED=1`, never an exe that is missing.
 - Settings → «Версии»: При запуске (Новейшая or a version), one row per installed client (Запустить, the running one «Эта»), Назад.

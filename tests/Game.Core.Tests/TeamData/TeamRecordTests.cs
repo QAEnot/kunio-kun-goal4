@@ -125,9 +125,12 @@ public sealed class TeamRecordTests
 
     /// <summary>The characters' supers come from the record: another super for every character of the left side changes the match.</summary>
     [SkippableTheory]
-    [InlineData(0x21, 0x21)] // selected phase still visible at the end of the step
-    [InlineData(0x0F, 0x12)] // research/notes/T358-SUPERS.md: $0F -> $12 -> $2C
-    public void RecordSupersReachTheShot(byte other, byte firstVisible)
+    [InlineData(0x21, 0x21, 0x1357, 0)]
+    // T358-SUPERS.md: $0F -> $12 -> $2C. Launch timing varies with the play.
+    // The first left-side launches in simulation 18 are at steps 129 and 880.
+    [InlineData(0x0F, 0x12, 0x0001, 3)]
+    [InlineData(0x0F, 0x12, 0x1357, 4)]
+    public void RecordSupersReachTheShot(byte other, byte firstVisible, ushort seed, int chainTicks)
     {
         ClassicPrgRom rom = Rom();
         var config = new MatchConfig(humans0: 0, humans1: 0, halfSeconds: 600, team0: 2, team1: 3);
@@ -135,8 +138,8 @@ public sealed class TeamRecordTests
         byte original = teams[0].SuperId(0);
         Assert.NotEqual(original, other);
         for (int row = 0; row < TeamRecord.Rows; row++) teams[0].SetSuper(row, other, teams[0].SuperPower(row));
-        ClassicMatch a = MatchStarter.Start(config, rom, 0x1357, teams).Match(rom, new MatchRules(config, false));
-        ClassicMatch b = MatchStarter.Start(config, rom, 0x1357).Match(rom, new MatchRules(config, false));
+        ClassicMatch a = MatchStarter.Start(config, rom, seed, teams).Match(rom, new MatchRules(config, false));
+        ClassicMatch b = MatchStarter.Start(config, rom, seed).Match(rom, new MatchRules(config, false));
         var pads = new byte[12];
         a.Facts = new();
         b.Facts = new();
@@ -154,10 +157,10 @@ public sealed class TeamRecordTests
             Assert.Equal(original, control.Detail);
             Assert.Equal(firstVisible, a.Ram[0x50F] & 0x7F);
             Assert.Equal(original, b.Ram[0x50F] & 0x7F);
-            if (other == 0x0F)
+            for (int tick = 1; tick <= chainTicks; tick++)
             {
-                for (int tick = 0; tick < 3; tick++) a.Step(pads);
-                Assert.Equal(0x2C, a.Ram[0x50F] & 0x7F);
+                a.Step(pads);
+                Assert.Equal(tick == chainTicks ? 0x2C : 0x12, a.Ram[0x50F] & 0x7F);
             }
             return;
         }

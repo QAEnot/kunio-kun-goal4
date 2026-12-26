@@ -394,7 +394,7 @@ public partial class NetMatchRunner : Node
                 Resize(content.Width, content.Height, force: false);
                 VideoApplier.ApplyScreen(_settings, _screen);
             }
-            _frame.ConvertPixels(content, _picture.TakenWidth, _picture.HasExtraColours, _indices, _colours, _rgb);
+            _palette!.ToRgbRect(_indices, _picture.TakenWidth, content, _rgb, _picture.HasExtraColours ? _colours : null);
             _picture.PaintTakenArt(_rgb, _width, _height, content.X, content.Y);
             _frame.Visible = _picture.TakenField && _frame.UpdateArt(_picture, _colours);
         }

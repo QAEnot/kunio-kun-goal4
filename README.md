@@ -1,6 +1,6 @@
 # Kunio-kun no Nekketsu Soccer League
 
-Фанатский ремейк японской футбольной игры для NES. Игра и редактор команд выпускаются
+Фанатский ремейк японской футбольной игры для NES. Игра и редактор контента выпускаются
 как нативные приложения только для **Windows 10 и новее (x64)**.
 Выделенный сервер доступен для **Windows x64** и **Linux x64**.
 
@@ -20,9 +20,9 @@
 <details>
 <summary>Quick start in English</summary>
 
-The native game and team editor run only on **64-bit Windows 10 or later**.
+The native game and content editor run only on **64-bit Windows 10 or later**.
 Download the `kunio-*.zip` asset from the [latest release](https://github.com/QAEnot/kunio-kun-goal4/releases/latest)
-and extract the entire archive. Run `game/Kunio.exe` to play or `game/KunioTeamEditor.exe` to edit teams.
+and extract the entire archive. Run `game/Kunio.exe` to play or `game/KunioEditor.exe` to edit teams.
 The archive includes the runtime and game data. Dedicated servers are available for Windows x64 and Linux x64.
 
 </details>
@@ -50,7 +50,7 @@ The archive includes the runtime and game data. Dedicated servers are available 
 
 ## Свои команды и статистика
 
-- Запустите `game/KunioTeamEditor.exe` и нажмите **+ Новая команда**. Настройте состав, характеристики, форму и суперудары.
+- Запустите `game/KunioEditor.exe` и на вкладке **Команды** нажмите **+ Новая команда**. Настройте состав, характеристики, форму и суперудары.
   Сохраните команду и перезапустите игру.
 - На вкладке **Графика** можно [рисовать по слоям](docs/ART_EDITOR.ru.md), менять эмблему и редактировать позы полевых игроков и вратарей.
 - На вкладке **Навыки** можно [собрать приём из фаз](docs/CUSTOM_SKILLS.ru.md), нарисовать кадры анимации и назначить приём игрокам.

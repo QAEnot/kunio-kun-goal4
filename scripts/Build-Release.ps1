@@ -1,4 +1,4 @@
-# E10.b: builds the release archive: the Windows game and team editor, the dedicated server (Windows x64 and Linux x64), the
+# E10.b: builds the release archive: the Windows game and content editor, the dedicated server (Windows x64 and Linux x64), the
 # classic content pack and the Russian instructions, in one zip (docs/BUILD.md; developer's rule 2026-12-10, docs/DECISIONS.md).
 #   ./scripts/Build-Release.ps1 [-Version 20261210-abc1234] [-Out artifacts/release] [-KeepPack] [-Mods <folder>]
 #   ./scripts/Build-Release.ps1 -ManifestsOnly <unpacked release folder>    (E30.f: only (re)write the components' manifests)
@@ -22,7 +22,7 @@ $repo = Split-Path $PSScriptRoot -Parent
 # E30.f: every component gets its manifest (docs/UPDATES.md section 3), written by tools/Kunio.ReleaseManifest with this build's game,
 # protocol and simulation versions: game/manifest.json (client: game/ without packs, mods and the editor's two files; with
 # Kunio.Updater.exe, E30.i),
-# game/manifest.editor.json (KunioTeamEditor.exe and .pck; the exe is the client's bytes), server/manifest.server-windows-x64.json
+# game/manifest.editor.json (KunioEditor.exe and .pck; the exe is the client's bytes), server/manifest.server-windows-x64.json
 # and server/manifest.server-linux-x64.json (the executable, its start script, server.default.conf, DEPLOY.md; never packs, key.txt
 # or server.conf). E30.v: server.conf is the operator's (edited, also by 'update ..'), so the manifests hold the untouched
 # server.default.conf; run-server.cmd/.sh create server.conf from it when there is none (a server downloaded into versions/<v>/).
@@ -38,6 +38,9 @@ function Write-Manifests([string]$release) {
     if ($LASTEXITCODE -ne 0) { throw 'tools/Kunio.ReleaseManifest failed to build.' }
     $tool = @('run', '--no-build', '--project', (Join-Path $repo 'tools/Kunio.ReleaseManifest'), '-c', 'Release', '--')
     $game = Join-Path $release 'game'
+    if (Test-Path -LiteralPath (Join-Path $game 'KunioTeamEditor.exe')) {
+        throw 'Legacy two-editor layout detected. Use the original release script for older archives.'
+    }
     $server = Join-Path $release 'server'
     $shared = @('server.default.conf', 'DEPLOY.md')
     $default = Join-Path $server 'server.default.conf'                     # -ManifestsOnly on a release built before E30.v
@@ -48,8 +51,8 @@ function Write-Manifests([string]$release) {
     $win = @(Get-ChildItem -LiteralPath $server -File -Filter 'Kunio.Game.Server*' | Where-Object { $_.Name -notlike 'manifest*' } | ForEach-Object Name)
     $linux = @(Get-ChildItem -LiteralPath (Join-Path $server 'linux') -File | ForEach-Object { 'linux/' + $_.Name })
     $runs = @(
-        @($game, 'client', 'windows-x64', 'Kunio.exe', @(), @('packs', 'mods', 'KunioTeamEditor.exe', 'KunioTeamEditor.pck')),
-        @($game, 'editor', 'windows-x64', 'KunioTeamEditor.exe', @('KunioTeamEditor.exe', 'KunioTeamEditor.pck'), @()),
+        @($game, 'client', 'windows-x64', 'Kunio.exe', @(), @('packs', 'mods', 'KunioEditor.exe', 'KunioEditor.pck')),
+        @($game, 'editor', 'windows-x64', 'KunioEditor.exe', @('KunioEditor.exe', 'KunioEditor.pck'), @()),
         @($server, 'server-windows-x64', 'windows-x64', 'Kunio.Game.Server.exe', ($win + 'run-server.cmd' + $shared), @()),
         @($server, 'server-linux-x64', 'linux-x64', 'linux/Kunio.Game.Server', ($linux + 'run-server.sh' + $shared), @())
     )
@@ -112,7 +115,7 @@ $checkedPack = & dotnet run --project (Join-Path $repo 'tools/Kunio.PackBuilder'
 if ($LASTEXITCODE -ne 0 -or !$checkedPack) { throw 'Content pack verification failed.' }
 $packInfo = $checkedPack | Select-Object -First 1
 
-# 2. The game and the team editor (Godot export; the editor is the same build under its own name).
+# 2. The game and the content editor (Godot export; the editor is the same build under its own name).
 & (Join-Path $PSScriptRoot 'Export-Client.ps1') -Out $root -Version 'game' -NoZip | Out-Null
 $game = Join-Path $root 'game'
 Move-Item -LiteralPath (Join-Path $root 'kunio-game') -Destination $game

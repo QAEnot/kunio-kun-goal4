@@ -147,8 +147,8 @@ public sealed class UpdateSmokeTests : IDisposable
             ["Kunio.pck"] = Text(120_000, 2),
             ["Kunio.Updater.exe"] = Noise(30_000, 3),
             ["data_Kunio.Client_windows_x86_64/Kunio.Game.Core.dll"] = Text(60_000, 4),
-            ["KunioTeamEditor.exe"] = exe,
-            ["KunioTeamEditor.pck"] = Text(8_000, 5),
+            ["KunioEditor.exe"] = exe,
+            ["KunioEditor.pck"] = Text(8_000, 5),
         };
         var server = new Dictionary<string, byte[]> { ["Kunio.Game.Server.exe"] = Noise(50_000, 6) };
         foreach ((string folder, Dictionary<string, byte[]> files) in new[] { ("game", game), ("server", server) })
@@ -170,8 +170,8 @@ public sealed class UpdateSmokeTests : IDisposable
             File.WriteAllBytes(Path.Combine(root, PackageManifest.FileName(component)), m.ToBytes());
             return m;
         }
-        PackageManifest client = Write("game", PackageManifest.Client, "Kunio.exe", game.Keys.Where(p => !p.StartsWith("KunioTeamEditor", StringComparison.Ordinal)));
-        PackageManifest editor = Write("game", PackageManifest.Editor, "KunioTeamEditor.exe", new[] { "KunioTeamEditor.exe", "KunioTeamEditor.pck" });
+        PackageManifest client = Write("game", PackageManifest.Client, "Kunio.exe", game.Keys.Where(p => !p.StartsWith("KunioEditor", StringComparison.Ordinal)));
+        PackageManifest editor = Write("game", PackageManifest.Editor, "KunioEditor.exe", new[] { "KunioEditor.exe", "KunioEditor.pck" });
         Write("server", PackageManifest.ServerWindowsX64, "Kunio.Game.Server.exe", server.Keys);
         return (dir, client, editor);
     }
@@ -283,7 +283,7 @@ public sealed class UpdateSmokeTests : IDisposable
         }
         Assert.False(Directory.Exists(Path.Combine(staging, "server")));
         Assert.False(Directory.Exists(layout.PartsDir(Harness.Version)));
-        int editorExe = 1 + editorManifest.Files.ToList().FindIndex(f => f.Path == "KunioTeamEditor.exe");
+        int editorExe = 1 + editorManifest.Files.ToList().FindIndex(f => f.Path == "KunioEditor.exe");
         Assert.DoesNotContain(taker.Got<PackageChunk>(), c => c.Package == 1 && c.File == editorExe);
         Assert.DoesNotContain(taker.Got<PackageChunk>(), c => c.Package == 2);
         Assert.Contains(room.Log, l => l.Contains("(taker) takes the update: client, editor"));

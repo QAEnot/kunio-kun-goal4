@@ -152,7 +152,7 @@ A `patch` file is JSON:
 
 ### 3.5 Teams (E7.h)
 
-Design: research/notes/TEAM_DATA.md (E7.c), decisions of 2026-12-10 (docs/DECISIONS.md). A team file **adds** a team to the
+Design: research/notes/TEAM_DATA.md (E7.c). A team file **adds** a team to the
 registry (§3.19); it never replaces a classic team or another pack's team. Core does not read team data by the original's team id
 any more but from a per-side team record built from this file (E7.i), so the number of teams is not limited by the ROM and the
 same team may play on both sides.
@@ -296,7 +296,7 @@ those banks. Rules fixed now:
 
 ### 3.8 Local music (E39.a)
 
-Open KunioEditor.exe for Home or KunioTeamEditor.exe to go straight to Teams. With Godot use
+Open KunioEditor.exe for Home or KunioEditor.exe -- --team-editor to go straight to Teams. With Godot use
 --content-editor after the argument separator. The Home page previews the pitch and stands of a saved
 design. Choose the human and CPU teams, a stadium and optionally a track. Test in game starts a separate
 local Kunio.exe using the same pack and mods. The two halves last 60 seconds each, without overtime,

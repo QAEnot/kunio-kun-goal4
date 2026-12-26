@@ -2,8 +2,7 @@
 
 E29. The developer, 2026-12-16: the dedicated server is managed through a **web panel built into the server and a CLI over the
 same API**; access **only through an SSH tunnel**; one room per server for now; server notices to the players (no chat); bans by
-IP and by name kept across restarts; live config without rewriting `server.conf`. Decisions: [DECISIONS.md](DECISIONS.md),
-cards: [E29](../tasks/E29-server-admin/GROUP.md). The netplay protocol is [NETPLAY.md](NETPLAY.md); this file adds an operator
+IP and by name kept across restarts; live config without rewriting `server.conf`. The netplay protocol is [NETPLAY.md](NETPLAY.md); this file adds an operator
 channel next to it and changes nothing for the players except §9 (notices, new close reasons).
 
 E37 removes the old `--admin <name>` option. Delete it from the launch command or remove the

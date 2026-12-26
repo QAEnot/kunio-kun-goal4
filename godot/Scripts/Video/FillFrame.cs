@@ -13,31 +13,6 @@ namespace Kunio.Client.Video;
 /// </summary>
 public partial class FillFrame : TextureRect
 {
-    // Only the content rectangle is uploaded. All margins use the separate frame texture.
-    internal void ConvertPixels((int X, int Y, int Width, int Height) content, int canvasWidth, bool extra,
-        byte[] indices, byte[] colours, byte[] output)
-    {
-        byte[] system = Boot.KunioSession.Palette!;
-        for (int i = 0; i < 256; i++)
-        {
-            if (extra && i >= 64) Buffer.BlockCopy(colours, (i - 64) * 3, _lut, i * 3, 3);
-            else Buffer.BlockCopy(system, (i & 0x3F) * 3, _lut, i * 3, 3);
-        }
-        ReadOnlySpan<byte> lut = _lut;
-        for (int y = 0; y < content.Height; y++)
-        {
-            ReadOnlySpan<byte> row = indices.AsSpan((content.Y + y) * canvasWidth + content.X, content.Width);
-            Span<byte> rgb = output.AsSpan(y * content.Width * 3, content.Width * 3);
-            for (int x = 0, o = 0; x < row.Length; x++, o += 3)
-            {
-                int c = row[x] * 3;
-                rgb[o] = lut[c]; rgb[o + 1] = lut[c + 1]; rgb[o + 2] = lut[c + 2];
-            }
-        }
-    }
-
-    private readonly byte[] _lut = new byte[256 * 3];
-
     private byte[] _frameKits = Array.Empty<byte>();                           // E19.j: teams and kit colours the frame's tile shows
     private readonly byte[] _frameSeen = new byte[2 + 2 * 12];
     private int _frameStable;
@@ -49,14 +24,12 @@ public partial class FillFrame : TextureRect
     {
         // Without T358's players (the original's menus draw the original's players) the placeholder stays.
         if (Boot.KunioSession.SpriteImage is not { } sprites || !match.HasExtraColours) return true;
-        int[] teams = { Kunio.Game.Presentation.Modern.SpritePalettes.TeamOf(match.Ram, 0), Kunio.Game.Presentation.Modern.SpritePalettes.TeamOf(match.Ram, 1) };
         Span<byte> seen = stackalloc byte[_frameSeen.Length];
-        var kits = new byte[2][];
         for (int side = 0; side < 2; side++)
         {
-            seen[side] = (byte)teams[side];
-            kits[side] = colours.AsSpan(side * Kunio.Game.Presentation.Modern.SpritePalettes.RowColours * 3 + 9, 12).ToArray();   // T358's kit slots
-            kits[side].CopyTo(seen.Slice(2 + side * 12));
+            seen[side] = (byte)Kunio.Game.Presentation.Modern.SpritePalettes.TeamOf(match.Ram, side);
+            int start = side * Kunio.Game.Presentation.Modern.SpritePalettes.RowColours * 3 + 9;
+            colours.AsSpan(start, 12).CopyTo(seen.Slice(2 + side * 12));
         }
         if (seen.SequenceEqual(_frameKits)) { _frameStable = 0; return true; }
         _frameStable = seen.SequenceEqual(_frameSeen) ? _frameStable + 1 : 0;
@@ -64,6 +37,9 @@ public partial class FillFrame : TextureRect
         if (_frameStable < 30) return _frameKits.Length > 0;
         _frameKits = seen.ToArray();
         _frameStable = 0;
+        // Allocate the tile inputs only after a stable change.
+        int[] teams = [seen[0], seen[1]];
+        byte[][] kits = [seen.Slice(2, 12).ToArray(), seen.Slice(14, 12).ToArray()];
         if (Kunio.Client.Video.SpriteFrameArt.Build(sprites, teams, kits) is not { } tile) return true;
         SetTile(tile);
         string what = $"sprites {tile.GetWidth()}x{tile.GetHeight()}, teams {teams[0]} #{kits[0][0]:X2}{kits[0][1]:X2}{kits[0][2]:X2}, {teams[1]} #{kits[1][0]:X2}{kits[1][1]:X2}{kits[1][2]:X2}";

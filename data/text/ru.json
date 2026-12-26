@@ -1436,7 +1436,7 @@
         "net.update.needed_info": "Чтобы играть или смотреть матч, нужна версия сервера; без неё видны только сведения о комнате.",
         "net.update.none": "Сервер не раздаёт обновления.",
         "net.update.client": "Игра",
-        "net.update.editor": "Редактор команд",
+        "net.update.editor": "Редактор контента",
         "net.update.server": "Сервер {0}",
         "net.update.have": "{0} {1} уже есть",
         "net.update.get": "Скачать выбранное",
