@@ -37,6 +37,8 @@ namespace Kunio.Game.Net.Authentication
 
         /// <summary>E30.g: the Hello's platform (<c>windows-x64</c>, <c>linux-x64</c>), null when not sent.</summary>
         public string? Platform { get; }
+        internal bool Invited { get; set; }
+        internal bool WatchOnly { get; set; }
         public bool AcceptsReports { get; internal set; }
 
         public ushort Protocol { get; }
@@ -255,7 +257,16 @@ namespace Kunio.Game.Net.Authentication
                 return;
             }
 
-            byte[] expected = _key.ClientProof(p.ServerNonce, auth.ClientNonce, p.Name);
+            var direct = _transport as LiteNetTransport;
+            RoomKey key = direct?.Ticket(peer) ?? _key;
+            bool invited = key.TicketId != null, watch = false;
+            if (invited && direct?.Invitations?.Redeem(key, false, out watch) != true)
+            {
+                Reject(peer, p, CloseReason.BadKey, "expired invitation");
+                return;
+            }
+            if (watch) p.Wish = HelloRole.Watch;
+            byte[] expected = key.ClientProof(p.ServerNonce, auth.ClientNonce, p.Name);
             if (!RoomKey.Same(expected, auth.Proof))
             {
                 Limiter.Fail(address, now);
@@ -286,20 +297,27 @@ namespace Kunio.Game.Net.Authentication
             }
 
             int playerId = FreePlayerId();
-            if (playerId == 0)
+            if (playerId == 0 || (watch && role != HelloRole.Watch))
             {
                 Reject(peer, p, CloseReason.Full, "room full");
                 return;
             }
 
+            if (invited && direct?.Invitations?.Redeem(key, true, out watch) != true)
+            {
+                Reject(peer, p, CloseReason.BadKey, "expired invitation");
+                return;
+            }
             var token = new byte[Welcome.TokenSize];
             _random(token);
             _peers.Remove(peer);
             var welcomed = new AuthenticatedPeer(peer, (byte)playerId, p.Name, token, role, p.GameVersion, p.FloorOnly, p.Platform,
                 p.Protocol, p.Simulation);
+            welcomed.Invited = invited;
+            welcomed.WatchOnly = watch;
             welcomed.AcceptsReports = p.AcceptsReports;
             _done[peer] = welcomed;
-            Send(peer, new Welcome(playerId, _key.ServerProof(auth.ClientNonce, p.ServerNonce), token));
+            Send(peer, new Welcome(playerId, key.ServerProof(auth.ClientNonce, p.ServerNonce), token));
             Authenticated?.Invoke(welcomed);
         }
 

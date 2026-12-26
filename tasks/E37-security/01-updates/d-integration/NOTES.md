@@ -1,3 +1,0 @@
-# E37.1.d
-
-Signed fixtures for client, editor and server. Added untrusted publisher and next-protocol cases, retaining decline, spectator, install and digest coverage. Test-UpdateRelease provisions a temporary test publisher via Git for Windows OpenSSL in an isolated work directory. 4/4 UpdateSmokeTests and 3/3 UpdateReleaseTests passed. The initial wider run reported 14/15. The previously recorded E33.b failure AnotherSimulationIsWelcomedFloorOnlyAndOfferedThePackagesOfItsPlatform still uses 9 as a future protocol when CurrentProtocol is 9. Left that baseline test untouched and checked the actual next protocol with the new test. Standalone updater passed 9/9 in E37.1.c.1. Packaged release smoke pending final review.

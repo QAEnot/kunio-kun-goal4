@@ -114,13 +114,13 @@ public sealed class MatchSettingsScreen : UiScreen
         {
             if (Editing)
             {
-                int m = Math.Clamp(_s.Custom + delta, MinMinutes, MaxMinutes);
+                int m = MinMinutes + Cycle(_s.Custom - MinMinutes, delta, MaxMinutes - MinMinutes + 1);
                 if (m == _s.Custom) return false;
                 _s.Custom = m;
                 Picked = true;
                 return true;
             }
-            int c = Math.Clamp(_s.HalfChoice + delta, 0, Fixed.Length);
+            int c = Cycle(_s.HalfChoice, delta, Fixed.Length + 1);
             if (c == _s.HalfChoice) return false;
             _s.HalfChoice = c;
             Picked = true;
@@ -170,6 +170,15 @@ public sealed class MatchSettingsScreen : UiScreen
             {
                 int w = UiCanvas.Measure(values[i]);
                 bool own = i == values.Length - 1;
+                int choice = i;
+                _s.Hit(x - 3, Y - 2, w + 6, 12, (click, _) =>
+                {
+                    _s.Focus = _s.Elements.IndexOf(this);
+                    if (!click) return;
+                    if (own && Editing) Step(1);
+                    else { _s.HalfChoice = choice; Editing = own; Picked = true; }
+                    _s.PlaySound(ChooseSound);
+                });
                 canvas.Text(x, Y, values[i], UiColors.Choice(i == _s.HalfChoice, Picked, bright: false));
                 if (i == _s.HalfChoice && Picked) canvas.PickedMark(x, Y, values[i]);          // E22.o
                 if (i == _s.HalfChoice && focused)

@@ -35,15 +35,15 @@ namespace Kunio.Game.Core.Sprites
         public static readonly int[] PrgBanks = { 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x20, 0x21, 0x22, 0x23, 0x24 };
 
         /// <summary>E14.q: banks an image may hold since then: the type-6 and type-9 records ($28: emblems, flags, vehicles, the monk), the
-        /// menu records ($29, $2A, E18.d), the presentation screen's tables ($16, E18.e) and the ball's first records ($25, E18.g). Older
-        /// images lack them and draw none of these.</summary>
-        public static readonly int[] OptionalPrgBanks = { 0x16, 0x25, 0x28, 0x29, 0x2A };
+        /// menu records ($29, $2A, E18.d), the presentation screen's tables ($16, E18.e) and the ball's first records ($25, E18.g). The shot
+        /// scripts, remaining ball records and tile banks ($1F, $26-$27, $30-$33) are optional since E42.aa.</summary>
+        public static readonly int[] OptionalPrgBanks = { 0x16, 0x1F, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x30, 0x31, 0x32, 0x33 };
 
         /// <summary>E18.d: object types of the hack's menu screens (20:$800F record pointers, 20:$9040 tile uploaders by type).</summary>
         public const int PlayerType = 0, BallType = 1, MenuType = 5, PresentationType = 6, VictoryType = 7, LogoType = 8, MonkType = 9;
 
-        /// <summary>E18.g: the ball frames whose records are in bank $25 (20:$810D: bank $25 below $55, $26 below $AA, else $27); the image
-        /// holds only these (the menus' ball is frame 0).</summary>
+        /// <summary>E18.g: the ball frames whose records are in bank $25 (20:$810D: bank $25 below $55, $26 below $AA, else $27); older images
+        /// hold only these (the menus' ball is frame 0).</summary>
         public const int MenuBallFrames = 0x55;
         private const int BallBank = 0x25;
 
@@ -211,8 +211,8 @@ namespace Kunio.Game.Core.Sprites
             // E18.e: the flags, vehicles, monk and VS logo.
             foreach (int unit in full.PresentationUnits()) units.Add(unit);
 
-            // E18.g: the menus' ball.
-            foreach (int unit in full.BallUnits()) units.Add(unit);
+            // 20:91A0 can switch to the alternate CHR while $0525 is active.
+            foreach (int unit in full.BallUnits(256, true)) units.Add(unit);
 
             // E18.q: the boy of the intro logo.
             foreach (int unit in full.LogoUnits()) units.Add(unit);
@@ -265,13 +265,22 @@ namespace Kunio.Game.Core.Sprites
         /// <summary>Bit 16 of a script address from <see cref="PlayerScript"/>: the movement index &amp; $7F is $46 or more, and the hack
         /// maps bank $1E at $A000 instead of $1D (FE:$0EE5: CMP #$46, BCS; the ball, object 12, gets $1F).</summary>
         public const int HighScripts = 0x10000;
+        private const int BallScripts = 0x20000;
+
+        /// <summary>Older packs contain only the menu ball.</summary>
+        public bool HasSuperShots => _prg.ContainsKey(0x1F) && _prg.ContainsKey(0x25) &&
+            _prg.ContainsKey(0x26) && _prg.ContainsKey(0x27) && _prg.ContainsKey(0x30) &&
+            _prg.ContainsKey(0x31) && _prg.ContainsKey(0x32) && _prg.ContainsKey(0x33);
+
+        /// <summary>1C:8300, object 12. The second window for shot scripts is bank $1F.</summary>
+        public int BallScript(int id) => BallScripts | Word(0x1C, 0x8300 + (id & 0x7F) * 2);
 
         /// <summary>A script byte as the interpreter 1C:$8000 reads it: bank $1C at $8000, at $A000 bank $1D, or $1E with
         /// <see cref="HighScripts"/> in <paramref name="address"/>.</summary>
         public byte Script(int address)
         {
             int cpu = address & 0xFFFF;
-            return Prg(cpu < 0xA000 ? 0x1C : (address & HighScripts) != 0 ? 0x1E : 0x1D, cpu);
+            return Prg(cpu < 0xA000 ? 0x1C : (address & BallScripts) != 0 ? 0x1F : (address & HighScripts) != 0 ? 0x1E : 0x1D, cpu);
         }
 
         /// <summary>The script of a player (interpreter 1C:$8000): table 1C:$8200 entry (index × 2) &amp; $FF, big-endian; a script that
@@ -372,8 +381,9 @@ namespace Kunio.Game.Core.Sprites
             switch (type)
             {
                 case 0: case 4: return PlayerFrame(frame, pieces);
-                case BallType when frame < MenuBallFrames:
-                    return Record(BallBank, B20(0x8700 + frame) << 8 | B20(0x8800 + frame), pieces);
+                case BallType:
+                    int bank = B20(0x810D + (frame < 0x55 ? 0 : frame < 0xAA ? 1 : 2));
+                    return Record(bank, B20(0x8700 + frame) << 8 | B20(0x8800 + frame), pieces);
                 case MenuType when frame >= MenuOwnFrames: return PlayerFrame(frame, pieces);
                 case MenuType: return Record(0x29, B20(0x8930 + frame) << 8 | B20(0x8A30 + frame), pieces);
                 case VictoryType:
@@ -424,7 +434,7 @@ namespace Kunio.Game.Core.Sprites
                 case MonkType:
                     return Chr(1, 0x50 + ((frame & 0x7C) >> 2) + (tile >> 6), tile);
                 case BallType:
-                    return Chr(1, (((frame & 0xF0) >> 2) + (tile >= 0x80 ? 2 : 0)) & 0xFE | (tile >> 6 & 1), tile);
+                    return BallTile(frame, tile, false);
                 default:
                     return PlayerTile(team, character, frame, tile, keeper);
             }
@@ -436,14 +446,33 @@ namespace Kunio.Game.Core.Sprites
         /// <summary>E18.g: whether the image holds the menus' ball (built since E18.g).</summary>
         public bool HasMenuBall => _prg.ContainsKey(BallBank) && BallUnits().All(u => _hasChr(u * ChrUnit));
 
-        // The CHR units of the ball frames below MenuBallFrames.
-        private IEnumerable<int> BallUnits()
+        /// <summary>20:91A0, mapper nibble 8 for the alternate frames of $1E.</summary>
+        public int BallTile(int frame, byte tile, bool alternate) =>
+            Chr(alternate ? 8 : 1, ((frame & 0xF0) >> 2) | (tile >> 6), tile);
+
+        /// <summary>1A:9F00-9F79. Four RGB triples for slots 12-15 of sprite row zero.</summary>
+        public void BallColours(int frame, byte surface, bool alternate, Span<byte> rgb)
+        {
+            int group = frame < 0x10 ? 0 : frame < 0x60 ? 1 : frame < 0xB0 ? 2 : 3;
+            int bank = B1A(0x9FE0 + group), x = (frame - B1A(0x9FE4 + group)) & 255;
+            int hi = B1A(0x9FF0 + (x & 7)) + (x >> 3) * 3;
+            int address = (hi << 8) | B1A(0x9FF8 + (x & 7));
+            address += surface >= 0x80 ? 0x20 : surface >= 0x40 ? 0x10 : 0;
+            if (alternate) address += 0x30;
+            for (int i = 0; i < 12; i++) rgb[i] = Prg(bank, address + i);
+        }
+
+        private IEnumerable<int> BallUnits(int count = MenuBallFrames, bool includeAlternate = false)
         {
             var pieces = new List<T358Piece>();
-            for (int frame = 0; frame < MenuBallFrames; frame++)
+            for (int frame = 0; frame < count; frame++)
             {
                 if (!ObjectFrame(BallType, frame, pieces)) continue;
-                foreach (T358Piece p in pieces) yield return ObjectTile(BallType, frame, p.Tile, 0, 0, false) / ChrUnit;
+                foreach (T358Piece p in pieces)
+                {
+                    yield return BallTile(frame, p.Tile, false) / ChrUnit;
+                    if (includeAlternate) yield return BallTile(frame, p.Tile, true) / ChrUnit;
+                }
             }
         }
 

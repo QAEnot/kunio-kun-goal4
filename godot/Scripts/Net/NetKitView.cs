@@ -27,7 +27,7 @@ public partial class NetKitView : UiScreenView
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
-        NetClient client = NetSession.Acting!;                                 // E31.f
+        NetClient client = Wishes.Client;
         LobbyState lobby = client.Lobby!;
         MatchConfig config = lobby.Config;
         int side = NetSession.SideOf(client.HumanNumber), team = config.Team(side);

@@ -71,11 +71,19 @@ public sealed class NetDebugMenuScreen : UiScreen
         int bot = BotAt(Cursor);
         if (Cursor == 0 && step != 0)
         {
-            Settings.Count += step;
+            Settings.Count = 1 + UiElement.Cycle(Settings.Count - 1, step, DebugRoomSettings.MaxBots);
             Changed?.Invoke();
         }
         else if (bot >= 0 && step != 0)
         {
+            BotLag lag = Settings.Bots[bot];
+            (int value, int max, int increment) = Column switch
+            {
+                0 => (lag.Ping, DebugRoomSettings.MaxPing, DebugRoomSettings.PingStep),
+                1 => (lag.Jitter, DebugRoomSettings.MaxJitter, DebugRoomSettings.JitterStep),
+                _ => (lag.Loss, DebugRoomSettings.MaxLoss, DebugRoomSettings.LossStep)
+            };
+            if (value == 0 && step < 0 || value == max && step > 0) step = -step * (max / increment);
             Settings.Change(bot, Column, step);
             Changed?.Invoke();
         }
@@ -112,6 +120,11 @@ public sealed class NetDebugMenuScreen : UiScreen
 
         public override void Draw(UiCanvas canvas, bool focused)
         {
+            if (!_s.InRoom) _s.Hit(24, CountY - 2, 152, 12, (click, at) =>
+            {
+                _s.Cursor = 0;
+                if (click) _s.Command(at < 116 ? PadBits.Left : PadBits.Right);
+            });
             canvas.Text(24, CountY, _s.Text["net.debug.count"], UiColors.Other);
             canvas.Text(ColumnX[0], CountY, _s.InRoom ? _s.Settings.Count.ToString(CultureInfo.InvariantCulture)
                 : "◀ " + _s.Settings.Count.ToString(CultureInfo.InvariantCulture) + " ▶", UiColors.Text);
@@ -124,6 +137,13 @@ public sealed class NetDebugMenuScreen : UiScreen
             for (int i = 0; i < _s.Settings.Count; i++)
             {
                 int y = BotTop + BotStep * i;
+                int row = i + 1;
+                _s.Hit(16, y - 1, 228, BotStep, (click, at) =>
+                {
+                    _s.Cursor = row;
+                    _s.Column = at < ColumnX[1] - 4 ? 0 : at < ColumnX[2] - 4 ? 1 : 2;
+                    if (click) _s.Command(at < ColumnX[_s.Column] + 10 ? PadBits.Left : PadBits.Right);
+                });
                 bool here = _s.Cursor == i + 1;
                 canvas.Text(24, y, _s.Names[i], UiColors.Text);
                 for (int c = 0; c < 3; c++)
@@ -134,6 +154,12 @@ public sealed class NetDebugMenuScreen : UiScreen
             for (int a = 0; a < _s._items.Length; a++)
             {
                 int y = ActionsY + ActionStep * a;
+                int action = _s.Settings.Count + 1 + a;
+                _s.Hit(16, y - 1, 228, ActionStep, (click, _) =>
+                {
+                    _s.Cursor = action;
+                    if (click) _s.Command(PadBits.A);
+                });
                 canvas.Text(24, y, _s.Text[_s._items[a] switch
                 {
                     Item.Apply => "net.debug.apply",

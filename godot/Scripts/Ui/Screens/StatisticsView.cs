@@ -12,12 +12,18 @@ public partial class StatisticsView : UiScreenView
     private string? _selected;
     protected override byte Tune => 0;
 
+    internal static ReviewEntry[] Archive(string? series)
+    {
+        string root = Debug.FlowPilot.ReportDirectory ?? ProjectSettings.GlobalizePath("user://referee");
+        return ReviewEntry.Archive(series == null ? root : System.IO.Path.Combine(root, series), series);
+    }
+
     public static void Open(UiScreenView parent, ReviewEntry[]? room = null, (string Series, string Match)? recording = null)
     {
         if (!parent.ReadPads) return;
         var view = new StatisticsView
         {
-            _entries = room ?? ReviewEntry.Archive(Debug.FlowPilot.ReportDirectory ?? ProjectSettings.GlobalizePath("user://referee"), recording?.Series),
+            _entries = room ?? Archive(recording?.Series),
             _selected = recording?.Match ?? (room is { Length: > 0 } ? room[0].Report.MatchId : null)
         };
         parent.ReadPads = false;
@@ -27,6 +33,19 @@ public partial class StatisticsView : UiScreenView
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         var screen = new StatisticsScreen(ClientText.For(settings), _entries, _selected);
+        screen.OpenHtml += (entry, series) =>
+        {
+            try
+            {
+                string root = Debug.FlowPilot.ReportDirectory ?? ProjectSettings.GlobalizePath("user://referee");
+                string path = series ? MatchHtml.SaveSeries(root, entry.Report.SeriesId, _entries) : entry.SaveHtml(root);
+                var result = OS.ShellOpen(path);
+                if (result == Error.Ok) return true;
+                GD.PrintErr($"Cannot open {path}: {result}");
+            }
+            catch (System.Exception e) { GD.PrintErr($"Cannot open match report: {e.Message}"); }
+            return false;
+        };
         screen.Closed += () =>
         {
             ReadPads = false;

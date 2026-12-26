@@ -20,13 +20,15 @@ internal sealed class MatchArchive : IDisposable
     private List<JournalEntry> _pending = new();
     private bool _checkpoint;
     private readonly Task _writer;
+    private readonly DateTime _started = DateTime.UtcNow;
+    private MatchReview? _finished;
 
     public MatchArchive(string root, string series, string id)
     {
         _writer = Task.Run(() => Write(root, series, id));
     }
 
-    public void Enqueue(MatchReport report, JournalEntry[] events)
+    public void Enqueue(MatchReport report, JournalEntry[] events, MatchReview? finished)
     {
         if (_writer.IsFaulted) _writer.GetAwaiter().GetResult();
         lock (_gate)
@@ -34,6 +36,7 @@ internal sealed class MatchArchive : IDisposable
             if (_pending.Count + events.Length > 16384) throw new IOException("Match journal queue full");
             _pending.AddRange(events);
             _latest = report;
+            _finished = finished;
             _checkpoint |= report.Status != "live" || report.Step % 100 == 0;
         }
         _ready.Writer.TryWrite(true);
@@ -41,7 +44,7 @@ internal sealed class MatchArchive : IDisposable
 
     private async Task Write(string root, string series, string id)
     {
-        string folder = Path.Combine(root, series, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + "-" + id);
+        string folder = Path.Combine(root, series, _started.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + "-" + id);
         Directory.CreateDirectory(folder);
         using var log = new StreamWriter(Path.Combine(folder, "events.jsonl"), false, new UTF8Encoding(false));
         await foreach (var _ in _ready.Reader.ReadAllAsync())
@@ -64,6 +67,21 @@ internal sealed class MatchArchive : IDisposable
             byte[] data = JsonSerializer.SerializeToUtf8Bytes(latest, Json);
             if (checkpoint) Commit(Path.Combine(folder, "summary.json"), data, latest.Status == "live");
             Commit(Path.Combine(root, "current.json"), data, latest.Status == "live");
+        }
+        // A failed HTML export must not prevent delivery of the result to the room.
+        if (_finished == null) return;
+        Export(() => MatchHtml.Save(root, _finished, _started.ToLocalTime()));
+        if (_finished.Report.Mode == "minibattle")
+            Export(() => MatchHtml.SaveSeries(root, series));
+
+        static void Export(Action save)
+        {
+            try { save(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
+                or InvalidOperationException or OverflowException)
+            {
+                Console.Error.WriteLine($"Match HTML export failed: {e.Message}");
+            }
         }
     }
 

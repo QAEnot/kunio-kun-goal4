@@ -35,6 +35,8 @@ namespace Kunio.Game.Core.Flow
         private readonly byte[] _presses = new byte[4];
         private readonly byte[] _guard = new byte[2];
         private byte _restart, _setPiece;
+        // E42.ac: high nibble of the set-piece timer byte. Zero keeps old snapshots valid.
+        internal byte RestartCall { get; set; }
         private int _distance;
 
         /// <summary>`$078F`: frames the held-pass shot keeps flying as a shot (0: no such shot).</summary>
@@ -68,7 +70,7 @@ namespace Kunio.Game.Core.Flow
             if (bytes.Length < Size) throw new ArgumentException($"{Size} bytes.", nameof(bytes));
             _presses.CopyTo(bytes);
             bytes[4] = _restart;
-            bytes[5] = _setPiece;
+            bytes[5] = (byte)(_setPiece | RestartCall << 4);
             bytes[6] = _guard[0];
             bytes[7] = _guard[1];
             bytes[8] = Float;
@@ -82,11 +84,13 @@ namespace Kunio.Game.Core.Flow
             if (bytes.Length < Size) throw new ArgumentException($"{Size} bytes.", nameof(bytes));
             for (int pad = 0; pad < 4; pad++)
                 if (bytes[pad] > 0x0F) throw new ArgumentException("Unknown press counter.", nameof(bytes));
-            if (bytes[4] > 5 || bytes[5] > 5 || bytes[6] > 4 || bytes[7] > 4 || bytes[10] != None && bytes[10] >= 12)
+            if (bytes[4] > 5 || (bytes[5] & 15) > 5 || (bytes[5] >> 4) > RestartCalls.Waiting ||
+                bytes[6] > 4 || bytes[7] > 4 || bytes[10] != None && bytes[10] >= 12)
                 throw new ArgumentException("Unknown pass state.", nameof(bytes));
             bytes.Slice(0, 4).CopyTo(_presses);
             _restart = bytes[4];
-            _setPiece = bytes[5];
+            _setPiece = (byte)(bytes[5] & 15);
+            RestartCall = (byte)(bytes[5] >> 4);
             _guard[0] = bytes[6];
             _guard[1] = bytes[7];
             Float = bytes[8];
@@ -181,7 +185,7 @@ namespace Kunio.Game.Core.Flow
         {
             Lead(ram);
             Float = 0;
-            if (ram[0x5C] != 0 || _restart != 0) return;                         // $0759: open play (12:8709)
+            if (ram[0x5C] != 0 || _restart != 0 || RestartCall != 0) return;     // no held-A conversion on a restart
             if (ram[0x459 + Ball] != 0x84) return;
             int owner = ram[0x4D6], presses, hold;
             if (ClassicStepState.Current?.Humans is { } humans)

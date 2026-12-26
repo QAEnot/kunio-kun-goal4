@@ -185,7 +185,7 @@ public partial class StadiumEditor
         {
             _playClip.Text = on ? L("Пауза", "Pause") : L("Смотреть", "Preview");
             if (!on && _previewIndex >= 0 && Targets.Length == 1) PickCel(_previewIndex, false, false);
-            if (on) _clipTime = _timings.Take(_celIndex).Sum() / 60.0;
+            if (on) _clipTime = _timings.Take(_celIndex).Sum() / (double)_previewRate;
             TickAnimation(0);
         };
         playback.AddChild(_timing);
@@ -194,7 +194,7 @@ public partial class StadiumEditor
         Options(_activation, i => ChangeClip(_clip with { Trigger = (ClipTrigger)i }, _celIndex),
             L("Всегда", "Always"), L("Любой гол", "Any goal"), L("Гол хозяев", "Home goal"),
             L("Гол гостей", "Away goal"), L("Промах", "Miss"), L("Победа", "Victory"));
-        var activation = Row(side, _loopMode, _activation);
+        Row(side, _loopMode, _activation);
         var palette = new GridContainer { Columns = 16 };
         palette.AddThemeConstantOverride("h_separation", 2);
         palette.AddThemeConstantOverride("v_separation", 2);
@@ -229,7 +229,8 @@ public partial class StadiumEditor
         {
             Frames = _clip.Frames.Select(c => new StadiumCel(CurrentCel.Ticks, c.Pixels)).ToArray()
         }, _celIndex));
-        _animationControls = [files, size, activation, frames];
+        _animationControls = [files, size];
+        _frameControls = frames;
         _clipStatus.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         var bottom = Row(body, _clipStatus);
         AddButton(bottom, L("Отмена", "Cancel"), win.Hide);
@@ -259,6 +260,12 @@ public partial class StadiumEditor
     private void ApplyAnimation()
     {
         _drawing.Finish();
+        if (_pixelSource == PixelSource.Commentator)
+        {
+            _applyPortrait!(_clip.Copy());
+            _clipWindow!.Hide();
+            return;
+        }
         if (_pixelSource != PixelSource.Animation) { ApplyFixedPixels(); return; }
         if (!_clip.Frames.Any(f => f.Pixels.Span.IndexOfAnyExcept((byte)0) >= 0))
         {

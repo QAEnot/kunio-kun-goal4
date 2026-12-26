@@ -24,6 +24,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Game.Audio\Game.Audio.csproj" />
+    <ProjectReference Include="..\..\src\Game.Content\Game.Content.csproj" />
+    <ProjectReference Include="..\..\src\Kunio.Nsf\Kunio.Nsf.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
 
 </Project>

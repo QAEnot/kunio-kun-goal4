@@ -22,7 +22,8 @@ public sealed class RefereeTests : IDisposable
         Directory.Delete(_dir, true);
     }
 
-    private MatchReferee Start(MatchConfig? config = null, ClassicPrgRom? rom = null)
+    private MatchReferee Start(MatchConfig? config = null, ClassicPrgRom? rom = null, bool career = false,
+        Guid? series = null, int game = 1)
     {
         config ??= new MatchConfig(hostTeam: 1);
         if (rom == null)
@@ -40,7 +41,7 @@ public sealed class RefereeTests : IDisposable
         for (int i = 0; i < 12; i++) _ram[0x532 + i] = (byte)(i / 2);
         _humans.SetObject(1, 1);
         _humans.SetObject(2, 0);
-        return _referee = new MatchReferee(_dir, teams, Strings.Create("ru"), config, [-1, -1], names, Guid.NewGuid(), 1);
+        return _referee = new MatchReferee(_dir, teams, Strings.Create("ru"), config, [-1, -1], names, series ?? Guid.NewGuid(), game, career);
     }
 
     private void Step(params MatchFact[] facts) => _referee!.Record(_ram, _humans, facts);
@@ -57,6 +58,200 @@ public sealed class RefereeTests : IDisposable
 
     private static JsonElement Stats(JsonElement report, int side) => report.GetProperty("teams")[side].GetProperty("stats");
     private static int N(JsonElement obj, string name) => obj.GetProperty(name).GetInt32();
+
+    [Fact]
+    public void FinalRoomReviewIncludesLeadersFromAllGames()
+    {
+        var series = Guid.NewGuid();
+        var config = new MatchConfig(winTarget: 2);
+        for (int game = 1; game <= 2; game++)
+        {
+            var referee = Start(config, series: series, game: game);
+            _ram[0x52E] = 1;
+            Step(new MatchFact(MatchAction.Goal, 0));
+            referee.End(true);
+            var review = Assert.IsType<MatchReview>(MatchReview.Decode(referee.ExportResult()));
+            if (game == 1) Assert.Null(review.Leaders);
+            else
+            {
+                var leaders = Assert.IsType<MinibattleLeaders>(review.Leaders);
+                Assert.Equal(2, leaders.Games);
+                Assert.Equal(2, Assert.Single(leaders.Scorers).Count);
+            }
+        }
+    }
+
+    [Fact]
+    public void OneSeriesPageUpdatesAcrossHostChangesDrawsAndAbandonment()
+    {
+        var series = Guid.NewGuid();
+        string folder = Path.Combine(_dir, "reports");
+        string SeriesFile() => Assert.Single(Directory.GetFiles(folder, "серия_минибаттл_*.html"));
+        Start(series: series);
+        _ram[0x52F] = 1;
+        Step(new MatchFact(MatchAction.Goal, 1, 1));
+        _referee!.End(true);
+        string file = SeriesFile();
+        Assert.EndsWith($"_{series.ToString("N")[..8]}.html", file);
+        Assert.Contains("Матчей — 1", File.ReadAllText(file));
+        Start(new MatchConfig(hostTeam: 0), series: series, game: 2);
+        _ram[0x52E] = 2;
+        Step(new MatchFact(MatchAction.Goal, 0), new(MatchAction.Goal, 0), new(MatchAction.Goal, 1, 1));
+        _referee!.End(true);
+        Start(series: series, game: 3);
+        _ram[0x52E] = 1;
+        Step(new MatchFact(MatchAction.Goal, 0), new(MatchAction.Goal, 1, 1));
+        _referee!.End(true);
+        Assert.Equal(file, SeriesFile());
+        string html = File.ReadAllText(file);
+        Assert.Contains("Матчей — 3", html);
+        Assert.Contains("Ничьих — 1", html);
+        Assert.Contains("<b>2 : 0</b>", html);
+        Assert.Contains("<b>4</b>Голы с игры<b>2</b>", html);
+        Assert.Contains("Ваня\n&lt;1&gt;", html);
+        Assert.DoesNotContain("Неполная серия", html);
+        Assert.Equal(3, Directory.GetFiles(folder, "минибаттл_*.html").Length);
+        Start(series: series, game: 4);
+        Step();
+        _referee!.End(false);
+        Assert.Equal(html, File.ReadAllText(SeriesFile()));
+        File.Delete(file);
+        Assert.Equal(file, MatchHtml.SaveSeries(_dir, series.ToString("N")));
+        Assert.Equal(html, File.ReadAllText(file));
+        Start();
+        Step();
+        _referee!.End(true);
+        Assert.Equal(2, Directory.GetFiles(folder, "серия_минибаттл_*.html").Length);
+        Assert.Equal(html, File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void HtmlUsesTheArchiveDateEscapesNamesAndKeepsTheHostsCompleteReview()
+    {
+        var referee = Start();
+        _ram[0x5C1] = 1;
+        _ram[0x5BF] = 4;
+        Step(new MatchFact(MatchAction.Pass, 1), new(MatchAction.Shot, 3, 5), new(MatchAction.Goal, 3, 1));
+        _ram[0x52F] = 1;
+        Step(new MatchFact(MatchAction.Shot, 1), new(MatchAction.Goal, 1, 0));
+        Assert.Empty(Directory.GetFiles(_dir, "*.html", SearchOption.AllDirectories));
+        Finish();
+        var entry = Assert.Single(ReviewEntry.Archive(_dir));
+        string path = Assert.Single(Directory.GetFiles(Path.Combine(_dir, "reports"), "минибаттл_*.html"));
+        Assert.StartsWith($"минибаттл_{entry.Started:dd_MM_yyyy_HH_mm_ss}_", Path.GetFileName(path));
+        Assert.EndsWith(".html", path);
+        string html = File.ReadAllText(path);
+        Assert.Contains("Т1 · 1:04", html);
+        Assert.Contains("Суперудар · Пас от Ваня", html);
+        Assert.Contains("Автогол", html);
+        Assert.Contains("Реализация ударов<b>50%</b>", html);
+        Assert.Contains("Ваня\n&lt;1&gt;", html);
+        Assert.DoesNotContain("Ваня\n<1>", html);
+        Assert.DoesNotContain("<script", html);
+        Assert.DoesNotContain("NaN", html);
+        Assert.Contains("0 : 1", html);
+        Assert.Contains("1 : 1", html);
+        var full = MatchReview.Decode(referee.ExportResult())!;
+        var room = new ReviewEntry(full with { Events = [], Truncated = true });
+        Assert.Equal(path, room.SaveHtml(_dir));
+        Assert.Equal(html, File.ReadAllText(path));
+        File.Delete(path);
+        Assert.Equal(path, entry.SaveHtml(_dir));
+        Assert.Equal(html, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void HtmlDistinguishesGamesAtTheSameTimeAndMarksIncompleteRoomHistory()
+    {
+        var referee = Start();
+        Step();
+        Finish();
+        var match = MatchReview.Decode(referee.ExportResult())!.Report;
+        var time = new DateTime(2026, 12, 26, 19, 55, 42);
+        var review = new MatchReview(match with { Mode = "../bad", MatchId = Guid.NewGuid().ToString("N") }, [], true);
+        string file = MatchHtml.Save(_dir, review, time);
+        string second = MatchHtml.Save(_dir, review with
+        {
+            Report = review.Report with { MatchId = Guid.NewGuid().ToString("N") }
+        }, time);
+        Assert.NotEqual(file, second);
+        Assert.StartsWith("минибаттл_26_12_2026_19_55_42_", Path.GetFileName(file));
+        Assert.Contains("Журнал неполный", File.ReadAllText(file));
+        Assert.DoesNotContain("Реализация ударов", File.ReadAllText(file));
+        Assert.True(File.Exists(second));
+    }
+
+    [Fact]
+    public void UnwritableHtmlDirectoryDoesNotBreakTheArchiveOrRoomResult()
+    {
+        File.WriteAllText(Path.Combine(_dir, "reports"), "busy");
+        var referee = Start();
+        Step();
+        Finish();
+        Assert.Single(ReviewEntry.Archive(_dir));
+        Assert.NotNull(MatchReview.Decode(referee.ExportResult()));
+    }
+
+    [Fact]
+    public void ReviewNumbersFollowThePositionEvenWhenTheHostAndCharacterChange()
+    {
+        var referee = Start();
+        (_ram[0x532], _ram[0x53C]) = (_ram[0x53C], _ram[0x532]);
+        Step();
+        Finish();
+        var match = Assert.IsType<MatchReview>(MatchReview.Decode(referee.ExportResult())).Report;
+        var rows = match.Rows.Select(r => r.Participant).ToArray();
+        Assert.Equal(12, rows.Length);
+        int[][] shirts = [[2, 6, 8, 10, 12, 4], [1, 5, 7, 9, 11, 3]];
+        foreach (var p in rows)
+        {
+            int expected = shirts[p.Side][p.Position];
+            Assert.Equal(expected, p.MatchNumber);
+            Assert.Equal($"#{expected}", p.CharacterName);
+        }
+        var keeper = rows.Single(p => p.MatchNumber == 4);
+        Assert.Equal("GK", keeper.Role);
+        Assert.Equal("GK", rows.Single(p => p.MatchNumber == 3).Role);
+        Assert.Equal(0, keeper.Character);
+        Assert.Equal(7, keeper.Shirt);
+        Assert.Equal(2, rows.Single(p => p.MatchNumber == 2).Human);
+    }
+
+    [Fact]
+    public void ClassicCareerUsesConsecutivePadsAndBothHalvesInOneFile()
+    {
+        Start(new MatchConfig(2, 0, team1: 2), career: true);
+        _ram[0x568] = 0;
+        _ram[0x569] = 2;
+        _referee!.Record(_ram, null, [new(MatchAction.Pass, 0), new(MatchAction.Shot, 2), new(MatchAction.Goal, 2, 0)]);
+        _ram[0x559] = 1;
+        _ram[0x52E] = 2;
+        _referee.Record(_ram, null, [new(MatchAction.Goal, 0, 0)]);
+        Finish();
+        string html = File.ReadAllText(Assert.Single(Directory.GetFiles(Path.Combine(_dir, "reports"), "карьера_*.html")));
+        Assert.Contains("Т1 · 0:00", html);
+        Assert.Contains("Т2 · 0:00", html);
+        Assert.Contains("Пас от Ваня", html);
+        Assert.Contains("P2 · №", html);
+        Assert.Contains("100%</b>Реализация ударов<b>—", html);
+    }
+
+    [Fact]
+    public void CareerReviewKeepsShirtsAndOmitsPositionLabels()
+    {
+        var referee = Start(new MatchConfig(1, 0, team1: 2), career: true);
+        _ram[0x532] = 9;
+        Step();
+        var json = Finish();
+        Assert.DoesNotContain("matchNumber", json.ToString());
+        Assert.Single(Directory.GetFiles(Path.Combine(_dir, "reports"), "карьера_*.html"));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "reports"), "серия_*.html"));
+        var match = Assert.IsType<MatchReview>(MatchReview.Decode(referee.ExportResult())).Report;
+        Assert.All(match.Rows, row => Assert.Null(row.Participant.MatchNumber));
+        var reserve = match.Rows.Select(r => r.Participant).Single(p => p.Side == 0 && p.Position == 0);
+        Assert.Equal(10, reserve.Shirt);
+        Assert.Equal("#10", reserve.CharacterName);
+    }
 
     [Fact]
     public void ArchiveAndRoomHaveTheSameFinishedMatchAndSeriesTracksLogicalTeams()
@@ -98,8 +293,17 @@ public sealed class RefereeTests : IDisposable
         Start();
         Step();
         string path = Path.Combine(_dir, "current.json");
-        Assert.True(SpinWait.SpinUntil(() => File.Exists(path), 5000));
-        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        // The name can appear before Windows releases the rename handle. Wait for
+        // the actual reader, then keep it open across the two recording attempts.
+        FileStream? reader = null;
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            try { reader = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read); }
+            catch (FileNotFoundException) { return false; }
+            catch (IOException e) when (OperatingSystem.IsWindows() && (e.HResult & 0xFFFF) == 32) { return false; }
+            return true;
+        }, 5000), "Could not acquire the live snapshot reader");
+        using (reader)
         {
             string journal = Directory.GetFiles(_dir, "events.jsonl", SearchOption.AllDirectories).Single();
             long first = new FileInfo(journal).Length;
@@ -119,6 +323,7 @@ public sealed class RefereeTests : IDisposable
         var referee = Start();
         Step();
         referee.End(false);
+        Assert.Empty(Directory.GetFiles(_dir, "*.html", SearchOption.AllDirectories));
         Assert.Empty(ReviewEntry.Archive(_dir));
         Assert.Empty(referee.ExportResult());
     }
@@ -269,6 +474,10 @@ public sealed class RefereeTests : IDisposable
         Assert.Equal(1, N(pk, "goals"));
         Assert.Equal(1, N(pk, "attempts"));
         Assert.Equal(2, N(pk, "shots"));
+        string html = File.ReadAllText(Assert.Single(Directory.GetFiles(Path.Combine(_dir, "reports"), "минибаттл_*.html")));
+        Assert.Contains("Ход серии", html);
+        Assert.Contains("100%", html);
+        Assert.Contains("Как менялся счёт", html);
         Assert.Equal(0, N(pk, "attemptsSaved"));
         var keeper = report.GetProperty("rows").EnumerateArray().Single(r =>
             N(r.GetProperty("participant"), "human") == 2 && r.GetProperty("active").GetBoolean());
@@ -332,6 +541,10 @@ public sealed class RefereeTests : IDisposable
         Assert.All(report.GetProperty("rows").EnumerateArray(), row => Assert.Equal(0, N(row.GetProperty("participant"), "human")));
         if (mode == MatchMode.PenaltyTournament)
         {
+            string html = File.ReadAllText(Assert.Single(Directory.GetFiles(Path.Combine(_dir, "reports"), "пенальти_*.html")));
+            Assert.Contains("Ход серии", html);
+            Assert.DoesNotContain("Владение", html);
+            Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "reports"), "серия_*.html"));
             Assert.Equal("penaltyTournament", report.GetProperty("mode").GetString());
             for (int side = 0; side < 2; side++)
             {

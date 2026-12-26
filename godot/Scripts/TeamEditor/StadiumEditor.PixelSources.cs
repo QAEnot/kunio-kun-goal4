@@ -8,20 +8,36 @@ namespace Kunio.Client.TeamEditor;
 
 public partial class StadiumEditor
 {
-    private enum PixelSource { Animation, Fans, Tile }
+    private enum PixelSource { Animation, Fans, Tile, Commentator }
+    private Action<StadiumAnimation>? _applyPortrait;
+    private int _previewRate = 60;
+    private Control _frameControls = null!;
     private PixelSource _pixelSource;
     private Control[] _animationControls = [];
     private StadiumAnimation? _originalPixels;
 
+    internal void EditPortrait(StadiumAnimation clip, int rate, Action<StadiumAnimation> apply)
+    {
+        _clip = clip.Copy();
+        _previewRate = rate;
+        _applyPortrait = apply;
+        BeginPixels(PixelSource.Commentator, 0);
+    }
     private void BeginPixels(PixelSource source, int index)
     {
         _pixelSource = source;
         _originalPixels = source == PixelSource.Animation ? null : _clip;
         foreach (var control in _animationControls) control.Visible = source == PixelSource.Animation;
+        bool portrait = source == PixelSource.Commentator;
+        if (!portrait) { _previewRate = 60; _applyPortrait = null; }
+        _frameControls.Visible = _loopMode.Visible = source == PixelSource.Animation || portrait;
+        _activation.Visible = source == PixelSource.Animation;
+        _duration.TooltipText = L($"{_previewRate} тактов в секунду", $"{_previewRate} ticks per second");
         _clipWindow!.Title = source switch
         {
             PixelSource.Fans => L("Болельщики • 12 × 14", "Supporters • 12 × 14"),
             PixelSource.Tile => L("Тайл • 8 × 8", "Tile • 8 × 8"),
+            PixelSource.Commentator => L("Комментатор • 20 × 22", "Commentator • 20 × 22"),
             _ => L("Редактор анимации", "Animation editor")
         };
         _past.Clear();

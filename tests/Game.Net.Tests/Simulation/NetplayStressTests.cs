@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Client.Rollback;
 using Kunio.Game.Net.Messages;
@@ -25,6 +26,27 @@ public sealed class NetplayStressTests
     private readonly ITestOutputHelper _output;
 
     public NetplayStressTests(ITestOutputHelper output) => _output = output;
+
+    // E42.h. The byte API describes a constant pad until the next host callback. A buffered
+    // one-shot cannot be expressed by this API alone when several new steps are due at once.
+    [Theory]
+    [InlineData(20)]
+    [InlineData(30)]
+    [InlineData(60)]
+    public void OneHostByteCoversEveryStepInACatchUpBurst(int fps)
+    {
+        var game = new Server.ServerCoreTests.FakeMatch { Frames = MatchRate.FramesPerStep(fps) };
+        var start = new Start(new MatchConfig(1, 1, simulationFps: fps), new Series(1), 1, game.Hash(), 0);
+        var client = new MatchClient(game, start, 1, new Game.Net.Client.Timing.ClientTiming(), 0, _ => { });
+        client.Tick(0, 0x01);
+        client.Tick(1, 0x02); // no new step
+        client.Tick(3000 / fps, 0x80);
+        Assert.Equal(new byte[] { 1, 0x80, 0x80, 0x80 }, game.Inputs.Select(p => p[0]));
+        int window = client.Session.Window;
+        client.Tick(window * 1000 / fps + 1, 0x02);
+        Assert.Equal(1, client.HeldSteps);
+        Assert.Equal(window, game.Inputs.Count);
+    }
 
     /// <summary>Wild pads: any combination (no Start, Select), often A+B, held 1..6 steps.</summary>
     private sealed class WildPads
@@ -111,11 +133,10 @@ public sealed class NetplayStressTests
     }
 
     /// <summary>One client's host frames (60 Hz: 16, 17, 17 ms) and NetMatchRunner's display queue: the new steps (at most 4, the
-    /// newest) queue their console frames, one console frame is shown per NES frame due, a queue over 6 drops its oldest down to 3
-    /// (E25.n; it was dropped whole).</summary>
+    /// newest) queue their console frames. Use the same burst budget as the network picture.</summary>
     private sealed class Host
     {
-        private const int MaxQueued = 6, KeepQueued = 3, MaxStepsPerFrame = 4;
+        private const int MaxStepsPerFrame = 4;
         private static readonly int[] FrameMs = { 16, 17, 17 };
         public readonly Peer Peer;
         public readonly Recorder Recorder;
@@ -165,14 +186,11 @@ public sealed class NetplayStressTests
             long target = _elapsedUs * 600_988 / 10_000_000_000;                                   // NES frames (60.0988 Hz) due
             int frames = (int)(target - _consoleFrames);
             _consoleFrames = target;
+            int drops = Kunio.Client.Video.NetFrameQueue.Drops(_queued, frames);
+            Dropped += drops;
+            _queued -= drops;
             for (int i = 0; i < frames; i++)
             {
-                if (_queued > MaxQueued)
-                {
-                    Dropped += _queued - KeepQueued;                                            // E25.n: the oldest only
-                    _queued = KeepQueued;
-                }
-
                 if (_queued == 0)
                 {
                     if (ShownSteps > 0) Repeats += frames - i;                                  // not before the first drawn step

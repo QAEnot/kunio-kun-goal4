@@ -79,7 +79,16 @@ public partial class ApuPlayer : Node
     public void Apply(List<int> writes)
     {
         foreach (int w in writes)
-            if (w < 0) Mix.Apply(w);
+            if (w < 0)
+            {
+                if (w == SoundMix.Paused && !Mix.MatchPaused)
+                {
+                    // Reproduce the stop edge even when a late pause was only replayed quietly.
+                    _synth.Write(0x4015, 0);
+                    _synth.Write(0x4015, 0x0F);
+                }
+                Mix.Apply(w);
+            }
             else _synth.Write(w >> 8, (byte)w);
         Writes += writes.Count;
     }

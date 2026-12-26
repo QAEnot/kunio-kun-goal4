@@ -53,6 +53,12 @@ public sealed class IntroScreen : UiScreen
 
     protected override void Build() => Elements.Add(new Picture(this));
 
+    public override bool Pointer(int x, int y, bool click)
+    {
+        if (click) Command(PadBits.A);
+        return true;
+    }
+
     protected override bool Handle(int pad, byte pressed)
     {
         if ((pressed & (PadBits.Start | PadBits.A)) == 0 || PressedAt >= 0) return true;   // E25.z: A skips as Start does

@@ -14,6 +14,7 @@ public partial class NetRoomSettingsView : UiScreenView
 {
     private RoomSettingsScreen _screen = null!;
     private NetClient _client = null!;
+    private int _revision;
 
     public RoomSettingsScreen Room => _screen;
 
@@ -27,7 +28,12 @@ public partial class NetRoomSettingsView : UiScreenView
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         _client = NetSession.Client!;
-        _screen = new RoomSettingsScreen(ClientText.For(settings), _client.Lobby!.Config, readOnly: !_client.IsHost);
+        var lobby = _client.Lobby!;
+        _revision = lobby.Revision;
+        var series = lobby.Series;
+        int lead = lobby.Config.Mode == Kunio.Game.Core.Flow.MatchMode.Minibattle ? Math.Max(series.Wins(0), series.Wins(1)) : 0;
+        _screen = new RoomSettingsScreen(ClientText.For(settings), lobby.Config, readOnly: !_client.IsHost, lead: lead,
+            hasGames: series.Games != 0, career: lobby.Career != null);
         _screen.Started += _ =>
         {
             if (_screen.ReadOnly) return;
@@ -41,7 +47,11 @@ public partial class NetRoomSettingsView : UiScreenView
 
     public override void _Process(double delta)
     {
-        if (_screen != null && _screen.ReadOnly && _client.Lobby is { } lobby) _screen.Show(lobby.Config);
+        if (_screen != null && _screen.ReadOnly && _client.Lobby is { } lobby && _revision != lobby.Revision)
+        {
+            _revision = lobby.Revision;
+            _screen.Show(lobby.Config);
+        }
         base._Process(delta);
     }
 }

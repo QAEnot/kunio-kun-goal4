@@ -31,12 +31,12 @@ public partial class NetTacticsView : UiScreenView
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
-        NetClient client = NetSession.Acting!;                                 // E31.f
+        NetClient client = Wishes.Client;
         LobbyState lobby = client.Lobby!;
         int side = NetSession.SideOf(client.HumanNumber), team = lobby.Config.Team(side);
         var screen = new TacticsScreen(ClientText.For(settings), team, Wishes.Lineup ?? lobby.Config.Lineup(side),
             c => KunioSession.Prg is { } prg ? PlayerCards.Read(prg, team, c) : default, 0)
-        { FaceTeam = SetArt(lobby, side) };
+        { FaceTeam = SetArt(lobby, side), MatchTeam = lobby.Career == null ? side : null };
         screen.Done += (lineup, plan) =>
         {
             Wishes.Lineup = lineup;

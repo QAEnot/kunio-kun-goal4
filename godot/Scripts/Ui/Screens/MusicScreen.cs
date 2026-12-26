@@ -22,6 +22,15 @@ public sealed class MusicScreen : UiScreen
     private readonly List<(string Name, List<Song> Songs)> _groups = new();
     private readonly bool _remember;
     private int _group;
+    internal int Group => _group;
+
+    internal void Follow(int group, int row)
+    {
+        // A teammate may have different local albums or favourites.
+        if (group >= _groups.Count || row > _groups[group].Songs.Count) return;
+        _group = group;
+        Row = row;
+    }
     private List<Song> Songs => _groups[_group].Songs;
     private static bool Eligible(Song song) => song.Track?.Random != false;
     public int Row { get; private set; }
@@ -121,6 +130,16 @@ public sealed class MusicScreen : UiScreen
         return true;
     }
 
+    internal override bool CanDrop(Slot from, Slot to) =>
+        from.Area == Area.Track && from.Id == _group && to.Area == Area.Star && from.Index <= Songs.Count;
+
+    internal override void Drop(Slot from, Slot to)
+    {
+        Row = from.Index;
+        Command(PadBits.Select);
+        PlaySound(ChooseSound);
+    }
+
     private sealed class Lists(MusicScreen screen) : UiElement
     {
         private static string Fit(string value, int width)
@@ -132,6 +151,8 @@ public sealed class MusicScreen : UiScreen
         public override void Draw(UiCanvas canvas, bool focused)
         {
             var songs = screen.Songs;
+            screen.Arrows(8, 23, 240, 16);
+            if (songs.Exists(Eligible)) screen.Click(76, 46, 170, 15, () => { screen.Row = 0; screen.Command(PadBits.A); });
             canvas.Centred(27, "◀  " + Fit(screen._groups[screen._group].Name, 22) + "  ▶", UiColors.Picked);
             canvas.Dots(8, 248, 40, UiColors.Other);
             canvas.Text(88, 49, screen.Text["music.random"], songs.Exists(Eligible) ? UiColors.Text : UiColors.Dim);
@@ -141,10 +162,26 @@ public sealed class MusicScreen : UiScreen
             {
                 var song = songs[i];
                 int y = 68 + 15 * (i - start);
+                int row = i + 1;
+                screen.SlotAt(Area.Track, row, screen._group, Fit(song.Name, 19), 76, y - 3, 178, 15);
+                screen.Hit(76, y - 3, 178, 15, (click, at) =>
+                {
+                    if (!click) return;
+                    screen.Row = row;
+                    screen.Command(at >= 239 ? PadBits.Select : PadBits.A);
+                });
                 bool selected = screen.Row == i + 1;
                 if (selected) canvas.Marker(77, y);
                 canvas.Text(88, y, Fit(song.Name, 19), selected ? UiColors.Picked : UiColors.Text);
                 if (Soundtrack.Preferences.Stars.Contains(song.Key)) canvas.Text(242, y, "★", UiColors.Star);
+            }
+            screen.SlotAt(Area.Star, 0, 0, "", 3, 154, 72, 30);
+            if (screen.Dragging && screen.DragSource is { Area: Area.Track } track && track.Index <= songs.Count)
+            {
+                bool starred = Soundtrack.Preferences.Stars.Contains(songs[track.Index - 1].Key);
+                canvas.Text(35, 158, "★", UiColors.Star);
+                string action = screen.Text[starred ? "drag.remove" : "drag.star"];
+                canvas.Text(39 - UiCanvas.Measure(action) / 2, 171, action, UiColors.Text);
             }
             if (songs.Count == 0) canvas.Text(88, 68, screen.Text["music.empty"], UiColors.Other);
             string count = screen.Row == 0 ? songs.Count.ToString() : $"{screen.Row}/{songs.Count}";

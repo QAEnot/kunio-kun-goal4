@@ -17,7 +17,7 @@ public sealed class HumanControlTests
     // A 2-a-side match with rules from seed $6B, then 4000 steps of random pads (changed every 5 steps, no Start/Select).
     private static ClassicMatch Played(ClassicPrgRom rom, Action<ClassicMatch>? before = null)
     {
-        var config = new MatchConfig(2, 2);
+        var config = new MatchConfig(2, 2, goalReplays: false);
         var match = new ClassicMatch(rom, MatchStarter.Start(config, rom, 0x6B).Ram) { Rules = new MatchRules(config) };
         before?.Invoke(match);
         var random = new Random(0xE6B);
@@ -117,12 +117,13 @@ public sealed class HumanControlTests
     {
         ClassicMatch match = Played(Rom());
         Assert.Null(match.Humans);
-        Assert.Equal(2072, ClassicMatch.SnapshotSize);                           // E32.g: +4 bytes of the follow-up buffer
+        Assert.Equal(2078, ClassicMatch.SnapshotSize);                           // E44.a: +6 bytes of replay state
         Assert.Equal(ClassicMatch.SnapshotSize, match.SaveState().Length);
-        Assert.Equal(0x32321431FBB5ACE2UL, match.Hash());
+        // E42.ac changed restart targets. Measured on 64c7e95 before replay support.
+        Assert.Equal(0x4D09F34737C24249UL, match.Hash());
         byte[] saved = match.SaveState();                                         // E23.b/E32.c appended the super shot and skill states (zero here)
-        int tail = T358Supers.Size + T358Skills.Size;
-        Assert.Equal(0x32321431FBB5ACE2UL, ClassicMatch.Hash(saved.AsSpan(0, ClassicMatch.SnapshotSize - tail)));
+        int tail = T358Supers.Size + GoalReplay.Size + T358Skills.Size;
+        Assert.Equal(0x4D09F34737C24249UL, ClassicMatch.Hash(saved.AsSpan(0, ClassicMatch.SnapshotSize - tail)));
         Assert.Equal(new byte[tail], saved.AsSpan(ClassicMatch.SnapshotSize - tail).ToArray());
     }
 
@@ -132,7 +133,7 @@ public sealed class HumanControlTests
         ClassicPrgRom rom = Rom();
         ClassicMatch match = Played(rom, m => m.Humans = new HumanControl());
         Assert.Equal(ClassicMatch.SnapshotSize + HumanControl.Size, ClassicMatch.ExtendedSnapshotSize);
-        Assert.NotEqual(0x32321431FBB5ACE2UL, match.Hash());          // the humans' bytes are hashed while set
+        Assert.NotEqual(0x4D09F34737C24249UL, match.Hash());          // the humans' bytes are hashed while set
         Assert.Equal(ClassicMatch.Hash(match.SaveState()), match.Hash());
 
         match.Humans = Sample();

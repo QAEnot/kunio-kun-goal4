@@ -13,7 +13,7 @@ namespace Kunio.Game.Net.Messages
 
         /// <summary>Channel of NETPLAY.md §2: 0 reliable ordered, 1 unreliable, 2 reliable unordered (E30.g: PackageRequest and
         /// PackageChunk, so a download never holds back the lobby).</summary>
-        public int Channel => Type == MessageType.Input || Type == MessageType.Confirmed || Type == MessageType.Ping ? 1
+        public int Channel => Type == MessageType.Input || Type == MessageType.Confirmed || Type == MessageType.Ping || Type == MessageType.PlayerPings ? 1
             : Type == MessageType.PackageRequest || Type == MessageType.PackageChunk ? 2 : 0;
 
         /// <summary>Writes the fields after the type byte.</summary>

@@ -209,8 +209,7 @@ namespace Kunio.Game.Presentation.Modern
                 Blit(frame.Pixels, PpuFrame.Width, 0, PillarboxTop, PpuFrame.Width, WideHeight, canvas, canvasWidth, x, y);
                 return;
             }
-            int cameraX = presentation.FrameRam[0xEC] | presentation.FrameRam[0xED] << 8;
-            int cameraY = presentation.FrameRam[0xEE] | presentation.FrameRam[0xEF] << 8;
+            (int cameraX, int cameraY) = presentation.DrawCamera;
             (int left, int top) = DrawnOrigin(cameraX, cameraY, l.Width, l.FieldHeight);
             Blit(presentation.ViewPixels, FillView.Width, left - presentation.FieldViewX, top - presentation.FieldViewY,
                 l.Width, l.FieldHeight, canvas, canvasWidth, l.X, l.Y);
@@ -275,8 +274,7 @@ namespace Kunio.Game.Presentation.Modern
                 return;
             }
             if (!FillField(presentation)) return;
-            int cameraX = presentation.FrameRam[0xEC] | presentation.FrameRam[0xED] << 8;
-            int cameraY = presentation.FrameRam[0xEE] | presentation.FrameRam[0xEF] << 8;
+            (int cameraX, int cameraY) = presentation.DrawCamera;
             (int left, int top) = DrawnOrigin(cameraX, cameraY, l.Width, l.FieldHeight);
             int sx = left - presentation.FieldViewX, sy = top - presentation.FieldViewY;
             foreach (RgbPixel p in presentation.ViewArt)

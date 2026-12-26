@@ -27,7 +27,7 @@ namespace Kunio.Game.Presentation.Modern
     /// <summary>
     /// E14.f: the bottom panel of the 16:9 view (416 × 50, under the field), after T358's HUD (screenshot gbCl9D9pjH, research/notes/T358-MATCH.md):
     /// <list type="bullet">
-    /// <item>left: "Время" (paused: "Пауза" and the human number of the player who paused; in the countdown the digit 4-3-2-1 after "Время"),
+    /// <item>left: "Время" (paused: "Пауза" and the number of the player who paused; in the countdown the digit 4-3-2-1 after "Время"),
     /// the half 1-4 in a box and the clock m:ss ($05C1, $05C0, $05BF), "Счёт", the game's score ($052E-$052F) and series wins when available;</item>
     /// <item>centre: a top-down pitch, the humans' numbers on their players, dots for the bots, the ball;</item>
     /// <item>left with the clock: wind direction, humidity, rain, storm and tornado. Right: live commentary.</item>
@@ -136,7 +136,7 @@ namespace Kunio.Game.Presentation.Modern
             }
             else
             {
-                MiniMap(ram, state.Humans, canvas, width, map, top + inset + 1, compact ? _compactMap : _map);
+                MiniMap(ram, state, canvas, width, map, top + inset + 1, compact ? _compactMap : _map);
             }
             if (ShowCommentator)
             {
@@ -160,7 +160,11 @@ namespace Kunio.Game.Presentation.Modern
             {
                 first = Labels.Pause;
                 int human = owner >= 0 ? HumanMarkers.PadHuman(ram, state.Humans, PadHumans, owner) : 0;
-                if (human != 0) first += (human >= 10 ? "" : " ") + human.ToString(CultureInfo.InvariantCulture);
+                if (human != 0)
+                {
+                    int number = HumanMarkers.Number(ram[0x568 + owner], state.Rules, human);
+                    first += (number >= 10 ? "" : " ") + number.ToString(CultureInfo.InvariantCulture);
+                }
             }
             bool compact = width == ModernView.ClassicWidth;
             const int step = 9;
@@ -191,11 +195,11 @@ namespace Kunio.Game.Presentation.Modern
         // Centre: the pitch, the players and the ball. Object position: X $0314/$0327, ground Y $034D/$0360 (field pixels).
         // Bots: 2 x 2 dots in a dark rim; the ball: 3 x 3 with a dark rim; a human's player: only the human's number, white in a black outline, centred on
         // the player. Sizes: developer 2026-12-02 (the ball and the own player a little larger).
-        private void MiniMap(ReadOnlySpan<byte> ram, HumanControl? humans, Span<byte> canvas, int width, int x0, int y0, PitchMap pitch)
+        private void MiniMap(ReadOnlySpan<byte> ram, ClassicStepState state, Span<byte> canvas, int width, int x0, int y0, PitchMap pitch)
         {
             for (int y = 0; y < pitch.Height; y++) pitch.Pixels.AsSpan(y * MapWidth, MapWidth).CopyTo(canvas.Slice((y0 + y) * width + x0, MapWidth));
             Span<int> human = stackalloc int[12];
-            HumanMarkers.Fill(ram, humans, PadHumans, human);                   // E6.h: every human, also those outside the RAM's slots
+            HumanMarkers.Fill(ram, state.Humans, PadHumans, human, state.Rules);
             for (int o = 0; o < 12; o++)
             {
                 if (human[o] != 0 || Hidden(ram, o)) continue;

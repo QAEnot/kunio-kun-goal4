@@ -9,8 +9,8 @@ the reason and the whole path.
 | Layer | What | Where | Must match to |
 |---|---|---|---|
 | Game version | the build (`Hello.CurrentGameVersion`, `0.7.1` now) | Hello | optional for direct play after a successful DTLS connection |
-| Protocol | message layouts (`Hello.CurrentProtocol`: **13** from E36.f; the floor is 8, E30.b) | Hello | play or watch fully (anything above the floor, §2) |
-| Simulation version | deterministic results of Game.Core (`Kunio.Game.Core.SimulationVersion`, 12) | Hello tail (§2) | play or watch fully |
+| Protocol | message layouts (`Hello.CurrentProtocol`: **16** from E44.a; the floor is 8, E30.b) | Hello | play or watch fully (anything above the floor, §2) |
+| Simulation version | deterministic results of Game.Core (`Kunio.Game.Core.SimulationVersion`, 18) | Hello tail (§2) | play or watch fully |
 | Content | the gameplay hash (pack + mods, E7.w) | PeerInfo | play; already handled (mods come from the server, the base pack never) |
 
 The simulation version is bumped whenever a gameplay change alters a result. A golden test fixes the hash of a reference match
@@ -227,8 +227,8 @@ Developer 2026-12-16: the locker room's figures (`LockerRoomScreen.Figures`: coa
 mirrored on the right; in the middle a ball spinning in place (`BallSprite` frames: the loader); above the ball, centred, the text
 «Команды в раздевалках делают что то важное» (EN: "The teams are doing something important in the locker rooms"), laid out so it
 overlaps no sprite. The same ball is the loader of downloads (mods, updates) with a progress line under it («Загрузка 12.4 / 74.0
-МБ»). Shown to whoever waits: a non-captain in team select and in the locker room, a held break, the wait for the start, info
-spectators (with RoomInfo), downloads.
+МБ»). Spectators and unassigned clients wait here during team selection, the locker and breaks. Seated players
+follow their captain (E42.ae, NETPLAY.md §5). Downloads and info spectators (with RoomInfo) retain the waiting screen.
 
 ## 7. Installing side by side
 

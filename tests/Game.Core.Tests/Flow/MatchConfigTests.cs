@@ -59,13 +59,13 @@ public sealed class MatchConfigTests
     }
 
     [Fact]
-    public void VersionOneReservedBitAndUnknownRuleAreRejected()
+    public void OldVersionsAndUnknownRuleAreRejected()
     {
         byte[] bytes = new MatchConfig(viewRule: ClassicViewRule.Fill).ToBytes();
         byte[] v1 = (byte[])bytes.Clone(); v1[0] = 1;
         Assert.Throws<FormatException>(() => MatchConfig.Read(v1));
-        byte[] reserved = (byte[])bytes.Clone(); reserved[4] |= 64;
-        Assert.Throws<FormatException>(() => MatchConfig.Read(reserved));
+        byte[] v6 = (byte[])bytes.Clone(); v6[0] = 6;
+        Assert.Throws<FormatException>(() => MatchConfig.Read(v6));
         byte[] v2 = (byte[])bytes.Clone(); v2[0] = 2;
         Assert.Throws<FormatException>(() => MatchConfig.Read(v2));
         byte[] v3 = (byte[])bytes.Clone(); v3[0] = 3;
@@ -112,7 +112,7 @@ public sealed class MatchConfigTests
     /// <summary>The layout is part of the network protocol: a change must bump the version.</summary>
     [Fact]
     public void DefaultBytesAreStable() => Assert.Equal(
-        "0501010003" + "1E00" + "7800" + "0000" + "0000010000" + "000100" + "00000102030405010000000000" + "01" + "00000102030405020000000000" + "02" + "14" + "01" + "01" + "01",
+        "0701010003" + "1E00" + "7800" + "0000" + "0000010000" + "000100" + "00000102030405010000000000" + "01" + "00000102030405020000000000" + "02" + "05" + "14" + "01" + "01" + "01",
         Convert.ToHexString(new MatchConfig().ToBytes()));
 
     [Fact]

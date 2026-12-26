@@ -282,13 +282,46 @@ public sealed class TeamSelectScreen : UiScreen
         return human1 ? 0 : 1;                                                  // player 1 chooses for a CPU team 2 after their own
     }
 
+    private int _mousePad;
+    internal override int PointerPad => !Net && !Autoban && SideOf(_mousePad) >= 0 ? _mousePad : 0;
+
+    internal override bool CanDrop(Slot from, Slot to)
+    {
+        if (Autoban || Tab != 0 || from.Index != to.Index || from.Area == to.Area) return false;
+        int side = from.Index, pad = !Net && side == 1 && Human(1) ? 1 : 0;
+        if (SideOf(pad) != side || Net && side == 1 && _stage[0] != KitStage.Done) return false;
+        if (from.Area == Area.Figure) return _stage[side] != KitStage.Team;
+        var rows = VisibleRows();
+        return from.Area == Area.Team && to.Area == Area.Figure && (uint)from.Id < rows.Count && Series.CanPick(side, rows[from.Id].Look);
+    }
+
+    internal override void Drop(Slot from, Slot to)
+    {
+        int side = from.Index;
+        while (_stage[side] != KitStage.Team) StepBack(side);
+        if (from.Area == Area.Team) PickByMouse(side, from.Id - _cursor[side]);
+        else PlaySound(CancelSound);
+    }
+
+    private void PickByMouse(int side, int offset)
+    {
+        int pad = !Net && side == 1 && Human(1) ? 1 : 0;
+        if (SideOf(pad) != side) return;
+        _mousePad = pad;
+        if (_stage[side] == KitStage.Team)
+            _cursor[side] = UiElement.Cycle(_cursor[side], offset, Visible().Count);
+        if (_stage[side] == KitStage.Done) Command(PadBits.B);
+        else Command(PadBits.A);
+        if (_stage[0] == KitStage.Done && _stage[1] == KitStage.Done) _mousePad = 0;
+    }
+
     protected override bool Handle(int pad, byte pressed)
     {
         if (Autoban)
         {
             if (pad != 0) return true;
-            if ((pressed & PadBits.Left) != 0) BanCount = Math.Max(0, BanCount - 1);
-            if ((pressed & PadBits.Right) != 0) BanCount = Math.Min(MatchConfig.MaxAutoban, BanCount + 1);
+            if ((pressed & PadBits.Left) != 0) BanCount = UiElement.Cycle(BanCount, -1, MatchConfig.MaxAutoban + 1);
+            if ((pressed & PadBits.Right) != 0) BanCount = UiElement.Cycle(BanCount, 1, MatchConfig.MaxAutoban + 1);
             if ((pressed & PadBits.A) != 0)
             {
                 Series.DrawBans(BanCount);
@@ -431,6 +464,7 @@ public sealed class TeamSelectScreen : UiScreen
             if (_s.Autoban)
             {
                 string value = _s.BanCount == 0 ? t["menu.no"] : t["menu.yes"] + " " + _s.BanCount.ToString("00");
+                _s.Arrows(56, Y - 3, 150, 15);
                 canvas.Text(64, Y, t["teams.autoban"], UiColors.Text);
                 if (canvas.Sprites) canvas.Objects.Add(new UiObject(T358SpriteImage.MenuType, Arrow, 136, Y + 8));  // the hack's arrow object
                 else canvas.Text(136, Y, "▶", UiColors.Text);
@@ -439,6 +473,9 @@ public sealed class TeamSelectScreen : UiScreen
             }
             for (int tab = 0; tab < 2; tab++)
             {
+                int index = tab;
+                if (_s._stage[0] is not (KitStage.Field or KitStage.Keeper))
+                    _s.Click(TabX[tab], Y - 3, 96, 14, () => { _s.Tab = index; _s.PlaySound(ChooseSound); });
                 if (_s.Tab == tab) canvas.Text(TabX[tab], Y, "▶", UiColors.Text);
                 canvas.Text(TabX[tab] + 8, Y, t[tab == 0 ? "teams.tab.teams" : "teams.tab.stats"], UiColors.Tab);
             }
@@ -471,8 +508,14 @@ public sealed class TeamSelectScreen : UiScreen
                 for (int row = 0; row < shown; row++)
                 {
                     int offset = row - shown / 2;
-                    TeamRow entry = visible[((_s._cursor[side] + offset) % visible.Count + visible.Count) % visible.Count];
+                    int index = UiElement.Cycle(_s._cursor[side], offset, visible.Count);
+                    TeamRow entry = visible[index];
                     int y = Y + (row + (Shown - shown) / 2) * RowHeight;
+                    int team = side;
+                    _s.SlotAt(Area.Team, side, index, entry.Name ?? t[$"team.{entry.Look}"], ListX[side] - 8, y - 2, 98, RowHeight);
+                    int pad = !_s.Net && side == 1 && _s.Human(1) ? 1 : 0;
+                    if (_s.SideOf(pad) == side && (!picked || offset == 0) && (picked || _s.Series.CanPick(side, entry.Look)))
+                        _s.Click(ListX[side] - 8, y - 2, 98, RowHeight, () => _s.PickByMouse(team, offset));
                     byte colour = _s.Series.IsUsed(side, entry.Look) ? UiColors.Used : UiColors.Text;
                     canvas.Text(ListX[side], y, entry.Name ?? t[$"team.{entry.Look}"], colour);
                     if (offset != 0) continue;
@@ -506,7 +549,22 @@ public sealed class TeamSelectScreen : UiScreen
                     keeper = kit.Keeper;
                 }
                 int fx = side == 0 ? 96 : 168, kx = side == 0 ? 56 : 208;
+                int pad = !_s.Net && side == 1 && _s.Human(1) ? 1 : 0;
+                if (stage is KitStage.Field or KitStage.Keeper && _s.SideOf(pad) == side)
+                {
+                    int cx = stage == KitStage.Field ? fx : kx;
+                    int cy = stage == KitStage.Field ? 176 : 192;
+                    _s.Hit(cx - 16, cy - 14, 32, 30, (click, at) =>
+                    {
+                        if (!click) return;
+                        _s._mousePad = pad;
+                        _s.Command(at < cx ? PadBits.Left : PadBits.Right);
+                    });
+                }
                 var shown = _s.Series.Pick(side) < 0 ? _s.UnderRow(side) : _s._picked[side];
+                if (!_s.Autoban && _s.Tab == 0)
+                    _s.SlotAt(Area.Figure, side, _s.Series.Pick(side), shown?.Name ?? _s.Text[$"team.{team}"],
+                        side == 0 ? 34 : 146, 155, 88, 59);
                 if (shown is { Art: >= 0 } && shown.Look == team) team = shown.Art;
                 canvas.Objects.Add(new UiObject(T358SpriteImage.PlayerType, 0, fx, 200 - 7, team, 0, Kit: field, Facing: side == 1));
                 canvas.Objects.Add(new UiObject(T358SpriteImage.PlayerType, 0x50, kx, 216 - 7, team, TeamLineup.Goalkeeper,

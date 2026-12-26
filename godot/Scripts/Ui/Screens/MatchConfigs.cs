@@ -10,7 +10,7 @@ public static class MatchConfigs
         bool? penalties = null, int? hostTeam = null, bool? selectSwitch = null, int? team0 = null, int? team1 = null, int? autobanCount = null,
         int? halfSeconds = null, BotSpeed? botSpeed = null, int? humidity = null, int? rain = null, int? wind = null, FieldSurface? surface = null,
         int? lightning = null, int? tornado = null, TeamLineup? lineup0 = null, TeamLineup? lineup1 = null, Kunio.Game.Core.ClassicViewRule? viewRule = null,
-        ShotRule? shotRule = null, SkillRule? skillRule = null, int? simulationFps = null)
+        ShotRule? shotRule = null, SkillRule? skillRule = null, int? simulationFps = null, int? winTarget = null, bool? goalReplays = null)
     {
         if (c is null) throw new ArgumentNullException(nameof(c));
         int h0 = humans0 ?? c.Humans(0), h1 = humans1 ?? c.Humans(1);
@@ -19,7 +19,7 @@ public static class MatchConfigs
         MatchConfig Make(TeamLineup? a, TeamLineup? b) => new(h0, h1, mode ?? c.Mode, overtime ?? c.Overtime, c.OvertimeSeconds,
             penalties ?? c.Penalties, hostTeam ?? c.HostTeam, selectSwitch ?? c.SelectSwitch, halfSeconds ?? c.HalfSeconds, botSpeed ?? c.BotSpeed,
             humidity ?? c.Humidity, rain ?? c.Rain, wind ?? c.Wind, surface ?? c.Surface, lightning ?? c.Lightning, tornado ?? c.Tornado, team0 ?? c.Team(0), team1 ?? c.Team(1), bans > 0, bans, c.CaptainMayMoveHumans, c.AllowSameTeam,
-            viewRule ?? c.ViewRule, a, b, shotRule ?? c.ShotRule, skillRule ?? c.SkillRule, simulationFps ?? c.SimulationFps);
+            viewRule ?? c.ViewRule, a, b, shotRule ?? c.ShotRule, skillRule ?? c.SkillRule, simulationFps ?? c.SimulationFps, winTarget ?? c.WinTarget, goalReplays ?? c.GoalReplays);
         try { return Make(l0, l1); }
         catch (ArgumentException) { return Make(null, null); }                 // a kept line-up that does not fit: the default ones
     }

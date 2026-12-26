@@ -29,8 +29,8 @@ public sealed class SettingsMenuScreen : UiScreen
 {
     public enum Page { Main, Controls, Versions }
 
-    /// <summary>Up to 18 rows on the main page leave room for two lines of help.</summary>
-    public const int RowStep = 12, MainRowStep = 10, FirstRow = 24, CheerX = 224, CheerY = 168, HintY = 172;
+    private int _section;
+    public const int RowStep = 12, MainRowStep = 12, FirstRow = 24, CheerX = 224, CheerY = 168, HintY = 172;
     internal const int MainHintY = 204;
 
     public static readonly (int Width, int Height)[] Sizes =
@@ -144,44 +144,93 @@ public sealed class SettingsMenuScreen : UiScreen
 
     private void BuildMain(Strings t)
     {
-        string[] languages = _languages.Select(l => l.Code.Length == 0 ? t["settings.language.system"] : l.Name).ToArray();
-        AddValue("language", t["options.language"], languages, Math.Max(0, IndexOf(_languages.Select(l => l.Code), Settings.Language)), i =>
+        var sections = new UiOptionRow([t["ui.video"], t["ui.play"], t["ui.rules"]], _section) { Y = 22 };
+        sections.Changed += i => { _section = i; Relabel(Text); };
+        Rows["section"] = sections;
+        Elements.Add(sections);
+        _y = 41;
+        if (_section == 0)
         {
-            Settings.Language = _languages[i].Code;
-            LanguageChanged?.Invoke();
-        });
-        AddValue("window", t["settings.window"], new[] { t["options.window_mode.windowed"], t["settings.window.fullscreen"], t["settings.window.borderless"] },
-            Array.IndexOf(WindowModes, Settings.WindowMode), i => { Settings.WindowMode = WindowModes[i]; WindowChanged?.Invoke(); });
-        AddValue("screen", t["options.screen"], new[] { "16:9", "4:3", t["settings.screen.fill"] }, Array.IndexOf(Screens, Settings.Screen),
-            i => { Settings.Screen = Screens[i]; Relabel(Text); WindowChanged?.Invoke(); });
-        var size = VideoApplier.WindowSize(Settings.Screen, Settings.WindowWidth, Settings.WindowHeight);
-        var sizes = SizesWith(Settings.WindowWidth, Settings.WindowHeight)
-            .Select(s => VideoApplier.WindowSize(Settings.Screen, s.W, s.H)).Distinct().OrderBy(s => s.W * s.H).ToList();
-        AddValue("size", t["options.window_size"], sizes.Select(s => $"{s.W}x{s.H}"), sizes.IndexOf(size), i =>
+            string[] languages = _languages.Select(l => l.Code.Length == 0 ? t["settings.language.system"] : l.Name).ToArray();
+            AddValue("language", t["options.language"], languages, Math.Max(0, IndexOf(_languages.Select(l => l.Code), Settings.Language)), i =>
+            {
+                Settings.Language = _languages[i].Code;
+                LanguageChanged?.Invoke();
+            });
+            AddValue("window", t["settings.window"], new[] { t["options.window_mode.windowed"], t["settings.window.fullscreen"], t["settings.window.borderless"] },
+                Array.IndexOf(WindowModes, Settings.WindowMode), i => { Settings.WindowMode = WindowModes[i]; WindowChanged?.Invoke(); });
+            AddValue("screen", t["options.screen"], new[] { "16:9", "4:3", t["settings.screen.fill"] }, Array.IndexOf(Screens, Settings.Screen),
+                i => { Settings.Screen = Screens[i]; Relabel(Text); WindowChanged?.Invoke(); });
+            var size = VideoApplier.WindowSize(Settings.Screen, Settings.WindowWidth, Settings.WindowHeight);
+            var sizes = SizesWith(Settings.WindowWidth, Settings.WindowHeight)
+                .Select(s => VideoApplier.WindowSize(Settings.Screen, s.W, s.H)).Distinct().OrderBy(s => s.W * s.H).ToList();
+            AddValue("size", t["options.window_size"], sizes.Select(s => $"{s.W}x{s.H}"), sizes.IndexOf(size), i =>
+            {
+                (Settings.WindowWidth, Settings.WindowHeight) = sizes[i];
+                WindowChanged?.Invoke();
+            });
+            AddValue("integer", t["settings.scaling"], new[] { t["settings.scaling.integer"], t["settings.scaling.any"] }, Settings.IntegerScaling ? 0 : 1,
+                i => Settings.IntegerScaling = i == 0);
+            AddValue("aspect", t["settings.aspect"], new[] { "8:7", "1:1" }, Array.IndexOf(Aspects, Settings.Aspect), i => Settings.Aspect = Aspects[i]);
+            AddValue("filter", t["options.filter"], new[] { t["settings.filter.nearest"], t["settings.filter.linear"] }, Array.IndexOf(Filters, Settings.Filter),
+                i => Settings.Filter = Filters[i]);
+            AddValue("vsync", "V-Sync", OnOff(t), Settings.VSync ? 0 : 1, i => { Settings.VSync = i == 0; WindowChanged?.Invoke(); });
+        }
+        else if (_section == 1)
         {
-            (Settings.WindowWidth, Settings.WindowHeight) = sizes[i];
-            WindowChanged?.Invoke();
-        });
-        AddValue("integer", t["settings.scaling"], new[] { t["settings.scaling.integer"], t["settings.scaling.any"] }, Settings.IntegerScaling ? 0 : 1,
-            i => Settings.IntegerScaling = i == 0);
-        AddValue("aspect", t["settings.aspect"], new[] { "8:7", "1:1" }, Array.IndexOf(Aspects, Settings.Aspect), i => Settings.Aspect = Aspects[i]);
-        AddValue("filter", t["options.filter"], new[] { t["settings.filter.nearest"], t["settings.filter.linear"] }, Array.IndexOf(Filters, Settings.Filter),
-            i => Settings.Filter = Filters[i]);
-        AddValue("vsync", "V-Sync", OnOff(t), Settings.VSync ? 0 : 1, i => { Settings.VSync = i == 0; WindowChanged?.Invoke(); });
-        AddValue("volume", t["settings.volume"], Enumerable.Range(0, 21).Select(v => (v * 5).ToString()), (Settings.MasterVolume + 2) / 5,
-            i => Settings.MasterVolume = i * 5);
-        AddValue("tap", t["settings.tap_buffer"], OnOff(t), Settings.TapBuffer ? 0 : 1, i => Settings.TapBuffer = i == 0);
-        AddValue("simulation_fps", t["settings.simulation_fps"], new[] { "20 (x1)", "30 (x1.5)", "60 (x3)" },
-            Array.IndexOf(SimulationRates, Settings.SimulationFps), i => Settings.SimulationFps = SimulationRates[i]);
-        AddValue("shots", t["settings.shots"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(ShotRules, Settings.ShotRule),
-            i => Settings.ShotRule = ShotRules[i]);
-        AddValue("skills", t["settings.skills"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(SkillRules, Settings.SkillRule),
-            i => Settings.SkillRule = SkillRules[i]);   // E32.f
-        AddValue("commentator", t["settings.commentator"], OnOff(t), Settings.Commentator ? 0 : 1, i => Settings.Commentator = i == 0);
+            AddValue("camera", t["settings.camera"], OnOff(t), Settings.SmoothCamera ? 0 : 1, i => Settings.SmoothCamera = i == 0);
+            AddValue("motion", t["settings.motion"], new[] { t["settings.motion.current"], t["settings.motion.smooth"] },
+                Settings.SmoothMotion ? 1 : 0, i => { Settings.SmoothMotion = i == 1; Relabel(Text); });
+            AddValue("volume", t["settings.volume"], Enumerable.Range(0, 21).Select(v => (v * 5).ToString()), (Settings.MasterVolume + 2) / 5,
+                i => Settings.MasterVolume = i * 5);
+            AddValue("tap", t["settings.tap_buffer"], OnOff(t), Settings.SmoothMotion || Settings.TapBuffer ? 0 : 1, i => Settings.TapBuffer = i == 0);
+            ((UiValueRow)Rows["tap"]).Enabled = !Settings.SmoothMotion;
+            AddValue("series_highlights", t["settings.series_highlights"], OnOff(t), Settings.SeriesHighlights ? 0 : 1,
+                i => Settings.SeriesHighlights = i == 0);
+            AddValue("commentator", t["settings.commentator"], OnOff(t), Settings.Commentator ? 0 : 1, i => Settings.Commentator = i == 0);
+        }
+        else
+        {
+            Elements.Add(new UiLabel(t[InRoom ? "ui.room" : "ui.defaults"], UiColors.Tab) { Y = NextY() });
+            var room = InRoom ? Net.NetSession.Client?.Lobby?.Config : null;
+            AddValue("simulation_fps", t["settings.simulation_fps"], new[] { "20 (x1)", "30 (x1.5)", "60 (x3)" },
+                Array.IndexOf(SimulationRates, room?.SimulationFps ?? Settings.SimulationFps), i => Settings.SimulationFps = SimulationRates[i]);
+            AddValue("shots", t["settings.shots"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(ShotRules, room?.ShotRule ?? Settings.ShotRule),
+                i => Settings.ShotRule = ShotRules[i]);
+            AddValue("skills", t["settings.skills"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(SkillRules, room?.SkillRule ?? Settings.SkillRule),
+                i => Settings.SkillRule = SkillRules[i]);   // E32.f
+            AddValue("goal_replays", t["settings.goal_replays"], OnOff(t), (room?.GoalReplays ?? Settings.GoalReplays) ? 0 : 1,
+                i => Settings.GoalReplays = i == 0);
+            if (InRoom)
+                foreach (var row in Rows.Values.OfType<UiValueRow>()) row.Enabled = false;
+        }
+        _y += 8;
         AddAction("controls", t["options.tab.controls"], () => Open(Page.Controls));
         AddAction("versions", t["settings.versions"], () => Open(Page.Versions));      // E30.i
         if (InRoom) AddAction("leave", t["settings.leave_room"], () => LeaveRoom?.Invoke());   // E22.f
         AddAction("back", t["common.back"], () => Done?.Invoke());
+    }
+
+    internal override bool CanDrop(Slot from, Slot to) =>
+        Shown == Page.Controls && from.Area == Area.Binding && from.Id != (int)Key.None &&
+        (to.Area == Area.Clear || from.Index < 8 && to.Area == Area.Binding && to.Index < 8 && to.Index != from.Index);
+
+    internal override void Drop(Slot from, Slot to)
+    {
+        if (from.Index == 8) ClearJoypad();
+        else
+        {
+            var keys = Bindings.Keys;
+            if (to.Area == Area.Clear) keys[Pad, from.Index] = Key.None;
+            else
+            {
+                (keys[Pad, from.Index], keys[Pad, to.Index]) = (keys[Pad, to.Index], keys[Pad, from.Index]);
+                _picked.Add($"key{Pad}.{to.Index}");
+            }
+            _picked.Add($"key{Pad}.{from.Index}");
+            Rebuilt();
+        }
+        PlaySound(ChooseSound);
     }
 
     private void BuildControls(Strings t)
@@ -263,6 +312,13 @@ public sealed class SettingsMenuScreen : UiScreen
     /// <summary>Escape (the view): as B on the first row (the main page from the controls; Done from the main page).</summary>
     public void Escape() => OnBack(0);
 
+    internal override void Command(byte button)
+    {
+        if (button != PadBits.B) { base.Command(button); return; }
+        PlaySound(CancelSound);
+        Escape();
+    }
+
     /// <summary>E25.aa: a key pressed on the controls page (physical code): on a button's row it is that button's new key (it leaves any
     /// other button it drove); true when it was taken. <see cref="Reserved"/> keys and other rows: false.</summary>
     public bool Press(Key key) => key != Key.None && Array.IndexOf(Reserved, key) < 0 && FocusedButton is >= 0 && Assign(key, null);
@@ -316,25 +372,6 @@ public sealed class SettingsMenuScreen : UiScreen
         }
         else return false;
         Rebuilt();
-        return true;
-    }
-
-    /// <summary>E25.aa: the mouse: the row under it takes the focus; a click chooses it (a value row steps to its next value, the last
-    /// one wraps to the first).</summary>
-    public override bool Pointer(int x, int y, bool click)
-    {
-        int index = -1;
-        foreach (UiElement row in Rows.Values)
-            if (y >= row.Y - 2 && y < row.Y + Step - 2) { index = Elements.IndexOf(row); break; }
-        if (index < 0) return false;
-        if (index != Focus) { Focus = index; PlaySound(MoveSound); }
-        if (!click) return true;
-        PlaySound(ChooseSound);
-        if (Elements[index] is UiValueRow value)
-        {
-            if (!value.Step(1)) value.Step(-value.Values.Count);
-        }
-        else Elements[index].Activate();
         return true;
     }
 
@@ -398,13 +435,17 @@ public sealed class SettingsMenuScreen : UiScreen
 
     private string? MainHint()
     {
-        if (Focused == Rows["integer"])
+        if (Focused == Rows.GetValueOrDefault("integer"))
             return Text[Settings.Screen == ScreenFormat.Fill ? "settings.help.fill"
                 : Settings.IntegerScaling ? "settings.help.integer" : "settings.help.fit"];
-        if (Focused == Rows["aspect"]) return Text["settings.help.aspect"];
-        if (Focused == Rows["tap"]) return Text[Settings.TapBuffer ? "settings.help.tap_on" : "settings.help.tap_off"];
-        if (Focused == Rows["simulation_fps"]) return Text["settings.help.rate"];
-        if (Focused == Rows["commentator"]) return Text["settings.help.commentator"];
+        if (Focused == Rows.GetValueOrDefault("aspect")) return Text["settings.help.aspect"];
+        if (Focused == Rows.GetValueOrDefault("camera")) return Text["settings.help.camera"];
+        if (Focused == Rows.GetValueOrDefault("motion")) return Text["settings.help.motion"];
+        if (Focused == Rows.GetValueOrDefault("tap")) return Text[Settings.TapBuffer ? "settings.help.tap_on" : "settings.help.tap_off"];
+        if (Focused == Rows.GetValueOrDefault("series_highlights")) return Text["settings.help.series_highlights"];
+        if (Focused == Rows.GetValueOrDefault("goal_replays")) return Text["settings.help.goal_replays"];
+        if (Focused == Rows.GetValueOrDefault("simulation_fps")) return Text["settings.help.rate"];
+        if (Focused == Rows.GetValueOrDefault("commentator")) return Text["settings.help.commentator"];
         return null;
     }
 
@@ -420,6 +461,21 @@ public sealed class SettingsMenuScreen : UiScreen
             int? binding = _s.FocusedButton;
             _s.DrawGuide(canvas, hint != null || binding != null);
             if (hint != null) canvas.Text(16, MainHintY, hint, UiColors.Tab);
+            if (_s.Shown == Page.Controls)
+            {
+                for (int i = 0; i <= 8; i++)
+                {
+                    var row = (UiActionRow)_s.Rows[i == 8 ? "gamepad" : $"key{i}"];
+                    int key = i == 8 ? _s.Bindings.Joypad[_s.Pad] + 1 : (int)_s.Bindings.Keys[_s.Pad, i];
+                    _s.SlotAt(Area.Binding, i, key, row.Value ?? "", 12, row.Y - 2, 231, RowStep);
+                }
+                _s.SlotAt(Area.Clear, 0, 0, "", 12, HintY - 4, 176, 21);
+                if (_s.Dragging)
+                {
+                    canvas.Text(20, HintY + 2, _s.Text["drag.remove"], UiColors.Text);
+                    return;
+                }
+            }
             if (binding is not int button) return;
             Strings t = _s.Text;
             canvas.Text(16, HintY, t[button < 0 ? "settings.rebind_pad" : "settings.rebind_key"], UiColors.Other);

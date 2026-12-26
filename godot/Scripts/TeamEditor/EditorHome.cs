@@ -41,7 +41,7 @@ public partial class EditorHome : MarginContainer
         view.AddChild(title);
         var links = new HBoxContainer();
         view.AddChild(links);
-        for (int i = 1; i <= 3; i++)
+        for (int i = 1; i < sections.GetTabCount(); i++)
         {
             int tab = i;
             var button = new Button { Text = sections.GetTabTitle(tab), SizeFlagsHorizontal = SizeFlags.ExpandFill };

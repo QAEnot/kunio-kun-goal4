@@ -50,6 +50,12 @@ public sealed class ForecastScreen : UiScreen
         Elements.Add(new Body(this) { Y = Top });
     }
 
+    public override bool Pointer(int x, int y, bool click)
+    {
+        if (click) Command(PadBits.A);
+        return true;
+    }
+
     protected override bool Handle(int pad, byte pressed)
     {
         if ((pressed & (PadBits.A | PadBits.B | PadBits.Start)) != 0) Closed?.Invoke();

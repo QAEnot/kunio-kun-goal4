@@ -131,15 +131,24 @@ namespace Kunio.Game.Presentation.Modern
         {
             // 8031-8035: paused, the original does not rebuild OAM, so the last sprites stay on screen; the parts are kept likewise.
             if (ram[0x5C] >= 0x80) { _listCount = -1; return; }
-            _parts.Clear();
             _classicParts.Clear();
             if (BuildClassic) Emit(ram, rom, ram.Slice(0xA1, ram[0xF4]), true, _classicParts);
             ReadOnlySpan<byte> list = _listCount >= 0 ? _list.AsSpan(0, _listCount) : ram.Slice(0xA1, ram[0xF4]);
+            BuildParts(ram, rom, list);
+            _listCount = -1;
+        }
+
+        // A display-only sample must not consume the saved list for the next far $01.
+        internal void DrawMotion(Span<byte> picture, ClassicPrgRom rom) =>
+            BuildParts(picture, rom, picture.Slice(0xA1, picture[0xF4]));
+
+        private void BuildParts(Span<byte> ram, ClassicPrgRom rom, ReadOnlySpan<byte> list)
+        {
+            _parts.Clear();
             BallArtDraw? art = null;
             Emit(ram, rom, list, false, _parts, Players, FullHeight, HideSlotMarkers, OwnBallArt, Supers, ref art);
             BallArt = art;
             _parts.Reverse();
-            _listCount = -1;
         }
 
         /// <summary>04:8031's parts for <paramref name="list"/>, in emission order (the last OAM slot first).</summary>
@@ -204,6 +213,7 @@ namespace Kunio.Game.Presentation.Modern
                 }
                 int d = screenY - lifted;
                 int limit = d < 0 && !full ? (((d & 0xFF) - 6) & 0xFF) : 0xFF;         // 8089-8098
+                if (!classic && o == Ball && players != null && players.EmitBall(ram, x, lifted, limit, flag, parts, full)) continue;
                 int animation = ram[0x74 + o];
                 int flip = (((animation & 0x80) ^ 0x80) >> 1) | flag;
                 int palette = Read(ram, rom, 0x83BC + o);

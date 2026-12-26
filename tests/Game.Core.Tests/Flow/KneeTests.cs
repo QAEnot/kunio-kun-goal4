@@ -54,21 +54,19 @@ public sealed class KneeTests
         return match;
     }
 
-    [SkippableTheory]
-    [InlineData(B, 6)]
-    [InlineData(A, 7)]
-    public void FreshAWorksOnEveryActiveStepAndStopsAtTheTransition(int button, int steps)
+    [SkippableFact]
+    public void FreshBWorksOnEverySlideStepAndStopsAtTheTransition()
     {
         var rom = Rom();
-        var attack = Attack(rom, button);
-        for (int i = 0; i < steps; i++)
+        var attack = Attack(rom, A);
+        for (int i = 0; i < 7; i++)
         {
-            Assert.Equal(button == B ? 0xA2 : 0xA3, attack.Ram[0x459]);
+            Assert.Equal(0xA3, attack.Ram[0x459]);
             var state = attack.SaveState();
             foreach (int dir in new[] { 0, 1, 2, 4, 8, 5, 6, 9, 10 })
             {
                 var m = Match(rom, state);
-                Step(m, A | dir);
+                Step(m, B | dir);
                 Assert.Equal(0xD8, m.Ram[0x459]);
                 Assert.True(m.Ram[0x386] > 0);
                 int angle = dir == 0 ? state[0x4A3] | 0x40 :
@@ -77,8 +75,8 @@ public sealed class KneeTests
             }
             Step(attack, 0);
         }
-        Assert.Equal(button == B ? 1 : 2, attack.Ram[0x459]);
-        Step(attack, A);
+        Assert.Equal(2, attack.Ram[0x459]);
+        Step(attack, B);
         for (int i = 0; i < 10; i++)
         {
             Assert.NotEqual(0x58, attack.Ram[0x459] & 127);
@@ -86,46 +84,78 @@ public sealed class KneeTests
         }
     }
 
-    [SkippableTheory]
-    [InlineData(A)]
-    [InlineData(B)]
-    public void NoChainWithoutTheSkillOrInOriginal(int button)
+    [SkippableFact]
+    public void NoChainWithoutTheSkillOrInOriginal()
     {
         var rom = Rom();
-        foreach (var m in new[] { Attack(rom, button, skill: false), Attack(rom, button, SkillRule.Original) })
+        foreach (var m in new[] { Attack(rom, A, skill: false), Attack(rom, A, SkillRule.Original) })
         {
             for (int i = 0; i < 12; i++)
             {
-                Step(m, i == 0 ? A : 0);
+                Step(m, i == 0 ? B : 0);
                 Assert.NotEqual(0x58, m.Ram[0x459] & 127);
             }
         }
     }
 
-    [SkippableFact]
-    public void HoldingSlideNeedsAReleaseAndRepress()
+    [SkippableTheory]
+    [InlineData(A, A, 7)]
+    [InlineData(B, A, 6)]
+    [InlineData(B, B, 6)]
+    public void NoKneeOnSlideAOrEitherButtonDuringAnElbow(int button, int followUp, int steps)
     {
         var rom = Rom();
-        var m = Match(rom, Defending(rom));
-        for (int i = 0; i < 7; i++) Step(m, A | Right);
-        Assert.Equal(0xA3, m.Ram[0x459]);
-        Step(m, Right);
-        Step(m, A);
-        Assert.Equal(0xD8, m.Ram[0x459]);
+        var attack = Attack(rom, button);
+        for (int i = 0; i < steps; i++)
+        {
+            Assert.Equal(button == B ? 0xA2 : 0xA3, attack.Ram[0x459]);
+            var m = Match(rom, attack.SaveState());
+            for (int j = 0; j < 10; j++)
+            {
+                Step(m, j == 0 ? followUp : 0);
+                Assert.NotEqual(0x58, m.Ram[0x459] & 127);
+            }
+            Step(attack, 0);
+        }
     }
 
     [SkippableFact]
-    public void NewAAfterHeldElbowButNotAFreshChord()
+    public void NewBAfterHeldSlideButNotAFreshChord()
+    {
+        var rom = Rom();
+        var m = Match(rom, Defending(rom));
+        for (int i = 0; i < 5; i++) Step(m, A);
+        Assert.Equal(0xA3, m.Ram[0x459]);
+        Step(m, B | A);
+        Assert.Equal(0xD8, m.Ram[0x459]);
+        var chord = Attack(rom, A);
+        Step(chord, A | B);
+        Assert.NotEqual(0x58, chord.Ram[0x459] & 127);
+    }
+
+    [SkippableFact]
+    public void FreshAWithBHeldDuringAnElbowNoLongerStartsAKnee()
     {
         var rom = Rom();
         var m = Match(rom, Defending(rom));
         for (int i = 0; i < 5; i++) Step(m, B);
         Assert.Equal(0xA2, m.Ram[0x459]);
         Step(m, B | A);
+        Assert.NotEqual(0x58, m.Ram[0x459] & 127);
+    }
+
+    [SkippableFact]
+    public void HeldBRequiresReleaseAndRepressDuringSlide()
+    {
+        var rom = Rom();
+        var state = Attack(rom, A).SaveState();
+        state[0x04] = B; // ClassicPadPoll: B was already down on the preceding poll.
+        var m = Match(rom, state);
+        Step(m, B);
+        Assert.Equal(0xA3, m.Ram[0x459]);
+        Step(m, 0);
+        Step(m, B);
         Assert.Equal(0xD8, m.Ram[0x459]);
-        var chord = Attack(rom, B);
-        Step(chord, A | B);
-        Assert.NotEqual(0x58, chord.Ram[0x459] & 127);
     }
 
     [SkippableTheory]
@@ -148,7 +178,7 @@ public sealed class KneeTests
     public void ReplayReadsTheOwnerOfASharedPadSlot()
     {
         var rom = Rom();
-        var state = Attack(rom, B).SaveState();
+        var state = Attack(rom, A).SaveState();
         var humans = new HumanControl();
         humans.SetObject(1, 2);
         humans.SetObject(5, 4);
@@ -157,13 +187,13 @@ public sealed class KneeTests
         var m = Match(rom, state);
         m.Humans = humans;
         var pads = new byte[HumanControl.Humans];
-        pads[4] = A;
+        pads[4] = B;
         m.Step(pads);
-        Assert.Equal(0xA2, m.Ram[0x459]);
+        Assert.Equal(0xA3, m.Ram[0x459]);
         var replay = Match(rom, m.SaveState());
         for (int i = 0; i < 10; i++)
         {
-            pads[6] = i == 0 ? (byte)(A | Right) : (byte)0;
+            pads[6] = i == 0 ? (byte)(B | Right) : (byte)0;
             m.Step(pads);
             replay.Step(pads);
             if (i == 0) Assert.Equal(0xD8, m.Ram[0x459]);

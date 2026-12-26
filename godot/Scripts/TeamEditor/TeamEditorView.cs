@@ -117,6 +117,9 @@ public partial class TeamEditorView : Control
         sections.AddChild(Stadiums);
         Stadiums.Build(_text);
         Stadiums.TrackImported = LibraryView.TrackImported;
+        var commentary = new CommentatorEditor { Name = _text.Language == "ru" ? "Комментатор" : "Commentator" };
+        sections.AddChild(commentary);
+        commentary.Build(_text, Stadiums);
         sections.TabChanged += i =>
         {
             MenuMusic.Stop();
@@ -215,7 +218,7 @@ public partial class TeamEditorView : Control
         int at = Array.IndexOf(args, "--team");
         FillList(at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
         home.Build(_text, sections, Stadiums);
-        sections.CurrentTab = args.Contains("--stadiums") ? 3 : args.Contains("--music") ? 2 :
+        sections.CurrentTab = args.Contains("--commentator") ? 4 : args.Contains("--stadiums") ? 3 : args.Contains("--music") ? 2 :
             Workshop && at < 0 && !args.Any(a => a is "--art" or "--supers" or "--skills" or "--new-super") ? 0 : 1;
         if (Array.IndexOf(args, "--art") >= 0) Callable.From(() => tabs.CurrentTab = 1).CallDeferred();   // E7.v: open on the graphics tab
         if (Array.IndexOf(args, "--supers") >= 0) Callable.From(() => tabs.CurrentTab = 2).CallDeferred();   // E27.c: the supers tab

@@ -1,4 +1,5 @@
 using System;
+using Kunio.Game.Content.Statistics;
 using System.Collections.Generic;
 using Kunio.Client.Input;
 using Kunio.Game.Content.Text;
@@ -24,6 +25,10 @@ public sealed class RoomInfoScreen : UiScreen
     public RoomInfoScreen(Strings text) : base(text) => Init();
 
     public string Title { get; set; } = "";
+
+    internal MinibattleLeaders? Awards { get; set; }
+    private int _page;
+    private int Pages => Awards == null ? 0 : Math.Max(Awards.Scorers.Length, Math.Max(Awards.Defenders.Length, Awards.Keepers.Length));
 
     public int Cursor { get; private set; }
 
@@ -56,6 +61,8 @@ public sealed class RoomInfoScreen : UiScreen
 
     protected override bool Handle(int pad, byte pressed)
     {
+        if (Pages > 1 && (pressed & (PadBits.Right | PadBits.Left)) != 0)
+            _page = UiElement.Cycle(_page, (pressed & PadBits.Right) != 0 ? 1 : -1, Pages);
         int count = _actions.Count;
         if (count == 0) return true;
         if ((pressed & PadBits.Up) != 0) Cursor = (Cursor + count - 1) % count;
@@ -73,10 +80,12 @@ public sealed class RoomInfoScreen : UiScreen
 
         public override void Draw(UiCanvas canvas, bool focused)
         {
-            canvas.Centred(16, Cut(_s.Title, Chars + 2), UiColors.Text);
-            int y = Top;
+            bool compact = _s.Awards != null && _s._actions.Count >= 4;
+            canvas.Centred(compact ? 8 : 16, Cut(_s.Title, Chars + 2), UiColors.Text);
+            int y = compact ? 24 : Top;
             // A full room can have 12 players and 16 spectators. Keep result actions in reach.
-            int limit = _s._actions.Exists(a => a.Id == "stats") ? canvas.Height - 14 * _s._actions.Count - 12 : int.MaxValue;
+            int summary = _s.Awards == null ? 0 : _s.Pages > 1 ? 91 : 81;
+            int limit = canvas.Height - 14 * _s._actions.Count - 12 - summary;
             foreach (Line line in _s._lines)
                 foreach (string part in JoinMenuScreen.Wrap(line.Text, Chars))
                 {
@@ -84,9 +93,22 @@ public sealed class RoomInfoScreen : UiScreen
                     canvas.Text(Left, y, part, line.Colour);
                     y += RowStep;
                 }
+            if (_s.Awards is { } awards)
+            {
+                if (_s.Pages > 1) _s.Arrows(16, y + 78, 224, 13);
+                ResultsScreen.DrawAwards(canvas, _s.Text, awards, _s._page, _s.Pages, y + 3, 26);
+                y += summary;
+            }
             y += 6;
             for (int i = 0; i < _s._actions.Count; i++, y += 14)
             {
+                int action = i;
+                _s.Hit(Left, y - 3, 230, 14, (click, _) =>
+                {
+                    if (action >= _s._actions.Count) return;
+                    _s.Cursor = action;
+                    if (click) _s.Command(PadBits.A);
+                });
                 canvas.Text(Left + 8, y, Cut(_s._actions[i].Label, Chars - 1), UiColors.Text);
                 if (i == _s.Cursor) canvas.Marker(Left, y);
             }

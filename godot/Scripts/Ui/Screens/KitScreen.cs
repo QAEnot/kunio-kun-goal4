@@ -52,6 +52,13 @@ public sealed class KitScreen : UiScreen
     /// <summary>The cursor's item (0-4).</summary>
     public int Item { get; private set; }
 
+    internal void Follow(int item, KitPick pick)
+    {
+        if (item >= Items) return;
+        Item = item;
+        Pick = pick;
+    }
+
     /// <summary>Whether the field kit clashes with the opponent's.</summary>
     public bool Clash => _clashes != null && _clashes(Pick.Field);
 
@@ -76,6 +83,22 @@ public sealed class KitScreen : UiScreen
         Elements.Add(new UiHeader(Text["kit.title"]) { Y = Y(3), X = 8 });
         Elements.Add(new List(this) { Y = Y(6) });
         Elements.Add(new Figures(this));
+    }
+
+    internal override bool CanDrop(Slot from, Slot to) =>
+        from.Area == Area.Kit && to.Area == Area.Kit && (from.Index ^ to.Index) == 2;
+
+    internal override void Drop(Slot from, Slot to)
+    {
+        // Shirt and shorts use different colour tables. Exchange only compatible swatches.
+        byte field = Pick.Field, keeper = Pick.Keeper;
+        bool shirt = (from.Index & 1) == 0;
+        byte a = KitPick.Of(KitPick.Shirt(shirt ? keeper : field), KitPick.Shorts(shirt ? field : keeper));
+        byte b = KitPick.Of(KitPick.Shirt(shirt ? field : keeper), KitPick.Shorts(shirt ? keeper : field));
+        Pick = Pick.With(false, a).With(true, b);
+        Item = to.Index;
+        PlaySound(ChooseSound);
+        Changed?.Invoke(Pick);
     }
 
     protected override bool Handle(int pad, byte pressed)
@@ -107,10 +130,17 @@ public sealed class KitScreen : UiScreen
             for (int item = 0; item < Items; item++)
             {
                 int x = 32, y = Y + 20 * item + (item == BackItem ? 8 : 0);
+                int choice = item;
+                _s.Hit(24, y - 4, 198, 17, (click, at) =>
+                {
+                    _s.Item = choice;
+                    if (click) _s.Command(choice == BackItem ? PadBits.A : at < 183 ? PadBits.Left : PadBits.Right);
+                });
                 bool at = item == _s.Item;
                 canvas.Text(x, y, _s.Text[Keys[item]], at ? UiColors.Text : UiColors.Other);
                 if (at) canvas.Marker(x - 8, y);
                 if (item == BackItem) continue;
+                _s.SlotAt(Area.Kit, item, ColourOf(_s.Pick, item).Index, _s.Text[Keys[item]], 24, y - 4, 198, 17);
                 canvas.Dots(x + 1, 160, y + 11, UiColors.Text);
                 if (at) { canvas.Text(170, y, "◀", UiColors.Text); canvas.Text(206, y, "▶", UiColors.Text); }
                 canvas.Frame(183, y - 2, 18, 14, UiColors.Text);

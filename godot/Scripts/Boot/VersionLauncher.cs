@@ -64,7 +64,11 @@ public static class VersionLauncher
         if (target == null) return false;
         GD.Print($"KUNIO VERSIONS start {target.Version} ({target.EntryPath}) instead of {OwnDir}");
         if (!await Task.Run(() => layout.CanLaunch(target.EntryPath)) || !Active(boot)) return false;
-        if (!Start(target.EntryPath, VersionStart.StartArgs(OS.GetCmdlineUserArgs(), VersionStart.JoinOf(Args)))) return false;
+        var forwarded = VersionStart.StartArgs(OS.GetCmdlineUserArgs(), VersionStart.JoinOf(Args));
+        // A file dropped on the executable arrives before Godot's user-argument separator.
+        if (!forwarded.Contains("--invite") && Args.FirstOrDefault(a => a.EndsWith(".kunio", StringComparison.OrdinalIgnoreCase)) is { } path
+            && !forwarded.Contains(path)) forwarded.Add(path);
+        if (!Start(target.EntryPath, forwarded)) return false;
         boot.GetTree().Quit();
         return true;
     }
@@ -113,7 +117,7 @@ public static class VersionLauncher
             foreach (string a in args) info.ArgumentList.Add(a);
             info.Environment[VersionStart.RedirectedVariable] = "1";
             using Process? p = Process.Start(info);
-            GD.Print($"KUNIO VERSIONS started {exe} {string.Join(' ', args)}");
+            GD.Print($"KUNIO VERSIONS started {exe}");
             return p != null;
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)

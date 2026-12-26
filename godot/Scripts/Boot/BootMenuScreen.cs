@@ -44,6 +44,7 @@ public sealed class BootMenuScreen : UiScreen
     public bool MessageOk { get; private set; }
     private bool _warning;
     public event Action<Item>? Chosen;
+    internal event Action? PageChanged;
 
     public void Show(string text, bool ok, bool skippedMods = false)
     {
@@ -107,6 +108,7 @@ public sealed class BootMenuScreen : UiScreen
         _page = page;
         Cursor = 0;
         if (!IsEnabled(Current)) Step(1);
+        PageChanged?.Invoke();
     }
 
     private void Step(int delta)

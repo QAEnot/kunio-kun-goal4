@@ -35,9 +35,8 @@ public partial class NetDebugSmoke : Node
     {
         string[] args = OS.GetCmdlineUserArgs();
         int at = System.Array.IndexOf(args, "--smoke-bots");
-        var settings = new DebugRoomSettings { Count = at >= 0 && at + 1 < args.Length && int.TryParse(args[at + 1], out int n) ? n : 3 };
         bool career = args.Contains("--smoke-coop");
-        if (career) settings.Count = 5;
+        var settings = new DebugRoomSettings { Count = at >= 0 && at + 1 < args.Length && int.TryParse(args[at + 1], out int n) ? n : (career ? 5 : 3) };
         settings.Bots[0].Ping = Ping;
         settings.Bots[0].Jitter = Jitter;
         settings.Bots[0].Loss = Loss;
@@ -203,16 +202,20 @@ public partial class NetDebugSmoke : Node
         foreach (NetSession.DebugBot bot in NetSession.Bots)
         {
             if (!bot.Name.EndsWith("_b") || !names.Contains(bot.Name)) problems.Add($"{bot.Name} not in the player list");
-            if (bot.Client!.HumanNumber == 0) problems.Add($"{bot.Name} does not play");
+            if (bot.Client!.HumanNumber == 0)
+            {
+                if (!_career || _bots <= 5) problems.Add($"{bot.Name} does not play");
+            }
             else if (bot.Pressed == 0) problems.Add($"{bot.Name} never pressed");
         }
         if (_overlap != null) problems.Add(_overlap);
         if (_career)
         {
             if (!_draftShot || own.Lobby is not { Career: { Persistent: false } } season ||
-                season.Config.Humans(0) != 6 || season.Config.Humans(1) != 0 ||
+                season.Config.Humans(0) != System.Math.Min(6, _bots + 1) || season.Config.Humans(1) != 0 ||
+                NetSession.Bots.Count(b => b.Client!.HumanNumber != 0) != System.Math.Min(5, _bots) ||
                 season.Config.Team(0) != Kunio.Game.Core.Flow.Teams.Japan1 || season.Config.Team(1) != season.Career.Rival)
-                problems.Add("expected six Japan players against the campaign opponent");
+                problems.Add("unexpected career seats or campaign opponent");
         }
         else if (NetSession.ActingSwitches < 3) problems.Add($"only {NetSession.ActingSwitches} switches of control");
         string playing = string.Join(",", NetSession.Bots.Select(b => $"{b.Name}#{b.Client!.HumanNumber}:{b.Pressed}/rtt{b.Client.Timing.Rtt}"));

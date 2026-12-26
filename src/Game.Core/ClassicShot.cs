@@ -253,7 +253,31 @@ namespace Kunio.Game.Core
                 return;
             }
             byte index = (ram[0x5C] & 0x40) != 0 ? (byte)0 : ClassicStepState.CurrentSupers != null ? Flow.T358Supers.Script(ram[0x50F]) : ram[0x50F];
-            ClassicAnimationScript.Run(ram, x, index, rom, 4, AnimationEnd);
+            int id = index & 0x7F;
+            int duration = ClassicStepState.CurrentSupers == null ? 0 : Flow.T358Supers.ChangedDuration(id);
+            if (duration == 0)
+            {
+                ClassicAnimationScript.Run(ram, x, index, rom, 4, AnimationEnd);
+                return;
+            }
+
+            // 1C:8068 counts through one-tick frames, then $808F chains and holds the last
+            // picture for one tick. Only the fallback OAM byte comes from the original.
+            int entry = scripts + id * 2;
+            int pointer = B4(ram, rom, entry) | B4(ram, rom, entry + 1) << 8;
+            int tick = ram[0x94 + x] + (ram[0x87 + x] == 0 ? 0 : 1);
+            if (tick >= duration)
+            {
+                tick = duration - 1;
+                ram[0x44] = (byte)(duration * 2);
+                NextSuper(ram, x, rom);
+            }
+            else
+            {
+                ram[0x94 + x] = (byte)tick;
+                ram[0x87 + x] = 1;
+            }
+            ram[0x74 + x] = B4(ram, rom, pointer + 2 * Flow.T358Supers.FallbackFrame(id, tick) + 1);
         }
 
         /// <summary>06:96DA: while no super is active, a human owner's held direction bends the shot vertically.</summary>

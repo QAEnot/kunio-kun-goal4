@@ -153,6 +153,13 @@ namespace Kunio.Game.Core.Shots
                 else p.Frames = l.Timer == 0 ? 1 : l.Timer;
                 p.WaitTouchdown = l.WaitsTouchdown && p.End != PhaseEnd.Landing;
                 Steps(rom, rule == ShotRule.Hack ? T358Supers.Script((byte)linkId) : (byte)linkId, p);
+                int duration = rule == ShotRule.Hack ? T358Supers.ChangedDuration(linkId) : 0;
+                if (duration != 0)
+                {
+                    for (int tick = p.Steps.Count; tick < duration; tick++)
+                        p.Steps.Add(p.Steps[T358Supers.FallbackFrame(linkId, tick)]);
+                    p.After = FramesEnd.Next;
+                }
                 super.Phases.Add(p);
             }
             return super;

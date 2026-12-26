@@ -1,4 +1,6 @@
 using Godot;
+using System;
+using System.Linq;
 using Kunio.Client.Boot;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.TeamFiles;
@@ -37,7 +39,8 @@ public static class ClientText
             for (int side = 0; side < 2; side++)
                 if (TeamChoice.Entry(config, side ^ config.HostTeam) is { } entry)
                     sheets[side] = TeamSheet.Of(entry, For(settings));
-            hud.CustomPlayerName = (side, character) => sheets[side]?.Characters[character].Name;
+            hud.CustomPlayerName = (side, character) =>
+                sheets[side]?.Characters[character] is { NumericFallback: false } player ? player.Name : null;
         }
         hud.WarmUp();
         return hud;
@@ -52,8 +55,29 @@ public static class ClientText
             Time = t["hud.time"], Score = t["hud.score"], Game = t["hud.game"], Series = t["hud.series"], Pause = t["hud.pause"],
             Wind = t["hud.wind"], Humidity = t["hud.humidity"], Rain = t["hud.rain"], Storm = t["hud.storm"], Tornado = t["hud.tornado"],
         };
-        return new Hud(c => font.Glyph(c).ToArray(), labels, KunioSession.SpriteImage, t.Get) { ShowCommentator = settings.Commentator };
+        var hud = new Hud(c => font.Glyph(c).ToArray(), labels, KunioSession.SpriteImage, t.Get) { ShowCommentator = settings.Commentator };
+        LoadCommentator(hud, RomPicker.ModsFolder(), font);
+        return hud;
     }
+
+    internal static void LoadCommentator(Hud hud, string mods, PixelFont font)
+    {
+        try
+        {
+            var file = CommentatorFile.Load(mods, font, CommentaryEvents.Keys);
+            foreach (string eventId in file.Reactions.Keys)
+                hud.BindCommentaryVariants(eventId, file.Variants(eventId).Select(Track).ToArray());
+        }
+        catch (Exception e) when (StadiumLibrary.FileError(e))
+        {
+            GD.PushWarning($"commentator.json: {e.Message}");
+        }
+    }
+
+    internal static CommentatorTrack Track(CommentatorCue[] cues) =>
+        new(cues.Select(c => new CommentatorTrack.Cue(c.First, c.Second, c.Ticks,
+            (StadiumSkin.Playback)(c.Portrait?.Mode ?? ClipMode.Loop),
+            c.Portrait?.Frames.Select(f => (f.Ticks, f.Pixels)).ToArray() ?? [])).ToArray());
 
     /// <summary>The strings for <paramref name="settings"/>.</summary>
     public static Strings For(ClientSettings settings)
@@ -67,4 +91,50 @@ public static class ClientText
         }
         return s_strings;
     }
+}
+
+// Keys identify situations before the localized alternatives rotate.
+internal static class CommentaryEvents
+{
+    internal static readonly (string Key, string Ru, string En)[] All =
+    [
+        ("hud.live", "В эфире · без событий", "Live · idle"),
+        ("hud.goal", "Гол", "Goal"),
+        ("own_goal", "Автогол", "Own goal"),
+        ("hud.shot", "Удар", "Shot"),
+        ("hud.super", "Суперудар", "Super shot"),
+        ("pass_shot", "Пас-удар", "Pass shot"),
+        ("hud.post", "Штанга или перекладина", "Post or crossbar"),
+        ("hud.catch", "Вратарь поймал мяч", "Keeper catch"),
+        ("hud.parry", "Вратарь отбил мяч", "Keeper parry"),
+        ("hud.pass", "Пас", "Pass"),
+        ("hud.possession", "Владение мячом", "Possession"),
+        ("hud.dribble", "Ведение мяча", "Dribbling"),
+        ("keeper_ball", "Мяч у вратаря", "Keeper in possession"),
+        ("hud.foul", "Фол вне штрафной", "Foul outside box"),
+        ("hud.box", "Фол в штрафной", "Foul in box"),
+        ("hud.free", "Штрафной удар", "Free kick"),
+        ("hud.spot", "Пенальти", "Penalty"),
+        ("hud.corner", "Угловой", "Corner"),
+        ("hud.out", "Аут", "Throw-in"),
+        ("hud.kick", "От ворот", "Goal kick"),
+        ("hud.thirty", "Осталось 30 секунд", "30 seconds left"),
+        ("hud.ten", "Осталось 10 секунд", "10 seconds left"),
+        ("hud.added", "Добавленное время", "Added time"),
+        ("hud.hurry", "Концовка · пас", "Close finish · pass"),
+        ("hud.chance", "Концовка · удар", "Close finish · shot"),
+        ("late_super", "Концовка · суперудар", "Close finish · super"),
+        ("hud.level", "Концовка · сравняли", "Late equalizer"),
+        ("hud.late_goal", "Концовка · вышли вперёд", "Late lead"),
+        ("hud.so_close", "Концовка · каркас", "Close finish · post"),
+        ("hud.rescue", "Концовка · спасение", "Close finish · save"),
+        ("hud.tea", "Перерыв · чай", "Half-time · tea"),
+        ("hud.shootout", "Назначена серия пенальти", "Shootout announced"),
+        ("shootout_kick", "Удар в серии пенальти", "Shootout kick"),
+        ("hud.encore", "Финал · прыжок", "Full time · jump"),
+        ("hud.enough", "Финал · бутылка", "Full time · bottle"),
+        ("hud.breathe", "Финал · облегчение", "Full time · relief")
+    ];
+
+    internal static readonly System.Collections.Generic.IReadOnlySet<string> Keys = All.Select(e => e.Key).ToHashSet();
 }

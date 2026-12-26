@@ -88,6 +88,8 @@ public partial class CareerView : UiScreenView
     {
         string slot = Path.Combine(Path.GetTempPath(), $"kunio-career-{Guid.NewGuid():N}.json");
         var view = new CareerView { ReadPads = false, _testSlot = slot };
+        string reports = Directory.CreateTempSubdirectory("kunio-career-reports-").FullName;
+        Kunio.Game.Core.IMatchObserver? held = null;
         parent.AddChild(view);
         try
         {
@@ -127,6 +129,9 @@ public partial class CareerView : UiScreenView
             Tap(PadBits.Up);
             Tap(PadBits.A);
             Check(CareerScreen.Page.Squad);
+            Kunio.Client.Boot.RomPicker.DragSmoke(view, 37, 54, 152, 54, "bench");
+            if (screen.Career!.Player(0) != 6 || screen.Career.Player(6) != 0) throw new InvalidOperationException("Bench drag");
+            Kunio.Client.Boot.RomPicker.DragSmoke(view, 152, 54, 37, 54);
             Tap(PadBits.A);
             Tap(PadBits.Right);
             Tap(PadBits.A);
@@ -143,7 +148,7 @@ public partial class CareerView : UiScreenView
             Tap(PadBits.Down);
             Tap(PadBits.A);
             Check(CareerScreen.Page.Gifts);
-            Tap(PadBits.A);
+            Kunio.Client.Boot.RomPicker.DragSmoke(view, 30, 50 + screen.Career!.FirstItem * 11, 120, 34, "gift");
             Check(CareerScreen.Page.Given);
             if (!screen.Career.Equipped(6, CareerItem.Towel)) throw new InvalidOperationException("Missing gift");
             Tap(PadBits.A);
@@ -163,15 +168,20 @@ public partial class CareerView : UiScreenView
             Tap(PadBits.Up);
             Tap(PadBits.A);
             Tap(PadBits.Right);
+            Kunio.Client.Boot.RomPicker.DragSmoke(view, 128, 46, 56, 71);
             Tap(PadBits.B);
-            if (screen.Career.Shape != Formation.F212) throw new InvalidOperationException("Cancelled tactics were applied");
+            if (screen.Career.Shape != Formation.F212 || screen.Career.Player(0) != 6) throw new InvalidOperationException("Cancelled tactics were applied");
             Tap(PadBits.A);
             Tap(PadBits.Right);
             Tap(PadBits.Down);
             Tap(PadBits.Left);
             Check(CareerScreen.Page.Tactics);
+            int defender = screen.Career.Player(4), keeper = screen.Career.Player(5);
+            Kunio.Client.Boot.RomPicker.DragSmoke(view, 80, 71, 56, 71);
             Tap(PadBits.A);
             Check(CareerScreen.Page.Locker);
+            if (screen.Career.Player(4) != keeper || screen.Career.Player(5) != defender)
+                throw new InvalidOperationException("Applied career tactics lost the swap");
             byte[]? kickoff = null;
             screen.Kickoff += state => kickoff = state;
             Tap(PadBits.Start);
@@ -199,6 +209,8 @@ public partial class CareerView : UiScreenView
                     Hud = ClientText.Hud(view.Settings), Sound = KunioSession.SoundImage
                 };
                 var art = KunioSession.SpriteImage;
+                Loop.MatchRunner.ObserveCareer(field, career, view.Settings, reports, held);
+                held = null;
                 var palette = KunioSession.Palette;
                 var stadium = KunioSession.Stadium;
                 if (palette != null) field.UseClassicArt(art, palette, stadium);
@@ -239,6 +251,8 @@ public partial class CareerView : UiScreenView
                 if (checkBreak) throw new InvalidOperationException("Missing T358 half-time figures in career");
                 if (!career.LeaveField(field.Ram) || career.HalfTime != (half == 0))
                     throw new InvalidOperationException($"Career half {half + 1} stalled");
+                held = field.LeaveCareer(career.HalfTime);
+                if ((held != null) != career.HalfTime) throw new InvalidOperationException("Career recorder lost");
                 ReturnToMenu(career);
             }
             if (kickoff[0x55A] != 3) throw new InvalidOperationException("Career tune not applied");
@@ -260,6 +274,10 @@ public partial class CareerView : UiScreenView
                 }
             }
             Check(CareerScreen.Page.Result);
+            var archive = Kunio.Game.Content.Statistics.ReviewEntry.Archive(reports);
+            if (archive.Length != 1 || archive[0].Report.Mode != "career" ||
+                Directory.GetFiles(Path.Combine(reports, "reports"), "карьера_*.html").Length != 1)
+                throw new InvalidOperationException("Expected one career report across both halves");
             ReturnToMenu(null);
             var restored = screen.Career ?? throw new InvalidOperationException("Cannot resume career from disk");
             if (restored.Count != 1 || restored.Meetings(1) != 1 || restored.Player(0) != 6 ||
@@ -326,6 +344,8 @@ public partial class CareerView : UiScreenView
         }
         finally
         {
+            held?.End(false);
+            Directory.Delete(reports, true);
             view.QueueFree();
             File.Delete(slot);
             File.Delete(slot + ".tmp");

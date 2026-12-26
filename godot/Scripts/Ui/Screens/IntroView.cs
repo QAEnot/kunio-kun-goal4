@@ -18,7 +18,8 @@ public partial class IntroView : UiScreenView
     /// <summary>The pack's intro image, or null.</summary>
     public static T358Intro.Image? Image => KunioSession.Content?.IntroImage is { } file ? T358Intro.Read(file) : null;
 
-    protected override byte Tune => 0;                                          // the hack's intro is silent
+    protected override byte Tune => 0; // The logo is silent until the story opens.
+    private bool _storyMusic;
 
     public override void _Process(double delta)
     {
@@ -26,6 +27,11 @@ public partial class IntroView : UiScreenView
         if (_intro != null)
         {
             _intro.Frame = (long)(_time * 60);                                  // the NES's 60 frames a second
+            if (!_storyMusic && ReadPads && T358Intro.IsStory(_intro.Frame))
+            {
+                _storyMusic = true;
+                Audio.MenuMusic.TitleOrMenu(this, title: true);
+            }
             if (_intro.Done && !_left && ReadPads)
             {
                 _left = true;

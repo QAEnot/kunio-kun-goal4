@@ -67,6 +67,31 @@ namespace Kunio.Game.Core
                 state.HalfBreak = false;
                 if (ram[0x59] != 2 && state.Moves.Active) state.Moves.Clear();
             }
+            bool onGoalBoard = ram[0x58] == 0 && ram[0x59] == 5;
+            if (state is { ReplayEnabled: true })
+            {
+                var replay = state.Replay;
+                if (replay.Playing)
+                {
+                    Span<byte> inputs = stackalloc byte[ClassicPadPoll.PadCount];
+                    host.ReadPads(inputs);
+                    ClassicPadPoll.Poll(ram, inputs);
+                    if (replay.Continue(ram, state.Humans))
+                    {
+                        // Leave gameplay, weather and the random stream at the kickoff boundary.
+                        int frames = host.Frames(ram);
+                        for (int i = 0; i < frames; i++)
+                        {
+                            if ((ram[0x7E5] & 2) == 0) Sound(ram, rom, host, 0x0C); // driver End8559
+                            sink?.Nmi(ram);
+                            ClassicSoundDriver.Update(ram, rom, apu);
+                            replay.Advance();
+                        }
+                        return;
+                    }
+                }
+                replay.BeginStep(ram, state);
+            }
             if (state is { Pad3Freeze: true })
             {
                 if (!ClassicPadPoll.FreezeFrame(ram, host)) return;            // still frozen: this step was one frame
@@ -79,7 +104,7 @@ namespace Kunio.Game.Core
                 host.Leaf(0xCEA0, 0, true);
                 // 07:CEA0 is a debug stop on pad 3's Select; a match with rules has players on that pad (E13.f).
                 if (state == null) ClassicPadPoll.DebugFreeze(ram, host);
-                else if (state.Rules == null && (ram[0x0A] & 0x20) != 0 && !ClassicPadPoll.FreezeFrame(ram, host))
+                else if (state.Rules == null && !state.PlayableCareer && (ram[0x0A] & 0x20) != 0 && !ClassicPadPoll.FreezeFrame(ram, host))
                 {
                     state.Pad3Freeze = true;                                    // the next steps continue the loop
                     return;
@@ -129,7 +154,10 @@ namespace Kunio.Game.Core
                 }
             }
             // C4C3: wait for the NMIs of this step; every NMI runs the sound driver (07:C308 -> 00:8183).
-            ClassicNmi.StepFrames(ram, rom, apu, host.Frames(ram));
+            var capture = state != null && state.Replay.CaptureStep && !state.FieldPaused(ram) ? state.Replay : null;
+            if (capture != null) capture.Recording = true;
+            ClassicNmi.StepFrames(ram, rom, apu, host.Frames(ram), capture);
+            state?.Replay.EndStep(onGoalBoard && ram[0x59] == 0);
             for (int i = 0; i < extraWeather; i++) ClassicNmi.Weather(ram, rom);
         }
 
@@ -140,6 +168,8 @@ namespace Kunio.Game.Core
             IndirectTarget(ram, rom, 0xC51F, ram[0x59]);
             bool setPiece = ram[0x59] == 6;
             SubScreen(ram, rom, host);
+            if (ClassicStepState.Current is { } current && current.Passes.RestartCall != 0)
+                Flow.RestartCalls.AfterStep(ram, current);
             // E6.e: the set piece's taker goes back to its human when sub-screen 6 ends.
             if (setPiece && ram[0x59] != 6 && ClassicStepState.Current?.Humans is { } humans) Flow.HumanSetPiece.GiveBack(ram, humans);
         }
@@ -292,7 +322,8 @@ namespace Kunio.Game.Core
             if (!skip) return;
             host.Leaf(0xD047, 0, true); ClassicFade.StartOut(ram);                                       // C7C2
             ram[0x5E8] = 0;
-            Sound(ram, rom, host, 0);
+            if (ram[0x59] != 5 || ClassicStepState.Current?.Replay.KeepMusic != true)
+                Sound(ram, rom, host, 0);
         }
 
         /// <summary>07:C7D0: set piece; returns to play (sub-screen 2) when $5C is cleared.</summary>
@@ -309,6 +340,7 @@ namespace Kunio.Game.Core
                     return;
                 }
             }
+            Flow.RestartCalls.Poll(ram, rom);
             External(ram, host, 0xDE0B);
             External(ram, host, 0xDE47);
             host.Leaf(0xCAEE, 0, true); ClassicCamera.Apply(ram);
@@ -349,6 +381,7 @@ namespace Kunio.Game.Core
         /// <summary>07:C57D.</summary>
         private static void WaitForKickoff(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
         {
+            Flow.RestartCalls.Poll(ram, rom);
             CallFar(ram, rom, host, 0x00);
             Objects(ram, rom, host);
             host.Leaf(0xBECC, 0, true); ClassicMarkers.Run(ram, rom);
@@ -479,6 +512,8 @@ namespace Kunio.Game.Core
                 host.Leaf(0xCB5F, 0, true); Pause(ram, rom, host);            // C644 JMP CB5F
                 return;
             }
+            if (ClassicStepState.Current?.Passes.RestartCall == Flow.RestartCalls.Waiting)
+                Flow.RestartCalls.Poll(ram, rom);
             External(ram, host, 0xDE0B);
             host.Leaf(0xD6E7, 0, true); ClassicMatchClock.Tick(ram, rom);
             External(ram, host, 0xDE47);
@@ -644,6 +679,10 @@ namespace Kunio.Game.Core
 
         private static void Sound(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host, byte id)
         {
+            // E42.c.1: all peers run the original driver. Keep the requested field tune in $055A
+            // for the local mixer, but use the same fallback as imported tracks in the simulation.
+            if (id > 0x50 && id < 0x80 && id == ram[0x55A] && ClassicStepState.Current?.Rules?.Netplay == true)
+                id = 4;
             // E14.h.5: with a sound image (T358's music) its tunes $51-$56 too.
             bool ported = id <= 0x50 || (id >= 0x80 && id < 0xFB) || (id <= 0x56 && ClassicStepState.Current?.Sound != null);
             host.Leaf(0xC2E4, 0, ported);

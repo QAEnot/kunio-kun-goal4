@@ -96,9 +96,16 @@ namespace Kunio.Game.Core.Flow
             return false;
         }
 
+        // 1C:8300 -> $1F. These two scripts change when $FF calls $BCE3. Both
+        // use one tick per frame. The other four finite scripts retain their durations.
+        internal static int ChangedDuration(int id) => id switch { 0x08 => 30, 0x15 => 6, _ => 0 };
+
+        // The original CHR fallback loops two frames ($08) or ends after four ($15).
+        internal static int FallbackFrame(int id, int tick) => id == 0x08 ? tick & 1 : tick < 4 ? tick : 3;
+
         /// <summary>
         /// The original's shot script shown for a super the original does not have: the link it replaces ($2E for $04, $2F for $12,
-        /// $2C and $30 for $13). T358 draws them with its own records (1C:`$8300`, format not decoded).
+        /// $2C and $30 for $13). The renderer uses the independent T358 scripts (1C:$8300).
         /// </summary>
         internal static byte Script(byte super)
         {

@@ -10,6 +10,7 @@ using Kunio.Client.Settings;
 using Kunio.Game.Content;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.Statistics;
+using Screens = Kunio.Client.Ui.Screens;
 using StatsScreen = Kunio.Client.Ui.Screens.StatisticsScreen;
 using BootItem = Kunio.Client.Boot.BootMenuScreen.Item;
 using IntroView = Kunio.Client.Ui.Screens.IntroView;
@@ -93,9 +94,11 @@ public partial class RomPicker : Control
         if (!s_versionChecked)                                                  // E30.i: the root's game/ starts the newest installed version
         {
             s_versionChecked = true;
+            if (!Kunio.Client.Net.InviteHub.ValidArguments()) { GetTree().Quit(1); return; }
             _checkingVersion = true;
             if (await VersionLauncher.TryRedirect(this) || !IsInstanceValid(this) || !IsInsideTree()) return;
             _checkingVersion = false;
+            if (Kunio.Client.Net.InviteHub.ForwardOrStart(GetTree())) return;
             if (Kunio.Client.Net.UpdateReleaseSmoke.Boot(GetTree())) return;   // E30.p: test-only (KUNIO_SMOKE_UPDATE=boot)
         }
         ClientSettings settings = new SettingsStore().Load(out var config);
@@ -107,10 +110,12 @@ public partial class RomPicker : Control
             // Overlap disk reads and validation with constructing the menu. Resolve all Godot paths here.
             _loadingPath = pack;
             string mods = ModsFolder();
+            var prepareMusic = Audio.Soundtrack.PrepareLibrary(mods);
             string[] order = settings.Mods;
             _pending = Task.Run(() =>
             {
                 var content = ModSet.Load(pack, mods, order, out var skipped);
+                prepareMusic();
                 return (content, skipped);
             });
         }
@@ -137,6 +142,7 @@ public partial class RomPicker : Control
         AddChild(view);
         _menu = view.Menu;
         _boot = view;
+        if (args.Contains("--smoke-menu-audio")) CheckMenuAudio();
         _menu.Chosen += item =>
         {
             switch (item)
@@ -188,8 +194,12 @@ public partial class RomPicker : Control
     // Keep the loaded title in the tree so ending the intro needs no second pack load.
     private void ShowIntro()
     {
-        if (!_firstBoot || KunioSession.Content?.IntroImage == null) return;
         var title = _boot!;
+        if (!_firstBoot || KunioSession.Content?.IntroImage == null)
+        {
+            title.StartMusic();
+            return;
+        }
         title.Visible = false;
         title.SetProcess(false);
         var intro = GD.Load<PackedScene>(IntroView.ScenePath).Instantiate<IntroView>();
@@ -200,6 +210,7 @@ public partial class RomPicker : Control
             intro.QueueFree();
             title.Visible = true;
             title.SetProcess(true);
+            title.StartMusic();
         };
         AddChild(intro);
     }
@@ -289,6 +300,8 @@ public partial class RomPicker : Control
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.WeatherView.MatchScene);
             else if (Kunio.Client.TeamEditor.TeamEditorView.Requested())                   // E7.k: the team editor's executable
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.TeamEditor.TeamEditorView.ScenePath);
+            else if (Kunio.Client.Net.InviteHub.Instance?.StartPending() == true)
+                GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Net.JoinScreen.ScenePath);
             else if (VersionLauncher.TakeJoin() is { } join)                    // E30.i: started to join a room (the updater, a version start)
             {
                 Kunio.Client.Net.JoinScreen.Prefill = join;
@@ -319,6 +332,7 @@ public partial class RomPicker : Control
             config.Save(SettingsPath);
             Show(_text.Format("boot.rom_loaded", rom.Sha256[..16]), ok: true);
             SetLoaded(true);
+            _boot?.StartMusic();
         }
         catch (ClassicRomException e)
         {
@@ -363,6 +377,27 @@ public partial class RomPicker : Control
     /// <summary>Settings round trip through a temporary file that also holds a foreign section, which must survive.</summary>
     private static void SettingsSmoke()
     {
+        if (OS.GetCmdlineUserArgs().Contains("--smoke-window-restore"))
+        {
+            if (DisplayServer.GetName() == "headless") throw new InvalidOperationException("Window test needs a display.");
+            var original = new SettingsStore().Load();
+            var options = new ClientSettings { Screen = ScreenFormat.Fill, WindowWidth = 912, WindowHeight = 620 };
+            VideoApplier.ApplyWindow(options);
+            DisplayServer.WindowSetSize(new Vector2I(886, 589));
+            DisplayServer.WindowSetPosition(new Vector2I(72, 81));
+            var before = (DisplayServer.WindowGetSize(), DisplayServer.WindowGetPosition());
+            options.VSync = !options.VSync;
+            VideoApplier.ApplyWindow(options.Clone());
+            var after = (DisplayServer.WindowGetSize(), DisplayServer.WindowGetPosition());
+            if (before != after || before.Item1 != new Vector2I(886, 589))
+                throw new InvalidOperationException($"Window moved or resized from {before} to {after}");
+            options.Screen = ScreenFormat.Classic;
+            VideoApplier.ApplyWindow(options);
+            if (DisplayServer.WindowGetSize() != new Vector2I(827, 620))
+                throw new InvalidOperationException("Explicit aspect change did not resize the window.");
+            VideoApplier.ApplyWindow(original);
+            GD.Print($"KUNIO SMOKE WINDOW RESTORE ok {after}");
+        }
         // A file per process: parallel smokes (E8.g) would read each other's or find it deleted.
         string path = $"user://smoke-settings-{OS.GetProcessId()}.cfg";
         var other = new ConfigFile();
@@ -373,15 +408,30 @@ public partial class RomPicker : Control
         other.SetValue("network", "referee", false);
         other.Save(path);
         var store = new SettingsStore(path);
+        if (!store.Load().SeriesHighlights) throw new InvalidOperationException("Highlights missing on upgrade.");
         if (!store.Load().Commentator) throw new InvalidOperationException("Commentator missing on upgrade.");
+        if (!store.Load().SmoothCamera) throw new InvalidOperationException("Camera smoothing missing on upgrade.");
+        if (store.Load().SmoothMotion) throw new InvalidOperationException("Upgrade changed motion mode.");
         var changed = new ClientSettings
         {
             WindowMode = WindowMode.Borderless, WindowWidth = 1280, WindowHeight = 960, IntegerScaling = false,
             Aspect = AspectMode.SquarePixels, Screen = ScreenFormat.Classic, Filter = ScreenFilter.Linear, VSync = false, SimulationFps = 60,
-            MasterVolume = 35, TapBuffer = true, Language = "ru", Commentator = false,
+            MasterVolume = 35, TapBuffer = true, Language = "ru", Commentator = false, SmoothCamera = false, SmoothMotion = true, SeriesHighlights = false,
         };
         store.Save(changed);
         ClientSettings back = store.Load();
+        foreach (var mode in System.Enum.GetValues<WindowMode>())
+        {
+            var live = changed.Clone();
+            live.WindowMode = mode;
+            live.Screen = ScreenFormat.Fill;
+            live.WindowWidth = 913;
+            live.MasterVolume = 90;
+            store.SaveWindow(live);
+            live.MasterVolume = changed.MasterVolume;
+            if (!new SettingsStore(path).Load().Equals(live))
+                throw new InvalidOperationException($"Window-only save failed for {mode}");
+        }
         var check = new ConfigFile();
         check.Load(path);
         bool kept = (string)check.GetValue("rom", "path", "") == "C:/keep/me.nes" && (int)check.GetValue("video", "unknown_key", 0) == 7;
@@ -397,9 +447,47 @@ public partial class RomPicker : Control
             throw new InvalidOperationException("Tap missed between simulation steps.");
         reader.ClearTaps();
         if (reader.Buffer(0, 0) != 0) throw new InvalidOperationException("Tap repeated on the next step.");
+        void CheckTaps(byte expected, params byte[] history)
+        {
+            reader.ClearTaps();
+            byte actual = 0;
+            foreach (byte value in history) actual = reader.Buffer(0, value);
+            if (actual != expected) throw new InvalidOperationException($"Tap group {actual:X2}, expected {expected:X2}");
+        }
+        CheckTaps(PadBits.B, PadBits.A, 0, PadBits.B, 0);
+        CheckTaps(PadBits.Left, PadBits.Right, 0, PadBits.Left, 0);
+        CheckTaps(PadBits.A | PadBits.B, PadBits.A, PadBits.A | PadBits.B, PadBits.B, 0);
+        CheckTaps(PadBits.Right | PadBits.Left, PadBits.Right | PadBits.Left, 0);
+        CheckTaps(PadBits.A | PadBits.Down, PadBits.Down, 0, PadBits.A, 0);
+        CheckTaps(PadBits.A, PadBits.A | PadBits.B, PadBits.A);
+        void Edge(Key key, bool pressed)
+        {
+            using var e = new InputEventKey { PhysicalKeycode = key, Pressed = pressed };
+            reader.OnMatchInput(e, 1);
+        }
+        reader.ClearTaps();
+        Edge(Key.X, true); Edge(Key.X, false); Edge(Key.Z, true); Edge(Key.Z, false);
+        if (reader.Buffer(0, 0) != PadBits.B) throw new InvalidOperationException("Successive tap events combined");
+        reader.ClearTaps();
+        Edge(Key.X, true); Edge(Key.Z, true); Edge(Key.X, false); Edge(Key.Z, false);
+        if (reader.Buffer(0, 0) != (PadBits.A | PadBits.B)) throw new InvalidOperationException("Chord events lost");
+        reader.ClearTaps();
         reader.TapBuffer = false;
         reader.Buffer(0, PadBits.A);
         if (reader.Buffer(0, 0) != 0) throw new InvalidOperationException("Tap buffered while disabled.");
+        reader.ConfigureMatch(false, true);
+        Edge(Key.X, true); Edge(Key.X, false);
+        if (reader.Consume(0, 0, false) != PadBits.A || reader.Consume(0, 0, false) != 0)
+            throw new InvalidOperationException("Smooth motion missed or repeated a short action.");
+        reader.Buffer(0, PadBits.A | PadBits.Start);
+        if (reader.Consume(0, 0, true) != PadBits.Start || reader.Consume(0, 0, false) != 0)
+            throw new InvalidOperationException("Unwanted action at resume.");
+        reader.Buffer(0, PadBits.A);
+        reader.ConfigureMatch(true, false);
+        if (!reader.TapBuffer || reader.Consume(0, 0, false) != 0)
+            throw new InvalidOperationException("Stale motion tap or lost independent preference.");
+        reader.ConfigureMatch(false, false);
+        if (reader.TapBuffer) throw new InvalidOperationException("Current mode forced the tap buffer.");
         GD.Print("KUNIO SMOKE SETTINGS ok");
     }
 
@@ -426,13 +514,10 @@ public partial class RomPicker : Control
             void Set(string row, int value)
             {
                 Focus(row);
-                var r = (Kunio.Client.Ui.UiValueRow)menu.Rows[row];
-                for (int i = 0; i < 40 && r.Selected != value; i++)
-                {
-                    Tap(r.Selected < value ? PadBits.Right : PadBits.Left);
-                    r = (Kunio.Client.Ui.UiValueRow)menu.Rows[row];
-                }
-                if (r.Selected != value) throw new InvalidOperationException($"options: {row} stays {r.Selected}, not {value}");
+                int Selected() => menu.Rows[row] is Ui.UiOptionRow tabs ? tabs.Selected : ((Ui.UiValueRow)menu.Rows[row]).Selected;
+                for (int i = 0; i < 40 && Selected() != value; i++)
+                    Tap(Selected() < value ? PadBits.Right : PadBits.Left);
+                if (Selected() != value) throw new InvalidOperationException($"options: {row} stays {Selected()}, not {value}");
             }
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
 
@@ -494,11 +579,36 @@ public partial class RomPicker : Control
             Set("aspect", 1);
             Set("filter", 1);
             Set("vsync", vsync ? 0 : 1);
+            Set("section", 1);
+            Set("camera", 1);
+            if (s.SmoothCamera) throw new InvalidOperationException("Camera smoothing still on.");
+            Set("camera", 0);
+            if (!s.SmoothCamera) throw new InvalidOperationException("Camera smoothing still off.");
+            bool savedTaps = s.TapBuffer;
+            Set("motion", 1);
+            if (!s.SmoothMotion || !s.SmoothCamera || s.TapBuffer != savedTaps)
+                throw new InvalidOperationException("Smooth motion changed the camera or saved tap setting.");
+            if (menu.Rows["tap"] is not Ui.UiValueRow { Enabled: false, Selected: 0 })
+                throw new InvalidOperationException("Smooth mode must show its active tap buffer.");
+            if (shots != null) { Directory.CreateDirectory(shots); options.Redraw(); options.SavePng(Path.Combine(shots, "e42-smooth.png")); }
+            Set("motion", 0);
+            if (s.SmoothMotion || menu.Rows["tap"] is not Ui.UiValueRow { Enabled: true } restored ||
+                restored.Selected != (savedTaps ? 0 : 1)) throw new InvalidOperationException("Motion mode did not restore the tap preference.");
+            Set("section", 2);
             Set("simulation_fps", 1);
+            Set("section", 1);
             Set("volume", 7);
             Set("tap", tap ? 0 : 1);
+            Set("section", 2);
             Set("shots", 1);
+            Set("goal_replays", 1);
+            if (s.GoalReplays) throw new InvalidOperationException("Goal replays still enabled.");
             Set("skills", 1);                                                    // E32.f
+            Set("section", 1);
+            Set("series_highlights", 0);
+            if (!s.SeriesHighlights || s.GoalReplays) throw new InvalidOperationException("Highlight recording linked to instant replays.");
+            Set("series_highlights", 1);
+            if (s.SeriesHighlights) throw new InvalidOperationException("Highlight recording still on.");
             Set("commentator", 1);
             if (ClientText.CreateHud(s).ShowCommentator) throw new InvalidOperationException("Commentator still on.");
             Set("commentator", 0);
@@ -514,8 +624,10 @@ public partial class RomPicker : Control
             const int helpY = Ui.Screens.SettingsMenuScreen.MainHintY;
             if (!menu.Rows.ContainsKey("leave") || !menu.Rows.ContainsKey("commentator") || menu.Rows["back"].Y + 8 >= helpY)
                 throw new InvalidOperationException("Room settings overlap the help text.");
-            foreach (string row in new[] { "integer", "aspect", "tap" })
+            foreach (string row in new[] { "integer", "aspect", "tap", "camera", "motion", "series_highlights" })
             {
+                Set("section", row is "integer" or "aspect" ? 0 : 1);
+                options.Redraw();
                 menu.Pointer(40, menu.Rows[row].Y, click: false);
                 options.Redraw();
                 if (!options.Canvas.Pixels.AsSpan(helpY * options.Canvas.Width).Contains(Ui.UiColors.Tab))
@@ -547,6 +659,10 @@ public partial class RomPicker : Control
             Focus("key7");
             options.Feed(KeyDown(Key.K));
             bool assigned = menu.Bindings.Keys[3, 7] == Key.K;
+            DragSmoke(options, 140, menu.Rows["key7"].Y, 140, menu.Rows["key6"].Y);
+            if (menu.Bindings.Keys[3, 6] != Key.K) throw new InvalidOperationException("Binding drag");
+            DragSmoke(options, 140, menu.Rows["key6"].Y, 40, Screens.SettingsMenuScreen.HintY);
+            if (menu.Bindings.Keys[3, 6] != Key.None) throw new InvalidOperationException("Binding clear");
             if (shots != null) { options.Redraw(); options.SavePng(Path.Combine(shots, "e22e-settings-controls.png")); }
             // A on the gamepad row: no gamepad.
             menu.Bindings.Joypad[3] = 0;
@@ -578,6 +694,84 @@ public partial class RomPicker : Control
         finally { RemoveChild(options); options.QueueFree(); }
     }
 
+    private static void MenuRepeatSmoke(Kunio.Game.Content.Text.Strings text)
+    {
+        var pads = new byte[PadBindings.Pads];
+        foreach (int fps in new[] { 30, 60, 120, 144, 240, 500 })
+        {
+            var menu = new Kunio.Client.Ui.UiDemoScreen(text);
+            int moves = 0;
+            menu.Sound += _ => moves++;
+            void Sample(byte direction, double seconds)
+            {
+                pads[0] = direction;
+                menu.Update(pads, seconds);
+            }
+
+            double dt = 1.0 / fps;
+            for (int i = 0; i < fps / 5; i++) Sample(PadBits.Down, dt);
+            Sample(0, dt);
+            if (moves != 1 || menu.Focused != menu.BotSpeedRow)
+                throw new InvalidOperationException($"Menu tap at {fps} FPS moved {moves} times.");
+
+            // Press again immediately. Repeats fall at 1/3 s, 1/3 + 0.1 s, ... relative to this press.
+            for (int i = 0; i <= fps; i++)
+            {
+                Sample(PadBits.Down, dt);
+                int expected = 2 + (3 * i < fps ? 0 : 1 + (3 * i - fps) * 10 / (3 * fps));
+                if (moves != expected)
+                    throw new InvalidOperationException($"Menu hold at {fps} FPS frame {i} moved {moves} times, expected {expected}.");
+            }
+            Sample(PadBits.Up, dt);
+            Sample(PadBits.Up, 0.2);
+            if (moves != 10) throw new InvalidOperationException("Menu direction change did not restart the delay.");
+            Sample(PadBits.Up, 1.0);
+            Sample(PadBits.Up, dt);
+            if (moves != 11) throw new InvalidOperationException("Menu repeated missed steps after a stall.");
+
+            var list = new Kunio.Client.Ui.UiDemoScreen(text) { Owners = 2 };
+            list.Elements.Clear();
+            for (int i = 0; i < 32; i++) list.Elements.Add(new Kunio.Client.Ui.UiOptionRow(new[] { "a", "b" }, 0));
+            list.Focus = 0;
+            pads[0] = PadBits.Up; // only the second pad owns this list
+            pads[1] = PadBits.Down;
+            for (int i = 0; i <= fps; i++) list.Update(pads, dt);
+            if (list.Focus != 8) throw new InvalidOperationException($"Long list at {fps} FPS reached row {list.Focus}");
+            Array.Clear(pads);
+            list.Update(pads, dt);
+            pads[1] = PadBits.Up;
+            list.Update(pads, dt);
+            if (list.Focus != 7) throw new InvalidOperationException("Fresh press did not reverse.");
+            Array.Clear(pads);
+        }
+        if (DisplayServer.GetName() == "headless")
+        {
+            // Exercise the real key polling path, including a held key across a view transition.
+            var bindings = PadBindings.Defaults();
+            bindings.Keys[0, 5] = Key.J;
+            var reader = new PadReader(bindings) { MenuKeys = true };
+            foreach (Key key in new[] { Key.Down, Key.J })
+            {
+                void Send(bool down, bool echo = false)
+                {
+                    Godot.Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = down, Echo = echo });
+                    Godot.Input.FlushBufferedEvents();
+                }
+                Send(true);
+                try
+                {
+                    if (reader.Current(0) != PadBits.Down) throw new InvalidOperationException($"Missing menu key {key}");
+                    reader.IgnoreHeld();
+                    Send(true, true);
+                    if (reader.Current(0) != 0) throw new InvalidOperationException("Held direction crossed screens");
+                }
+                finally { Send(false); }
+                if (reader.Current(0) != 0) throw new InvalidOperationException("Menu direction stuck");
+            }
+        }
+        GD.Print("KUNIO SMOKE MENU REPEAT ok");
+    }
+
     /// <summary>E14.a: the UI kit's test screen builds, draws in the pack font and navigates with synthetic pad input (only the owner's pad).</summary>
     private void UiSmoke()
     {
@@ -587,6 +781,7 @@ public partial class RomPicker : Control
         try
         {
             var screen = (Kunio.Client.Ui.UiDemoScreen)view.Screen;
+            MenuRepeatSmoke(screen.Text);
             var pads = new byte[4];
             void Frame(byte pad0, byte pad1 = 0) { pads[0] = pad0; pads[1] = pad1; screen.Update(pads); }
             void Tap(byte bits) { Frame(bits); Frame(0); }
@@ -601,7 +796,7 @@ public partial class RomPicker : Control
             Frame(0, PadBits.Down); Frame(0, 0);                                 // pad 2 does not steer player 1's screen
             bool owner = screen.Focused == screen.HalfTimeRow;
             Tap(PadBits.Down); Tap(PadBits.Right); Tap(PadBits.Right); Tap(PadBits.Right);
-            bool clamp = screen.Focused == screen.BotSpeedRow && screen.BotSpeed == 2;
+            bool cycle = screen.Focused == screen.BotSpeedRow && screen.BotSpeed == 0;
             Tap(PadBits.Down);
             for (int f = 0; f <= 32; f++) Frame(PadBits.Right);                 // press + repeats at 20, 26, 32
             Frame(0);
@@ -629,8 +824,8 @@ public partial class RomPicker : Control
             if (probes.Contains(":0")) throw new InvalidOperationException($"ui: a menu sound is silent {probes}");
             view.Redraw();
             if (shots != null) view.SavePng(Path.Combine(shots, "e14a-ui-demo-en.png"));
-            if (!drawn || !focus || !half || !owner || !clamp || !repeat || !wrap || confirmed != 0 || back != 0 || !relabel || !advance)
-                throw new InvalidOperationException($"ui: drawn={drawn} focus={focus} half={half} owner={owner} clamp={clamp} repeat={repeat} wrap={wrap} confirmed={confirmed} back={back} relabel={relabel} advance={advance}");
+            if (!drawn || !focus || !half || !owner || !cycle || !repeat || !wrap || confirmed != 0 || back != 0 || !relabel || !advance)
+                throw new InvalidOperationException($"ui: drawn={drawn} focus={focus} half={half} owner={owner} cycle={cycle} repeat={repeat} wrap={wrap} confirmed={confirmed} back={back} relabel={relabel} advance={advance}");
             GD.Print($"KUNIO SMOKE UI ok (sounds {sounds.Count}, APU writes {probes})");
         }
         finally { RemoveChild(view); view.QueueFree(); }
@@ -639,6 +834,7 @@ public partial class RomPicker : Control
     /// <summary>E14.b: every row of the main menu with synthetic input, then the config it gives.</summary>
     private void MainMenuSmoke()
     {
+        using var state = new Kunio.Client.Ui.Screens.MenuState();
         var view = GD.Load<PackedScene>(Kunio.Client.Ui.Screens.MainMenuView.ScenePath).Instantiate<Kunio.Client.Ui.Screens.MainMenuView>();
         view.ReadPads = false;
         AddChild(view);
@@ -653,8 +849,18 @@ public partial class RomPicker : Control
                 && defaults.Overtime && defaults.Penalties && defaults.HostTeam == 0 && !defaults.SelectSwitch;
             Tap(PadBits.A);
             bool advance = screen.Focused == screen.Team2Row && screen.Team1Row.Picked;  // A moves on; E25.a: the default "1" is picked
+            Tap(PadBits.Left);
+            if (screen.ToConfig().Humans(1) != 0 || screen.WinTarget != 5)
+                throw new InvalidOperationException("Minibattle: expected 1 vs CPU and five wins");
+            if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } folder)
+            {
+                view.Redraw();
+                view.SavePng(Path.Combine(folder, "minibattle-setup.png"));
+            }
+            Tap(PadBits.Right);
+            if (screen.ToConfig().Humans(1) != 1) throw new InvalidOperationException("CPU must cycle to 1");
             Tap(PadBits.Up);
-            Taps(PadBits.Right, 9);                                             // team 1: CPU (stops at the end)
+            Tap(PadBits.Left);                                                  // team 1: CPU
             Tap(PadBits.Down); Taps(PadBits.Right, 2);                           // team 2: 3 players
             Tap(PadBits.Down);                                                  // mode: minibattle
             Tap(PadBits.Down); Tap(PadBits.Right);                              // +penalties off
@@ -663,8 +869,13 @@ public partial class RomPicker : Control
             Tap(PadBits.Down); Tap(PadBits.Right);                              // host 2P
             var c = screen.ToConfig();
             bool rows = c.Humans(0) == 0 && c.Humans(1) == 3 && !c.Penalties && !c.Overtime && c.SelectSwitch && c.HostTeam == 1;
-            Taps(PadBits.Up, 4); Taps(PadBits.Right, 2);                         // mode: PK training; the toggles are skipped now
-            bool pk = screen.Mode == 2 && !screen.PenaltiesToggle.Focusable;
+            Tap(PadBits.Down);
+            Taps(PadBits.Left, 5);
+            if (screen.WinTarget != Series.MaxWins) throw new InvalidOperationException("Win target lower boundary");
+            Tap(PadBits.Right);
+            if (screen.WinTarget != 1) throw new InvalidOperationException("Win target upper boundary");
+            Taps(PadBits.Up, 5); Taps(PadBits.Right, 2);                         // mode: PK training; the toggles are skipped now
+            bool pk = screen.Mode == 2 && !screen.PenaltiesToggle.Focusable && !screen.TargetRow.Focusable;
             Tap(PadBits.Down);
             bool skip = screen.Focused == screen.SelectRow;
             Kunio.Game.Core.Flow.MatchConfig? chosen = null;
@@ -676,9 +887,145 @@ public partial class RomPicker : Control
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14b-main-menu.png")); }
             if (!start || !rows || !pk || !skip || !done || !advance)
                 throw new InvalidOperationException($"main menu: start={start} rows={rows} pk={pk} skip={skip} done={done} advance={advance}");
+            var resumed = new Kunio.Client.Ui.Screens.MainMenuScreen(screen.Text, defaults, [2, 4], 6);
+            resumed.TargetRow.Step(-1);
+            if (resumed.WinTarget != 5) throw new InvalidOperationException("Cannot reduce target with a lead");
+            resumed.TargetRow.Step(-1);
+            if (resumed.WinTarget != Series.MaxWins) throw new InvalidOperationException("Target below current wins");
+            PointerSmoke(screen.Text, defaults);
+            CheckMinibattleEnd(defaults);
             GD.Print("KUNIO SMOKE MAIN MENU ok");
         }
         finally { RemoveChild(view); view.QueueFree(); }
+    }
+
+    internal static void DragSmoke(Ui.UiScreenView view, int x, int y, int tx, int ty, string? shot = null)
+    {
+        view.Redraw();
+        var menu = view.Screen.GestureOwner;
+        menu.BeginGesture(x, y);
+        bool valid = menu.MoveGesture(tx, ty);
+        view.Redraw(); // The actual release usually arrives after a redraw.
+        if (shot != null && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } folder)
+            view.SavePng(Path.Combine(folder, "drag-" + shot + ".png"));
+        menu.EndGesture(tx, ty);
+        if (!valid || menu.Holding || menu.DragHint != null)
+            throw new InvalidOperationException($"Drag {menu.GetType().Name} ({x},{y}) to ({tx},{ty})");
+    }
+
+    private static void PointerSmoke(Kunio.Game.Content.Text.Strings text, MatchConfig config)
+    {
+        var canvas = new Ui.UiCanvas(ClientText.Font());
+        bool Point(Ui.UiScreen screen, int x, int y, bool click = true)
+        {
+            screen.Render(canvas);
+            return screen.Pointer(x, y, click);
+        }
+
+        var local = new Screens.MainMenuScreen(text, config);
+        var cpu = local.Team2Row.Values[^1];
+        if (!Point(local, cpu.X, cpu.Y, false) || local.ToConfig().Humans(1) != 1 ||
+            !Point(local, cpu.X, cpu.Y) || local.ToConfig().Humans(1) != 0 ||
+            !Point(local, 143, 98) || local.Mode != 2 || Point(local, 200, 210) || Point(local, 42, 89))
+            throw new InvalidOperationException("Pointer: hover, player counts or PK locks");
+
+        var host = new Screens.RoomSettingsScreen(text, config);
+        var guest = new Screens.RoomSettingsScreen(text, config, readOnly: true);
+        if (!Point(host, 194, 89) || host.WinTarget != 6 || Point(guest, 194, 89) ||
+            !Point(host, 150, 26) || !Point(guest, 150, 26) || !Point(host, 164, 52) || Point(guest, 164, 52) ||
+            !Point(host, 164, 198) || Point(guest, 164, 198) || host.GoalReplays || !guest.GoalReplays ||
+            host.ToConfig().Rain == config.Rain || guest.ToConfig().Rain != config.Rain)
+            throw new InvalidOperationException("Pointer: room settings or host-only rules");
+        guest.Show(host.ToConfig());
+        if (guest.GoalReplays || guest.WinTarget != 6 || guest.ToConfig().Rain != host.ToConfig().Rain)
+            throw new InvalidOperationException("Pointer: guest did not receive updated rules");
+        var ongoing = new Screens.RoomSettingsScreen(text, config, hasGames: true);
+        if (!Point(ongoing, 150, 26) || Point(ongoing, 160, 146))
+            throw new InvalidOperationException("Pointer: cannot redraw bans after a draw");
+        var career = new Screens.RoomSettingsScreen(text, config, career: true);
+        if (Point(career, 194, 89) || Point(career, 140, 58) || !Point(career, 194, 104))
+            throw new InvalidOperationException("Pointer: career rules");
+        var room = new Screens.RoomInfoScreen(text);
+        string? chosen = null;
+        room.Chosen += id => chosen = id;
+        room.Set([], [("one", "1"), ("two", "2")]);
+        if (!Point(room, 30, 57, false) || chosen != null || !Point(room, 30, 57) || chosen != "two")
+            throw new InvalidOperationException("Pointer: room actions");
+        var teams = new Screens.TeamSelectScreen(text, new MatchConfig(1, 1), new Series(19));
+        teams.Command(PadBits.A);
+        canvas.Sprites = true;
+        teams.Render(canvas);
+        teams.BeginGesture(62, 107);
+        teams.EndGesture(92, 185);
+        if (teams.Series.Pick(0) < 0) throw new InvalidOperationException("Team drop");
+        teams.Render(canvas);
+        teams.BeginGesture(92, 185);
+        teams.EndGesture(62, 107);
+        if (teams.Series.Pick(0) >= 0) throw new InvalidOperationException("Return team");
+        var draft = new Screens.DraftScreen(text) { PlayerId = 1 };
+        int[,] slots = new int[2, 6];
+        slots[0, 0] = 1;
+        slots[1, 0] = 2;
+        void Sync(int turn, int selected)
+        {
+            draft.Draft = new([3], slots, 1, 2, turn, 0, 0, selected, 0, false, false, -1);
+            draft.ConfirmSelection();
+            draft.Render(canvas);
+        }
+        int requests = 0;
+        draft.Request += (_, _, _) => requests++;
+        Sync(1, 0);
+        draft.BeginGesture(110, 50);
+        draft.EndGesture(30, 66);
+        if (requests != 0 || draft.DragHint != text["drag.blocked"]) throw new InvalidOperationException("Out of turn");
+        draft.BeginGesture(195, 50);
+        draft.EndGesture(30, 66);
+        if (requests != 0 || draft.DragHint != text["drag.blocked"]) throw new InvalidOperationException("Opponent drag");
+        Sync(0, 0);
+        draft.BeginGesture(110, 50);
+        draft.EndGesture(30, 50);
+        if (requests != 0 || draft.DragHint != text["drag.invalid"]) throw new InvalidOperationException("Occupied drop");
+        draft.BeginGesture(110, 50);
+        draft.EndGesture(-1, -1);
+        if (requests != 0 || draft.Holding) throw new InvalidOperationException("Outside drop");
+        draft.BeginGesture(110, 50);
+        draft.EndGesture(30, 66);
+        if (requests != 1 || !draft.AwaitingSelection) throw new InvalidOperationException("Selection request");
+        slots[0, 1] = 4;
+        Sync(0, 3);
+        if (requests != 1 || draft.AwaitingSelection) throw new InvalidOperationException("Stale draft drop");
+        draft.BeginGesture(30, 50);
+        draft.EndGesture(111, 130);
+        if (requests != 1) throw new InvalidOperationException("Cannot return the captain");
+        local.BeginGesture(cpu.X, cpu.Y);
+        local.EndGesture(cpu.X + 1, cpu.Y + 1);
+        if (local.Focused != local.Team2Row) throw new InvalidOperationException("Click jitter");
+        GD.Print("KUNIO SMOKE DRAG locks and cancellation ok");
+        GD.Print("KUNIO SMOKE POINTER ok");
+    }
+
+    private void CheckMinibattleEnd(MatchConfig config)
+    {
+        var series = Screens.TeamSelectView.Series = new Series(7);
+        Screens.MainMenuView.WinTarget = 5;
+        var last = Screens.ResultsView.Last;
+        try
+        {
+            foreach (int winner in new[] { 0, 0, 1, 0, 0, -1, 0 })
+            {
+                series.SetPick(0, 0);
+                series.SetPick(1, 1);
+                series.FinishGame(winner);
+                Screens.ResultsView.Last = (config, [winner == 0 ? 1 : 0, winner == 1 ? 1 : 0], winner);
+                var view = new Screens.ResultsView { ReadPads = false };
+                AddChild(view);
+                bool final = ((Screens.ResultsScreen)view.Screen).Leaders != null;
+                RemoveChild(view);
+                view.QueueFree();
+                if (final != (series.Games == 7)) throw new InvalidOperationException($"Unexpected series end at game {series.Games}");
+            }
+        }
+        finally { Screens.ResultsView.Last = last; }
     }
 
     /// <summary>E14.c: team select with synthetic input: autoban, both lists (player 1 chooses for a CPU side), take back, used mark, the config.</summary>
@@ -698,6 +1045,9 @@ public partial class RomPicker : Control
             void Tap(int pad, byte bits) { pads[pad] = bits; s.Update(pads); pads[pad] = 0; s.Update(pads); }
             bool ask = s.Autoban;
             Tap(1, PadBits.Right);                                              // only player 1 answers the autoban question
+            Tap(0, PadBits.Left);
+            if (s.BanCount != MatchConfig.MaxAutoban) throw new InvalidOperationException("Autoban lower boundary");
+            Tap(0, PadBits.Right);
             for (int i = 0; i < 3; i++) Tap(0, PadBits.Right);
             Tap(0, PadBits.A);
             int banned = Kunio.Client.Ui.Screens.TeamSelectScreen.Order.Count(series.IsBanned);
@@ -1118,8 +1468,9 @@ public partial class RomPicker : Control
         void Tap(byte bits) { browser.Update(new byte[] { bits, 0, 0, 0 }); browser.Update(new byte[4]); }
         Tap(PadBits.Right);
         Tap(PadBits.Right); // Custom
-        Tap(PadBits.Down);
-        Tap(PadBits.Select);
+        browser.Render(new Ui.UiCanvas(ClientText.Font()));
+        browser.BeginGesture(115, 86); // second track onto the star
+        browser.EndGesture(35, 162);
         Tap(PadBits.Right); // Favorites
         Tap(PadBits.A);
         if (picked?.Track?.Id != track.Id) throw new InvalidOperationException("NSF favorite or selection");
@@ -1130,7 +1481,7 @@ public partial class RomPicker : Control
         var state = start.Ram.ToArray();
         state[0x55A] = 4;
         using var field = new Video.PpuFrameSource(KunioSession.Prg!, KunioSession.Chr!, state)
-            { Rules = new MatchRules(config), Sound = KunioSession.SoundImage };
+            { Rules = MatchRules.ForNetplay(config) };
         field.ObserveAudio();
         var commands = new List<int>();
         for (int step = 0; step < 100 && !mix.Playing; step++)
@@ -1155,9 +1506,14 @@ public partial class RomPicker : Control
         bool heard = false;
         for (int i = 0; i < 15; i++) { mix.Render(samples); heard |= samples.Any(s => Math.Abs(s) > 0.001f); }
         if (!heard) throw new InvalidOperationException("Missing effect");
-        mix.Replace("absent");
+        mix.Apply(Audio.SoundMix.Request(0x09, true, 4));
+        if (mix.Playing) throw new InvalidOperationException("NSF continued through break");
+        mix.Apply(Audio.SoundMix.Request(4, true, 4));
+        if (!mix.Playing) throw new InvalidOperationException("NSF did not resume after break");
+        mix.MatchKey = () => "absent";
+        mix.Apply(Audio.SoundMix.Request(4, true, 4));
         if (mix.Playing) throw new InvalidOperationException("Missing NSF fallback");
-        GD.Print("KUNIO SMOKE NSF ok: two tracks, preview, kickoff PCM, mute, effect and fallback");
+        GD.Print("KUNIO SMOKE NSF ok: two tracks, preview, kickoff PCM, mute, effect, break, resume and fallback");
     }
 
     private static void LayerSmoke(Kunio.Client.TeamEditor.ArtEditorView art)
@@ -1404,13 +1760,14 @@ public partial class RomPicker : Control
             bool start = s.Minutes == 2 && s.BotSpeed == 0 && s.Humidity == 0;
             Tap(PadBits.Left);                                                  // E22.k: 1 min, left of the default 2
             bool one = s.Minutes == 1;
-            Taps(PadBits.Right, 4);                                             // the own value (5 min)
+            Tap(PadBits.Left);                                                  // wrap to the own value (5 min)
             bool Fits() { var (l, r) = s.HalfRow.Bounds(); return l >= 0 && r <= Kunio.Client.Ui.UiCanvas.DefaultWidth; }
-            Tap(PadBits.A);                                                     // edit: 5 -> 10 (stops) -> 9
+            Tap(PadBits.A);                                                     // edit: 5 -> 10 -> 1 -> 10 -> 9
             bool fits = Fits();
-            for (int i = 0; i < 7; i++) { Tap(PadBits.Right); fits &= Fits(); }  // E22.q: the row and its cursor stay on the screen
+            for (int i = 0; i < 6; i++) { Tap(PadBits.Right); fits &= Fits(); }  // E22.q: the row and its cursor stay on the screen
             Tap(PadBits.Left);
-            bool editing = s.HalfRow.Editing;
+            bool editing = s.HalfRow.Editing && s.Minutes == 10;
+            Tap(PadBits.Left);
             view.Redraw();
             string? shots = System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS");
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14d-match-settings.png")); }
@@ -1610,6 +1967,34 @@ public partial class RomPicker : Control
             s.Done += (l, p) => { done = l; plan = p; };
             Tap(1, PadBits.Right);                                              // not the captain's pad
             bool owner = !s.Yes;
+            var order = s.Characters.ToArray();
+            // Exercise the scaled Godot input path as well as the canvas-level gestures.
+            view.ReadPads = true;
+            view.Redraw();
+            var picture = view.GetChildren().OfType<TextureRect>().Single();
+            Vector2 Pixel(int x, int y) => picture.Position + picture.Size * new Vector2((x + 0.5f) / view.Canvas.Width, (y + 0.5f) / view.Canvas.Height);
+            void Mouse(MouseButton button, bool down, int x, int y) =>
+                view._GuiInput(new InputEventMouseButton { ButtonIndex = button, Pressed = down, Position = Pixel(x, y) });
+            void Carry()
+            {
+                Mouse(MouseButton.Left, true, 128, 72);
+                view._GuiInput(new InputEventMouseMotion { Position = Pixel(56, 71), ButtonMask = MouseButtonMask.Left });
+                if (!s.Dragging || view.MouseDefaultCursorShape != Control.CursorShape.CanDrop)
+                    throw new InvalidOperationException("Pitch drag motion");
+            }
+            Carry();
+            Mouse(MouseButton.Right, true, 56, 71);
+            Mouse(MouseButton.Left, false, 56, 71);
+            if (s.Holding || !s.Characters.SequenceEqual(order)) throw new InvalidOperationException("Pitch drag cancellation");
+            Carry();
+            view.Redraw();
+            if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } fieldShots)
+                view.SavePng(Path.Combine(fieldShots, "drag-field.png"));
+            Mouse(MouseButton.Left, false, 56, 71);
+            view.ReadPads = false;
+            if (s.Characters[5] != order[0] || s.Characters[0] != order[5]) throw new InvalidOperationException("Pitch swap");
+            DragSmoke(view, 40, 145, 56, 71, "card");
+            if (!s.Characters.SequenceEqual(order)) throw new InvalidOperationException("Card to pitch");
             Tap(0, PadBits.Right); Tap(0, PadBits.A);                            // Да: the formation list
             Tap(0, PadBits.Down); Tap(0, PadBits.A);                             // 1-2-2
             bool formation = s.Formation == 1 && s.Current == Kunio.Client.Ui.Screens.TacticsScreen.Stage.SubstitutionQuestion;
@@ -1617,6 +2002,14 @@ public partial class RomPicker : Control
             // E14.r: position 0 gets character 2 (Down from card 0), then the cursor skips it: Up from 2 goes to 0.
             Tap(0, PadBits.Down); Tap(0, PadBits.A);
             bool skip = s.Position == 1 && s.Assigned(2);
+            DragSmoke(view, 128, 48, 56, 71);
+            if (s.Characters[5] != 2 || s.Characters.ToArray().Distinct().Count() != 6)
+                throw new InvalidOperationException("Partial assignment to pitch");
+            DragSmoke(view, 56, 71, 128, 48);
+            DragSmoke(view, 128, 48, 168, 96); // return to the initial order
+            Tap(0, PadBits.Right); Tap(0, PadBits.A);
+            Tap(0, PadBits.Down); Tap(0, PadBits.A);
+            skip &= s.Position == 1 && s.Assigned(2);
             if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } assignShots)
             {
                 Directory.CreateDirectory(assignShots);
@@ -1696,8 +2089,70 @@ public partial class RomPicker : Control
 
     /// <summary>E14.h.5: the locker room's music list: the cursor plays its row, A takes it as the match's tune; the T358 rows need the
     /// pack's sound image; the preview runs the driver with it.</summary>
+    // Unlike --smoke-pack this exercises the real cold boot, including the asynchronous pack load.
+    private async void CheckMenuAudio()
+    {
+        var tree = GetTree();
+        try
+        {
+            async Task Wait(Func<bool> ready, string phase)
+            {
+                ulong end = Time.GetTicksMsec() + 30000;
+                do
+                {
+                    await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                    if (Time.GetTicksMsec() > end) throw new InvalidOperationException($"timeout at {phase}");
+                } while (!ready());
+            }
+            await Wait(() => !Loading, "pack");
+            if (KunioSession.Prg == null) throw new InvalidOperationException("No pack loaded");
+            if (Intro is { } intro)
+            {
+                if (tree.Root.GetNodeOrNull<Audio.MenuMusic>("MenuMusic") != null)
+                    throw new InvalidOperationException("Menu audio started under the silent logo");
+                await Wait(() => intro.Screen is Ui.Screens.IntroScreen { Frame: >= 210 }, "story");
+            }
+            var player = tree.Root.GetNodeOrNull<Audio.MenuMusic>("MenuMusic");
+            if (player?.Mixer == null) throw new InvalidOperationException("Cold boot has no active menu mixer");
+            await Wait(() => player.Frames >= 60, "title audio");
+            if (player.ActiveTune != Audio.MenuMusic.Title || player.GetNode<Audio.ApuPlayer>("Audio").Peak <= 0.001f)
+                throw new InvalidOperationException($"Silent or unexpected title cue {player.Current}");
+            bool desktop = DisplayServer.GetName() != "headless";
+            float PeakDb() => AudioServer.GetBusPeakVolumeLeftDb(0, 0);
+            if (desktop) await Wait(() => PeakDb() > -70, "title output");
+            float titleDb = desktop ? PeakDb() : -100;
+            if (Intro is { } story)
+            {
+                story.Screen.Update([PadBits.Start, 0, 0, 0]);
+                story.Screen.Update(new byte[4]);
+                await Wait(() => Intro == null, "title");
+            }
+            void Tap(byte button, byte expected)
+            {
+                _menu.Update([button, 0, 0, 0]);
+                _menu.Update(new byte[4]);
+                if (player.Current != expected || player != Audio.MenuMusic.Get(this))
+                    throw new InvalidOperationException($"Menu cue {player.Current}, expected {expected}");
+            }
+            if (player.Current != Audio.MenuMusic.Title) throw new InvalidOperationException("Title handoff");
+            Tap(PadBits.A, Audio.MenuMusic.Menu);
+            long start = player.Frames;
+            await Wait(() => player.Frames >= start + 90, "game menu");
+            if (player.ActiveTune != Audio.MenuMusic.Menu) throw new InvalidOperationException("Menu driver is silent");
+            if (desktop) await Wait(() => PeakDb() > -70, "game menu output");
+            if (desktop) GD.Print($"KUNIO SMOKE MENU BUS title={titleDb:F1} game={PeakDb():F1} dB");
+            Tap(PadBits.B, Audio.MenuMusic.Title);
+            Audio.MenuMusic.Want(this, Audio.MenuMusic.Results);
+            await Wait(() => player.ActiveTune == 9, "scoreboard");
+            GD.Print($"KUNIO SMOKE MENU AUDIO ok, title/game/title/score, frames={player.Frames}, peak={player.GetNode<Audio.ApuPlayer>("Audio").Peak}");
+            tree.Quit();
+        }
+        catch (Exception ex) { GD.PrintErr($"KUNIO SMOKE MENU AUDIO FAILED {ex}"); tree.Quit(1); }
+    }
+
     private void MusicSmoke()
     {
+        NetworkFieldMusicSmoke();
         string track = Ui.Screens.LockerRoomView.Track;
         byte saved = Kunio.Client.Ui.Screens.LockerRoomView.Music;
         Kunio.Client.Ui.Screens.LockerRoomView.Music = 0;
@@ -1740,6 +2195,44 @@ public partial class RomPicker : Control
             Kunio.Client.Ui.Screens.LockerRoomView.Music = saved;
             Ui.Screens.LockerRoomView.Track = track;
         }
+    }
+
+    // E42.c.1: actually step through the online kickoff. A menu preview alone missed the crash.
+    private static void NetworkFieldMusicSmoke()
+    {
+        var config = new MatchConfig(1, 0);
+        var start = MatchStarter.Start(config, KunioSession.Prg!, 25376);
+        var state = start.Ram.ToArray();
+        foreach (byte tune in T358Music.List.Skip(1))
+        {
+            state[0x55A] = tune;
+            CheckFieldTune(config, state, tune);
+        }
+        GD.Print("KUNIO SMOKE NET MUSIC all field tunes ok");
+    }
+
+    private static void CheckFieldTune(MatchConfig config, byte[] state, byte tune)
+    {
+        using var field = new Video.PpuFrameSource(KunioSession.Prg!, KunioSession.Chr!, state)
+            { Rules = MatchRules.ForNetplay(config) };
+        field.ObserveAudio();
+        field.Step(new byte[4]);
+        var commands = new List<int>();
+        field.DropQueued(commands);
+        int request = Audio.SoundMix.Request(tune > 0x50 ? (byte)4 : tune, true, tune);
+        if (!commands.Contains(request)) throw new InvalidOperationException($"Missing network field music {tune}");
+        using var fallback = new Audio.SoundMix(KunioSession.Prg!, null, _ => 0);
+        fallback.Apply(request);
+        if (tune <= 0x50 || KunioSession.SoundImage is not { } image) return;
+        using var local = new Audio.SoundMix(KunioSession.Prg!, image, _ => 0);
+        local.Apply(request);
+        var samples = new float[800];
+        for (int i = 0; i < 30; i++)
+        {
+            local.Render(samples);
+            if (samples.Any(sample => Math.Abs(sample) > 0.001f)) return;
+        }
+        throw new InvalidOperationException($"Silent extended network field music {tune}");
     }
 
     /// <summary>E20.d: the locker room's Форма (before the first half: between Игроки and В игру), the kit screen (a choice), and the match's
@@ -1787,6 +2280,10 @@ public partial class RomPicker : Control
             bool closed = false;
             s.Changed += k => changed = k;
             s.Closed += () => closed = true;
+            DragSmoke(view, 190, 43, 190, 83);
+            if (changed != s.Pick || s.Item != 2) throw new InvalidOperationException("Kit drag");
+            DragSmoke(view, 190, 83, 190, 43);
+            if (before != s.Pick || s.Item != 0) throw new InvalidOperationException("Kit drag back");
             void Tap(byte bits) { pads[0] = bits; s.Update(pads); pads[0] = 0; s.Update(pads); }
             static byte Step(byte kit, int shirt, int shorts) => Kunio.Game.Presentation.Modern.KitPick.Of(
                 Kunio.Game.Presentation.Modern.KitPick.Shirt(kit) + shirt, Kunio.Game.Presentation.Modern.KitPick.Shorts(kit) + shorts);
@@ -1901,7 +2398,7 @@ public partial class RomPicker : Control
     }
 
     // Only the smoke waits for preparation. Replaying a fixed kickoff alongside it must give the same RAM.
-    private static void KickoffSmoke()
+    private void KickoffSmoke()
     {
         var config = new MatchConfig(1, 0);
         var rom = KunioSession.Prg!;
@@ -1939,6 +2436,157 @@ public partial class RomPicker : Control
             if (field.Queued * fps != 60) throw new InvalidOperationException($"Unexpected frames per step at {fps} FPS: {field.Queued}");
         }
         GD.Print("KUNIO SMOKE MATCH FPS 20/30/60 ok");
+        if (System.Environment.GetEnvironmentVariable("KUNIO_REPLAY_TEST") == "1") GoalReplaySmoke();
+    }
+
+    private void GoalReplaySmoke()
+    {
+        var rom = KunioSession.Prg!;
+        var config = new MatchConfig(0, 0, halfSeconds: 600, simulationFps: 60, viewRule: Kunio.Game.Core.ClassicViewRule.Classic);
+        var start = MatchStarter.Start(config, rom, 2);
+        var game = start.Match(rom, MatchRules.ForNetplay(config));
+        game.Facts = new();
+        using var display = new Video.PpuFrameSource(rom, KunioSession.Chr!, start.Ram, config.ViewRule)
+            { Rules = game.Rules, Teams = start.Teams };
+        var pads = new byte[12];
+        var history = new ulong[GoalReplay.Capacity];
+        var rgbHistory = new ulong[history.Length];
+        var palette = new Video.NesPalette(KunioSession.Palette!);
+        var local = Video.HighlightSession.Local;
+        if (local.Start(display, palette, 1, enabled: false) != null)
+            throw new InvalidOperationException("Disabled highlights still recording");
+        var clips = local.Start(display, palette, 1, enabled: true)!;
+        byte[] pixels = [], rgb = new byte[display.Width * display.Height * 3];
+        byte[] colours = new byte[Video.PpuFrameSource.ExtraColours];
+        int frames = 0, played = 0, expected = 0;
+        bool scored = false;
+        for (int step = 0; step < 10000; step++)
+        {
+            bool pitch = !scored && game.Ram[0x59] is 1 or 2 or 6;
+            bool playing = game.Replay.Playing && played < expected;
+            display.LoadSnapshot(game.SaveState(), step);
+            game.Step(pads);
+            display.Step(pads);
+            if (playing && !game.Ram.SequenceEqual(display.Ram)) throw new InvalidOperationException($"Replay RAM mismatch at {step}");
+            while (display.TryTake(ref pixels, null, colours))
+            {
+                if (pitch)
+                {
+                    palette.ToRgb(pixels, rgb, display.HasExtraColours ? colours : null);
+                    rgbHistory[frames % history.Length] = Kunio.Game.Core.ClassicMatch.Hash(rgb);
+                    history[frames++ % history.Length] = Kunio.Game.Core.ClassicMatch.Hash(pixels);
+                }
+                else if (playing)
+                {
+                    int index = (frames - game.Replay.Length + played / GoalReplay.Slowdown) % history.Length;
+                    if (Kunio.Game.Core.ClassicMatch.Hash(pixels) != history[index])
+                        throw new InvalidOperationException($"Replay frame {played} differs from play at {index}");
+                    played++;
+                }
+            }
+            if (game.Facts.Any(f => f.Action == Kunio.Game.Core.MatchAction.Goal))
+            {
+                scored = true;
+                expected = game.Replay.Length * GoalReplay.Slowdown;
+            }
+            if (played > 0 && !game.Replay.Playing && game.Ram[0x59] == 1) break;
+        }
+        if (played == 0 || played != expected || game.Ram[0x59] != 1)
+            throw new InvalidOperationException($"Replay incomplete {played}/{expected}");
+        GD.Print($"KUNIO SMOKE REPLAY {played} frames match play through goal, kickoff resumed");
+        if (clips.Count != 1 || clips[0].Frames != expected / GoalReplay.Slowdown || clips[0].Shootout)
+            throw new InvalidOperationException($"Missing regulation clip {clips.Error}");
+        for (int i = 0; i < clips[0].Frames; i++)
+        {
+            var p = clips.Read(0, i, rgb);
+            if (Kunio.Game.Core.ClassicMatch.Hash(p.Rgb) != rgbHistory[(frames - clips[0].Frames + i) % history.Length])
+                throw new InvalidOperationException($"Highlight differs at frame {i}");
+        }
+        ShootoutHighlight(clips, palette);
+        HighlightControls();
+        GD.Print($"KUNIO SMOKE REPLAY highlights: {clips[0].Frames} RGB frames, corrected shootout {clips[1].Frames}, controls ok");
+        local.Clear();
+        if (local.Available != null) throw new InvalidOperationException("Goals survived series reset");
+    }
+
+    private static void ShootoutHighlight(SeriesHighlights clips, Video.NesPalette palette)
+    {
+        var rom = KunioSession.Prg!;
+        var config = new MatchConfig(0, 0, overtime: false, halfSeconds: 60, goalReplays: false);
+        byte[] pads = new byte[12];
+        for (ushort seed = 1; seed <= 12; seed++)
+        {
+            var start = MatchStarter.Start(config, rom, seed);
+            var game = start.Match(rom, MatchRules.ForNetplay(config));
+            for (int i = 0; !game.Over && (game.Ram[0x57] & 0x20) == 0 && i < 20000; i++) game.Step(pads);
+            if (game.Over || (game.Ram[0x57] & 0x20) == 0) continue;
+            game.Facts = new();
+            using var display = new Video.PpuFrameSource(rom, KunioSession.Chr!, game.Ram, config.ViewRule)
+                { Rules = game.Rules, Teams = start.Teams };
+            display.RecordGoals(clips, palette, 2, 36);
+            int frames = 0;
+            for (int i = 0; i < 5000 && !game.Over; i++)
+            {
+                byte[] before = game.SaveState();
+                if (game.Ram[0x59] == 0) frames = 0;
+                bool pitch = game.Ram[0x59] is 1 or 2 or 6;
+                game.Step(pads);
+                display.LoadSnapshot(before, i);
+                display.Step(pads, i, 0);
+                if (pitch) frames += display.Queued;
+                display.DropQueued();
+                if (!game.Facts.Any(f => f.Action == Kunio.Game.Core.MatchAction.Goal)) continue;
+                display.ConfirmGoals(i);
+                if (clips.Count != 1) throw new InvalidOperationException("Speculative shootout goal recorded");
+                display.LoadSnapshot(before, i);
+                display.StepQuietly(pads);
+                display.ConfirmGoals(i + 1);
+                if (clips.Count != 2 || !clips[1].Shootout || clips[1].Game != 2 ||
+                    clips[1].Frames != Math.Min(frames, GoalReplay.Capacity) || display.Queued != 0)
+                    throw new InvalidOperationException($"Incorrect shootout recording: {clips.Count} clips, {frames} source frames");
+                return;
+            }
+        }
+        throw new InvalidOperationException("No shootout goal reached");
+    }
+
+    private void HighlightControls()
+    {
+        var previous = Screens.TeamSelectView.Series;
+        var last = Screens.ResultsView.Last;
+        var series = Screens.TeamSelectView.Series = new Series(7);
+        series.SetPick(0, 0);
+        series.SetPick(1, 1);
+        series.FinishGame(0);
+        Screens.ResultsView.Last = (new MatchConfig(winTarget: 1), [1, 0], 0);
+        var view = new Screens.ResultsView { ReadPads = false };
+        AddChild(view);
+        try
+        {
+            view.ReadPads = true;
+            if (!view.Screen.Pointer(120, 185, click: true)) throw new InvalidOperationException("No highlights link");
+            var player = view.GetChildren().OfType<Screens.HighlightView>().Single();
+            player._Process(0);
+            player.Screen.Command(PadBits.A);
+            player._Process(20);
+            if (view.ReadPads || !player.Screen.Pointer(72, 210, click: true))
+                throw new InvalidOperationException("Highlight pause or navigation failed");
+            player._Process(0);
+            player.Screen.Command(PadBits.B);
+            if (!view.ReadPads) throw new InvalidOperationException("Highlight did not return to results");
+            view.Screen.Command(PadBits.B);
+            var next = (Screens.HighlightView)view.GetChild(-1);
+            next._Process(0);
+            next._Process(21);
+            if (!view.ReadPads) throw new InvalidOperationException("Highlight did not finish automatically");
+        }
+        finally
+        {
+            RemoveChild(view);
+            view.QueueFree();
+            Screens.TeamSelectView.Series = previous;
+            Screens.ResultsView.Last = last;
+        }
     }
 
     private static byte[] ReadCapture(string path)
@@ -2064,8 +2712,24 @@ public partial class RomPicker : Control
         var entry = new ReviewEntry(new MatchReview(match, [new(4, 1, 74, "goal", 1, 3, "super", 0, false)]));
         var text = parent.Menu.Text;
         var archive = new StatsScreen(text, [entry], null);
+        int exports = 0, seriesExports = 0;
+        archive.OpenHtml += (selected, series) =>
+        {
+            if (selected != entry) throw new InvalidOperationException("Wrong HTML selection");
+            if (series) seriesExports++; else exports++;
+            return true;
+        };
+        archive.Update([PadBits.Select, 0, 0, 0]);
+        archive.Update([0, 0, 0, 0]);
         archive.Update([PadBits.A, 0, 0, 0]);
+        archive.Update([0, 0, 0, 0]);
+        archive.Update([PadBits.Select, 0, 0, 0]);
+        if (exports != 2) throw new InvalidOperationException("HTML from archive and match");
         if (archive.Current != StatsScreen.Page.Match) throw new InvalidOperationException("Archive");
+        archive.Update([PadBits.Right, 0, 0, 0]);
+        archive.Update([PadBits.Select, 0, 0, 0]);
+        if (archive.Current != StatsScreen.Page.Series || seriesExports != 1 || exports != 2)
+            throw new InvalidOperationException("Series HTML");
         parent.ReadPads = true;
         Kunio.Client.Ui.Screens.StatisticsView.Open(parent, [entry]);
         var view = parent.GetChild<Kunio.Client.Ui.Screens.StatisticsView>(-1);
@@ -2086,6 +2750,11 @@ public partial class RomPicker : Control
         Check(PadBits.A, StatsScreen.Page.Card);
         Check(PadBits.A, StatsScreen.Page.Pick);
         Check(PadBits.A, StatsScreen.Page.Compare);
+        Check(PadBits.B, StatsScreen.Page.Pick);
+        Check(PadBits.B, StatsScreen.Page.Card);
+        Check(PadBits.B, StatsScreen.Page.Players);
+        DragSmoke(view, 42, 52, 42, 68);
+        Check(0, StatsScreen.Page.Compare);
         Check(PadBits.B, StatsScreen.Page.Pick);
         Check(PadBits.B, StatsScreen.Page.Card);
         Check(PadBits.B, StatsScreen.Page.Players);
@@ -2167,6 +2836,7 @@ public partial class RomPicker : Control
                 KunioSession.SmokeAutoplay = true;
                 Kunio.Client.Ui.Screens.MainMenuView.Chosen = new Kunio.Game.Core.Flow.MatchConfig(1, 0, overtime: false, penalties: false);
                 Kunio.Client.Ui.Screens.TeamSelectView.Series = null;
+                Kunio.Client.Ui.Screens.MainMenuView.WinTarget = 1;
                 GetTree().Root.CallDeferred(Node.MethodName.AddChild, new Kunio.Client.Debug.FlowPilot { Name = "FlowPilot", ProcessMode = ProcessModeEnum.Always });   // E22.f: also while paused
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, OptionsScreen.BootScene);
                 return;

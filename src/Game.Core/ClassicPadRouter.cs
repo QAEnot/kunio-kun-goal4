@@ -54,8 +54,8 @@ namespace Kunio.Game.Core
             if (obj < 12 && ClassicStepState.Current is { Rules: { }, Teams: { } teams } step &&
                 step.Moves.Route(ram, pad, obj, teams, rom)) return;
             Flow.T358Skills? assist = ClassicStepState.CurrentSkills;
-            // E32.m: use the fresh A edge while the attack is still active, before the
-            // A+B wait. A normal queued $58 cannot interrupt the higher priority $22/$23.
+            // E42.w: read the fresh B edge during the slide before the A+B wait.
+            // A normal queued $58 cannot interrupt the higher priority $23.
             if (assist != null && Flow.T358Skills.KneeFollowUp(ram, pad, obj))
             {
                 ram[MoveNumber + obj] = 0x58;

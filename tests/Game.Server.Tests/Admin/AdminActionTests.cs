@@ -105,6 +105,20 @@ public sealed class AdminActionTests
     }
 
     [Fact]
+    public void GoalReplaySettingSurvivesUnrelatedRoomEdits()
+    {
+        var room = new MemoryRoom();
+        var live = Live(Options().Options);
+        using var disable = JsonDocument.Parse("{\"goalReplays\":false}");
+        using var rain = JsonDocument.Parse("{\"rain\":2}");
+        foreach (var body in new[] { disable, rain })
+        {
+            Assert.Equal("", live.ChangeSettings(room.Core, AdminSettings.Apply(room.Core.Lobby.Config, body.RootElement)));
+            Assert.False(room.Core.Lobby.Config.GoalReplays);
+        }
+    }
+
+    [Fact]
     public void SimulationRateOptionAndAdminState()
     {
         Assert.Equal(20, Options().Options.SimulationFps);

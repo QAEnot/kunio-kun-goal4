@@ -69,8 +69,7 @@ public sealed class T358StadiumTests(ITestOutputHelper output)
     /// <summary>
     /// Both runs reach 00/08 with the clock set to 0:03 (a configured experiment) and are compared after <c>Frames</c> frames of it, cell
     /// by cell: where the presentation's tile (the original's name table through <see cref="StadiumArt.Tile"/>) is the hack's, all 64
-    /// pixels are equal. Other cells may only be the crowd (tiles $E1-$F8, or $60-$63 / $70-$73 as the original wrote them in this run;
-    /// the runs do not share their state) or the score's digits.
+    /// pixels are equal. The crowd must match too. Only score digits can differ between the two runs.
     /// </summary>
     [SkippableFact]
     public void HalfTimeStadiumIsTheHacks()
@@ -133,6 +132,7 @@ public sealed class T358StadiumTests(ITestOutputHelper output)
                 }
             same++;
         }
+        Assert.Equal(0, crowd);
         Assert.True(same > 700, $"only {same} cells compared");
         output.WriteLine($"00/08 frame {Frames}: {same} cells pixel for pixel as T358's; other cells: crowd {crowd}, score {score}.");
     }
@@ -185,11 +185,92 @@ public sealed class T358StadiumTests(ITestOutputHelper output)
         ram[0x59] = 0x0A;
         Assert.Equal(-1, T358Players.StadiumFrame(ram, 0, 20));                // set 4 on the victory screen: not a figure
         ram[0x61] = 7;
-        Assert.Equal(0xE1, T358Players.StadiumFrame(ram, 0, 20));
+        Assert.Equal(-1, T358Players.StadiumFrame(ram, 0, 20));
         ram[0x74] = 0x01;
-        Assert.Equal(0xE0, T358Players.StadiumFrame(ram, 0, 20));
+        Assert.Equal(-1, T358Players.StadiumFrame(ram, 0, 20));
         ram[0x59] = 2;
         Assert.Equal(-1, T358Players.StadiumFrame(ram, 0, 20));
+    }
+
+    [SkippableTheory]
+    [InlineData(5, 1, 5, 20)]
+    [InlineData(5, 3, 5, 20)]
+    [InlineData(5, 1, 4, 30)]
+    [InlineData(5, 1, 4, 60)]
+    [InlineData(10, 1, 4, 20)]
+    [InlineData(10, 2, 5, 20)]
+    [InlineData(10, 3, 5, 20)]
+    public void ScoreScreensKeepBothStandsAndOnlyTheScorer(int sub, int gap, int scorer, int fps)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        byte[] hack = T358Rom();
+        var image = Core.Sprites.T358SpriteImage.Parse(T358Sprites.PackFile(hack));
+        int side = scorer & 1;
+        var config = new MatchConfig(1, 0, team0: 0, team1: 3, simulationFps: fps);
+        byte[] ram = MatchStarter.Start(config, rom, 7).Ram.ToArray();
+        var players = T358Players.WithDefaultKits(image, new byte[192]);
+        var p = new ClassicPresentation(LocalAssets.Rom.Chr)
+        {
+            Stadium = Art(hack), Sprites = new SpriteLayer { Players = players }
+        };
+        p.StepState.Rules = new MatchRules(config);
+        p.InterruptsFromState(ram);
+        byte[] pads = new byte[4];
+        p.Step(ram, rom, pads, _ => { });
+        ram[0x59] = 3;
+        ram[0x5C] = 0x42;
+        ram[0x4D6] = (byte)scorer;
+        ram[0x52A + (side ^ 1)] = 0;
+        ram[0x52A + side] = 1;
+        ram[0x52E + side] = (byte)gap;
+        p.Step(ram, rom, pads, _ => { });
+        ram[0x4D6] = 0; // the celebration can already have changed the owner
+        ram[0x59] = (byte)(sub - 1);
+        ram[0x5C] = 0;
+        int seen = 0, visible = 0;
+        var scrolls = new HashSet<int>();
+        var poses = new HashSet<string>();
+        var crowds = new HashSet<string>();
+        int frames = 60 / fps, duration = 60 * frames;
+        for (int step = 0; step < 60; step++)
+            p.Step(ram, rom, pads, picture =>
+            {
+                if (!p.StadiumRendered || ram[0x59] != sub) return;
+                seen++;
+                if (seen <= 2 * frames)
+                {
+                    Assert.DoesNotContain(picture.Pixels, v => v >= T358Players.FirstColour);
+                    return;
+                }
+                if (seen == 2 * frames + 1)
+                    for (int page = 0; page < 2; page++)
+                        for (int y = 0; y < 18; y++)
+                            for (int x = 0; x < 32; x++)
+                            {
+                                if (page == 1 && y >= 4 && x >= 4 && x < 28) continue; // scoreboard
+                                int cell = page * 1024 + y * 32 + x;
+                                Assert.Equal(hack[16 + 0x272010 + cell], p.State.Vram[p.State.VramIndex(0x2000 + cell)]);
+                            }
+                crowds.Add(Convert.ToHexString(p.State.Vram.AsSpan(0, 18 * 32)) +
+                    Convert.ToHexString(p.State.Vram.AsSpan(1024, 18 * 32)));
+                scrolls.Add(p.StadiumScrollX);
+                var pixels = picture.Pixels.Where(v => v >= T358Players.FirstColour).ToArray();
+                if (sub == 5 && side == 1 && seen % 25 == 0)
+                    Assert.Equal(new[] { 241, 258, 288, 320, 360, 396, 432 }[seen / 25 - 1], p.StadiumScrollX);
+                if (sub == 5 && side == 0 && seen == 50 * frames + 1)
+                    Assert.Equal(115, p.StadiumScrollX);
+                if (pixels.Length == 0) return;
+                Assert.Equal(5, sub);
+                Assert.Contains(pixels, v => (v - T358Players.FirstColour) / 16 == scorer);
+                poses.Add(Convert.ToHexString(pixels));
+                visible++;
+            });
+        output.WriteLine($"frames {seen}, runner {visible}, poses {poses.Count}, scroll {scrolls.Count}, crowd {crowds.Count}");
+        Assert.Equal(duration, seen);
+        Assert.Equal(sub == 5 ? duration - 2 * frames : 0, visible);
+        Assert.Equal(sub == 5, poses.Count >= 3 && scrolls.Count > 10);
+        Assert.Equal(gap >= 2, crowds.Count > 1);
     }
 
     [SkippableFact]

@@ -12,14 +12,16 @@ namespace Kunio.Client.Ui.Screens;
 /// </summary>
 public sealed class MainMenuScreen : UiScreen
 {
+    public const int DefaultTarget = MatchConfig.DefaultWinTarget;
     public const int Cpu = 6;                                                   // value index of "CPU" in a team row
 
     private readonly MatchConfig _base;
 
-    public MainMenuScreen(Strings text, MatchConfig? start = null, int[]? seriesWins = null) : base(text)
+    public MainMenuScreen(Strings text, MatchConfig? start = null, int[]? seriesWins = null, int? winTarget = null) : base(text)
     {
         _base = start ?? new MatchConfig();
         SeriesWins = seriesWins ?? new[] { 0, 0 };
+        WinTarget = winTarget ?? _base.WinTarget;
         Team1 = _base.Humans(0) == 0 ? Cpu : _base.Humans(0) - 1;
         Team2 = _base.Humans(1) == 0 ? Cpu : _base.Humans(1) - 1;
         Mode = (int)_base.Mode;
@@ -30,6 +32,8 @@ public sealed class MainMenuScreen : UiScreen
         Init();
     }
 
+    public int WinTarget { get; private set; }
+    public UiValueRow TargetRow { get; private set; } = null!;
     public int[] SeriesWins { get; }
     public int Team1 { get; private set; }
     public int Team2 { get; private set; }
@@ -56,17 +60,17 @@ public sealed class MainMenuScreen : UiScreen
         int[] countX = { 104, 120, 136, 152, 168, 184, 208 };
         Elements.Add(new UiHeader(t["menu.players"]) { Y = 8, X = 48 });
         Elements.Add(new UiLabel(t.Format("menu.team", 1)) { Y = 24, X = 24 });
-        Team1Row = new UiOptionGrid(counts.Select((c, i) => (c, countX[i], 24)), Team1) { Y = 24, Bright = true };
+        Team1Row = new UiOptionGrid(counts.Select((c, i) => (c, countX[i], 24)), Team1) { Y = 24 };
         Team1Row.Changed += v => Team1 = v;
         Elements.Add(Team1Row);
         Elements.Add(new UiLabel(t.Format("menu.team", 2)) { Y = 40, X = 24 });
-        Team2Row = new UiOptionGrid(counts.Select((c, i) => (c, countX[i], 40)), Team2) { Y = 40, Bright = true };
+        Team2Row = new UiOptionGrid(counts.Select((c, i) => (c, countX[i], 40)), Team2) { Y = 40 };
         Team2Row.Changed += v => Team2 = v;
         Elements.Add(Team2Row);
 
         Elements.Add(new UiHeader(t["menu.mode"]) { Y = 64, X = 80 });
         ModeGrid = new UiOptionGrid(new[] { (t["menu.minibattle"], 32, 80), (t["menu.pk_tournament"], 136, 80), (t["menu.pk_training"], 136, 96) }, Mode)
-            { Y = 80, Bright = true };
+            { Y = 80 };
         ModeGrid.Changed += v => { Mode = v; EnableToggles(); };
         Elements.Add(ModeGrid);
         PenaltiesToggle = new UiToggle(t["menu.penalties"], Penalties, 40) { Y = 88 };
@@ -75,32 +79,39 @@ public sealed class MainMenuScreen : UiScreen
         OvertimeToggle = new UiToggle(t["menu.overtime"], Overtime, 40) { Y = 96 };
         OvertimeToggle.Changed += v => Overtime = v;
         Elements.Add(OvertimeToggle);
-        EnableToggles();
 
         Elements.Add(new UiHeader(t["menu.select"]) { Y = 120, X = 24 });
-        SelectRow = new UiOptionGrid(new[] { (t["menu.no"], 56, 136), (t["menu.yes"], 184, 136) }, Select ? 1 : 0) { Y = 136, Bright = true };
+        SelectRow = new UiOptionGrid(new[] { (t["menu.no"], 56, 136), (t["menu.yes"], 184, 136) }, Select ? 1 : 0) { Y = 136 };
         SelectRow.Changed += v => Select = v == 1;
         Elements.Add(SelectRow);
         Elements.Add(new Mascot { Y = 136 });
 
         Elements.Add(new UiHeader(t["menu.host"]) { Y = 168, X = 72 });
         string score = t.Format("menu.series", SeriesWins[0].ToString("00"), SeriesWins[1].ToString("00"));
-        HostGrid = new UiOptionGrid(new[] { ("1P", 80, 184), ("2P", 168, 184) }, Host) { Y = 184, Bright = true };
+        HostGrid = new UiOptionGrid(new[] { ("1P", 80, 184), ("2P", 168, 184) }, Host) { Y = 184 };
         HostGrid.Changed += v => Host = v;
         Elements.Add(HostGrid);
         Elements.Add(new UiLabel(score) { Y = 184, X = 104 });
-        Elements.Add(new VersionBox(t["menu.version"]) { Y = 200 });
+
+        // Going back to setup keeps the running series. Its new target must still be reachable.
+        int first = System.Math.Min(Series.MaxWins, SeriesWins.Max() + 1);
+        WinTarget = System.Math.Clamp(WinTarget, first, Series.MaxWins);
+        TargetRow = new UiValueRow(t["menu.win_target"], Enumerable.Range(first, Series.MaxWins - first + 1).Select(n => n.ToString()), WinTarget - first)
+            { Y = 208, LabelX = 40, ValueX = 192 };
+        TargetRow.Changed += index => WinTarget = index + first;
+        Elements.Add(TargetRow);
+        EnableToggles();
     }
 
     private void EnableToggles()
     {
-        PenaltiesToggle.Enabled = OvertimeToggle.Enabled = Mode == (int)MatchMode.Minibattle;
+        TargetRow.Enabled = PenaltiesToggle.Enabled = OvertimeToggle.Enabled = Mode == (int)MatchMode.Minibattle;
     }
 
     /// <summary>The config of the menu: its rows over the config it started from (teams, lengths, weather... kept; line-ups kept when they fit
     /// the new numbers of players, else the default ones).</summary>
     public MatchConfig ToConfig() => MatchConfigs.With(_base, humans0: Team1 == Cpu ? 0 : Team1 + 1, humans1: Team2 == Cpu ? 0 : Team2 + 1,
-        mode: (MatchMode)Mode, overtime: Overtime, penalties: Penalties, hostTeam: Host, selectSwitch: Select);
+        mode: (MatchMode)Mode, overtime: Overtime, penalties: Penalties, hostTeam: Host, selectSwitch: Select, winTarget: WinTarget);
 
     /// <summary>E18.g: the boy with the ball between "Нет" and "Да": T358's object 0 (type 0, frame 0, team 0, character 0, kit $00) at
     /// (128, 172) and the ball, object 12 (type 1, frame 0), at (140, 173) ($78A0 / $7900), on top of him (lower OAM). Object y - 7 is the
@@ -111,24 +122,6 @@ public sealed class MainMenuScreen : UiScreen
         {
             canvas.Objects.Add(new UiObject(T358SpriteImage.BallType, 0, 140, 173 - 7));
             canvas.Objects.Add(new UiObject(T358SpriteImage.PlayerType, 0, 128, 172 - 7, Kit: T358SpriteImage.MenuKits[0]));
-        }
-    }
-
-    /// <summary>E18.g: the framed box at the bottom (tiles rows 26-28, columns 5-27): a black line, a white band of 2 px, a black line, the
-    /// text centred on a tile.</summary>
-    private sealed class VersionBox : UiElement
-    {
-        private const int Left = 40, Width = 184, Height = 24, Black = 0x0F;
-        private readonly string _text;
-        public VersionBox(string text) => _text = text;
-
-        public override void Draw(UiCanvas canvas, bool focused)
-        {
-            canvas.Fill(Left, Y, Width, Height, Black);
-            canvas.Fill(Left + 1, Y + 1, Width - 2, Height - 2, UiColors.Text);
-            canvas.Fill(Left + 3, Y + 3, Width - 6, Height - 6, Black);
-            canvas.Fill(Left + 4, Y + 4, Width - 8, Height - 8, UiColors.Background);
-            canvas.Text((Left + (Width - UiCanvas.Measure(_text)) / 2) & ~7, Y + 8, _text, UiColors.Text);
         }
     }
 }

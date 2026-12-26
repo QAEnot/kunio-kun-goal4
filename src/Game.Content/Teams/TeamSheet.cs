@@ -22,6 +22,8 @@ namespace Kunio.Game.Content.TeamFiles
 
         /// <summary>E27.g: the character's custom super (stable id), or null when <see cref="SuperId"/> names a classic super.</summary>
         public string? SuperRef { get; init; }
+        /// <summary>No custom or translated name was supplied. A match can use its own number instead.</summary>
+        public bool NumericFallback { get; init; }
     }
 
     /// <summary>
@@ -75,22 +77,16 @@ namespace Kunio.Game.Content.TeamFiles
             {
                 int row = first + i;
                 int b1 = r.Roster(row, 1), b2 = r.Roster(row, 2);
-                string name = e.PlayerNames[i] is { } own
+                string key = Packs.T358Names.Id(e.ClassicIndex, i);
+                string? name = e.PlayerNames[i] is { } own
                     ? (own.TryGetValue(text.Language, out string? n) ? n : own[Strings.Fallback])
-                    : PlayerName(text, e.ClassicIndex, i);
-                characters.Add(new SheetCharacter(FlowTeams.Number(e.ClassicIndex, i), name, r.Roster(row, 0), b1 & 3, b2 & 3, b2 >> 6,
-                    r.Roster(row, 3), b1 & 0xFC, b2 & 0x3C, r.SuperId(row), r.SuperPower(row)) { SuperRef = r.CustomSuper(row)?.Key });
+                    : text.Has(key) ? text[key] : null;
+                int number = FlowTeams.Number(e.ClassicIndex, i);
+                characters.Add(new SheetCharacter(number, name ?? "#" + Num(number), r.Roster(row, 0), b1 & 3, b2 & 3, b2 >> 6,
+                    r.Roster(row, 3), b1 & 0xFC, b2 & 0x3C, r.SuperId(row), r.SuperPower(row))
+                    { SuperRef = r.CustomSuper(row)?.Key, NumericFallback = name == null });
             }
             return new TeamSheet(e, e.Name(text), fields, characters);
         }
-
-        // The pack's names (T358Names: player.<team>.<character>); without them the shirt number.
-        private static string PlayerName(Strings text, int team, int character)
-        {
-            string id = T358NamesId(team, character);
-            return text.Has(id) ? text[id] : "#" + FlowTeams.Number(team, character).ToString(CultureInfo.InvariantCulture);
-        }
-
-        private static string T358NamesId(int team, int character) => Packs.T358Names.Id(team, character);
     }
 }

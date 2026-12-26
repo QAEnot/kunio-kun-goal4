@@ -1,3 +1,4 @@
+using Kunio.Nes.Oracle.T358;
 using Kunio.Game.Core.Flow;
 using Kunio.Nes.Oracle;
 using Xunit;
@@ -150,6 +151,42 @@ public sealed class T358SupersTests
         Assert.Throws<ArgumentException>(() => supers.Load(new byte[] { 0, 0, 2 }));
         supers.Clear();
         Assert.False(supers.Active);
+    }
+
+    // Enter 1C:8006 with the registers and pointer set by 09:BDE3 and the bank
+    // wrapper. $808F is the FF handler calling ($32) = $BCE3 (next shot).
+    [SkippableTheory]
+    [InlineData(0x08, 30, 0x2E)]
+    [InlineData(0x15, 6, 0x0D)]
+    [InlineData(0x0E, 6, 0x14)]
+    [InlineData(0x14, 8, 0x0E)]
+    [InlineData(0x25, 3, 0x26)]
+    [InlineData(0x27, 4, 0x1D)]
+    public void PhaseEndMatchesT358Interpreter(int id, int duration, int next)
+    {
+        ClassicPrgRom rom = Rom();
+        string path = Path.Combine(LocalAssets.RepositoryRoot, "research", "roms", "Goal 3 NST [T358].nes");
+        Skip.IfNot(File.Exists(path), "Private T358 ROM not available.");
+        var machine = new T358Machine(File.ReadAllBytes(path));
+        machine.Write(0x8000, 6);
+        machine.Write(0x8001, 0x1C);
+        machine.Write(0x8000, 7);
+        machine.Write(0x8001, 0x1F);
+        machine.Poke(0x31, 0x83);
+        var ram = new byte[ClassicMatch.StateSize];
+        ram[0x50F] = (byte)(id | 0x80);
+        using var scope = ClassicStepState.Enter(State(ShotRule.Hack));
+        for (int tick = 1; tick <= duration + 1; tick++)
+        {
+            var cpu = machine.Cpu;
+            cpu.X = Ball;
+            cpu.A = (byte)(id | 0x80);
+            cpu.PC = 0x8006;
+            for (int i = 0; i < 256 && cpu.PC != 0x8081 && cpu.PC != 0x808F; i++) cpu.Step();
+            Assert.Equal(tick <= duration ? 0x8081 : 0x808F, cpu.PC);
+            ClassicShot.Animate(ram, Ball, rom);
+            Assert.Equal(cpu.PC == 0x808F ? next : (id | 0x80), ram[0x50F]);
+        }
     }
 
     [SkippableFact]

@@ -235,6 +235,7 @@ public sealed class CoopCareerTests
         room.Edit(clients[1], MenuEditKind.Career, (byte)CareerAction.Favorite, 7);
         room.Edit(host, MenuEditKind.Career, (byte)CareerAction.Give, 7, (byte)CareerItem.Towel);
         foreach (var member in clients) room.Request(member, LobbyAction.Ready);
+        room.Edit(host, MenuEditKind.Music, 0, 0x56);
         foreach (var client in clients) room.Request(client, LobbyAction.Ready);
         room.Request(host, LobbyAction.StartMatch);
         Assert.NotNull(game);
@@ -285,6 +286,78 @@ public sealed class CoopCareerTests
             replay.Step(step.Inputs);
         }
         Assert.Equal(game.Hash(), replay.Hash());
+        // E42.b: the 22 December crash happened during the first confirmed field request.
+        Assert.Equal(0x56, game.Match.Ram[0x55A]);
+        room.Edit(clients[1], MenuEditKind.NextGame, 0);
+        Assert.Equal(LobbyPhase.Room, room.Core.Lobby.Phase);
+        var previous = game;
+        foreach (var client in clients) room.Request(client, LobbyAction.Ready);
+        room.Edit(clients[1], MenuEditKind.Music, 0, 0x56);
+        foreach (var client in clients) room.Request(client, LobbyAction.Ready);
+        room.Request(host, LobbyAction.StartMatch);
+        Assert.NotSame(previous, game);
+        room.Pump(1500);
+        Assert.True(room.Core.NextStep > 0);
+        Assert.Equal(0x56, game.Match.Ram[0x55A]);
+    }
+
+    [SkippableTheory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(11)]
+    public void FreshAndRestoredCareerReachConfirmedPlayWithAiAndExtraConnections(int guests)
+    {
+        var rom = Rom();
+        byte[]? checkpoint = null;
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            ClassicNetMatch? game = null;
+            var room = new Room(factory: (config, seed) => game = ClassicNetMatch.Create(rom, config, seed),
+                setup: o => o.CareerRom = rom);
+            var host = room.Join("host");
+            for (int i = 0; i < guests; i++) room.Join("bot" + i);
+            var lobby = room.Core.Lobby;
+            room.Edit(host, MenuEditKind.Career, (byte)CareerAction.Enter);
+            if (checkpoint != null)
+            {
+                room.Edit(host, MenuEditKind.Career, [(byte)CareerAction.Load, .. checkpoint]);
+                Assert.Equal(CareerBook.Decode(rom, checkpoint).Id, CareerBook.Decode(rom, lobby.State.Career!.Checkpoint.Span).Id);
+            }
+            checkpoint = lobby.State.Career!.Checkpoint.ToArray();
+            var team = room.Clients.Where(c => lobby.HumanNumberOf(c.PlayerId) != 0).ToArray();
+            Assert.Equal(Math.Min(guests + 1, 6), team.Length);
+            foreach (var member in team) room.Request(member, LobbyAction.Ready);
+            Assert.Equal(LobbyPhase.Tactics, lobby.Phase);
+            room.Edit(host, MenuEditKind.Music, 0, 0x56);
+            foreach (var member in team) room.Request(member, LobbyAction.Ready);
+            room.Request(host, LobbyAction.StartMatch);
+            var start = host.Got<Start>().Single();
+            Assert.Equal(team.Length, start.Config.Humans(0));
+            Assert.Equal(0, start.Config.Humans(1));
+            Assert.NotNull(game);
+            var bots = team.Select((_, i) => new PadBot(i + 1)).ToArray();
+            for (int tick = 0; tick < 160; tick++)
+            {
+                for (int i = 0; i < team.Length; i++)
+                {
+                    int human = lobby.HumanNumberOf(team[i].PlayerId);
+                    SendInput(team[i], human, room.Core.NextStep + 1, bots[i].Pad(game, human));
+                }
+                room.Pump(50);
+            }
+            Assert.True(room.Core.NextStep > 100);
+            Assert.Equal(0x56, game.Match.Ram[0x55A]);
+            var replay = ClassicNetMatch.Create(rom, start.Config, start.Seed);
+            replay.ConfigureCareer(rom, start.Seed, start.Squad!);
+            foreach (var step in room.Core.History)
+            {
+                foreach (var command in step.Commands) replay.Apply(command);
+                replay.Step(step.Inputs);
+            }
+            Assert.Equal(game.Hash(), replay.Hash());
+        }
     }
 
     [SkippableFact]

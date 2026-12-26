@@ -4,7 +4,12 @@ namespace Kunio.Game.Content.Statistics;
 
 // Rows are keyed by participation, not by the object a human happened to control at kickoff.
 public sealed record Participant(int Id, int Side, int Human, string Player, int Position, string Role, int Character,
-    int Shirt, string CharacterName);
+    int Shirt, string CharacterName)
+{
+    /// <summary>Position label for this match. Career and earlier reports keep their separate shirt and position labels.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MatchNumber { get; init; }
+}
 
 public sealed record Row(Participant Participant, bool Active, Counters Stats);
 

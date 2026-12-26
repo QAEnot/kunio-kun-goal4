@@ -17,6 +17,16 @@ namespace Kunio.Game.Net.Authentication
         // Bouncy Castle clears the supplied PSK after use. Never expose the backing bytes.
         internal byte[] CopyForDtls() => (byte[])_bytes.Clone();
 
+        internal string? TicketId { get; private set; }
+
+        public static RoomKey ForInvitation(string credential)
+        {
+            if (credential == null || credential.Length != 32) throw new ArgumentException(nameof(credential));
+            RoomKey key = FromText(credential);
+            key.TicketId = credential.Substring(0, 8);
+            return key;
+        }
+
         private RoomKey(byte[] bytes) => _bytes = bytes;
 
         public static RoomKey FromText(string text)

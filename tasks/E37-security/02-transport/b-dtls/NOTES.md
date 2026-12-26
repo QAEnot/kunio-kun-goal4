@@ -1,3 +1,0 @@
-# E37.2.b
-
-Implemented DtlsLayer below LiteNetLib via PacketLayerBase using BouncyCastle.Cryptography 2.7.0. DTLS verifier checks address cookies before allocating session state. At most 16 pending workers, 96 sessions, 16 queued handshake datagrams per endpoint. Timeout 5 s and idle cleanup after 30 s on receive. Failed handshakes use the existing address limiter. RoomKey supplies a disposable copy. Local tests cover bidirectional delivery, wrong key, replay, altered bytes and no plaintext before setup. First test run found the .NET 8 Span interface mismatch, fixed with virtual overloads. 2/2 passed and build clean. Real UDP checks follow in E37.2.c.

@@ -334,7 +334,7 @@
   // ---- settings (the Room's match settings, MatchConfig's ranges) ----
 
   const FIELDS = [
-    ["mode", ["minibattle", "penaltyTournament", "penaltyTraining"]], ["halfSeconds", 60, 600, 60], ["overtime", "bool"],
+    ["mode", ["minibattle", "penaltyTournament", "penaltyTraining"]], ["winTarget", 1, 99, 1], ["goalReplays", "bool"], ["halfSeconds", 60, 600, 60], ["overtime", "bool"],
     ["overtimeSeconds", 30, 600, 30], ["penalties", "bool"], ["botSpeed", ["normal", "medium", "hard"]], ["humidity", 0, 100, 20],
     ["rain", 0, 4, 1], ["wind", 0, 4, 1], ["surface", ["grass", "ground", "sand"]], ["lightning", 0, 3, 1], ["tornado", 0, 3, 1],
     ["autoban", "bool"], ["autobanCount", 0, 10, 1], ["captainMayMoveHumans", "bool"], ["allowSameTeam", "bool"],

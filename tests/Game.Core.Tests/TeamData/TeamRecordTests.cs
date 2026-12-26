@@ -124,26 +124,43 @@ public sealed class TeamRecordTests
     }
 
     /// <summary>The characters' supers come from the record: another super for every character of the left side changes the match.</summary>
-    [SkippableFact]
-    public void RecordSupersReachTheShot()
+    [SkippableTheory]
+    [InlineData(0x21, 0x21)] // selected phase still visible at the end of the step
+    [InlineData(0x0F, 0x12)] // research/notes/T358-SUPERS.md: $0F -> $12 -> $2C
+    public void RecordSupersReachTheShot(byte other, byte firstVisible)
     {
         ClassicPrgRom rom = Rom();
         var config = new MatchConfig(humans0: 0, humans1: 0, halfSeconds: 600, team0: 2, team1: 3);
         TeamRecord[] teams = MatchStarter.Records(config, rom);
-        byte other = teams[0].SuperId(0) == 0x0F ? (byte)0x09 : (byte)0x0F;
+        byte original = teams[0].SuperId(0);
+        Assert.NotEqual(original, other);
         for (int row = 0; row < TeamRecord.Rows; row++) teams[0].SetSuper(row, other, teams[0].SuperPower(row));
         ClassicMatch a = MatchStarter.Start(config, rom, 0x1357, teams).Match(rom, new MatchRules(config, false));
         ClassicMatch b = MatchStarter.Start(config, rom, 0x1357).Match(rom, new MatchRules(config, false));
         var pads = new byte[12];
-        bool seen = false;
-        var log = new List<string>();
+        a.Facts = new();
+        b.Facts = new();
         for (int s = 0; s < 400000 && !a.Over && !b.Over; s++)
         {
             a.Step(pads);
             b.Step(pads);
-            if ((a.Ram[0x50F] & 0x7F) == other && (b.Ram[0x50F] & 0x7F) != other) { seen = true; break; }
-            if (a.Ram[0x50F] < 0x80 || b.Ram[0x50F] < 0x80) log.Add($"{s}: a {a.Ram[0x50F]:X2} b {b.Ram[0x50F]:X2} owner {a.Ram[0x4D6]}");
+            // RunHandler records the launch after ChooseSuper, before the chain can advance in the same step.
+            if (a.Ram.SequenceEqual(b.Ram)) continue;
+            var changed = Assert.Single(a.Facts, f => f.Action == MatchAction.Shot);
+            var control = Assert.Single(b.Facts, f => f.Action == MatchAction.Shot);
+            Assert.Equal(0, changed.Player & 1);
+            Assert.Equal(control.Player, changed.Player);
+            Assert.Equal(other, changed.Detail);
+            Assert.Equal(original, control.Detail);
+            Assert.Equal(firstVisible, a.Ram[0x50F] & 0x7F);
+            Assert.Equal(original, b.Ram[0x50F] & 0x7F);
+            if (other == 0x0F)
+            {
+                for (int tick = 0; tick < 3; tick++) a.Step(pads);
+                Assert.Equal(0x2C, a.Ram[0x50F] & 0x7F);
+            }
+            return;
         }
-        Assert.True(seen, $"the record's super was never shot (over {a.Over}/{b.Over}): " + string.Join("; ", log.Take(30)));
+        Assert.Fail($"The record's super ${other:X2} was never shot.");
     }
 }

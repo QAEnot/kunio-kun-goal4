@@ -9,6 +9,8 @@ public abstract class UiElement
 {
     public int Y { get; set; }
 
+    internal static int Cycle(int index, int delta, int count) => (index + delta % count + count) % count;
+
     /// <summary>Takes the focus (up/down stop here).</summary>
     public virtual bool Focusable => false;
 
@@ -70,7 +72,7 @@ public sealed class UiHeader : UiElement
 
 /// <summary>
 /// A row of choices: an optional label, then the values one space apart; the chosen value is white, the others teal (T358); a value the player picked has the E22.o mark. The row with the
-/// focus has the marker left of its chosen value (E18.f, T358: no underline). Left/right change the choice (no wrap).
+/// focus has the marker left of its chosen value (E18.f, T358: no underline). Left/right change the choice (wrapping).
 /// </summary>
 public sealed class UiOptionRow : UiElement
 {
@@ -114,7 +116,7 @@ public sealed class UiOptionRow : UiElement
     public override bool Step(int delta)
     {
         int before = _selected;
-        Selected = _selected + delta;
+        Selected = Cycle(_selected, delta, Values.Count);
         if (before == _selected) return false;
         Picked = true;
         Changed?.Invoke(_selected);
@@ -174,7 +176,7 @@ public sealed class UiOptionGrid : UiElement
     public override bool Step(int delta)
     {
         int before = _selected;
-        Selected = _selected + delta;
+        Selected = Cycle(_selected, delta, Values.Count);
         if (before == _selected) return false;
         Picked = true;
         Changed?.Invoke(_selected);
@@ -231,7 +233,7 @@ public sealed class UiToggle : UiElement
 }
 
 /// <summary>E22.e: a setting on one line: the label at <see cref="LabelX"/>, the current value at <see cref="ValueX"/> (white; marked
-/// when the player changed it, E22.o; grey when not <see cref="Enabled"/>). Left/right step through the values (no wrap). The marker left of the label.</summary>
+/// when the player changed it, E22.o; grey when not <see cref="Enabled"/>). Left/right step through the values (wrapping). The marker left of the label.</summary>
 public sealed class UiValueRow : UiElement
 {
     public UiValueRow(string label, IEnumerable<string> values, int selected = 0)
@@ -266,7 +268,7 @@ public sealed class UiValueRow : UiElement
     public override bool Step(int delta)
     {
         int before = _selected;
-        Selected = _selected + delta;
+        Selected = Cycle(_selected, delta, Values.Count);
         if (before == _selected) return false;
         Picked = true;
         Changed?.Invoke(_selected);
@@ -276,6 +278,12 @@ public sealed class UiValueRow : UiElement
     public override void Draw(UiCanvas canvas, bool focused)
     {
         canvas.Text(LabelX, Y, Label, Enabled ? UiColors.Text : UiColors.Dim);
+        if (Enabled && focused && Values.Count > 1)
+        {
+            canvas.Text(ValueX - 8, Y, "◀", UiColors.Tab);
+            int right = ValueX + UiCanvas.Measure(Values[_selected]);
+            if (right <= canvas.Width - 8) canvas.Text(right, Y, "▶", UiColors.Tab);
+        }
         if (Enabled) canvas.Choice(ValueX, Y, Values[_selected], chosen: true, Picked);
         else canvas.Text(ValueX, Y, Values[_selected], UiColors.Dim);
         if (focused) canvas.Marker(LabelX - 8, Y);

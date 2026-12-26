@@ -33,9 +33,23 @@ public sealed class MatchReferee : IMatchObserver, IMatchResultSource, IMatchPla
     private readonly Entry[] _at = new Entry[12];
     private readonly List<JournalEntry> _events = new();
     private readonly Timeline _timeline = new();
-    private MatchReport? _final;
+    private MatchReview? _final;
     public string MatchId => _id;
-    public byte[] ExportResult() => _final == null ? Array.Empty<byte>() : _timeline.Review(_final).Encode();
+    private readonly string _directory;
+    public byte[] ExportResult()
+    {
+        if (_final == null) return Array.Empty<byte>();
+        var review = _final;
+        // A late joiner may not have received the earlier results.
+        if (_bench == null && _config.Mode == MatchMode.Minibattle && _game >= _config.WinTarget)
+        {
+            var games = ReviewEntry.Archive(System.IO.Path.Combine(_directory, _series), _series)
+                .Select(e => e.Report).ToArray();
+            if (games.Length == _game && new ReviewTotals(games).Wins.Any(w => w >= _config.WinTarget))
+                review = review with { Leaders = new MinibattleLeaders(games) };
+        }
+        return review.Encode();
+    }
     private readonly MatchArchive _archive;
     private Entry? _owner, _passer, _receiver;
     private Entry? _penaltyKicker;
@@ -48,6 +62,7 @@ public sealed class MatchReferee : IMatchObserver, IMatchResultSource, IMatchPla
         Guid series, int game, bool career = false)
     {
         if (career) _bench = TeamSheet.Of(registry.Entries[Teams.Japan2], text);
+        _directory = directory;
         _series = series.ToString("N");
         _game = game;
         _config = config;
@@ -151,8 +166,10 @@ public sealed class MatchReferee : IMatchObserver, IMatchResultSource, IMatchPla
             if (!_rows.TryGetValue((obj, human, character, role), out var entry))
             {
                 var ch = character >= 6 ? _bench!.Characters[character - 6] : _sheets[side].Characters[character];
+                int? number = _bench == null ? TeamLineup.PositionNumber(_sides[side].Team, position) : null;
+                string name = ch.NumericFallback && number.HasValue ? $"#{number}" : ch.Name;
                 var who = new Participant(_rows.Count + 1, side, human, human == 0 ? "CPU" : _names[human],
-                    position, role, character, ch.Number, ch.Name);
+                    position, role, character, ch.Number, name) { MatchNumber = number };
                 _rows.Add((obj, human, character, role), entry = new Entry(who, new Counters()));
             }
             if (_at[obj] == entry) continue;
@@ -163,6 +180,14 @@ public sealed class MatchReferee : IMatchObserver, IMatchResultSource, IMatchPla
 
     private int ClassicHuman(ReadOnlySpan<byte> ram, int obj)
     {
+        // ClassicCareer sets the pad count directly. ClassicKickoffSetup assigns consecutive
+        // slots starting at $0568, including both teammates in the two-player career.
+        if (_bench != null)
+        {
+            for (int pad = 0; pad < _config.Humans(0); pad++)
+                if (ram[0x568 + pad] == obj) return pad + 1;
+            return 0;
+        }
         int team = (obj & 1) ^ _config.HostTeam;
         // The classic four-pad order alternates sides. The assignment bytes follow SELECT.
         if (ram[0x58] != 0 || ram[0x59] == 0)
@@ -362,11 +387,11 @@ public sealed class MatchReferee : IMatchObserver, IMatchResultSource, IMatchPla
     {
         var teams = _sides.Select(s => s with { Stats = s.Stats.Copy() }).ToArray();
         var rows = _rows.Values.Select(r => new Row(r.Who, _at[r.Who.Position * 2 + r.Who.Side] == r, r.Stats.Copy())).ToArray();
-        string mode = _config.Mode == MatchMode.PenaltyTournament ? "penaltyTournament" : "minibattle";
+        string mode = _bench != null ? "career" : _config.Mode == MatchMode.PenaltyTournament ? "penaltyTournament" : "minibattle";
         var report = new MatchReport(_series, _game, mode, _id, status, _step, _half, _seconds, _shootout, teams, rows);
         foreach (var e in _events) _timeline.Add(e);
-        if (status == "finished") _final = report;
-        _archive.Enqueue(report, _events.ToArray());
+        if (status == "finished") _final = _timeline.Review(report);
+        _archive.Enqueue(report, _events.ToArray(), _final);
         _events.Clear();
     }
 

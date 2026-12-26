@@ -1,5 +1,0 @@
-# E37.2.a
-
-Selected BouncyCastle.Cryptography (managed, MIT-style licence, .NET Standard 2.0) DTLS 1.2 with ECDHE-PSK and ChaCha20-Poly1305. The existing room secret authenticates membership, not a unique operator. A strong unique key remains essential. Microsoft's System.Net.Quic requires Windows 11 or later and native libmsquic on Linux. SslStream over TCP would introduce head-of-line blocking for input. See https://learn.microsoft.com/dotnet/fundamentals/networking/quic/quic-overview and https://www.nuget.org/packages/BouncyCastle.Cryptography .
-
-Protect the UDP packets below LiteNetLib so reliable ordered, unreliable and parallel bulk channels retain their semantics including fragmentation. Account for record overhead at the MTU. DTLS covers the first Hello, spectators, updates, reconnects and subsequent traffic. No plaintext fallback. Older direct peers must upgrade manually. Retain the application proof and rotate room keys for new connections. Leave relay sessions alone. Baseline 13/13 LiteNetTransport and handshake tests. E37.2.b?d cover isolated DTLS, integration and measured loss tests.

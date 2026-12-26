@@ -24,7 +24,9 @@ namespace Kunio.Game.Core
                     if ((press & 0x80) != 0) { ram[0x479 + pad] = 0x0A; return; }
                     if ((press & 0x40) != 0) { ram[0x479 + pad] = 9; return; }
                     // Start/Select are intentionally read from P1, not owner pad.
-                    if ((ram[0x08] & 0x30) != 0) { ram[0x479 + pad] = 0x0A; return; }
+                    // A receiver's Select must not launch the other side's kickoff.
+                    int mask = ClassicStepState.Current?.Passes.RestartCall > 0 ? 0x10 : 0x30;
+                    if ((ram[0x08] & mask) != 0) { ram[0x479 + pad] = 0x0A; return; }
                     int direction = (ram[0x04 + pad] >> 2) & 3;
                     // Index 3 reads the adjacent opcode byte in the original ROM.
                     ram[0x4B0 + owner] = rom.ReadByte(ClassicRomAddress.Source(4, (ushort)(0xB8A8 + direction)));

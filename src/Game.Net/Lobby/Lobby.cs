@@ -624,9 +624,7 @@ namespace Kunio.Game.Net.Lobbies
                 case MenuEditKind.Settings:
                     if (Phase != LobbyPhase.Room) return "settings are edited in the room";
                     if (!host) return "only the host";
-                    Config = ConfigEdit.Settings(Config, MatchConfig.Read(data));
-                    if (Cooperative) { ResetConfirmations(); Draft(); }
-                    return "";
+                    return ApplySettings(MatchConfig.Read(data));
 
                 case MenuEditKind.TeamPick:
                 {
@@ -664,7 +662,7 @@ namespace Kunio.Game.Net.Lobbies
                     if (!Config.Autoban) return "autoban is off";
                     if (!host && !(own != 0 && IsCaptain(own))) return "only the host or a captain";
                     if (data.Length != 0) return "no payload";
-                    Series.DrawBans(Config.AutobanCount);
+                    // The draft transition already drew the bans. Repeated requests keep the same picks.
                     return "";
 
                 case MenuEditKind.Lineup:
@@ -685,13 +683,15 @@ namespace Kunio.Game.Net.Lobbies
 
                 case MenuEditKind.Music:
                 {
-                    // E25.s: B config team, B tune (1-127): that side's captain, in Tactics or a held break.
+                    // Field tunes only. Other driver IDs include effects and reserved commands.
                     if (Phase != LobbyPhase.Tactics && !(Phase == LobbyPhase.Match && _breakOpen)) return "not in tactics or a break";
                     if (data.Length != 2 && data.Length != 30) return "payload: side, tune";
                     string key = System.Text.Encoding.ASCII.GetString(data.Slice(2));
                     if (key.Length != 0 && (data[1] != 4 || !LobbyState.ValidTrack(key))) return "invalid track";
                     if (data[0] > 1) return "no such side";
                     if (data[1] < 1 || data[1] > Simulation.MatchCommands.MaxTune) return "a tune 1-127";
+                    if (!(data[1] == 1 || data[1] >= 3 && data[1] <= 7 || data[1] == 0x0D ||
+                        data[1] >= 0x51 && data[1] <= 0x56)) return "not a field tune";
                     if (!MayDecide(data[0], own, host)) return "only that side's captain";
                     if (_music[data[0]] != data[1] || _tracks[data[0]] != key) _musicFresh = true;
                     _tracks[data[0]] = key;
@@ -750,7 +750,18 @@ namespace Kunio.Game.Net.Lobbies
             _beforeCareer = null;
         }
 
-        // From the result: the next game (Team select, or the Room when a number is empty) or a new series (the Room).
+        private string ApplySettings(MatchConfig from)
+        {
+            if (!Cooperative && from.Mode == Config.Mode && from.SeriesComplete(Series))
+                return "target must exceed current wins";
+            if (!Cooperative && from.Mode == Config.Mode && Series.Games != 0 && from.AutobanCount != Config.AutobanCount)
+                return "autoban is drawn before the first game";
+            if (!Cooperative && from.Mode != Config.Mode) Series = new Series(_seeds(), from.AllowSameTeam);
+            Config = ConfigEdit.Settings(Config, from);
+            if (Cooperative) { ResetConfirmations(); Draft(); }
+            return "";
+        }
+
         private void GoOn(bool newSeries)
         {
             if (Cooperative)
@@ -771,6 +782,7 @@ namespace Kunio.Game.Net.Lobbies
                 return;
             }
             ResetKits();
+            newSeries |= Config.SeriesComplete(Series);
             if (newSeries || HasEmptyNumber())
             {
                 if (newSeries) Series = new Series(_seeds(), Config.AllowSameTeam);
@@ -790,8 +802,8 @@ namespace Kunio.Game.Net.Lobbies
             if (from is null) throw new ArgumentNullException(nameof(from));
             reason = Phase != LobbyPhase.Room ? "settings are edited in the room" : "";
             if (reason.Length > 0) return false;
-            Config = ConfigEdit.Settings(Config, from);
-            if (Cooperative) { ResetConfirmations(); Draft(); }
+            reason = ApplySettings(from);
+            if (reason.Length > 0) return false;
             Changed();
             return true;
         }
@@ -916,7 +928,11 @@ namespace Kunio.Game.Net.Lobbies
             if (Phase == LobbyPhase.Room ? !DraftDone() : !AllReady()) return;
             if (Phase == LobbyPhase.Room)
             {
-                if (Series.Games == 0) Series = new Series(_seeds(), Config.AllowSameTeam);   // a series starts with its settings
+                if (Series.Games == 0)
+                {
+                    Series = new Series(_seeds(), Config.AllowSameTeam);
+                    if (!Cooperative && Config.Mode == MatchMode.Minibattle && Config.Autoban) Series.DrawBans(Config.AutobanCount);
+                }
                 Phase = LobbyPhase.TeamSelect;
                 ClearReady();
                 ResetKits();

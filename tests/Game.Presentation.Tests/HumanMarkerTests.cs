@@ -16,6 +16,86 @@ public sealed class HumanMarkerTests(ITestOutputHelper output)
         new(2, 2, lineup0: new TeamLineup(Formation.F212, Characters, new byte[] { 0, 0, 1, 0, 3, 0 }, 1),
             lineup1: new TeamLineup(Formation.F212, Characters, new byte[] { 0, 0, 2, 0, 4, 0 }, 2));
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void LogicalTeamAndPositionSurviveHostSwapsAndSparseAssignments(int host)
+    {
+        int[][] expected = [[1, 5, 7, 9, 11, 3], [2, 6, 8, 10, 12, 4]];
+        var config = new MatchConfig(6, 6, hostTeam: host);
+        var humans = new HumanControl();
+        for (int team = 0; team < 2; team++)
+            for (int p = 0; p < 6; p++)
+            {
+                Assert.Equal(expected[team][p], TeamLineup.PositionNumber(team, p));
+                humans.SetObject(config.Lineup(team).Controllers[p], (byte)(2 * p + (team ^ host)));
+            }
+        var labels = new int[12];
+        var ram = new byte[ClassicMatch.StateSize];
+        foreach (var rules in new[] { new MatchRules(config), MatchRules.ForNetplay(config) })
+        {
+            HumanMarkers.Fill(ram, humans, [], labels, rules);
+            for (int obj = 0; obj < 12; obj++) Assert.Equal(expected[(obj & 1) ^ host][obj >> 1], labels[obj]);
+        }
+        var sparse = new HumanControl();
+        sparse.SetObject(1, (byte)(4 + host));
+        HumanMarkers.Fill(ram, sparse, [], labels, MatchRules.ForNetplay(config));
+        Assert.Equal(7, Assert.Single(labels.Where(n => n > 0)));
+        sparse.SetObject(1, (byte)(8 + host));
+        HumanMarkers.Fill(ram, sparse, [], labels, MatchRules.ForNetplay(config));
+        Assert.Equal(11, Assert.Single(labels.Where(n => n > 0)));
+        HumanMarkers.Fill(ram, sparse, [], labels, MatchRules.ForNetplay(config, japanCareer: true));
+        Assert.Equal(1, Assert.Single(labels.Where(n => n > 0)));
+    }
+
+    [Fact]
+    public void ShootoutShowsTheStandInKeeperWithoutChangingTheNameLookup()
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        ram[0x57] = 0x20;
+        ram[0x568] = 4;
+        ram[0x569] = 11;
+        var humans = new HumanControl();
+        humans.SetObject(1, 4);
+        humans.SetObject(2, 1);
+        var labels = new int[12];
+        HumanMarkers.Fill(ram, humans, [], labels, new MatchRules(new MatchConfig()));
+        Assert.Equal(new[] { 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 4 }, labels);
+        HumanMarkers.Fill(ram, humans, [], labels);
+        Assert.Equal(1, labels[4]);
+        Assert.Equal(2, labels[1]);
+        Assert.Equal(0, labels[11]);
+    }
+
+    [Fact]
+    public void MapAndPauseShowTheKeeperNumberWhileBothCareersKeepTheirPadNumbers()
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        ram.AsSpan(0x568, 4).Fill(0xFF);
+        ram[0x56A] = 10;
+        ram[0x314 + 10] = 120;
+        ram[0x34D + 10] = 100;
+        byte[] Draw(MatchRules? rules, byte padNumber, byte pause)
+        {
+            var hud = new Hud(c => [(byte)c[0], 0xFF, 0, 0, 0, 0, 0, 0], new HudLabels());
+            hud.PadHumans[2] = padNumber;
+            var pixels = new byte[Hud.Width * Hud.Height];
+            hud.Render(ram, new ClassicStepState { Rules = rules, Pause = pause }, pixels, Hud.Width, 0);
+            return pixels;
+        }
+        var config = new MatchConfig(2, 1);
+        foreach (byte pause in new byte[] { 0, 3 })
+        {
+            byte[] baseline = Draw(null, 1, pause);
+            Assert.Equal(baseline, Draw(MatchRules.ForNetplay(config, japanCareer: true), 1, pause));
+            byte[] three = Draw(null, 3, pause);
+            Assert.False(three.SequenceEqual(baseline));
+            Assert.Equal(three, Draw(new MatchRules(config), 1, pause));
+            Assert.Equal(three, Draw(MatchRules.ForNetplay(config), 1, pause));
+            Assert.Equal(Draw(null, 4, pause), Draw(new MatchRules(new MatchConfig(hostTeam: 1)), 2, pause));
+        }
+    }
+
     private static ClassicPrgRom Rom()
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);

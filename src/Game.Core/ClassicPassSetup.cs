@@ -37,6 +37,12 @@ namespace Kunio.Game.Core
                     fallback = target == 0xFF;
                 }
             }
+            if (x == 12 && ClassicStepState.Current is { } state && state.Passes.RestartCall != 0)
+            {
+                target = Flow.RestartCalls.Target(ram, state, owner, target);
+                passes?.Searched(target);
+                fallback = target == 0xFF;
+            }
             byte incomingY;
             if (fallback)
             {
@@ -73,6 +79,12 @@ namespace Kunio.Game.Core
             if (passes != null) passes.Profile(ram, x, rom);
             else ClassicBallMotion.SelectPassProfile(ram, x, rom);
             ClassicBallMotion.ScalePlanarVelocity(ram, x);
+            // E42.o: 00:BB13 puts the centre restart in sub-screen 1 with $5C bit 0
+            // (04:B850), unlike a free kick ($20). Keep the selected target and planar
+            // speed. Profile $10 makes 06:A4D8 and 06:8E8F take the existing rolling path.
+            if ((passes != null || ClassicStepState.Current?.ClassicCareerGroundPass == true) &&
+                x == 12 && ram[0x59] == 1 && (ram[0x5C] & 1) != 0 && (ram[0x57] & 0x20) == 0)
+                ram[0x2B] = 0x10;
             ClassicBallMotion.SetPassVerticalVelocity(ram, x, rom);
             if (ram[0x2B] != 0x10) ClassicBallMotion.PredictFlightTimer(ram, x);
         }

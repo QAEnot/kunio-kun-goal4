@@ -673,6 +673,62 @@ Earlier editors do not preserve Objects when saving.
 selection.json maps stable team IDs to GUIDs with the empty key as fallback. To share a design, keep
 its filename and copy the design file alone. Install any referenced music separately.
 
+### 3.8.2 Local commentator (E41.o)
+
+KunioEditor → Commentator saves one local `mods/commentator.json` shared by both UI languages.
+It loads when a HUD is built. No manifest, network transfer or gameplay hash change. An invalid
+file leaves the HUD on built-in reactions and the editor refuses to overwrite it. Save replaces
+the whole validated file atomically. Keep private pack-derived portraits out of Git.
+
+```json
+{
+  "Version": 1,
+  "Reactions": {
+    "hud.goal": [
+      { "First": "GOAL!", "Second": "", "Ticks": 20 },
+      { "First": "WHAT", "Second": "A SHOT!", "Ticks": 30 }
+    ]
+  }
+}
+```
+
+- Keys come from `CommentaryEvents.All` in ClientText. A key identifies the situation before
+  caption alternatives rotate. The optional `own_goal`, `pass_shot`, `late_super`, `keeper_ball`
+  and `shootout_kick` bindings take precedence over the corresponding normal or late call.
+  Close finishes use the existing last 30 seconds with a goal difference of at most one.
+- Each sequence has 1–12 cues. Each cue has 1–600 visible match steps and two explicit rows
+  of up to eight game font characters each, including spaces, for all screen formats. Start
+  on the first row. Empty pairs retain the game's localized caption and variants.
+- A cue can have a `Portrait` in StadiumAnimation format, fixed 20 × 22, Always trigger,
+  1–32 cels of 1–600 steps each. Palette values 1–64 select system colours 0–63.
+  Zero shows the studio background. Loop, ping-pong and once restart at each cue.
+  Omitting the portrait retains expressions and studio scenes. The file limit is 12 MiB.
+- The game plays the sequence once. A higher-priority call, restart, whistle or half change
+  can interrupt it. Possession calls end on turnover. Restarts and post-whistle scenes can
+  hold the final cue. The idle binding (`hud.live`) repeats until another event.
+  The editor loops the selected sequence or all variants at 20, 30 or 60 steps per second.
+
+**Variant order (E41.p).** The first sequence stays in `Reactions`. Version 2 adds an optional
+`Alternatives` object keyed by the same situations. Each entry holds one to seven additional
+sequences. The file size limit applies across all variants. Saving only single sequences writes
+version 1 again. A version 2 profile needs a client with E41.p.
+
+```json
+{
+  "Version": 2,
+  "Reactions": { "hud.goal": [{ "First": "GOAL!", "Second": "", "Ticks": 30 }] },
+  "Alternatives": { "hud.goal": [
+    [{ "First": "IN THE", "Second": "NET!", "Ticks": 24 }],
+    [{ "First": "YES!", "Second": "", "Ticks": 12 }, { "First": "GOAL!", "Second": "", "Ticks": 20 }]
+  ] }
+}
+```
+
+Each HUD starts at variant one and cycles independently per binding. Only the winning call on
+a visible step advances the cursor. A later interruption leaves that variant consumed. For idle
+commentary, a new sequence begins at the end of the last one or when returning to idle.
+Copy and paste work on a single variant. Restoring a situation removes its entire rotation.
+
 ### 3.9 DMC samples (E8.e)
 
 `audio/dmc.bin` + `audio/dmc.index.json`: the PRG bytes the APU's DMC channel fetches, in the format of §3.1 (index
@@ -740,6 +796,9 @@ player sprites in the new modes (`T358SpriteImage`, research/notes/T358-SPRITES.
 - "KT358SP1"; PRG bank count (1 byte), per bank its number and 8 192 bytes (colours $1A/$1B, scripts $1C/$1D, tables $20, records
   $21-$24; since E14.q also $28, the type-6 records: emblems, flags, VS logo, vehicles); CHR unit count (2 bytes, little endian), per
   unit its number (2 bytes: CHR offset / 2 048) and 2 048 bytes, every unit a player of any team can use and (E14.q) the emblems'.
+- E42.aa adds optional bank $1F for shot scripts, $26/$27 for ball records beyond the menu range, $30-$33 for
+  effect colours and the referenced ball CHR units from mapper groups 1 and 8. Hack matches use these for
+  built-in shots. Older images keep the previous ball rendering. These additions affect the presentation hash only.
 - E14.q: the versus screen draws each team's T358 emblem from it (`T358SpriteImage.Emblem`); an image without bank $28 (built before
   E14.q) still loads and the screen keeps the original's emblems.
 - The classic pack's `graphics/t358-sprites.bin` is extracted by `Kunio.PackBuilder ... --t358` from the developer's own T358 ROM

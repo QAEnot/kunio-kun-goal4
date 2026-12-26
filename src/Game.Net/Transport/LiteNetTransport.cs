@@ -39,6 +39,8 @@ namespace Kunio.Game.Net.Transport
 
         private readonly DtlsLayer _dtls;
         private IPEndPoint? _connecting;
+        internal InviteBook? Invitations { get => _dtls.Invitations; set => _dtls.Invitations = value; }
+        internal RoomKey? Ticket(int peer) => _peers.TryGetValue(peer, out var p) ? _dtls.Ticket(p) : null;
 
         private LiteNetTransport(bool server, Func<RoomKey> key, Func<IPEndPoint, bool>? allow)
         {

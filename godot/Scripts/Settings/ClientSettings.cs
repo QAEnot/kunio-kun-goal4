@@ -31,6 +31,8 @@ public sealed class ClientSettings
     public ScreenFormat Screen { get; set; } = ScreenFormat.Wide;
     public ScreenFilter Filter { get; set; } = ScreenFilter.Nearest;
     public bool VSync { get; set; } = true;
+    public bool SmoothCamera { get; set; } = true;
+    public bool SmoothMotion { get; set; }
     public int SimulationFps { get; set; } = 20;
 
     // audio
@@ -55,6 +57,9 @@ public sealed class ClientSettings
     /// <summary>E32.f: the character skills of the new modes, the original's or the T358 hack's (developer, 2026-12-18: default Hack). A
     /// hosted network match takes the host's value.</summary>
     public Kunio.Game.Core.Flow.SkillRule SkillRule { get; set; } = Kunio.Game.Core.Flow.SkillRule.Hack;
+
+    public bool SeriesHighlights { get; set; } = true;
+    public bool GoalReplays { get; set; } = true;
 
     // kits
     /// <summary>E20.h: the kit each team was last given by a human (index: team id 0-13), in <c>KitPick</c>'s saved form ("0A3A":
@@ -111,9 +116,10 @@ public sealed class ClientSettings
 
     public override bool Equals(object? obj) =>
         obj is ClientSettings o && o.WindowMode == WindowMode && o.WindowWidth == WindowWidth && o.WindowHeight == WindowHeight
-        && o.IntegerScaling == IntegerScaling && o.Aspect == Aspect && o.Screen == Screen && o.Filter == Filter && o.VSync == VSync && o.SimulationFps == SimulationFps
+        && o.IntegerScaling == IntegerScaling && o.Aspect == Aspect && o.Screen == Screen && o.Filter == Filter && o.VSync == VSync
+        && o.SmoothCamera == SmoothCamera && o.SmoothMotion == SmoothMotion && o.SimulationFps == SimulationFps
         && o.Commentator == Commentator && o.MasterVolume == MasterVolume && o.TapBuffer == TapBuffer && o.Language == Language
-        && o.ShotRule == ShotRule && o.SkillRule == SkillRule
+        && o.SeriesHighlights == SeriesHighlights && o.GoalReplays == GoalReplays && o.ShotRule == ShotRule && o.SkillRule == SkillRule
         && System.Linq.Enumerable.SequenceEqual(o.Kits, Kits) && System.Linq.Enumerable.SequenceEqual(o.HiddenTeams, HiddenTeams)
         && System.Linq.Enumerable.SequenceEqual(o.Mods, Mods);
 

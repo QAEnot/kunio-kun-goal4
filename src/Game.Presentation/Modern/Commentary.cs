@@ -4,7 +4,7 @@ using Kunio.Game.Core;
 namespace Kunio.Game.Presentation.Modern
 {
     // One call per visible play step. Durations and priorities are presentation choices.
-    internal sealed class Commentary
+    internal sealed partial class Commentary
     {
         internal enum Expression { Watching, Speaking, Delighted, Surprised, Nervous, Dazzled, Furious, Grinning, Blinking,
             BitingLip, Screaming, Relieved, Stunned }
@@ -13,6 +13,38 @@ namespace Kunio.Game.Presentation.Modern
         internal enum Scene { Live, Tea, Jump, Bottle, Relief, Shootout }
 
         private readonly Dictionary<string, int> _uses = new Dictionary<string, int>();
+        private sealed class Rotation
+        {
+            private readonly CommentatorTrack[] _variants;
+            private int _next;
+            public Rotation(CommentatorTrack[] variants)
+            {
+                if (variants.Length == 0) throw new System.ArgumentException(nameof(variants));
+                _variants = (CommentatorTrack[])variants.Clone();
+            }
+            public CommentatorTrack Next => _variants[_next];
+            public void Consume() => _next = (_next + 1) % _variants.Length;
+        }
+
+        private readonly Dictionary<string, Rotation> _tracks = new Dictionary<string, Rotation>();
+        private Rotation? _pending;
+        public void Bind(string situation, CommentatorTrack track) => BindVariants(situation, new[] { track });
+
+        public void BindVariants(string situation, CommentatorTrack[] variants)
+        {
+            var rotation = _tracks[situation] = new Rotation(variants);
+            if (!Speaking && situation == "hud.live") Track = rotation.Next;
+        }
+
+        public CommentatorTrack? Track { get; private set; }
+        public (CommentatorTrack.Cue? Line, int Offset) Current
+        {
+            get
+            {
+                if (Track == null) return (null, 0);
+                return Track.At(Speaking ? Age : Age % Track.Duration);
+            }
+        }
         private int _remaining, _priority, _step;
         private int _half = -1;
         private Expression _reaction;
@@ -60,8 +92,19 @@ namespace Kunio.Game.Presentation.Modern
         }
 
         public void Advance(int half, bool loss, IReadOnlyList<MatchFact> facts, Restart setup = Restart.None, int kicker = -1,
-            int seconds = -1, int margin = 0, Whistle whistle = Whistle.None, int carrier = -1, bool dribbling = false)
+            int seconds = -1, int margin = 0, Whistle whistle = Whistle.None, int carrier = -1, bool dribbling = false,
+            bool shootout = false)
         {
+            Step(half, loss, facts, setup, kicker, seconds, margin, whistle, carrier, dribbling, shootout);
+            // Several calls may win priority in succession on one step. Only the last one is shown.
+            _pending?.Consume();
+            _pending = null;
+        }
+
+        private void Step(int half, bool loss, IReadOnlyList<MatchFact> facts, Restart setup, int kicker,
+            int seconds, int margin, Whistle whistle, int carrier, bool dribbling, bool shootout)
+        {
+            Age++;
             if (_half != half)
             {
                 _half = half;
@@ -74,8 +117,8 @@ namespace Kunio.Game.Presentation.Modern
                 Studio = Scene.Live;
                 Clear();
             }
+            else if (!Speaking && Track != null && Age >= Track.Duration) Clear();
             _step++;
-            Age++;
             if (whistle != Whistle.None || setup != Restart.None) carrier = -1;
             if (_carrier != carrier)
             {
@@ -108,10 +151,10 @@ namespace Kunio.Game.Presentation.Modern
             {
                 Clear();
                 if (setup == Restart.FreeKick) Say("hud.free", Expression.Nervous, 1);
-                else Say("hud.spot", Expression.Nervous, 1, kicker);
+                else Say("hud.spot", Expression.Nervous, 1, kicker, specific: shootout ? "shootout_kick" : null);
             }
             _setup = setup;
-            if (setup != Restart.None && (Caption == "hud.free" || Caption == "hud.spot")) _remaining = 28;
+            if (setup != Restart.None && (Caption == "hud.free" || Caption == "hud.spot") && _remaining < 28) _remaining = 28;
             for (int i = 0; i < facts.Count; i++)
             {
                 MatchFact fact = facts[i];
@@ -121,12 +164,13 @@ namespace Kunio.Game.Presentation.Modern
                 {
                     case MatchAction.Goal:
                         int scorer = (actor & 1) == fact.Detail ? actor : -1;
+                        string? ownGoal = (uint)actor < 12 && scorer < 0 ? "own_goal" : null;
                         if (tense)
                         {
                             _lateEvent = fact.Action;
-                            Say(margin == 0 ? "hud.level" : "hud.late_goal", Expression.Screaming, 6, scorer);
+                            Say(margin == 0 ? "hud.level" : "hud.late_goal", Expression.Screaming, 6, scorer, specific: ownGoal);
                         }
-                        else Say("hud.goal", Expression.Delighted, 6, scorer, "hud.net");
+                        else Say("hud.goal", Expression.Delighted, 6, scorer, "hud.net", ownGoal);
                         break;
                     case MatchAction.Frame when tense:
                         _lateEvent = fact.Action;
@@ -153,15 +197,17 @@ namespace Kunio.Game.Presentation.Modern
                     case MatchAction.ThrowIn: Say("hud.out", Expression.Speaking, 3, -1, "hud.runaway"); break;
                     case MatchAction.GoalKick: Say("hud.kick", Expression.Speaking, 3); break;
                     case MatchAction.ShootoutKick:
-                        if (setup != Restart.Penalty) Say("hud.spot", Expression.Nervous, 1, actor);
+                        if (setup != Restart.Penalty) Say("hud.spot", Expression.Nervous, 1, actor, specific: "shootout_kick");
                         break;
                     case MatchAction.Shot when tense:
                     case MatchAction.PassShot when tense:
-                        Say("hud.chance", Expression.Screaming, 3, actor, "hud.please"); break;
+                        Say("hud.chance", Expression.Screaming, 3, actor, "hud.please",
+                            fact.Action == MatchAction.PassShot ? "pass_shot" : fact.Detail != 0 ? "late_super" : null); break;
                     case MatchAction.Shot when fact.Detail != 0:
                         Say("hud.super", Expression.Surprised, 3, actor, "hud.rocket"); break;
                     case MatchAction.Shot:
-                    case MatchAction.PassShot: Say("hud.shot", Expression.Speaking, 2, actor, "hud.boom"); break;
+                    case MatchAction.PassShot: Say("hud.shot", Expression.Speaking, 2, actor, "hud.boom",
+                        fact.Action == MatchAction.PassShot ? "pass_shot" : null); break;
                     case MatchAction.Pass when tense: Say("hud.hurry", Expression.BitingLip, 1, actor, "hud.quick"); break;
                     case MatchAction.Pass: Say("hud.pass", Expression.Speaking, 1, actor, "hud.delivery"); break;
                 }
@@ -169,10 +215,10 @@ namespace Kunio.Game.Presentation.Modern
 
             // Count only quiet steps with the same owner. Even an ordinary pass interrupts this call.
             if (carrier < 0 || (Speaking && !CallingPossession)) _untilPossession = SettleSteps;
-            else if (--_untilPossession == 0)
+            else if (--_untilPossession <= 0 && (!CallingPossession || Track == null))
             {
                 Say(dribbling ? "hud.dribble" : "hud.possession", Expression.Speaking, 0, carrier,
-                    dribbling ? "hud.possession" : "hud.control");
+                    dribbling ? "hud.possession" : "hud.control", carrier >= 10 ? "keeper_ball" : null);
                 _untilPossession = RepeatSteps;
             }
         }
@@ -202,13 +248,20 @@ namespace Kunio.Game.Presentation.Modern
         private void Clear()
         {
             _remaining = _priority = 0;
+            Age = 0;
+            _tracks.TryGetValue("hud.live", out _pending);
+            Track = _pending?.Next;
             Actor = -1;
             Caption = "hud.live";
         }
 
-        private void Say(string caption, Expression reaction, int priority, int actor = -1, string? variation = null)
+        private void Say(string caption, Expression reaction, int priority, int actor = -1, string? variation = null,
+            string? specific = null)
         {
-            if (Speaking && ((priority <= _priority && Age < 14) || (priority == 1 && !CallingPossession))) return;
+            if (Speaking && ((priority <= _priority && (Age < 14 || Track != null)) || (priority == 1 && !CallingPossession))) return;
+            if (specific == null || !_tracks.TryGetValue(specific, out _pending))
+                _tracks.TryGetValue(caption, out _pending);
+            Track = _pending?.Next;
             if (variation != null)
             {
                 _uses.TryGetValue(caption, out int times);
@@ -220,7 +273,7 @@ namespace Kunio.Game.Presentation.Modern
             _reaction = reaction;
             Age = 0;
             _priority = priority;
-            _remaining = priority switch { 0 => PossessionDuration, 1 => 24, _ => 38 };
+            _remaining = Track?.Duration ?? (priority switch { 0 => PossessionDuration, 1 => 24, _ => 38 });
         }
     }
 }

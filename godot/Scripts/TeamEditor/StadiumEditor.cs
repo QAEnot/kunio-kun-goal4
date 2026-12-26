@@ -412,6 +412,7 @@ public partial class StadiumEditor : VBoxContainer
 
     public override void _Process(double delta)
     {
+        if (_clipWindow?.Visible == true && _pixelSource == PixelSource.Commentator) { TickAnimation(delta); return; }
         if (!IsVisibleInTree()) return;
         if (_timeWindow?.Visible == true) { TickTime(delta); return; }
         if (_browser?.Visible == true) { TickBrowser(delta); return; }
@@ -537,6 +538,21 @@ public partial class StadiumEditor : VBoxContainer
         SmokeLayersAndAnimation();
         SmokeArchive();
         SmokeBrowser();
+        var tabs = GetParent<TabContainer>();
+        int previous = tabs.CurrentTab;
+        var editor = tabs.GetChildren().OfType<CommentatorEditor>().Single();
+        tabs.CurrentTab = tabs.GetTabIdxFromControl(editor);
+        editor.Smoke(() =>
+        {
+            if (!_clipWindow!.Visible || !_frameControls.Visible || _activation.Visible || !_drawing.IsVisibleInTree())
+                throw new InvalidOperationException("Portrait controls");
+            _drawing.Flood(new(0, 0), 19);
+            InsertCel(true);
+            _drawing.Flood(new(0, 0), 20);
+            _duration.Value = 3;
+            ApplyAnimation();
+        });
+        tabs.CurrentTab = previous;
         GD.Print("KUNIO SMOKE STADIUM pitch, stands, PNG, undo, save, assignment and weather OK");
     }
 

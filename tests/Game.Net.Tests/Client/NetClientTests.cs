@@ -52,6 +52,27 @@ public sealed class NetClientTests
     }
 
     [Fact]
+    public void RoomChatHistoryIsBoundedAndPrivateToThisVisit()
+    {
+        var room = new Room();
+        using var a = Connect(room, "a");
+        room.Pump(50, () => a.Tick(0));
+        for (int i = 0; i < 101; i++)
+        {
+            a.Send(new RoomChat($"message {i}"));
+            room.Pump(610, () => a.Tick(0));
+        }
+        Assert.Equal(100, a.Chat.Count);
+        Assert.Equal("message 1", a.Chat.First().Text);
+        Assert.Equal("message 100", a.Chat.Last().Text);
+        a.Quit();
+        using var next = Connect(room, "a");
+        room.Pump(50, () => next.Tick(0));
+        Assert.Equal(NetClientStage.Lobby, next.Stage);
+        Assert.Empty(next.Chat);
+    }
+
+    [Fact]
     public void WrongKeyClosesWithBadKey()
     {
         var room = new Room();

@@ -18,6 +18,9 @@ public sealed class StatisticsScreen : UiScreen
     private ReviewEntry Game => _entries[_selected];
     private ReviewPlayer[] Players => (_seriesPlayers ? _series : _match).Players;
     public event Action? Closed;
+    public event Func<ReviewEntry, bool, bool>? OpenHtml;
+    private bool SeriesHtml => Current == Page.Series && Game.Report.Mode == "minibattle";
+    private bool _htmlFailed;
 
     private sealed record Metric(string Name, Func<Counters, long> Value);
     private static readonly Metric[][] Sections =
@@ -81,6 +84,7 @@ public sealed class StatisticsScreen : UiScreen
         int x = (pressed & PadBits.Right) != 0 ? 1 : (pressed & PadBits.Left) != 0 ? -1 : 0;
         int y = (pressed & PadBits.Down) != 0 ? 1 : (pressed & PadBits.Up) != 0 ? -1 : 0;
         bool choose = (pressed & (PadBits.A | PadBits.Start)) != 0;
+        _htmlFailed = false;
         if ((pressed & PadBits.B) != 0)
         {
             switch (Current)
@@ -95,6 +99,9 @@ public sealed class StatisticsScreen : UiScreen
                     break;
             }
         }
+        else if ((pressed & PadBits.Select) != 0 && (Current == Page.Match || SeriesHtml ||
+            (Current == Page.Archive && _archive && _entries.Length > 0)))
+            _htmlFailed = OpenHtml?.Invoke(Current == Page.Archive ? _entries[_cursor] : Game, SeriesHtml) != true;
         else if (Current == Page.Archive)
         {
             _cursor = Move(_cursor, y + x * 6, _entries.Length);
@@ -158,6 +165,7 @@ public sealed class StatisticsScreen : UiScreen
     private void Draw(UiCanvas c)
     {
         c.Fill(8, 8, 240, 18, UiColors.Board);
+        if (Current <= Page.Timeline) Arrows(8, 8, 240, 18);
         if (Current == Page.Archive) { Archive(c); return; }
         string header = Current switch
         {
@@ -189,8 +197,14 @@ public sealed class StatisticsScreen : UiScreen
 
     private void Footer(UiCanvas c, string hint)
     {
+        if (Current == Page.Match || SeriesHtml)
+            Click(8, 196, 240, 24, () => Command(PadBits.Select));
+        else if (Current is Page.Card or Page.Players or Page.Pick || Current == Page.Archive && _archive && _entries.Length > 0)
+            Click(8, 196, 240, 24, () => Command(PadBits.A));
+        else if (Current == Page.Archive)
+            Click(8, 196, 240, 24, () => Command(PadBits.B));
         c.Dots(12, 244, 194, UiColors.Tab);
-        c.Centred(204, Cut(hint, 30), UiColors.Tab);
+        c.Centred(204, Cut(_htmlFailed ? T("htmlerror") : hint, 30), UiColors.Tab);
     }
 
     private static string Pair(string a, string b) => Cut(a, 13).PadRight(13) + "  " + Cut(b, 13).PadLeft(13);
@@ -209,11 +223,14 @@ public sealed class StatisticsScreen : UiScreen
         for (int i = start; i < Math.Min(start + 6, _entries.Length); i++)
         {
             int y = 33 + (i - start) * 27;
+            int index = i;
+            Hit(8, y - 3, 240, 25, (click, _) => { _cursor = index; if (click) Command(PadBits.A); });
             var entry = _entries[i];
             var a = entry.Report.Teams[0];
             var b = entry.Report.Teams[1];
             if (i == _cursor) { c.Fill(8, y - 3, 240, 25, UiColors.Board); c.Marker(10, y + 6); }
-            c.Text(22, y, $"{entry.Started:dd.MM.yy HH:mm}  {T(entry.Report.Mode == "penaltyTournament" ? "tournament" : "match")} {entry.Report.Game}", i == _cursor ? UiColors.Background : UiColors.Tab);
+            string mode = entry.Report.Mode switch { "penaltyTournament" => "tournament", "career" => "career", _ => "match" };
+            c.Text(22, y, $"{entry.Started:dd.MM.yy HH:mm}  {T(mode)} {entry.Report.Game}", i == _cursor ? UiColors.Background : UiColors.Tab);
             c.Text(22, y + 11, $"{Cut(a.Name, 10),-10} {a.Score}:{b.Score} {Cut(b.Name, 10)}", i == _cursor ? UiColors.Background : UiColors.Text);
         }
         Footer(c, $"{_cursor + 1}/{_entries.Length}  {T("open")}");
@@ -222,7 +239,19 @@ public sealed class StatisticsScreen : UiScreen
     private string Identity(ReviewPlayer player)
     {
         var p = player.Who;
-        return player.Overall ? T("all") : $"{p.Role}{p.Position + 1} {Cut(p.CharacterName, 9)}";
+        return player.Overall ? T("all") : $"{p.Role}{p.MatchNumber ?? p.Position + 1} {Cut(p.CharacterName, 9)}";
+    }
+
+    internal override bool CanDrop(Slot from, Slot to) =>
+        Current == Page.Players && from.Area == Area.Compare && to.Area == Area.Compare && from.Index != to.Index;
+
+    internal override void Drop(Slot from, Slot to)
+    {
+        _first = from.Index;
+        _cursor = to.Index;
+        _section = FirstSection;
+        Current = Page.Compare;
+        PlaySound(ChooseSound);
     }
 
     private void Roster(UiCanvas c)
@@ -233,7 +262,10 @@ public sealed class StatisticsScreen : UiScreen
         for (int i = start; i < Math.Min(start + 8, players.Length); i++)
         {
             int y = 51 + (i - start) * 16;
+            int index = i;
+            Hit(8, y - 3, 240, 15, (click, _) => { _cursor = index; if (click) Command(PadBits.A); });
             var p = players[i];
+            SlotAt(Area.Compare, i, p.Team, Identity(p), 8, y - 3, 240, 15);
             if (i == _cursor) { c.Fill(8, y - 3, 240, 14, UiColors.Board); c.Marker(10, y); }
             byte color = Current == Page.Pick && i == _first ? UiColors.Dim : i == _cursor ? UiColors.Background : UiColors.Text;
             c.Text(22, y, $"{p.Team + 1} {Cut(p.Who.Player, 10),-10} {Identity(p)}", color);
@@ -241,7 +273,7 @@ public sealed class StatisticsScreen : UiScreen
         if (players.Length > 0)
         {
             var p = players[_cursor];
-            c.Centred(182, Cut(p.Overall ? p.Who.Player : $"{p.TeamName}  {p.Who.Shirt} {p.Who.CharacterName}", 29), UiColors.Tab);
+            c.Centred(182, Cut(p.Overall ? p.Who.Player : $"{p.TeamName}  {p.Who.MatchNumber ?? p.Who.Shirt} {p.Who.CharacterName}", 29), UiColors.Tab);
         }
         Footer(c, T(Current == Page.Pick ? "choose" : "show"));
     }
@@ -252,6 +284,7 @@ public sealed class StatisticsScreen : UiScreen
         Counters[]? right = null;
         if (Current is Page.Match or Page.Series)
         {
+            Click(12, 28, 232, 32, () => Command(PadBits.A));
             var totals = Current == Page.Match ? _match : _series;
             string Name(int i) => totals.Teams[i].All(t => t.TeamId == totals.Teams[i][0].TeamId)
                 ? totals.Teams[i][0].Name : T("team") + " " + (i + 1);
@@ -299,7 +332,7 @@ public sealed class StatisticsScreen : UiScreen
             }
             y += 14;
         }
-        Footer(c, T(Current switch { Page.Card => "versus", Page.Compare => "scroll", _ => "tabs" }));
+        Footer(c, T(Current switch { Page.Card => "versus", Page.Compare => "scroll", Page.Match => "html", _ when SeriesHtml => "html", _ => "tabs" }));
     }
 
     private void Events(UiCanvas c)
@@ -317,7 +350,7 @@ public sealed class StatisticsScreen : UiScreen
             if (i == _cursor) { c.Fill(8, y - 3, 240, 14, UiColors.Board); c.Marker(10, y); }
             string time = e.Shootout ? "PK" : $"{e.Half} {Clock(e.ClockSeconds)}";
             string label = Text.Has("stats." + e.Event.ToLowerInvariant()) ? T(e.Event) : Cut(e.Event, 13);
-            string who = Who(e.Actor) is { } p ? $"{Game.Report.Teams[p.Side].Team + 1}-{p.Shirt}" : "";
+            string who = Who(e.Actor) is { } p ? $"{Game.Report.Teams[p.Side].Team + 1}-{p.MatchNumber ?? p.Shirt}" : "";
             c.Text(22, y, $"{time,-7}{Cut(label, 14),-14} {who}", i == _cursor ? UiColors.Background : UiColors.Text);
         }
         if (events.Length > 0)

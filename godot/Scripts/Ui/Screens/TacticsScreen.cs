@@ -58,6 +58,8 @@ public sealed class TacticsScreen : UiScreen
 
     /// <summary>E7.u: the sprite image's team that draws the faces (a mod team's own art), or -1: the team.</summary>
     public int FaceTeam { get; init; } = -1;
+    /// <summary>Logical match team 0 or 1. Null preserves the career roster and human numbers.</summary>
+    public int? MatchTeam { get; init; }
     private readonly Func<int, PlayerCard> _card;
     private readonly byte[] _characters;
     private readonly byte[] _before = new byte[TeamLineup.Positions];
@@ -125,6 +127,87 @@ public sealed class TacticsScreen : UiScreen
 
     private void Finish() => Done?.Invoke(ToLineup(), Plan);
 
+    // Reconstruct the unfilled part by exchanging shirts. A simple tail copy can duplicate
+    // a footballer who was already assigned to an earlier position.
+    private void FillOrder(Span<byte> order, bool preview)
+    {
+        _before.CopyTo(order);
+        int count = preview ? Position + 1 : Position;
+        for (int p = 0; p < count; p++)
+        {
+            byte choice = p == Position ? (byte)Card : _characters[p];
+            int from = order.IndexOf(choice);
+            order[from] = order[p];
+            order[p] = choice;
+        }
+    }
+
+    private void CompletePartial(bool preview = false)
+    {
+        if (Current != Stage.Assign) return;
+        Span<byte> order = stackalloc byte[TeamLineup.Positions];
+        FillOrder(order, preview);
+        order.CopyTo(_characters);
+    }
+
+    internal override bool CanDrop(Slot from, Slot to)
+    {
+        if (from.Area is not (Area.Field or Area.Card) || to.Area is not (Area.Field or Area.Card) || from.Id < 0) return false;
+        if (Current == Stage.Assign && from.Area == Area.Card && Assigned(from.Id)) return false;
+        if (Current == Stage.Assign && to.Area == Area.Card && Assigned(to.Id)) return false;
+        if (from.Area == Area.Field && to.Area == Area.Field) return from.Index != to.Index;
+        if (Current == Stage.Assign && to.Area == Area.Field && to.Index >= Position) return true;
+        return from.Id != to.Id;
+    }
+
+    internal override void Drop(Slot from, Slot to)
+    {
+        CompletePartial(preview: from.Area == Area.Field && from.Index == Position || to.Area == Area.Field && to.Index == Position);
+        int a = Array.IndexOf(_characters, (byte)from.Id);
+        int b = to.Area == Area.Field ? to.Index : Array.IndexOf(_characters, (byte)to.Id);
+        if (a < 0 || b < 0) return;
+        (_characters[a], _characters[b]) = (_characters[b], _characters[a]);
+        if (Current == Stage.Assign) { Current = Stage.SubstitutionQuestion; Yes = false; }
+        PlaySound(ChooseSound);
+    }
+
+    // A read-only replica must also know the order before a partial substitution.
+    internal void WritePreview(Span<byte> state)
+    {
+        state[0] = (byte)Current;
+        state[1] = (byte)(Yes ? 1 : 0);
+        state[2] = (byte)Formation;
+        state[3] = (byte)Position;
+        state[4] = (byte)Card;
+        state[5] = (byte)PlanRow;
+        state[6] = Plan;
+        state[7] = (byte)PlanPicked;
+        _characters.CopyTo(state[8..]);
+        _before.CopyTo(state[14..]);
+    }
+
+    internal void Follow(ReadOnlySpan<byte> state)
+    {
+        if (state[0] > (byte)Stage.Plan || state[2] >= Roles.Length || state[3] > TeamLineup.Positions ||
+            state[4] >= TeamLineup.Positions || state[5] >= PlanRows.Length) return;
+        bool assigning = state[0] == (byte)Stage.Assign;
+        if (assigning && state[3] == TeamLineup.Positions) return;
+        for (byte i = 0; i < TeamLineup.Positions; i++)
+        {
+            if (state[8 + i] >= TeamLineup.Positions || assigning && !state[14..].Contains(i)) return;
+        }
+        Current = (Stage)state[0];
+        Yes = state[1] != 0;
+        Formation = state[2];
+        Position = state[3];
+        Card = state[4];
+        PlanRow = state[5];
+        Plan = state[6];
+        PlanPicked = state[7];
+        state[8..14].CopyTo(_characters);
+        state[14..].CopyTo(_before);
+    }
+
     private void StartAssign()
     {
         Current = Stage.Assign;
@@ -148,7 +231,7 @@ public sealed class TacticsScreen : UiScreen
     {
         if ((pressed & PadBits.Start) != 0)
         {
-            if (Current == Stage.Assign) _before.AsSpan(Position).CopyTo(_characters.AsSpan(Position));   // unfilled positions as before
+            CompletePartial();
             Finish();
             return true;
         }
@@ -200,7 +283,7 @@ public sealed class TacticsScreen : UiScreen
                 int change = (pressed & PadBits.Left) != 0 ? -1 : (pressed & PadBits.Right) != 0 ? 1 : 0;
                 if (change != 0)
                 {
-                    int v = Math.Clamp(PlanValue(PlanRow) + change, 0, 2);
+                    int v = UiElement.Cycle(PlanValue(PlanRow), change, 3);
                     if (v != PlanValue(PlanRow)) PlanPicked |= 1 << PlanRow;          // E22.o
                     Plan = (byte)(Plan & ~(3 << 2 * PlanRow) | v << 2 * PlanRow);   // 05:9CEA: mask 9D07, value 9D08
                 }
@@ -229,6 +312,15 @@ public sealed class TacticsScreen : UiScreen
 
     // E18.l: the questions as the hack's rows 3 and 16: the text from column 1, Да at column 24, Нет at 27, both white; the marker of the
     // active question between them, ▶ before the answer of the others (the hack's "Да▶Нет").
+    private void Answers(int y)
+    {
+        Hit(183, y - 2, 69, 13, (click, x) =>
+        {
+            Yes = x < 211;
+            if (click) Command(PadBits.A);
+        });
+    }
+
     private static void Question(UiCanvas canvas, int y, string text, bool active, bool yes, Strings t)
     {
         canvas.Text(8, y, "⚽ " + text, UiColors.Text);
@@ -250,6 +342,7 @@ public sealed class TacticsScreen : UiScreen
         public override void Draw(UiCanvas canvas, bool focused)
         {
             Strings t = _s.Text;
+            if (_s.Current == Stage.FormationQuestion) _s.Answers(Y + 16);
             Question(canvas, Y + 16, t["tactics.formation"], _s.Current == Stage.FormationQuestion, _s.Yes, t);
             Board(canvas, Y + 32);
             int[] roles = Roles[_s.Formation];
@@ -262,6 +355,7 @@ public sealed class TacticsScreen : UiScreen
                     bool filling = _s.Current == Stage.Assign && position == _s.Position;
                     bool open = _s.Current == Stage.Assign && position > _s.Position;
                     int character = filling ? _s.Card : _s._characters[position];
+                    _s.FieldSlot(position, open ? -1 : character, open ? "" : _s.NameOf(character), hx, hy);
                     if (canvas.Sprites)
                     {
                         // E14.r: while positions are filled, the later ones have no face yet.
@@ -272,12 +366,18 @@ public sealed class TacticsScreen : UiScreen
                     if (filling) canvas.Marker(hx - 32, hy - 11);
                     byte human = _s._start.Controllers[position];
                     if (human != TeamLineup.Ai && human <= 12)
-                        canvas.Text(hx - 16, hy - 23, ((char)('①' + human - 1)).ToString() + (human == _s._start.Captain ? "Ⓒ" : ""), UiColors.Text);
+                    {
+                        int number = _s.MatchTeam is int side ? TeamLineup.PositionNumber(side, position) : human;
+                        canvas.Text(hx - 16, hy - 23, ((char)('①' + number - 1)).ToString() + (human == _s._start.Captain ? "Ⓒ" : ""), UiColors.Text);
+                    }
                 }
             }
             for (int f = 0; f < 3; f++)
             {
                 int fy = Y + 72 + 16 * f;
+                int index = f;
+                if (_s.Current == Stage.Formations)
+                    _s.Click(190, fy - 3, 64, 15, () => { _s.Formation = index; _s.Command(PadBits.A); });
                 bool on = f == _s.Formation;
                 canvas.Text(200, fy, FormationNames[f], UiColors.Text);
                 if (on && _s.Current == Stage.Formations) canvas.Marker(192, fy);
@@ -310,10 +410,15 @@ public sealed class TacticsScreen : UiScreen
         {
             Strings t = _s.Text;
             if (_s.Current == Stage.Plan) { DrawPlan(canvas, t); return; }
+            if (_s.Current == Stage.SubstitutionQuestion) _s.Answers(Y);
             Question(canvas, Y, t["tactics.substitutions"], _s.Current == Stage.SubstitutionQuestion, _s.Yes, t);
             canvas.Frame(16, Y + 16, 224, 80, UiColors.Text);                    // E18.l: 2 px, x 16..239, y 136..215
             canvas.Frame(17, Y + 17, 222, 78, UiColors.Text);
             bool assign = _s.Current == Stage.Assign;
+            // Preview the selected card at the pending position. Swap its old occupant back into the
+            // available pool so each shirt occurs once even while assignments are incomplete.
+            Span<byte> preview = stackalloc byte[TeamLineup.Positions];
+            if (assign && _s.MatchTeam != null) _s.FillOrder(preview, true);
             for (int c = 0; c < TeamLineup.Positions; c++)
             {
                 // Cards are characters 0-5; outside the assignment their place is the position's (as before, E14.h.2).
@@ -321,7 +426,14 @@ public sealed class TacticsScreen : UiScreen
                 int x = 32 + (c & 1) * 104, y = Y + 24 + (c >> 1) * 24;
                 PlayerCard card = _s._card(character);
                 bool used = assign && _s.Assigned(character);
-                int number = Teams.Number(_s._team, character);
+                _s.SlotAt(Area.Card, c, character, _s.NameOf(character), x - 9, y - 3, 100, 21);
+                if (assign && !used) _s.Hit(x - 9, y - 3, 100, 21, (click, _) =>
+                {
+                    _s.Card = character;
+                    if (click) _s.Command(PadBits.A);
+                });
+                int number = _s.MatchTeam is int side ? TeamLineup.PositionNumber(side, assign ? preview.IndexOf((byte)character) : c)
+                    : Teams.Number(_s._team, character);
                 // E18.l: the number in the hack's square (white, the digit cut out), the name white; the stats a row lower: HP and the
                 // speed white, the strength blue, the behaviour icon in its colour.
                 canvas.Text(x, y, number is >= 1 and <= 6 ? ((char)('❶' + number - 1)).ToString() : number.ToString(), used ? UiColors.Dim : UiColors.Text);
@@ -351,6 +463,13 @@ public sealed class TacticsScreen : UiScreen
                 for (int v = 0; v < 3; v++)
                 {
                     int x = 24 + 72 * v;
+                    int line = row, value = v;
+                    _s.Hit(x - 6, y + 9, 72, 12, (click, _) =>
+                    {
+                        _s.PlanRow = line;
+                        if (click && value != _s.PlanValue(line))
+                            _s.Command(value == (_s.PlanValue(line) + 1) % 3 ? PadBits.Right : PadBits.Left);
+                    });
                     bool chosen = _s.PlanValue(row) == v;
                     bool picked = chosen && (_s.PlanPicked >> row & 1) != 0;
                     canvas.Text(x, y + 10, t[PlanRows[row][v + 1]], picked ? UiColors.Picked : chosen ? UiColors.Text : UiColors.Dim);

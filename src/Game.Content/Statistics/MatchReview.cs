@@ -28,6 +28,9 @@ internal sealed class Timeline
 /// <summary>One final score and its timeline. Network data has no local filenames.</summary>
 public sealed record MatchReview(MatchReport Report, JournalEntry[] Events, bool Truncated = false)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MinibattleLeaders? Leaders { get; init; }
+
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     internal const int MaxBytes = 2 * 1024 * 1024;
 
@@ -77,6 +80,7 @@ public sealed record MatchReview(MatchReport Report, JournalEntry[] Events, bool
             raw.Position = 0;
             var review = JsonSerializer.Deserialize<MatchReview>(raw, Json);
             return review is { Events.Length: <= Timeline.Limit } && Valid(review.Report)
+                && (review.Leaders == null || review.Leaders.Valid(review.Report.Game))
                 && review.Events.All(e => !string.IsNullOrEmpty(e?.Event)) ? review : null;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException) { return null; }
@@ -90,13 +94,23 @@ public sealed class ReviewEntry
     public DateTime? Started { get; }
     private readonly string? _journal;
     private MatchReview? _review;
+    private readonly DateTime _received;
+    internal DateTime LocalTime => Started ?? _received;
 
-    public ReviewEntry(MatchReview review) { Report = review.Report; _review = review; }
+    public ReviewEntry(MatchReview review) { Report = review.Report; _review = review; _received = DateTime.Now; }
     private ReviewEntry(MatchReport report, DateTime started, string journal)
     {
         Report = report;
         Started = started;
         _journal = journal;
+    }
+
+    public string SaveHtml(string root)
+    {
+        // A listen host also receives the room's (possibly shorter) copy.
+        var source = Started.HasValue ? this : Archive(root, Report.SeriesId)
+            .FirstOrDefault(e => e.Report.MatchId == Report.MatchId) ?? this;
+        return MatchHtml.Save(root, source.Read(), source.LocalTime);
     }
 
     public MatchReview Read()

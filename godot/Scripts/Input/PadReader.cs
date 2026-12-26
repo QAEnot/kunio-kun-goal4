@@ -5,14 +5,20 @@ namespace Kunio.Client.Input;
 
 /// <summary>
 /// Fills the four NES pad bytes from the keyboard and up to four joypads. <see cref="Read"/> is called once per logic
-/// step (the game polls every 3 frames, 50 ms): a press shorter than that can fall between two polls, as on the
-/// console. With <see cref="TapBuffer"/> (default off = like the NES) a button seen held in any <see cref="Sample"/>
-/// since the previous poll counts as held in the next one. Opposite directions (Up+Down, Left+Right) are passed
-/// through unchanged: the game code decides what they do.
+/// step. With <see cref="TapBuffer"/> the current action and direction take priority over
+/// the last short tap in each group. Simultaneous opposite directions pass through.
 /// </summary>
 public sealed class PadReader
 {
     public const float StickThreshold = 0.5f;
+
+    private static readonly (JoyButton Button, byte Bit)[] Buttons =
+    {
+        (JoyButton.A, PadBits.A), (JoyButton.B, PadBits.B), (JoyButton.X, PadBits.B),
+        (JoyButton.Start, PadBits.Start), (JoyButton.Back, PadBits.Select),
+        (JoyButton.DpadUp, PadBits.Up), (JoyButton.DpadDown, PadBits.Down),
+        (JoyButton.DpadLeft, PadBits.Left), (JoyButton.DpadRight, PadBits.Right),
+    };
 
     /// <summary>E25.b: a stick direction held turns off only below this (no chatter of a value hovering at the threshold).</summary>
     public const float StickRelease = 0.3f;
@@ -36,6 +42,7 @@ public sealed class PadReader
     private readonly byte[] _stick = new byte[PadBindings.Pads];
 
     private readonly byte[] _latched = new byte[PadBindings.Pads];
+    private readonly byte[] _previous = new byte[PadBindings.Pads];
     private readonly byte[] _ignored = new byte[PadBindings.Pads];
 
     public PadReader(PadBindings bindings) => Bindings = bindings ?? throw new ArgumentNullException(nameof(bindings));
@@ -70,6 +77,62 @@ public sealed class PadReader
     /// <summary>Counts short presses between polls (see the class summary). Default false.</summary>
     public bool TapBuffer { get; set; }
 
+    private bool _smoothMotion;
+
+    // Keep the user's separate tap preference intact when switching back to Current.
+    internal void ConfigureMatch(bool tapBuffer, bool smoothMotion)
+    {
+        bool active = tapBuffer || smoothMotion;
+        if (_smoothMotion != smoothMotion || TapBuffer != active) ClearTaps();
+        _smoothMotion = smoothMotion;
+        TapBuffer = active;
+    }
+
+    // Godot can deliver both edges before the next _Process. Sample on dispatch as well,
+    // without consuming the latch until a player step really takes it.
+    internal void OnMatchInput(InputEvent e, int count)
+    {
+        if (!TapBuffer || s_blocked || e is not (InputEventKey { Echo: false } or InputEventJoypadButton or InputEventJoypadMotion))
+            return;
+        for (int pad = 0; pad < count; pad++)
+        {
+            // Reconstruct button transitions in event order. The live state returned by
+            // Current can already include a later release or another press in this batch.
+            byte held = Current(pad), changed = 0;
+            if (e is InputEventKey key && key.PhysicalKeycode != Key.None)
+            {
+                for (int i = 0; i < PadBits.All.Length; i++)
+                    if (Bindings.Keys[pad, i] == key.PhysicalKeycode) changed |= PadBits.All[i].Bit;
+            }
+            else if (e is InputEventJoypadButton button && Bindings.Joypad[pad] >= 0)
+            {
+                var devices = Godot.Input.GetConnectedJoypads();
+                int slot = Bindings.Joypad[pad];
+                if (slot < devices.Count && devices[slot] == button.Device)
+                    foreach (var binding in Buttons)
+                        if (binding.Button == button.ButtonIndex) changed |= binding.Bit;
+            }
+            if (e is not InputEventJoypadMotion)
+            {
+                if (changed == 0) continue;
+                held = (byte)(e.IsPressed() ? _previous[pad] | changed : _previous[pad] & ~changed);
+            }
+            Buffer(pad, (byte)(held & ~_ignored[pad]));
+        }
+    }
+
+    internal byte ReadOne(int pad, bool paused = false) => Consume(pad, Current(pad), paused);
+
+    internal byte Consume(int pad, byte held, bool paused)
+    {
+        byte value = Buffer(pad, held);
+        _latched[pad] = 0;
+        // While paused only Start can be used as a short tap. A released action
+        // during the countdown must not turn into a kick on the resume step.
+        if (_smoothMotion && paused) value &= (byte)(held | PadBits.Start);
+        return value;
+    }
+
     /// <summary>Call every rendered frame: latches what is held for the tap buffer.</summary>
     public void Sample()
     {
@@ -83,21 +146,35 @@ public sealed class PadReader
     {
         if (!TapBuffer || (!Overlay && s_blocked))
         {
-            _latched[pad] = 0;
+            _previous[pad] = _latched[pad] = 0;
             return held;
         }
-        _latched[pad] |= held;
-        return _latched[pad];
+        // E42.j.1, following Hockey8 Smooth. Remember a real combination on its rising
+        // edge. OR across samples would turn A, release, B into a synthetic jump.
+        const byte actions = PadBits.A | PadBits.B;
+        const byte directions = PadBits.Up | PadBits.Down | PadBits.Left | PadBits.Right;
+        int pressed = held & ~_previous[pad];
+        _previous[pad] = held;
+        int saved = _latched[pad] | (pressed & (PadBits.Start | PadBits.Select));
+        if ((pressed & actions) != 0) saved = (saved & ~actions) | (held & actions);
+        if ((pressed & directions) != 0) saved = (saved & ~directions) | (held & directions);
+        _latched[pad] = (byte)saved;
+        if ((held & actions) != 0) saved &= ~actions;
+        if ((held & directions) != 0) saved &= ~directions;
+        return (byte)(saved | held);
     }
 
-    internal void ClearTaps() => Array.Clear(_latched);
+    internal void ClearTaps()
+    {
+        Array.Clear(_latched);
+        Array.Clear(_previous);
+    }
 
     /// <summary>The pad bytes for this logic step (4 bytes), then clears the latches.</summary>
-    public void Read(Span<byte> pads)
+    public void Read(Span<byte> pads, bool paused = false)
     {
         if (pads.Length != PadBindings.Pads) throw new ArgumentException("Four pad bytes are required.", nameof(pads));
-        for (int pad = 0; pad < PadBindings.Pads; pad++) pads[pad] = Buffer(pad, Current(pad));
-        ClearTaps();
+        for (int pad = 0; pad < PadBindings.Pads; pad++) pads[pad] = ReadOne(pad, paused);
     }
 
     /// <summary>
@@ -147,18 +224,12 @@ public sealed class PadReader
         if (slot >= 0 && slot < connected.Count)
         {
             int device = connected[slot];
-            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.A)) bits |= PadBits.A;
-            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.B) || Godot.Input.IsJoyButtonPressed(device, JoyButton.X)) bits |= PadBits.B;
-            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.Back)) bits |= PadBits.Select;
-            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.Start)) bits |= PadBits.Start;
+            foreach (var binding in Buttons)
+                if (Godot.Input.IsJoyButtonPressed(device, binding.Button)) bits |= binding.Bit;
             float x = Godot.Input.GetJoyAxis(device, JoyAxis.LeftX), y = Godot.Input.GetJoyAxis(device, JoyAxis.LeftY);
             byte stick = (byte)(Axis(pad, PadBits.Up, -y) | Axis(pad, PadBits.Down, y) | Axis(pad, PadBits.Left, -x) | Axis(pad, PadBits.Right, x));
             _stick[pad] = stick;
             bits |= stick;
-            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadUp)) bits |= PadBits.Up;
-            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadDown)) bits |= PadBits.Down;
-            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadLeft)) bits |= PadBits.Left;
-            if (Godot.Input.IsJoyButtonPressed(device, JoyButton.DpadRight)) bits |= PadBits.Right;
         }
         else _stick[pad] = 0;
         return bits;

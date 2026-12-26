@@ -271,7 +271,7 @@ public partial class StadiumEditor
         if (_timings.Length == 0) return;
         if (_playClip.ButtonPressed) _clipTime += delta;
         int shown = _playClip.ButtonPressed
-            ? StadiumSkin.FrameIndex((long)(_clipTime * 60), _timings, (StadiumSkin.Playback)_clip.Mode) : _celIndex;
+            ? StadiumSkin.FrameIndex((long)(_clipTime * _previewRate), _timings, (StadiumSkin.Playback)_clip.Mode) : _celIndex;
         if (shown == _previewIndex) return;
         _previewIndex = shown;
         _clipSample.Texture = _thumbnailsClip[shown];

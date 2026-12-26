@@ -44,6 +44,34 @@ public sealed class CommentaryTests
     }
 
     [Fact]
+    public void NumberFallbackUsesThePositionButOnlineNamesUseTheHuman()
+    {
+        var ram = new byte[ClassicMatch.StateSize];
+        ram[0x59] = 2;
+        ram[0x492] = 0x40;
+        ram[0x465] = 0x83;
+        ram[0x4D6] = 8;
+        var humans = new HumanControl();
+        humans.SetObject(1, 8);
+        var config = new MatchConfig();
+        string? Call(MatchRules? rules, Func<int, string?>? lookup = null)
+        {
+            var hud = new Hud(_ => new byte[8], new HudLabels()) { PlayerName = lookup };
+            for (int i = 0; i < 18; i++) hud.Advance(ram, [], humans, rules: rules);
+            return hud.ActorName;
+        }
+        Assert.Equal("#1", Call(null));
+        Assert.Equal("#1", Call(MatchRules.ForNetplay(config, japanCareer: true)));
+        Assert.Equal("#11", Call(new MatchRules(config)));
+        Assert.Equal("#11", Call(MatchRules.ForNetplay(config)));
+        ram[0x4D6] = 10;
+        humans.SetObject(1, 10);
+        Assert.Equal("#3", Call(new MatchRules(config)));
+        Assert.Equal("#3", Call(MatchRules.ForNetplay(config)));
+        Assert.Equal("Alex", Call(MatchRules.ForNetplay(config), h => h == 1 ? "Alex" : null));
+    }
+
+    [Fact]
     public void PossessionUsesTheLineupOrActiveNetworkNameAndClearsOnTurnover()
     {
         var hud = new Hud(_ => new byte[8], new HudLabels(), translate: id => id switch

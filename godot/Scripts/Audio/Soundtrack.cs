@@ -32,6 +32,12 @@ internal static class Soundtrack
     private static string PreferencesPath => ProjectSettings.GlobalizePath("user://music.json");
     private static MusicLibrary? _library;
     internal static MusicLibrary Library => _library ??= new MusicLibrary(RomPicker.ModsFolder());
+    // Resolve the catalog outside the client tick, including for guests who skip the picker.
+    internal static Action PrepareLibrary(string mods)
+    {
+        if (_library != null) return () => { };
+        return () => System.Threading.LazyInitializer.EnsureInitialized(ref _library, () => new MusicLibrary(mods));
+    }
     internal static readonly MusicPreferences Preferences = Load();
     private static bool _resolved;
     internal static void Reload(string mods) => _library = new MusicLibrary(mods);
@@ -75,7 +81,26 @@ internal static class Soundtrack
         return value != null && Library.Tracks.ContainsKey(value) ? value : "";
     }
 
-    internal static NsfPlayer Open(byte[] data, MusicTrack track)
+    internal static IsolatedNsf OpenOnline(MusicTrack track, bool loop = false)
+    {
+        var library = Library;
+        var worker = new System.Diagnostics.ProcessStartInfo();
+        if (OS.HasFeature("editor"))
+        {
+            string root = Path.GetFullPath(Path.Combine(ProjectSettings.GlobalizePath("res://"), ".."));
+            string main = Directory.GetParent(root)?.Name == ".worktrees" ? Directory.GetParent(root)!.Parent!.FullName : root;
+            worker.FileName = Path.Combine(main, ".tools", "dotnet", "dotnet.exe");
+            worker.ArgumentList.Add(Path.Combine(root, "src", "Kunio.Nsf", "bin", "Release", "net8.0", "Kunio.Nsf.dll"));
+        }
+        else worker.FileName = Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, "Kunio.Nsf.exe");
+        worker.ArgumentList.Add(System.Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // The optional smoke substitutes an invalid payload after a valid lobby choice.
+        bool badFile = Net.NetSmoke.InvalidNsf;
+        return new IsolatedNsf(worker, () => badFile ? new byte[129] : library.Read(track),
+            track.Number, track.Seconds, loop || track.Loop);
+    }
+
+    internal static NsfPlayer Open(byte[] data, MusicTrack track, bool loop = false)
     {
         if (!_resolved)
         {
@@ -93,7 +118,7 @@ internal static class Soundtrack
             });
             _resolved = true;
         }
-        return new NsfPlayer(data, track.Number, track.Loop, track.Seconds);
+        return new NsfPlayer(data, track.Number, loop || track.Loop, track.Seconds);
     }
 
     internal static bool Error(Exception e) => MusicLibrary.IsFileError(e) || e is DllNotFoundException

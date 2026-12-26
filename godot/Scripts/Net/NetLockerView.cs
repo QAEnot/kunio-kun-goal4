@@ -14,7 +14,7 @@ namespace Kunio.Client.Net;
 /// pad 0: Тактика and Форма open <see cref="NetTacticsView"/> / <see cref="NetKitView"/> (<see cref="Open"/>; a captain who was ready
 /// is no longer), В игру wishes ready (<see cref="NetWishes"/>) and is refused with the red line and the cursor on Форма while the
 /// LobbyState reports a kit clash (E20.g). A ready captain reads "ready, waiting"; a player who is not a captain watches the own side's
-/// locker room ("waiting for the captains", made ready by <see cref="NetWishes"/>). Created and removed by <see cref="LobbyScreen"/>.
+/// locker room (read-only, automatically made ready by <see cref="NetWishes"/>). Created and removed by <see cref="LobbyScreen"/>.
 /// <para>E25.q: the held half break of a running match shows it too (<see cref="InBreak"/>, created by <see cref="NetMatchRunner"/>): the
 /// half before which it stands, only Тактика and В игру (one kit per match), В игру is CommandRequest EndBreak and has no way back
 /// (Тактика closes then).</para>
@@ -35,14 +35,7 @@ public partial class NetLockerView : UiScreenView
 
     public LockerRoomScreen Locker => _screen;
 
-    /// <summary>E25.s: the own side's chosen tune plays here once there is one (as offline), else the menu tune.</summary>
-    protected override string MusicKey =>
-        NetSession.Acting is { Lobby: { } state, HumanNumber: > 0 } client && state.Music[NetSession.SideOf(client.HumanNumber)] != 0
-            ? state.Tracks[NetSession.SideOf(client.HumanNumber)] : Audio.Soundtrack.Assigned(InBreak ? "break" : "locker");
-
-    protected override byte Tune =>
-        NetSession.Acting is { Lobby: { } lobby, HumanNumber: > 0 } c && lobby.Music[NetSession.SideOf(c.HumanNumber)] is > 0 and var tune
-            ? tune : Kunio.Client.Audio.MenuMusic.Menu;
+    protected override string MusicKey => Audio.Soundtrack.Assigned(InBreak ? "break" : "locker");
 
     /// <summary>E25.q: the half the locker room stands before (1-4).</summary>
     public int Half { get; set; } = 1;
@@ -52,26 +45,20 @@ public partial class NetLockerView : UiScreenView
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
-        _client = NetSession.Acting!;                                          // E31.f
+        _client = Wishes.Client;
         LobbyState lobby = _client.Lobby!;
         int own = _client.HumanNumber;
         _captain = own != 0 && lobby.Slots[own - 1].Captain;
         _screen = new LockerRoomScreen(ClientText.For(settings), Math.Clamp(Half, 1, 4), 0);
-        if (_captain)
-        {
-            if (lobby.Career == null) _screen.Enabled.Add(LockerRoomScreen.Item.Tactics);
-            _screen.Enabled.Add(LockerRoomScreen.Item.Music);                    // E25.s
-            if (KunioSession.SpriteImage != null && !InBreak) _screen.Enabled.Add(LockerRoomScreen.Item.Kit);
-            if (!InBreak) _screen.PlayBlocked = () => _client.Lobby is { KitClash: true };
-        }
-        else
-        {
-            _screen.Enabled.Clear();
-            ReadPads = false;                                                   // nothing to choose: the others decide
-        }
+        if (lobby.Career == null) _screen.Enabled.Add(LockerRoomScreen.Item.Tactics);
+        _screen.Enabled.Add(LockerRoomScreen.Item.Music);
+        if (KunioSession.SpriteImage != null && !InBreak) _screen.Enabled.Add(LockerRoomScreen.Item.Kit);
+        if (!InBreak) _screen.PlayBlocked = () => _client.Lobby is { KitClash: true };
+        if (!_captain) ReadPads = false;
         _screen.PlayRefused += () => NetSession.AddLog("locker room: kits clash, В игру refused");
         _screen.Chosen += item =>
         {
+            if (!_captain) return;
             if (item == LockerRoomScreen.Item.Play) { Wishes.Ready = true; return; }
             if (item is not (LockerRoomScreen.Item.Tactics or LockerRoomScreen.Item.Kit or LockerRoomScreen.Item.Music)) return;
             Wishes.Ready = false;

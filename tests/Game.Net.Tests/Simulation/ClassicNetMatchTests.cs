@@ -2,6 +2,7 @@ using Kunio.Game.Core;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Messages;
 using Kunio.Game.Net.Simulation;
+using Kunio.Game.Net.Tests.Server;
 using Kunio.Nes.Oracle;
 using Xunit;
 
@@ -9,6 +10,97 @@ namespace Kunio.Game.Net.Tests.Simulation;
 
 public sealed class ClassicNetMatchTests
 {
+    [SkippableTheory]
+    [InlineData(2, 0x80)]
+    [InlineData(6, 0x10)]
+    public void GoalReplayFollowsTheScorerAfterRollbackAndHostSwap(int humans, byte skip)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        var config = new MatchConfig(humans, humans, halfSeconds: 600, hostTeam: 1, mode: MatchMode.PenaltyTournament);
+        var server = ClassicNetMatch.Create(rom, config, 7);
+        var start = MatchStarter.Start(config, rom, 7);
+        var pads = new byte[12];
+        var random = new Random(11);
+        for (int step = 0; step < 5000 && !(server.Match.Replay.Playing && server.Match.Replay.Owner > 0); step++)
+        {
+            if (step % 8 == 0)
+                for (int p = 0; p < humans * 2; p++)
+                    pads[start.Extended ? p : start.PadHumans[p] - 1] = (byte)(random.Next(256) & 0xCF);
+            server.Step(pads);
+        }
+        Assert.True(server.Match.Replay.Playing);
+        int owner = server.Match.Replay.Owner;
+        Assert.InRange(owner, 1, humans * 2);
+        int scorer = start.Extended ? owner : start.PadHumans[owner - 1];
+        Array.Clear(pads);
+        server.Step(pads);
+        byte[] before = server.SaveState();
+        var client = ClassicNetMatch.Create(rom, config, 7);
+        client.LoadState(before);
+        Array.Fill(pads, (byte)0x90);
+        pads[scorer - 1] = 0;
+        server.Step(pads);
+        Assert.True(server.Match.Replay.Playing);
+        pads[scorer - 1] = skip;
+        client.Step(pads);
+        Assert.False(client.Match.Replay.Playing);
+        client.LoadState(before);
+        pads[scorer - 1] = 0;
+        client.Step(pads);
+        Assert.Equal(server.Hash(), client.Hash());
+        pads[scorer - 1] = skip;
+        server.Step(pads);
+        client.Step(pads);
+        Assert.False(server.Match.Replay.Playing);
+        Assert.Equal(1, server.Match.Ram[0x59]);
+        Assert.Equal(server.Hash(), client.Hash());
+    }
+
+    [SkippableTheory]
+    [InlineData(false, 0, 0)]
+    [InlineData(false, 6, 6)]
+    [InlineData(true, 6, 0)]
+    public void CentrePassSurvivesPredictionAndSnapshotRestore(bool career, int left, int right)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        var config = new MatchConfig(left, right, team0: Teams.Japan1, team1: 3);
+        const ushort seed = 0x2468;
+        var server = ClassicNetMatch.Create(rom, config, seed);
+        var client = ClassicNetMatch.Create(rom, config, seed);
+        if (career)
+        {
+            var squad = JapanSquad.From(new ClassicCareer(rom).Save(), -1);
+            server.ConfigureCareer(rom, seed, squad);
+            client.ConfigureCareer(rom, seed, squad);
+        }
+        server.Match.Facts = new();
+        var pads = new byte[12];
+        for (int step = 0; step < 220; step++)
+        {
+            if (step == 120) pads[0] = 0x84;
+            server.Step(pads);
+            if (server.Match.Facts.Any(f => f.Action == MatchAction.Pass))
+            {
+                Assert.Equal(7, server.Match.Ram[0x465]);
+                Assert.Equal(0, server.Match.Ram[0x392] | server.Match.Ram[0x3A5]);
+                byte[] before = client.SaveState();
+                client.Step(new byte[12]);
+                client.LoadState(before);
+                for (int i = 0; i < 32; i++)
+                {
+                    if (i > 0) server.Step(pads);
+                    client.Step(pads);
+                    Assert.Equal(server.Hash(), client.Hash());
+                }
+                return;
+            }
+            client.Step(pads);
+        }
+        Assert.Fail("No network kickoff pass.");
+    }
+
     [SkippableTheory]
     [InlineData(20, 3, 1)]
     [InlineData(30, 2, 2)]
@@ -170,6 +262,32 @@ public sealed class ClassicNetMatchTests
     }
 
     [SkippableFact]
+    public void AllFieldMusicSurvivesKickoffAndReplayWithoutLocalSoundData()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        const ushort seed = 25376;
+        var config = new MatchConfig(6, 6, team0: 0, team1: 10);
+        var game = ClassicNetMatch.Create(rom, config, seed);
+        byte[] start = game.SaveState();
+        byte[] pads = new byte[LobbyState.Humans];
+        foreach (byte tune in Kunio.Game.Content.Packs.T358Music.List.Skip(1).Append(MatchCommands.MaxTune))
+        {
+            game.LoadState(start);
+            game.Apply(MatchCommands.Music(tune));
+            byte[] kickoff = game.SaveState();
+            game.Step(pads);
+            Assert.Equal(tune, game.Match.Ram[0x55A]);
+            Assert.Equal(tune > 0x50 ? 4 : tune, game.Match.Ram[0x700]);
+            for (int step = 1; step < 60; step++) game.Step(pads);
+            ulong hash = game.Hash();
+            game.LoadState(kickoff);
+            for (int step = 0; step < 60; step++) game.Step(pads);
+            Assert.Equal(hash, game.Hash());
+        }
+    }
+
+    [SkippableFact]
     public void TheMusicCommandSetsTheTune()
     {
         // E25.s: Music writes $055A (the kickoff's tune request), nothing else of the snapshot.
@@ -182,5 +300,52 @@ public sealed class ClassicNetMatchTests
         Assert.Equal(0x52, after[0x55A]);
         after[0x55A] = before[0x55A];
         Assert.Equal(before, after);
+    }
+
+    [SkippableTheory]
+    [InlineData(0, 0x56)]
+    [InlineData(1, 0x56)]
+    [InlineData(5, 0x56)]
+    [InlineData(11, 0x56)]
+    [InlineData(11, 4)]
+    public void CareerCaptainMusicSurvivesServerConfirmationAndReplay(int others, byte tune)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        ClassicNetMatch? game = null;
+        var room = new ServerCoreTests.Room(factory: (config, seed) => game = ClassicNetMatch.Create(rom, config, seed),
+            setup: o => o.CareerRom = rom);
+        var host = room.Join("host");
+        for (int i = 0; i < others; i++) room.Join("pad" + i);
+        room.Edit(host, MenuEditKind.Career, (byte)CareerAction.Enter);
+        var players = room.Clients.Where(c => room.Core.Lobby.HumanNumberOf(c.PlayerId) != 0).ToArray();
+        Assert.Equal(Math.Min(6, others + 1), players.Length);
+        foreach (var player in players) room.Request(player, LobbyAction.Ready);
+        room.Edit(host, MenuEditKind.Music, 0, tune);
+        foreach (var player in players) room.Request(player, LobbyAction.Ready);
+        room.Request(host, LobbyAction.StartMatch);
+        Start start = host.Got<Start>().Single();
+        Assert.NotNull(start.Squad);
+        Assert.NotNull(game);
+        var bots = players.Select((_, i) => new Kunio.Game.Net.Client.PadBot(i + 1)).ToArray();
+        for (int i = 0; i < 100; i++)
+        {
+            for (int j = 0; j < players.Length; j++)
+            {
+                int human = room.Core.Lobby.HumanNumberOf(players[j].PlayerId);
+                ServerCoreTests.SendInput(players[j], human, room.Core.NextStep + 1, bots[j].Pad(game, human));
+            }
+            room.Pump(50);
+        }
+        Assert.True(room.Core.NextStep > 60);
+        Assert.Equal(tune, game.Match.Ram[0x55A]);
+        var replay = ClassicNetMatch.Create(rom, start.Config, start.Seed);
+        replay.ConfigureCareer(rom, start.Seed, start.Squad);
+        foreach (var step in room.Core.History)
+        {
+            foreach (var command in step.Commands) replay.Apply(command);
+            replay.Step(step.Inputs);
+        }
+        Assert.Equal(game.Hash(), replay.Hash());
     }
 }

@@ -87,6 +87,13 @@ public sealed class LockerRoomScreen : UiScreen
 
     private bool _refused;
 
+    internal void Follow(int cursor, bool refused)
+    {
+        if (cursor >= Places.Length) return;
+        Cursor = cursor;
+        _refused = refused;
+    }
+
     /// <summary>E20.m: a line under the box when nothing is refused (the network game: "ready, waiting for the others"); null: none.</summary>
     public string? Status { get; set; }
 
@@ -214,6 +221,13 @@ public sealed class LockerRoomScreen : UiScreen
             {
                 if (i == (int)Item.Kit && !_s.Enabled.Contains(Item.Kit)) continue;   // E20.d: only before the first half
                 (int column, int row) = Places[i];
+                int item = i;
+                if (_s.Enabled.Contains((Item)item))
+                    _s.Hit(column * 8, LockerRoomScreen.Y(row) - 2, 96, 13, (click, _) =>
+                    {
+                        _s.Cursor = item;
+                        if (click) _s.Command(PadBits.A);
+                    });
                 byte colour = _s.Enabled.Contains((Item)i) ? UiColors.Text : UiColors.Other;     // E18.j: T358's white and teal
                 canvas.Text(column * 8 + 8, LockerRoomScreen.Y(row), _s.Text[Ids[i]], colour);
                 if (i == _s.Cursor) canvas.Marker(column * 8, LockerRoomScreen.Y(row));

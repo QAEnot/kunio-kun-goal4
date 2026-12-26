@@ -25,8 +25,20 @@ public partial class BootView : UiScreenView
 
     public BootMenuScreen Menu => (BootMenuScreen)Screen;
 
+    // This view is constructed while the pack is still loading. RomPicker starts the visible page.
+    protected override byte Tune => 0;
+    internal void StartMusic()
+    {
+        if (ReadPads) Audio.MenuMusic.TitleOrMenu(this, Menu.OnTitle);
+    }
+
     /// <summary>Set before the view enters the tree.</summary>
     public Func<Kunio.Client.Settings.ClientSettings, BootMenuScreen> Create { get; set; } = null!;
 
-    protected override UiScreen CreateScreen(Kunio.Client.Settings.ClientSettings settings) => Create(settings);
+    protected override UiScreen CreateScreen(Kunio.Client.Settings.ClientSettings settings)
+    {
+        var menu = Create(settings);
+        menu.PageChanged += StartMusic;
+        return menu;
+    }
 }

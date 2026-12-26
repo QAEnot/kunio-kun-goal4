@@ -30,7 +30,17 @@ namespace Kunio.Game.Presentation.Modern
         private readonly T358SpriteImage _image;
         private readonly SpritePalettes _palettes;
         private readonly Dictionary<int, bool> _sameShape = new Dictionary<int, bool>();
-        private readonly int[] _key = new int[Objects], _step = new int[Objects], _timer = new int[Objects];
+        private const int Ball = Objects;
+        private int _ballFrame = -1;
+        private readonly int[] _key = new int[Objects + 1], _step = new int[Objects + 1], _timer = new int[Objects + 1];
+        private ScriptState[]? _history;
+        private int _nextNetworkStep = -1;
+
+        private sealed class ScriptState
+        {
+            public int Number;
+            public readonly int[] Keys = new int[Objects + 1], Steps = new int[Objects + 1], Timers = new int[Objects + 1];
+        }
         private readonly byte[] _frame = new byte[Objects];
         private readonly SkillPhase?[] _poses = new SkillPhase?[Objects];
         private readonly int[] _phaseSteps = new int[Objects];
@@ -68,6 +78,45 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>The hack's frame of player <paramref name="o"/> after the last <see cref="Update"/>.</summary>
         public byte Frame(int o) => _frame[o];
 
+        /// <summary>Remember the shadow interpreter before a predicted step. Restore it once
+        /// at the start of a rollback, then rebuild the following states from the corrected run.</summary>
+        public void BeginNetworkStep(int step)
+        {
+            if (step < 0)
+            {
+                // A server snapshot has no local step until the next tap sync.
+                if (_nextNetworkStep >= 0) Array.Fill(_key, -1);
+                _history = null;
+                _nextNetworkStep = -1;
+                return;
+            }
+
+            const int capacity = 32; // covers the 16-step prediction window
+            var history = _history ??= new ScriptState[capacity];
+            int i = step % capacity;
+            if (_nextNetworkStep >= 0 && step != _nextNetworkStep)
+            {
+                if (step < _nextNetworkStep && history[i] is { } before && before.Number == step)
+                {
+                    before.Keys.CopyTo(_key, 0);
+                    before.Steps.CopyTo(_step, 0);
+                    before.Timers.CopyTo(_timer, 0);
+                }
+                else
+                {
+                    // A discontinuity beyond local history. Restart the affected scripts.
+                    Array.Fill(_key, -1);
+                    Array.Clear(history, 0, capacity);
+                }
+            }
+            var saved = history[i] ??= new ScriptState();
+            saved.Number = step;
+            _key.CopyTo(saved.Keys, 0);
+            _step.CopyTo(saved.Steps, 0);
+            _timer.CopyTo(saved.Timers, 0);
+            _nextNetworkStep = step + 1;
+        }
+
         /// <summary>Advances the frames and the colours but the kit's; once per frame, before the parts are built.</summary>
         public void Update(Span<byte> ram, ClassicPrgRom rom, PpuState ppu, ClassicStepState? stepState = null)
         {
@@ -75,7 +124,18 @@ namespace Kunio.Game.Presentation.Modern
             if (ppu is null) throw new ArgumentNullException(nameof(ppu));
             // Only the match screen in play, where the field view is drawn (ClassicPresentation.RenderField): the score sub-screens
             // ($59 = 5 after a goal, >= 8) animate the players with other tables, so $0459 is not an index of the player table there.
-            if (!InPlay(ram)) return;
+            if (!InPlay(ram)) { _key[Ball] = _ballFrame = -1; return; }
+            SelectFrames(ram, rom, stepState, stepState?.FieldPaused(ram) != true);
+            UpdateColours(ram);
+        }
+
+        // Evaluate the newly computed pose without advancing script history a second time.
+        internal void Preview(Span<byte> ram, ClassicPrgRom rom, ClassicStepState stepState) =>
+            SelectFrames(ram, rom, stepState, false);
+
+        private void SelectFrames(Span<byte> ram, ClassicPrgRom rom, ClassicStepState? stepState, bool advance)
+        {
+            SelectBall(ram, stepState, advance);
             for (int x = 0; x < Objects; x++)
             {
                 _poses[x] = stepState?.Moves.Frame(stepState.Teams, x);
@@ -86,14 +146,61 @@ namespace Kunio.Game.Presentation.Modern
                 if (Same(ram, rom, index, direction, script))
                 {
                     _frame[x] = _image.FrameAt(script, ram[0x94 + x]);
-                    _key[x] = -1;
+                    if (advance) _key[x] = -1;
                     continue;
                 }
 
-                if (_key[x] != key) { _key[x] = key; _step[x] = _timer[x] = 0; }
-                _frame[x] = _image.Tick(script, ref _step[x], ref _timer[x]);
+                int step = _key[x] == key ? _step[x] : 0;
+                int timer = _key[x] == key ? _timer[x] : 0;
+                _frame[x] = _image.Tick(script, ref step, ref timer);
+                if (advance) { _key[x] = key; _step[x] = step; _timer[x] = timer; }
+            }
+        }
+
+        // Object 12 has its own script bank and full-byte frame numbers. Keep the visual
+        // cursor alongside the player cursors so rollback and smooth previews use one tick.
+        private void SelectBall(ReadOnlySpan<byte> ram, ClassicStepState? state, bool advance)
+        {
+            int id = ram[0x50F] & 0x7F;
+            if (state?.Rules?.ShotRule != ShotRule.Hack || ram[0x465] != 0x85 || (ram[0x5C] & 0x40) != 0 ||
+                id == 0 || id == 0x2D || id > 0x30 || !_image.HasSuperShots)
+            {
+                _ballFrame = -1;
+                if (advance) _key[Ball] = -1;
+                return;
             }
 
+            // NextSuper writes an uninitialised link after drawing this step. Keep the
+            // outgoing picture until the new shot has actually entered its handler.
+            bool pending = ram[0x50F] < 0x80 && _key[Ball] > 0;
+            if (pending) id = _key[Ball];
+            int step = _key[Ball] == id ? _step[Ball] : 0;
+            int timer = _key[Ball] == id ? _timer[Ball] : 0;
+            _ballFrame = _image.Tick(_image.BallScript(id), ref step, ref timer);
+            if (advance) { _key[Ball] = id; _step[Ball] = step; _timer[Ball] = timer; }
+        }
+
+        internal bool EmitBall(ReadOnlySpan<byte> ram, int x, int lifted, int limit, int flag, List<SpritePart> parts, bool full)
+        {
+            int m = _ballFrame;
+            if (m < 0 || !_image.ObjectFrame(T358SpriteImage.BallType, m, _pieces)) return false;
+            bool alternate = ram[0x525] != 0 && (ram[0x300] & 1) != 0;
+            _image.BallColours(m, ram[0x50D], alternate, _palettes.Row(0).Slice(36));
+            bool mirror = (ram[0x4A3 + Ball] & 0x80) == 0;
+            foreach (T358Piece piece in _pieces)
+            {
+                if (limit != 0xFF && (byte)piece.Dy >= limit) continue;
+                int y = full ? lifted + piece.Dy : (lifted + piece.Dy) & 255;
+                if (!full && y >= ram[0x56]) continue;
+                int dx = mirror ? -piece.Dx - 8 : piece.Dx;
+                int attributes = (piece.Attributes ^ (mirror ? 0x40 : 0)) | flag;
+                parts.Add(SpritePart.T358(x + dx, y, _image.BallTile(m, piece.Tile, alternate), (byte)(attributes & 0xE0), 0));
+            }
+            return true;
+        }
+
+        private void UpdateColours(Span<byte> ram)
+        {
             Span<byte> one = stackalloc byte[3];
             Span<byte> character = stackalloc byte[15];
             for (int o = 0; o < Objects; o++)
@@ -110,7 +217,7 @@ namespace Kunio.Game.Presentation.Modern
             }
         }
 
-        // Slots 12-15 by object & 3 (1A:$8000): $1F-$22 follow the ball frame in the hack; the stage colours $23-$26 stand in for them.
+        // Slots 12-15 by object & 3 (1A:$8000). EmitBall replaces row zero's defaults with $1F-$22.
         private static readonly byte[][] Shared =
         {
             new byte[] { 0x23, 0x24, 0x25, 0x26 }, new byte[] { 0x23, 0x24, 0x25, 0x26 },
@@ -199,8 +306,7 @@ namespace Kunio.Game.Presentation.Modern
         /// <summary>
         /// E22.d: the T358 player frame of the original's figure <paramref name="o"/> on a stadium sub-screen in its
         /// <paramref name="frame"/>-th frame (1 = the first), or -1 for none. Score screens 00/05 and 00/08 (sprite set 4): the hack's own
-        /// cycles, from frame 7. Victory 00/0A (set 7): the original's pose (animation $74 & $7F) as a T358 frame: 1 standing → $E0, 3 in
-        /// the air → $E1, 4 / 5 cheering → $E3 / $EC (chosen from the sheets and the E22.b captures; a hypothesis).
+        /// cycles, from frame 7. T358 leaves every victory figure hidden.
         /// </summary>
         public static int StadiumFrame(ReadOnlySpan<byte> ram, int o, int frame)
         {
@@ -211,65 +317,47 @@ namespace Kunio.Game.Presentation.Modern
                 if (frame < 7) return -1;
                 return (sub == 5 ? GoalCycle : HalfTimeCycle)[(frame - 7) / 9 % 4];
             }
-            if (set != 7 || sub != 0x0A) return -1;
-            switch (animation & 0x7F)
-            {
-                case 3: return 0xE1;
-                case 4: return 0xE3;
-                case 5: return 0xEC;
-                default: return 0xE0;
-            }
+            return -1;
         }
 
-        /// <summary>
-        /// E22.d: the figures of the stadium sub-screens (objects 0-3, <see cref="StadiumFrame"/>) as T358 parts at their OAM position
-        /// (X relative to the camera $F0, Y the OAM Y byte $03C2), facing by animation bit 7 as the original's builder. The character: on
-        /// the score screens the object's own ($052C side, $0532), on the victory screen the winners' ($001F) slot 0 for object 1 and
-        /// slot 1 for object 3 (a hypothesis). Writes the character's colours (slots 7-11) into the row the parts use. Returns whether a
-        /// figure was emitted.
-        /// </summary>
-        public bool EmitStadium(Span<byte> ram, int frame, List<SpritePart> parts)
+        /// <summary>05:B460 uses the scorer's slot ($0796) with the motion of the scoring
+        /// side. On an own goal the side's first player takes over. The original's second
+        /// object is hidden. Victory has no player objects in T358 (05:B59F).</summary>
+        public bool EmitStadium(Span<byte> ram, int frame, List<SpritePart> parts, int scorer = -1)
         {
             if (parts is null) throw new ArgumentNullException(nameof(parts));
-            bool any = false;
+            if (ram[0x59] != 5 && ram[0x59] != 8) return false;
             int camera = ram[0xF0] | ram[0xF1] << 8;
             Span<byte> character = stackalloc byte[15];
-            for (int o = 0; o < 4; o++)
+            int o = (ram[0x52A] & 1) != 0 ? 0 : 1;
+            int m = StadiumFrame(ram, o, frame);
+            if (m < 0 || !_image.PlayerFrame(m, _pieces)) return false;
+            int side = o;
+            int slot = ram[0x59] == 5 && (uint)scorer < Objects && (scorer & 1) == side ? scorer : side;
+            bool keeper = slot >= 10;
+            (int team, int c) = Who(ram, side, slot);
+            _image.CharacterColours(team, c, character);
+            character.CopyTo(_palettes.Row(slot).Slice(21));
+            int x = (ram[0x314 + o] | ram[0x327 + o] << 8) - camera, lifted = ram[0x3C2 + o];
+            bool mirrored = (ram[0x4A3 + o] & 0x80) == 0;
+            int flip = mirrored ? 0x40 : 0;
+            var painted = _image.PaintedFrame(team, c, m, keeper);
+            if (!painted.IsEmpty)
             {
-                int m = StadiumFrame(ram, o, frame);
-                if (m < 0 || !_image.PlayerFrame(m, _pieces)) continue;
-                int side = o & 1, slot = o;
-                if (ram[0x59] == 0x0A)
-                {
-                    side = ram[0x1F] & 1;
-                    slot = side + (o >> 1) * 2;
-                }
-                (int team, int c) = Who(ram, side, slot);
-                _image.CharacterColours(team, c, character);
-                character.CopyTo(_palettes.Row(slot).Slice(21));
-                int x = (ram[0x314 + o] | ram[0x327 + o] << 8) - camera, lifted = ram[0x3C2 + o];
-                bool mirrored = ram[0x74 + o] < 0x80;
-                int flip = mirrored ? 0x40 : 0;
-                var painted = _image.PaintedFrame(team, c, m, false);
-                if (!painted.IsEmpty)
-                {
-                    EmitCell(painted, ram, slot, x, lifted, 0xFF, flip, mirrored ? 0 : 128, parts, false, stadium: true);
-                    any = true;
-                    continue;
-                }
-                for (int k = 0; k < _pieces.Count; k++)
-                {
-                    T358Piece p = _pieces[k];
-                    int y = ((byte)p.Dy + lifted) & 0xFF;
-                    int dx = (byte)p.Dx;
-                    if (mirrored) dx = ((dx ^ 0xFF) - 7) & 0xFF;
-                    int sdx = dx >= 0x80 ? dx - 0x100 : dx;
-                    int row = (p.Attributes & 0x0F) != 0 ? p.Attributes & 0x0F : slot;
-                    parts.Add(SpritePart.T358(x + sdx, y, _image.PlayerTile(team, c, m, p.Tile, false), (byte)((p.Attributes ^ flip) & 0xE0), (byte)row));
-                }
-                any = true;
+                EmitCell(painted, ram, slot, x, lifted, 0xFF, flip, mirrored ? 0 : 128, parts, false, stadium: true);
+                return true;
             }
-            return any;
+            for (int k = 0; k < _pieces.Count; k++)
+            {
+                T358Piece p = _pieces[k];
+                int y = ((byte)p.Dy + lifted) & 0xFF;
+                int dx = (byte)p.Dx;
+                if (mirrored) dx = ((dx ^ 0xFF) - 7) & 0xFF;
+                int sdx = dx >= 0x80 ? dx - 0x100 : dx;
+                int row = (p.Attributes & 0x0F) != 0 ? p.Attributes & 0x0F : slot;
+                parts.Add(SpritePart.T358(x + sdx, y, _image.PlayerTile(team, c, m, p.Tile, keeper), (byte)((p.Attributes ^ flip) & 0xE0), (byte)row));
+            }
+            return true;
         }
 
         /// <summary>Colour slot of a pixel of a T358 part.</summary>

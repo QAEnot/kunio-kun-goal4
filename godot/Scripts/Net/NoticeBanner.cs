@@ -2,6 +2,7 @@ using Godot;
 using Kunio.Game.Content.Text;
 using Kunio.Game.Net.Client;
 using Kunio.Game.Net.Messages;
+using Kunio.Game.Net.Server.Health;
 
 namespace Kunio.Client.Net;
 
@@ -22,6 +23,7 @@ public partial class NoticeBanner : CanvasLayer
 
     public override void _Ready()
     {
+        if (NetSession.SmokeSeconds > 0) CheckRecoveryHints();
         _panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
         _panel.AnchorLeft = 0.1f;
         _panel.AnchorRight = 0.9f;
@@ -38,9 +40,52 @@ public partial class NoticeBanner : CanvasLayer
 
     public override void _Process(double delta)
     {
-        string? line = Line();
+        string? line = Line() ?? Recovery();
         _panel.Visible = line != null;
         if (line != null && _label.Text != line) _label.Text = line;
+    }
+
+    // Keep an operator's notification above these local hints. Derive the
+    // current role from the live roster, never from the role originally requested.
+    private string? Recovery()
+    {
+        if (NetSession.ReturnDeniedAt is { } at && NetSession.Now - at < InfoMs)
+            return _text["net.return.unavailable"];
+        if (_client.Match is not { } match) return null;
+        var session = match.Session;
+        if (session.Stuck) return _text["net.return.sync"];
+        if (session.Human == 0 || _client.Players == null || session.InHeldBreak) return null;
+        foreach (var player in _client.Players.Entries)
+        {
+            if (player.PlayerId != _client.PlayerId) continue;
+            bool extended = session.Match.HumanAt(0) >= 0;
+            bool reserve = extended && session.Match.PositionOf(session.Human) < 0 && !session.Match.Changeable;
+            string? hint = RecoveryKey(player, reserve);
+            return hint == null ? null : _text[hint];
+        }
+        return null;
+    }
+
+    private static string? RecoveryKey(PlayerEntry player, bool reserve)
+    {
+        if (player.Waiting) return "net.return.pause";
+        return (HealthState)player.Health switch
+        {
+            HealthState.Away => "net.return.away",
+            HealthState.Stalled => "net.return.sync",
+            HealthState.Disconnected => "net.return.disconnected",
+            _ => reserve ? "net.return.reserve" : null,
+        };
+    }
+
+    private static void CheckRecoveryHints()
+    {
+        var active = new PlayerEntry(1, "test", 0);
+        var waiting = new PlayerEntry(1, "test", PlayerEntry.WaitingFlag);
+        var away = new PlayerEntry(1, "test", (int)HealthState.Away << PlayerEntry.HealthShift);
+        if (RecoveryKey(active, false) != null || RecoveryKey(active, true) != "net.return.reserve" ||
+            RecoveryKey(waiting, true) != "net.return.pause" || RecoveryKey(away, true) != "net.return.away")
+            throw new System.InvalidOperationException("Incorrect recovery hint");
     }
 
     private string? Line()

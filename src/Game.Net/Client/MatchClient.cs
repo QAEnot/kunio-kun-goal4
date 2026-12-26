@@ -10,7 +10,7 @@ namespace Kunio.Game.Net.Client
     /// The match side of a client (E5.i; the Godot client drives the same class in E5.m): from Start on it runs the
     /// <see cref="RollbackSession"/> on the <see cref="ClientStepClock"/>, samples the own pad, sends Input after every step and
     /// Ping every 250 ms, takes Confirmed and the Ping replies, and keeps the input delay in step with <see cref="ClientTiming"/>.
-    /// Engine free; the owner calls <see cref="Tick"/> often (every few milliseconds) with the current pad and passes every match
+    /// Engine free; the owner calls <see cref="Tick(long, byte)"/> or supplies a step-indexed pad source and passes every match
     /// message to <see cref="OnMessage"/>.
     /// <para>Resync (NETPLAY.md §9, E5.j): a hash mismatch (<see cref="RollbackSession.Desync"/>) or a confirmed edge that cannot move
     /// (<see cref="RollbackSession.Stuck"/>) sends one ResyncRequest; the server's State is loaded when it comes, and only then may
@@ -44,7 +44,11 @@ namespace Kunio.Game.Net.Client
             _repeatInputs = repeatInputs;
             if (match.Hash() != start.StartStateHash) throw new InvalidOperationException("The match is not the server's start state.");
             Timing.SetMatchRate(start.Config.SimulationFps);
-            Session = new RollbackSession(match, human, timing.InputDelay);
+            // E42.q.1: keep the original 20 Hz prediction horizon in real time. Four steps
+            // at 60 Hz cannot even cover one 110 ms round trip, so all inputs can arrive late.
+            int window = RollbackSession.DefaultWindow * Core.Flow.MatchRate.FramesPerStep(20)
+                / Core.Flow.MatchRate.FramesPerStep(start.Config.SimulationFps);
+            Session = new RollbackSession(match, human, timing.InputDelay, window);
 
             // Step 0 is due at the server's T0; the client starts its lead ahead of it (§6), so its first inputs are already on time.
             long t0 = nowMs + unchecked((int)(start.StepZeroTimeMs - timing.ServerNowMs((uint)nowMs)));
@@ -72,21 +76,29 @@ namespace Kunio.Game.Net.Client
 
         /// <summary>Runs what is due at <paramref name="nowMs"/>; <paramref name="pad"/> is the own pad now (ignored for a
         /// spectator).</summary>
-        public void Tick(long nowMs, byte pad)
+        public void Tick(long nowMs, byte pad) => TickCore(nowMs, pad, null);
+
+        /// <summary>Polls the source once for each writable local step, including catch-up.
+        /// The argument is the absolute target step including input delay.</summary>
+        public void Tick(long nowMs, Func<int, byte> sample) =>
+            TickCore(nowMs, 0, sample ?? throw new ArgumentNullException(nameof(sample)));
+
+        private void TickCore(long nowMs, byte pad, Func<int, byte>? sample)
         {
             if (nowMs - _lastPing >= ClientTiming.PingIntervalMs)
             {
                 _lastPing = nowMs;
-                _send(new Ping((uint)nowMs, 0, Session.Present));
+                _send(Timing.Request((uint)nowMs, Session.Present));
             }
 
             if (Session.Stuck) RequestResync(Session.ConfirmedSteps, ResyncReason.Stuck);
+            if (Session.NewestReceived - Session.Present >= Server.ServerCore.EarlySteps && CatchUp(nowMs)) return;
             int delay = Timing.InputDelay;
             if (delay != Session.Delay) Session.SetDelay(delay > Session.Delay ? Session.Delay + 1 : Session.Delay - 1);
             while (Clock.Ready(nowMs))
             {
-                if (Session.Human != 0) Session.AddLocalInput(pad);
-                if (!Session.TryAdvance())
+                if (sample == null && Session.Human != 0) Session.AddLocalInput(pad);
+                if (!Session.TryAdvance(sample))
                 {
                     if (_heldStep != Session.Present && !Session.InHeldBreak) HeldSteps++;  // a held break is not a rollback hold
                     _heldStep = Session.Present;
@@ -107,6 +119,31 @@ namespace Kunio.Game.Net.Client
                 _resendInput = false;
                 if (Session.OwnInput() is Input again) _send(again);                    // what is still unconfirmed now
             }
+        }
+
+        // After a stall the regular clock correction (2%) can leave every pad too late
+        // for a minute. Drain only contiguous server-owned steps beyond the server's
+        // normal early-confirmation allowance. Never sample or resend pads for this past.
+        // Return true when this tick has spent its work budget.
+        private bool CatchUp(long nowMs)
+        {
+            int frames = 0;
+            while (Session.Present == Session.ConfirmedSteps && Session.HasConfirmedPresent &&
+                frames < ClientStepClock.MaxLagFrames && Session.TryAdvance())
+                frames += Session.Match.Frames;
+            if (frames == 0) return false;
+            _resendInput = false;
+            ResumeFromServer(nowMs);
+            return frames >= ClientStepClock.MaxLagFrames;
+        }
+
+        private void ResumeFromServer(long nowMs)
+        {
+            // The drained edge reaches us one network leg late. Allow another leg for
+            // our next fresh input, bounded by the available rollback window.
+            int ahead = Math.Min(Session.Window - 1, Timing.TargetLead * 2);
+            long due = nowMs - (long)ahead * Timing.StepMicros / 1000;
+            Clock.Rebase(Math.Max(0, due));
         }
 
         private void RequestResync(int step, ResyncReason reason)
@@ -132,12 +169,7 @@ namespace Kunio.Game.Net.Client
                     _resyncPending = false;
                     bool jump = Session.Present <= state.Step;
                     bool loaded = Session.Resync(state.Step, state.Snapshot);
-                    if (loaded && jump)
-                    {
-                        // A reconnect (E5.k) or a client far behind: the present is the server's step now; run the lead at once.
-                        long catchUp = nowMs - (long)(Timing.TargetLead + 1) * Timing.StepMicros / 1000;
-                        Clock.Rebase(catchUp > 0 ? catchUp : 0);
-                    }
+                    if (loaded && jump) ResumeFromServer(nowMs);
 
                     Log?.Invoke(loaded ? $"resync: state before step {state.Step} loaded, hash {Session.Match.Hash():X16} at present {Session.Present}"
                         : $"resync: state before step {state.Step} is too old for the kept history");

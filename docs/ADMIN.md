@@ -81,7 +81,7 @@ Names are camelCase; enumerations are lower-case strings; times are UTC ISO-8601
               "bans": 2, "shutdownAt": null },
   "room": { "id": 1, "name": "Kunio", "phase": "tactics", "revision": 57, "locked": false, "maxPlayers": 32,
             "hostPlayerId": 1, "players": 5, "humans": 4, "spectators": 1, "keptSlots": 0,
-            "settings": { "mode": "minibattle", "halfSeconds": 180, "overtime": true, "overtimeSeconds": 60, "penalties": true,
+            "settings": { "mode": "minibattle", "winTarget": 5, "goalReplays": true, "halfSeconds": 180, "overtime": true, "overtimeSeconds": 60, "penalties": true,
                           "botSpeed": "normal", "humidity": 40, "rain": 0, "wind": 1, "surface": "grass", "lightning": 0,
                           "tornado": 0, "autoban": false, "autobanCount": 0, "captainMayMoveHumans": false,
                           "allowSameTeam": false, "view": "wide", "shots": "hack",

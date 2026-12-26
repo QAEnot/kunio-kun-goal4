@@ -40,6 +40,18 @@ namespace Kunio.Game.Core
         /// <summary>The classic campaign has no MatchRules. Its local rate changes only the field wait.</summary>
         public int ClassicSimulationFps { get; set; } = 20;
 
+        /// <summary>The playable local career opts into centre ground passes without replacing its ROM menus or other rules.
+        /// Off by default so reference traces keep their original trajectory. Fixed for a match, outside snapshots.</summary>
+        public bool ClassicCareerGroundPass { get; set; }
+
+        /// <summary>Enable restart calls and the pause picture in a playable career, outside ROM comparisons.</summary>
+        public bool PlayableCareer { get; set; }
+        public bool CareerGoalReplays { get; set; }
+        public Flow.GoalReplay Replay { get; } = new Flow.GoalReplay();
+        public bool ReplayEnabled => Rules?.GoalReplays ?? (PlayableCareer && CareerGoalReplays);
+
+        public bool FieldPaused(ReadOnlySpan<byte> ram) => Pause != 0 || PlayableCareer && ram[0x5C] >= 0x80;
+
         /// <summary>E14.h.5: the sound data the driver reads (<see cref="ClassicSoundImage"/>); null: the ROM's. A setting of the match.</summary>
         public ClassicSoundImage? Sound { get; set; }
 

@@ -16,12 +16,13 @@ namespace Kunio.Client.Net;
 public sealed class NetWishes
 {
     public const int Retry = 400;
+    public LockerMirror Mirror { get; } = new();
 
-    private readonly NetClient _client;
+    public NetClient Client { get; }
     private int _sentOn = -1;
     private long _sentAt;
 
-    public NetWishes(NetClient client) => _client = client ?? throw new ArgumentNullException(nameof(client));
+    public NetWishes(NetClient client) => Client = client ?? throw new ArgumentNullException(nameof(client));
 
     public TeamLineup? Lineup { get; set; }
     public KitPick? Kit { get; set; }
@@ -36,29 +37,29 @@ public sealed class NetWishes
     /// EndBreak (the server shows it as the slot's Ready until the break ends; there is no way back), and there is no kit.</summary>
     public void Tick(bool inBreak = false)
     {
-        if (inBreak ? _client.Lobby is not { Phase: LobbyPhase.Match } || _client.Stage != NetClientStage.Match
-            : _client.Lobby is not { Phase: LobbyPhase.Tactics } || _client.Stage != NetClientStage.Lobby) return;
-        LobbyState lobby = _client.Lobby!;
-        int own = _client.HumanNumber;
+        if (inBreak ? Client.Lobby is not { Phase: LobbyPhase.Match } || Client.Stage != NetClientStage.Match
+            : Client.Lobby is not { Phase: LobbyPhase.Tactics } || Client.Stage != NetClientStage.Lobby) return;
+        LobbyState lobby = Client.Lobby!;
+        int own = Client.HumanNumber;
         if (own == 0) return;
         if (lobby.Revision == _sentOn && NetSession.Now - _sentAt < Retry) return;
         LobbySlot slot = lobby.Slots[own - 1];
         int side = NetSession.SideOf(own);
         if (!slot.Captain)
         {
-            if (!slot.Ready && !inBreak) Send(lobby, () => _client.Request(LobbyAction.Ready));
+            if (!slot.Ready && !inBreak) Send(lobby, () => Client.Request(LobbyAction.Ready));
             return;
         }
         if (Lineup is { } lineup)
         {
             if (Same(lobby.Config.Lineup(side), lineup)) Lineup = null;
-            else { Send(lobby, () => _client.Edit(MenuEditKind.Lineup, Payload(side, lineup))); return; }
+            else { Send(lobby, () => Client.Edit(MenuEditKind.Lineup, Payload(side, lineup))); return; }
         }
         if (inBreak) Kit = null;                                                   // one kit per match
         if (Kit is { } kit)
         {
             if (lobby.Pick(side) == kit) Kit = null;
-            else { Send(lobby, () => _client.Edit(MenuEditKind.Kit, MatchKitChoice.NetPayload(side, kit))); return; }
+            else { Send(lobby, () => Client.Edit(MenuEditKind.Kit, MatchKitChoice.NetPayload(side, kit))); return; }
         }
         if (Music is { } tune)
         {
@@ -69,15 +70,15 @@ public sealed class NetWishes
                 payload[0] = (byte)side;
                 payload[1] = tune;
                 System.Text.Encoding.ASCII.GetBytes(Track).CopyTo(payload, 2);
-                Send(lobby, () => _client.Edit(MenuEditKind.Music, payload));
+                Send(lobby, () => Client.Edit(MenuEditKind.Music, payload));
                 return;
             }
         }
         if (Ready is { } ready)
         {
             if (slot.Ready == ready || inBreak && !ready) Ready = null;
-            else if (inBreak) Send(lobby, () => _client.Command(MatchCommands.EndBreak(lobby.Config)));
-            else Send(lobby, () => _client.Request(ready ? LobbyAction.Ready : LobbyAction.NotReady));
+            else if (inBreak) Send(lobby, () => Client.Command(MatchCommands.EndBreak(lobby.Config)));
+            else Send(lobby, () => Client.Request(ready ? LobbyAction.Ready : LobbyAction.NotReady));
         }
     }
 

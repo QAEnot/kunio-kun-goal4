@@ -89,12 +89,14 @@ public partial class TeamSelectView : UiScreenView
 /// <summary>Saves and restores the menu flow's static state (the smoke tests must not leave a series or config behind).</summary>
 public sealed class MenuState : IDisposable
 {
+    private readonly int _target = MainMenuView.WinTarget;
     private readonly MatchConfig? _chosen = MainMenuView.Chosen;
     private readonly Series? _series = TeamSelectView.Series;
     private readonly MatchConfig? _teams = TeamSelectView.NextMatch, _settings = MatchSettingsView.NextMatch;
 
     public void Dispose()
     {
+        MainMenuView.WinTarget = _target;
         MainMenuView.Chosen = _chosen;
         TeamSelectView.Series = _series;
         TeamSelectView.NextMatch = _teams;

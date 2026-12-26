@@ -13,14 +13,15 @@ namespace Kunio.Client.Audio;
 /// (<see cref="ClassicSoundDriver"/>) on its own RAM, once a console frame, with the pack's sound image (T358's tunes, E14.h.5), into an
 /// <see cref="ApuPlayer"/>. One player on the scene tree's root for all menu screens, so a tune goes on across them; a screen asks for
 /// its tune (<see cref="Want"/>) and only a different one starts. The match scene stops it (the match has its own driver).
-/// Tunes: the original's title $01 (05:ABB2) on the main menu, its menu tune $02 (menus 1, 5, 6 and the half-time menus) on the others,
-/// the results' $0B; the locker room the chosen tune (E14.h.5).
+/// T358 starts $01 on the story and keeps it through the title. Its main menu, team selection,
+/// settings and locker use $02. A preview is local to the music picker.
 /// </summary>
 public partial class MenuMusic : Node
 {
-    public const byte Title = 0x01, Menu = 0x02, Results = 0x0B;
+    public const byte Title = 0x01, Menu = 0x02, Results = 0x09; // T358 match scoreboard, 00/0A
 
     private static MenuMusic? s_player;
+    private readonly ClassicPrgRom? _source = KunioSession.Prg;
 
     private readonly byte[] _ram = new byte[ClassicMatch.StateSize];
     private readonly ClassicApu _apu = new();
@@ -30,6 +31,7 @@ public partial class MenuMusic : Node
 
     /// <summary>The tune started last (0: none).</summary>
     public byte Current { get; private set; }
+    internal byte ActiveTune => (_ram[0x7E5] & 2) != 0 ? _ram[0x700] : (byte)0;
     internal string Track { get; private set; } = "";
     internal SoundMix? Mixer => _player?.Mix;
     internal System.Action<long>? PreviewFrame;
@@ -42,7 +44,11 @@ public partial class MenuMusic : Node
     /// <summary>The player, created on <paramref name="from"/>'s tree root when there is none.</summary>
     public static MenuMusic Get(Node from)
     {
-        if (s_player != null && IsInstanceValid(s_player)) return s_player;
+        if (s_player != null && IsInstanceValid(s_player))
+        {
+            if (ReferenceEquals(s_player._source, KunioSession.Prg)) return s_player;
+            Stop(); // A new pack supplies a different sound image and DMC reader.
+        }
         s_player = new MenuMusic { Name = "MenuMusic" };
         from.GetTree().Root.CallDeferred(Node.MethodName.AddChild, s_player);
         return s_player;
@@ -51,9 +57,13 @@ public partial class MenuMusic : Node
     /// <summary>Plays <paramref name="sound"/> unless it is the tune playing already.</summary>
     public static void Want(Node from, byte sound, string key = "")
     {
+        if (KunioSession.Prg == null) return;
         MenuMusic m = Get(from);
         if (m.Current != sound || m.Track != key) m.Play(sound, key);
     }
+
+    internal static void TitleOrMenu(Node from, bool title) =>
+        Want(from, title ? Title : Menu, Soundtrack.Assigned(title ? "title" : "menu"));
 
     /// <summary>E22.h: sound effects asked for by the menus so far (the smoke counts them).</summary>
     public static long Effects { get; private set; }
@@ -62,8 +72,9 @@ public partial class MenuMusic : Node
     public static void Effect(Node from, byte sound)
     {
         Effects++;
+        if (KunioSession.Prg is not { } prg) return;
         MenuMusic m = Get(from);
-        if (KunioSession.Prg is { } prg) ClassicSoundDriver.Request(m._ram, prg, sound, m._apu, KunioSession.SoundImage);
+        ClassicSoundDriver.Request(m._ram, prg, sound, m._apu, KunioSession.SoundImage);
     }
 
     /// <summary>E22.h (smoke): the APU channel writes ($4000-$400F) of <paramref name="sound"/> alone in its first 10 frames, with the

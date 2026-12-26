@@ -120,12 +120,16 @@ public static class KunioSession
     public static Kunio.Game.Core.Flow.MatchConfig? Config { get; internal set; }
 
     public static Kunio.Game.Core.Flow.ClassicCareer? Career { get; internal set; }
+    internal static IMatchObserver? HeldCareerObserver { get; set; }
 
     /// <summary>E22.g: the console's Reset: the match (also one held at a break), the menus' choices, the series, kits and plans back
     /// to a fresh start; the loaded game data stays.</summary>
     public static void ResetGame()
     {
         Career = null;
+        try { HeldCareerObserver?.End(false); }
+        catch (System.Exception e) { Godot.GD.PrintErr($"Referee stopped: {e.Message}"); }
+        HeldCareerObserver = null;
         StadiumChoice.Reset();
         HeldMatch?.Dispose();
         HeldMatch = null;
@@ -140,6 +144,9 @@ public static class KunioSession
         MatchKitChoice.Reset();
         MatchKitChoice.ClearPicks();
         Kunio.Client.Ui.Screens.MainMenuView.Chosen = null;
+        Kunio.Client.Ui.Screens.MainMenuView.WinTarget = Kunio.Client.Ui.Screens.MainMenuScreen.DefaultTarget;
+        Kunio.Client.Video.HighlightSession.Local.Clear();
+        Kunio.Client.Ui.Screens.ResultsView.Recording = null;
         Kunio.Client.Ui.Screens.TeamSelectView.Series = null;
         Kunio.Client.Ui.Screens.TeamSelectView.NextMatch = null;
         Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch = null;

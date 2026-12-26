@@ -58,7 +58,7 @@ public partial class StadiumEditor
         _clipStatus.Text = $"{_clip.Width} × {_clip.Height}   •   " +
             L($"Кадр {_celIndex + 1} из {_clip.Frames.Length}", $"Frame {_celIndex + 1} of {_clip.Frames.Length}") +
             (Targets.Length > 1 ? L($"   •   Выбрано {Targets.Length}", $"   •   Selected {Targets.Length}") : "") +
-            (r == null ? $"   •   {CurrentCel.Ticks * 1000 / 60} ms" : $"   •   {r.Value.Position}   {r.Value.Size.X} × {r.Value.Size.Y}");
+            (r == null ? $"   •   {CurrentCel.Ticks * 1000 / _previewRate} ms" : $"   •   {r.Value.Position}   {r.Value.Size.X} × {r.Value.Size.Y}");
     }
 
     private bool PixelKey(InputEventKey key)

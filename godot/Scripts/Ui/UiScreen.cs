@@ -15,22 +15,23 @@ namespace Kunio.Client.Ui;
 /// setting, and on the last one the screen is done as with Start.</item>
 /// <item>Only the pads in <see cref="Owners"/> steer: a general screen follows player 1 (pad 0); a team's own screen its captain (developer:
 /// 1© team 1, 2© team 2), which the subclass sets.</item>
-/// <item>A press acts once; a held direction repeats after <see cref="RepeatDelay"/> frames every <see cref="RepeatEvery"/> frames.</item>
+/// <item>A press acts once. A held direction repeats after one third of a second and then every 100 ms.</item>
 /// <item>E22.h: every press of a steering pad asks for the original menus' sound (<see cref="Sound"/>), by button as 05:817E/83F4 does:
 /// Start or A <see cref="ChooseSound"/> $33, B <see cref="CancelSound"/> $34, a direction (also a repeat) <see cref="MoveSound"/> $32,
 /// Select none; also on screens with their own input (<see cref="Handle"/>).</item>
 /// </list>
 /// </summary>
-public abstract class UiScreen
+public abstract partial class UiScreen
 {
-    public const int RepeatDelay = 20, RepeatEvery = 6;
+    // Keep the original menu cadence of 20 and 6 frames at 60 Hz even when rendering is uncapped.
+    private const double RepeatDelay = 20.0 / 60, RepeatEvery = 6.0 / 60;
 
     /// <summary>E22.h: the original's menu sounds (requests to 07:C002 from bank 05): cursor 05:844A, choose 05:8403/840E, back 05:843D.</summary>
     public const byte MoveSound = 0x32, ChooseSound = 0x33, CancelSound = 0x34;
     private const byte Directions = PadBits.Up | PadBits.Down | PadBits.Left | PadBits.Right;
 
     private readonly byte[] _previous = new byte[PadBindings.Pads];
-    private readonly int[] _held = new int[PadBindings.Pads];
+    private readonly double[] _untilRepeat = new double[PadBindings.Pads];
 
     protected UiScreen(Strings text) => Text = text ?? throw new ArgumentNullException(nameof(text));
 
@@ -65,6 +66,9 @@ public abstract class UiScreen
     /// <summary>Call once after construction (subclasses set their fields first).</summary>
     public void Init()
     {
+        _regions.Clear();
+        _targets.Clear();
+        ClearPointer();
         Elements.Clear();
         Build();
         if (Focused?.Focusable != true) Focus = Next(-1, 1);
@@ -75,29 +79,37 @@ public abstract class UiScreen
     {
         Text = text ?? throw new ArgumentNullException(nameof(text));
         int focus = Focus;
+        _regions.Clear();
+        _targets.Clear();
+        ClearPointer();
         Elements.Clear();
         Build();
         Focus = focus;
         if (Focused?.Focusable != true) Focus = Next(-1, 1);
     }
 
-    /// <summary>One frame of input: the bytes held on the four pads.</summary>
-    public void Update(ReadOnlySpan<byte> pads)
+    /// <summary>Sample all four pads. Synthetic input defaults to a 60 Hz clock.</summary>
+    public void Update(ReadOnlySpan<byte> pads, double delta = 1.0 / 60)
     {
         if (pads.Length < PadBindings.Pads) throw new ArgumentException("Four pad bytes are required.", nameof(pads));
         for (int pad = 0; pad < PadBindings.Pads; pad++)
         {
             byte held = pads[pad], previous = _previous[pad], pressed = (byte)(held & ~previous);
             _previous[pad] = held;
-            if ((Owners >> pad & 1) == 0) continue;
-            // A held direction repeats.
-            if ((held & Directions) != 0 && (held & Directions) == (previous & Directions) && pressed == 0)
+            bool steering = (Owners >> pad & 1) != 0;
+            if (!steering || (held & Directions) == 0 || (held & Directions) != (previous & Directions) || pressed != 0)
+                _untilRepeat[pad] = RepeatDelay;
+            else
             {
-                _held[pad]++;
-                if (_held[pad] >= RepeatDelay && (_held[pad] - RepeatDelay) % RepeatEvery == 0) pressed = (byte)(held & Directions);
+                _untilRepeat[pad] -= delta;
+                if (_untilRepeat[pad] <= 1e-9) // tolerate rounding at an exact repeat boundary
+                {
+                    pressed = (byte)(held & Directions);
+                    // Keep fractional frame overshoot, but discard missed repeats after a stall.
+                    _untilRepeat[pad] = delta >= RepeatEvery ? RepeatEvery : _untilRepeat[pad] + RepeatEvery;
+                }
             }
-            else _held[pad] = 0;
-            Press(pad, pressed);
+            if (steering) Press(pad, pressed);
         }
     }
 
@@ -110,6 +122,8 @@ public abstract class UiScreen
     private void Press(int pad, byte pressed)
     {
         if (pressed == 0) return;
+        if (GestureOwner.Holding) { GestureOwner.CancelGesture(); return; }
+        ClearPointer();
         if (Muted) { Handle(pad, pressed); return; }                         // E22.e: e.g. a key being rebound
         if ((pressed & (PadBits.A | PadBits.Start)) != 0) Sound?.Invoke(ChooseSound);
         else if ((pressed & PadBits.B) != 0) Sound?.Invoke(CancelSound);
@@ -140,9 +154,7 @@ public abstract class UiScreen
 
     protected virtual void OnConfirm(int pad) { }
 
-    /// <summary>E25.aa: the mouse at the canvas pixel (<paramref name="x"/>, <paramref name="y"/>); <paramref name="click"/>: the left
-    /// button went down. True when the screen used it. Default: the screen has no mouse.</summary>
-    public virtual bool Pointer(int x, int y, bool click) => false;
+
 
     /// <summary>E25.aa: a menu sound outside <see cref="Update"/> (a mouse click).</summary>
     protected void PlaySound(byte sound) => Sound?.Invoke(sound);
@@ -200,8 +212,12 @@ public abstract class UiScreen
     public void Render(UiCanvas canvas)
     {
         if (canvas is null) throw new ArgumentNullException(nameof(canvas));
+        _regions.Clear();
+        _targets.Clear();
         canvas.Clear();
         canvas.Side = MarkerSide;
         for (int i = 0; i < Elements.Count; i++) Elements[i].Draw(canvas, i == Focus);
+        DrawPointer(canvas);
+        DrawGesture(canvas);
     }
 }

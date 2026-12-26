@@ -1,4 +1,6 @@
+using System.Linq;
 using Godot;
+using Kunio.Game.Content.Statistics;
 using Kunio.Client.Boot;
 using Kunio.Client.Settings;
 using Kunio.Game.Content.Text;
@@ -6,7 +8,7 @@ using Kunio.Game.Core.Flow;
 
 namespace Kunio.Client.Ui.Screens;
 
-/// <summary>Shows <see cref="ResultsScreen"/> (E14.g) for the match just played (<see cref="Last"/>); then the team select of the series.</summary>
+/// <summary>Shows <see cref="ResultsScreen"/> (E14.g) for the match just played (<see cref="Last"/>); then team select or fresh setup.</summary>
 public partial class ResultsView : UiScreenView
 {
     public const string ScenePath = "res://Scenes/Ui/Results.tscn";
@@ -36,9 +38,21 @@ public partial class ResultsView : UiScreenView
         (MatchConfig config, int[] goals, int winner) = Last ?? (new MatchConfig(), new[] { 0, 0 }, -1);
         Series? series = TeamSelectView.Series;
         int[] wins = series == null ? new[] { 0, 0 } : new[] { series.Wins(0), series.Wins(1) };
-        var screen = new ResultsScreen(text, new[] { TeamChoice.Name(text, config, 0), TeamChoice.Name(text, config, 1) }, goals, wins, winner);
-        screen.Next += () => { if (ReadPads) GetTree().ChangeSceneToFile(TeamSelectView.ScenePath); };
-        if (Recording is { } recording) screen.Statistics += () => StatisticsView.Open(this, recording: recording);
+        int target = config.Mode == MatchMode.Minibattle ? config.WinTarget : 0;
+        bool final = series != null && config.SeriesComplete(series);
+        ReviewEntry[]? entries = final && Recording is { } last ? StatisticsView.Archive(last.Series) : null;
+        var leaders = final ? new MinibattleLeaders(entries?.Select(e => e.Report) ?? []) : null;
+        var screen = new ResultsScreen(text, [TeamChoice.Name(text, config, 0), TeamChoice.Name(text, config, 1)],
+            goals, wins, winner, target, series?.Games ?? 0, leaders);
+        screen.Next += () =>
+        {
+            if (!ReadPads) return;
+            if (final) KunioSession.ResetGame();
+            GetTree().ChangeSceneToFile(final ? MainMenuView.ScenePath : TeamSelectView.ScenePath);
+        };
+        if (final && Video.HighlightSession.Local.Available is { } clips)
+            screen.Highlights += () => HighlightView.Open(this, clips);
+        if (Recording is { } recording) screen.Statistics += () => StatisticsView.Open(this, entries, recording);
         return screen;
     }
 }

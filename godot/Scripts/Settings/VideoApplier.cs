@@ -13,6 +13,7 @@ namespace Kunio.Client.Settings;
 public static class VideoApplier
 {
     public const int NesWidth = 256, NesHeight = 240;
+    private static (WindowMode Mode, ScreenFormat Screen, int W, int H)? s_lastGeometry;
 
     /// <summary>Window mode, size and VSync. Rendering has no separate frame cap.</summary>
     public static void ApplyWindow(ClientSettings settings)
@@ -22,6 +23,11 @@ public static class VideoApplier
         RenderingServer.SetDefaultClearColor(Kunio.Client.Video.Backdrop.Colour);
         if (DisplayServer.GetName() == "headless") return;
         DisplayServer.WindowSetVsyncMode(settings.VSync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
+        // Attaching another scene and changing VSync both reapply the same options.
+        // A manual resize, move or maximize must survive these calls.
+        var geometry = (settings.WindowMode, settings.Screen, settings.WindowWidth, settings.WindowHeight);
+        if (s_lastGeometry == geometry) return;
+        s_lastGeometry = geometry;
         switch (settings.WindowMode)
         {
             case WindowMode.Fullscreen:

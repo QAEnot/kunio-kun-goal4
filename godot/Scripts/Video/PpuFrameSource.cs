@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using Kunio.Game.Core;
+using Kunio.Game.Core.Flow;
 using Kunio.Game.Audio;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Presentation;
@@ -26,13 +27,15 @@ namespace Kunio.Client.Video;
 /// <see cref="Ram"/> is a copy taken at the end of the last finished step.
 /// </para>
 /// </summary>
-public sealed class PpuFrameSource : IDisposable
+public sealed partial class PpuFrameSource : IDisposable
 {
     private const int MaxPixels = PpuFrame.Width * PpuFrame.Height;
     private readonly int _pixels;
     private readonly bool _modern, _fill;
     private int _canvas = ModernView.WideWidth << 16 | ModernView.WideHeight;   // E19.g: the fill canvas (width << 16 | height), any thread
     private readonly ClassicPresentation _presentation;
+    private readonly Frame?[] _history = new Frame[GoalReplay.Capacity];
+    private Frame? _scoreboard;
     private IMatchObserver? _referee;
 
     // Only the offline match enables this. Network pictures can rerun steps.
@@ -44,10 +47,22 @@ public sealed class PpuFrameSource : IDisposable
         _referee = observer;
     }
 
-    private void EndObservation()
+    // ClassicCareer recreates the field at each break. Transfer the recorder only
+    // between steps, after LeaveField has accepted the transition.
+    internal void ObserveCareer(IMatchObserver observer) => _referee = observer;
+
+    internal IMatchObserver? LeaveCareer(bool halfTime)
+    {
+        if (!halfTime) EndObservation(true);
+        var held = _referee;
+        _referee = null;
+        return held;
+    }
+
+    private void EndObservation(bool careerFinished = false)
     {
         if (_referee == null) return;
-        try { _referee.End(Kunio.Game.Core.Flow.MatchRules.IsOver(_ram)); }
+        try { _referee.End(careerFinished || Kunio.Game.Core.Flow.MatchRules.IsOver(_ram)); }
         catch (Exception e) { Godot.GD.PrintErr($"Referee export failed: {e.Message}"); }
         _referee = null;
     }
@@ -55,7 +70,13 @@ public sealed class PpuFrameSource : IDisposable
     private readonly byte[] _ram;
     private readonly Queue<Frame> _frames = new();
     private readonly Stack<Frame> _free = new();
+    private long _stepId, _stepAt;
+    private Frame? _first, _latest;
+    private long _lastPresented = -1;
+    private bool _deferred, _overloaded, _previousBurst;
+    private int _consumed;
     private readonly ClassicApu _apu = new();
+    private readonly ClassicApu _skippedMusic = new();
     private readonly List<int> _carry = new();
     private List<int> _writeTarget;
     private readonly object _gate = new();                                  // _frames, _free, _running, _doneRam, _error, _quit
@@ -145,12 +166,35 @@ public sealed class PpuFrameSource : IDisposable
 
     /// <summary>E22.a: the taken frame shows the match field (the presentation's field view); false for every other screen.</summary>
     public bool TakenField { get; private set; }
+    internal (int Raw, int Shown)? CameraX { get; private set; }
 
     /// <summary>E22.c: the taken frame is a stadium sub-screen, which fills the canvas itself (no bars to paint).</summary>
     public bool TakenStadium { get; private set; }
 
     /// <summary>The match's visibility rule (E11.g), fixed for the match.</summary>
     public ClassicViewRule ViewRule => _presentation.StepState.ViewRule;
+
+    internal bool SmoothCamera
+    {
+        set
+        {
+            WaitIdle();
+            _presentation.SmoothCamera = _modern && value;
+        }
+    }
+
+    internal bool SmoothMotion
+    {
+        get => _presentation.SmoothMotion;
+        set
+        {
+            WaitIdle();
+            _presentation.SmoothMotion = _modern && value;
+        }
+    }
+
+    // Called at the same idle boundary as BreakHeld before starting a new local step.
+    internal bool Paused => _presentation.StepState.Pause != 0;
 
     /// <summary>E6.h: the humans of an extended line-up (<c>MatchStart.Humans</c>); the steps then take 12 pad bytes by human number.</summary>
     public Kunio.Game.Core.Flow.HumanControl? Humans
@@ -159,9 +203,12 @@ public sealed class PpuFrameSource : IDisposable
         set => _presentation.StepState.Humans = value;
     }
 
-    public int ClassicSimulationFps
+    internal void ConfigureClassicCareer(int simulationFps, bool goalReplays = true)
     {
-        set => _presentation.StepState.ClassicSimulationFps = Kunio.Game.Core.Flow.MatchRate.Validate(value);
+        _presentation.StepState.ClassicSimulationFps = Kunio.Game.Core.Flow.MatchRate.Validate(simulationFps);
+        _presentation.StepState.ClassicCareerGroundPass = true;
+        _presentation.StepState.PlayableCareer = true;
+        _presentation.StepState.CareerGoalReplays = goalReplays;
     }
 
     /// <summary>The rules of a match of the new menus (E13, E14.e); null: the original's. Set before the first step.</summary>
@@ -322,10 +369,15 @@ public sealed class PpuFrameSource : IDisposable
     /// <summary>E5.m: loads a match snapshot (<see cref="ClassicMatch.SaveState"/> of the network session) as the state of the next step:
     /// RAM and step state. The presentation's own state (VRAM, banks, the frames queued) stays: the network picture draws the session's
     /// newest steps, and a rollback is corrected from the next drawn step on.</summary>
-    public void LoadSnapshot(ReadOnlySpan<byte> snapshot)
+    public void LoadSnapshot(ReadOnlySpan<byte> snapshot, int? networkStep = null)
     {
         WaitIdle();
         ClassicMatch.LoadSnapshot(snapshot, _ram, _presentation.StepState);
+        if (networkStep is int step)
+        {
+            _stepId = step;
+            _presentation.Sprites?.Players?.BeginNetworkStep(step);
+        }
         lock (_gate) _ram.CopyTo(_doneRam, 0);
     }
 
@@ -333,8 +385,18 @@ public sealed class PpuFrameSource : IDisposable
     public ReadOnlySpan<byte> ApuRegisters => _apu.Registers;
 
     // Presentation only. Negative words travel alongside register writes in the same frame queue.
-    public void ObserveAudio() => _apu.Requested = (sound, music) =>
-        _writeTarget.Add(Audio.SoundMix.Request(sound, music, _ram[0x55A]));
+    public void ObserveAudio()
+    {
+        _apu.Requested = (sound, music) =>
+            _writeTarget.Add(Audio.SoundMix.Request(sound, music, _ram[0x55A], _presentation.StepState.ReplayEnabled));
+        // A newly skipped kickoff can be the only start request for a whole half.
+        // Preserve persistent changes only, without replaying effects or APU writes.
+        _skippedMusic.Requested = (sound, music) =>
+        {
+            if (music || sound == 0 || sound >= 0xFC)
+                _carry.Add(Audio.SoundMix.Request(sound, music, _ram[0x55A], _presentation.StepState.ReplayEnabled));
+        };
+    }
 
     internal void ObserveAudio(Audio.SoundMix mix)
     {
@@ -399,34 +461,51 @@ public sealed class PpuFrameSource : IDisposable
     public long Steps { get; private set; }
     public long Frames => _presentation.Frames;
     public int Queued { get { lock (_gate) return _frames.Count; } }
+    internal int WaitingForDisplay => _latest == null ? 0 : 1;
+    internal long PresentedStep => _lastPresented;
+    internal long StepStartedAt { get; private set; }
 
     /// <summary>One logic step with the four pad bytes on the calling thread; its frames join the queue.</summary>
-    public void Step(ReadOnlySpan<byte> pads)
+    public void Step(ReadOnlySpan<byte> pads) => Step(pads, Steps, 0);
+
+    internal void Step(ReadOnlySpan<byte> pads, long step, long at)
     {
         WaitIdle();
+        (_stepId, _stepAt) = (step, at);
         RunStep(pads);
         Steps++;
     }
 
     /// <summary>E25.u: one logic step that draws nothing and makes no sound (<see cref="ClassicPresentation.Quiet"/>): the network picture
     /// runs the session's re-simulated and skipped steps so its VRAM and field layer follow the session's run (a missed full upload of
-    /// the field after a goal left the stadium screen's tiles on the field). The queue, the carried writes and the APU shadow stay.</summary>
-    public void StepQuietly(ReadOnlySpan<byte> pads)
+    /// the field after a goal left the stadium screen's tiles on the field). Only new steps can carry persistent
+    /// music requests forward. Replays always leave the audio queue and the APU shadow alone.</summary>
+    public void StepQuietly(ReadOnlySpan<byte> pads, bool preserveMusic = false)
     {
         WaitIdle();
         _presentation.Quiet = true;
-        try { _presentation.Step(_ram, _rom, pads, null, null); }
+        BeginHighlightStep();
+        _presentation.CaptureCorrections = _presentation.StepState.ReplayEnabled || _recordPlay;
+        try
+        {
+            _presentation.Step(_ram, _rom, pads, CaptureCorrection, preserveMusic ? _skippedMusic : null);
+            EndHighlightStep();
+        }
         finally
         {
-            _presentation.Quiet = false;
+            _presentation.StepState.Facts = null;
+            _presentation.Quiet = _presentation.CaptureCorrections = false;
             lock (_gate) _ram.CopyTo(_doneRam, 0);
         }
     }
 
     /// <summary>Starts one logic step on the worker thread (<see cref="WaitFrame"/> returns its frames).</summary>
-    public void Begin(ReadOnlySpan<byte> pads)
+    public void Begin(ReadOnlySpan<byte> pads) => Begin(pads, 0);
+
+    internal void Begin(ReadOnlySpan<byte> pads, long at)
     {
         WaitIdle();
+        (_stepId, _stepAt) = (Steps, at);
         if (_pads.Length != pads.Length) _pads = new byte[pads.Length];
         pads.CopyTo(_pads);
         Steps++;
@@ -455,24 +534,51 @@ public sealed class PpuFrameSource : IDisposable
         }
     }
 
-    /// <summary>Drops the queued frames (after a fast-forward); their APU writes are appended to
-    /// <paramref name="writes"/> so the synth state follows the skipped frames.</summary>
-    /// <summary>Drops the oldest finished frames until at most <paramref name="keep"/> are queued (E25.n: a netplay burst after a hold
-    /// skips only what it must); their APU writes go to <paramref name="writes"/>; the writes of the frame being built stay.</summary>
-    public void DropOldest(int keep, List<int> writes)
+    // Network steps run synchronously. Compact the finished queue once per burst.
+    // The next retained frame owns all intervening writes in their original order.
+    internal int TrimNetworkBurst(int due, List<int> skipped)
     {
+        int count = Queued;
+        int drops = NetFrameQueue.Drops(count, due);
+        if (drops == 0) return 0;
         WaitIdle();
-        while (_frames.Count > keep)
+        // A step has at most three pictures. Older frames cannot win any of
+        // the six available slots, even after an unusually long stall.
+        int tail = Math.Min(count, NetFrameQueue.Limit * 3);
+        Span<long> steps = stackalloc long[tail];
+        Span<bool> keep = stackalloc bool[tail];
+        int index = tail - count;
+        foreach (Frame frame in _frames)
+        {
+            if (index >= 0) steps[index] = frame.Step;
+            index++;
+        }
+        NetFrameQueue.Select(steps, _lastPresented, count - drops, keep);
+        skipped.Clear();
+        for (int i = tail - count; i < tail; i++)
         {
             Frame f = _frames.Dequeue();
-            writes.AddRange(f.Writes);
-            Release(f);
+            if (i < 0 || !keep[i])
+            {
+                skipped.AddRange(f.Writes);
+                Release(f);
+                continue;
+            }
+            if (skipped.Count != 0)
+            {
+                f.Writes.InsertRange(0, skipped);
+                skipped.Clear();
+            }
+            _frames.Enqueue(f);
         }
+        return drops;
     }
 
+    /// <summary>Drop the queued frames after a fast-forward, optionally retaining their APU writes.</summary>
     public void DropQueued(List<int>? writes = null)
     {
         WaitIdle();
+        ClearDisplay();
         while (_frames.Count > 0)
         {
             Frame f = _frames.Dequeue();
@@ -503,6 +609,81 @@ public sealed class PpuFrameSource : IDisposable
             if (_frames.Count == 0) return false;
             f = _frames.Dequeue();
         }
+        writes?.AddRange(f.Writes);
+        CopyPicture(f, ref indices, colours, grow);
+        return true;
+    }
+
+    internal void ClearDisplay()
+    {
+        if (_first != null) Release(_first);
+        if (_latest != null) Release(_latest);
+        _first = _latest = null;
+        _deferred = _overloaded = _previousBurst = false;
+        _consumed = 0;
+        _lastPresented = -1;
+    }
+
+    // Audio always follows the console clock. The main thread can keep one distinct
+    // field step for a spare render callback without re-running it or its audio.
+    internal bool ConsumeFrame(List<int> writes)
+    {
+        writes.Clear();
+        Frame frame;
+        lock (_gate)
+        {
+            if (_frames.Count == 0) return false;
+            frame = _frames.Dequeue();
+        }
+        writes.AddRange(frame.Writes);
+        _consumed++;
+        if (_latest != null)
+        {
+            bool continuous = frame.Field && _latest.Field && frame.Width == _latest.Width && frame.Height == _latest.Height;
+            bool newer = frame.Step != _latest.Step;
+            if (!continuous || (_deferred && newer) || (_first != null && newer) || (_previousBurst && _consumed > 1))
+            {
+                // Consecutive bursts, a third step or a new step before the spare
+                // callback mean overload. Don't defer across transitions either.
+                if (_first != null) Release(_first);
+                _first = null;
+                _overloaded = true;
+            }
+            if (newer && !_overloaded && _latest.Step != _lastPresented)
+                _first = _latest;
+            else Release(_latest);
+        }
+        _deferred = false;
+        _latest = frame;
+        return true;
+    }
+
+    // Once per render callback, including those with no new console frame due.
+    internal bool PresentFrame(ref byte[] indices, byte[] colours, bool recovering = false)
+    {
+        _previousBurst = _consumed > 1;
+        _consumed = 0;
+        _overloaded = false;
+        // After a network trim a newer step can already be queued for the
+        // next tick. Do not defer the current endpoint into that collision.
+        // When the next tick repeats the same step, the spare slot is safe.
+        if (recovering && _first != null && _frames.TryPeek(out Frame? next) && next.Step != _latest!.Step)
+        {
+            Release(_first);
+            _first = null;
+        }
+        Frame? frame = _first ?? _latest;
+        if (frame == null) return false;
+        _deferred = _first != null;
+        _first = null;
+        if (!_deferred) _latest = null;
+        (_lastPresented, StepStartedAt) = (frame.Step, frame.At);
+        CopyPicture(frame, ref indices, colours, true);
+        return true;
+    }
+
+    private void CopyPicture(Frame f, ref byte[] indices, byte[]? colours, bool grow)
+    {
         int pixels = f.Width * f.Height;
         if (indices.Length < pixels)
         {
@@ -514,13 +695,12 @@ public sealed class PpuFrameSource : IDisposable
         TakenHeight = f.Height;
         TakenContent = f.Content;
         TakenField = f.Field;
+        CameraX = f.CameraX;
         TakenStadium = f.Stadium;
         if (colours != null) Buffer.BlockCopy(f.Colours, 0, colours, 0, ExtraColours);
         _takenArt.Clear();
         _takenArt.AddRange(f.Art);
-        writes?.AddRange(f.Writes);
         Release(f);
-        return true;
     }
 
     /// <summary>Ends the worker thread (after the step it is running).</summary>
@@ -615,12 +795,15 @@ public sealed class PpuFrameSource : IDisposable
             _facts.Clear();
             var crowd = _presentation.StadiumSkin;
             if (_referee != null || (field && (Hud != null || _supporters || crowd?.HasReactions == true))) state.Facts = _facts;
+            BeginHighlightStep();
             _presentation.Step(_ram, _rom, pads, Enqueue, _apu);
+            EndHighlightStep();
+            if (state.Replay.Playing) return;
             if (field && state.Pause == 0) crowd?.ObserveCrowd(_ram, _facts);
             if (field && state.Pause == 0 && _supporters && CrowdCue(_facts) is { } cue)
                 _carry.Add(Audio.SoundMix.Reaction(cue));
             if (field && state.Pause == 0) Hud?.Advance(_ram, _facts, state.Humans,
-                state.Rules is { EndlessShootout: false } ? state.Kick : null);
+                state.Rules is { EndlessShootout: false } ? state.Kick : null, state.Rules);
             if (_referee != null)
             {
                 try { _referee.Record(_ram, Humans, _facts); }
@@ -687,6 +870,30 @@ public sealed class PpuFrameSource : IDisposable
         Frame? f;
         lock (_gate) _free.TryPop(out f);
         f ??= new Frame(_pixels);
+        (f.Step, f.At) = (_stepId, _stepAt);
+        var state = _presentation.StepState;
+        var replay = state.Replay;
+        if (replay.Playing && (_history[replay.Index] ?? _scoreboard) is { } saved)
+            f.CopyPicture(saved);
+        else
+        {
+            Compose(frame, f);
+            HistoryFrame(replay)?.CopyPicture(f);
+            // A spectator can arrive too late for part or all of the play.
+            if (state.ReplayEnabled && _ram[0x59] == 5 && _ram[0x5E2] == 1)
+                (_scoreboard ??= new Frame(_pixels)).CopyPicture(f);
+        }
+        QueueAudio(f);
+    }
+
+    private void CaptureCorrection(PpuFrame frame)
+    {
+        var replay = _presentation.StepState.Replay;
+        if (HistoryFrame(replay) is { } saved) Compose(frame, saved);
+    }
+
+    private void Compose(PpuFrame frame, Frame f)
+    {
         if (_fill)
         {
             int canvas = Volatile.Read(ref _canvas), cw = canvas >> 16, ch = canvas & 0xFFFF;
@@ -709,10 +916,24 @@ public sealed class PpuFrameSource : IDisposable
         else if (_fill) ModernView.Art(_presentation, f.Width, f.Height, f.Art);
         else ModernView.Art(_presentation, f.Art);
         f.Field = _presentation.FieldViewRendered;
+        f.CameraX = null;
+        if (f.Field && _presentation.FrameRam[0x59] == 2)
+        {
+            int raw = _presentation.FrameRam[0xEC] | _presentation.FrameRam[0xED] << 8;
+            int width = f.Content.Width;
+            f.CameraX = (ModernView.DrawnOrigin(raw, 0, width, 1).Left,
+                ModernView.DrawnOrigin(_presentation.DrawCamera.X, 0, width, 1).Left);
+        }
         f.Stadium = _presentation.StadiumRendered && _modern;
-        if (_supporters)
+    }
+
+    private void QueueAudio(Frame f)
+    {
+        // A rollback can skip the pause request entirely. Carry the resulting state
+        // even on stadiums without a crowd, so every displayed frame can recover.
+        if (_supporters || _presentation.StepState.Rules != null)
             f.Writes.Add(_presentation.StepState.Pause != 0 ? Audio.SoundMix.Paused :
-                _presentation.StadiumSkin?.DrumStrike == true ? Audio.SoundMix.Strike : Audio.SoundMix.Running);
+                !_presentation.StepState.Replay.Playing && _supporters && _presentation.StadiumSkin?.DrumStrike == true ? Audio.SoundMix.Strike : Audio.SoundMix.Running);
         f.Writes.AddRange(_carry);
         _carry.Clear();
         _writeTarget = f.Writes;
@@ -723,10 +944,25 @@ public sealed class PpuFrameSource : IDisposable
     {
         public Frame(int pixels) => Pixels = new byte[pixels];
 
+        // Never repeat old sound requests, step numbers or timestamps.
+        public void CopyPicture(Frame source)
+        {
+            (Width, Height, Content) = (source.Width, source.Height, source.Content);
+            (Field, Stadium, CameraX) = (source.Field, source.Stadium, source.CameraX);
+            int size = Width * Height;
+            if (Pixels.Length < size) Pixels = new byte[size];
+            Buffer.BlockCopy(source.Pixels, 0, Pixels, 0, size);
+            source.Colours.CopyTo(Colours, 0);
+            Art.Clear();
+            Art.AddRange(source.Art);
+        }
+
         public byte[] Pixels;
+        public long Step, At;
         public int Width, Height;
         public (int X, int Y, int Width, int Height) Content;
         public bool Field, Stadium;
+        public (int Raw, int Shown)? CameraX;
         public readonly byte[] Colours = new byte[ExtraColours];       // E16.c: RGB of the indices 64-255 (T358 players)
         public readonly List<RgbPixel> Art = new();                     // E27.i: own-colour pixels over the frame (canvas places)
         public readonly List<int> Writes = new();

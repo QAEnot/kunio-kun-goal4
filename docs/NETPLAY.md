@@ -1,4 +1,4 @@
-# Netplay (protocol 13)
+# Netplay (protocol 16)
 
 Status: specification, milestone M2; E5.b-g implemented. Written by E5.a (2026-11-19), revised by E5.o (2026-12-08) for the new match flow (E13-E18) and
 the 12-player mode (E6.a, `research/notes/TWELVE_PLAYERS.md`). Implemented by the E5 leaves
@@ -64,7 +64,7 @@ has not completed authentication after 5 s is dropped.
 ## 3. Messages
 
 Every message starts with a 1-byte type. "B" = byte, "U16/U32/I32/U64" = integers, "S" = string (U8 length + UTF-8, ≤ 32 bytes for
-names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 5, E38.a: after both lineups one byte of simulation FPS (20, 30 or 60), then the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c), the super shot rule, 0 Original, 1 Hack (E23), and last the skill rule, 0 Original, 1 Hack (E32.f)), "Ser" = `Series`
+names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 7, E44.a, flags bit 6 disables goal replays. E22.af added the following fields: after both lineups one byte for the Minibattle win target (1–99, default 5), one byte of simulation FPS (20, 30 or 60), then the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c), the super shot rule, 0 Original, 1 Hack (E23), and last the skill rule, 0 Original, 1 Hack (E32.f)), "Ser" = `Series`
 binary form (`Series.Size` bytes, version 2). "Cmd" = a command (§8): B id (1..4), B length (0..61), argument bytes.
 
 The serializer is `Kunio.Game.Net.Messages.MessageCodec` (E5.c). A message is exactly its layout: trailing bytes, a truncated
@@ -72,7 +72,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 
 | Type | Name | Dir | Ch | Layout (after type) | Size |
 |---|---|---|---|---|---|
-| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 13 from E36.f, floor 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32), 4 B optional match reports (1 for v1) } | ≤ 70 + tail |
+| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 16 from E44.a, floor 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32), 4 B optional match reports (1 for v1) } | ≤ 70 + tail |
 | 0x02 | Challenge | S→C | 0 | 16 B server nonce, U32 room id | 21 |
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..64, E30.b), H32 server proof, 16 B reconnect token | 50 |
@@ -81,16 +81,19 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x11 | LobbyRequest | C→S | 0 | B action, B argument 1, B argument 2 (protocol 3, E24; actions and arguments below) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..8), U16 base revision, length (U16 for kind 8, B otherwise), bytes | ≤ 6407 |
-| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms), 2 × B mod team (E7.m), optional 20-byte Japan squad | 220-272 |
+| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms), 2 × B mod team (E7.m), optional 20-byte Japan squad | 221-273 |
 | 0x15 | Players | S→C | 0 | B count (0..64, E30.b), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), bit 4 spectator (E30.b), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 2241 |
 | 0x16 | ModList | S→C | 0 | B count (0..16), count × (S id, S version, B file count (1..255), files × (B path length, path: lower-case a-z 0-9 . _ - segments joined by /, no . or .., ≤ 96; U32 size ≤ 4 MiB; H32 SHA-256)); manifest.json among each mod's files (E7.w, protocol 5) | ≤ 8192 |
 | 0x17 | ModRequest | C→S | 0 | B mod, B file (indices into ModList), U32 offset (E7.w) | 7 |
 | 0x18 | ModChunk | S→C | 0 | B mod, B file, U32 offset, U16 length (0..4096), the bytes (E7.w) | ≤ 4105 |
 | 0x19 | ReportChunk | S→C | 0 | U32 offset, U32 total (1..131072), U16 length (1..4096), gzip JSON bytes in order, only for clients advertising reports v1 (E33.a) | ≤ 4107 |
+| 0x1A | RoomChat | both | 0 | S sender (server assigned), U16 length, UTF-8 bytes | ≤ 516 |
+| 0x1B | LockerPreview | both | 0 | B page, fixed page data (§5) | ≤ 22 |
 | 0x20 | Input | C→S | 1 | B human number (1..12), I32 first step, B count n (1..16), n × B pad byte, I32 last confirmed step seen (-1: none) | 11 + n |
 | 0x21 | Confirmed | S→C | 1 | I32 first step, B count n (1..8), n × (12 B inputs, B command count (0..12), commands as Cmd), B has hash (0/1), [I32 step, U64 hash] | 7 + 13n (+12) (+ commands) |
-| 0x22 | Ping | either | 1 | U32 sender time (ms), U32 echo time, I32 sender current step | 13 |
+| 0x22 | Ping | either | 1 | U32 sender time (ms), U32 reported RTT + 1 on request (0 unavailable) or echoed send time on reply, I32 sender current step | 13 |
 | 0x23 | CommandRequest | C→S | 0 | Cmd | ≤ 64 |
+| 0x24 | PlayerPings | S→C | 1 | U32 server time (ms), B highest included player ID (0..64), one U16 per ID from 1 to that ID (RTT + 1, 0 unavailable) | ≤ 133 |
 | 0x30 | ResyncRequest | C→S | 0 | I32 step of the mismatch, B reason (0 desync, 1 stuck: §9) | 6 |
 | 0x31 | State | S→C | 0 | I32 step, U16 length, snapshot (deflate, RFC 1951) (§7.3); inflated: `SnapshotSize` or `ExtendedSnapshotSize` bytes | ≈ 900 (E5.c: 815-882 over 90 s of play) |
 | 0x40 | Leave | either | 0 | B reason (§10; 0 = quit) | 2 |
@@ -254,6 +257,8 @@ values for Japan's setup and apply career conditions in both halves.
 
 ### Standard lobby
 
+After a decisive Minibattle win the server returns both NextGame options to the draft with a fresh series. Draws, penalty modes and cooperative fixtures do not trigger this limit.
+
 The server owns the `MatchConfig` and the `Series`; clients show them with the E14/E18 screens and send edits. Phases (LobbyState B
 phase):
 
@@ -273,7 +278,11 @@ phase):
 - **Start**: when the host asks in phase 2 and every human of the line-ups is ready. The server draws a 16-bit seed, builds the match
   (`MatchStarter.Start(config, rom, seed)`, plus `MatchRules(config)` with held breaks), and sends Start with `Cfg`, `Ser`, seed and
   the start state hash; each client builds the same match and must get the same hash (else `Reject(StartMismatch)`).
-- PK tournament and PK training are `MatchConfig` modes and go the same way.
+- Minibattle uses the room's win target (1–99, default 5). A draw adds a game and no wins. The target must exceed
+  both win counts when editing an ongoing series. Bans stay fixed after the first game, including a draw.
+  Changing mode starts a fresh series. Once either side reaches the target, either next-game command opens the Room
+  with a fresh series. The result can carry the full series leaders for players who joined late.
+- PK tournament and PK training ignore the win target. Career progression follows the season.
 
 **Lobby rules** (E5.e, `Kunio.Game.Net.Lobbies.Lobby`):
 - Human numbers are dense per team (team t holds 2i + 1 + t for i below its human count, as `MatchConfig` line-ups expect) and
@@ -334,6 +343,17 @@ phase):
   - *After the draft.* Team select (E20.l) and Tactics (E20.m) follow unchanged; in Tactics a captain may still rearrange the own
     humans (MenuEdit 5). Result → Room (MenuEdit 6, 1) keeps the teams for the next draft, ready flags clear; the host's settings
     stay in the Room as before (the host drafts only as a captain).
+- Room chat (E42.ae) runs throughout every phase, including held breaks. The physical backquote key opens or hides
+  the panel, Enter sends and Esc closes. The server relays plain single lines of up to 160 UTF-16 code units to every
+  lobby member including list players, full spectators and the sender. Sender names come from the roster. The limit
+  is five lines per peer in three seconds. The client keeps the latest 100 lines for this visit. A new connection
+  receives no backlog. Floor-only peers are outside the lobby.
+- Seated players follow team selection and their captain's locker read-only. Only the captain publishes LockerPreview
+  in Tactics or a held break, only to the same side. These pictures never apply settings or commands. The client
+  sends changes at up to 20 Hz and refreshes once per second. Page 0 is the menu (cursor, refused), 1 tactics
+  (stage, yes, formation, assignment position, card, plan row, plan, edited rows, six current and six original
+  characters), 2 kit (item, field, keeper), 3 music (U16 group, U16 row). Fields are bytes unless specified.
+  Local albums and favourites may differ. The normal vote takes precedence during a break.
 - Team select order: side 0's captain picks, then readies (a captain cannot ready without a pick); then side 1's captain picks.
   A side without humans is decided by the host.
 - A player who leaves in Team select or Tactics sends the lobby back to the Room; in Match and Result the number of one who drops
@@ -354,8 +374,7 @@ phase):
   (`KitPick.RandomAgainst`, the server's random source) once its team is picked, and again whenever a captain's pick comes to clash
   with it; two humans' clashing picks (both teams picked) set the clash flag of LobbyState: Team select does not move to Tactics and
   Start is refused ("kits clash") until a captain changes; no automatic change of either side (developer 2026-12-09). Without the
-  table the picks go out as chosen and no clash is checked; 4 Autoban = empty (draws `AutobanCount` bans, before
-  the first game, host or a captain); 5 Line-up = B side, B formation, 6 B characters, 6 B controllers, B captain (that side's
+  table the picks go out as chosen and no clash is checked; 4 Autoban = empty (the server already drew the bans on transition from Room, repeated requests from the host or a captain keep those bans until the first game); 5 Line-up = B side, B formation, 6 B characters, 6 B controllers, B captain (that side's
   captain, or the host for a side without humans; without Cfg flag bit 5 it may move only itself, and handing over the captaincy
   is allowed); 6 Next game = B 0 next game / 1 end the series (host). Every edit must carry the current revision.
 
@@ -388,6 +407,13 @@ input for k, at most 3 steps (`ServerCore.EarlySteps`) ahead of the deadline: ea
 every client (rollback depth at RTT 40: 2.5 → 1.4 steps, `tasks/E25-review-fixes/m-early-confirm/NOTES.md`). Ping reports the
 deadline's step (`ServerCore.DeadlineStep`: the next step to confirm less the steps confirmed early whose deadline has not come), so
 the clients' lead below follows the deadline and does not chase the early confirmations.
+
+**Displayed ping (E42.af).** Clients report their latest median RTT to the room server in the unused request echo
+field. This includes the relay path. Each authenticated client controls only its own display value (0–10000 ms).
+The server sends a complete PlayerPings snapshot once a second to reporting peers. Older clients send zero and
+receive the usual replies. Older servers ignore the request field. Reports and snapshots expire after three seconds.
+Clients discard out-of-order snapshots and use local timing for their own row. These values never drive simulation,
+health, matchmaking or clock sync. The draft and waiting lists show milliseconds. Hold Tab for the roster in a match.
 
 **Client clock sync.** Ping every 250 ms carries times both ways; RTT = median of the last 9 samples; server time = local time +
 offset (offset from the sample with the smallest RTT).
@@ -486,10 +512,23 @@ first and the confirmed simulation of a step write differently in 0.2 % of the s
 100 ms (numbers in `tasks/E5-netplay/n-audio-rollback/NOTES.md`).
 
 ### 7.3 Snapshot and hash
-- The snapshot is `ClassicMatch.SaveState()`: the 2 KiB RAM, the step-state flags, pause, penalty kick and the T358 pass state
+- The snapshot is `ClassicMatch.SaveState()`: the 2 KiB RAM, the step-state flags, pause, penalty kick and the pass, super shot, goal replay and skill states
   (`ClassicMatch.SnapshotSize`), plus `HumanControl` in extended matches (E6.b). Settings (`MatchRules`, view rule, sound image)
   are not in it: every peer derives them from `Cfg`.
 - The hash is `ClassicMatch.Hash()`. Each Core extension that adds state must add it to both.
+
+### 7.4 Goal replay
+
+The room host controls goal replays (enabled by default). Simulation 18 records the rolling
+frame cursor, elapsed replay frames, scorer input slot and phase in six bytes. The field clock
+and gameplay stop after the goal board. Each captured console frame is shown four times, up
+to 1200 frames. The server applies the same A/Start edges as the clients. A classic scorer
+owns a pad slot, mapped through the start lineup. An extended scorer owns a human number.
+No additional network messages or video data are required.
+
+Clients store their last 300 rendered pitch frames and replace corrected frames during
+resimulation. A late viewer without the full play can see the scoreboard for missing frames.
+Everyone resumes on the same step, including players who have no local recording.
 
 ## 8. Commands
 

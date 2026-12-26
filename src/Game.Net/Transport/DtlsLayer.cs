@@ -24,6 +24,11 @@ namespace Kunio.Game.Net.Transport
         private const int Suite = CipherSuite.TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256;
         private static readonly byte[] Identity = { 75, 78, 49 };
         private readonly Func<RoomKey> _key;
+        internal InviteBook? Invitations { get; set; }
+        internal RoomKey? Ticket(IPEndPoint remote)
+        {
+            lock (_links) return _links.TryGetValue(Address(remote), out var link) ? link.Ticket : null;
+        }
         private readonly DtlsVerifier? _verifier;
         private readonly Action<IPEndPoint, byte[]> _send;
         private readonly Dictionary<IPEndPoint, Link> _links = new Dictionary<IPEndPoint, Link>();
@@ -72,7 +77,7 @@ namespace Kunio.Game.Net.Transport
                 {
                     var tls = request == null
                         ? new DtlsClientProtocol().Connect(new Client(key), link)
-                        : new DtlsServerProtocol().Accept(new Server(key), link, request);
+                        : new DtlsServerProtocol().Accept(new Server(new Keys(key, Invitations, link)), link, request);
                     lock (link)
                     {
                         link.HandshakeDone();
@@ -228,6 +233,7 @@ namespace Kunio.Game.Net.Transport
         private class Link : Sender, DatagramTransport
         {
             private readonly BlockingCollection<byte[]> _queue = new BlockingCollection<byte[]>(16);
+            internal RoomKey? Ticket;
             internal volatile DtlsTransport? Tls;
             private long _lastSeen;
             internal long LastSeen
@@ -264,7 +270,8 @@ namespace Kunio.Game.Net.Transport
 
         private sealed class Client : PskTlsClient
         {
-            internal Client(RoomKey key) : base(new BcTlsCrypto(), Identity, key.CopyForDtls()) { }
+            internal Client(RoomKey key) : base(new BcTlsCrypto(), key.TicketId == null ? Identity :
+                System.Text.Encoding.ASCII.GetBytes("KN2" + key.TicketId), key.CopyForDtls()) { }
             protected override ProtocolVersion[] GetSupportedVersions() => new[] { ProtocolVersion.DTLSv12 };
             protected override int[] GetSupportedCipherSuites() => new[] { Suite };
             public override int GetHandshakeTimeoutMillis() => TimeoutMs;
@@ -272,7 +279,7 @@ namespace Kunio.Game.Net.Transport
 
         private sealed class Server : PskTlsServer
         {
-            internal Server(RoomKey key) : base(new BcTlsCrypto(), new Keys(key)) { }
+            internal Server(Keys keys) : base(new BcTlsCrypto(), keys) { }
             protected override ProtocolVersion[] GetSupportedVersions() => new[] { ProtocolVersion.DTLSv12 };
             protected override int[] GetSupportedCipherSuites() => new[] { Suite };
             public override int GetHandshakeTimeoutMillis() => TimeoutMs;
@@ -281,9 +288,24 @@ namespace Kunio.Game.Net.Transport
         private sealed class Keys : TlsPskIdentityManager
         {
             private readonly RoomKey _key;
-            internal Keys(RoomKey key) => _key = key;
+            private readonly InviteBook? _invitations;
+            private readonly Link _link;
+            internal Keys(RoomKey key, InviteBook? invitations, Link link)
+            {
+                _key = key;
+                _invitations = invitations;
+                _link = link;
+            }
             public byte[] GetHint() => Array.Empty<byte>();
-            public byte[] GetPsk(byte[] identity) => identity.AsSpan().SequenceEqual(Identity) ? _key.CopyForDtls() : null!;
+            public byte[] GetPsk(byte[] identity)
+            {
+                if (identity.AsSpan().SequenceEqual(Identity)) return _key.CopyForDtls();
+                if (identity.Length != 11 || _invitations == null) return null!;
+                string name = System.Text.Encoding.ASCII.GetString(identity);
+                if (!name.StartsWith("KN2", StringComparison.Ordinal)) return null!;
+                _link.Ticket = _invitations.Lookup(name.Substring(3));
+                return _link.Ticket?.CopyForDtls() ?? null!;
+            }
         }
     }
 }

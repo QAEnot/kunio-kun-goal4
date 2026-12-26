@@ -15,6 +15,58 @@ namespace Kunio.Client.Ui;
 /// </summary>
 public abstract partial class UiScreenView : Control
 {
+    private HBoxContainer? _commands;
+    private GameButton? _backKey, _startKey;
+    private int _topMargin;
+    internal void ReserveTop(int height)
+    {
+        if (_topMargin == height) return;
+        _topMargin = height;
+        Layout();
+    }
+
+    private bool CanPoint => (ReadPads || Screen is Screens.JoinMenuScreen { Editing: >= 0 }) && (Overlay || !PadReader.Blocked);
+
+    private void AddCommands()
+    {
+        // These screens already expose every action on the canvas, including summary pagination.
+        if (Screen is BootMenuScreen or Screens.IntroScreen or Screens.WaitingScreen or UiDemoScreen
+            or Screens.InformationScreen or Screens.ForecastScreen or Screens.RoomInfoScreen or Screens.ResultsScreen or Screens.HighlightScreen) return;
+        _commands = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        _commands.AddThemeConstantOverride("separation", 4);
+        AddChild(_commands);
+        GameButton Key(string label, byte bits)
+        {
+            var key = new GameButton { Caption = label, PlayClick = false };
+            key.Pressed += () =>
+            {
+                if (CanPoint && !Busy) Screen.Command(bits);
+            };
+            _commands.AddChild(key);
+            return key;
+        }
+        Key("◀", PadBits.Left);
+        Key("▶", PadBits.Right);
+        bool readOnly = Screen is Screens.RoomSettingsScreen { ReadOnly: true };
+        if (!readOnly)
+        {
+            Key("▲", PadBits.Up);
+            Key("▼", PadBits.Down);
+        }
+        _backKey = Key(Screen.Text["common.back"], PadBits.B);
+        if (!readOnly) Key("OK", PadBits.A);
+        if (Screen is Screens.DraftScreen or Screens.MusicScreen or Screens.StatisticsScreen
+            or Screens.CareerScreen or Net.CoopScreen) Key("SELECT", PadBits.Select);
+        if (Screen is Screens.RoomSettingsScreen && !readOnly)
+            _startKey = Key(Screen.Text["ui.apply"], PadBits.Start);
+        else if (!readOnly && Screen is not (Screens.SettingsMenuScreen or Screens.JoinMenuScreen or Screens.StatisticsScreen))
+            Key("START", PadBits.Start);
+        AddExtraCommands(_commands);
+        _commands.MinimumSizeChanged += Layout;
+    }
+
+    protected virtual void AddExtraCommands(HBoxContainer bar) { }
+
     private UiCanvas _canvas = null!;
     private PadReader _reader = null!;
     private NesPalette _palette = null!;
@@ -24,6 +76,7 @@ public abstract partial class UiScreenView : Control
     private Image _image = null!;
     private ImageTexture _texture = null!;
     private byte[] _rgb = Array.Empty<byte>();
+    private byte[] _dragLabel = Array.Empty<byte>();
     private readonly byte[] _extra = new byte[192 * 3];                     // E18.f: RGB of the indices 64-255 (the navy background)
     private MenuSprites? _sprites;
     private readonly byte[] _pads = new byte[PadBindings.Pads];
@@ -116,6 +169,10 @@ public abstract partial class UiScreenView : Control
             MouseFilter = MouseFilterEnum.Ignore };
         AddChild(_rect);
         Screen = CreateScreen(Settings);
+        AddCommands();
+        MouseExited += () => Screen.GestureOwner.ClearPointer();
+        GetWindow().FocusExited += CancelMouse;
+        TreeExiting += () => GetWindow().FocusExited -= CancelMouse;
         Screen.Sound += sound => Kunio.Client.Audio.MenuMusic.Effect(this, sound);   // E22.h
         if (Tune != 0 && ReadPads) Kunio.Client.Audio.MenuMusic.Want(this, Tune, MusicKey);
         Redraw();
@@ -124,12 +181,26 @@ public abstract partial class UiScreenView : Control
         if (_readyStarted != 0) _readyEnded = Time.GetTicksUsec();
     }
 
+    private void CancelMouse()
+    {
+        Screen.GestureOwner.CancelGesture();
+        MouseDefaultCursorShape = CursorShape.Arrow;
+    }
+
     public override void _Process(double delta)
     {
+        if (!CanPoint || Busy || !IsVisibleInTree()) Screen.GestureOwner.CancelGesture();
+        else Screen.GestureOwner.AdvanceGesture(delta);
         if (_readyEnded != 0)
         {
             GD.Print($"KUNIO STARTUP menu={Name} setupUs={_readyEnded - _readyStarted} toProcessUs={Time.GetTicksUsec() - _readyEnded}");
             _readyEnded = 0;
+        }
+        if (_commands != null)
+        {
+            _commands.Visible = CanPoint && !Busy && Screen.PointerPad >= 0;
+            _backKey!.Caption = Screen.Text["common.back"];
+            if (_startKey != null) _startKey.Caption = Screen.Text["ui.apply"];
         }
         _busy?.Advance(delta);
         if (ReadPads)
@@ -137,7 +208,7 @@ public abstract partial class UiScreenView : Control
             if (!_reading) _reader.IgnoreHeld();                                // E25.aa: e.g. Esc or Enter that ended a text edit
             _reader.Steering = Screen.Owners;                                   // E25.aa: menu keys bound on pads that do not steer are the menu's
             for (int pad = 0; pad < PadBindings.Pads; pad++) _pads[pad] = _reader.Current(pad);
-            if (_busy == null) Screen.Update(_pads);
+            if (_busy == null) Screen.Update(_pads, delta);
             else if (_busy.Handle(_pads[0])) return;
         }
         _reading = ReadPads;
@@ -148,14 +219,61 @@ public abstract partial class UiScreenView : Control
     /// click chooses.</summary>
     public override void _GuiInput(InputEvent e)
     {
-        if (!ReadPads || !Overlay && PadReader.Blocked) return;
-        bool click = e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left };
-        if (!click && e is not InputEventMouseMotion) return;
-        Vector2 at = ((InputEventMouse)e).Position - _rect.Position;
+        if (!CanPoint || e is not InputEventMouse mouse) return;
+        var owner = Screen.GestureOwner;
+        if (mouse is InputEventMouseButton { Pressed: true } button && button.ButtonIndex != MouseButton.Left)
+        {
+            if (Busy) return;
+            if (owner.Holding) { CancelMouse(); AcceptEvent(); return; }
+            byte key = button.ButtonIndex switch
+            {
+                MouseButton.Right => PadBits.B,
+                MouseButton.WheelUp => PadBits.Up,
+                MouseButton.WheelDown => PadBits.Down,
+                MouseButton.WheelLeft => PadBits.Left,
+                MouseButton.WheelRight => PadBits.Right,
+                _ => 0
+            };
+            if (key != 0) { Screen.Command(key); AcceptEvent(); }
+            return;
+        }
         if (_rect.Size.X <= 0 || _rect.Size.Y <= 0) return;
-        int x = (int)(at.X * _canvas.Width / _rect.Size.X), y = (int)(at.Y * _canvas.Height / _rect.Size.Y);
-        if (x < 0 || y < 0 || x >= _canvas.Width || y >= _canvas.Height) return;
-        if (_busy?.Pointer(x, y, click) ?? Screen.Pointer(x, y, click)) AcceptEvent();
+        Vector2 at = mouse.Position - _rect.Position;
+        int x = (int)Math.Floor(at.X * _canvas.Width / _rect.Size.X);
+        int y = (int)Math.Floor(at.Y * _canvas.Height / _rect.Size.Y);
+        bool inside = x >= 0 && y >= 0 && x < _canvas.Width && y < _canvas.Height;
+        if (mouse is InputEventMouseButton { ButtonIndex: MouseButton.Left } left)
+        {
+            if (left.Pressed && inside)
+            {
+                if (_busy != null) _busy.Pointer(x, y, true);
+                else owner.BeginGesture(x, y);
+            }
+            else if (!left.Pressed && owner.Holding) owner.EndGesture(x, y);
+            else return;
+            MouseDefaultCursorShape = CursorShape.Arrow;
+            AcceptEvent();
+            return;
+        }
+        if (mouse is not InputEventMouseMotion motion) return;
+        if (owner.Holding && (motion.ButtonMask & MouseButtonMask.Left) == 0) owner.CancelGesture();
+        if (owner.Holding)
+        {
+            bool valid = owner.MoveGesture(x, y);
+            MouseDefaultCursorShape = !owner.Dragging ? CursorShape.PointingHand : valid ? CursorShape.CanDrop : CursorShape.Forbidden;
+            AcceptEvent();
+            return;
+        }
+        if (!inside)
+        {
+            owner.ClearPointer();
+            MouseDefaultCursorShape = CursorShape.Arrow;
+            return;
+        }
+        bool active = _busy?.Pointer(x, y, false) ?? Screen.Pointer(x, y, false);
+        bool drag = !Busy && owner.DraggableAt(x, y);
+        MouseDefaultCursorShape = drag ? CursorShape.Drag : active ? CursorShape.PointingHand : CursorShape.Arrow;
+        if (active || drag) AcceptEvent();
     }
 
     /// <summary>E25.aa: what is held now reads as released until let go (a key that a rebind took, Esc that left a page).</summary>
@@ -185,7 +303,15 @@ public abstract partial class UiScreenView : Control
         Screen.Render(_canvas);
         Recolour(_extra);
         _palette.ToRgb(_canvas.Pixels, _rgb, _extra);
+        // The carried label must stay above player sprites, including the face at the drop site.
+        var label = Screen.GestureOwner.DragLabel;
+        int stride = label.Width * 3;
+        if (_dragLabel.Length < stride * label.Height) _dragLabel = new byte[stride * label.Height];
+        for (int i = 0; i < label.Height; i++)
+            Buffer.BlockCopy(_rgb, ((label.Y + i) * _canvas.Width + label.X) * 3, _dragLabel, i * stride, stride);
         _sprites?.Draw(_rgb, _canvas.Width, _canvas.Height, _canvas.Objects);
+        for (int i = 0; i < label.Height; i++)
+            Buffer.BlockCopy(_dragLabel, i * stride, _rgb, ((label.Y + i) * _canvas.Width + label.X) * 3, stride);
         Finish(_rgb);
         _busy?.Draw(_rgb, _canvas.Width, _palette, _extra);
         // BusyPanel halves the picture brightness behind its dialog, including the surrounding margins.
@@ -195,6 +321,7 @@ public abstract partial class UiScreenView : Control
     }
 
     public UiCanvas Canvas => _canvas;
+    protected Rect2 CanvasRect => _rect.GetRect();
 
     /// <summary>E18.q: sets this frame's RGB of canvas indices 64-255 (<paramref name="extra"/>: 3 bytes each from index 64) before the
     /// canvas is coloured; the fixed ones (<see cref="UiColors"/>) are already there.</summary>
@@ -209,11 +336,21 @@ public abstract partial class UiScreenView : Control
     private void Layout()
     {
         Vector2 size = Size;
+        if (_commands != null)
+        {
+            Vector2 bar = _commands.GetCombinedMinimumSize();
+            _commands.Size = bar;
+            float k = Math.Min(1, size.X / Math.Max(1, bar.X));
+            _commands.Scale = Vector2.One * k;
+            _commands.Position = new Vector2((size.X - bar.X * k) / 2, size.Y - bar.Y * k - 3).Floor();
+            size.Y -= bar.Y * k + 6;
+        }
+        size.Y -= _topMargin;
         float fit = Math.Min(size.X / _canvas.Width, size.Y / _canvas.Height);
-        float scale = Settings.IntegerScaling ? Math.Max(1, (int)fit) : Math.Max(fit, 0.25f);
+        float scale = Settings.IntegerScaling && fit >= 1 ? (int)fit : Math.Max(fit, 0.25f);
         var shown = new Vector2(_canvas.Width * scale, _canvas.Height * scale).Floor();
         _rect.Size = shown;
-        _rect.Position = ((size - shown) / 2).Floor();
+        _rect.Position = ((size - shown) / 2).Floor() + Vector2.Down * _topMargin;
     }
 
     // Without a pack palette (the ROM developer option): grey levels by the NES brightness row, enough to read the screen.

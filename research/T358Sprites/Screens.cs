@@ -20,11 +20,12 @@ public static class Screens
             ("menus", Menus),
             ("locker", Locker),
             ("match", Match),
+            ("results", Results),
             ("pk", PenaltyTournament),
         };
         foreach (var (name, script) in runs)
         {
-            if (only != null && only != name) continue;
+            if (only == null ? name == "results" : only != name) continue;
             var t = new Tour(rom, outDir, name);
             try { script(t); }
             catch (InvalidOperationException e) { Console.WriteLine($"{name}: stopped: {e.Message}"); t.Shot("stopped"); }
@@ -110,9 +111,16 @@ public static class Screens
         Play(t, "m", 60000, tie: true);
     }
 
+    // Optional short path to the post-match cue. The normal tour forces a draw instead.
+    private static void Results(Tour t)
+    {
+        ToLocker(t);
+        Play(t, "r", 10000, win: true);
+    }
+
     /// <summary>Runs the match flow: field screens 00/01-00/05 are skipped (one shot each), every other new screen is shot;
     /// the locker room is left with Start of both; the clock is poked to 0:02 at every half's start.</summary>
-    private static void Play(Tour t, string tag, long limit, bool tie = false)
+    private static void Play(Tour t, string tag, long limit, bool tie = false, bool win = false)
     {
         int last = -1, half = -1, kicks = 0;
         var seen = new HashSet<int>();
@@ -131,6 +139,8 @@ public static class Screens
             if (series && kicks >= 8) break;
             if (!series && field && t.M.Ram[0x559] != half && screen == 0x0002) { half = t.M.Ram[0x559]; t.Clock(2); }
             if (tie && field) { t.M.Poke(0x52E, 0); t.M.Poke(0x52F, 0); }   // the score (T358-MATCH.md "HUD" inputs): forces a draw
+            if (win && field) { t.M.Poke(0x52E, 1); t.M.Poke(0x52F, 0); }
+            if (win && screen == 0x000A) { t.Idle(1200); break; }
             if ((!field || screen == 0x0001) && t.M.Frames % 120 == 0) { t.Press(A, 2); continue; }
             t.Frames(1);
         }
@@ -169,6 +179,19 @@ public static class Screens
         public T358Machine M { get; }
         public int Count { get; private set; }
         public int Screen => M.Ram[0x58] << 8 | M.Ram[0x59];
+        private readonly bool _traceMusic = Environment.GetEnvironmentVariable("KUNIO_T358_MENU_CUES") == "1";
+        private int _lastCue = -1;
+
+        private void RunFrame()
+        {
+            M.RunFrame();
+            if (!_traceMusic) return;
+            byte tune = M.Read(0x6000); // E14.h.5, the T358 driver moved its state from $0700 to $6000.
+            int cue = Screen << 8 | tune;
+            if (_lastCue == cue) return;
+            _lastCue = cue;
+            Console.WriteLine($"{_run} {M.Frames} screen={Screen:X4} tune={tune:X2}");
+        }
 
         public Tour(byte[] rom, string dir, string run)
         {
@@ -184,7 +207,7 @@ public static class Screens
         {
             for (int i = 0; i < n; i++)
             {
-                M.RunFrame();
+                RunFrame();
                 if (!keep) M.Pads[0] = M.Pads[1] = 0;
             }
             M.Pads[0] = M.Pads[1] = 0;
@@ -199,7 +222,7 @@ public static class Screens
             {
                 M.Pads[0] = (byte)(port != 1 ? pad : 0);
                 M.Pads[1] = (byte)(port != 0 ? pad : 0);
-                M.RunFrame();
+                RunFrame();
             }
             M.Pads[0] = M.Pads[1] = 0;
             Frames(30);

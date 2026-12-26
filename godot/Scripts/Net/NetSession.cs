@@ -100,7 +100,7 @@ public static partial class NetSession
                 ? (config, seed, mod0, mod1) => ClassicNetMatch.Create(prg, config, seed, content.Teams.MatchRecords(config, prg, mod0, mod1))
                 : null,
             // The host's settings initialize the room's shot, skill and speed rules.
-            Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, shotRule: settings.ShotRule, skillRule: settings.SkillRule, simulationFps: settings.SimulationFps),
+            Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, viewRule: (Kunio.Game.Core.ClassicViewRule)settings.Screen, shotRule: settings.ShotRule, skillRule: settings.SkillRule, goalReplays: settings.GoalReplays, simulationFps: settings.SimulationFps),
             KitTable = KunioSession.SpriteImage is { } image ? Kunio.Game.Net.Lobbies.KitTable.From(image) : null,   // E20.k: T358's kit table
             UpdateRate = ServerOptions.ListenUpdateRate,                        // E30.q: the packages come later (PrepareOwnUpdates)
         };
@@ -184,35 +184,62 @@ public static partial class NetSession
         catch (ArgumentException e) { AddLog("mods: not offered: " + e.Message); return null; }
     }
 
-    /// <summary>The last room joined and its reconnect token (E5.k: the slot is kept 5 minutes after a drop), for "Reconnect".</summary>
-    public static (string Address, int Port, string Key, string Name, byte[] Token, HelloRole Role, bool Mednafen, string Password)? LastRoom { get; private set; }
+    /// <summary>A lost connection can be retried. Only a numbered player in Match or Result
+    /// has a server reservation. Everyone else rejoins the existing room normally.</summary>
+    public static (string Address, int Port, string Key, string Name, byte[]? Token, HelloRole Role, bool Mednafen, string Password, bool Ticket)? LastRoom { get; private set; }
+    internal static long? ReturnDeniedAt { get; private set; }
 
     /// <summary>Connects <see cref="Client"/> to <paramref name="address"/>:<paramref name="port"/>; with <paramref name="token"/> it asks for
     /// its kept slot back (§10). E30.d: <paramref name="role"/> is the join screen's Играть / Смотреть (the Hello role wish).</summary>
     public static NetClient Join(string address, int port, string key, string name, byte[]? token = null, HelloRole role = HelloRole.Play,
-        bool mednafen = false, string password = "")
+        bool mednafen = false, string password = "", bool resume = false, bool ticket = false, string? publicAddress = null, bool invited = false)
     {
         Leave(stopHost: mednafen);
-        if (mednafen) s_room = new MednafenRoom(address, port, key, password, token == null && role == HelloRole.Play,
+        if (mednafen) s_room = new MednafenRoom(address, port, key, password, !invited && !resume && token == null && role == HelloRole.Play,
             clock => Options(clock, key, name, true));
-        NetClient client = Connect(address, port, key, name, token, role, connection: s_room);
+        NetClient client = Connect(address, port, key, name, token, role, connection: s_room, ticket: ticket);
+        ShareAddress = publicAddress ?? address;
+        SharePort = port;
+        ShareKey = key;
+        ShareTicket = ticket;
         Client = client;
         Careers = SmokeSeconds > 0 || DebugRoom != null ? null :
             new CareerArchive(KunioSession.Prg!, ProjectSettings.GlobalizePath("user://network-careers"));
-        if (token == null) LastRoom = null;
+        if (!resume && token == null) LastRoom = null;
         JoinedAddress = $"{address}:{port}";
+        bool reclaiming = token != null;
+        void RememberRoom()
+        {
+            if (Migrating || Host != null) { LastRoom = null; return; }
+            if (client.Lobby == null || client.ReconnectToken.Length == 0) return;
+            bool seated = client.HumanNumber > 0 && client.Lobby.Phase is LobbyPhase.Match or LobbyPhase.Result;
+            // A spectator snapshot can arrive before the server answers Reconnect.
+            if (reclaiming && !seated) return;
+            if (seated) { reclaiming = false; ReturnDeniedAt = null; }
+            LastRoom = (address, port, key, name, seated ? client.ReconnectToken : null, client.WishedRole, mednafen, password, ticket);
+        }
+        client.Other += message =>
+        {
+            if (!reclaiming || message is not Reject { Reason: CloseReason.NotAllowed }) return;
+            reclaiming = false;
+            ReturnDeniedAt = Now;
+            LastRoom = null;
+            RememberRoom();
+        };
         client.LobbyChanged += () =>
         {
             if (client.HumanNumber > 0 && client.Lobby?.Career is { } career)
                 Careers?.Store(career.Checkpoint.Span);
-            if (Migrating || Host != null) LastRoom = null;
-            else if (client.ReconnectToken.Length > 0)
-                LastRoom = (address, port, key, name, client.ReconnectToken, client.WishedRole, mednafen, password);
+            RememberRoom();
         };
         return client;
     }
 
     /// <summary>E30.h: the address:port of the room joined last (for the updater's <c>--join</c>, E30.i).</summary>
+    internal static string ShareAddress { get; set; } = "";
+    internal static int SharePort { get; private set; }
+    internal static string ShareKey { get; private set; } = "";
+    internal static bool ShareTicket { get; private set; }
     public static string? JoinedAddress { get; private set; }
 
     /// <summary>Another client of this process (smoke only).</summary>
@@ -227,16 +254,21 @@ public static partial class NetSession
     /// <see cref="LagTransport"/>); <paramref name="tapped"/> false gives it the bare <see cref="ClassicNetMatch"/> (a bot is never drawn:
     /// no tap recording every step, and <see cref="PadBot"/> reads the match).</summary>
     private static NetClient Connect(string address, int port, string key, string name, byte[]? token = null, HelloRole role = HelloRole.Play,
-        Func<ITransport, ITransport>? wrap = null, bool tapped = true, ITransport? connection = null)
+        Func<ITransport, ITransport>? wrap = null, bool tapped = true, ITransport? connection = null, bool ticket = false)
     {
         var prg = KunioSession.Prg ?? throw new InvalidOperationException("No game data loaded.");
         byte[] hash = Convert.FromHexString(GameplayHashText);
         var hashes = new Dictionary<int, ulong>();
         ClientHashes.Add(hashes);
         NetClient? client = null;
-        ITransport transport = connection ?? LiteNetTransport.Connect(address, port, RoomKey.FromText(key));
+        RoomKey authentication = ticket ? RoomKey.ForInvitation(key) : RoomKey.FromText(key);
+        ITransport transport = connection ?? LiteNetTransport.Connect(address, port, authentication);
         if (wrap != null) transport = wrap(transport);
-        client = new NetClient(transport, RoomKey.FromText(key), Hello.CurrentGameVersion, name, hash,
+        // E42.c.2: distinguish a quiet transport from a stuck confirmed edge. No payloads or credentials.
+        long lastReceive = -1, started = -1, lastConfirmed = -1;
+        int confirmed = -1;
+        if (tapped) transport.Received += (_, _, _) => lastReceive = Now;
+        client = new NetClient(transport, authentication, Hello.CurrentGameVersion, name, hash,
             KunioSession.Content?.PackList ?? "", () => Now, start =>
             {
                 var match = ClassicNetMatch.Create(prg, start.Config, start.Seed,      // E7.m: the Start's mod teams
@@ -278,16 +310,38 @@ public static partial class NetSession
                 catch (FormatException e) { AddLog("room info: malformed: " + e.Message); }
             }
         };
-        client.MatchStarted += m => m.Session.StepConfirmed += (step, h) => { if ((step + 1) % ServerCore.HashInterval == 0) hashes[step] = h; };
-        client.MatchEnded += () => { if (ReferenceEquals(client, Client)) Tap = null; };
+        client.MatchStarted += m =>
+        {
+            started = Now;
+            confirmed = -1;
+            lastConfirmed = -1;
+            m.Session.StepConfirmed += (step, h) =>
+            {
+                if ((step + 1) % ServerCore.HashInterval == 0) hashes[step] = h;
+                if (!ReferenceEquals(client, Client)) return;
+                lastConfirmed = Now;
+                if (confirmed < 0) GD.Print($"NET first confirmation step={step} after_ms={lastConfirmed - started}");
+                confirmed = step;
+            };
+        };
+        client.MatchEnded += () =>
+        {
+            if (!ReferenceEquals(client, Client)) return;
+            long now = Now;
+            long Age(long time) => time < 0 ? -1 : now - time;
+            GD.Print($"NET match end stage={client.Stage} elapsed_ms={Age(started)} packet_age_ms={Age(lastReceive)}"
+                + $" confirmed={confirmed} confirmation_age_ms={Age(lastConfirmed)}");
+            Tap = null;
+        };
         return client;
     }
 
     /// <summary>Ticks every client of this process with <paramref name="pad"/> for the own one (extras: the pilots' none), drains the
     /// host's log and steps the pilots.</summary>
-    public static void Tick(byte pad)
+    public static void Tick(byte pad, Func<int, byte>? sample = null)
     {
-        Client?.Tick(pad);
+        if (sample == null) Client?.Tick(pad);
+        else Client?.Tick(sample);
         for (int i = 0; i < Extra.Count; i++) Extra[i].Tick(SmokePad(i + 1));
         TickBots();
         for (int i = 0; i < Pilots.Count; i++)
@@ -312,12 +366,17 @@ public static partial class NetSession
     /// <summary>Quits the room (the slot is freed) and, if this client hosts, stops the host.</summary>
     public static void Leave(bool stopHost = true)
     {
+        RoomChatOverlay.Remove();
+        Kunio.Client.Video.HighlightSession.Room.Clear();
+        ReturnDeniedAt = null;
         Reports.Clear();
         CurrentReport = false;
         if (Client is { Stage: not NetClientStage.Closed }) LastRoom = null;     // quitting frees the slot: nothing to reconnect to
         Client?.Quit();
         Client?.Dispose();
         Client = null;
+        ShareKey = ShareAddress = "";
+        ShareTicket = false;
         s_room = null;
         Tap = null;
         foreach (NetClient c in Extra) { c.Quit(); c.Dispose(); }

@@ -56,6 +56,7 @@ namespace Kunio.Game.Core
     {
         /// <summary>Width of the field area of the 416 × 234 canvas.</summary>
         public const int Width = 416;
+        public const int FieldLines = 184;
 
         /// <summary>Extra width on each side of the original 256 px window.</summary>
         public const int Margin = (Width - 256) / 2;

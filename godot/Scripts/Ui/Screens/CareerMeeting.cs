@@ -130,11 +130,14 @@ internal sealed partial class CareerScreen
         }
         else if (Current == Page.Gifts)
         {
+            SlotAt(Area.Recipient, _slot, p, NameOf(p), 9, 25, 238, 20);
             for (int i = 0; i < 12; i++)
             {
                 int y = 49 + 11 * i;
                 if (_cursor == i) c.Marker(10, y);
                 bool locked = i < Run.FirstItem;
+                SlotAt(Area.Gift, i, i, Gift(i), 10, y - 1, 236, 11);
+                if (!locked) RowTarget(i, 10, y - 1, 236, 11);
                 byte color = locked ? UiColors.Dim : _cursor == i ? Gold : White;
                 c.Text(22, y, Gift(i), color);
                 string mark = locked ? T("wins") + " " + (4 - i) * 4 :

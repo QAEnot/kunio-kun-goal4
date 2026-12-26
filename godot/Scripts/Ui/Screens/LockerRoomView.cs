@@ -43,7 +43,7 @@ public partial class LockerRoomView : UiScreenView
         return Audio.Soundtrack.Assigned("match");
     }
 
-    protected override string MusicKey => Music != 0 ? Track : Audio.Soundtrack.Assigned(Half > 1 ? "break" : "locker");
+    protected override string MusicKey => Audio.Soundtrack.Assigned(Half > 1 ? "break" : "locker");
 
     /// <summary>Index into <see cref="Captains"/> of the captain at the menu.</summary>
     public static int Turn { get; internal set; }
@@ -58,10 +58,6 @@ public partial class LockerRoomView : UiScreenView
         if (config.Humans(right) > 0) list.Add((right, 1));
         return list;
     }
-
-    /// <summary>E14.o: the chosen tune once a captain chose one (developer: it plays in the menus, the match starts it again), else the
-    /// original's half-time menu tune.</summary>
-    protected override byte Tune => Music != 0 ? Music : Kunio.Client.Audio.MenuMusic.Menu;
 
     private LockerRoomScreen? _screen;
     private double _time;

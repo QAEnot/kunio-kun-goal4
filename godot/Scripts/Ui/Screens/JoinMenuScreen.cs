@@ -23,7 +23,7 @@ namespace Kunio.Client.Ui.Screens;
 /// </summary>
 public sealed class JoinMenuScreen : UiScreen
 {
-    public enum Row { ConfigName, Address, Port, Key, Name, Password, Transport, Role, Save, Delete, Host, Join, Reconnect, Back, Debug }
+    public enum Row { ConfigName, Address, Port, Key, Name, Password, Transport, Role, Invite, Save, Delete, Host, Join, Reconnect, Back, Debug }
 
     public const int Fields = 6, ValueChars = 15;
     private const int ConfigY = 26, Top = 40, RowStep = 10, ActionsGap = 4, ValueX = 120, MessageY = 194, MessageStep = 10;
@@ -50,6 +50,7 @@ public sealed class JoinMenuScreen : UiScreen
     /// <summary>E30.d: Смотреть chosen (join as a spectator), else Играть.</summary>
     public bool Watch { get; set; }
     public bool Mednafen { get; private set; }
+    public bool CopyInvite { get; private set; }
 
     /// <summary>The field being typed into, -1 for none.</summary>
     public int Editing { get; private set; } = -1;
@@ -90,7 +91,7 @@ public sealed class JoinMenuScreen : UiScreen
     {
         var rows = new List<Row> { Row.ConfigName, Row.Transport, Row.Address, Row.Port };
         if (Mednafen) rows.Add(Row.Password);
-        rows.AddRange(new[] { Row.Key, Row.Name, Row.Role, Row.Save, Row.Delete });
+        rows.AddRange(new[] { Row.Key, Row.Name, Row.Role, Row.Invite, Row.Save, Row.Delete });
         if (!Mednafen) rows.Add(Row.Host);
         rows.Add(Row.Join);
         if (ReconnectText != null) rows.Add(Row.Reconnect);
@@ -143,6 +144,17 @@ public sealed class JoinMenuScreen : UiScreen
         Elements.Add(new Menu(this));
     }
 
+    internal event Action<bool>? FinishField;
+
+    internal override void Command(byte button)
+    {
+        if (Editing < 0) { base.Command(button); return; }
+        if (button is not (PadBits.A or PadBits.Start or PadBits.B)) return;
+        if (Prompt != null) Answer(button != PadBits.B);
+        else if (FinishField != null) FinishField(button != PadBits.B);
+        else EndEdit();
+    }
+
     protected override bool Handle(int pad, byte pressed)
     {
         if (Editing >= 0) return true;
@@ -166,6 +178,11 @@ public sealed class JoinMenuScreen : UiScreen
         else if (Current == Row.Role && (pressed & (PadBits.A | PadBits.Start | PadBits.Left | PadBits.Right)) != 0)
         {
             Watch = !Watch;
+            Message = null;
+        }
+        else if (Current == Row.Invite && (pressed & (PadBits.Left | PadBits.Right)) != 0)
+        {
+            CopyInvite = !CopyInvite;
             Message = null;
         }
         else if ((pressed & (PadBits.Left | PadBits.Right)) != 0) Switch((pressed & PadBits.Right) != 0);
@@ -235,6 +252,21 @@ public sealed class JoinMenuScreen : UiScreen
         _values[(int)Row.Key] = key;
     }
 
+    // Invites always use an unsaved form. A relay password belongs only to its
+    // original endpoint and must never be sent to a different one.
+    public void Accept(RoomInvite invite)
+    {
+        string password = Mednafen && invite.Mednafen && invite.Address == Value(Row.Address) &&
+            invite.Port == Value(Row.Port) ? Value(Row.Password) : "";
+        while (!Configs.IsNew) Configs.Next();
+        _values[(int)Row.ConfigName] = "";
+        Fill(invite.Address, invite.Port, invite.Key);
+        Mednafen = invite.Mednafen;
+        _values[(int)Row.Password] = password;
+        Cursor = Rows().IndexOf(Row.Join);
+        Message = null;
+    }
+
     /// <summary>E30.i: the cursor on <paramref name="field"/> and typing into it (the room key after a restart).</summary>
     public void Edit(Row field)
     {
@@ -280,11 +312,26 @@ public sealed class JoinMenuScreen : UiScreen
             string config = _s.Configs.IsNew ? _s.Text["net.config_new"] : _s.Text.Format("net.config_no", _s.Configs.Current + 1);
             canvas.Centred(ConfigY, "◀ " + config + " ▶", UiColors.Other);
 
+            if (_s.Prompt == null && _s.Editing < 0)
+                _s.Hit(8, ConfigY - 2, 240, 12, (click, at) => { if (click) _s.Switch(at >= 128); });
             IReadOnlyList<Row> rows = _s.Rows();
             for (int i = 0; i < rows.Count; i++)
             {
                 Row row = rows[i];
                 int y = Top + RowStep * i + (row > Row.Role ? ActionsGap : 0);       // E30.d: Роль sits with the fields
+                int index = i;
+                if (_s.Prompt == null)
+                    _s.Hit(14, y - 1, 232, RowStep, (click, at) =>
+                    {
+                        if (_s.Editing >= 0)
+                        {
+                            if (!click) return;
+                            _s.EndEdit();
+                            if (_s.Cursor == index) return;
+                        }
+                        _s.Cursor = index;
+                        if (click) _s.Command(row == Row.Invite && at >= ValueX ? PadBits.Right : PadBits.A);
+                    });
                 if (row == Row.Transport)
                 {
                     canvas.Text(24, y, _s.Text["net.transport"], UiColors.Other);
@@ -294,6 +341,11 @@ public sealed class JoinMenuScreen : UiScreen
                 {
                     canvas.Text(24, y, _s.Text["net.role"], UiColors.Other);
                     canvas.Text(ValueX, y, "◀ " + _s.Text[_s.Watch ? "net.role.watch" : "net.role.play"] + " ▶", UiColors.Text);
+                }
+                else if (row == Row.Invite)
+                {
+                    canvas.Text(24, y, _s.Text["net.invite"], UiColors.Other);
+                    canvas.Text(ValueX, y, "◀ " + _s.Text[_s.CopyInvite ? "net.invite.copy" : "net.invite.paste"] + " ▶", UiColors.Text);
                 }
                 else if ((int)row < Fields)
                 {
@@ -333,6 +385,9 @@ public sealed class JoinMenuScreen : UiScreen
                 Row.Transport => _s.Text["net.direct.hint"],
                 Row.Password => _s.Text["net.med.secret"],
                 Row.Key when _s.Mednafen => _s.Text["net.med.room"],
+                Row.ConfigName => _s.Text["net.invite.shortcut"],
+                Row.Invite => _s.Text[_s.CopyInvite ? "net.invite.copy_hint" : "net.invite.paste_hint"],
+                Row.Host => _s.Text["net.invite.host_hint"],
                 Row.Join when _s.Mednafen => _s.Text[_s.Watch ? "net.med.watch" : "net.med.enter"],
                 _ => "",
             });
@@ -347,14 +402,28 @@ public sealed class JoinMenuScreen : UiScreen
         }
 
         /// <summary>E31.a: the question box in the kit's style (2 px frame as the locker room's, E18.j), centred over the menu.</summary>
-        private static void DrawPrompt(UiCanvas canvas, string first, string second)
+        private void DrawPrompt(UiCanvas canvas, string first, string second)
         {
-            List<string> lines = Wrap(first, 26);
+            // The complete destination must be visible, including the end of long DNS names.
+            var lines = new List<string>();
+            foreach (string part in first.Split('\n'))
+            {
+                if (!part.Contains(' ') && part.Length > 26)
+                {
+                    for (int i = 0; i < part.Length; i += 26) lines.Add(part.Substring(i, Math.Min(26, part.Length - i)));
+                }
+                else lines.AddRange(Wrap(part, 26));
+            }
             lines.AddRange(Wrap(second, 26));
-            int height = 16 + 10 * lines.Count, x = (canvas.Width - 224) / 2, y = 112 - height / 2;
+            int height = 34 + 10 * lines.Count, x = (canvas.Width - 224) / 2, y = 112 - height / 2;
             canvas.Fill(x, y, 224, height, UiColors.Background);
             canvas.Frame(x, y, 224, height, UiColors.Text);
             canvas.Frame(x + 1, y + 1, 222, height - 2, UiColors.Text);
+            int buttons = y + height - 18;
+            canvas.Text(56, buttons, _s.Text["menu.yes"], UiColors.Picked);
+            canvas.Text(165, buttons, _s.Text["menu.no"], UiColors.Text);
+            _s.Click(x + 3, buttons - 3, 108, 15, () => _s.Answer(true));
+            _s.Click(x + 112, buttons - 3, 108, 15, () => _s.Answer(false));
             for (int i = 0; i < lines.Count; i++) canvas.Centred(y + 8 + 10 * i, lines[i], UiColors.Text);
         }
 

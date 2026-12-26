@@ -160,6 +160,26 @@ public sealed class RollbackSessionTests
     }
 
     [Fact]
+    public void LiveSampleIsConsumedOnlyByAnAvailableLocalSlot()
+    {
+        var session = new RollbackSession(new FakeMatch(), 1, delay: 1, window: 2);
+        var sampled = new List<int>();
+        byte Read(int step) { sampled.Add(step); return 0x80; }
+        Assert.True(session.TryAdvance(Read));                 // slot 1
+        session.SetDelay(0);
+        Assert.True(session.TryAdvance(Read));                 // slot 1 already filled
+        Assert.False(session.TryAdvance(Read));                // window full
+        Assert.False(session.TryAdvance(Read));
+        session.OnConfirmed(0, new ConfirmedStep(Inputs((2, 1))));
+        Assert.True(session.ResimulatedSteps > 0);
+        Assert.True(session.TryAdvance(Read));                 // slot 2
+        session.OnConfirmed(3, new ConfirmedStep(Inputs((2, 1))));
+        Assert.True(session.TryAdvance(Read));                 // slot 3 already confirmed
+        Assert.True(new RollbackSession(new FakeMatch(), 0).TryAdvance(Read));
+        Assert.Equal(new[] { 1, 2 }, sampled);
+    }
+
+    [Fact]
     public void HoldsWhenWindowFull()
     {
         var session = new RollbackSession(new FakeMatch(), 1, delay: 1);

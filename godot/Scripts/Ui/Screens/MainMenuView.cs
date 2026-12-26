@@ -13,14 +13,20 @@ public partial class MainMenuView : UiScreenView
     /// <summary>The last config chosen with Start in this run.</summary>
     public static MatchConfig? Chosen { get; internal set; }
 
-    protected override byte Tune => Kunio.Client.Audio.MenuMusic.Title;                    // E14.o
+    internal static int WinTarget { get; set; } = MainMenuScreen.DefaultTarget;
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
-        var screen = new MainMenuScreen(ClientText.For(settings), Chosen);
+        var series = TeamSelectView.Series;
+        int[]? wins = series == null || Chosen?.Mode != MatchMode.Minibattle ? null : [series.Wins(0), series.Wins(1)];
+        var screen = new MainMenuScreen(ClientText.For(settings), Chosen, wins, WinTarget);
         screen.Started += _ =>
         {
-            Chosen = screen.ToConfig();
+            var config = screen.ToConfig();
+            if (Chosen?.Mode != config.Mode)
+                TeamSelectView.Series = null;
+            Chosen = config;
+            WinTarget = screen.WinTarget;
             if (!ReadPads) return;
             GD.Print($"Main menu: {Chosen.Humans(0)} vs {Chosen.Humans(1)}, {Chosen.Mode}, overtime {Chosen.Overtime}, penalties {Chosen.Penalties}, host {Chosen.HostTeam}, select {Chosen.SelectSwitch}");
             GetTree().ChangeSceneToFile(TeamSelectView.ScenePath);

@@ -25,6 +25,12 @@ public class SimulationVersionTests(ITestOutputHelper output)
         [10] = 0xA5F09BEA7FFD1D24UL, // E38.a: the golden match keeps the 20 Hz default.
         [11] = 0xA5F09BEA7FFD1D24UL, // E41.i: AI reads ordinary page-one data at 03:9ABC.
         [12] = 0xA5F09BEA7FFD1D24UL, // E25.ag: in-match penalties are online only.
+        [13] = 0xA5F09BEA7FFD1D24UL, // E42.c.1: extended field music fallback is online only.
+        [14] = 0xA5F09BEA7FFD1D24UL, // E42.o: centre passes in the port. The ROM reference match uses no rules.
+        [15] = 0xA5F09BEA7FFD1D24UL, // E42.w: Hack slide knee input. This match uses classic controls.
+        [16] = 0xA5F09BEA7FFD1D24UL, // E42.ab: Hack shot phase timing only. The golden match uses Original.
+        [17] = 0xA5F09BEA7FFD1D24UL, // E42.ac: restart calls in playable matches only.
+        [18] = 0xA5F09BEA7FFD1D24UL, // E44.a: goal replays only in playable matches.
     };
 
     [SkippableFact]

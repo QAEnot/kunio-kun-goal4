@@ -43,7 +43,13 @@ namespace Kunio.Game.Core.Flow
             : this((config ?? throw new ArgumentNullException(nameof(config))).HalfSeconds, config.Overtime, config.OvertimeSeconds, config.Penalties, config.Mode, holdsBreaks,
                 config.ShotRule, config.BotSpeed, config.SkillRule, config.SimulationFps)
         {
+            HostTeam = config.HostTeam;
+            GoalReplays = config.GoalReplays;
         }
+
+        /// <summary>Logical team on RAM side zero. Used to keep labels stable when the two sides swap.</summary>
+        public int HostTeam { get; }
+        public bool GoalReplays { get; }
 
         /// <summary>Shared by the network simulation and the client's picture, including after a snapshot restore.</summary>
         public static MatchRules ForNetplay(MatchConfig config, bool japanCareer = false)

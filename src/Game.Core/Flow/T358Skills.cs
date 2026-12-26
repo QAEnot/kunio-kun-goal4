@@ -141,13 +141,12 @@ namespace Kunio.Game.Core.Flow
             _pending[pad] = 0;
         }
 
-        // E32.m: only an initialized elbow or slide. Holding the slide button is not
-        // a second press. A newly pressed A can follow an elbow while B is still held.
+        // E42.w: a fresh B during an initialized slide. A may still be held, but
+        // simultaneous A+B edges, held B and elbow strikes do not qualify.
         internal static bool KneeFollowUp(ReadOnlySpan<byte> ram, int pad, int obj)
         {
-            if (ram[0x5C] != 0 || (ram[0x57] & 0x20) != 0 || (ram[0x08 + pad] & 0xC0) != 0x80) return false;
-            int move = ram[0x459 + obj];
-            return (move == 0xA2 || move == 0xA3) && (ram[0x4F1 + obj] & 0x40) != 0;
+            if (ram[0x5C] != 0 || (ram[0x57] & 0x20) != 0 || (ram[0x08 + pad] & 0xC0) != 0x40) return false;
+            return ram[0x459 + obj] == 0xA3 && (ram[0x4F1 + obj] & 0x40) != 0;
         }
 
         // E32.l: the animation requests the pass or shot only if the player still owns the

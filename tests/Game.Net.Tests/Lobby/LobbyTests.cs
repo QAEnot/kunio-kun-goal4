@@ -1,4 +1,11 @@
 using Kunio.Game.Core.Flow;
+using Kunio.Game.Content.Packs;
+using Kunio.Game.Core;
+using Kunio.Game.Net.Authentication;
+using Kunio.Game.Net.Client;
+using Kunio.Game.Net.Simulation;
+using Kunio.Nes.Oracle;
+using ServerRoom = Kunio.Game.Net.Tests.Server.ServerCoreTests;
 using Kunio.Game.Net.Lobbies;
 using Kunio.Game.Net.Messages;
 using Kunio.Game.Presentation.Modern;
@@ -76,6 +83,71 @@ public sealed class LobbyTests
         Assert.True(Do(lobby, 3, LobbyAction.Ready));
         Assert.Equal(LobbyPhase.Tactics, lobby.Phase);
         return lobby;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DecisiveWinAlwaysReturnsToFreshDraft(bool admin)
+    {
+        var lobby = InTactics(new MatchConfig(winTarget: 1));
+        ReadyAll(lobby);
+        Assert.True(Do(lobby, 1, LobbyAction.StartMatch));
+        lobby.FinishMatch(1);
+        Assert.True(lobby.State.Config.SeriesComplete(lobby.State.Series));
+        Assert.Equal("only the host", Edit(lobby, 2, MenuEditKind.NextGame, 0));
+        if (admin) Assert.True(lobby.NextGame(false, out _));
+        else Assert.Equal("", Edit(lobby, 1, MenuEditKind.NextGame, 0));
+        Assert.Equal(LobbyPhase.Room, lobby.Phase);
+        Assert.Equal(0, lobby.Series.Games);
+        Assert.Equal(1, lobby.Config.WinTarget);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void RedraftPreservesTheSeriesAndLocksItsBans(int winner)
+    {
+        var lobby = InTactics();
+        ReadyAll(lobby);
+        Assert.True(Do(lobby, 1, LobbyAction.StartMatch));
+        lobby.Leave(3);
+        lobby.FinishMatch(winner);
+        Assert.True(lobby.NextGame(false, out _));
+        Assert.Equal(LobbyPhase.Room, lobby.Phase);
+        Assert.False(lobby.ChangeSettings(new MatchConfig(autoban: true, autobanCount: 2), out _));
+        Assert.Equal(winner < 0, lobby.ChangeSettings(new MatchConfig(winTarget: 1), out _));
+        Assert.Equal(1, lobby.Series.Games);
+        Assert.True(lobby.ChangeSettings(new MatchConfig(mode: MatchMode.PenaltyTraining), out _));
+        Assert.Equal(0, lobby.Series.Games);
+    }
+
+    [Theory]
+    [InlineData(MatchMode.PenaltyTournament)]
+    [InlineData(MatchMode.PenaltyTraining)]
+    public void PenaltyModesIgnoreTheMinibattleTarget(MatchMode mode)
+    {
+        var lobby = InTactics(new MatchConfig(mode: mode, winTarget: 1));
+        ReadyAll(lobby);
+        Assert.True(Do(lobby, 1, LobbyAction.StartMatch));
+        lobby.FinishMatch(0);
+        Assert.False(lobby.Config.SeriesComplete(lobby.Series));
+        Assert.True(lobby.NextGame(false, out _));
+        Assert.Equal(LobbyPhase.TeamSelect, lobby.Phase);
+    }
+
+    [Fact]
+    public void TargetIsValidatedOnTheWireAndOnlyHostMayChangeIt()
+    {
+        var lobby = NewLobby(2);
+        Assert.Equal(5, lobby.Config.WinTarget);
+        var data = new MatchConfig(winTarget: 99).ToBytes();
+        Assert.Equal("only the host", Edit(lobby, 2, MenuEditKind.Settings, data));
+        Assert.Equal("", Edit(lobby, 1, MenuEditKind.Settings, data));
+        Assert.Equal(99, lobby.Config.WinTarget);
+        data[^5] = 0;
+        Assert.Throws<FormatException>(() => MatchConfig.Read(data));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MatchConfig(winTarget: 100));
     }
 
     [Fact]
@@ -284,6 +356,82 @@ public sealed class LobbyTests
         Assert.Empty(lobby.State.MatchTrack);
     }
 
+    [SkippableTheory]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, false, false)]
+    public void LocalTrackSelectionSurvivesKickoffAndRollback(bool custom, bool onHost, bool onGuest)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        string? mods = Environment.GetEnvironmentVariable("KUNIO_TEST_MUSIC_MODS");
+        var installed = mods == null ? null : new MusicLibrary(mods);
+        string key = installed == null ? "1234567890ABCDEF12345678-007" : installed.Tracks.Keys.First();
+        var room = new ServerRoom.Room(latencyMs: 40, factory: (config, seed) => ClassicNetMatch.Create(rom, config, seed));
+        NetClient Join(string name)
+        {
+            var transport = room.Network.CreateEndpoint();
+            var client = new NetClient(transport, RoomKey.FromText(ServerRoom.Key), ServerRoom.Version,
+                name, ServerRoom.PackHash, "classic", () => room.Network.Now, s => ClassicNetMatch.Create(rom, s.Config, s.Seed));
+            room.Network.Connect(transport, room.ServerEnd);
+            return client;
+        }
+        using var host = Join("host");
+        using var guest = Join("guest");
+        var first = new LobbyPilot(host, 1, 8);
+        var second = new LobbyPilot(guest, 2, 3);
+        var a = new Dictionary<int, ulong>();
+        var b = new Dictionary<int, ulong>();
+        host.MatchStarted += m => m.Session.StepConfirmed += (s, h) => a[s] = h;
+        guest.MatchStarted += m => m.Session.StepConfirmed += (s, h) => b[s] = h;
+        bool sent = false;
+        room.Pump(10000, () =>
+        {
+            host.Tick((byte)((room.Network.Now / 137) % 2));
+            guest.Tick((byte)((room.Network.Now / 193) % 2));
+            if (custom && guest.Lobby is { Phase: LobbyPhase.Tactics } lobby && lobby.Tracks[1] != key)
+            {
+                if (!sent) guest.Edit(MenuEditKind.Music, [1, 4, .. System.Text.Encoding.ASCII.GetBytes(key)]);
+                sent = true;
+                return;
+            }
+            if (custom && host.Lobby is { Phase: LobbyPhase.Tactics } pending && pending.Tracks[1] != key) return;
+            first.Step();
+            second.Step();
+        });
+        void Check(NetClient peer, bool hasFile)
+        {
+            Assert.True(peer.Stage == NetClientStage.Match, peer.CloseText);
+            Assert.Equal(custom ? key : "", peer.Lobby!.MatchTrack);
+            Assert.Equal(0, peer.Match!.ResyncRequests);
+            if (mods == null) return;
+            var library = new MusicLibrary(hasFile ? mods : Path.Combine(mods, Guid.NewGuid().ToString("N")));
+            Assert.Equal(custom && hasFile, library.Tracks.TryGetValue(peer.Lobby.MatchTrack, out var track));
+            if (track != null) Assert.NotEmpty(library.Read(track));
+        }
+        Check(host, onHost);
+        Check(guest, onGuest);
+        Assert.True(host.Match!.Session.Rollbacks + guest.Match!.Session.Rollbacks > 0);
+        int[] common = a.Keys.Intersect(b.Keys).ToArray();
+        Assert.True(common.Length > 80);
+        foreach (int step in common) Assert.Equal(a[step], b[step]);
+    }
+
+    [Fact]
+    public void OnlyThePickersFieldTunesAreAccepted()
+    {
+        var lobby = InTactics();
+        var tunes = Kunio.Game.Content.Packs.T358Music.List.Skip(1).ToHashSet();
+        for (int id = 0; id <= 255; id++)
+        {
+            string error = Edit(lobby, 1, MenuEditKind.Music, 0, (byte)id);
+            Assert.Equal(tunes.Contains((byte)id), error.Length == 0);
+            Assert.Equal(tunes.Contains((byte)id) ? id : 0, lobby.TakeMusic(_ => 0));
+        }
+    }
+
     [Fact]
     public void TheCaptainsTunesGiveTheMatchsMusic()
     {
@@ -442,11 +590,12 @@ public sealed class LobbyTests
     public void StaleAndUnauthorisedEditsAreRejected()
     {
         Lobby lobby = NewLobby(2);
-        byte[] settings = new MatchConfig(halfSeconds: 300, rain: 2).ToBytes();
+        byte[] settings = new MatchConfig(halfSeconds: 300, rain: 2, goalReplays: false).ToBytes();
         Assert.False(lobby.Edit(1, new MenuEdit(MenuEditKind.Settings, (ushort)(lobby.Revision - 1), settings), out string stale));
         Assert.Equal("stale", stale);
         Assert.Equal("only the host", Edit(lobby, 2, MenuEditKind.Settings, settings));
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.Settings, settings));
+        Assert.False(lobby.Config.GoalReplays);
         Assert.Equal((300, 2), (lobby.Config.HalfSeconds, lobby.Config.Rain));
         Assert.Equal((1, 1), (lobby.Config.Humans(0), lobby.Config.Humans(1)));                     // humans come from the draft
         Assert.StartsWith("invalid", Edit(lobby, 1, MenuEditKind.Settings, new byte[3]));

@@ -73,8 +73,9 @@ texture_format/s3tc_bptc=true
 texture_format/etc2_astc=false
 binary_format/architecture="x86_64"
 codesign/enable=false
-application/modify_resources=false
-application/icon=""
+application/modify_resources=true
+application/icon="res://Icons/super-kick.png"
+application/icon_interpolation=4
 application/product_name="Kunio Soccer (preview)"
 dotnet/include_scripts_content=false
 dotnet/include_debug_symbols=false
@@ -111,6 +112,8 @@ New-Item -ItemType Directory -Force -Path (Join-Path $gameDir 'packs') | Out-Nul
 $gme = Join-Path $KunioMainCheckout 'artifacts/gme-0.6.4'
 if (!(Test-Path (Join-Path $gme 'kunio-gme.dll'))) { & (Join-Path $PSScriptRoot 'Build-Gme.ps1') }
 foreach ($file in 'kunio-gme.dll','libgme-license.txt','libgme-gpl2.txt') { Copy-Item (Join-Path $gme $file) $gameDir }
+& dotnet publish (Join-Path $repo 'src/Kunio.Nsf/Kunio.Nsf.csproj') -c Release -r win-x64 -o $gameDir -p:DebugType=None --nologo -v quiet
+if ($LASTEXITCODE -ne 0) { throw 'NSF worker publish failed.' }
 $source = Join-Path $gameDir 'libgme-source'
 New-Item -ItemType Directory -Force -Path "$source/artifacts/gme-0.6.4","$source/scripts" | Out-Null
 Copy-Item (Join-Path $gme 'gme.zip') "$source/artifacts/gme-0.6.4"
@@ -131,7 +134,8 @@ Kunio-kun no Nekketsu Soccer League - fan remake, preview build ($Version).
 3. Mods (teams): put each mod's folder (with its manifest.json) in mods/. KunioEditor.exe edits teams, music and stadiums.
    Save changes and use Home to launch a test match. KunioTeamEditor.exe opens Teams directly.
 4. To import trusted NSF v1 files (up to 1 MiB), open Music in the editor, add a file, check tracks and save.
-   Restart the game. Your library is in mods/MyMusic/music. Keep kunio-gme.dll alongside both executables.
+   Restart the game. Your library is in mods/MyMusic/music. Keep kunio-gme.dll and Kunio.Nsf.exe next to Kunio.exe.
+   Online music runs in this separate helper. If unavailable, the built-in music plays.
 "@ | Set-Content -LiteralPath (Join-Path $gameDir 'README.txt') -Encoding utf8
 
 if ($NoZip) { Write-Output "Game: $gameDir"; return }

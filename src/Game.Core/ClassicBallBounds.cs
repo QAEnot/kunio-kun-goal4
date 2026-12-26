@@ -180,6 +180,8 @@ namespace Kunio.Game.Core
             }
             else team = ram[XHi + x] == 0 ? 1 : 0;
             ClassicStepState.Current?.Facts?.Add(new MatchFact(MatchAction.Goal, ram[0x4D6], team));
+            if (ClassicStepState.Current is { ReplayEnabled: true } state)
+                state.Replay.Goal(ram, state.Humans);
 
             ram[0x52A + team] = 1;
             int score = (ram[0x52E + team] + 1) & 0xFF;

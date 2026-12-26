@@ -43,14 +43,19 @@ public partial class OptionsScreen : UiScreenView
     /// <summary>E22.f: "Покинуть комнату" chosen (saved first).</summary>
     public event Action? LeaveRoom;
 
-    protected override byte Tune => 0;                                          // the tune playing goes on
+    protected override byte Tune => Overlay ? (byte)0 : Audio.MenuMusic.Menu;
 
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         Strings t = ClientText.For(settings);
         (string, string)[] languages = new[] { ("", "") }.Concat(t.Languages.Select(l => (l.Code, l.Name))).ToArray();
         _menu = new SettingsMenuScreen(t, settings, PadBindings.Load(), languages, KunioSession.SpriteImage);
-        _menu.WindowChanged += () => { if (Live) VideoApplier.ApplyWindow(settings); };
+        _menu.WindowChanged += () =>
+        {
+            if (!Live) return;
+            VideoApplier.ApplyWindow(settings);
+            new SettingsStore().SaveWindow(settings);
+        };
         _menu.LanguageChanged += () => CallDeferred(MethodName.Relabel);
         _menu.Done += Leave;
         _menu.BindingsChanged += AfterRebind;
@@ -120,6 +125,12 @@ public partial class OptionsScreen : UiScreenView
     public bool Feed(InputEvent e)
     {
         if (Busy) return true;
+        if (_menu.Holding && e is (InputEventKey { Pressed: true } or InputEventJoypadButton { Pressed: true }))
+        {
+            _menu.CancelGesture();
+            IgnoreHeldPads();
+            return true;
+        }
         if (e is InputEventKey { Pressed: true } k)
         {
             Key code = k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;

@@ -15,7 +15,7 @@
 3. Откройте `game/Kunio.exe` и выберите **Играть** или **Сетевая игра**. Нажмите **F1**, чтобы настроить управление и видео.
 
 При обновлении скопируйте папки своих модов из старой `game/mods` в новую.
-Так сохранятся команды, приёмы и редактируемые слои рисунков.
+Папку KunioMusic из v0.7.1 переносить не нужно. Так сохранятся команды, приёмы и редактируемые слои рисунков.
 
 <details>
 <summary>Quick start in English</summary>
@@ -64,6 +64,6 @@ The archive includes the runtime and game data. Dedicated servers are available 
 
 - [Настройка окружения и запуск тестов](docs/DEVELOPMENT.md) · [Клиент Godot](godot/README.md) · [Сборка релиза](docs/BUILD.md)
 - [Формат паков и модов](docs/CONTENT_PACKS.md) · [Сетевой протокол](docs/NETPLAY.md)
-- [Исследование механик оригинала](research/README.md) · [Правила проекта](AGENTS.md)
+- [Исследование механик оригинала](research/README.md)
 
 Исходные ROM, записи Mesen и готовый пак `classic` в Git не входят.

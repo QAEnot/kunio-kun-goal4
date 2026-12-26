@@ -45,7 +45,7 @@ public partial class JoinScreen : UiScreenView
     {
         _text = ClientText.For(settings);
         string? reconnect = NetSession.LastRoom is { } last && NetSession.Host == null
-            ? _text.Format("net.reconnect", last.Address, last.Port)
+            ? "F5 " + _text.Format("net.reconnect", last.Address, last.Port)
             : null;
         // Smoke pictures must never contain a saved address or key.
         var configs = IsSmoke ? new NetConfigs() : LoadConfigs();
@@ -53,6 +53,8 @@ public partial class JoinScreen : UiScreenView
         if (UpdateReleaseSmoke.Mode is "accept" or "decline")
             configs.Save(new NetConfig { PlayerName = "e30p-" + UpdateReleaseSmoke.Mode });
         _menu = new JoinMenuScreen(_text, configs, reconnect);
+        if (!IsSmoke && _menu.Shown.PlayerName.Length == 0 && InviteHub.Instance?.Nick("") is { Length: > 0 } nickname)
+            _menu.Paste(FieldPaste.PlayerName, new PastedText(nickname));
         if (configs.NeedsMigration) SaveConfigs();
         if (configs.HasLockedKey) _menu.Message = _text["net.no_key"];
         if (Missing() is { } missing) _menu.Message = missing;
@@ -60,9 +62,10 @@ public partial class JoinScreen : UiScreenView
         _menu.EditChanged += editing =>
         {
             ReadPads = !editing;
-            if (editing && !UpdateReleaseSmoke.On) OfferPaste();
+            if (editing && !IsSmoke) OfferPaste();
         };
         _menu.Chosen += Choose;
+        _menu.FinishField += FinishField;
         _menu.Switched += () => SaveConfigs();                                          // E31.a: the config shown is remembered
         if (Prefill is { } join && Kunio.Game.Update.VersionStart.TrySplitAddress(join, out string host, out int port))
         {
@@ -78,11 +81,32 @@ public partial class JoinScreen : UiScreenView
         return _menu;
     }
 
+    private GameButton? _inviteOptions;
+
+    protected override void AddExtraCommands(HBoxContainer bar)
+    {
+        _inviteOptions = new GameButton { Caption = _text["net.invite"] + " F6", TooltipText = _text["net.invite.shortcut"] };
+        _inviteOptions.Pressed += () => InviteHub.Instance?.Preferences(_menu.Shown.PlayerName);
+        bar.AddChild(_inviteOptions);
+    }
+
+    private void FinishField(bool confirm)
+    {
+        bool join = _joinOnEnter && confirm && _menu.Editing == (int)JoinMenuScreen.Row.Key
+            && _menu.Value(JoinMenuScreen.Row.Key).Trim().Length > 0;
+        _menu.EndEdit();
+        if (join) { _joinOnEnter = false; Go(hosting: false); }
+    }
+
     public override void _Process(double delta)
     {
+        if (_inviteOptions != null)
+            _inviteOptions.Disabled = _menu.Prompt != null || _menu.Editing >= 0 || InviteHub.Instance == null;
         _menu.Frame++;
+        if (_menu.Frame == 2 && !IsSmoke && !_joinOnEnter && _menu.Editing < 0 && _menu.Prompt == null && _menu.Message == null)
+            InviteHub.Instance?.OfferRegistration();
         base._Process(delta);
-        if (_menu.Frame == 2 && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots)
+        if (IsSmoke && _menu.Frame == 2 && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots)
         {
             System.IO.Directory.CreateDirectory(shots);                          // E22.l: development screenshot
             SavePng(System.IO.Path.Combine(shots, "e22l-join.png"));
@@ -100,6 +124,7 @@ public partial class JoinScreen : UiScreenView
         else if (_menu.Frame == 6 && NetSession.SmokeSeconds > 0 && System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } relay)
         {
             SavePng(System.IO.Path.Combine(relay, "e34a-mednafen.png"));
+            InviteSmoke(relay);
             QueueFree();                                                        // the netplay smoke's pictures only
         }
         if (_smokeJoin && _menu.Frame == 3)                                     // E30.p: the picture of --join, then the key and Enter
@@ -117,10 +142,31 @@ public partial class JoinScreen : UiScreenView
     public override void _Input(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true } key) return;
-        if (IsPaste(key) && _menu.Prompt == null && _menu.FieldAtCursor >= 0)
+        if (key.Keycode == Key.F6 && !key.Echo && _menu.Prompt == null && _menu.Editing < 0 && !Kunio.Client.Input.PadReader.Blocked)
         {
-            GetViewport().SetInputAsHandled();                                  // E31.b: Ctrl+V on the field under the cursor
-            PasteInto(_menu.FieldAtCursor, Clipboard());
+            GetViewport().SetInputAsHandled();
+            InviteHub.Instance?.Preferences(_menu.Shown.PlayerName);
+            return;
+        }
+        if (key.Keycode == Key.F5 && !key.Echo && _menu.Prompt == null && _menu.Editing < 0 &&
+            _menu.ReconnectText != null && !Kunio.Client.Input.PadReader.Blocked)
+        {
+            GetViewport().SetInputAsHandled();
+            Choose(JoinMenuScreen.Row.Reconnect);
+            return;
+        }
+        if (IsPaste(key) && _menu.Prompt == null)
+        {
+            GetViewport().SetInputAsHandled();
+            if (key.Echo) return;
+            string value = Clipboard();
+            if (InviteHub.IsExternal(value) || RoomInvite.LooksLike(value) || _menu.FieldAtCursor < 0 ||
+                (_menu.Editing < 0 && value.Length == 11 && InviteCode.Normalize(value) != null))
+            {
+                PreviewInvite(value);
+                IgnoreHeldPads();
+            }
+            else PasteInto(_menu.FieldAtCursor, value);
             return;
         }
         if (_menu.Editing < 0) return;
@@ -135,10 +181,7 @@ public partial class JoinScreen : UiScreenView
         switch (key.Keycode)
         {
             case Key.Enter or Key.KpEnter or Key.Escape:
-                bool join = _joinOnEnter && key.Keycode != Key.Escape && _menu.Editing == (int)JoinMenuScreen.Row.Key
-                    && _menu.Value(JoinMenuScreen.Row.Key).Trim().Length > 0;
-                _menu.EndEdit();
-                if (join) { _joinOnEnter = false; Go(hosting: false); }        // E30.i: the key typed after a restart
+                FinishField(key.Keycode != Key.Escape);
                 break;
             case Key.Backspace:
                 _menu.Erase();
@@ -167,14 +210,84 @@ public partial class JoinScreen : UiScreenView
     private void OfferPaste()
     {
         int field = _menu.Editing;
-        if (field < 0 || FieldPaste.Clean(field, Clipboard()) is not { } text || text.Value == _menu.Value((JoinMenuScreen.Row)field)) return;
+        string value = Clipboard();
+        if (field < 0 || InviteHub.IsExternal(value) || RoomInvite.LooksLike(value) || FieldPaste.Clean(field, value) is not { } text ||
+            text.Value == _menu.Value((JoinMenuScreen.Row)field)) return;
         _menu.Ask(_text["net.paste_offer_1"], _text["net.paste_offer_2"], () => _menu.Paste(field, text));
+    }
+
+    private void CopyInvite()
+    {
+        var invite = RoomInvite.From(_menu.Shown);
+        if (invite == null) { _menu.Message = _text["net.invite.need"]; return; }
+        _menu.Ask(_text["net.invite.private"], _text["net.invite.copy_confirm"], () =>
+        {
+            string value = invite.Encode();
+            DisplayServer.ClipboardSet(value);
+            _menu.Message = _text[Clipboard() == value ? "net.invite.copied" : "net.invite.copy_failed"];
+        });
+    }
+
+    // Headless smoke uses isolated profiles and no OS clipboard. Neither screenshot
+    // contains a real invitation, room key or saved endpoint.
+    private void InviteSmoke(string shots)
+    {
+        var host = new NetConfig { Address = "example.org", Port = "7777", Key = "smoke" };
+        string code = RoomInvite.From(host)!.Encode();
+        _menu.Fill("other.example", "4046", "");
+        _menu.Watch = true;
+        var before = _menu.Shown;
+        PreviewInvite(code);
+        if (_menu.Prompt == null) throw new InvalidOperationException("No invitation preview");
+        Redraw();
+        SavePng(System.IO.Path.Combine(shots, "e42e-preview.png"));
+        _menu.Answer(false);
+        PreviewInvite(code + "|bad");
+        if (_menu.Prompt != null || !before.SameAs(_menu.Shown) || _menu.Configs.IsNew)
+            throw new InvalidOperationException("Invitation changed a profile");
+        _menu.Paste(FieldPaste.PlayerName, new PastedText(""));
+        PreviewInvite(code);
+        _menu.Answer(true);
+        if (!_menu.Configs.IsNew || !_menu.Watch || _menu.Shown.Address != host.Address || _menu.Shown.Key != host.Key ||
+            _menu.Editing != FieldPaste.PlayerName || _menu.Configs[0].PlayerName != "Kunio")
+            throw new InvalidOperationException("Invitation form did not preserve the local role");
+        GD.Print("KUNIO SMOKE INVITATION ok");
+    }
+
+    private void PreviewInvite(string value)
+    {
+        if (!IsSmoke && InviteHub.Instance is { } hub &&
+            (InviteHub.IsExternal(value) || RoomInvite.LooksLike(value) || InviteCode.Normalize(value) != null))
+        {
+            _menu.EndEdit();
+            hub.Open(value, _menu.Shown, _menu.Value(JoinMenuScreen.Row.Password));
+            return;
+        }
+        if (!RoomInvite.TryParse(value, out var invite) || invite == null)
+        { _menu.Message = _text["net.invite.invalid"]; return; }
+        _menu.EndEdit();
+        _joinOnEnter = false;
+        string name = _menu.Value(JoinMenuScreen.Row.Name).Trim();
+        string link = invite.Mednafen ? "Mednafen" : _text["net.direct"];
+        string role = _text[_menu.Watch ? "net.role.watch" : "net.role.play"];
+        string host = invite.Address.Contains(':') ? "[" + invite.Address + "]" : invite.Address;
+        string action = name.Length == 0 ? "net.invite.set_name" : "net.invite.join_confirm";
+        _menu.Ask($"{link}\n{host}:{invite.Port}\n{role}\n{name}", _text[action], () =>
+        {
+            _menu.Accept(invite);
+            if (name.Length == 0) _menu.Edit(JoinMenuScreen.Row.Name);
+            else Go(hosting: false);
+        });
     }
 
     private void Choose(JoinMenuScreen.Row row)
     {
         switch (row)
         {
+            case JoinMenuScreen.Row.Invite:
+                if (_menu.CopyInvite) CopyInvite();
+                else PreviewInvite(Clipboard());
+                break;
             case JoinMenuScreen.Row.Host: Go(hosting: true); break;
             case JoinMenuScreen.Row.Join: Go(hosting: false); break;
             case JoinMenuScreen.Row.Reconnect when Missing() is { } missing:
@@ -182,7 +295,16 @@ public partial class JoinScreen : UiScreenView
                 break;
             case JoinMenuScreen.Row.Reconnect when NetSession.LastRoom is { } last:
                 // E5.k: the connection dropped; within 5 minutes the server gives the slot back to the same token.
-                NetSession.Join(last.Address, last.Port, last.Key, last.Name, last.Token, last.Role, last.Mednafen, last.Password);
+                try
+                {
+                    NetSession.Join(last.Address, last.Port, last.Key, last.Name, last.Token, last.Role, last.Mednafen, last.Password, resume: true, ticket: last.Ticket);
+                }
+                catch (Exception e) when (ConnectionError(e))
+                {
+                    _menu.Message = _text.Format("net.failed", e.Message);
+                    NetSession.Leave();
+                    break;
+                }
                 GetTree().ChangeSceneToFile(LobbyScreen.ScenePath);
                 break;
             case JoinMenuScreen.Row.Back:
@@ -215,7 +337,7 @@ public partial class JoinScreen : UiScreenView
     }
 
     // E31.a: user://netplay.cfg holds the configs as sections of strings (NetConfigs); the old single section "net" is migrated.
-    private static NetConfigs LoadConfigs()
+    internal static NetConfigs LoadConfigs()
     {
         var file = new ConfigFile();
         file.Load(ConfigPath);
@@ -287,6 +409,9 @@ public partial class JoinScreen : UiScreenView
     private string? Missing() =>
         KunioSession.Prg is null ? _text["match.no_data"] : KunioSession.Content is null ? _text["net.needs_pack"] : null;
 
+    private static bool ConnectionError(Exception e) => e is InvalidOperationException or System.Net.Sockets.SocketException
+        or FormatException or ArgumentException or System.Security.Cryptography.CryptographicException or PlatformNotSupportedException;
+
     private void Go(bool hosting)
     {
         if (Missing() is { } missing) { _menu.Message = missing; return; }
@@ -305,6 +430,7 @@ public partial class JoinScreen : UiScreenView
         HelloRole role = _menu.Watch ? HelloRole.Watch : HelloRole.Play;
         try
         {
+            string destination = address;
             if (hosting)
             {
                 NetSession.Leave();
@@ -313,10 +439,9 @@ public partial class JoinScreen : UiScreenView
                 NetSession.StartHost(port, key, room);
                 address = "127.0.0.1";
             }
-            NetSession.Join(address, port, key, name, role: role, mednafen: relay, password: password);
+            NetSession.Join(address, port, key, name, role: role, mednafen: relay, password: password, publicAddress: destination);
         }
-        catch (Exception e) when (e is InvalidOperationException or System.Net.Sockets.SocketException or FormatException
-            or ArgumentException or System.Security.Cryptography.CryptographicException or PlatformNotSupportedException)
+        catch (Exception e) when (ConnectionError(e))
         {
             _menu.Message = _text.Format("net.failed", e.Message);
             NetSession.Leave();

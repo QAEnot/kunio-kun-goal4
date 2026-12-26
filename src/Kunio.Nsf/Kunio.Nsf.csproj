@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Game.Audio/Game.Audio.csproj" />
+  </ItemGroup>
+  <Target Name="CopyLocalDecoder" AfterTargets="Build" Condition="'$(RuntimeIdentifier)' == ''">
+    <PropertyGroup>
+      <Decoder>../../artifacts/gme-0.6.4/kunio-gme.dll</Decoder>
+      <Decoder Condition="!Exists('$(Decoder)')">../../../../artifacts/gme-0.6.4/kunio-gme.dll</Decoder>
+    </PropertyGroup>
+    <Copy SourceFiles="$(Decoder)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(Decoder)')" />
+  </Target>
+</Project>

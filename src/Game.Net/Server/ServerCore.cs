@@ -61,11 +61,15 @@ namespace Kunio.Game.Net.Server
         private readonly ServerOptions _options;
         private readonly ServerHandshake _handshake;
         private readonly Action<byte[]> _random;
+        private readonly (ushort Value, long At)[] _pings = new (ushort, long)[Welcome.MaxPlayerId];
+        private long _nextPings;
         private readonly Dictionary<int, int> _playerOfPeer = new Dictionary<int, int>();
         private readonly Dictionary<int, int> _peerOfPlayer = new Dictionary<int, int>();
         private readonly List<KeyValuePair<int, long>> _closing = new List<KeyValuePair<int, long>>();
         private int _sentRevision = -1;
         private bool _playersChanged;
+        private readonly AttemptLimiter _chat = new AttemptLimiter(5, 3000);
+        private readonly AttemptLimiter _previews = new AttemptLimiter(30, 1000);
 
         // The running match.
         private readonly byte[,] _inputs = new byte[Humans, InputWindow];
@@ -107,6 +111,7 @@ namespace Kunio.Game.Net.Server
             _transport = transport ?? throw new ArgumentNullException(nameof(transport));
             _options = options ?? throw new ArgumentNullException(nameof(options));
             _random = options.Random ?? (b => RandomNumberGenerator.Fill(b));
+            if (transport is LiteNetTransport direct) direct.Invitations = new InviteBook(options.Clock);
             _handshake = new ServerHandshake(transport, options.Key, options.GameVersion, options.RoomId, options.Clock, options.Limiter, _random);
             _handshake.Authenticated += OnAuthenticated;
             _handshake.Reserved = _sessions.Reserved;
@@ -182,7 +187,11 @@ namespace Kunio.Game.Net.Server
         public Func<string, string, CloseReason?>? Admission { get; set; }
 
         /// <summary>E29.f: a new room key for the next handshakes; connected players stay (one who drops needs the new key).</summary>
-        public void ChangeKey(RoomKey key) => _handshake.Key = key;
+        public void ChangeKey(RoomKey key)
+        {
+            if (_transport is LiteNetTransport direct) direct.Invitations?.Remove(null, all: true);
+            _handshake.Key = key;
+        }
 
         /// <summary>The players the handshake admits: ids 1..MaxPlayers.</summary>
         public int MaxPlayers => _handshake.MaxPlayers;
@@ -226,6 +235,7 @@ namespace Kunio.Game.Net.Server
             if (Match != null) Run(now);
             ExpireSessions(now);
             Flush();
+            if (!Closed && now >= _nextPings) SendPlayerPings(now);
             _transfer?.Pump(now, Match != null, OfferIndex, (peer, chunk) => Send(peer, chunk));   // E30.g, after the match's sends
             if (!Closed) _roomInfo.Pump(now, RoomInfoNow, (peer, info) => Send(peer, info));          // E30.j
         }
@@ -375,6 +385,7 @@ namespace Kunio.Game.Net.Server
             }
 
             _playerOfPeer[p.Peer] = p.PlayerId;
+            _pings[p.PlayerId - 1] = default;
             _peerOfPlayer[p.PlayerId] = p.Peer;
             _sessions.Add(p);
             Lobby.Join(p.PlayerId, p.Name, spectator: p.Role == HelloRole.Watch);
@@ -808,11 +819,39 @@ namespace Kunio.Game.Net.Server
             string refused = "";
             switch (message)
             {
+                case RoomChat line:
+                    string sender = Lobby.NameOf(player);
+                    if (!_chat.Blocked(peer.ToString(), now) && RoomChat.SingleLine(sender))
+                    {
+                        _chat.Fail(peer.ToString(), now);
+                        Broadcast(new RoomChat(line.Text, sender));
+                    }
+                    break;
+                case LockerPreview preview:
+                    RelayPreview(player, peer, preview, now);
+                    break;
+                case InviteMessage invite when _transport is LiteNetTransport direct && direct.Invitations is { } book:
+                    if (!_handshake.Peers.TryGetValue(peer, out var owner) || owner.Invited) break;
+                    if (invite.Action == InviteAction.RevokeMine)
+                    {
+                        book.Remove(owner);
+                        Send(peer, new InviteMessage(InviteAction.Revoked));
+                    }
+                    else if (invite.Action == InviteAction.Issue)
+                    {
+                        string? ticket = book.Issue(owner, invite.Minutes, invite.Uses, invite.Watch);
+                        Send(peer, ticket == null ? new InviteMessage(InviteAction.Denied)
+                            : new InviteMessage(InviteAction.Granted, credential: ticket));
+                    }
+                    break;
                 case Input input:
                     OnInput(player, input, health, now);
                     break;
                 case Ping ping:
                     health?.OnClientStep(now, ping.SenderStep);
+                    // Display only. Only the authenticated sender's own row can change.
+                    if (ping.EchoTimeMs <= PlayerPings.MaxRttMs + 1)
+                        _pings[player - 1] = ((ushort)ping.EchoTimeMs, now);
                     Send(peer, new Ping((uint)_options.Clock(), ping.SenderTimeMs, Match != null ? DeadlineStep(now) : -1));
                     break;
                 case UpdateChoice choice:                                               // E30.g: an optional update
@@ -835,6 +874,7 @@ namespace Kunio.Game.Net.Server
                     SendMatchToSpectator(peer, player);
                     break;
                 case LobbyRequest request:
+                    if (request.Action == LobbyAction.ToList && _handshake.Peers[peer].WatchOnly) break;
                     OnLobbyRequest(player, request, out refused);
                     break;
                 case MenuEdit edit:
@@ -847,6 +887,7 @@ namespace Kunio.Game.Net.Server
                     refused = OnResyncRequest(peer, player, resync, now);
                     break;
                 case Reconnect reconnect:
+                    if (_handshake.Peers[peer].WatchOnly) break;
                     refused = OnReconnect(peer, player, reconnect);
                     break;
                 case Leave _:
@@ -1562,6 +1603,26 @@ namespace Kunio.Game.Net.Server
             Log?.Invoke($"match over after {_history.Count} steps, winner {winner}");
         }
 
+        private void SendPlayerPings(long now)
+        {
+            _nextPings = now + PlayerPings.IntervalMs;
+            Span<ushort> samples = stackalloc ushort[Welcome.MaxPlayerId];
+            samples.Clear();
+            int last = 0;
+            foreach (int id in _peerOfPlayer.Keys)
+            {
+                var sample = _pings[id - 1];
+                if (sample.Value == 0 || now - sample.At >= PlayerPings.ExpiryMs) continue;
+                samples[id - 1] = sample.Value;
+                if (id > last) last = id;
+            }
+            if (last == 0) return;
+            byte[] data = MessageCodec.ToBytes(new PlayerPings((uint)now, samples.Slice(0, last)));
+            // Older clients always send zero in requests. They never receive an unknown message.
+            foreach (var pair in _peerOfPlayer)
+                if (samples[pair.Key - 1] != 0) _transport.Send(pair.Value, Channels.Unreliable, data);
+        }
+
         private void Flush()
         {
             bool rosterChanged = _playersChanged || _sentRevision != Lobby.Revision;
@@ -1595,6 +1656,19 @@ namespace Kunio.Game.Net.Server
             }
             if (rosterChanged && _transport is MednafenTransport relay)
                 relay.UpdateSuccession(Lobby, _playerOfPeer, _taken);
+        }
+
+        private void RelayPreview(int player, int peer, LockerPreview preview, long now)
+        {
+            if (Lobby.Phase != LobbyPhase.Tactics && !Lobby.BreakOpen) return;
+            int number = Lobby.HumanNumberOf(player);
+            if (number == 0 || !Lobby.State.Slots[number - 1].Captain || _previews.Blocked(peer.ToString(), now)) return;
+            _previews.Fail(peer.ToString(), now);
+            for (int i = (number - 1) % 2; i < LobbyState.Humans; i += 2)
+            {
+                int id = Lobby.HolderOf(i + 1);
+                if (id != 0 && id != player && _peerOfPlayer.TryGetValue(id, out int teammate)) Send(teammate, preview);
+            }
         }
 
         private void Broadcast(Message message)

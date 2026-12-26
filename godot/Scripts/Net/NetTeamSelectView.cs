@@ -42,6 +42,7 @@ public partial class NetTeamSelectView : UiScreenView
         _screen = new TeamSelectScreen(ClientText.For(settings), config, lobby.Series, Kits(config), Rows(settings), Ids(lobby));
         int own = _client.HumanNumber;
         bool captain = own != 0 && lobby.Slots[own - 1].Captain;
+        if (!captain && !(_client.IsHost && NetWaiting.ComputerSide(lobby))) ReadPads = false;
         _screen.UseNet(captain ? NetSession.SideOf(own) : -1, _client.IsHost);
         _screen.NetPicked += (side, team) => { _touched[side] = true; _wantPick[side] = team; };
         _screen.NetUnpicked += side => { _touched[side] = true; _wantPick[side] = -1; };

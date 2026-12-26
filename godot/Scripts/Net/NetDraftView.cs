@@ -25,6 +25,7 @@ public partial class NetDraftView : UiScreenView
         _screen = new DraftScreen(ClientText.For(settings));
         _screen.OpenCareer += () => OpenCareer?.Invoke();
         _screen.NameOf = NameOf;
+        _screen.PingOf = _client.PingMs;
         _screen.Playable = Playable;
         _screen.Request += (action, a, b) =>
         {
@@ -46,6 +47,7 @@ public partial class NetDraftView : UiScreenView
         _screen.WatchReason = WatchReason(_client, _screen.Text);
         _screen.OwnSpectator = _client.IsSpectator;
         _screen.Spectators = SpectatorLine(_client, _screen.Text);
+        _screen.ConfirmSelection();
     }
 
     /// <summary>E30.d: «Зрители n/16: имя, имя» (the room's default limit, the server's own is not sent), empty when nobody watches.</summary>

@@ -25,7 +25,7 @@ namespace Kunio.Client.Net;
 /// <see cref="NetClient"/> and its <see cref="MatchClient"/> on the server's step clock): each step the session runs first or again is
 /// tapped (<see cref="TappedNetMatch"/>), and for every step not drawn yet the picture loads the tapped state before it and runs the step
 /// through its own <see cref="PpuFrameSource"/>, which queues the console frames. One frame is shown per console frame (<see cref="NesClock"/>);
-/// when the queue grows past a few frames the oldest are dropped (their sound writes kept). The status line shows RTT, input delay,
+/// on overflow the queue favours distinct steps and keeps their sound writes. The status line shows RTT, input delay,
 /// rollbacks and held steps; a held break shows the game's locker room (<see cref="NetLockerView"/>, E25.q), then the waiting screen
 /// with the wait vote (<see cref="BreakWait"/>, E5.q, E25.r). The own pad is pad 1's keys. The sound
 /// follows the first simulation of each step and is put back on the corrected run's registers after a rollback (<see cref="AudioRollback"/>, E5.n).
@@ -36,7 +36,7 @@ namespace Kunio.Client.Net;
 public partial class NetMatchRunner : Node
 {
     public const string ScenePath = "res://Scenes/NetMatch.tscn";
-    private const int MaxQueued = 6, KeepQueued = 3, MaxStepsPerFrame = 4;
+    private const int MaxStepsPerFrame = 4;
 
     private readonly NesClock _clock = new();
     private readonly byte[] _stepPads = new byte[4];
@@ -57,8 +57,19 @@ public partial class NetMatchRunner : Node
     private ImageTexture? _texture;
     private TextureRect _screen = null!;
     private ColorRect? _backdrop;
+    private ClientSettings _settings = null!;
+    private FillFrame? _frame;
+    private Rect2I _content;
+
+    private void FitField()
+    {
+        var area = GetViewport().GetVisibleRect().Size;
+        var fit = VideoApplier.FillScale(Math.Max(1, (int)area.X), Math.Max(1, (int)area.Y));
+        _picture.SetCanvas(fit.CanvasWidth, fit.CanvasHeight);
+    }
     private Label _status = null!;
     private Label? _badge;
+    private PingSidebar _pings = null!;
     private UiScreenView? _breakView;
     private BreakScreen _breakShown;
     private bool? _vote;
@@ -68,6 +79,23 @@ public partial class NetMatchRunner : Node
     private int _drawn;
     private long _elapsedUsec, _shownFrames, _droppedFrames, _quietSteps;
     private bool _leaving;
+    private StepTrace? _trace;
+
+    private Func<int, byte> _sample = null!;
+
+    public override void _Input(InputEvent e)
+    {
+        _trace?.Event(e);
+        if (_client?.Match is { Session.Human: > 0, Session.InHeldBreak: false })
+            _reader?.OnMatchInput(e, 1);
+    }
+
+    private byte SamplePad(int step)
+    {
+        byte pad = NetSession.SmokeSeconds > 0 ? NetSession.SmokePad(0) : NetDebugSmoke.OwnPad() ?? _reader.ReadOne(0, _tap.Inner.Match.Pause != 0);
+        _trace?.Sample(step, pad);
+        return pad;
+    }
 
     public override void _Ready()
     {
@@ -75,6 +103,8 @@ public partial class NetMatchRunner : Node
         _status = GetNode<Label>("%Status");
         Kunio.Client.Audio.MenuMusic.Stop();
         ClientSettings settings = new SettingsStore().Load();
+        if (NetSession.SmokeSeconds > 0 && System.Environment.GetEnvironmentVariable("KUNIO_SMOKE_SMOOTH_MOTION") == "1")
+            settings.SmoothMotion = true;
         _text = ClientText.For(settings);
         if (NetSession.Client is not { Match: not null, LastStart: not null } client || NetSession.Tap is not { } tap || KunioSession.Prg is null || KunioSession.Chr is null)
         {
@@ -86,16 +116,27 @@ public partial class NetMatchRunner : Node
 
         _client = client;
         _tap = tap;
+        _pings = PingSidebar.Attach(this, client, _text);
         AddChild(NoticeBanner.For(client, _text));                                      // E29.i
         _config = client.LastStart.Config;
-        _reader = new PadReader(PadBindings.Load()) { TapBuffer = NetSession.SmokeSeconds > 0 || settings.TapBuffer };
+        _trace = StepTrace.Open("online", _config.SimulationFps);
+        _sample = SamplePad;
+        _reader = new PadReader(PadBindings.Load());
+        _reader.ConfigureMatch(NetSession.SmokeSeconds > 0 || settings.TapBuffer, settings.SmoothMotion);
         _reader.IgnoreHeld();
         if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
         ClassicViewRule? view = _palette == null ? null : _config.ViewRule;
         byte[] start = tap.Inner.SaveState();
         _picture = new PpuFrameSource(KunioSession.Prg, KunioSession.Chr, start.AsSpan(0, ClassicMatch.StateSize), view);
+        _picture.SmoothCamera = settings.SmoothCamera;
+        _picture.SmoothMotion = settings.SmoothMotion;
         _picture.Rules = MatchRules.ForNetplay(_config, client.LastStart.Squad != null);
         _picture.LoadSnapshot(start);
+        if (_config.Mode == MatchMode.Minibattle && client.LastStart.Squad == null)
+        {
+            int reserve = (client.Match.Session.Window + RollbackSession.MaxDelay) * MatchRate.FramesPerStep(_config.SimulationFps);
+            HighlightSession.Room.Start(_picture, _palette, client.LastStart.Series.Games + 1, settings.SeriesHighlights, reserve);
+        }
         var stadiums = new Kunio.Game.Content.Packs.StadiumLibrary(RomPicker.ModsFolder());
         _picture.UseDesign(stadiums.For(StadiumChoice.Home(_config, client.LastStart.ModTeams)));
         _picture.UseStadium(KunioSession.Stadium);                              // E22.c: T358's stadium screens and GOAL! band
@@ -133,9 +174,18 @@ public partial class NetMatchRunner : Node
         tap.Take(0);
         tap.Sync(_drawn);
 
-        _width = _picture.Width;
-        _height = _picture.Height;
-        Resize(_width, _height, force: true);
+        _settings = settings;
+        if (view == ClassicViewRule.Fill)
+        {
+            _frame = new FillFrame { Visible = false };
+            _screen.GetParent().AddChild(_frame);
+            _screen.GetParent().MoveChild(_frame, _screen.GetIndex());
+            GetViewport().SizeChanged += FitField;
+            FitField();
+            _content = new Rect2I(0, 0, _picture.Width, _picture.Height);
+            _screen.SetMeta(VideoApplier.FillMeta, _content);
+        }
+        Resize(_picture.Width, _picture.Height, force: true);
         VideoApplier.Attach(settings, _screen);
         _backdrop = Kunio.Client.Video.Backdrop.Create(_screen.GetParent());     // E22.a
         _audio = new ApuPlayer { Name = "Audio" };
@@ -150,12 +200,16 @@ public partial class NetMatchRunner : Node
 
     private void ApplyLocalOptions(ClientSettings settings)
     {
-        _reader.TapBuffer = settings.TapBuffer;
+        _reader.ConfigureMatch(settings.TapBuffer, settings.SmoothMotion);
+        _picture.SmoothMotion = settings.SmoothMotion;
+        _picture.SmoothCamera = settings.SmoothCamera;
         if (_picture.Hud is { } hud) hud.ShowCommentator = settings.Commentator;
     }
 
     public override void _ExitTree()
     {
+        _trace?.Report(_clock.Dropped, _picture.Queued + _picture.WaitingForDisplay);
+        if (_frame != null) GetViewport().SizeChanged -= FitField;
         SettingsOverlay.Applied -= ApplyLocalOptions;
         if (_client != null) _client.MatchEnded -= OnMatchEnded;
         _picture?.Dispose();
@@ -179,38 +233,40 @@ public partial class NetMatchRunner : Node
         if (_leaving) return;
         long micros = (long)(delta * 1_000_000);
         _elapsedUsec += micros;
-        long? due = _client.Match?.Clock.DueUnits;
-        byte own = NetSession.SmokeSeconds > 0 ? NetSession.SmokePad(0) : NetDebugSmoke.OwnPad() ?? _reader.Current(0);
-        NetSession.Tick(_reader.Buffer(0, own));
+        if (_client.Match is { Session.Human: > 0, Session.InHeldBreak: false })
+        {
+            if (_reader.TapBuffer) _reader.Buffer(0, _reader.Current(0));
+        }
+        else _reader.ClearTaps();
+        NetSession.Tick(0, _sample);
         if (_leaving) return;
         if (_client.Match is not { } match) { OnMatchEnded(); return; }
-        // Tick polls every frame. Only a step or clock reset consumes the buffered input.
-        if (match.Clock.DueUnits != due || match.Session.InHeldBreak) _reader.ClearTaps();
+        if (match.Session.InHeldBreak) _reader.ClearTaps();
 
+        _trace?.Advance(Math.Max(0, match.Session.Present - _drawn), match.Session.ResimulatedSteps, match.HeldSteps);
         DrawNewSteps(match.Session);
+        _picture.ConfirmGoals(match.Session.ConfirmedSteps);
         int frames = _clock.Advance(micros);
-        bool shown = false;
+        int dropped = _picture.TrimNetworkBurst(frames, _writes);
+        _trace?.NetworkQueue(_picture.Queued, frames, dropped);
+        _droppedFrames += dropped;
         for (int i = 0; i < frames; i++)
         {
-            if (_picture.Queued > MaxQueued)
-            {
-                int before = _picture.Queued;
-                _picture.DropOldest(KeepQueued, _writes);                       // E25.n: the oldest only, not the whole queue
-                _droppedFrames += before - _picture.Queued;
-                _audio!.Apply(_writes);
-                _writes.Clear();
-            }
-            if (_picture.Queued == 0) break;
-            if (_picture.TryTake(ref _indices, _writes, _colours))
-            {
-                shown = true;
-                _shownFrames++;
-            }
+            if (!_picture.ConsumeFrame(_writes)) break;
+            _shownFrames++;
             _audio!.PushFrame(_writes);
         }
-        if (shown) Show();
+        if (_picture.PresentFrame(ref _indices, _colours, recovering: dropped != 0))
+        {
+            Show();
+            _trace?.Upload(_picture, _elapsedUsec);
+        }
         UpdateStatus(match);
-        if (NetSession.SmokeSeconds > 0) EscSmoke();
+        if (NetSession.SmokeSeconds > 0)
+        {
+            NetSmoke.CheckPingSidebar(_pings, _shownFrames);
+            EscSmoke();
+        }
         if (NetSession.SmokeSeconds > 0 && _shownFrames >= 120) NetSmoke.JoinSpectator();   // E30.d: a spectator joins the running match
         if (NetSession.SmokeSeconds > 0 && _elapsedUsec >= (long)(NetSession.SmokeSeconds * 1e6))
         {
@@ -245,6 +301,24 @@ public partial class NetMatchRunner : Node
             view.Redraw();
             view.SavePng(System.IO.Path.Combine(dir, "e22f-esc-net.png"));
         }
+        if (overlay.View is { } options)
+        {
+            // Exercise the same live update used by SettingsOverlay.Applied without
+            // changing the saved file or the mode chosen for the remainder of this test.
+            ClientSettings local = options.Settings.Clone();
+            bool wasSmooth = _picture.SmoothMotion, wasBuffered = _reader.TapBuffer;
+            local.TapBuffer = false;
+            foreach (bool smooth in new[] { false, true })
+            {
+                local.SmoothMotion = smooth;
+                ApplyLocalOptions(local);
+                ok &= _picture.SmoothMotion == smooth && _reader.TapBuffer == smooth;
+            }
+            local.SmoothMotion = wasSmooth;
+            local.TapBuffer = wasBuffered;
+            ApplyLocalOptions(local);
+            GD.Print($"KUNIO SMOKE MOTION online smooth={_picture.SmoothMotion} switched={ok}");
+        }
         overlay.Close();
         NetSmoke.Esc = ok && !Kunio.Client.Boot.SettingsOverlay.IsOpen;
     }
@@ -265,18 +339,19 @@ public partial class NetMatchRunner : Node
         for (int i = 0; i < entries.Count; i++)
         {
             TappedNetMatch.Entry e = entries[i];
-            _picture.LoadSnapshot(e.Before);
+            _picture.LoadSnapshot(e.Before, e.Step);
             try
             {
                 if (i < entries.Count - draw)
                 {
-                    _picture.StepQuietly(PadsOf(e.Inputs));
+                    _picture.StepQuietly(PadsOf(e.Inputs), preserveMusic: i >= entries.Count - due);
                     _quietSteps++;
                     continue;
                 }
                 _rollbackAudio.Correct(_picture, e.ApuBefore);                  // E5.n: the synth follows the corrected run
                 _picture.LoadSnapshot(e.Before);
-                _picture.Step(PadsOf(e.Inputs));
+                _picture.Step(PadsOf(e.Inputs), session.Present - entries.Count + i, _elapsedUsec);
+                _trace?.Queue(_picture.Queued);
             }
             catch (NotSupportedException ex) { GD.PrintErr("NetMatch: picture step: " + ex.Message); }
         }
@@ -308,9 +383,24 @@ public partial class NetMatchRunner : Node
 
     private void Show()
     {
-        Resize(_picture.TakenWidth, _picture.TakenHeight, force: false);
-        if (_palette != null)
+        if (_frame != null)
         {
+            var content = _picture.TakenContent;
+            var rect = new Rect2I(content.X, content.Y, content.Width, content.Height);
+            if (rect != _content)
+            {
+                _content = rect;
+                _screen.SetMeta(VideoApplier.FillMeta, rect);
+                Resize(content.Width, content.Height, force: false);
+                VideoApplier.ApplyScreen(_settings, _screen);
+            }
+            _frame.ConvertPixels(content, _picture.TakenWidth, _picture.HasExtraColours, _indices, _colours, _rgb);
+            _picture.PaintTakenArt(_rgb, _width, _height, content.X, content.Y);
+            _frame.Visible = _picture.TakenField && _frame.UpdateArt(_picture, _colours);
+        }
+        else if (_palette != null)
+        {
+            Resize(_picture.TakenWidth, _picture.TakenHeight, force: false);
             _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _picture.HasExtraColours ? _colours : null);
             _picture.PaintTakenArt(_rgb, _width, _height);                      // E27.i: a custom super's own ball art
         }
@@ -380,15 +470,12 @@ public partial class NetMatchRunner : Node
 
     private enum BreakScreen { None, Coop, Locker, Tactics, Music, Wait, Vote }
 
-    private Button? _breakLeave;
+    private GameButton? _breakLeave;
     private int _breakHalf = 1;
-    private bool _breakReady;
+    private bool _breakReady, _breakCaptain;
 
-    // E25.q: the held break on the game's locker room (its Тактика over it) while the session waits for EndBreak; the captain's wishes
-    // (line-up, ready) go out through NetWishes. E25.r: a ready captain and every other human wait on the room's info screen in the UI
-    // kit (BreakWait). E30.l: while there is no vote to cast they wait on the waiting screen (BreakWait.Info) with Выйти из комнаты in
-    // the corner; the vote (somebody absent) brings the info screen. The break over: the screens go, the menu tune stops, pads held now
-    // are ignored.
+    // A held break keeps the captain's locker visible to teammates. Spectators wait.
+    // The existing absence vote and cooperative career screens take priority.
     private void ShowBreak(bool held)
     {
         if (!held)
@@ -399,6 +486,7 @@ public partial class NetMatchRunner : Node
             ShowBreakLeave(false);
             _breakShown = BreakScreen.None;
             _breakWishes = null;
+            _client.ClearPreview();
             _breakOpen = BreakScreen.Locker;
             _vote = null;
             _breakReady = false;
@@ -411,10 +499,27 @@ public partial class NetMatchRunner : Node
         _breakWishes.Tick(inBreak: true);
         int own = _client.HumanNumber;
         bool captain = own != 0 && _client.Lobby is { } lobby && lobby.Slots[own - 1].Captain;
+        if (captain != _breakCaptain)
+        {
+            _breakCaptain = captain;
+            _breakReady = false;
+            _breakShown = BreakScreen.None;
+            _breakOpen = BreakScreen.Locker;
+        }
         // E30.o: ready holds for the rest of the break (there is no way back): the server clears the marks when it ends the break, a
         // round trip before the session leaves it, which brought the locker room back for those frames.
         bool ready = _breakReady |= captain && _client.Lobby!.Slots[own - 1].Ready;
-        BreakScreen want = !captain || ready ? (BreakWait.Votes(_client) ? BreakScreen.Vote : BreakScreen.Wait) : _breakOpen;
+        bool follow = !captain && own > 0;
+        BreakScreen want = captain && !ready ? _breakOpen
+            : BreakWait.Votes(_client) ? BreakScreen.Vote
+            : own == 0 ? BreakScreen.Wait
+            : !follow ? BreakScreen.Locker
+            : _client.Preview?.Page switch
+            {
+                LockerPage.Music => BreakScreen.Music,
+                LockerPage.Tactics => BreakScreen.Tactics,
+                _ => BreakScreen.Locker,
+            };
         if (!ready && own > 0 && _client.Lobby?.Career is { BreakOpen: true } && !BreakWait.Votes(_client))
             want = BreakScreen.Coop;
         if (want != _breakShown)
@@ -445,6 +550,7 @@ public partial class NetMatchRunner : Node
                     NetSession.AddLog($"half break: the locker room before half {half}");
                     break;
                 case BreakScreen.Wait:                                              // E30.l: the waiting screen
+                    MenuMusic.Want(this, MenuMusic.Menu, Soundtrack.Assigned("break"));
                     _breakHalf = BreakHalf();
                     _breakView = NetWaiting.View(_client, NetWaiting.Kind.None, _text);
                     NetSession.AddLog("half break: waiting (waiting screen)");
@@ -456,9 +562,16 @@ public partial class NetMatchRunner : Node
                     NetSession.AddLog("half break: waiting (vote)");
                     break;
             }
-            if (NetSession.SmokeSeconds > 0) _breakView!.ReadPads = false;
+            if (NetSession.SmokeSeconds > 0 || (follow || ready) && want is BreakScreen.Locker or BreakScreen.Tactics or BreakScreen.Music)
+                _breakView!.ReadPads = false;
             AddChild(_breakView);
-            ShowBreakLeave(want == BreakScreen.Wait);
+            if (follow && want == BreakScreen.Locker) MenuMusic.Want(this, MenuMusic.Menu, Soundtrack.Assigned("break"));
+            ShowBreakLeave(want == BreakScreen.Wait || follow && want is BreakScreen.Locker or BreakScreen.Tactics or BreakScreen.Music);
+        }
+        if (want is BreakScreen.Locker or BreakScreen.Tactics or BreakScreen.Music)
+        {
+            if (ready) _breakView!.ReadPads = false;
+            _breakWishes.Mirror.Sync(_client, _breakView!.Screen, captain);
         }
         if (_breakView is RoomInfoView { Screen: not null } info) BreakWait.Fill(info.Info, _client, _text, _vote);
         if (_breakView is Kunio.Client.Ui.Screens.WaitingView waiting) waiting.Info = BreakWait.Info(_client, _text, _breakHalf);
@@ -478,10 +591,11 @@ public partial class NetMatchRunner : Node
         }
         if (_breakLeave == null)
         {
-            _breakLeave = new Button { Text = _text["net.leave_room"], Position = new Vector2(8, 8) };
+            _breakLeave = new GameButton { Caption = _text["net.leave_room"], Position = new Vector2(8, 8) };
             _breakLeave.Pressed += () => ChooseInBreak(BreakWait.Leave);
             AddChild(_breakLeave);
         }
+        _breakView?.ReserveTop(44);
         MoveChild(_breakLeave, -1);
     }
 

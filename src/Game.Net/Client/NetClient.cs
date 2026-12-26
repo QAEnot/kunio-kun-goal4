@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Kunio.Game.Net.Authentication;
 using Kunio.Game.Net.Client.Timing;
 using Kunio.Game.Net.Messages;
@@ -41,6 +42,9 @@ namespace Kunio.Game.Net.Client
         private ClientHandshake? _handshake;
         private int _server = -1;
         private long _lastPing = -ClientTiming.PingIntervalMs;
+        private PlayerPings? _pings;
+        private long _pingsAt;
+        private ulong _pingRoster;
         private State? _early;                                                 // a State before the match client exists (reconnect)
 
         /// <param name="transport">Connecting to the server (<see cref="LiteNetTransport.Connect"/>); owned and disposed by this client.</param>
@@ -91,6 +95,26 @@ namespace Kunio.Game.Net.Client
         public Start? LastStart { get; private set; }
         public MatchClient? Match { get; private set; }
         public ClientTiming Timing { get; private set; } = new ClientTiming();
+
+        /// <summary>Recent median round trip to the game server in ms, or -1 if unavailable.</summary>
+        public int PingMs(int playerId)
+        {
+            if (playerId <= 0 || playerId > Welcome.MaxPlayerId) return -1;
+            long now = _clock();
+            if (playerId == PlayerId) return Timing.RecentRtt((uint)now);
+            if (_pings == null || now - _pingsAt >= PlayerPings.ExpiryMs || (_pingRoster & (1UL << (playerId - 1))) == 0) return -1;
+            return _pings.Milliseconds(playerId);
+        }
+
+        // IDs 1..64 can be reassigned. Remove a departed player's reading until a fresh snapshot arrives.
+        private static ulong ConnectedIds(Players? players)
+        {
+            ulong mask = 0;
+            if (players != null)
+                foreach (PlayerEntry entry in players.Entries)
+                    if (entry.Health != (int)Server.Health.HealthState.Disconnected) mask |= 1UL << (entry.PlayerId - 1);
+            return mask;
+        }
 
         /// <summary>The own human number (1-12) in the newest LobbyState, 0 = none (a spectator).</summary>
         public int HumanNumber
@@ -170,6 +194,12 @@ namespace Kunio.Game.Net.Client
         /// countdown kinds down from there.</summary>
         public ServerNotice? Notice { get; private set; }
 
+        private readonly Queue<RoomChat> _chat = new Queue<RoomChat>();
+        public IReadOnlyCollection<RoomChat> Chat => _chat;
+        public event Action<RoomChat>? ChatReceived;
+        public LockerPreview? Preview { get; private set; }
+        public void ClearPreview() => Preview = null;
+
         public long NoticeAtMs { get; private set; }
 
         /// <summary>The client clock (ms), the base of <see cref="NoticeAtMs"/>.</summary>
@@ -179,21 +209,28 @@ namespace Kunio.Game.Net.Client
         public event Action<ServerNotice>? NoticeReceived;
 
         /// <summary>Polls the transport, runs the handshake's timeout, pings in the lobby and runs the match (own <paramref name="pad"/>).</summary>
-        public void Tick(byte pad)
+        public void Tick(byte pad) => TickCore(pad, null);
+
+        /// <summary>Polls the transport even when there is no new writable input slot.</summary>
+        public void Tick(Func<int, byte> sample) =>
+            TickCore(0, sample ?? throw new ArgumentNullException(nameof(sample)));
+
+        private void TickCore(byte pad, Func<int, byte>? sample)
         {
             _transport.Poll();
             long now = _clock();
             _handshake?.Tick();
             if (Stage == NetClientStage.Match && Match != null)
             {
-                Match.Tick(now, pad);
+                if (sample == null) Match.Tick(now, pad);
+                else Match.Tick(now, sample);
                 return;
             }
 
             if (Stage == NetClientStage.Lobby && now - _lastPing >= ClientTiming.PingIntervalMs)
             {
                 _lastPing = now;
-                Send(new Ping((uint)now, 0, -1));
+                Send(Timing.Request((uint)now, -1));
             }
         }
 
@@ -259,6 +296,7 @@ namespace Kunio.Game.Net.Client
             _early = null;
             _lastPing = -ClientTiming.PingIntervalMs;
             Timing = new ClientTiming();
+            _pings = null;
             Match = null;
             Lobby = null;
             Players = null;
@@ -328,22 +366,40 @@ namespace Kunio.Game.Net.Client
             switch (m)
             {
                 case LobbyState lobby:
+                    if (Lobby?.Phase != lobby.Phase) ClearPreview();
                     Lobby = lobby;
                     if (Match != null && lobby.Phase != LobbyPhase.Match) EndMatch();
                     LobbyChanged?.Invoke();
                     break;
                 case Players players:
                     Players = players;
+                    _pingRoster &= ConnectedIds(players);
                     LobbyChanged?.Invoke();
                     break;
                 case Ping ping:
                     Timing.OnPong(ping.EchoTimeMs, ping.SenderTimeMs, (uint)now, ping.SenderStep, -1);
+                    break;
+                case PlayerPings pings:
+                    if (_pings == null || unchecked((int)(pings.TimeMs - _pings.TimeMs)) > 0)
+                    {
+                        _pings = pings;
+                        _pingsAt = now;
+                        _pingRoster = ConnectedIds(Players);
+                    }
                     break;
                 case Start start:
                     BeginMatch(start, now);
                     break;
                 case State state when Match == null:
                     _early = state;
+                    break;
+                case RoomChat line:
+                    if (_chat.Count >= 100) _chat.Dequeue();
+                    _chat.Enqueue(line);
+                    ChatReceived?.Invoke(line);
+                    break;
+                case LockerPreview preview:
+                    Preview = preview;
                     break;
                 case ServerNotice notice:
                     Notice = notice;

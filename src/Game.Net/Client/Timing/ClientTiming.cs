@@ -1,4 +1,5 @@
 using System;
+using Kunio.Game.Net.Messages;
 
 namespace Kunio.Game.Net.Client.Timing
 {
@@ -36,7 +37,13 @@ namespace Kunio.Game.Net.Client.Timing
         /// <summary>A usual step: 3 NES frames of 16 639.27 µs.</summary>
         public const int DefaultStepMicros = 49_918;
 
-        private const int MaxRttMs = 10_000;                                   // replies slower than this are noise (or a wrapped clock)
+        private uint _lastReply;
+
+        internal int RecentRtt(uint now) =>
+            _count > 0 && unchecked(now - _lastReply) < PlayerPings.ExpiryMs ? Rtt : -1;
+
+        // The server echoes our send time. The other time field is unused on requests from older clients.
+        internal Ping Request(uint now, int step) => new Ping(now, (uint)(RecentRtt(now) + 1), step);
 
         private readonly int[] _rtt = new int[Samples];
         private readonly int[] _offset = new int[Samples];
@@ -105,7 +112,8 @@ namespace Kunio.Game.Net.Client.Timing
         public void OnPong(uint sentMs, uint serverMs, uint receivedMs, int serverStep, int localStep)
         {
             int rtt = unchecked((int)(receivedMs - sentMs));
-            if (rtt < 0 || rtt > MaxRttMs) return;
+            if (rtt < 0 || rtt > PlayerPings.MaxRttMs) return;
+            _lastReply = receivedMs;
             _rtt[_next] = rtt;
             _offset[_next] = unchecked((int)(serverMs + (uint)(rtt / 2) - receivedMs));
             _next = (_next + 1) % Samples;

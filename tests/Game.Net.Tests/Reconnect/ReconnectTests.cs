@@ -63,6 +63,15 @@ public sealed class ReconnectTests
     {
         for (int i = 0; i < 100 && run.Core.Match!.Changeable != paused; i++)
         {
+            // A replay can last 20 seconds. Start belongs to the scorer during
+            // playback, so leave it released and keep the original pause budget.
+            if (run.Core.Match is ClassicNetMatch net && net.Match.Replay.Playing)
+            {
+                owner.Hold = 0;
+                long deadline = run.Network.Now + GoalReplay.Capacity * GoalReplay.Slowdown * 1000 / 60 + 1000;
+                while (net.Match.Replay.Playing && run.Network.Now < deadline) run.Pump(50);
+                Assert.False(net.Match.Replay.Playing, "Replay never returned to the kickoff");
+            }
             owner.Hold = (byte)(i % 6 < 2 ? 0x10 : 0);                                     // press, release, press ...
             run.Pump(50);
         }
@@ -105,6 +114,77 @@ public sealed class ReconnectTests
         _output.WriteLine($"back at step {from}, state before step {back.LastStateStep}; {compared} hashes equal; late inputs " +
             $"{run.Core.LateInputs}; held {back.Match!.HeldSteps}; lead {back.Timing.TargetLead}");
         foreach (string line in run.Log.Where(l => l.Contains("human 2") || l.Contains("reconnect"))) _output.WriteLine("server: " + line);
+    }
+
+    [SkippableTheory]
+    [InlineData(2, false, 20)]
+    [InlineData(2, true, 20)]
+    [InlineData(12, false, 20)]
+    [InlineData(12, true, 20)]
+    [InlineData(2, true, 30)]
+    [InlineData(2, true, 60)]
+    [InlineData(12, true, 30)]
+    [InlineData(12, true, 60)]
+    public void FreshInputReachesTheConfirmedMatchAfterAReceiveGap(int humans, bool stressed, int fps)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var link = stressed ? new LinkConditions(50, 10, 0.05) : LinkConditions.Perfect;
+        var run = new Run(new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr), new MatchConfig(0, 0, simulationFps: fps));
+        var players = StartMatch(run, humans, 0, _ => link);
+        var peer = players[humans == 2 ? 1 : 2];
+        peer.Hold = 0;
+        PumpTo(run, 240);
+        var client = peer.Match!;
+        int held = client.HeldSteps, rollbacks = client.Session.Rollbacks;
+        int confirmed = client.Session.ConfirmedSteps;
+        long start = run.Network.Now;
+        long firstHold = -1;
+        // Keep pings flowing to the server but delay the downlink. The ordered
+        // backlog must drain before the returning pad can control a player.
+        run.Network.SetLink(peer.Transport, run.ServerEnd, link, new LinkConditions(1800));
+        for (int i = 0; i < 180; i++)
+        {
+            run.Pump(10);
+            if (firstHold < 0 && client.HeldSteps > held) firstHold = run.Network.Now - start;
+        }
+        run.Network.SetLink(peer.Transport, run.ServerEnd, link);
+        Assert.True(firstHold > 0);
+        run.Pump(3000);
+        Assert.Equal(HealthState.Active, run.Core.HealthOf(peer.Number));
+        var match = run.Core.Match!;
+        if (humans == 12 && match.PositionOf(peer.Number) < 0)
+        {
+            Assert.True(Listed(players[0], peer.Handshake.PlayerId)!.Value.Waiting);
+            Pause(run, players[0], true);
+            run.Pump(500);
+            Assert.True(match.PositionOf(peer.Number) >= 0);
+            Pause(run, players[0], false);
+        }
+        int after = run.Core.NextStep;
+        long pressed = run.Network.Now;
+        peer.Hold = 0x02;
+        for (int i = 0; i < 200 && run.Core.History[^1].Inputs[peer.Number - 1] != peer.Hold; i++)
+            run.Pump(10);
+        long elapsed = run.Network.Now - start;
+        long inputMs = run.Network.Now - pressed;
+        int control = run.Core.History.ToList().FindIndex(after, step => step.Inputs[peer.Number - 1] == peer.Hold);
+        Assert.True(control >= after, $"after {after} to {run.Core.NextStep}, client {client.Session.ConfirmedSteps}/{client.Session.Present}, " +
+            $"health {run.Core.HealthOf(peer.Number)} held {client.HeldSteps} resync {client.ResyncRequests}");
+        run.Pump(2000);
+        Assert.True(client.Session.ConfirmedSteps > control);
+        Assert.Equal(peer.Handshake.PlayerId, run.Core.Lobby.HolderOf(peer.Number));
+        var truth = run.ServerHashes.ToDictionary(h => h.Step, h => h.Hash);
+        foreach (var player in players)
+        {
+            Assert.Null(player.Left);
+            Assert.Equal(0, player.Desyncs);
+            var hashes = player.Hashes.Where(h => h.Step >= control).ToArray();
+            Assert.NotEmpty(hashes);
+            Assert.All(hashes, h => Assert.Equal(truth[h.Step], h.Hash));
+        }
+        _output.WriteLine($"peers={humans} fps={fps} stress={stressed} before={confirmed - 1} firstHoldMs={firstHold} " +
+            $"rollbacks={rollbacks}->{client.Session.Rollbacks} resync={client.ResyncRequests} pad={after} control={control} atMs={elapsed} " +
+            $"inputMs={inputMs} confirmed={client.Session.ConfirmedSteps - 1}");
     }
 
     [SkippableFact]

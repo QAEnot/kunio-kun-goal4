@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -53,8 +54,9 @@ public partial class LobbyScreen : Control
     private NetClient? _client;
     private NetClient _act = null!;                                             // E31.f: whom the screens act for (else _client)
     private readonly Dictionary<NetClient, NetWishes> _allWishes = new();
-    private Button? _actButton, _lagButton;
+    private GameButton? _actButton, _lagButton;
     private bool _lagOpen;
+    private bool _reportShown, _viewingHighlights;
     private bool _dirty = true, _leaving, _shot, _lockerShot, _refusedShot, _draftShot, _infoShot;
 
     // E20.l/E20.m: the game's screen over the lobby, by phase.
@@ -62,18 +64,15 @@ public partial class LobbyScreen : Control
     private Overlay _shown = (Overlay)(-1), _tacticsScreen = Overlay.Locker, _roomScreen = Overlay.Draft;
     private UiScreenView? _overlay;
     private RoomInfoView? _info, _updateInfo;
-    private Button? _overlayLeave, _settingsButton, _careerButton, _roleButton, _hideButton, _openUpdateButton;
+    private GameButton? _overlayLeave, _settingsButton, _careerButton, _roleButton, _hideButton, _openUpdateButton;
     private RoomInfoRecord? _roomInfoShown;
     private (UpdateFlow?, bool, UpdateFlow.Step) _updateSeen;
-    private Label? _roleReason;
     private NetWishes? _wishes;
+    private bool _following;
     private int _startOn = -1;
 
     // E30.l: what this client waits for on the waiting screen, and the figures it was made with (a change makes it again).
     private NetWaiting.Kind _waitKind;
-    private int _readySentOn = -1;
-    private long _readySentAt;
-
     // E5.s: the host's settings, sent on each new LobbyState until the room has them (an edit on a revision the server has moved past
     // is refused as stale), at most SettingsTries times, and dropped once the Room phase is over.
     private const int SettingsTries = 20;
@@ -86,14 +85,22 @@ public partial class LobbyScreen : Control
         _client = NetSession.Client;
         if (_client == null) { GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, JoinScreen.ScenePath); _leaving = true; return; }
         _act = NetSession.Acting!;
+        PingSidebar.Attach(this, _client, _text);
         _client.LobbyChanged += MarkDirty;
+        _client.Other += InviteReply;
+        RoomChatOverlay.Install(GetTree(), _client, _text);
         AddChild(NoticeBanner.For(_client, _text));                                     // E29.i
         if (NetSession.SmokeSeconds > 0 && NetSession.Pilots.Count == 0) NetSmoke.AddPilots();
     }
 
     public override void _ExitTree()
     {
-        if (_client != null) _client.LobbyChanged -= MarkDirty;
+        if (_share != null) _share.Hide();
+        if (_client != null)
+        {
+            _client.LobbyChanged -= MarkDirty;
+            _client.Other -= InviteReply;
+        }
     }
 
     private void MarkDirty() => _dirty = true;
@@ -110,11 +117,16 @@ public partial class LobbyScreen : Control
             if (NetSession.Mednafen && why.StartsWith(prefix + "net.med.", System.StringComparison.Ordinal))
                 JoinScreen.Notice = _text.Get(why[prefix.Length..]);
             else if (why.StartsWith(prefix + "DTLS failed:", System.StringComparison.Ordinal))
-                JoinScreen.Notice = _text["net.connect_failed"];
+                JoinScreen.Notice = _text[NetSession.ShareTicket ? "invite.unavailable" : "net.connect_failed"];
             else JoinScreen.Notice = _text.Format("net.closed", _client.CloseReason switch
             {
                 CloseReason.Banned => _text.Get("net.reason.banned"),
                 CloseReason.ServerShutdown when NetSession.Mednafen => _text.Get("net.med.left"),
+                CloseReason.ServerShutdown => _text["net.reason.shutdown"],
+                CloseReason.VersionMismatch or CloseReason.StartMismatch or CloseReason.PackMismatch => _text["net.reason.match"],
+                CloseReason.BadKey => _text["net.reason.key"],
+                CloseReason.Full => _text["net.reason.full"],
+                CloseReason.Desync => _text["net.reason.desync"],
                 CloseReason.Locked => _text.Get("net.reason.locked"),
                 _ => why,
             });
@@ -128,6 +140,9 @@ public partial class LobbyScreen : Control
             GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, NetMatchRunner.ScenePath);
             return;
         }
+        // The host can return to the draft while a guest finishes the montage.
+        // Keep pumping the connection above and switch immediately for a new match.
+        if (_viewingHighlights) return;
         if (!ReferenceEquals(_act, NetSession.Acting))                             // E31.f: the screens again, for the other captain
         {
             _act = NetSession.Acting!;
@@ -150,6 +165,20 @@ public partial class LobbyScreen : Control
         }
         NetWaiting.Kind wait = NetWaiting.Of(_act, NetSession.Download != null);   // E30.l: who only waits
         _waitKind = wait;
+        bool follow = phase == LobbyPhase.Tactics && wait == NetWaiting.Kind.None && !NetWaiting.IsCaptain(_act, _act.Lobby!);
+        if (follow != _following)
+        {
+            _following = follow;
+            _shown = (Overlay)(-1);
+            _tacticsScreen = Overlay.Locker;
+        }
+        if (follow) _tacticsScreen = _act.Preview?.Page switch
+        {
+            LockerPage.Tactics => Overlay.Tactics,
+            LockerPage.Kit => Overlay.Kit,
+            LockerPage.Music => Overlay.Music,
+            _ => Overlay.Locker,
+        };
         ShowOverlay(update is { Hidden: false } ? (update.Now == UpdateFlow.Step.Downloading ? Overlay.Download : Overlay.Update)
             : _lagOpen ? Overlay.Lag                                               // E31.f: the bots' links
             : wait != NetWaiting.Kind.None ? Overlay.Wait : phase switch
@@ -164,8 +193,9 @@ public partial class LobbyScreen : Control
         if (UpdateReleaseSmoke.On) UpdateReleaseSmoke.Lobby(_client, update, _overlay, _updateInfo, ChooseUpdate);   // E30.p: test-only
         if (_shown == Overlay.Download && _overlay is WaitingView waiting && update?.Downloader is { } download) waiting.Progress = download.Progress;
         if (_shown == Overlay.Wait && _overlay is WaitingView waits) NetWaiting.Fill(waits, _act, wait, _text);
-        if (wait == NetWaiting.Kind.Teams) ReadyInTeamSelect();
-        if (NetSession.SmokeSeconds > 0) NetSmoke.ShowWaiting(this, _text);          // E30.l: the same view for "three"
+        if (_wishes != null && _overlay != null && _shown is Overlay.Locker or Overlay.Tactics or Overlay.Kit or Overlay.Music)
+            _wishes.Mirror.Sync(_act, _overlay.Screen, !_following);
+        if (NetSession.SmokeSeconds > 0) NetSmoke.CheckRoom(this, _text);
         ShowHideButton(_shown == Overlay.Download);
         ShowOpenUpdateButton(_shown == Overlay.Watch && update is { Hidden: true });
         if (NetSession.SmokeSeconds > 0 && _overlay != null && _info == null && _client.Lobby is { } now) NetSmoke.Drive(_overlay, now);
@@ -176,11 +206,18 @@ public partial class LobbyScreen : Control
         foreach (NetWishes wishes in _allWishes.Values) wishes.Tick();
         SendSettings();
         StartWhenReady();
+        if (_reportShown != NetSession.CurrentReport)
+        {
+            _reportShown = NetSession.CurrentReport;
+            _dirty = true;
+        }
         if (_dirty) { _dirty = false; Rebuild(); }
         _info?.Info.SetLog(NetSession.Log);
         ShowCareerButton();
         ShowRoleButton();
         ShowDebugButtons();
+        ShowInvites();
+        LayoutActions();
     }
 
     /// <summary>E31.f: the game's screen over the lobby now (the debug smoke presses its pads).</summary>
@@ -192,12 +229,36 @@ public partial class LobbyScreen : Control
     // E31.f: Tab: the control goes to the other captain (before Godot moves the focus between the buttons).
     public override void _Input(InputEvent e)
     {
+        if (RoomChatOverlay.Active) return;
+        if (_inviteButton is { Visible: true } && e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F6 })
+        {
+            GetViewport().SetInputAsHandled();
+            ShowShareDialog();
+            return;
+        }
         if (NetSession.DebugRoom == null || e is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Tab }) return;
         GetViewport().SetInputAsHandled();
         NetSession.NextActing();
     }
 
     // E31.f: top right in the debug room: whom the player acts for (or how many bots have joined), and the bots' links.
+    private void LayoutActions()
+    {
+        if (_overlay == null) return;
+        float x = 6, y = 5;
+        foreach (var child in GetChildren())
+        {
+            if (child is not GameButton button || !button.Visible || button.IsQueuedForDeletion()) continue;
+            var size = button.GetCombinedMinimumSize();
+            float k = Math.Min(1, Math.Max(1, Size.X - 12) / Math.Max(1, size.X));
+            if (x > 6 && x + size.X * k > Size.X - 6) { x = 6; y += 36; }
+            button.Scale = Vector2.One * k;
+            button.Position = new Vector2(x, y);
+            x += size.X * k + 5;
+        }
+        _overlay.ReserveTop(x > 6 ? (int)y + 36 : 0);
+    }
+
     private void ShowDebugButtons()
     {
         if (NetSession.DebugRoom == null || _overlayLeave == null || _info != null)
@@ -209,22 +270,18 @@ public partial class LobbyScreen : Control
         }
         if (_actButton == null)
         {
-            _actButton = new Button { FocusMode = FocusModeEnum.None };
+            _actButton = new GameButton { FocusMode = FocusModeEnum.None };
             _actButton.Pressed += NetSession.NextActing;
             AddChild(_actButton);
-            _lagButton = new Button { Text = _text["net.debug.lag"], FocusMode = FocusModeEnum.None };
+            _lagButton = new GameButton { Caption = _text["net.debug.lag"], FocusMode = FocusModeEnum.None };
             _lagButton.Pressed += () => _lagOpen = !_lagOpen;
             AddChild(_lagButton);
         }
         int joined = NetSession.Bots.Count(b => b.Client?.Lobby != null);
-        _actButton.Text = joined < NetSession.Bots.Count ? _text.Format("net.debug.joining", joined, NetSession.Bots.Count)
+        _actButton.Caption = joined < NetSession.Bots.Count ? _text.Format("net.debug.joining", joined, NetSession.Bots.Count)
             : _text.Format("net.debug.acting", _act.Name);
-        float x = Size.X - _actButton.GetCombinedMinimumSize().X - 8;
-        _actButton.Size = _actButton.GetCombinedMinimumSize();
-        _actButton.Position = new Vector2(x, 8);
-        _lagButton!.Position = new Vector2(x - _lagButton.GetCombinedMinimumSize().X - 8, 8);
         MoveChild(_actButton, -1);
-        MoveChild(_lagButton, -1);
+        MoveChild(_lagButton!, -1);
     }
 
     /// <summary>E30.d: the role switch of this client now: the action (11 В зрители or 12 В список), its label and why it is refused
@@ -238,7 +295,7 @@ public partial class LobbyScreen : Control
         return (LobbyAction.ToSpectators, text["net.to_spectators"], plays ? text["net.to_spectators.in_match"] : "");
     }
 
-    // E30.d: В зрители / В список right of Leave (and Настройки матча) on the game's screens; disabled with the reason beside it.
+    // E30.d: В зрители / В список right of Leave (and Настройки матча) on the game's screens; disabled with the reason in a tooltip.
     private void ShowRoleButton()
     {
         bool show = _overlayLeave != null && _client != null && RoleSwitch(_client, _text) is not null;
@@ -246,29 +303,19 @@ public partial class LobbyScreen : Control
         {
             _roleButton?.QueueFree();
             _roleButton = null;
-            _roleReason?.QueueFree();
-            _roleReason = null;
             return;
         }
         var (_, label, reason) = RoleSwitch(_client!, _text)!.Value;
         if (_roleButton == null)
         {
-            _roleButton = new Button();
+            _roleButton = new GameButton();
             _roleButton.Pressed += SwitchRole;
             AddChild(_roleButton);
-            _roleReason = new Label();
-            AddChild(_roleReason);
         }
-        _roleButton.Text = label;
+        _roleButton.Caption = label;
         _roleButton.Disabled = reason.Length > 0;
         _roleButton.TooltipText = reason;
-        Button left = _careerButton ?? _settingsButton ?? _overlayLeave!;
-        float x = left.Position.X + left.GetCombinedMinimumSize().X + 8;
-        _roleButton.Position = new Vector2(x, 8);
-        _roleReason!.Text = reason;
-        _roleReason.Position = new Vector2(x + _roleButton.GetCombinedMinimumSize().X + 8, 12);
         MoveChild(_roleButton, -1);
-        MoveChild(_roleReason, -1);
     }
 
     private void SwitchRole()
@@ -363,8 +410,15 @@ public partial class LobbyScreen : Control
                     _overlay = tactics;
                     break;
             }
+            if (_following && want is Overlay.Locker or Overlay.Tactics or Overlay.Kit or Overlay.Music) _overlay!.ReadPads = false;
             if (NetSession.SmokeSeconds > 0 && _info == null) _overlay!.ReadPads = false;   // E20.n: the smoke presses the pads (NetSmoke.Drive)
             AddChild(_overlay);
+            // Waiting screens and the non-captain locker deliberately ignore pads.
+            if (_overlay is WaitingView) Audio.MenuMusic.TitleOrMenu(this, title: false);
+            else if (_overlay is NetLockerView { ReadPads: false })
+                Audio.MenuMusic.Want(this, Audio.MenuMusic.Menu, Audio.Soundtrack.Assigned("locker"));
+            if (_overlay is NetDraftView or CoopView or NetLockerView)
+                _overlay.Screen.Elements.Add(new NetWaiting.Hint(_act, _overlay.Screen));
             if (_info != null)
             {
                 _overlayLeave?.QueueFree();                                         // Выйти из комнаты is one of its actions
@@ -374,7 +428,7 @@ public partial class LobbyScreen : Control
             {
                 if (_overlayLeave == null)
                 {
-                    _overlayLeave = new Button { Text = _text["net.leave_room"], Position = new Vector2(8, 8) };
+                    _overlayLeave = new GameButton { Caption = _text["net.leave_room"], Position = new Vector2(8, 8) };
                     _overlayLeave.Pressed += LeaveRoom;
                     AddChild(_overlayLeave);
                 }
@@ -408,11 +462,10 @@ public partial class LobbyScreen : Control
         }
         if (_hideButton == null)
         {
-            _hideButton = new Button { Text = _text["net.update.hide"] };
+            _hideButton = new GameButton { Caption = _text["net.update.hide"] };
             _hideButton.Pressed += () => { if (NetSession.Update is { } u) u.Hidden = true; };
             AddChild(_hideButton);
         }
-        _hideButton.Position = new Vector2(_overlayLeave.Position.X + _overlayLeave.GetCombinedMinimumSize().X + 8, 8);
         MoveChild(_hideButton, -1);
     }
 
@@ -427,11 +480,10 @@ public partial class LobbyScreen : Control
         }
         if (_openUpdateButton == null)
         {
-            _openUpdateButton = new Button { Text = _text.Format("net.update.open", u.Version) };
+            _openUpdateButton = new GameButton { Caption = _text.Format("net.update.open", u.Version) };
             _openUpdateButton.Pressed += () => { if (NetSession.Update is { } offer) offer.Hidden = false; };
             AddChild(_openUpdateButton);
         }
-        _openUpdateButton.Position = new Vector2(_overlayLeave.Position.X + _overlayLeave.GetCombinedMinimumSize().X + 8, 8);
         MoveChild(_openUpdateButton, -1);
     }
 
@@ -524,6 +576,7 @@ public partial class LobbyScreen : Control
 
     private void ShowCareerButton()
     {
+        if (_shown == Overlay.Coop && _settingsButton == null) ShowSettingsButton(true);
         if (_shown != Overlay.Draft || _client?.Lobby == null || _overlayLeave == null)
         {
             _careerButton?.QueueFree();
@@ -534,12 +587,10 @@ public partial class LobbyScreen : Control
         if (active == (_settingsButton != null)) ShowSettingsButton(!active);
         if (_careerButton == null)
         {
-            _careerButton = new Button { Text = _text["net.career.title"], TooltipText = "SELECT", FocusMode = FocusModeEnum.None };
+            _careerButton = new GameButton { Caption = _text["net.career.title"], TooltipText = "SELECT", FocusMode = FocusModeEnum.None };
             _careerButton.Pressed += OpenCareer;
             AddChild(_careerButton);
         }
-        Button left = _settingsButton ?? _overlayLeave;
-        _careerButton.Position = new Vector2(left.Position.X + left.GetCombinedMinimumSize().X + 8, 8);
         MoveChild(_careerButton, -1);
     }
 
@@ -611,12 +662,10 @@ public partial class LobbyScreen : Control
         }
         if (_settingsButton == null)
         {
-            _settingsButton = new Button { Text = _text["net.settings.title"] };
+            _settingsButton = new GameButton { Caption = _text["net.settings.title"] };
             _settingsButton.Pressed += OpenSettings;
             AddChild(_settingsButton);
         }
-        float left = _overlayLeave is { } leave ? leave.Position.X + leave.GetCombinedMinimumSize().X + 8 : 8;
-        _settingsButton.Position = new Vector2(left, 8);
         MoveChild(_settingsButton, -1);
     }
 
@@ -685,7 +734,9 @@ public partial class LobbyScreen : Control
 
     // The fields the settings screen edits (ConfigEdit.Settings takes them; the people and teams stay the room's).
     private static bool SameSettings(Kunio.Game.Core.Flow.MatchConfig a, Kunio.Game.Core.Flow.MatchConfig b) =>
-        a.Mode == b.Mode && a.Overtime == b.Overtime && a.Penalties == b.Penalties && a.HalfSeconds == b.HalfSeconds && a.BotSpeed == b.BotSpeed &&
+        a.GoalReplays == b.GoalReplays && a.WinTarget == b.WinTarget && a.Rain == b.Rain && a.Wind == b.Wind && a.Surface == b.Surface &&
+        a.Lightning == b.Lightning && a.Tornado == b.Tornado && a.AutobanCount == b.AutobanCount &&
+        a.SelectSwitch == b.SelectSwitch && a.HostTeam == b.HostTeam && a.Mode == b.Mode && a.Overtime == b.Overtime && a.Penalties == b.Penalties && a.HalfSeconds == b.HalfSeconds && a.BotSpeed == b.BotSpeed &&
         a.Humidity == b.Humidity && a.ViewRule == b.ViewRule && a.ShotRule == b.ShotRule && a.SkillRule == b.SkillRule && a.SimulationFps == b.SimulationFps;
 
     // E20.m: the host starts the match once every human is ready and the kits do not clash (once per LobbyState).
@@ -704,18 +755,6 @@ public partial class LobbyScreen : Control
         c.Request(LobbyAction.StartMatch);
     }
 
-    // E30.l: a human who is not a captain has nothing to choose in Team select and is ready at once (NetTeamSelectView did it while
-    // it was shown to them); sent again after NetWishes.Retry ms or a new LobbyState until the lobby has it.
-    private void ReadyInTeamSelect()
-    {
-        if (_client is not { Stage: NetClientStage.Lobby, HumanNumber: > 0 and <= LobbyState.Humans } c || c.Lobby is not { Phase: LobbyPhase.TeamSelect } lobby) return;
-        LobbySlot slot = lobby.Slots[c.HumanNumber - 1];
-        if (slot.Captain || slot.Ready || lobby.Revision == _readySentOn && NetSession.Now - _readySentAt < NetWishes.Retry) return;
-        _readySentOn = lobby.Revision;
-        _readySentAt = NetSession.Now;
-        c.Request(LobbyAction.Ready);
-    }
-
     private void LeaveRoom()
     {
         _leaving = true;
@@ -728,6 +767,7 @@ public partial class LobbyScreen : Control
     {
         if (_info is not { } view) return;
         RoomInfoScreen info = view.Info;
+        info.Awards = null;
         NetClient c = _client!;
         var lines = new List<RoomInfoScreen.Line>();
         var actions = new List<(string, string)>();
@@ -755,6 +795,40 @@ public partial class LobbyScreen : Control
                 ? c.IsHost : NetWaiting.IsCaptain(c, lobby));
             return;
         }
+        if (lobby.Phase == LobbyPhase.Result && lobby.Config.Mode == MatchMode.Minibattle)
+        {
+            var series = lobby.Series;
+            int a = series.Wins(0), b = series.Wins(1);
+            bool final = lobby.Config.SeriesComplete(series);
+            info.Title = _text[final ? "results.final" : "results.title"];
+            if (final) lines.Add(new(_text.Format("results.champion", a > b ? 1 : 2), UiColors.Picked));
+            lines.Add(new(_text.Format("results.series", a, b), UiColors.Text));
+            lines.Add(new(_text.Format("results.games", series.Games, series.Games - a - b), UiColors.Tab));
+            if (!final) lines.Add(new(_text.Format("results.target", lobby.Config.WinTarget), UiColors.Tab));
+            var entries = NetSession.Reports;
+            if (NetSession.CurrentReport && entries.Count > 0 && entries[0].Report.Game == series.Games)
+            {
+                var teams = entries[0].Report.Teams.OrderBy(t => t.Team).ToArray();
+                lines.Add(new($"{_text["results.last"]}  {teams[0].Score} : {teams[1].Score}", UiColors.Text));
+                if (final)
+                {
+                    var leaders = entries[0].Read().Leaders ?? new Kunio.Game.Content.Statistics.MinibattleLeaders(entries.Select(e => e.Report));
+                    if (leaders.Games == series.Games) info.Awards = leaders;
+                }
+                actions.Add(("stats", _text["stats.title"]));
+            }
+            if (final && Video.HighlightSession.Room.Available != null)
+                actions.Add(("highlights", _text["highlights.title"]));
+            if (final && info.Awards == null) lines.Add(new(_text["results.missing"], UiColors.Dim));
+            if (c.IsHost)
+            {
+                if (!final) actions.Add(("next", _text["net.next_game"]));
+                actions.Add(("end", _text["net.end_series"]));
+            }
+            actions.Add(("leave", _text["net.leave_room"]));
+            info.Set(lines, actions);
+            return;
+        }
         info.Title = lobby.RoomName;
         string phase = _text[$"net.phase.{(int)lobby.Phase}"];
         lines.Add(new(_text.Format("net.room", lobby.RoomName, phase, c.PlayerId), UiColors.Other));
@@ -770,7 +844,8 @@ public partial class LobbyScreen : Control
         string skills = _text[lobby.Config.SkillRule == Kunio.Game.Core.Flow.SkillRule.Hack ? "options.super_shots.hack" : "options.super_shots.original"];
         lines.Add(new(_text.Format("net.skills", skills), UiColors.Other));       // E32.f: the host's rule
         Kunio.Game.Core.Flow.MatchConfig room = lobby.Config;                   // E5.s: the room's match settings
-        string viewName = _text[room.ViewRule == Kunio.Game.Core.ClassicViewRule.Classic ? "net.settings.view.classic" : "net.settings.view.wide"];
+        string viewName = _text[room.ViewRule switch { Kunio.Game.Core.ClassicViewRule.Classic => "net.settings.view.classic",
+            Kunio.Game.Core.ClassicViewRule.Fill => "settings.screen.fill", _ => "net.settings.view.wide" }];
         lines.Add(new(_text.Format("net.settings.summary", room.HalfSeconds / 60, viewName, _text[$"match.bot.{room.BotSpeed.ToString().ToLowerInvariant()}"]),
             UiColors.Other));
         if (lobby.Phase is LobbyPhase.TeamSelect or LobbyPhase.Tactics or LobbyPhase.Match)
@@ -830,6 +905,13 @@ public partial class LobbyScreen : Control
             case "prevRival": _client?.Edit(MenuEditKind.Career, (byte)CareerAction.Previous); break;
             case "draft": _roomScreen = Overlay.Draft; break;
             case "next": _client?.Edit(MenuEditKind.NextGame, 0); break;
+            case "highlights" when _info != null && Video.HighlightSession.Room.Available is { } clips:
+                if (HighlightView.Open(_info, clips) is { } view)
+                {
+                    _viewingHighlights = true;
+                    view.TreeExiting += () => _viewingHighlights = false;
+                }
+                break;
             case "stats" when _info != null: StatisticsView.Open(_info, NetSession.Reports.ToArray()); break;
             case "end": _client?.Edit(MenuEditKind.NextGame, 1); break;
             case "leave": LeaveRoom(); break;
@@ -841,7 +923,13 @@ public partial class LobbyScreen : Control
     private static int NumberOf(LobbyState lobby, int playerId)
     {
         for (int i = 0; i < lobby.Slots.Count; i++)
-            if (lobby.Slots[i].PlayerId == playerId) return i + 1;
+        {
+            if (lobby.Slots[i].PlayerId != playerId) continue;
+            if (lobby.Career != null) return i + 1;
+            int team = i & 1;
+            int position = lobby.Config.Lineup(team).Controllers.IndexOf((byte)(i + 1));
+            if (position >= 0) return TeamLineup.PositionNumber(team, position);
+        }
         return 0;
     }
 }

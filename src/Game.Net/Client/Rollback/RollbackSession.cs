@@ -90,6 +90,9 @@ namespace Kunio.Game.Net.Client.Rollback
         /// <summary>The newest confirmed step received (−1: none): the Input's "last confirmed step seen".</summary>
         public int NewestReceived { get; private set; } = -1;
 
+        /// <summary>The next unsimulated step has authoritative inputs, even if later packets arrived out of order.</summary>
+        internal bool HasConfirmedPresent => _confirmed.ContainsKey(Present);
+
         public int Rollbacks { get; private set; }
         public int ResimulatedSteps { get; private set; }
 
@@ -241,10 +244,18 @@ namespace Kunio.Game.Net.Client.Rollback
         }
 
         /// <summary>Simulates step <see cref="Present"/>; false (nothing happens) while the window is full.</summary>
-        public bool TryAdvance()
+        public bool TryAdvance() => TryAdvance(null);
+
+        /// <summary>Reads the pad only when this forward step can use a new local input.
+        /// The callback receives the target step including input delay. A full window, a held
+        /// break, a spectator, a lowered delay or an already authoritative slot consume nothing.</summary>
+        public bool TryAdvance(Func<int, byte>? sample)
         {
             if (Present - ConfirmedSteps >= Window + Delay && !_confirmed.ContainsKey(Present)) return false;
             if (!CanSimulate(Present)) return false;
+            int target = Present + Delay;
+            if (sample != null && Human != 0 && _ownStep[Mod(target)] != target && !_confirmed.ContainsKey(target))
+                AddLocalInput(sample(target));
             Simulate(Present);
             Present++;
             MoveConfirmedEdge();

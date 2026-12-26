@@ -149,10 +149,24 @@ internal sealed partial class CareerScreen : UiScreen
     }
 
     private const byte White = UiColors.Text, Gold = UiColors.Picked, Blue = UiColors.Tab;
+    internal override UiScreen GestureOwner => Current is Page.Music or Page.Weather && _detail != null ? _detail : this;
+    public override bool Pointer(int x, int y, bool click) => Current is Page.Music or Page.Weather && _detail != null
+        ? _detail.Pointer(x, y, click) : base.Pointer(x, y, click);
+
+    private void RowTarget(int index, int x, int y, int width, int height)
+    {
+        Hit(x, y, width, height, (click, _) =>
+        {
+            _cursor = index;
+            if (click) Command(PadBits.A);
+        });
+    }
+
     private void Paint(UiCanvas c)
     {
         void Option(int y, int index, string title)
         {
+            RowTarget(index, 10, y - 3, 236, 14);
             int x = c.Centred(y, title, _cursor == index ? Gold : White);
             if (_cursor == index) c.Marker(x - 9, y);
         }
@@ -237,6 +251,7 @@ internal sealed partial class CareerScreen : UiScreen
                 for (int i = 0; i < 12; i++)
                 {
                     int y = 63 + i * 11;
+                    if (Run.Available(i)) RowTarget(i, 12, y - 1, 231, 11);
                     byte colour = !Run.Available(i) ? UiColors.Dim : _cursor == i ? Gold : White;
                     if (_cursor == i) c.Marker(13, y);
                     c.Text(24, y, Rival(i), colour);

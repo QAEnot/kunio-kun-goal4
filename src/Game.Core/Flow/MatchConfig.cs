@@ -54,6 +54,14 @@ namespace Kunio.Game.Core.Flow
         /// <summary>Human number of the <paramref name="index"/>-th human (0-5): odd numbers are team 0, even numbers team 1.</summary>
         public static byte HumanNumber(int team, int index) => (byte)(2 * index + 1 + team);
 
+        /// <summary>Number every position as in a full default lineup, including AI gaps.
+        /// The keeper is second in this order (3/4), even after a controller switch.</summary>
+        public static int PositionNumber(int team, int position)
+        {
+            if ((uint)position >= Positions) throw new ArgumentOutOfRangeException(nameof(position));
+            return HumanNumber(team, Array.IndexOf(HumanOrder, (byte)position));
+        }
+
         /// <summary>Characters in order; the first human at position 0, the second in goal (as the original's pads), the others
         /// at positions 1-4, the AI at the rest.</summary>
         public static TeamLineup Default(int team, int humans)
@@ -93,19 +101,20 @@ namespace Kunio.Game.Core.Flow
     /// be hashed and sent in the lobby. It holds no engine addresses; E13.b maps it to a match.
     /// </summary>
     /// <remarks>
-    /// Binary form, version 5 (E38.a), <see cref="Size"/> bytes, multi-byte values little-endian:
+    /// Binary form, version 7 (E44.a), <see cref="Size"/> bytes, multi-byte values little-endian:
     /// 0 version; 1-2 humans of team 0, 1; 3 mode; 4 flags (bit 0 overtime, 1 penalties, 2 host team on the left is team 1,
-    /// 3 SELECT switch, 4 autoban, 5 captain may move a human without consent, 6 reserved (0; the wide view of version 1), 7 same team
+    /// 3 SELECT switch, 4 autoban, 5 captain may move a human without consent, 6 disable goal replays, 7 same team
     /// allowed); 5-6 overtime half seconds; 7-8 half seconds;
     /// 9 bot speed; 10 humidity percent; 11 rain; 12 wind; 13 surface; 14 lightning; 15 tornado; 16-17 team ids; 18 autoban
-    /// count; then per team 14 bytes: formation, 6 characters, 6 controllers, captain; then simulation FPS (20/30/60), the view rule (<see cref="ClassicViewRule"/>:
+    /// count; then per team 14 bytes: formation, 6 characters, 6 controllers, captain; then win target, simulation FPS (20/30/60), the view rule (<see cref="ClassicViewRule"/>:
     /// 0 Classic, 1 Wide, 2 Fill); then the shot rule (<see cref="ShotRule"/>: 0 Original, 1 Hack; version 3, E23); then the skill rule
-    /// (<see cref="SkillRule"/>: 0 Original, 1 Hack; version 4, E32.f). Versions 1-4 are rejected: peers of one build send one version.
+    /// (<see cref="SkillRule"/>: 0 Original, 1 Hack; version 4, E32.f). Versions 1-6 are rejected: peers of one build send one version.
     /// </remarks>
     public sealed class MatchConfig
     {
-        public const byte Version = 5;
-        private const int LineupSize = 2 + 2 * TeamLineup.Positions, LineupStart = 19, RateAt = LineupStart + 2 * LineupSize, ViewRuleAt = RateAt + 1,
+        public const byte Version = 7;
+        public const int DefaultWinTarget = 5;
+        private const int LineupSize = 2 + 2 * TeamLineup.Positions, LineupStart = 19, TargetAt = LineupStart + 2 * LineupSize, RateAt = TargetAt + 1, ViewRuleAt = RateAt + 1,
             ShotRuleAt = ViewRuleAt + 1, SkillRuleAt = ShotRuleAt + 1;
         public const int Size = SkillRuleAt + 1;
 
@@ -129,8 +138,11 @@ namespace Kunio.Game.Core.Flow
             int rain = 0, int wind = 0, FieldSurface surface = FieldSurface.Ground, int lightning = 0, int tornado = 0,
             int team0 = 0, int team1 = 1, bool autoban = false, int autobanCount = 0,
             bool captainMayMoveHumans = false, bool allowSameTeam = false, ClassicViewRule viewRule = ClassicViewRule.Wide,
-            TeamLineup? lineup0 = null, TeamLineup? lineup1 = null, ShotRule shotRule = ShotRule.Hack, SkillRule skillRule = SkillRule.Hack, int simulationFps = 20)
+            TeamLineup? lineup0 = null, TeamLineup? lineup1 = null, ShotRule shotRule = ShotRule.Hack, SkillRule skillRule = SkillRule.Hack, int simulationFps = 20, int winTarget = DefaultWinTarget, bool goalReplays = true)
         {
+            Range(winTarget, 1, Series.MaxWins, nameof(winTarget));
+            WinTarget = winTarget;
+            GoalReplays = goalReplays;
             Range(humans0, 0, 6, nameof(humans0));
             Range(humans1, 0, 6, nameof(humans1));
             Range((int)mode, 0, 2, nameof(mode));
@@ -184,6 +196,11 @@ namespace Kunio.Game.Core.Flow
         }
 
         public MatchMode Mode { get; }
+        public int WinTarget { get; }
+        public bool GoalReplays { get; }
+
+        public bool SeriesComplete(Series series) => Mode == MatchMode.Minibattle &&
+            (series.Wins(0) >= WinTarget || series.Wins(1) >= WinTarget);
         public bool Overtime { get; }
 
         /// <summary>Length of one overtime half, game seconds.</summary>
@@ -248,7 +265,7 @@ namespace Kunio.Game.Core.Flow
             target[2] = _humans[1];
             target[3] = (byte)Mode;
             target[4] = (byte)((Overtime ? 1 : 0) | (Penalties ? 2 : 0) | HostTeam << 2 | (SelectSwitch ? 8 : 0)
-                | (Autoban ? 16 : 0) | (CaptainMayMoveHumans ? 32 : 0) | (AllowSameTeam ? 128 : 0));
+                | (Autoban ? 16 : 0) | (CaptainMayMoveHumans ? 32 : 0) | (GoalReplays ? 0 : 64) | (AllowSameTeam ? 128 : 0));
             target[5] = (byte)OvertimeSeconds;
             target[6] = (byte)(OvertimeSeconds >> 8);
             target[7] = (byte)HalfSeconds;
@@ -272,6 +289,7 @@ namespace Kunio.Game.Core.Flow
                 part[LineupSize - 1] = _lineups[t].Captain;
             }
 
+            target[TargetAt] = (byte)WinTarget;
             target[RateAt] = (byte)SimulationFps;
             target[ViewRuleAt] = (byte)ViewRule;
             target[ShotRuleAt] = (byte)ShotRule;
@@ -293,7 +311,6 @@ namespace Kunio.Game.Core.Flow
             if (source.Length != Size) throw new FormatException($"A match config is {Size} bytes.");
             if (source[0] != Version) throw new FormatException($"Unknown match config version {source[0]}.");
             byte flags = source[4];
-            if ((flags & 64) != 0) throw new FormatException("Reserved match config flag bit 6 is set.");
             try
             {
                 return new MatchConfig(
@@ -304,7 +321,7 @@ namespace Kunio.Game.Core.Flow
                     source[16], source[17], (flags & 16) != 0, source[18],
                     (flags & 32) != 0, (flags & 128) != 0, (ClassicViewRule)source[ViewRuleAt],
                     ReadLineup(source.Slice(LineupStart, LineupSize)), ReadLineup(source.Slice(LineupStart + LineupSize, LineupSize)),
-                    (ShotRule)source[ShotRuleAt], (SkillRule)source[SkillRuleAt], source[RateAt]);
+                    (ShotRule)source[ShotRuleAt], (SkillRule)source[SkillRuleAt], source[RateAt], source[TargetAt], (flags & 64) == 0);
             }
             catch (ArgumentException e)
             {

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Environment = System.Environment;
 using Godot;
 using Kunio.Client.Audio;
 using Kunio.Client.Boot;
@@ -11,6 +12,222 @@ using Kunio.Game.Core;
 using Kunio.Game.Core.Flow;
 
 namespace Kunio.Client.Loop;
+
+// E42.h. Optional aggregate runner diagnostics. An upload is not a physical display refresh.
+internal sealed class StepTrace
+{
+    private readonly string _mode;
+    private readonly int[] _age = new int[1001];
+    private long _last = -1;
+    private int _steps, _samples, _edges, _queuedPeak, _uploads, _unique, _drops, _events, _bursts, _replays, _holds;
+    private int _lastQueue, _oldQueue, _oldDrops;
+    private byte _previous;
+    private (int Raw, int Shown)? _camera;
+    private int _pans, _rawMoves, _shownMoves, _adjusted;
+    private readonly bool _verbose = Environment.GetEnvironmentVariable("KUNIO_STEP_TRACE") == "verbose";
+
+    private StepTrace(string mode, int fps) => _mode = $"{mode} fps={fps}";
+    public static StepTrace? Open(string mode, int fps) =>
+        Environment.GetEnvironmentVariable("KUNIO_STEP_TRACE") is "1" or "verbose" ? new StepTrace(mode, fps) : null;
+
+    // Two newly computed steps in one callback, a spare callback, then overload.
+    // Compare each NMI's sound writes and each uploaded picture with direct consumption.
+    public static void CheckDisplay(ClassicPrgRom rom, byte[] chr)
+    {
+        foreach (int fps in new[] { 20, 30, 60 })
+        {
+            var config = new MatchConfig(1, 0, simulationFps: fps);
+            var start = MatchStarter.Start(config, rom, 7);
+            PpuFrameSource Source() => new(rom, chr, start.Ram, ClassicViewRule.Wide) { Rules = new MatchRules(config, false) };
+            using var direct = Source();
+            using var staged = Source();
+            var pads = new byte[4];
+            var a = new System.Collections.Generic.List<int>();
+            var b = new System.Collections.Generic.List<int>();
+            byte[] expected = [], actual = [], colours = new byte[PpuFrameSource.ExtraColours];
+            byte[] Run(int step)
+            {
+                direct.Step(pads);
+                staged.Begin(pads, step);
+                while (direct.TryTake(ref expected, a, null))
+                    if (!staged.WaitFrame() || !staged.ConsumeFrame(b) || !a.SequenceEqual(b))
+                        throw new InvalidOperationException($"Step display audio mismatch at {fps}/{step}");
+                if (staged.WaitFrame()) throw new InvalidOperationException("Extra console frame");
+                return (byte[])expected.Clone();
+            }
+            void Show(int step, byte[] picture)
+            {
+                if (!staged.PresentFrame(ref actual, colours) || staged.PresentedStep != step || !actual.AsSpan().SequenceEqual(picture))
+                    throw new InvalidOperationException($"Step display mismatch at {fps}/{step}");
+            }
+            int i = 0;
+            do
+            {
+                Show(i, Run(i));
+                if (++i > 120) throw new InvalidOperationException("No field frames");
+            } while (!direct.TakenField);
+            if (staged.PresentFrame(ref actual, colours)) throw new InvalidOperationException("Repeated display");
+            var first = Run(i);
+            var next = Run(i + 1);
+            Show(i, first);
+            Show(i + 1, next);
+            Run(i + 2);
+            Run(i + 3);
+            Show(i + 4, Run(i + 4));
+            Run(i + 5);
+            Show(i + 6, Run(i + 6)); // sustained overload always picks the newest
+            Show(i + 7, Run(i + 7));
+            if (staged.PresentFrame(ref actual, colours)) throw new InvalidOperationException("Repeated display");
+
+            // A network stall with no spare clock ticks. Check each surviving
+            // picture and the entire stream of writes against direct consumption.
+            int oldDrops = 0, newDrops = 0;
+            int nextStep = i + 8;
+            direct.SmoothMotion = staged.SmoothMotion = true;
+            var expectedWrites = new System.Collections.Generic.List<int>();
+            var actualWrites = new System.Collections.Generic.List<int>();
+            for (int due = 1; due <= NesClock.MaxFramesPerAdvance; due++)
+            {
+                var pictures = new System.Collections.Generic.List<(long Step, byte[] Pixels)>();
+                while (pictures.Count < 7)
+                {
+                    int step = nextStep++;
+                    direct.Step(pads);
+                    staged.Step(pads, step, 0);
+                    while (direct.TryTake(ref expected, a, null))
+                    {
+                        expectedWrites.AddRange(a);
+                        pictures.Add((step, (byte[])expected.Clone()));
+                    }
+                }
+                if (staged.TrimNetworkBurst(0, b) != 0) throw new InvalidOperationException("Trimmed on idle tick");
+                oldDrops += pictures.Count - 3;
+                newDrops += staged.TrimNetworkBurst(due, b);
+                if (staged.Queued != due + 2) throw new InvalidOperationException("Network frame budget");
+                var mask = new bool[pictures.Count];
+                NetFrameQueue.Select(pictures.Select(p => p.Step).ToArray(), staged.PresentedStep, staged.Queued, mask);
+                for (int k = 0; k < mask.Length; k++)
+                {
+                    if (!mask[k]) continue;
+                    if (!staged.ConsumeFrame(b)) throw new InvalidOperationException("Missing network frame");
+                    actualWrites.AddRange(b);
+                    Show((int)pictures[k].Step, pictures[k].Pixels);
+                }
+                if (!actualWrites.SequenceEqual(expectedWrites) || staged.Queued != 0)
+                    throw new InvalidOperationException($"Network catch-up audio mismatch at {fps}/{due}");
+            }
+            GD.Print($"KUNIO NETWORK QUEUE fps={fps} dropped={oldDrops}->{newDrops} writes={actualWrites.Count}");
+
+            // Match NetMatchRunner: the clock can consume several frames before
+            // a single presentation. A one-second stall caps at four ticks.
+            int burstSteps = fps == 20 ? 3 : fps == 30 ? 4 : 7;
+            int firstStep = nextStep;
+            for (int n = 0; n < burstSteps; n++)
+            {
+                direct.Step(pads);
+                staged.Step(pads, nextStep++, 0);
+                while (direct.TryTake(ref expected, a, null)) expectedWrites.AddRange(a);
+            }
+            var clock = new NesClock();
+            var seen = new System.Collections.Generic.List<long>();
+            foreach (long elapsed in new long[] { 1_000_000, 16_667, 16_667, 0 })
+            {
+                int due = clock.Advance(elapsed);
+                int dropped = staged.TrimNetworkBurst(due, b);
+                for (int n = 0; n < due && staged.ConsumeFrame(b); n++) actualWrites.AddRange(b);
+                if (staged.PresentFrame(ref actual, colours, recovering: dropped != 0)) seen.Add(staged.PresentedStep - firstStep);
+                if (staged.Queued > 2) throw new InvalidOperationException("Network stall backlog");
+            }
+            GD.Print($"KUNIO GROUPED BURST fps={fps} steps={string.Join(",", seen)}");
+            if (clock.Dropped != 56 || !seen.SequenceEqual(new long[] { burstSteps - 3, burstSteps - 2, burstSteps - 1 }) ||
+                staged.Queued + staged.WaitingForDisplay != 0 || !actualWrites.SequenceEqual(expectedWrites))
+                throw new InvalidOperationException($"Grouped network recovery at {fps} Hz showed {string.Join(",", seen)}");
+        }
+        QueueRecoverySmoke.Check(rom, chr);
+        GD.Print("KUNIO STEP DISPLAY 20/30/60 OK");
+    }
+
+    public void Event(InputEvent e)
+    {
+        if (e is InputEventKey { Echo: false } or InputEventJoypadButton or InputEventJoypadMotion) _events++;
+    }
+
+    public void Sample(long step, byte pad)
+    {
+        _samples++;
+        if ((pad & ~_previous) != 0) _edges++;
+        _previous = pad;
+        if (_verbose) GD.Print($"KUNIO SAMPLE step={step} pad={pad:X2} events={_events}");
+    }
+
+    public void BeginOfflineStep(long step, byte pad, long first)
+    {
+        Sample(step, pad);
+        _steps++;
+        if (step == first + 1) _bursts++;
+    }
+
+    public void Advance(int count, int replays, int holds)
+    {
+        _steps += count;
+        if (count > 1) _bursts++;
+        _replays = replays;
+        _holds = holds;
+    }
+
+    public void Queue(int count) => _queuedPeak = Math.Max(_queuedPeak, count);
+    // Trace only. Replay the old 6 -> 3 threshold with the same arrivals and
+    // clock ticks. It needs a separate backlog after the first different trim.
+    public void NetworkQueue(int retained, int due, int dropped)
+    {
+        _drops += dropped;
+        _oldQueue += retained + dropped - _lastQueue;
+        if (due > 0 && _oldQueue > 6)
+        {
+            _oldDrops += _oldQueue - 3;
+            _oldQueue = 3;
+        }
+        _oldQueue = Math.Max(0, _oldQueue - due);
+        _lastQueue = Math.Max(0, retained - due);
+    }
+
+    public void Upload(PpuFrameSource source, long now)
+    {
+        long step = source.PresentedStep, at = source.StepStartedAt;
+        if (source.CameraX is { } current)
+        {
+            _pans++;
+            if (current.Raw != current.Shown) _adjusted++;
+            if (_camera is { } previous)
+            {
+                if (previous.Raw != current.Raw) _rawMoves++;
+                if (previous.Shown != current.Shown) _shownMoves++;
+            }
+        }
+        _camera = source.CameraX;
+        _uploads++;
+        if (step <= _last) return;
+        _last = step;
+        _unique++;
+        int age = (int)Math.Clamp((now - at) / 1000, 0, _age.Length - 1);
+        _age[age]++;
+        if (_verbose) GD.Print($"KUNIO UPLOAD step={step} queuedMs={age}");
+    }
+
+    private int Percentile(int p)
+    {
+        int n = 0;
+        for (int i = 0; i < _age.Length; i++)
+            if ((n += _age[i]) * 100 >= p * _unique) return i;
+        return 0;
+    }
+
+    public void Report(int clockDrops, int remaining) =>
+        GD.Print($"KUNIO STEP TRACE {_mode} steps={_steps} samples={_samples} edges={_edges} events={_events} bursts={_bursts} " +
+            $"replayed={_replays} held={_holds} uploads={_uploads} unique={_unique} unseen={_steps - _unique} " +
+            $"queueMax={_queuedPeak} remaining={remaining} dropped={_drops} clockDrops={clockDrops} ageMs={Percentile(50)}/{Percentile(95)} " +
+            $"field={_pans} cameraX={_rawMoves}/{_shownMoves} adjusted={_adjusted} legacyDrops={_oldDrops}");
+}
 
 /// <summary>
 /// Runs a match in real time. The NES clock (<see cref="NesClock"/>) decides how many console frames are due; each
@@ -27,6 +244,7 @@ namespace Kunio.Client.Loop;
 /// </summary>
 public partial class MatchRunner : Node
 {
+    private StepTrace? _trace;
     private int _width = 256, _height = 240;
 
     private readonly NesClock _clock = new();
@@ -78,6 +296,8 @@ public partial class MatchRunner : Node
 
     public override void _Input(InputEvent e)
     {
+        _trace?.Event(e);
+        _reader?.OnMatchInput(e, PadBindings.Pads);
         if (EditorTest.Active && e is InputEventKey { Pressed: true, Keycode: Key.F10 }) GetTree().Quit();
     }
 
@@ -94,9 +314,16 @@ public partial class MatchRunner : Node
             return;
         }
         ClientSettings settings = new SettingsStore().Load(out var inputConfig);
+        if (KunioSession.SmokeMatchSeconds > 0 && Environment.GetEnvironmentVariable("KUNIO_SMOKE_SMOOTH_MOTION") == "1")
+            settings.SmoothMotion = true;
+        if (KunioSession.SmokeMatchSeconds > 0 && int.TryParse(Environment.GetEnvironmentVariable("KUNIO_SMOKE_MATCH_FPS"), out int fps)
+            && MatchRate.IsValid(fps)) settings.SimulationFps = fps;
+        _trace = StepTrace.Open("offline", settings.SimulationFps);
+        if (_trace != null && KunioSession.SmokeMatchSeconds > 0) StepTrace.CheckDisplay(KunioSession.Prg, chr);
         if (KunioSession.SmokeScreen is { } smokeScreen) settings.Screen = smokeScreen;
         // The input smoke presses the default Right key, so it must not depend on the player's own bindings (E4.9).
-        _reader = new PadReader(KunioSession.SmokeInput ? PadBindings.Defaults() : PadBindings.FromConfig(inputConfig)) { TapBuffer = settings.TapBuffer, FollowSaved = !KunioSession.SmokeInput };
+        _reader = new PadReader(KunioSession.SmokeInput ? PadBindings.Defaults() : PadBindings.FromConfig(inputConfig)) { FollowSaved = !KunioSession.SmokeInput };
+        _reader.ConfigureMatch(settings.TapBuffer, settings.SmoothMotion);
         _reader.IgnoreHeld();                                                   // Start or A of the screen that started the match
         if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
         // The screen format is the match's visibility rule (E11.g): it is fixed for the match. Without a palette the RAM
@@ -115,8 +342,8 @@ public partial class MatchRunner : Node
         if (KunioSession.Config is { } configured && configured.ShotRule != settings.ShotRule)
             KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(configured, shotRule: settings.ShotRule);
         // E32.f: the skill rule of the settings, the same way.
-        if (KunioSession.Config is { } skilled && skilled.SkillRule != settings.SkillRule)
-            KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(skilled, skillRule: settings.SkillRule);
+        if (KunioSession.Config is { } skilled && (skilled.SkillRule != settings.SkillRule || skilled.GoalReplays != settings.GoalReplays))
+            KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(skilled, skillRule: settings.SkillRule, goalReplays: settings.GoalReplays);
         if (KunioSession.HeldMatch == null && KunioSession.Config is { } match && match.SimulationFps != settings.SimulationFps)
             KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(match, simulationFps: settings.SimulationFps);
         _settings = settings;
@@ -124,6 +351,8 @@ public partial class MatchRunner : Node
         {
             // E14.n: back from the locker room at half time: the same match, its break ended by the locker room.
             _match = held;
+            _match.SmoothCamera = settings.SmoothCamera;
+            _match.SmoothMotion = settings.SmoothMotion;
             if (held.Hud is { } hud) hud.ShowCommentator = settings.Commentator;
             KunioSession.HeldMatch = null;
         }
@@ -244,6 +473,7 @@ public partial class MatchRunner : Node
                 {
                     if (KunioSession.Career is { } career && career.LeaveField(_match.Ram))
                     {
+                        KunioSession.HeldCareerObserver = _match.LeaveCareer(career.HalfTime);
                         _stopped = "career";
                         GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.CareerView.ScenePath);
                         return;
@@ -254,14 +484,15 @@ public partial class MatchRunner : Node
                     if (_versus && MatchStarter.VersusOver(_match.Ram)) { EndVersus(); return; }
                     // E8.g: the match ended in the last step: the results now, before another step (several run in one host frame).
                     if (!_versus && KunioSession.Config is { } ended && MatchRules.IsOver(_match.Ram)) { Finish(ended); return; }
-                    if (_auto != null) _auto.Next(_pads); else _reader.Read(_pads);
+                    if (_auto != null) _auto.Next(_pads); else _reader.Read(_pads, _match.Paused);
                     if (_auto != null && s_shotsDir != null && _match.Ram[0x58] == 0 && _match.Ram[0x59] is 0x08 or 0x0C or 0x0A) Array.Clear(_pads);   // E18.r, E22.b
                     if ((_pads[0] & PadBits.Right) != 0) _smokeRightPolls++;
-                    _match.Begin(StepPads());
+                    _match.Begin(StepPads(), _elapsedUsec);
+                    _trace?.BeginOfflineStep(_match.Steps - 1, _pads[0], stepsBefore);
                 }
                 wait += Time.GetTicksUsec() - w0;
-                _shown = _match.TryTake(ref _indices, _writes, _colours);
-                if (_versus && _shown) _versusFrames++;
+                _trace?.Queue(_match.Queued);
+                if (_match.ConsumeFrame(_writes) && _versus) _versusFrames++;
                 _audio!.PushFrame(_writes);
                 if (KunioSession.SmokeMatchSeconds > 0 && !_audioReported && _audio.Frames == 60)
                 {
@@ -278,9 +509,10 @@ public partial class MatchRunner : Node
             return;
         }
         ulong u0 = Time.GetTicksUsec();
-        if (frames > 0)
+        if (_match.PresentFrame(ref _indices, _colours))
         {
-            if (_palette != null && _shown)
+            _shown = true;
+            if (_palette != null)
             {
                 if (_fill)
                 {
@@ -299,7 +531,7 @@ public partial class MatchRunner : Node
                 if (_backdrop != null)
                     _backdrop.Color = field || _match.TakenStadium ? Backdrop.Colour
                         : Backdrop.FillPillarbox(_rgb, _width, _height, presentation: _versus && _versusArt != null);
-                if (_frame != null) _frame.Visible = field && FrameArt(field);
+                if (_frame != null) _frame.Visible = field && FrameArt();
                 if (_versus) _versusArt?.DrawVehicle(_rgb, _width, _height);      // E25.af: over the bars, which FillPillarbox has just painted
             }
             else { _debug.Step = _match.Steps; _debug.Render(_match.Ram, _rgb); }
@@ -308,6 +540,7 @@ public partial class MatchRunner : Node
             SmokeShot();
             ScoreboardShot();
             _texture!.Update(_image);
+            _trace?.Upload(_match, _elapsedUsec);
         }
         _upload = Time.GetTicksUsec() - u0;
         ulong work = Time.GetTicksUsec() - t0;
@@ -378,7 +611,7 @@ public partial class MatchRunner : Node
     }
 
     /// <summary>RGB of a fill frame (E19.i): only the drawn rectangle, through a 256-colour table (the NES colours, indices from 64
-    /// the frame's extra colours as in <see cref="NesPalette.ToRgb(ReadOnlySpan{byte}, byte[], byte[])"/>). E19.h: the picture (texture)
+    /// the frame's extra colours as in <see cref="NesPalette.ToRgb(ReadOnlySpan{byte}, Span{byte}, byte[])"/>). E19.h: the picture (texture)
     /// is that rectangle alone; the frame node behind it draws the rest of the canvas. A new rectangle or canvas places the picture
     /// again (a new texture when its size changed).</summary>
     private void FillToRgb((int X, int Y, int Width, int Height) content, int canvasWidth, int canvasHeight, bool extra)
@@ -394,26 +627,8 @@ public partial class MatchRunner : Node
         bool resized = content.Width != _width || content.Height != _height;
         Resize(content.Width, content.Height);
         if (moved && !resized) VideoApplier.ApplyScreen(_settings, _screen);
-        byte[] system = KunioSession.Palette!;
-        for (int i = 0; i < 256; i++)
-        {
-            if (extra && i >= 64) Buffer.BlockCopy(_colours, (i - 64) * 3, _lut, i * 3, 3);
-            else Buffer.BlockCopy(system, (i & 0x3F) * 3, _lut, i * 3, 3);
-        }
-        ReadOnlySpan<byte> lut = _lut;
-        for (int y = 0; y < content.Height; y++)
-        {
-            ReadOnlySpan<byte> row = _indices.AsSpan((content.Y + y) * canvasWidth + content.X, content.Width);
-            Span<byte> rgb = _rgb.AsSpan(y * content.Width * 3, content.Width * 3);
-            for (int x = 0, o = 0; x < row.Length; x++, o += 3)
-            {
-                int c = row[x] * 3;
-                rgb[o] = lut[c]; rgb[o + 1] = lut[c + 1]; rgb[o + 2] = lut[c + 2];
-            }
-        }
+        _frame!.ConvertPixels(content, canvasWidth, extra, _indices, _colours, _rgb);
     }
-
-    private readonly byte[] _lut = new byte[256 * 3];
 
     private string Mean(ulong total) => (_perfFrames == 0 ? 0 : total / (double)_perfFrames / 1000).ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -463,13 +678,18 @@ public partial class MatchRunner : Node
 
     private void ApplyLocalOptions(ClientSettings settings)
     {
-        _reader.TapBuffer = settings.TapBuffer;
+        _reader.ConfigureMatch(settings.TapBuffer, settings.SmoothMotion);
+        _settings.SmoothMotion = settings.SmoothMotion;
+        if (_match != null) _match.SmoothMotion = settings.SmoothMotion;
+        _settings.SmoothCamera = settings.SmoothCamera;
+        if (_match != null) _match.SmoothCamera = settings.SmoothCamera;
         _settings.Commentator = settings.Commentator;
         if (_match?.Hud is { } hud) hud.ShowCommentator = settings.Commentator;
     }
 
     public override void _ExitTree()
     {
+        _trace?.Report(_clock.Dropped, _match == null ? 0 : _match.Queued + _match.WaitingForDisplay);
         SettingsOverlay.Applied -= ApplyLocalOptions;
         _warmup?.Cancel();
         _match?.Dispose();
@@ -479,37 +699,12 @@ public partial class MatchRunner : Node
     private static readonly System.Collections.Generic.Queue<long> s_shots = new(
         (System.Environment.GetEnvironmentVariable("KUNIO_MATCH_SHOTS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToList());
 
-    private byte[] _frameKits = Array.Empty<byte>();                           // E19.j: teams and kit colours the frame's tile shows
-    private readonly byte[] _frameSeen = new byte[2 + 2 * 12];
-    private int _frameStable;
-
-    /// <summary>E19.j: the fill frame's tile of the characters' sprites, as the field draws them: the two sides' teams (RAM $052C) in the
-    /// kit colours of player objects 0 and 1 (T358's slots 3-6 of this frame's colour rows: the match kits, E20.d). Built again when those
-    /// stay changed for 30 field frames (the kickoff fade passes first). False while the frame should stay hidden (no tile yet).</summary>
-    private bool FrameArt(bool field)
+    private bool FrameArt()
     {
-        // Without T358's players (the original's menus draw the original's players) the placeholder stays.
-        if (KunioSession.SpriteImage is not { } sprites || !_match!.HasExtraColours) return true;
-        if (!field) return _frameKits.Length > 0;
-        int[] teams = { Kunio.Game.Presentation.Modern.SpritePalettes.TeamOf(_match!.Ram, 0), Kunio.Game.Presentation.Modern.SpritePalettes.TeamOf(_match.Ram, 1) };
-        Span<byte> seen = stackalloc byte[_frameSeen.Length];
-        var kits = new byte[2][];
-        for (int side = 0; side < 2; side++)
-        {
-            seen[side] = (byte)teams[side];
-            kits[side] = _colours.AsSpan(side * Kunio.Game.Presentation.Modern.SpritePalettes.RowColours * 3 + 9, 12).ToArray();   // T358's kit slots
-            kits[side].CopyTo(seen.Slice(2 + side * 12));
-        }
-        if (seen.SequenceEqual(_frameKits)) { _frameStable = 0; return true; }
-        _frameStable = seen.SequenceEqual(_frameSeen) ? _frameStable + 1 : 0;
-        seen.CopyTo(_frameSeen);
-        if (_frameStable < 30) return _frameKits.Length > 0;
-        _frameKits = seen.ToArray();
-        _frameStable = 0;
-        if (Kunio.Client.Video.SpriteFrameArt.Build(sprites, teams, kits) is not { } tile) return true;
-        _frame!.SetTile(tile);
-        string what = $"sprites {tile.GetWidth()}x{tile.GetHeight()}, teams {teams[0]} #{kits[0][0]:X2}{kits[0][1]:X2}{kits[0][2]:X2}, {teams[1]} #{kits[1][0]:X2}{kits[1][1]:X2}{kits[1][2]:X2}";
-        GD.Print(KunioSession.SmokeMatchSeconds > 0 ? $"KUNIO SMOKE FRAME {what}" : $"Fill frame: {what}");
+        Image tile = _frame!.Tile;
+        bool visible = _frame.UpdateArt(_match!, _colours);
+        if (tile == _frame.Tile) return visible;
+        tile = _frame.Tile;
         if (s_shotsDir is { } dir && _image != null)                            // the canvas with the new frame (the last picture)
         {
             System.IO.Directory.CreateDirectory(dir);
@@ -576,6 +771,22 @@ public partial class MatchRunner : Node
     private static Series? s_recordedSeries;
     private static Guid s_seriesId;
 
+    internal static void ObserveCareer(PpuFrameSource field, ClassicCareer career, ClientSettings settings,
+        string directory, IMatchObserver? held)
+    {
+        if (held != null) { field.ObserveCareer(held); return; }
+        try
+        {
+            var registry = KunioSession.Content?.Teams ?? Kunio.Game.Content.TeamFiles.TeamRegistry.Build(
+                KunioSession.Prg!, "classic", []);
+            var config = new MatchConfig(career.Humans, 0, team0: Teams.Japan1, team1: career.Team(career.Playing));
+            var names = Enumerable.Range(0, 13).Select(i => $"P{i}").ToArray();
+            field.ObserveCareer(new Kunio.Game.Content.Statistics.MatchReferee(directory, registry,
+                ClientText.For(settings), config, [-1, -1], names, Guid.NewGuid(), career.Count + 1, career: true));
+        }
+        catch (Exception e) { GD.PrintErr($"Career referee unavailable: {e.Message}"); }
+    }
+
     private void ObserveOffline(MatchConfig config)
     {
         if (EditorTest.Active || config.Mode == MatchMode.PenaltyTraining || KunioSession.SmokeMatchSeconds > 0) return;
@@ -604,9 +815,16 @@ public partial class MatchRunner : Node
         if (KunioSession.Config != null) s_fieldOpened = true;
         byte[] chr = KunioSession.Chr!;
         _match = KunioSession.PowerOn ? PpuFrameSource.PowerOn(KunioSession.Prg!, chr, _view) : new PpuFrameSource(KunioSession.Prg!, chr, KunioSession.StartState!, _view);
-        if (KunioSession.Career != null)
+        _match.SmoothCamera = _settings.SmoothCamera;
+        _match.SmoothMotion = _settings.SmoothMotion;
+        if (KunioSession.SmokeMatchSeconds > 0)
+            GD.Print($"KUNIO SMOKE MOTION offline smooth={_match.SmoothMotion} buffered={_reader.TapBuffer}");
+        if (KunioSession.Career is { } career)
         {
-            _match.ClassicSimulationFps = _settings.SimulationFps;
+            _match.ConfigureClassicCareer(_settings.SimulationFps, _settings.GoalReplays);
+            ObserveCareer(_match, career, _settings, FlowPilot.ReportDirectory ?? ProjectSettings.GlobalizePath("user://referee"),
+                KunioSession.HeldCareerObserver);
+            KunioSession.HeldCareerObserver = null;
             _match.Sound = KunioSession.SoundImage;
             if (_view != null && KunioSession.Palette is { } palette)
                 _match.UseClassicArt(KunioSession.SpriteImage, palette, KunioSession.Stadium);
@@ -616,6 +834,8 @@ public partial class MatchRunner : Node
         {
             _match.Rules = new MatchRules(config, Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0);
             _match.Teams = KunioSession.StartTeams;                             // E7.j
+            if (config.Mode == MatchMode.Minibattle && Kunio.Client.Ui.Screens.TeamSelectView.Series is { } series)
+                HighlightSession.Local.Start(_match, _palette, series.Games + 1, _settings.SeriesHighlights);
             ObserveOffline(config);
             if (KunioSession.StartHumans is { } saved)
             {
@@ -688,6 +908,7 @@ public partial class MatchRunner : Node
     private void HoldBreak()
     {
         PpuFrameSource match = _match!;
+        match.ClearDisplay();
         _match = null;                                                          // not disposed with this scene
         _stopped = "half time";
         KunioSession.HeldMatch = match;

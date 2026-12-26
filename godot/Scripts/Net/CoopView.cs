@@ -227,6 +227,36 @@ internal sealed class CoopScreen : UiScreen
         return true;
     }
 
+    internal override bool CanDrop(Slot from, Slot to)
+    {
+        if (_client.Lobby?.Career == null || _client.IsSpectator || !_client.SameGameplay ||
+            _pending != null || State.OfferedBy != 0 || !_checkpoint.Span.SequenceEqual(State.Checkpoint.Span)) return false;
+        if (_page == Page.Pitch)
+        {
+            if (from.Area != Area.Field || from.Id != Me || from.Index != Own || to.Area != Area.Field ||
+                to.Index < 0 || to.Index == Own || Lobby.Draft.At(0, to.Index) != to.Id) return false;
+            if (_view.InBreak && (Own < 0 || !Lobby.Slots.Any(s => s.PlayerId == Lobby.Draft.At(0, 0) && !s.Ready))) return false;
+            return to.Id != 0 || Own != 0 && !_view.InBreak;
+        }
+        if (_view.InBreak || Own < 0) return false;
+        return _page switch
+        {
+            Page.Swap => Captain && from.Area == Area.Squad && to.Area == Area.Squad && from.Index != to.Index,
+            Page.Bench => from.Area == Area.Bench && to.Area == Area.Favorite && to.Index == Own ||
+                          from.Area == Area.Favorite && from.Index == Own && to.Area == Area.Bench,
+            Page.Gift => from.Area == Area.Gift && from.Index >= Run.FirstItem && to.Area == Area.Recipient,
+            _ => false
+        };
+    }
+
+    internal override void Drop(Slot from, Slot to)
+    {
+        if (_page == Page.Swap) _picked = from.Index;
+        _row = from.Area is Area.Bench or Area.Gift ? from.Index : to.Index;
+        // PitchAction retains the captaincy prompt and the other player's consent.
+        Command(PadBits.A);
+    }
+
     private void PitchAction()
     {
         if (_row < 6)
@@ -245,6 +275,15 @@ internal sealed class CoopScreen : UiScreen
         else if (_row == 9) { _files = NetSession.Careers?.List() ?? new(); Open(Page.Saves); }
     }
 
+    private void PickRow(int row, int x, int y, int width, int height)
+    {
+        Hit(x, y, width, height, (click, _) =>
+        {
+            _row = row;
+            if (click) Command(PadBits.A);
+        });
+    }
+
     private void Paint(UiCanvas c)
     {
         if (_client.Lobby?.Career == null) return;
@@ -252,6 +291,7 @@ internal sealed class CoopScreen : UiScreen
         void Line(int y, string label, byte color = White) => c.Centred(y, Short(label, 30), color);
         void Choice(int i, int y, string label, bool disabled = false)
         {
+            if (!disabled) PickRow(i, 10, y - 2, 236, 12);
             if (_row == i) c.Marker(10, y);
             c.Text(23, y, Short(label, 28), disabled ? UiColors.Dim : _row == i ? Gold : White);
         }
@@ -288,18 +328,31 @@ internal sealed class CoopScreen : UiScreen
             for (int i = 0; i < 6; i++)
             {
                 int id = Lobby.Draft.At(0, i), role = roles[i], first = Array.IndexOf(roles, role);
-                int x = 37 + 60 * role, y = first == Array.LastIndexOf(roles, role) ? 92 : first == i ? 71 : 119;
+                int x = 37 + 60 * role, y = first == Array.LastIndexOf(roles, role) ? 92 : first == i ? 69 : 117;
                 bool ready = id > 0 && Lobby.Slots.Any(slot => slot.PlayerId == id && slot.Ready);
-                if (_row == i) c.Frame(x - 28, y - 34, 57, 47, Gold);
+                SlotAt(Area.Field, i, id, User(id), x - 28, y - 27, 57, 48);
+                if (!_client.IsSpectator) PickRow(i, x - 28, y - 27, 57, 48);
+                if (_row == i) c.Frame(x - 28, y - 27, 57, 48, Gold);
                 Figure(x, y, Run.Player(i));
                 c.Text(x - 25, y - 24, (i + 1).ToString(), i == 0 ? Gold : White);
                 if (ready) c.Text(x + 14, y - 24, "+", Gold);
                 string name = Short(User(id), 6);
                 c.Text(x - UiCanvas.Measure(name) / 2, y + 3, name, id == Me ? UiColors.Picked : id == 0 ? Blue : White);
+                if (id > 0)
+                {
+                    int ms = _client.PingMs(id);
+                    string ping = ms < 0 ? "-" : ms + Text["net.ping.unit"];
+                    c.Text(x - UiCanvas.Measure(ping) / 2, y + 12, ping, Gold);
+                }
             }
             int pick = _row < 6 ? _row : Math.Max(0, Own);
             string roleName = Text[TacticsScreen.RoleNames[roles[pick]]];
-            Line(147, $"#{pick + 1} {roleName}  {Player(Run.Player(pick))}  " + (pick == 0 ? T("captain") : ""), White);
+            if (Own < 0 && !_client.IsSpectator && Lobby.Draft.List.Contains((byte)Me))
+            {
+                SlotAt(Area.Field, -1, Me, User(Me), 9, 141, 238, 17);
+                Line(147, C("bench") + "  " + User(Me), UiColors.Picked);
+            }
+            else Line(147, $"#{pick + 1} {roleName}  {Player(Run.Player(pick))}  " + (pick == 0 ? T("captain") : ""), White);
             if (_view.InBreak)
                 Line(177, Captain ? "A  " + C("resume") : T("wait"), Gold);
             else
@@ -309,6 +362,7 @@ internal sealed class CoopScreen : UiScreen
                 for (int i = 0; i < 4; i++)
                 {
                     int x = 11 + i % 2 * 120, y = 163 + i / 2 * 19;
+                    PickRow(6 + i, x, y - 4, 114, 16);
                     if (_row == 6 + i) c.Frame(x, y - 4, 114, 16, Gold);
                     c.Text(x + 57 - UiCanvas.Measure(buttons[i]) / 2, y, buttons[i], _row == 6 + i ? Gold : White);
                 }
@@ -344,8 +398,10 @@ internal sealed class CoopScreen : UiScreen
                 Note(C("cycle"));
                 break;
             case Page.Gift:
+                SlotAt(Area.Recipient, 0, _player, Player(_player), 9, 9, 238, 21);
                 for (int i = 0; i < 12; i++)
                 {
+                    SlotAt(Area.Gift, i, i, C("item." + i), 10, 40 + i * 12, 236, 12);
                     Choice(i, 42 + i * 12, C("item." + i), i < Run.FirstItem);
                     string mark = i < Run.FirstItem ? (4 - i) * 4 + "+" : Run.Equipped(_player, (CareerItem)i) ? "+" : "";
                     c.Text(214, 42 + i * 12, mark, Blue);
@@ -361,10 +417,16 @@ internal sealed class CoopScreen : UiScreen
             case Page.Bench:
             case Page.Swap:
                 bool bench = _page == Page.Bench;
+                if (bench && Own >= 0)
+                {
+                    SlotAt(Area.Favorite, Own, Run.Player(Own), Player(Run.Player(Own)), 9, 174, 238, 20);
+                    Line(179, Text["drag.field"] + "  " + Player(Run.Player(Own)), UiColors.Picked);
+                }
                 for (int i = 0; i < (bench ? 6 : 12); i++)
                 {
                     int seat = bench ? i + 6 : i;
                     int p = Run.Player(seat);
+                    SlotAt(bench ? Area.Bench : Area.Squad, i, p, Player(p), 10, 41 + i * (bench ? 23 : 13), 236, bench ? 17 : 13);
                     Choice(i, 43 + i * (bench ? 23 : 13), (_picked == i ? "+ " : "") +
                         (seat >= 6 ? C("bench") : "#" + (seat + 1)) + "  " + Player(p));
                     c.Text(211, 43 + i * (bench ? 23 : 13), Run.Mood(p).ToString(), Blue);

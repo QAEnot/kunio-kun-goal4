@@ -242,6 +242,8 @@ public static class AdminJson
         w.WriteString("view", Name(c.ViewRule));
         w.WriteString("shots", Name(c.ShotRule));
         w.WriteString("skills", Name(c.SkillRule));
+        w.WriteBoolean("goalReplays", c.GoalReplays);
+        w.WriteNumber("winTarget", c.WinTarget);
         w.WriteNumber("simulationFps", c.SimulationFps);
         w.WriteEndObject();
     }

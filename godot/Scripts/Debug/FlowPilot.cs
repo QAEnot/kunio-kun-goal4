@@ -124,6 +124,18 @@ public partial class FlowPilot : Node
             bool transitions = _transitionFrames > 0 && !Video.SceneTransition.Showing;
             GD.Print($"KUNIO SMOKE TRANSITIONS frames={_transitionFrames} cleared={!Video.SceneTransition.Showing}");
             bool ok = flow && transitions && lockers >= 2 && screen.Winner == winner && (!Resets || _reset == 4) && (!Escapes || _esc == 6);
+            if (winner >= 0 && MainMenuView.WinTarget == 1)
+            {
+                ok &= screen.Leaders is { Games: 1 };
+                if (System.Environment.GetEnvironmentVariable("KUNIO_REPLAY_TEST") == "1")
+                {
+                    int recorded = Video.HighlightSession.Local.Available?.Count ?? 0;
+                    int expected = results.Settings.SeriesHighlights ? goals[0] + goals[1] : 0;
+                    ok &= recorded == expected;
+                    GD.Print($"KUNIO SMOKE REPLAY highlights in final results {recorded}/{expected}");
+                }
+                GD.Print($"KUNIO SMOKE MINIBATTLE games={screen.Leaders?.Games}");
+            }
             if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } shots)
             {
                 System.IO.Directory.CreateDirectory(shots);

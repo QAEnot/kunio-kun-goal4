@@ -35,10 +35,14 @@ public sealed class SettingsStore
         s.Screen = Enum<ScreenFormat>(c, "video", "screen", s.Screen);
         s.Filter = Enum<ScreenFilter>(c, "video", "filter", s.Filter);
         s.VSync = (bool)c.GetValue("video", "vsync", s.VSync);
+        s.SmoothCamera = (bool)c.GetValue("video", "smooth_camera", s.SmoothCamera);
+        s.SmoothMotion = (bool)c.GetValue("video", "smooth_motion", s.SmoothMotion);
         s.MasterVolume = (int)c.GetValue("audio", "master_volume", s.MasterVolume);
         s.SimulationFps = (int)c.GetValue("gameplay", "simulation_fps", s.SimulationFps);
         s.TapBuffer = (bool)c.GetValue("gameplay", "tap_buffer", s.TapBuffer);
         s.ShotRule = Enum<Kunio.Game.Core.Flow.ShotRule>(c, "gameplay", "super_shots", s.ShotRule);
+        s.SeriesHighlights = (bool)c.GetValue("gameplay", "series_highlights", s.SeriesHighlights);
+        s.GoalReplays = (bool)c.GetValue("gameplay", "goal_replays", s.GoalReplays);
         s.SkillRule = Enum<Kunio.Game.Core.Flow.SkillRule>(c, "gameplay", "skills", s.SkillRule);   // E32.f
         s.Commentator = (bool)c.GetValue("interface", "commentator", s.Commentator);
         s.Language = c.GetValue("interface", "language", s.Language).AsString();
@@ -48,6 +52,35 @@ public sealed class SettingsStore
         return s;
     }
 
+    // Console reset closes the overlay without the normal Save on Back.
+    // Persist only the options already applied to the live window.
+    internal void SaveWindow(ClientSettings settings)
+    {
+        var s = settings.Clone();
+        s.Validate();
+        var config = new ConfigFile();
+        Error read = config.Load(Path);
+        if (read != Error.Ok && read != Error.FileNotFound)
+        {
+            GD.PushWarning($"Cannot read settings for window update ({read})");
+            return;
+        }
+        WriteWindow(config, s);
+        Error saved = config.Save(Path);
+        if (saved != Error.Ok) GD.PushWarning($"Cannot save window settings ({saved})");
+    }
+
+    private static void WriteWindow(ConfigFile c, ClientSettings s)
+    {
+        c.SetValue("video", "window_mode", Name(s.WindowMode));
+        c.SetValue("video", "window_width", s.WindowWidth);
+        c.SetValue("video", "window_height", s.WindowHeight);
+        c.SetValue("video", "screen", Name(s.Screen));
+        c.SetValue("video", "vsync", s.VSync);
+        c.SetValue("video", "smooth_camera", s.SmoothCamera);
+        c.SetValue("video", "smooth_motion", s.SmoothMotion);
+    }
+
     public void Save(ClientSettings settings)
     {
         if (settings is null) throw new ArgumentNullException(nameof(settings));
@@ -55,18 +88,16 @@ public sealed class SettingsStore
         s.Validate();
         var c = new ConfigFile();
         c.Load(Path);                                                           // keep the other sections and keys
-        c.SetValue("video", "window_mode", Name(s.WindowMode));
-        c.SetValue("video", "window_width", s.WindowWidth);
-        c.SetValue("video", "window_height", s.WindowHeight);
+        WriteWindow(c, s);
         c.SetValue("video", "integer_scaling", s.IntegerScaling);
         c.SetValue("video", "aspect", Name(s.Aspect));
-        c.SetValue("video", "screen", Name(s.Screen));
         c.SetValue("video", "filter", Name(s.Filter));
-        c.SetValue("video", "vsync", s.VSync);
         c.SetValue("audio", "master_volume", s.MasterVolume);
         c.SetValue("gameplay", "simulation_fps", s.SimulationFps);
         c.SetValue("gameplay", "tap_buffer", s.TapBuffer);
         c.SetValue("gameplay", "super_shots", Name(s.ShotRule));
+        c.SetValue("gameplay", "series_highlights", s.SeriesHighlights);
+        c.SetValue("gameplay", "goal_replays", s.GoalReplays);
         c.SetValue("gameplay", "skills", Name(s.SkillRule));
         c.SetValue("interface", "commentator", s.Commentator);
         c.SetValue("interface", "language", s.Language);

@@ -12,8 +12,20 @@ namespace Kunio.Game.Presentation.Modern
         private readonly Commentary _commentary = new Commentary();
         private readonly Dictionary<Commentary.Expression, byte[]> _portraits = new Dictionary<Commentary.Expression, byte[]>();
         private readonly Func<string, string>? _translate;
-        private const int PortraitWidth = 20, PortraitHeight = 22;
-        private const byte Accent = 0x28, Studio = 0x1C;
+        internal const int PortraitWidth = 20, PortraitHeight = 22;
+        internal const byte Accent = 0x28, Studio = 0x1C;
+
+        public void BindCommentary(string situation, CommentatorTrack track) => _commentary.Bind(situation, track);
+        public void BindCommentaryVariants(string situation, CommentatorTrack[] tracks) => _commentary.BindVariants(situation, tracks);
+
+        /// <summary>Detached editable copy in the workshop palette (zero reserved for erasure).</summary>
+        public byte[] CommentatorPortrait(int pose)
+        {
+            var result = new byte[PortraitWidth * PortraitHeight];
+            if (_portraits.TryGetValue((Commentary.Expression)pose, out var pixels))
+                for (int i = 0; i < pixels.Length; i++) result[i] = (byte)(pixels[i] + 1);
+            return result;
+        }
 
         /// <summary>Network-only lookup by human number.</summary>
         public Func<int, string?>? PlayerName { get; set; }
@@ -79,7 +91,8 @@ namespace Kunio.Game.Presentation.Modern
         }
 
         /// <summary>Call once after a displayed, unpaused match step. Rendering multiple NMIs does not advance the face.</summary>
-        public void Advance(ReadOnlySpan<byte> ram, IReadOnlyList<MatchFact> facts, HumanControl? humans = null, int? shootoutKick = null)
+        public void Advance(ReadOnlySpan<byte> ram, IReadOnlyList<MatchFact> facts, HumanControl? humans = null, int? shootoutKick = null,
+            MatchRules? rules = null)
         {
             bool shootout = (ram[0x57] & 0x20) != 0;
             var setup = Commentary.Restart.None;
@@ -117,7 +130,7 @@ namespace Kunio.Game.Presentation.Modern
             // ClassicBallCarry (06:8D6A) and the planar velocity test in ClassicGroundMovement.
             bool dribbling = carrier >= 0 && movement == 3 &&
                 (ram[0x3E8 + carrier] | ram[0x3F6 + carrier] | ram[0x404 + carrier] | ram[0x412 + carrier]) != 0;
-            _commentary.Advance(ram[0x559], Loss(ram), facts, setup, kicker, seconds, margin, whistle, carrier, dribbling);
+            _commentary.Advance(ram[0x559], Loss(ram), facts, setup, kicker, seconds, margin, whistle, carrier, dribbling, shootout);
             if (_commentary.Speaking && _commentary.Age != 0) return;
             ActorName = null;
             int actor = _commentary.Actor;
@@ -129,7 +142,8 @@ namespace Kunio.Game.Presentation.Modern
                 var (team, character) = Teams.FromEngine(ram[0x52C + side], ram[0x532 + actor] % 12);
                 string key = $"player.{team}.{character}";
                 name = CustomPlayerName?.Invoke(side, character) ?? _translate?.Invoke(key);
-                if (string.IsNullOrWhiteSpace(name) || name == key) name = $"#{Teams.Number(team, character)}";
+                if (string.IsNullOrWhiteSpace(name) || name == key)
+                    name = $"#{HumanMarkers.Number(actor, rules, Teams.Number(team, character))}";
             }
             if (string.IsNullOrWhiteSpace(name)) return;
             ActorName = name.Trim();
@@ -159,6 +173,12 @@ namespace Kunio.Game.Presentation.Modern
 
         private void CaptionLines(Span<byte> canvas, int width, int centre, int y, string call, int cells)
         {
+            if (_commentary.Current.Line is CommentatorTrack.Cue cue && cue.First.Length > 0)
+            {
+                CallLine(canvas, width, centre, y - (cue.Second.Length == 0 ? 4 : 9), cue.First, cells);
+                if (cue.Second.Length != 0) CallLine(canvas, width, centre, y + 1, cue.Second, cells);
+                return;
+            }
             if (call.Length <= cells) CallLine(canvas, width, centre, y - 4, call, cells);
             else
             {
@@ -241,9 +261,12 @@ namespace Kunio.Game.Presentation.Modern
             int scale = compact ? 1 : 2;
             int right = left + size - 1;
             int centre = left + size / 2;
-            bool portrait = _portraits.TryGetValue(_commentary.Face, out byte[]? pixels);
+            var (line, offset) = _commentary.Current;
+            byte[]? pixels = line?.Portrait(offset);
+            bool painted = pixels != null;
+            bool portrait = painted || _portraits.TryGetValue(_commentary.Face, out pixels);
             var scene = _commentary.Studio;
-            if (portrait && (scene == Commentary.Scene.Tea || scene == Commentary.Scene.Jump || scene == Commentary.Scene.Bottle))
+            if (!painted && portrait && (scene == Commentary.Scene.Tea || scene == Commentary.Scene.Jump || scene == Commentary.Scene.Bottle))
             {
                 StudioScene(canvas, width, left, top, size, compact, pixels!);
                 return;
@@ -259,23 +282,24 @@ namespace Kunio.Game.Presentation.Modern
                     for (int x = 0; x < PortraitWidth * scale; x++)
                         row[x + 3] = pixels![(y / scale) * PortraitWidth + x / scale];
                 }
-                Accents(canvas, width, px, py, scale);
+                if (!painted) Accents(canvas, width, px, py, scale);
                 if (!compact) centre = (left + px - 3) / 2;
             }
 
             // A live light and level bars frame the caption. Older packs keep the calls without a portrait.
             string live = _translate?.Invoke("hud.live") ?? "LIVE";
             if (live.Length > 9) live = live.Substring(0, 9);
+            bool showCall = _commentary.Speaking || line?.First.Length > 0;
             if (ActorName != null)
                 DrawName(canvas, width, centre, top + (compact ? 3 : 5), compact ? 7 : 11);
             else if (!compact)
             {
                 int x = centre - live.Length * 4;
-                int y = top + (_commentary.Speaking ? 6 : 17);
+                int y = top + (showCall ? 6 : 17);
                 Dot(canvas, width, x - 7, y + 2, 2, 2, 4, 0x16);
                 Draw(canvas, width, x + 2, y, live, Accent);
             }
-            if (_commentary.Speaking || compact)
+            if (showCall || compact)
             {
                 string call = _translate?.Invoke(_commentary.Caption) ?? live;
                 int cells = compact ? 8 : 11;
@@ -288,7 +312,7 @@ namespace Kunio.Game.Presentation.Modern
                 for (int i = 0; i < count; i++)
                 {
                     int x = centre + side * ((compact ? 17 : 2) + i * (compact ? 3 : 4));
-                    int y = top + (compact ? (portrait ? 40 : 45) : _commentary.Speaking ? 41 : 31);
+                    int y = top + (compact ? (portrait ? 40 : 45) : showCall ? 41 : 31);
                     int h = _commentary.Speaking ? (i * 3 + _commentary.Beat) % 5 : i % 2;
                     for (int dy = -h; dy <= h; dy++) canvas.Slice((y + dy) * width + x - 1, 2).Fill(MeterOn);
                 }

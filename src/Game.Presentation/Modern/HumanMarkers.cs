@@ -10,17 +10,35 @@ namespace Kunio.Game.Presentation.Modern
     /// </summary>
     public static class HumanMarkers
     {
-        /// <summary>The human number (1-12, 0 = the AI's) of each object 0-$0B into <paramref name="byObject"/> (12 entries).</summary>
-        public static void Fill(ReadOnlySpan<byte> ram, HumanControl? humans, ReadOnlySpan<byte> padHumans, Span<int> byObject)
+        /// <summary>The visible number of an object in a configured match. Original and co-op careers retain their labels.</summary>
+        public static int Number(int obj, MatchRules? rules, int fallback) =>
+            rules is { JapanCareer: false } && (uint)obj <= HumanControl.LastObject
+                ? TeamLineup.PositionNumber((obj & 1) ^ rules.HostTeam, obj >> 1) : fallback;
+
+        /// <summary>Human IDs by object (0 for AI), or visible numbers when given the match rules.
+        /// Leave rules null for input ownership and network name lookups.</summary>
+        public static void Fill(ReadOnlySpan<byte> ram, HumanControl? humans, ReadOnlySpan<byte> padHumans, Span<int> byObject,
+            MatchRules? rules = null)
         {
             if (byObject.Length < HumanControl.LastObject + 1) throw new ArgumentException("Twelve entries are required.", nameof(byObject));
             byObject.Slice(0, HumanControl.LastObject + 1).Clear();
             if (humans != null)
             {
+                // In a shootout a captain can temporarily keep goal. The RAM slots point at the
+                // current kicker and keeper while HumanControl retains their normal positions.
+                if (rules is { JapanCareer: false } && (ram[0x57] & 0x20) != 0)
+                {
+                    for (int pad = 0; pad < 2; pad++)
+                    {
+                        int obj = ram[0x568 + pad];
+                        if (obj <= HumanControl.LastObject) byObject[obj] = Number(obj, rules, 0);
+                    }
+                    return;
+                }
                 for (int h = 1; h <= HumanControl.Humans; h++)
                 {
                     byte obj = humans.Object(h);
-                    if (obj <= HumanControl.LastObject) byObject[obj] = h;
+                    if (obj <= HumanControl.LastObject) byObject[obj] = Number(obj, rules, h);
                 }
 
                 return;
@@ -29,7 +47,7 @@ namespace Kunio.Game.Presentation.Modern
             for (int pad = 0; pad < padHumans.Length && pad < 4; pad++)
             {
                 int obj = ram[0x568 + pad];
-                if (obj <= HumanControl.LastObject && padHumans[pad] != 0) byObject[obj] = padHumans[pad];
+                if (obj <= HumanControl.LastObject && padHumans[pad] != 0) byObject[obj] = Number(obj, rules, padHumans[pad]);
             }
         }
 

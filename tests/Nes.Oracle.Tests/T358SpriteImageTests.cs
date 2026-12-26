@@ -1,3 +1,4 @@
+using Kunio.Game.Core;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Core.Sprites;
@@ -19,6 +20,90 @@ public sealed class T358SpriteImageTests
         string path = Path.Combine(LocalAssets.RepositoryRoot, "research", "roms", "Goal 3 NST [T358].nes");
         Skip.IfNot(File.Exists(path), "Private T358 ROM not available.");
         return File.ReadAllBytes(path);
+    }
+
+    [SkippableFact]
+    public void LegacySpriteImageKeepsTheMenuBallWithoutSuperShots()
+    {
+        byte[] file = T358Sprites.PackFile(Rom());
+        var legacy = new List<byte>(file.Take(9));
+        legacy[8] = 0;
+        int offset = 9;
+        for (int i = 0; i < file[8]; i++, offset += 1 + T358SpriteImage.PrgBank)
+        {
+            if (file[offset] is 0x1F or 0x26 or 0x27 or >= 0x30 and <= 0x33) continue;
+            legacy.AddRange(new ArraySegment<byte>(file, offset, 1 + T358SpriteImage.PrgBank));
+            legacy[8]++;
+        }
+        legacy.AddRange(file.AsSpan(offset).ToArray());
+        var image = T358SpriteImage.Parse(legacy.ToArray());
+        Assert.False(image.HasSuperShots);
+        Assert.True(image.HasMenuBall);
+        Assert.True(image.ObjectFrame(T358SpriteImage.BallType, 0, new List<CorePiece>()));
+    }
+
+    [SkippableFact]
+    public void BuiltInSupersMatchTheHackForEveryRosterAndBallFrame()
+    {
+        Skip.If(LocalAssets.Rom == null, LocalAssets.MissingRomReason);
+        var original = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        byte[] rom = Rom();
+        var d = new T358SpriteData(rom);
+        var image = T358SpriteImage.Parse(T358Sprites.PackFile(rom));
+        Assert.True(image.HasSuperShots);
+        for (int team = 0; team < T358SpriteImage.Teams; team++)
+        {
+            var record = TeamRecord.FromClassic(original, Teams.EngineTeam(team));
+            for (int c = 0; c < T358SpriteImage.PlayersPerTeam; c++)
+            {
+                int row = Teams.FirstCharacter(team) + c;
+                Assert.Equal(d.SuperOf(team, c), record.SuperId(row));
+                Assert.Equal(d.SuperPower(team, c), record.SuperPower(row));
+            }
+        }
+
+        for (int id = 1; id <= 0x30; id++)
+        {
+            if (id == 0x2D) continue;
+            var script = d.Script(id)!;
+            int step = 0, timer = 0, cursor = 0, remaining = script[0].Frames;
+            for (int tick = 0; tick < 96; tick++)
+            {
+                var command = script[cursor];
+                Assert.Equal("frame", command.Kind);
+                Assert.Equal(command.Value, image.Tick(image.BallScript(id), ref step, ref timer));
+                if (command.Frames == 0 || --remaining != 0) continue;
+                cursor++;
+                if (script[cursor].Kind == "end") break;
+                if (script[cursor].Kind is "loop" or "goto") cursor = script[cursor].Value;
+                remaining = script[cursor].Frames;
+            }
+        }
+
+        var pieces = new List<CorePiece>();
+        byte[] colours = new byte[12];
+        for (int m = 0; m < 255; m++)
+        {
+            var expected = d.BallFrame(m)!;
+            Assert.True(image.ObjectFrame(T358SpriteImage.BallType, m, pieces));
+            Assert.Equal(expected.Select(p => (p.Tile, p.Attr, p.Dx, p.Dy)), pieces.Select(p => (p.Tile, p.Attributes, p.Dx, p.Dy)));
+            foreach (bool alt in new[] { false, true })
+            {
+                foreach (byte surface in new byte[] { 0, 0x40, 0x80 })
+                {
+                    image.BallColours(m, surface, alt, colours);
+                    Assert.Equal(d.BallEffectColours(m, (surface >> 2) + (alt ? 0x30 : 0)), colours);
+                }
+                foreach (var piece in pieces)
+                {
+                    int tile = image.BallTile(m, piece.Tile, alt);
+                    Assert.Equal(d.BallTileOffset(m, piece.Tile, alt), tile);
+                    for (int y = 0; y < 8; y++)
+                        for (int x = 0; x < 8; x++)
+                            Assert.Equal(d.Pixel(tile, y, x), image.Pixel(tile, y, x));
+                }
+            }
+        }
     }
 
     [SkippableFact]

@@ -37,7 +37,7 @@ public partial class NetMusicView : UiScreenView
             Close?.Invoke();
         };
         screen.Closed += () => Close?.Invoke();
-        MusicView.Preview(player, screen.Current);
+        if (ReadPads) MusicView.Preview(player, screen.Current);
         _screen = screen;
         return screen;
     }

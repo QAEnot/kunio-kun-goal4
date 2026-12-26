@@ -22,7 +22,9 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <!-- Standalone client OS adapter, no engine runtime required. -->
+    <Compile Include="../../godot/Scripts/Net/InviteActivation.cs" Link="Client/InviteActivation.cs" />
     <Compile Include="../../godot/Scripts/Net/RoomKeyStore.cs" Link="Client/RoomKeyStore.cs" />
+    <Compile Include="../../godot/Scripts/Video/NetFrameQueue.cs" Link="Client/NetFrameQueue.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -53,6 +53,7 @@ public partial class ResetKey : Node
         if (_confirm == null)
         {
             _confirm = new ConfirmationDialog { ProcessMode = ProcessModeEnum.Always, Exclusive = true };
+            Ui.GameButton.StyleDialog(_confirm);
             _confirm.Confirmed += Reset;
             AddChild(_confirm);
         }

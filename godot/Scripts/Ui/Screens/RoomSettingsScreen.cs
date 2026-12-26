@@ -8,22 +8,32 @@ using Kunio.Game.Core.Flow;
 namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
-/// E5.s: the netplay room's match settings, one screen in the game's UI kit: the mode (as the main menu: Minibattle with +penalties and
-/// +overtime, PK tournament, PK training), the half time (1-10 min), bot speed, humidity, the view rule (16:9 / 4:3), the super shots
+/// E5.s: the netplay room's match settings, two tabs in the game's UI kit: the mode (as the main menu: Minibattle with +penalties and
+/// +overtime, PK tournament, PK training), the half time (1-10 min), bot speed, humidity, the view rule (16:9 / 4:3 / fill), the super shots
 /// (original / hack) and the skills (original / hack, E32.f). The host edits it (Start or A on the last row: <see cref="Started"/> with <see cref="ToConfig"/>; B on the first row
 /// leaves); for the others it is <see cref="ReadOnly"/>: the room's settings, any of A/B/Start leaves. Every other field of the config
-/// (humans, teams, line-ups, weather...) is kept from the one given.
+/// (humans, teams, line-ups...) is kept from the one given.
 /// </summary>
 public sealed class RoomSettingsScreen : UiScreen
 {
     public const int ValuesX = 104, LabelX = 16;
-    public static readonly ClassicViewRule[] Views = { ClassicViewRule.Wide, ClassicViewRule.Classic };
+    public static readonly ClassicViewRule[] Views = { ClassicViewRule.Wide, ClassicViewRule.Classic, ClassicViewRule.Fill };
 
     private MatchConfig _base;
+    private readonly int _lead;
+    private readonly bool _hasGames, _career;
+    private bool _extras;
+    private int _rain, _wind, _surface, _lightning, _tornado, _bans, _host;
+    private bool _select;
+    public int WinTarget { get; private set; }
+    private UiValueRow _target = null!;
 
-    public RoomSettingsScreen(Strings text, MatchConfig config, bool readOnly = false) : base(text)
+    public RoomSettingsScreen(Strings text, MatchConfig config, bool readOnly = false, int lead = 0, bool hasGames = false, bool career = false) : base(text)
     {
         ReadOnly = readOnly;
+        _lead = lead;
+        _hasGames = hasGames || lead > 0;
+        _career = career;
         _base = config ?? throw new ArgumentNullException(nameof(config));
         Take(config);
         Init();
@@ -39,10 +49,11 @@ public sealed class RoomSettingsScreen : UiScreen
     public int View { get; private set; }
     public int Shots { get; private set; }
     public int Skills { get; private set; }
+    public bool GoalReplays { get; private set; }
     public int SimulationFps { get; private set; }
 
     public UiOptionGrid ModeGrid { get; private set; } = null!;
-    public UiOptionRow HalfRow { get; private set; } = null!;
+    public UiValueRow HalfRow { get; private set; } = null!;
     public UiOptionRow ViewRow { get; private set; } = null!;
     public UiOptionRow RateRow { get; private set; } = null!;
 
@@ -59,46 +70,92 @@ public sealed class RoomSettingsScreen : UiScreen
     private void Take(MatchConfig c)
     {
         Mode = (int)c.Mode;
+        WinTarget = c.WinTarget;
+        (_rain, _wind, _surface, _lightning, _tornado) = (c.Rain, c.Wind, (int)c.Surface, c.Lightning, c.Tornado);
+        (_bans, _host, _select) = (c.AutobanCount, c.HostTeam, c.SelectSwitch);
         Penalties = c.Penalties;
         Overtime = c.Overtime;
         Minutes = Math.Clamp(c.HalfSeconds / 60, MatchSettingsScreen.MinMinutes, MatchSettingsScreen.MaxMinutes);
         BotSpeed = (int)c.BotSpeed;
         Humidity = Math.Clamp(c.Humidity / 20, 0, 5);
         View = Math.Max(0, Array.IndexOf(Views, c.ViewRule));
-        Shots = c.ShotRule == ShotRule.Hack ? 1 : 0;
+        Shots = Array.IndexOf(SettingsMenuScreen.ShotRules, c.ShotRule);
         SimulationFps = c.SimulationFps;
-        Skills = c.SkillRule == SkillRule.Hack ? 1 : 0;
+        GoalReplays = c.GoalReplays;
+        Skills = Array.IndexOf(SettingsMenuScreen.SkillRules, c.SkillRule);
     }
 
     protected override void Build()
     {
         Strings t = Text;
-        Elements.Add(new UiHeader(t["net.settings.title"]) { Y = 16 });
+        Elements.Add(new UiHeader(t["net.settings.title"]) { Y = 8 });
+        var tabs = new UiOptionRow([t["ui.rules"], t["ui.conditions"]], _extras ? 1 : 0) { Y = 24 };
+        tabs.Changed += i => { _extras = i == 1; Relabel(Text); };
+        Elements.Add(tabs);
+        Elements.Add(new UiLabel(t[ReadOnly ? "net.settings.host_only" : "net.settings.hint"], UiColors.Tab) { Y = 208 });
+        if (_extras)
+        {
+            BuildConditions(t);
+            return;
+        }
 
         Elements.Add(new UiLabel(t["menu.mode"], UiColors.Other) { Y = 40, X = LabelX });
         ModeGrid = new UiOptionGrid(new[] { (t["menu.minibattle"], 24, 56), (t["menu.pk_tournament"], 136, 56), (t["menu.pk_training"], 136, 64) },
-            Mode) { Y = 56, Bright = true };
+            Mode) { Y = 56 };
         ModeGrid.Changed += v => { Mode = v; EnableToggles(); };
-        Add(ModeGrid);
+        if (_career) Elements.Add(new Frozen(ModeGrid));
+        else Add(ModeGrid);
         _penalties = new UiToggle(t["menu.penalties"], Penalties, 32) { Y = 64 };
         _penalties.Changed += v => Penalties = v;
         Add(_penalties);
         _overtime = new UiToggle(t["menu.overtime"], Overtime, 32) { Y = 72 };
         _overtime.Changed += v => Overtime = v;
         Add(_overtime);
+        int first = Math.Min(_lead + 1, Series.MaxWins);
+        _target = new UiValueRow(t["menu.win_target"], Enumerable.Range(first, Series.MaxWins - first + 1).Select(n => n.ToString()), WinTarget - first)
+            { Y = 87, ValueX = 184 };
+        _target.Changed += i => WinTarget = first + i;
+        Add(_target);
         EnableToggles();
 
         int min = MatchSettingsScreen.MinMinutes, max = MatchSettingsScreen.MaxMinutes;
-        HalfRow = Row(96, t["net.settings.half"], Enumerable.Range(min, max - min + 1).Select(m => m.ToString()), Minutes - min, v => Minutes = v + min);
-        Row(112, t["net.settings.bots"], new[] { t["match.bot.normal"], t["match.bot.medium"], t["match.bot.hard"] }, BotSpeed, v => BotSpeed = v);
-        Row(128, t["net.settings.humidity"], Enumerable.Range(0, 6).Select(i => (i * 20).ToString()), Humidity, v => Humidity = v);
-        ViewRow = Row(144, t["net.settings.view"], new[] { t["net.settings.view.wide"], t["net.settings.view.classic"] }, View, v => View = v);
-        Row(160, t["net.settings.shots"], new[] { t["net.settings.shots.original"], t["net.settings.shots.hack"] }, Shots, v => Shots = v);
-        Row(176, t["net.settings.skills"], new[] { t["net.settings.shots.original"], t["net.settings.shots.hack"] }, Skills, v => Skills = v);
+        HalfRow = new UiValueRow(t["net.settings.half"], Enumerable.Range(min, max - min + 1).Select(m => m.ToString()), Minutes - min)
+            { Y = 102, ValueX = 184 };
+        HalfRow.Changed += v => Minutes = v + min;
+        Add(HalfRow);
+        var speed = new UiValueRow(t["net.settings.bots"], [t["match.bot.normal"], t["match.bot.medium"], t["match.bot.hard"]], BotSpeed)
+            { Y = 117, ValueX = 152 };
+        speed.Changed += v => BotSpeed = v;
+        Add(speed);
+        Row(132, t["net.settings.humidity"], Enumerable.Range(0, 6).Select(i => (i * 20).ToString()), Humidity, v => Humidity = v);
+        ViewRow = Row(147, t["net.settings.view"], new[] { t["net.settings.view.wide"], t["net.settings.view.classic"], t["settings.screen.fill"] }, View, v => View = v);
+        Row(162, t["net.settings.shots"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Shots, v => Shots = v);
+        Row(177, t["net.settings.skills"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Skills, v => Skills = v);
 
         int[] rates = SettingsMenuScreen.SimulationRates;
         RateRow = Row(192, t["settings.simulation_fps"], rates.Select(f => f.ToString()), Array.IndexOf(rates, SimulationFps), i => SimulationFps = rates[i]);
-        Elements.Add(new UiLabel(t[ReadOnly ? "net.settings.host_only" : "net.settings.hint"], UiColors.Dim) { Y = 208 });
+    }
+
+    private void BuildConditions(Strings t)
+    {
+        void Choice(int y, string label, string[] values, int index, Action<int> set, bool enabled = true)
+        {
+            var row = new UiValueRow(t[label], values, index) { Y = y, ValueX = 152, Enabled = enabled };
+            row.Changed += set;
+            Add(row);
+        }
+        string[] levels = [t["weather.off"], t["weather.light"], t["weather.medium"], t["weather.strong"]];
+        string[] frequency = [t["weather.off"], t["weather.rare"], t["weather.medium"], t["weather.often"]];
+        Choice(49, "weather.rain", [.. levels, t["weather.downpour"]], _rain, v => _rain = v);
+        Choice(67, "weather.wind", [.. levels, t["weather.storm"]], _wind, v => _wind = v);
+        Choice(85, "weather.surface", [t["weather.grass"], t["weather.ground"], t["weather.sand"]], _surface, v => _surface = v);
+        Choice(103, "weather.lightning", frequency, _lightning, v => _lightning = v);
+        Choice(121, "weather.tornado", frequency, _tornado, v => _tornado = v);
+        Choice(145, "teams.autoban", Enumerable.Range(0, MatchConfig.MaxAutoban + 1).Select(i => i.ToString()).ToArray(),
+            _bans, v => _bans = v, !_career && !_hasGames && Mode == (int)MatchMode.Minibattle);
+        Choice(163, "menu.host", ["1P", "2P"], _host, v => _host = v, !_career);
+        Choice(181, "ui.switch", [t["menu.no"], t["menu.yes"]], _select ? 1 : 0, v => _select = v == 1, !_career);
+        Choice(197, "settings.goal_replays", [t["menu.no"], t["menu.yes"]], GoalReplays ? 1 : 0, v => GoalReplays = v == 1);
     }
 
     private UiToggle _penalties = null!, _overtime = null!;
@@ -112,15 +169,16 @@ public sealed class RoomSettingsScreen : UiScreen
         return row;
     }
 
-    // A read-only screen shows the values without a focus (nothing focusable: no marker, no steps).
+    // Guests can switch tabs, but cannot focus or edit any value.
     private void Add(UiElement element) => Elements.Add(ReadOnly ? new Frozen(element) : element);
 
-    private void EnableToggles() => _penalties.Enabled = _overtime.Enabled = Mode == (int)MatchMode.Minibattle;
+    private void EnableToggles() => _target.Enabled = _penalties.Enabled = _overtime.Enabled = !_career && Mode == (int)MatchMode.Minibattle;
 
     /// <summary>Read-only: A, B and Start leave (<see cref="Leave"/>), nothing else does anything.</summary>
     protected override bool Handle(int pad, byte pressed)
     {
         if (!ReadOnly) return false;
+        if ((pressed & (PadBits.Left | PadBits.Right)) != 0) Change(1);
         if ((pressed & (PadBits.A | PadBits.B | PadBits.Start)) != 0) Leave?.Invoke();
         return true;
     }
@@ -130,11 +188,20 @@ public sealed class RoomSettingsScreen : UiScreen
 
     protected override void OnBack(int pad) => Leave?.Invoke();
 
+    internal override void Command(byte button)
+    {
+        if (button != PadBits.B) { base.Command(button); return; }
+        PlaySound(CancelSound);
+        Leave?.Invoke();
+    }
+
     /// <summary>The room's config with the screen's settings.</summary>
     public MatchConfig ToConfig() => MatchConfigs.With(_base, mode: (MatchMode)Mode, overtime: Overtime, penalties: Penalties,
         halfSeconds: Minutes * 60, botSpeed: (Kunio.Game.Core.Flow.BotSpeed)BotSpeed, humidity: Humidity * 20, viewRule: Views[View],
-        shotRule: Shots == 1 ? ShotRule.Hack : ShotRule.Original, skillRule: Skills == 1 ? SkillRule.Hack : SkillRule.Original,
-        simulationFps: SimulationFps);
+        shotRule: SettingsMenuScreen.ShotRules[Shots], skillRule: SettingsMenuScreen.SkillRules[Skills],
+        simulationFps: SimulationFps, winTarget: WinTarget, goalReplays: GoalReplays, hostTeam: _host, selectSwitch: _select,
+        rain: _rain, wind: _wind, surface: (FieldSurface)_surface, lightning: _lightning, tornado: _tornado,
+        autobanCount: _career ? _base.AutobanCount : Mode == (int)MatchMode.Minibattle ? _bans : 0);
 
     private sealed class Frozen : UiElement
     {

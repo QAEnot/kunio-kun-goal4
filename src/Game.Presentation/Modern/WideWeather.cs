@@ -8,7 +8,7 @@ namespace Kunio.Game.Presentation.Modern
     /// Weather sprites for the modern view (E11.h). The particles ($0100-$012F) are read only by the weather routines
     /// and the OAM, so this is presentation: Core and the hash are untouched.
     /// <list type="bullet">
-    /// <item>Classic view: OAM 0-11 as the NMI wrote them.</item>
+    /// <item>Classic tornado, lightning and effects 5/6 use OAM 0-11 as the last full NMI wrote them.</item>
     /// <item>Wide view, precipitation (effects 2 = 07:D891 and 4 = 07:DA81): the original 12 particles, all of them
     /// (the OAM writer stops at the slots 04:8031 left free, $05E3), plus a second set of 12 run by the same ROM
     /// routines on a copy of the RAM with a shifted start. The second set covers the margins (its 256 px torus placed
@@ -16,7 +16,6 @@ namespace Kunio.Game.Presentation.Modern
     /// X every frame (12 sprites show 24 drops at 30 Hz); both positions are drawn every frame, without flicker.</item>
     /// <item>Wide view, tornado (effect 3 = 07:DB78): particles are placed around object 13 by its 16-bit screen
     /// position, and shown while it is inside the 16:9 view (01:BBCB shows them only inside the 256 px window).</item>
-    /// <item>Lightning (1) and effects 5/6: screen effects placed by the camera, OAM as written.</item>
     /// </list>
     /// </summary>
     public sealed class WideWeather
@@ -33,10 +32,27 @@ namespace Kunio.Game.Presentation.Modern
         public byte SecondX(int i) => _b[0x100 + i];
 
         private int _wind = -1;
+        private readonly byte[] _weatherOam = new byte[12 * 4];
+        private int _savedEffect;
+
+        // 04:8031 fills OAM from the end. In crowded scenes even slots 0-11 can become object
+        // parts before the first NMI displays the weather written at the end of the previous step.
+        internal void BeforeSpriteBuild(ReadOnlySpan<byte> ram)
+        {
+            int effect = ram[0x466];
+            _savedEffect = effect == 1 || effect == 3 || effect == 5 || effect == 6 ? effect : 0;
+            if (_savedEffect != 0) ram.Slice(0x200, _weatherOam.Length).CopyTo(_weatherOam);
+        }
 
         /// <summary>At a full NMI, just before Core's weather: the wind $0140 that 07:D891 uses for the tiles it writes
         /// (the wind changes in the next step, before those tiles are shown).</summary>
         public void CaptureWind(ReadOnlySpan<byte> ram) => _wind = ram[0x140];
+
+        internal void BeforeWeatherUpdate(ReadOnlySpan<byte> ram)
+        {
+            CaptureWind(ram);
+            _savedEffect = 0; // 07:FCAF will now write fresh weather slots for the next frame.
+        }
 
         /// <summary>After the full NMI's weather (Core): advance the second set by the same routine.</summary>
         public void Nmi(ReadOnlySpan<byte> ram, ClassicPrgRom rom)
@@ -111,11 +127,14 @@ namespace Kunio.Game.Presentation.Modern
         {
             if (parts is null) throw new ArgumentNullException(nameof(parts));
             int effect = ram[0x466];
-            if (effect == 0) return;
+            // Bit 7 requests initialisation by the upcoming NMI. No particles belong to this effect yet.
+            if (effect == 0 || effect >= 0x80) return;
             if (effect == 3 && rule != ClassicViewRule.Classic) { Tornado(ram, rule, viewLeft, viewTop, parts); return; }
             if (effect != 2 && effect != 4)
             {
-                for (int i = 0; i < 12; i++) parts.Add(Oam(ram, i));
+                ReadOnlySpan<byte> slots = _savedEffect == effect ? _weatherOam : ram.Slice(0x200, _weatherOam.Length);
+                for (int i = 0; i < slots.Length; i += 4)
+                    parts.Add(new SpritePart(slots[i + 3], slots[i], slots[i + 1], slots[i + 2]));
                 return;
             }
             int wind = _wind >= 0 ? _wind : ram[0x140];
@@ -143,9 +162,6 @@ namespace Kunio.Game.Presentation.Modern
         }
 
         private static int FloorDiv(int value, int divisor) => value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
-
-        private static SpritePart Oam(ReadOnlySpan<byte> ram, int i) =>
-            new SpritePart(ram[0x203 + i * 4], ram[0x200 + i * 4], ram[0x201 + i * 4], ram[0x202 + i * 4]);
 
         // D955-D97E (effect 2) and DB3F-DB63 (effect 4) for all twelve particles.
         private static void Precipitation(ReadOnlySpan<byte> ram, int effect, int wind, int shift, int shiftY, List<SpritePart> parts)

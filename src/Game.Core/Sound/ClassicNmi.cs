@@ -102,11 +102,12 @@ namespace Kunio.Game.Core
         }
 
         /// <summary>The frames a logic step waits for at its end (07:C4C3).</summary>
-        internal static void StepFrames(Span<byte> ram, ClassicPrgRom rom, ClassicApu? apu, int frames)
+        internal static void StepFrames(Span<byte> ram, ClassicPrgRom rom, ClassicApu? apu, int frames, Flow.GoalReplay? capture = null)
         {
             for (int i = 0; i < frames; i++)
             {
                 s_sink?.Nmi(ram);
+                capture?.Recorded();
                 Weather(ram, rom);
                 ClassicSoundDriver.Update(ram, rom, apu);
             }

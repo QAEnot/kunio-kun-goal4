@@ -25,7 +25,7 @@ public sealed class NesPalette
 
     /// <summary>As above; with <paramref name="extra"/> the indices from 64 take their RGB from it (3 bytes each, E16.c: the T358
     /// players' colours), else only the low 6 bits count.</summary>
-    public void ToRgb(ReadOnlySpan<byte> indices, byte[] rgb, byte[]? extra)
+    public void ToRgb(ReadOnlySpan<byte> indices, Span<byte> rgb, byte[]? extra)
     {
         if (indices.Length == 0) throw new ArgumentException("No pixels.", nameof(indices));
         if (rgb.Length < indices.Length * 3) throw new ArgumentException("The RGB buffer is too small.", nameof(rgb));
