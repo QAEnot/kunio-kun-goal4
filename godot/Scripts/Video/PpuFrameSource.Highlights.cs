@@ -11,6 +11,7 @@ public sealed partial class PpuFrameSource
 {
     // One picture per NMI, shared with the instant replay. Extra frames cover the
     // input delay and prediction window when the client replaces the last steps.
+    private LastShotHistory? _shot;
     private readonly List<QueuedFrame> _play = new();
     private readonly Stack<QueuedFrame> _discarded = new();
     private SeriesHighlights? _series;
@@ -34,8 +35,10 @@ public sealed partial class PpuFrameSource
 
     private void BeginHighlightStep()
     {
-        if (_series == null) return;
         var state = _presentation.StepState;
+        if (state.ReplayEnabled && state.Replay.IsLastShot)
+            (_shot ??= new LastShotHistory()).Rewind(_stepId);
+        if (_series == null) return;
         _facts.Clear();
         state.Facts = _facts;
         if (_pendingGoal is { } goal && goal.Step >= _stepId) _pendingGoal = null;
@@ -46,15 +49,17 @@ public sealed partial class PpuFrameSource
             _play.RemoveAt(_play.Count - 1);
         }
         if (kickoff) _pendingGoal = null;
-        // When the room disables instant replay, keep a local clock only.
-        _recordPlay = !state.ReplayEnabled && !_pendingGoal.HasValue && _ram[0x58] == 0
+        // The montage always ends at the goal, even when instant playback
+        // includes the celebration after the scoring kick.
+        _recordPlay = (!state.ReplayEnabled || state.Replay.IsLastShot) && !_pendingGoal.HasValue && _ram[0x58] == 0
             && _ram[0x59] is 1 or 2 or 6 && !state.FieldPaused(_ram);
     }
 
     private QueuedFrame? HistoryFrame(GoalReplay replay)
     {
-        if (_series == null) return replay.Recording ? _history[replay.Index] ??= new QueuedFrame() : null;
-        if (!replay.Recording && !(_recordPlay && !_presentation.StepState.FieldPaused(_ram))) return null;
+        bool ring = replay.Recording && !replay.IsLastShot;
+        if (_series == null) return ring ? _history[replay.Index] ??= new QueuedFrame() : null;
+        if (!ring && !(_recordPlay && !_presentation.StepState.FieldPaused(_ram))) return null;
         QueuedFrame f;
         if (_play.Count == _historySize)
         {
@@ -64,12 +69,13 @@ public sealed partial class PpuFrameSource
         else f = _discarded.Count > 0 ? _discarded.Pop() : new QueuedFrame();
         f.Step = _stepId;
         _play.Add(f);
-        if (replay.Recording) _history[replay.Index] = f;
+        if (ring) _history[replay.Index] = f;
         return f;
     }
 
     private void EndHighlightStep()
     {
+        if (_presentation.StepState.Rules?.Netplay != true) _shot?.Confirm(long.MaxValue);
         if (_series == null || _play.Count == 0 || !_facts.Exists(f => f.Action == MatchAction.Goal)) return;
         _pendingGoal = new(_game, _stepId, (_ram[0x57] & 0x20) != 0, Math.Min(_play.Count, GoalReplay.Capacity));
         if (!_online) ConfirmGoals(long.MaxValue);
@@ -79,6 +85,7 @@ public sealed partial class PpuFrameSource
     // replay can still read these frames, but the next play gets fresh buffers.
     internal void ConfirmGoals(long confirmedSteps)
     {
+        _shot?.Confirm(confirmedSteps);
         if (_pendingGoal is not { } goal || goal.Step >= confirmedSteps) return;
         _pendingGoal = null;
         var pictures = _play.GetRange(_play.Count - goal.Frames, goal.Frames);

@@ -8,6 +8,50 @@ namespace Kunio.Game.Presentation.Tests;
 
 public sealed class FieldTimingTests(ITestOutputHelper output)
 {
+    [SkippableFact]
+    public void KickoffFieldMatchesClassicRate()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        (byte[] Pixels, List<byte> Palettes) Kickoff(int rate)
+        {
+            var config = new MatchConfig(simulationFps: rate);
+            var start = MatchStarter.Start(config, rom, 0x2468);
+            var ram = start.Ram.ToArray();
+            var view = new ClassicPresentation(LocalAssets.Rom!.Chr)
+            {
+                Field = new FieldLayer(), ConsoleFieldLines = false
+            };
+            view.StepState.Rules = new MatchRules(config);
+            view.StepState.Humans = start.Humans();
+            view.StepState.Teams = start.Teams;
+            view.StepState.ViewRule = config.ViewRule;
+            view.InterruptsFromState(ram);
+            var pads = new byte[start.Extended ? 12 : 4];
+            var palettes = new List<byte>();
+            // Hold kickoff through the reported step. Check the background alone so
+            // sprites and the HUD cannot make a blank field look like a valid frame.
+            for (int step = 1; step <= 123; step++)
+            {
+                view.Step(ram, rom, pads, null);
+                Assert.Equal(60 / rate, ram[0x51]);
+                palettes.AddRange(view.State.Palette);
+            }
+            Assert.Equal(1, ram[0x59]);
+            Assert.True(view.FieldViewRendered);
+            return (view.FieldPixels, palettes);
+        }
+
+        var expected = Kickoff(20);
+        Assert.True(expected.Pixels.Distinct().Count() > 1);
+        foreach (int rate in new[] { 30, 60 })
+        {
+            var actual = Kickoff(rate);
+            Assert.Equal(expected.Palettes, actual.Palettes);
+            Assert.Equal(expected.Pixels, actual.Pixels);
+        }
+    }
+
     private sealed class Trace : IClassicStepHost, IClassicFrameSink
     {
         private readonly ClassicHeadlessHost _host = new();

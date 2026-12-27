@@ -350,6 +350,7 @@ namespace Kunio.Game.Presentation
             if (humans != null && pads.Length != Kunio.Game.Core.Flow.HumanControl.Humans) throw new ArgumentException("Twelve pad bytes are required.", nameof(pads));
             _rom = rom ?? throw new ArgumentNullException(nameof(rom));
             _output = frame;
+            using var prime = Kunio.Game.Core.Flow.PrimeControls.ForStep(StepState.Rules, ram, humans);
             if (humans == null) pads.CopyTo(_headless.Pads);
             else
             {
@@ -480,7 +481,10 @@ namespace Kunio.Game.Presentation
                 WaitNmi(ram);
                 return;
             }
-            ClassicNmiFrame.Run(ram, rom, Bus, null, 6, coreEffects: false);   // Core runs weather and sound for this NMI
+            // E38.b: a faster match ends the step before all three VRAM phases have had an NMI.
+            bool finishMatchUploads = (StepState.Rules?.SimulationFps ?? StepState.ClassicSimulationFps) != 20
+                && ram[0x51] + 1 == ram[0x5E6];
+            ClassicNmiFrame.Run(ram, rom, Bus, null, 6, coreEffects: false, finishMatchUploads: finishMatchUploads);
             _split = flag == 0xC0 && !InterruptDisable ? ClassicHudSplit.Run(ram, 6) : null;
             if (_split != null) SplitIrqs++;
             Render(ram);

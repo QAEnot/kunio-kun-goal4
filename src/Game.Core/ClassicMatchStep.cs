@@ -154,7 +154,7 @@ namespace Kunio.Game.Core
                 }
             }
             // C4C3: wait for the NMIs of this step; every NMI runs the sound driver (07:C308 -> 00:8183).
-            var capture = state != null && state.Replay.CaptureStep && !state.FieldPaused(ram) ? state.Replay : null;
+            var capture = state != null && !state.FieldPaused(ram) && state.Replay.PrepareCapture(ram) ? state.Replay : null;
             if (capture != null) capture.Recording = true;
             ClassicNmi.StepFrames(ram, rom, apu, host.Frames(ram), capture);
             state?.Replay.EndStep(onGoalBoard && ram[0x59] == 0);
@@ -619,6 +619,7 @@ namespace Kunio.Game.Core
             host.Leaf(0x8C9D, ball, ported);
             if (!ported) { host.Execute(0x8C9D, ram, ball, 0); return; }
             ClassicBallPass.ResolveHandler(ram, ball, rom);
+            ClassicStepState.Current?.Replay.BeforeBallMovement(ram);
             run!(ram, ball, rom);
         }
 

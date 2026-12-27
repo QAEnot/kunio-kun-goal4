@@ -13,11 +13,16 @@ public sealed class ClassicNetMatchTests
     [SkippableTheory]
     [InlineData(2, 0x80)]
     [InlineData(6, 0x10)]
-    public void GoalReplayFollowsTheScorerAfterRollbackAndHostSwap(int humans, byte skip)
+    [InlineData(2, 0x10, 2, 1)]
+    [InlineData(6, 0x80, 3, 2)]
+    [InlineData(2, 0x80, GoalReplay.LastShot, 3)]
+    [InlineData(6, 0x10, GoalReplay.LastShot, 4)]
+    public void GoalReplayFollowsTheScorerAfterRollbackAndHostSwap(int humans, byte skip, int seconds = 5, int slowdown = 4)
     {
         Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
         var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
-        var config = new MatchConfig(humans, humans, halfSeconds: 600, hostTeam: 1, mode: MatchMode.PenaltyTournament);
+        var config = new MatchConfig(humans, humans, halfSeconds: 600, hostTeam: 1, mode: MatchMode.PenaltyTournament,
+            replaySeconds: seconds, replaySlowdown: slowdown);
         var server = ClassicNetMatch.Create(rom, config, 7);
         var start = MatchStarter.Start(config, rom, 7);
         var pads = new byte[12];
@@ -30,14 +35,18 @@ public sealed class ClassicNetMatchTests
             server.Step(pads);
         }
         Assert.True(server.Match.Replay.Playing);
+        if (seconds == GoalReplay.LastShot) Assert.True(server.Match.Replay.Length > 0);
+        else Assert.InRange(server.Match.Replay.Length, 1, seconds * 60);
+        Assert.Equal(slowdown, server.Match.Replay.Slowdown);
         int owner = server.Match.Replay.Owner;
         Assert.InRange(owner, 1, humans * 2);
         int scorer = start.Extended ? owner : start.PadHumans[owner - 1];
         Array.Clear(pads);
         server.Step(pads);
         byte[] before = server.SaveState();
-        var client = ClassicNetMatch.Create(rom, config, 7);
+        var client = ClassicNetMatch.Create(rom, MatchConfig.Read(config.ToBytes()), 7);
         client.LoadState(before);
+        Assert.Equal(server.Match.Replay.Index, client.Match.Replay.Index);
         Array.Fill(pads, (byte)0x90);
         pads[scorer - 1] = 0;
         server.Step(pads);

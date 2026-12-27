@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Карта ударов · 6 × 6</title>
+<style>
+:root{color-scheme:dark;font:16px/1.45 'Segoe UI',sans-serif;color:#eef6fa;background:#0e151a}
+body{max-width:1080px;margin:auto;padding:3vw}a{color:#ffe177;text-underline-offset:4px}h1{font-size:clamp(28px,5vw,46px);margin:14px 0}
+nav,.row,section,summary{display:flex;flex-wrap:wrap;gap:12px;align-items:center}label{min-width:0}select{font:inherit;max-width:100%;display:block;padding:9px 14px;border:1px solid #465965;background:#18242b;border-radius:10px;color:#fff}
+p,label,small,.muted{color:#b4c6cf}section{margin:18px 0}article{flex:auto;background:#18242b;border-radius:12px;padding:12px}strong{display:block;color:#71dafa;font-size:26px}
+svg{display:block;width:100%;margin:12px 0;overflow:visible}.lines{fill:none;stroke:#81a69b;stroke-width:1.5}svg a:hover circle,svg a:focus circle{stroke:white;stroke-width:3}
+table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:9px;text-align:right;border-bottom:1px solid #32414b}td:first-child,th:first-child{text-align:left}th{color:#bccee0}tr:hover{background:#1b2731}.wrap{overflow:auto}
+#key span{display:inline-flex;align-items:center;gap:6px}i{height:10px;width:10px;border-radius:50%}summary{cursor:pointer;color:#ffe177}
+</style>
+<a href="index.html">← Все матчи и результаты</a>
+<h1>Карта ударов</h1>
+<nav>
+<label>Выборка<select id="series"></select></label>
+<label>Команда<select id="side"></select></label>
+<label>Тип удара<select id="kind"><option value="">Все удары</option><option value="normal">Обычный</option><option value="super">Супер</option><option value="passShot">Пас-удар</option><option value="follow">После отбивания</option></select></label>
+<label>Исход<select id="result"><option value="">Все исходы</option><option value="high">Гол в верхнюю половину</option></select></label>
+</nav>
+<section id="totals"></section>
+<div class="row" id="key"></div>
+<svg viewBox="-20 0 840 336" aria-label="Позиции бьющих на поле">
+<rect x="0" y="12" width="800" height="300" fill="#133f37"/>
+<path fill="#17483f" d="M0 12h100v300H0zM200 12h100v300H200zM400 12h100v300H400zM600 12h100v300H600z"/>
+<g class="lines"><rect y="12" width="800" height="300"/><path d="M400 12V312 M0 75H142V245H0 M800 75H658V245H800 M0 128H-13V192H0 M800 128H813V192H800"/><circle cx="400" cy="162" r="52"/></g>
+<g id="dots"></g>
+<text fill="#bbcad1" x="400" y="332" text-anchor="middle" font-size="15">Направление атаки →</text>
+</svg>
+<p id="help"></p>
+<div class="wrap"><table><thead><tr><th>До линии ворот</th><th>Удары</th><th>Голы</th><th>Реализация</th><th>Взял</th><th>Отбил</th><th>Блок</th><th>Каркас</th><th>Мимо</th></tr></thead><tbody id="ranges"></tbody></table></div>
+<p>Точки показывают положение бьющего в момент удара. Дистанция в пикселях измерена вдоль поля. Гол засчитан удару до первого прерывающего события. Гол после рикошета может попасть только в общий счёт. Верхняя половина ворот соответствует высоте 24–47 пикселей при голе.</p>
+<details id="list"><summary>Удары матча по порядку</summary><div class="wrap"><table><thead><tr><th>Момент</th><th>Позиция</th><th>Тип</th><th>Дистанция</th><th>Исход</th></tr></thead><tbody id="tape"></tbody></table></div></details>
+<script id="data" type="application/json">__SHOTS_JSON__</script>
+<script>
+const $=id=>document.getElementById(id);
+const series=JSON.parse($('data').textContent);
+const keys={goal:['Гол','#ffe177'],catch:['Ловля','#72ceff'],parry:['Отбивание','#b59cff'],block:['Блок','#ff907b'],frame:['Каркас','#ec87bd'],miss:['Мимо','#acb9c9'],other:['Прочее','#538f8b']};
+const names={normal:'Удар',super:'Супер',passShot:'Пас-удар'};
+for(const [id,[name,color]] of Object.entries(keys)){
+ $('key').insertAdjacentHTML('beforeend','<span><i style="background:'+color+'"></i>'+name+'</span>');
+ $('result').add(new Option(name,id));
+}
+series.forEach((s,i)=>$('series').add(new Option(s.label,i)));
+function setSeries(){
+ $('side').replaceChildren();
+ const sides=series[$('series').value].sides;
+ sides.forEach((s,i)=>{
+  const suffix=sides[0].name===sides[1].name?(i?' · справа':' · слева'):'';
+  $('side').add(new Option(s.name+suffix,i));
+ });
+ draw();
+}
+function draw(){
+ const team=series[$('series').value].sides[$('side').value];
+ const kind=$('kind').value, filter=$('result').value;
+ const shots=team.shots.map(([d,y,k,o,h,f,p,file,frame,z,reason])=>({d,y,k,o:o in keys?o:'other',h,f,p,file,frame,z,reason}))
+  .filter(s=>(!kind||(kind==='follow'?s.f:s.k===kind))&&(!filter||(filter==='high'?s.h:s.o===filter)));
+ const n=(set,o)=>set.filter(s=>s.o===o).length;
+ $('totals').innerHTML=[['Удары',shots.length],['Прямые голы',n(shots,'goal')],['Верх ворот',shots.filter(s=>s.h).length],['Повторные удары',shots.filter(s=>s.f).length]].map(([label,v])=>'<article>'+label+'<strong>'+v+'</strong></article>').join('');
+ const single=team.shots.some(s=>s[7]>0);
+ $('list').hidden=!single;
+ $('help').textContent=single?'Нажми на точку, чтобы перейти за две секунды до удара. Моменты также доступны в списке ниже.':'Выбери отдельную запись в меню «Выборка», чтобы перейти от точки к повтору.';
+ const dots=[], rows=[];
+ for(const s of shots){
+  const [name,color]=keys[s.o], link=s.file&&s.frame>=0?'match-'+s.file+'.html#step='+Math.max(0,s.frame-40):'';
+  const label=names[s.k]+(s.f?' после отбивания':'');
+  const end=s.h?'Верх ворот':s.reason==='bar'?'Перекладина':s.reason==='post'?'Штанга':name;
+  const title=label+' · '+s.d+' пикс. · '+end;
+  const circle='<circle cx="'+(800-s.d)+'" cy="'+(s.y-36)+'" r="'+(single?6:s.o==='goal'?4:2.6)+'" fill="'+color+'" opacity="'+(single||s.o==='goal'?0.95:0.53)+'"><title>'+title+'</title></circle>';
+  const dot=link?'<a href="'+link+'">'+circle+'</a>':circle;
+  if(s.o==='goal')dots.push(dot);else dots.unshift(dot);
+  if(link)rows.push('<tr><td><a href="'+link+'">▶ '+Math.floor(s.frame/1200)+':'+String(Math.floor(s.frame/20)%60).padStart(2,'0')+'</a></td><td>'+(s.p+1)+'</td><td>'+label+'</td><td>'+s.d+'</td><td>'+end+'</td></tr>');
+ }
+ $('dots').innerHTML=dots.join('');
+ $('tape').innerHTML=rows.join('');
+ $('ranges').innerHTML=[['До 80',-Infinity,80],['80–157',80,158],['158–259',158,260],['260–399',260,400],['От 400',400,Infinity]].map(([name,lo,hi])=>{
+  const part=shots.filter(s=>s.d>=lo&&s.d<hi);
+  const goals=n(part,'goal');
+  return '<tr>'+[name,part.length,goals,part.length?(100*goals/part.length).toLocaleString('ru',{maximumFractionDigits:1})+'%':'—',...['catch','parry','block','frame','miss'].map(o=>n(part,o))].map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+ }).join('');
+}
+$('series').onchange=setSeries;
+for (const id of ['side','kind','result'])$(id).onchange=draw;
+$('series').selectedIndex=5;
+setSeries();
+</script></html>

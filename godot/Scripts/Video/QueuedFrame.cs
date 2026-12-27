@@ -29,9 +29,14 @@ internal sealed class QueuedFrame
     // Never repeat old sound requests, step numbers or timestamps.
     public void CopyPicture(QueuedFrame source)
     {
+        source.CopyPixels(ref Pixels, grow: true);
+        CopyDetails(source);
+    }
+
+    public void CopyDetails(QueuedFrame source)
+    {
         (Width, Height, Content) = (source.Width, source.Height, source.Content);
         (Field, Stadium, CameraX) = (source.Field, source.Stadium, source.CameraX);
-        source.CopyPixels(ref Pixels, grow: true);
         source.Colours.CopyTo(Colours, 0);
         Art.Clear();
         Art.AddRange(source.Art);

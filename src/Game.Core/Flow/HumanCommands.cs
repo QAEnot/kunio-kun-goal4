@@ -40,7 +40,7 @@ namespace Kunio.Game.Core.Flow
             if (human < 0 || human > HumanControl.Humans) throw new ArgumentOutOfRangeException(nameof(human));
             if (human != 0 && !Changeable(state)) throw new InvalidOperationException("A human takes a position only in a pause or a half break.");
 
-            Reseat(ram, humans, () =>
+            Reseat(ram, humans, state.Rules, () =>
             {
                 int driver = humans.HumanOf(obj);
                 if (driver == human) return;
@@ -48,6 +48,7 @@ namespace Kunio.Game.Core.Flow
                 if (human != 0)
                 {
                     if (humans.Object(human) != HumanControl.None) Leave(humans, human);
+                    else if (state.Rules?.BotSpeed == BotSpeed.Prime) humans.Record(human).Clear();
                     humans.SetObject(human, obj);
                 }
             });
@@ -63,7 +64,7 @@ namespace Kunio.Game.Core.Flow
             if (!Changeable(state)) throw new InvalidOperationException("Positions change only in a pause or a half break.");
             if (a == b) return;
 
-            Reseat(ram, humans, () =>
+            Reseat(ram, humans, state.Rules, () =>
             {
                 int ha = humans.HumanOf(objA), hb = humans.HumanOf(objB);
                 if (ha != 0) humans.SetObject(ha, HumanControl.None);
@@ -84,9 +85,9 @@ namespace Kunio.Game.Core.Flow
         }
 
         // The change between the window's residents' records leaving the RAM slots and the new residents' going in, then the RAM's bytes.
-        private static void Reseat(Span<byte> ram, HumanControl humans, Action change)
+        private static void Reseat(Span<byte> ram, HumanControl humans, MatchRules? rules, Action change)
         {
-            HumanWindow.Sync(ram, humans);
+            using (PrimeControls.ForStep(rules, ram, humans)) HumanWindow.Sync(ram, humans);
             change();
             for (int side = 0; side < 2; side++)
             {
@@ -95,6 +96,7 @@ namespace Kunio.Game.Core.Flow
                 humans.SetCaptain(side, Lowest(humans, side));
             }
 
+            using var prime = PrimeControls.ForStep(rules, ram, humans);
             if ((ram[0x57] & 0x20) != 0) Kick(ram, humans);
             else Controls(ram, humans);
             HumanWindow.Put(ram, humans);

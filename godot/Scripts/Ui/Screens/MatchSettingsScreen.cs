@@ -8,7 +8,7 @@ namespace Kunio.Client.Ui.Screens;
 
 /// <summary>
 /// E14.d: match settings after T358 (mUqfcNAjMt): half time 1 / 2 / 3 / 4 min (E22.k) or a value of one's own (1-10 min), bot speed
-/// Normal / Medium / Hard (E28.a), the field's start humidity 0-100 % in steps of 20. Player 1 steers; Start gives <see cref="ToConfig"/>, B goes back.
+/// Normal / Medium / Hard / Prime, the field's start humidity 0-100 % in steps of 20. Player 1 steers; Start gives <see cref="ToConfig"/>, B goes back.
 /// The own value: A on it starts editing (a dotted line under the digits while editing, E22.q), left/right change the minutes; A ends and moves on, B ends.
 /// B goes to the previous row; on the first one (and not editing) back to team select.
 /// </summary>
@@ -66,7 +66,7 @@ public sealed class MatchSettingsScreen : UiScreen
         HalfRow = new HalfTimeRow(this) { Y = 48 };
         Elements.Add(HalfRow);
         Elements.Add(new UiHeader(t["match.bot_speed"]) { Y = 88, X = TileCentre(UiHeader.Ball + " " + t["match.bot_speed"]) });
-        BotRow = new UiOptionRow(new[] { t["match.bot.normal"], t["match.bot.medium"], t["match.bot.hard"] }, BotSpeed) { Y = 112 };
+        BotRow = new UiOptionRow(BotNames(t), BotSpeed) { Y = 112 };
         BotRow.X = TileCentre(BotRow.Width);
         BotRow.Changed += v => BotSpeed = v;
         Elements.Add(BotRow);
@@ -85,6 +85,9 @@ public sealed class MatchSettingsScreen : UiScreen
             Elements.Add(row);
         }
     }
+
+    public static string[] BotNames(Strings t) =>
+        [t["match.bot.normal"], t["match.bot.medium"], t["match.bot.hard"], t["match.bot.prime"]];
 
     protected override void OnBack(int pad) => GoBack?.Invoke();
 

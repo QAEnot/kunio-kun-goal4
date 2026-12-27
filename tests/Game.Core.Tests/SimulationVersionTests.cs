@@ -31,6 +31,10 @@ public class SimulationVersionTests(ITestOutputHelper output)
         [16] = 0xA5F09BEA7FFD1D24UL, // E42.ab: Hack shot phase timing only. The golden match uses Original.
         [17] = 0xA5F09BEA7FFD1D24UL, // E42.ac: restart calls in playable matches only.
         [18] = 0xA5F09BEA7FFD1D24UL, // E44.a: goal replays only in playable matches.
+        [19] = 0xA5F09BEA7FFD1D24UL, // E46.k: Prime routes unused pads in configured matches.
+        [20] = 0xA5F09BEA7FFD1D24UL, // E44.c: configurable replay timing only in playable matches.
+        [21] = 0xA5F09BEA7FFD1D24UL, // E44.d: Last shot lead time in playable matches.
+        [22] = 0xA5F09BEA7FFD1D24UL, // E46.n: Prime penalty pads in configured matches.
     };
 
     [SkippableFact]

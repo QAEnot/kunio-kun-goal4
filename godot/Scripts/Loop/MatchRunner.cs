@@ -9,6 +9,7 @@ using Kunio.Client.Settings;
 using Kunio.Client.Video;
 using Kunio.Game.Core;
 using Kunio.Game.Core.Flow;
+using Kunio.Game.Net.Simulation;
 using Environment = System.Environment;
 
 namespace Kunio.Client.Loop;
@@ -33,6 +34,7 @@ public partial class MatchRunner : Node
     private readonly byte[] _pads = new byte[4];
     private readonly byte[] _humanPads = new byte[HumanControl.Humans];       // E6.h: the steps' bytes by human number (extended line-ups)
     private byte[]? _localHumans;                                             // E6.h: the human of each local pad
+    private PrimePads? _prime;
     private PadReader _reader = null!;
     private int _smokePlayer = -1, _smokeStartX, _smokeRightPolls;
     private PpuFrameSource? _match;
@@ -74,6 +76,20 @@ public partial class MatchRunner : Node
             return;
         }
         ClientSettings settings = new SettingsStore().Load(out var inputConfig);
+        if (KunioSession.Coach != null)
+        {
+            // Use the same visibility rule as training without changing the saved options.
+            _status.AddThemeConstantOverride("outline_size", 4);
+            _status.AddThemeColorOverride("font_outline_color", Colors.Black);
+            settings.Screen = ScreenFormat.Wide;
+            settings.GoalReplays = false;
+            if (KunioSession.Config is { } practice)
+            {
+                settings.SimulationFps = practice.SimulationFps;
+                settings.ShotRule = practice.ShotRule;
+                settings.SkillRule = practice.SkillRule;
+            }
+        }
         if (KunioSession.SmokeMatchSeconds > 0 && Environment.GetEnvironmentVariable("KUNIO_SMOKE_SMOOTH_MOTION") == "1")
             settings.SmoothMotion = true;
         if (KunioSession.SmokeMatchSeconds > 0 && int.TryParse(Environment.GetEnvironmentVariable("KUNIO_SMOKE_MATCH_FPS"), out int fps)
@@ -102,8 +118,10 @@ public partial class MatchRunner : Node
         if (KunioSession.Config is { } configured && configured.ShotRule != settings.ShotRule)
             KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(configured, shotRule: settings.ShotRule);
         // E32.f: the skill rule of the settings, the same way.
-        if (KunioSession.Config is { } skilled && (skilled.SkillRule != settings.SkillRule || skilled.GoalReplays != settings.GoalReplays))
-            KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(skilled, skillRule: settings.SkillRule, goalReplays: settings.GoalReplays);
+        if (KunioSession.Config is { } skilled && (skilled.SkillRule != settings.SkillRule || skilled.GoalReplays != settings.GoalReplays ||
+            skilled.ReplaySeconds != settings.ReplaySeconds || skilled.ReplaySlowdown != settings.ReplaySlowdown))
+            KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(skilled, skillRule: settings.SkillRule, goalReplays: settings.GoalReplays,
+                replaySeconds: settings.ReplaySeconds, replaySlowdown: settings.ReplaySlowdown);
         if (KunioSession.HeldMatch == null && KunioSession.Config is { } match && match.SimulationFps != settings.SimulationFps)
             KunioSession.Config = Kunio.Client.Ui.Screens.MatchConfigs.With(match, simulationFps: settings.SimulationFps);
         _settings = settings;
@@ -165,7 +183,7 @@ public partial class MatchRunner : Node
             var warmPads = new AutoPads(12345);
             PpuFrameSource.WarmUp(KunioSession.Prg, chr, view, 2600, p => warmPads.Next(p), KunioSession.SmokePerf);
         }
-        if (KunioSession.SmokeAutoplay) _auto = new AutoPads(54321);
+        if (KunioSession.SmokeAutoplay || KunioSession.Coach is { Autoplay: true, Replay: null }) _auto = new AutoPads(54321);
         if (KunioSession.SmokeInput)
         {
             // Synthetic Right on pad 0's default key: the same path as a real key press (event -> PadReader -> Core).
@@ -222,7 +240,20 @@ public partial class MatchRunner : Node
                         GetTree().ChangeSceneToFile(Kunio.Client.Ui.Screens.CareerView.ScenePath);
                         return;
                     }
-                    if (_match.BreakHeld) { HoldBreak(); return; }
+                    if (_match.BreakHeld)
+                    {
+                        if (KunioSession.Coach is { } coach) coach.EndBreak(_match, KunioSession.Config!);
+                        else
+                        {
+                            if (_prime != null)
+                            {
+                                KunioSession.Config = _prime.Break(KunioSession.Config!, _match.Ram);
+                                _prime = null;
+                            }
+                            if (_match.Rules?.LocalCpuVsCpu != true) { HoldBreak(); return; }
+                            Kunio.Client.Ui.Screens.LockerRoomView.EndBreak(_match, KunioSession.Config!);
+                        }
+                    }
                     // E14.o: the versus screen is over: no further step of its state (it would run the original's 02/04 menu, whose
                     // data a pack may not hold); the frames already taken are shown and the locker room or the match follows.
                     if (_versus && MatchStarter.VersusOver(_match.Ram)) { EndVersus(); return; }
@@ -255,6 +286,11 @@ public partial class MatchRunner : Node
             Stop(CoreStopped(e));
             return;
         }
+        catch (System.IO.InvalidDataException e) when (KunioSession.Coach != null)
+        {
+            Stop(e.Message);
+            return;
+        }
         ulong u0 = Time.GetTicksUsec();
         var buffer = _display.Buffer;
         int previousWidth = buffer.CanvasWidth, previousHeight = buffer.CanvasHeight;
@@ -283,11 +319,20 @@ public partial class MatchRunner : Node
         {
             _nextStatus = _elapsedUsec + 250_000;
             var ram = _match.Ram;
-            string text = $"step {_match.Steps}  screen {ram[0x58]}/{ram[0x59]:X2}  dropped frames {_clock.Dropped}" +
-                $"  audio drops {_audio!.DroppedFrames}/{_audio.Underruns}" +
-                (_palette == null ? "  (debug view: no palette in the content pack)" : "");
-            _status.Text = text;
-            GetWindow().Title = "Kunio — " + text;
+            if (KunioSession.Coach is { } challenge)
+            {
+                _status.Text = challenge.Replay != null ? challenge.Title :
+                    ram[0x59] == 1 && (ram[0x5C] & 1) != 0 && ram[0x4D6] == 0 ? challenge.KickoffHint : "";
+                GetWindow().Title = "Kunio — " + challenge.Title;
+            }
+            else
+            {
+                string text = $"step {_match.Steps}  screen {ram[0x58]}/{ram[0x59]:X2}  dropped frames {_clock.Dropped}" +
+                    $"  audio drops {_audio!.DroppedFrames}/{_audio.Underruns}" +
+                    (_palette == null ? "  (debug view: no palette in the content pack)" : "");
+                _status.Text = text;
+                GetWindow().Title = "Kunio — " + text;
+            }
         }
         if (KunioSession.SmokeMatchSeconds > 0 && _elapsedUsec >= (long)(KunioSession.SmokeMatchSeconds * 1e6)) SmokeEnd();
         else if (_versus) { if (MatchStarter.VersusOver(_match.Ram)) EndVersus(); }
@@ -427,6 +472,24 @@ public partial class MatchRunner : Node
     private byte[] StepPads()
     {
         if (_match?.Humans == null) return _pads;
+        if (KunioSession.Coach is { } coach)
+        {
+            coach.Play(_match, _humanPads, _pads[0]);
+            return _humanPads;
+        }
+        if (_match.Rules is { BotSpeed: BotSpeed.Prime, Mode: MatchMode.Minibattle } rules)
+        {
+            var setup = KunioSession.Config!;
+            _localHumans ??= LocalHumans.Map(setup) ?? new byte[4];
+            LocalHumans.Spread(_pads, _localHumans, _humanPads);
+            _prime ??= new PrimePads(setup, _match.Teams!, _match.Ram);
+            _prime.Play(rules, _match.Ram, _match.Humans, _humanPads, _match.Paused);
+            // Only spectators may skip the goal sequence. Never pass their inputs to the field.
+            if (rules.LocalCpuVsCpu && (_match.Ram[0x59] is 3 or 5 || _match.PlayingReplay))
+                for (int pad = 0; pad < _pads.Length; pad++)
+                    _humanPads[pad] = (byte)(_pads[pad] & (PadBits.A | PadBits.Start));
+            return _humanPads;
+        }
         if (_match.Rules?.LocalCpuVsCpu == true)
         {
             // No assigned players. Keep the four independent edges in the unused input records.
@@ -460,7 +523,7 @@ public partial class MatchRunner : Node
 
     private void ObserveOffline(MatchConfig config)
     {
-        if (EditorTest.Active || config.Mode == MatchMode.PenaltyTraining || KunioSession.SmokeMatchSeconds > 0) return;
+        if (KunioSession.Coach != null || EditorTest.Active || config.Mode == MatchMode.PenaltyTraining || KunioSession.SmokeMatchSeconds > 0) return;
         var series = Kunio.Client.Ui.Screens.TeamSelectView.Series;
         if (series == null || series != s_recordedSeries)
         {
@@ -493,7 +556,7 @@ public partial class MatchRunner : Node
             GD.Print($"KUNIO SMOKE MOTION offline smooth={_match.SmoothMotion} buffered={_reader.TapBuffer}");
         if (KunioSession.Career is { } career)
         {
-            _match.ConfigureClassicCareer(_settings.SimulationFps, _settings.GoalReplays);
+            _match.ConfigureClassicCareer(_settings.SimulationFps, _settings.GoalReplays, _settings.ReplaySeconds, _settings.ReplaySlowdown);
             ObserveCareer(_match, career, _settings, FlowPilot.ReportDirectory ?? ProjectSettings.GlobalizePath("user://referee"),
                 KunioSession.HeldCareerObserver);
             KunioSession.HeldCareerObserver = null;
@@ -504,7 +567,7 @@ public partial class MatchRunner : Node
         // E14.e: a match of the new menus. E14.n: its breaks wait for the human captains' half settings.
         if (KunioSession.Config is { } config)
         {
-            _match.Rules = new MatchRules(config, Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0);
+            _match.Rules = new MatchRules(config, PrimePads.Enabled(config) || Kunio.Client.Ui.Screens.LockerRoomView.Captains(config).Count > 0);
             _match.Teams = KunioSession.StartTeams;                             // E7.j
             if (config.Mode == MatchMode.Minibattle && Kunio.Client.Ui.Screens.TeamSelectView.Series is { } series)
                 HighlightSession.Local.Start(_match, _palette, series.Games + 1, _settings.SeriesHighlights);
@@ -587,6 +650,26 @@ public partial class MatchRunner : Node
         if (EditorTest.Active) { GetTree().Quit(); return; }
         ReadOnlySpan<byte> ram = _match!.Ram;
         int left = ram[0x52E], right = ram[0x52F];                              // BCD: the order of the values is the order of the scores
+        if (KunioSession.Coach is { } coach)
+        {
+            if (coach.Replay is { } replay && _match.Steps != replay.Steps)
+            {
+                Stop($"KUNIO COACH replay diverged at {left:X}-{right:X}, expected {replay.Steps} steps, played {_match.Steps}.");
+                return;
+            }
+            try { coach.SaveChallenge(_match, config); }
+            catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException
+                or InvalidOperationException or NotSupportedException or System.Text.Json.JsonException)
+            {
+                Stop("KUNIO COACH record failed: " + e.Message);
+                return;
+            }
+            _stopped = "over";
+            GD.Print($"KUNIO COACH final {left:X}-{right:X} {coach.Title} steps={_match.Steps}");
+            if (coach.Autoplay) GetTree().Quit();
+            else ResetKey.Instance!.Reset();
+            return;
+        }
         int engineWinner = left > right ? 0 : right > left ? 1 : -1;
         int winner = engineWinner < 0 ? -1 : engineWinner == 0 ? config.HostTeam : config.HostTeam ^ 1;
         Kunio.Client.Ui.Screens.TeamSelectView.Series?.FinishGame(winner);
@@ -611,6 +694,6 @@ public partial class MatchRunner : Node
         _stopped = message;
         _status.Text = message;
         GD.PrintErr(message);
-        if (KunioSession.SmokeMatchSeconds > 0) { GD.PrintErr("KUNIO SMOKE MATCH FAILED: " + message); GetTree().Quit(1); }
+        if (KunioSession.SmokeMatchSeconds > 0 || KunioSession.Coach?.Autoplay == true) { GD.PrintErr("KUNIO SMOKE MATCH FAILED: " + message); GetTree().Quit(1); }
     }
 }

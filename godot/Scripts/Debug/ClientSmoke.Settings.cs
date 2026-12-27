@@ -47,6 +47,7 @@ internal sealed partial class ClientSmoke
         other.SetValue("network", "referee", false);
         other.Save(path);
         var store = new SettingsStore(path);
+        if (store.Load() is not { ReplaySeconds: 5, ReplaySlowdown: 4 }) throw new InvalidOperationException("Replay timing changed on upgrade.");
         if (!store.Load().SeriesHighlights) throw new InvalidOperationException("Highlights missing on upgrade.");
         if (!store.Load().Commentator) throw new InvalidOperationException("Commentator missing on upgrade.");
         if (!store.Load().SmoothCamera) throw new InvalidOperationException("Camera smoothing missing on upgrade.");
@@ -55,7 +56,7 @@ internal sealed partial class ClientSmoke
         {
             WindowMode = WindowMode.Borderless, WindowWidth = 1280, WindowHeight = 960, IntegerScaling = false,
             Aspect = AspectMode.SquarePixels, Screen = ScreenFormat.Classic, Filter = ScreenFilter.Linear, VSync = false, SimulationFps = 60,
-            MasterVolume = 35, TapBuffer = true, Language = "ru", Commentator = false, SmoothCamera = false, SmoothMotion = true, SeriesHighlights = false,
+            MasterVolume = 35, TapBuffer = true, Language = "ru", Commentator = false, SmoothCamera = false, SmoothMotion = true, SeriesHighlights = false, ReplaySeconds = GoalReplay.LastShot, ReplaySlowdown = 2,
         };
         store.Save(changed);
         ClientSettings back = store.Load();
@@ -240,8 +241,16 @@ internal sealed partial class ClientSmoke
             Set("tap", tap ? 0 : 1);
             Set("section", 2);
             Set("shots", 1);
+            Set("goal_replays", 0);
+            Set("replay_seconds", 1);
+            if (s.ReplaySeconds != 3) throw new InvalidOperationException("Fixed replay timing lost.");
+            Set("replay_seconds", 4);
+            options.Redraw();
+            if (shots != null) options.SavePng(Path.Combine(shots, "e44-last-shot.png"));
+            Set("replay_slowdown", 0);
             Set("goal_replays", 1);
-            if (s.GoalReplays) throw new InvalidOperationException("Goal replays still enabled.");
+            if (s.GoalReplays || menu.Rows["replay_seconds"].Focusable || menu.Rows["replay_slowdown"].Focusable ||
+                s.ReplaySeconds != GoalReplay.LastShot || s.ReplaySlowdown != 1) throw new InvalidOperationException("Replay timing lost or still active.");
             Set("skills", 1);                                                    // E32.f
             Set("section", 1);
             Set("series_highlights", 0);

@@ -68,7 +68,7 @@ public sealed class ReconnectTests
             if (run.Core.Match is ClassicNetMatch net && net.Match.Replay.Playing)
             {
                 owner.Hold = 0;
-                long deadline = run.Network.Now + GoalReplay.Capacity * GoalReplay.Slowdown * 1000 / 60 + 1000;
+                long deadline = run.Network.Now + GoalReplay.Capacity * GoalReplay.MaxSlowdown * 1000 / 60 + 1000;
                 while (net.Match.Replay.Playing && run.Network.Now < deadline) run.Pump(50);
                 Assert.False(net.Match.Replay.Playing, "Replay never returned to the kickoff");
             }

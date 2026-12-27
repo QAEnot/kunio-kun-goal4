@@ -120,6 +120,7 @@ public static class KunioSession
     public static Kunio.Game.Core.Flow.MatchConfig? Config { get; internal set; }
 
     public static Kunio.Game.Core.Flow.ClassicCareer? Career { get; internal set; }
+    internal static CoachMatch? Coach { get; set; }
     internal static IMatchObserver? HeldCareerObserver { get; set; }
 
     /// <summary>E22.g: the console's Reset: the match (also one held at a break), the menus' choices, the series, kits and plans back
@@ -127,6 +128,7 @@ public static class KunioSession
     public static void ResetGame()
     {
         Career = null;
+        Coach = null;
         try { HeldCareerObserver?.End(false); }
         catch (System.Exception e) { Godot.GD.PrintErr($"Referee stopped: {e.Message}"); }
         HeldCareerObserver = null;

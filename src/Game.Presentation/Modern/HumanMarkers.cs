@@ -37,6 +37,7 @@ namespace Kunio.Game.Presentation.Modern
                 }
                 for (int h = 1; h <= HumanControl.Humans; h++)
                 {
+                    if (humans.IsPrimePad(h)) continue;
                     byte obj = humans.Object(h);
                     if (obj <= HumanControl.LastObject) byObject[obj] = Number(obj, rules, h);
                 }

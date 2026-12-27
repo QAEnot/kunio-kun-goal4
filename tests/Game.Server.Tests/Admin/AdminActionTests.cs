@@ -109,12 +109,13 @@ public sealed class AdminActionTests
     {
         var room = new MemoryRoom();
         var live = Live(Options().Options);
-        using var disable = JsonDocument.Parse("{\"goalReplays\":false}");
+        using var disable = JsonDocument.Parse("{\"goalReplays\":false,\"replaySeconds\":0,\"replaySlowdown\":3}");
         using var rain = JsonDocument.Parse("{\"rain\":2}");
         foreach (var body in new[] { disable, rain })
         {
             Assert.Equal("", live.ChangeSettings(room.Core, AdminSettings.Apply(room.Core.Lobby.Config, body.RootElement)));
             Assert.False(room.Core.Lobby.Config.GoalReplays);
+            Assert.Equal((0, 3), (room.Core.Lobby.Config.ReplaySeconds, room.Core.Lobby.Config.ReplaySlowdown));
         }
     }
 

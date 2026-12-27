@@ -32,7 +32,7 @@ namespace Kunio.Game.Core.Flow
             HoldsBreaks = holdsBreaks;
             if (shotRule != ShotRule.Original && shotRule != ShotRule.Hack) throw new ArgumentOutOfRangeException(nameof(shotRule));
             ShotRule = shotRule;
-            if (botSpeed != BotSpeed.Normal && botSpeed != BotSpeed.Medium && botSpeed != BotSpeed.Hard) throw new ArgumentOutOfRangeException(nameof(botSpeed));
+            if (botSpeed > BotSpeed.Prime) throw new ArgumentOutOfRangeException(nameof(botSpeed));
             BotSpeed = botSpeed;
             if (skillRule != SkillRule.Original && skillRule != SkillRule.Hack) throw new ArgumentOutOfRangeException(nameof(skillRule));
             SkillRule = skillRule;
@@ -45,12 +45,16 @@ namespace Kunio.Game.Core.Flow
         {
             HostTeam = config.HostTeam;
             GoalReplays = config.GoalReplays;
+            ReplaySeconds = config.ReplaySeconds;
+            ReplaySlowdown = config.ReplaySlowdown;
             _cpuOnly = config.Humans(0) == 0 && config.Humans(1) == 0;
         }
 
         /// <summary>Logical team on RAM side zero. Used to keep labels stable when the two sides swap.</summary>
         public int HostTeam { get; }
         public bool GoalReplays { get; }
+        public int ReplaySeconds { get; } = GoalReplay.MaxSeconds;
+        public int ReplaySlowdown { get; } = GoalReplay.MaxSlowdown;
         private readonly bool _cpuOnly;
         public bool LocalCpuVsCpu => _cpuOnly && !Netplay;
 
@@ -58,7 +62,9 @@ namespace Kunio.Game.Core.Flow
         public static MatchRules ForNetplay(MatchConfig config, bool japanCareer = false)
         {
             if (config is null) throw new ArgumentNullException(nameof(config));
-            return new MatchRules(config, holdsBreaks: config.Humans(0) + config.Humans(1) > 0) { Netplay = true, JapanCareer = japanCareer };
+            bool prime = config.BotSpeed == BotSpeed.Prime && config.Mode == MatchMode.Minibattle;
+            return new MatchRules(config, holdsBreaks: config.Humans(0) + config.Humans(1) > 0 || prime)
+                { Netplay = true, JapanCareer = japanCareer };
         }
 
         public bool Netplay { get; private set; }

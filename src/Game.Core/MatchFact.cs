@@ -58,12 +58,11 @@ namespace Kunio.Game.Core
         internal static void Contact(ReadOnlySpan<byte> ram, int player, int movement)
         {
             // AEAA has already set the catch flag (and ended a shootout kick) before AD8B.
-            if (ClassicStepState.Current?.Facts is { } facts && (ram[0x5C] == 0 || movement == 0x0F))
-            {
-                int incoming = ram[0x465] & 0x7F;
-                bool free = incoming == 1 || (incoming >= 4 && incoming <= 8);
-                facts.Add(new MatchFact(MatchAction.Contact, player, movement, free && Threat(ram, player & 1)));
-            }
+            var state = ClassicStepState.Current;
+            if (state == null || (ram[0x5C] != 0 && movement != 0x0F)) return;
+            int incoming = ram[0x465] & 0x7F;
+            bool free = incoming == 1 || (incoming >= 4 && incoming <= 8);
+            state.Facts?.Add(new MatchFact(MatchAction.Contact, player, movement, free && Threat(ram, player & 1)));
         }
 
         // Estimate only. Continue the incoming trajectory without further players, steering or bounces.

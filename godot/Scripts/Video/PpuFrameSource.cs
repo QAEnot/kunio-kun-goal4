@@ -191,6 +191,7 @@ public sealed partial class PpuFrameSource : IDisposable
 
     // Called at the same idle boundary as BreakHeld before starting a new local step.
     internal bool Paused => _presentation.StepState.Pause != 0;
+    internal bool PlayingReplay => _presentation.StepState.Replay.Playing;
 
     /// <summary>E6.h: the humans of an extended line-up (<c>MatchStart.Humans</c>); the steps then take 12 pad bytes by human number.</summary>
     public Kunio.Game.Core.Flow.HumanControl? Humans
@@ -199,12 +200,13 @@ public sealed partial class PpuFrameSource : IDisposable
         set => _presentation.StepState.Humans = value;
     }
 
-    internal void ConfigureClassicCareer(int simulationFps, bool goalReplays = true)
+    internal void ConfigureClassicCareer(int simulationFps, bool goalReplays, int replaySeconds, int replaySlowdown)
     {
         _presentation.StepState.ClassicSimulationFps = Kunio.Game.Core.Flow.MatchRate.Validate(simulationFps);
         _presentation.StepState.ClassicCareerGroundPass = true;
         _presentation.StepState.PlayableCareer = true;
         _presentation.StepState.CareerGoalReplays = goalReplays;
+        _presentation.StepState.Replay.Configure(replaySeconds, replaySlowdown);
     }
 
     /// <summary>The rules of a match of the new menus (E13, E14.e); null: the original's. Set before the first step.</summary>
@@ -781,7 +783,8 @@ public sealed partial class PpuFrameSource : IDisposable
         (f.Step, f.At) = (_stepId, _stepAt);
         var state = _presentation.StepState;
         var replay = state.Replay;
-        if (replay.Playing && (_history[replay.Index] ?? _scoreboard) is { } saved)
+        var saved = replay.Playing ? (replay.IsLastShot ? _shot?.Read(replay) : _history[replay.Index]) ?? _scoreboard : null;
+        if (saved != null)
             f.CopyPicture(saved);
         else
         {
@@ -790,6 +793,7 @@ public sealed partial class PpuFrameSource : IDisposable
             Compose(frame, f);
             picture?.Stop();
             HistoryFrame(replay)?.CopyPicture(f);
+            if (replay.Recording && replay.IsLastShot) _shot!.Add(_stepId, replay.Index, f);
             // A spectator can arrive too late for part or all of the play.
             if (state.ReplayEnabled && _ram[0x59] == 5 && _ram[0x5E2] == 1)
                 (_scoreboard ??= new QueuedFrame()).CopyPicture(f);
@@ -800,7 +804,11 @@ public sealed partial class PpuFrameSource : IDisposable
     private void CaptureCorrection(PpuFrame frame)
     {
         var replay = _presentation.StepState.Replay;
-        if (HistoryFrame(replay) is { } saved) Compose(frame, saved);
+        bool shot = replay.Recording && replay.IsLastShot;
+        var saved = HistoryFrame(replay) ?? (shot ? _shot!.Scratch : null);
+        if (saved == null) return;
+        Compose(frame, saved);
+        if (shot) _shot!.Add(_stepId, replay.Index, saved);
     }
 
     private void Compose(PpuFrame frame, QueuedFrame f)

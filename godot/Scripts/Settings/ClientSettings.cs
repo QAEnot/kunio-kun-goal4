@@ -1,4 +1,5 @@
 using System;
+using Kunio.Game.Core.Flow;
 
 namespace Kunio.Client.Settings;
 
@@ -60,6 +61,8 @@ public sealed class ClientSettings
 
     public bool SeriesHighlights { get; set; } = true;
     public bool GoalReplays { get; set; } = true;
+    public int ReplaySeconds { get; set; } = GoalReplay.MaxSeconds;
+    public int ReplaySlowdown { get; set; } = GoalReplay.MaxSlowdown;
 
     // kits
     /// <summary>E20.h: the kit each team was last given by a human (index: team id 0-13), in <c>KitPick</c>'s saved form ("0A3A":
@@ -100,6 +103,8 @@ public sealed class ClientSettings
         if (!Enum.IsDefined(Filter)) { Filter = ScreenFilter.Nearest; changed = true; }
         int w = Math.Clamp(WindowWidth, MinWidth, MaxSize), h = Math.Clamp(WindowHeight, MinHeight, MaxSize);
         if (w != WindowWidth || h != WindowHeight) { WindowWidth = w; WindowHeight = h; changed = true; }
+        if (!GoalReplay.ValidWindow(ReplaySeconds)) { ReplaySeconds = GoalReplay.MaxSeconds; changed = true; }
+        if (ReplaySlowdown is < GoalReplay.MinSlowdown or > GoalReplay.MaxSlowdown) { ReplaySlowdown = GoalReplay.MaxSlowdown; changed = true; }
         if (!Kunio.Game.Core.Flow.MatchRate.IsValid(SimulationFps)) { SimulationFps = 20; changed = true; }
         if (Language is null || Language.Length > 0 && !Kunio.Game.Content.Text.TextTable.IsLanguage(Language)) { Language = ""; changed = true; }
         if (Kits is null || Kits.Length != KitTeams) { string[] old = Kits ?? Array.Empty<string>(); Kits = NewKits(); Array.Copy(old, Kits, Math.Min(old.Length, KitTeams)); changed = true; }
@@ -119,6 +124,7 @@ public sealed class ClientSettings
         && o.IntegerScaling == IntegerScaling && o.Aspect == Aspect && o.Screen == Screen && o.Filter == Filter && o.VSync == VSync
         && o.SmoothCamera == SmoothCamera && o.SmoothMotion == SmoothMotion && o.SimulationFps == SimulationFps
         && o.Commentator == Commentator && o.MasterVolume == MasterVolume && o.TapBuffer == TapBuffer && o.Language == Language
+        && o.ReplaySeconds == ReplaySeconds && o.ReplaySlowdown == ReplaySlowdown
         && o.SeriesHighlights == SeriesHighlights && o.GoalReplays == GoalReplays && o.ShotRule == ShotRule && o.SkillRule == SkillRule
         && System.Linq.Enumerable.SequenceEqual(o.Kits, Kits) && System.Linq.Enumerable.SequenceEqual(o.HiddenTeams, HiddenTeams)
         && System.Linq.Enumerable.SequenceEqual(o.Mods, Mods);

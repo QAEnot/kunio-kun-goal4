@@ -26,7 +26,9 @@ namespace Kunio.Game.Presentation.Port
 
         /// <param name="coreEffects">False when Core applies the NMI's simulation effects itself (its frame sink, E1.9.a):
         /// the weather routines and the sound driver are then skipped; the bank switches around C308 stay.</param>
-        public static void Run(Span<byte> ram, ClassicPrgRom rom, PpuBus bus, ClassicApu? apu, int interruptedSourceBank, bool coreEffects)
+        /// <param name="finishMatchUploads">Complete a shortened match step's VRAM work before setting scroll.</param>
+        public static void Run(Span<byte> ram, ClassicPrgRom rom, PpuBus bus, ClassicApu? apu, int interruptedSourceBank,
+            bool coreEffects, bool finishMatchUploads = false)
         {
             ClassicRam.Validate(ram);
             if (rom is null) throw new ArgumentNullException(nameof(rom));
@@ -42,7 +44,7 @@ namespace Kunio.Game.Presentation.Port
 
             bus.Write(0x2003, 0);                                               // EE5A-EE5C
             bus.OamDma(ram.Slice(0x200, 0x100), 2);                             // EE5F-EE61
-            ClassicVramDispatch.Run(ram, rom, bus, interruptedSourceBank);      // FBF4 / FC52
+            ClassicVramDispatch.Run(ram, rom, bus, interruptedSourceBank, finishMatchUploads); // FBF4 / FC52
             bus.Write(0x8000, 0);                                               // FBF7-FBF9
             bus.Write(0x8001, ram[BackgroundBanks]);                            // FBFC-FBFF
             bus.Write(0x8000, 1);                                               // FC02-FC03

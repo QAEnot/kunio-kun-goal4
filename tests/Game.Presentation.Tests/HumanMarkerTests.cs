@@ -11,6 +11,27 @@ public sealed class HumanMarkerTests(ITestOutputHelper output)
 {
     private static readonly byte[] Characters = { 0, 1, 2, 3, 4, 5 };
 
+    [Fact]
+    public void PrimePresentsOnlyTheActualPlayersEvenDuringTheStep()
+    {
+        var rules = new MatchRules(new MatchConfig(1, 0, botSpeed: BotSpeed.Prime));
+        var humans = new HumanControl();
+        humans.SetObject(1, 10);
+        humans.SetCaptain(0, 1);
+        var ram = new byte[ClassicMatch.StateSize];
+        var labels = new int[12];
+        using (PrimeControls.ForStep(rules, ram, humans))
+        {
+            Assert.All(Enumerable.Range(0, 12), obj => Assert.NotEqual(0, humans.HumanOf(obj)));
+            HumanMarkers.Fill(ram, humans, [], labels, rules);
+            Assert.Equal(3, labels[10]);
+            Assert.Single(labels.Where(n => n != 0));
+        }
+        Assert.Equal(0, humans.HumanOf(0));
+        Assert.Equal(1, humans.HumanOf(10));
+        Assert.False(humans.IsPrimePad(2));
+    }
+
     // 2 v 2, the humans on positions 2 and 4: side 0 humans 1 and 3 (objects 4, 8), side 1 humans 2 and 4 (objects 5, 9).
     private static MatchConfig TwoAgainstTwoOnTwoAndFour() =>
         new(2, 2, lineup0: new TeamLineup(Formation.F212, Characters, new byte[] { 0, 0, 1, 0, 3, 0 }, 1),

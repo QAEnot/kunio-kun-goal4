@@ -73,11 +73,13 @@ public partial class RomPicker : Control
             // Overlap disk reads and validation with constructing the menu. Resolve all Godot paths here.
             _loadingPath = pack;
             string mods = ModsFolder();
+            bool tape = !s_booted && (args.Contains("--coach-replay") ||
+                args.Contains("--coach") && args.Contains("--coach-record"));
             var prepareMusic = Audio.Soundtrack.PrepareLibrary(mods);
             string[] order = settings.Mods;
             _pending = Task.Run(() =>
             {
-                var content = ModSet.Load(pack, mods, order, out var skipped);
+                var content = ModSet.Load(pack, tape ? null : mods, order, out var skipped);
                 prepareMusic();
                 return (content, skipped);
             });
@@ -259,7 +261,10 @@ public partial class RomPicker : Control
             foreach (string s in skipped) loaded += "\n" + _text.Format("boot.mod_skipped", s);
             _menu.Show(loaded, ok: true, skippedMods: skipped.Count > 0);
             SetLoaded(true, network: true);
-            if (EditorTest.Start(OS.GetCmdlineUserArgs()))
+            string[] args = OS.GetCmdlineUserArgs();
+            int replay = Array.IndexOf(args, "--coach-replay");
+            int record = Array.IndexOf(args, "--coach-record");
+            if (EditorTest.Start(args))
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Ui.Screens.WeatherView.MatchScene);
             else if (Kunio.Client.TeamEditor.TeamEditorView.Requested())                   // E7.k: the team editor's executable
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.TeamEditor.TeamEditorView.ScenePath);
@@ -269,6 +274,25 @@ public partial class RomPicker : Control
             {
                 Kunio.Client.Net.JoinScreen.Prefill = join;
                 GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Kunio.Client.Net.JoinScreen.ScenePath);
+            }
+            else if (_firstBoot && (replay >= 0 || record >= 0 || args.Contains("--coach")))
+            {
+                bool autoplay = args.Contains("--smoke-autoplay");
+                try
+                {
+                    if (record >= 0 && !args.Contains("--coach"))
+                        throw new FormatException("--coach-record requires --coach.");
+                    string? PathArg(int index) => index < 0 ? null : args.ElementAtOrDefault(index + 1) ?? "";
+                    CoachMatch.Start(_text, autoplay, PathArg(replay), PathArg(record));
+                    GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, Screens.WeatherView.MatchScene);
+                }
+                catch (Exception e) when ((replay >= 0 || record >= 0) && e is IOException or UnauthorizedAccessException or ArgumentException
+                    or FormatException or System.Text.Json.JsonException or NotSupportedException)
+                {
+                    GD.PrintErr((record >= 0 ? "KUNIO COACH record failed: " : "KUNIO COACH replay failed: ") + e.Message);
+                    if (autoplay) GetTree().Quit(1);
+                    else Show(e.Message, ok: false);
+                }
             }
             else ShowIntro();
         }

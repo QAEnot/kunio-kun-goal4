@@ -177,7 +177,10 @@ namespace Kunio.Game.Core
             int side = ram[0x52A] & 1;
             if (humans != null)
                 for (int i = side; i < 12; i += 2)
-                    if (humans.HumanOf(i) != 0) return i;
+                {
+                    int h = humans.HumanOf(i);
+                    if (h != 0 && !humans.IsPrimePad(h)) return i;
+                }
             return side;
         }
 

@@ -1,4 +1,4 @@
-# Netplay (protocol 16)
+# Netplay (protocol 17)
 
 This specification covers match flow, inputs, rollback and the [12-player mode](../research/notes/TWELVE_PLAYERS.md).
 Words *must*, *should* as in RFC 2119. All integers little-endian; sizes in bytes.
@@ -62,7 +62,7 @@ has not completed authentication after 5 s is dropped.
 ## 3. Messages
 
 Every message starts with a 1-byte type. "B" = byte, "U16/U32/I32/U64" = integers, "S" = string (U8 length + UTF-8, ≤ 32 bytes for
-names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 7, E44.a, flags bit 6 disables goal replays. E22.af added the following fields: after both lineups one byte for the Minibattle win target (1–99, default 5), one byte of simulation FPS (20, 30 or 60), then the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c), the super shot rule, 0 Original, 1 Hack (E23), and last the skill rule, 0 Original, 1 Hack (E32.f)), "Ser" = `Series`
+names), "H32" = 32 bytes (SHA-256/HMAC), "Cfg" = `MatchConfig` binary form (`MatchConfig.Size` bytes, version 8, E44.c, flags bit 6 disables goal replays. After both lineups come two bytes for replay seconds (0 for Last shot or 2–5) and slowdown (1–4), one byte for the Minibattle win target (1–99, default 5), one byte of simulation FPS (20, 30 or 60), then the view rule, 0 Classic, 1 Wide, 2 Fill (E19.c), the super shot rule, 0 Original, 1 Hack (E23), and last the skill rule, 0 Original, 1 Hack (E32.f)), "Ser" = `Series`
 binary form (`Series.Size` bytes, version 2). "Cmd" = a command (§8): B id (1..4), B length (0..61), argument bytes.
 
 The serializer is `Kunio.Game.Net.Messages.MessageCodec` (E5.c). A message is exactly its layout: trailing bytes, a truncated
@@ -70,7 +70,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 
 | Type | Name | Dir | Ch | Layout (after type) | Size |
 |---|---|---|---|---|---|
-| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 16 from E44.a, floor 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32), 4 B optional match reports (1 for v1) } | ≤ 70 + tail |
+| 0x01 | Hello | C→S | 0 | U16 protocol (`Hello.CurrentProtocol`: 17 from E44.c, floor 8 from E30.b), S game version, S player name, tail { 1 U16 simulation version, 2 B role wish (0 play, 1 watch), 3 platform (UTF-8 ≤ 32), 4 B optional match reports (1 for v1) } | ≤ 70 + tail |
 | 0x02 | Challenge | S→C | 0 | 16 B server nonce, U32 room id | 21 |
 | 0x03 | Auth | C→S | 0 | 16 B client nonce, H32 proof | 49 |
 | 0x04 | Welcome | S→C | 0 | B player id (1..64, E30.b), H32 server proof, 16 B reconnect token | 50 |
@@ -79,7 +79,7 @@ message, an unknown type, a field out of range, a string over 32 bytes, invalid 
 | 0x11 | LobbyRequest | C→S | 0 | B action, B argument 1, B argument 2 (protocol 3, E24; actions and arguments below) | 4 |
 | 0x12 | PeerInfo | C→S | 0 | H32 gameplay hash, S pack list | ≤ 66 |
 | 0x13 | MenuEdit | C→S | 0 | B kind (§5, 1..8), U16 base revision, length (U16 for kind 8, B otherwise), bytes | ≤ 6407 |
-| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms), 2 × B mod team (E7.m), optional 20-byte Japan squad | 221-273 |
+| 0x14 | Start | S→C | 0 | Cfg, Ser, Kits (E20.e), Picks (E20.k), U16 seed, U64 start state hash, U32 server time of step 0 (ms), 2 × B mod team (E7.m), optional 20-byte Japan squad | 223-275 |
 | 0x15 | Players | S→C | 0 | B count (0..64, E30.b), count × (B player id, B flags: bit0 same gameplay hash, bits 1-2 health (§10: 0 active, 1 stalled, 2 away, 3 disconnected), bit 3 waiting to join (§10), bit 4 spectator (E30.b), S name), ids ascending (E5.f, developer 2026-12-09) | ≤ 2241 |
 | 0x16 | ModList | S→C | 0 | B count (0..16), count × (S id, S version, B file count (1..255), files × (B path length, path: lower-case a-z 0-9 . _ - segments joined by /, no . or .., ≤ 96; U32 size ≤ 4 MiB; H32 SHA-256)); manifest.json among each mod's files (E7.w, protocol 5) | ≤ 8192 |
 | 0x17 | ModRequest | C→S | 0 | B mod, B file (indices into ModList), U32 offset (E7.w) | 7 |
@@ -517,16 +517,25 @@ first and the confirmed simulation of a step write differently in 0.2 % of the s
 
 ### 7.4 Goal replay
 
-The room host controls goal replays (enabled by default). Simulation 18 records the rolling
-frame cursor, elapsed replay frames, scorer input slot and phase in six bytes. The field clock
-and gameplay stop after the goal board. Each captured console frame is shown four times, up
-to 1200 frames. The server applies the same A/Start edges as the clients. A classic scorer
-owns a pad slot, mapped through the start lineup. An extended scorer owns a human number.
-No additional network messages or video data are required.
+The room host controls goal replays under Conditions. The default is five seconds through
+the goal at quarter speed. A fixed window contains the last 2–5 seconds of available play.
+Last shot (`replaySeconds = 0`) starts one second of play before the scoring kick, or at the
+first available field frame if less than a second has elapsed. It includes the full flight
+and celebration until field fade-out starts. The host chooses how many times to show each
+console frame (1–4) in either mode. The game freezes after the goal board for playback.
 
-Clients store their last 300 rendered pitch frames and replace corrected frames during
-resimulation. A late viewer without the full play can see the scoreboard for missing frames.
-Everyone resumes on the same step, including players who have no local recording.
+Simulation 21 keeps the frame cursor, elapsed replay frames, scorer input slot and phase
+in six bytes. Each peer restores those fields under the original match configuration.
+The server applies the same A/Start edges as the clients. A classic scorer owns a pad
+slot mapped through the start lineup. An extended scorer owns a human number.
+
+Clients retain 300 rendered field frames for fixed windows. Last shot stores compressed
+pictures and retains 60 preceding console frames on each kick. Only confirmed frames
+can release older pictures, so a corrected kick can restore the previous flight.
+Resimulation replaces predicted pictures in either mode. A late viewer can see the
+scoreboard for missing frames. Everyone resumes on the same step. No video travels over
+the network. The optional Minibattle series montage keeps its own five-second window
+ending at the goal and plays at half speed.
 
 ## 8. Commands
 

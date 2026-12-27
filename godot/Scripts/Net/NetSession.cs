@@ -100,7 +100,8 @@ public static partial class NetSession
                 ? (config, seed, mod0, mod1) => ClassicNetMatch.Create(prg, config, seed, content.Teams.MatchRecords(config, prg, mod0, mod1))
                 : null,
             // The host's settings initialize the room's shot, skill and speed rules.
-            Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, viewRule: (Kunio.Game.Core.ClassicViewRule)settings.Screen, shotRule: settings.ShotRule, skillRule: settings.SkillRule, goalReplays: settings.GoalReplays, simulationFps: settings.SimulationFps),
+            Config = new Kunio.Game.Core.Flow.MatchConfig(humans0: 0, humans1: 0, viewRule: (Kunio.Game.Core.ClassicViewRule)settings.Screen, shotRule: settings.ShotRule, skillRule: settings.SkillRule, goalReplays: settings.GoalReplays,
+                replaySeconds: settings.ReplaySeconds, replaySlowdown: settings.ReplaySlowdown, simulationFps: settings.SimulationFps),
             KitTable = KunioSession.SpriteImage is { } image ? Kunio.Game.Net.Lobbies.KitTable.From(image) : null,   // E20.k: T358's kit table
             UpdateRate = ServerOptions.ListenUpdateRate,                        // E30.q: the packages come later (PrepareOwnUpdates)
         };

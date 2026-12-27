@@ -734,7 +734,8 @@ public partial class LobbyScreen : Control
 
     // The fields the settings screen edits (ConfigEdit.Settings takes them; the people and teams stay the room's).
     private static bool SameSettings(Kunio.Game.Core.Flow.MatchConfig a, Kunio.Game.Core.Flow.MatchConfig b) =>
-        a.GoalReplays == b.GoalReplays && a.WinTarget == b.WinTarget && a.Rain == b.Rain && a.Wind == b.Wind && a.Surface == b.Surface &&
+        a.GoalReplays == b.GoalReplays && a.ReplaySeconds == b.ReplaySeconds && a.ReplaySlowdown == b.ReplaySlowdown &&
+        a.WinTarget == b.WinTarget && a.Rain == b.Rain && a.Wind == b.Wind && a.Surface == b.Surface &&
         a.Lightning == b.Lightning && a.Tornado == b.Tornado && a.AutobanCount == b.AutobanCount &&
         a.SelectSwitch == b.SelectSwitch && a.HostTeam == b.HostTeam && a.Mode == b.Mode && a.Overtime == b.Overtime && a.Penalties == b.Penalties && a.HalfSeconds == b.HalfSeconds && a.BotSpeed == b.BotSpeed &&
         a.Humidity == b.Humidity && a.ViewRule == b.ViewRule && a.ShotRule == b.ShotRule && a.SkillRule == b.SkillRule && a.SimulationFps == b.SimulationFps;

@@ -81,7 +81,12 @@ namespace Kunio.Game.Core.Flow
             MenuRemains(ram);
             ram[0x496] = 0x40;                                                  // the last direction of object 0, from the menus
             SetClock(ram, config.HalfSeconds);                                  // a PK mode's first kickoff sets the kick's
-            if (humans != null) HumanSetup.Apply(ram, humans);
+            if (humans != null)
+            {
+                using var prime = config.BotSpeed == BotSpeed.Prime && config.Mode == MatchMode.Minibattle
+                    ? new PrimeControls(humans, config.HostTeam) : default;
+                HumanSetup.Apply(ram, humans);
+            }
             return new MatchStart(ram, pads, humans, teams ?? Records(config, rom));
         }
 
@@ -127,7 +132,8 @@ namespace Kunio.Game.Core.Flow
             {
                 int team = side == 0 ? left : right;
                 TeamLineup lineup = config.Lineup(team);
-                ram[0x52C + side] = (byte)(Teams.EngineTeam(config.Team(team)) | (config.Humans(team) == 0 ? 0x80 : 0));
+                bool stock = config.Humans(team) == 0 && (config.BotSpeed != BotSpeed.Prime || config.Mode != MatchMode.Minibattle);
+                ram[0x52C + side] = (byte)(Teams.EngineTeam(config.Team(team)) | (stock ? 0x80 : 0));
                 ram[0x530 + side] = (byte)lineup.Formation;
                 for (int i = 0; i < TeamLineup.Positions; i++)
                     ram[0x532 + side + 2 * i] = (byte)(Teams.FirstCharacter(config.Team(team)) + lineup.Characters[i]);
@@ -193,6 +199,7 @@ namespace Kunio.Game.Core.Flow
         // side one more or as many.
         private static bool Classic(MatchConfig c, int left, int right)
         {
+            if (c.BotSpeed == BotSpeed.Prime && c.Mode == MatchMode.Minibattle) return false;
             int a = c.Humans(left), b = c.Humans(right);
             if (a + b == 0 || a > 2 || b > 2 || a - b < 0 || a - b > 1) return false;
             for (int t = 0; t < 2; t++)
@@ -230,6 +237,7 @@ namespace Kunio.Game.Core.Flow
 
         private static void Supported(MatchConfig c)
         {
+            if (c.BotSpeed == BotSpeed.Prime && c.Mode == MatchMode.Minibattle) return;
             for (int t = 0; t < 2; t++)
             {
                 TeamLineup lineup = c.Lineup(t);

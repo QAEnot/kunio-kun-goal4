@@ -34,8 +34,18 @@ namespace Kunio.Game.Core
         /// <summary>The match's visibility rule (E11.g). A setting of the match, not changed by the steps.</summary>
         public ClassicViewRule ViewRule { get; set; }
 
+        private Flow.MatchRules? _rules;
+
         /// <summary>The match's rules (E13.d); null: the original's. A setting of the match, not changed by the steps.</summary>
-        public Flow.MatchRules? Rules { get; set; }
+        public Flow.MatchRules? Rules
+        {
+            get => _rules;
+            set
+            {
+                _rules = value;
+                if (value != null) Replay.Configure(value.ReplaySeconds, value.ReplaySlowdown);
+            }
+        }
 
         /// <summary>The classic campaign has no MatchRules. Its local rate changes only the field wait.</summary>
         public int ClassicSimulationFps { get; set; } = 20;

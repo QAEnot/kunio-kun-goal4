@@ -42,6 +42,8 @@ public sealed class SettingsStore
         s.TapBuffer = (bool)c.GetValue("gameplay", "tap_buffer", s.TapBuffer);
         s.ShotRule = Enum<Kunio.Game.Core.Flow.ShotRule>(c, "gameplay", "super_shots", s.ShotRule);
         s.SeriesHighlights = (bool)c.GetValue("gameplay", "series_highlights", s.SeriesHighlights);
+        s.ReplaySeconds = (int)c.GetValue("gameplay", "replay_seconds", s.ReplaySeconds);
+        s.ReplaySlowdown = (int)c.GetValue("gameplay", "replay_slowdown", s.ReplaySlowdown);
         s.GoalReplays = (bool)c.GetValue("gameplay", "goal_replays", s.GoalReplays);
         s.SkillRule = Enum<Kunio.Game.Core.Flow.SkillRule>(c, "gameplay", "skills", s.SkillRule);   // E32.f
         s.Commentator = (bool)c.GetValue("interface", "commentator", s.Commentator);
@@ -97,6 +99,8 @@ public sealed class SettingsStore
         c.SetValue("gameplay", "tap_buffer", s.TapBuffer);
         c.SetValue("gameplay", "super_shots", Name(s.ShotRule));
         c.SetValue("gameplay", "series_highlights", s.SeriesHighlights);
+        c.SetValue("gameplay", "replay_seconds", s.ReplaySeconds);
+        c.SetValue("gameplay", "replay_slowdown", s.ReplaySlowdown);
         c.SetValue("gameplay", "goal_replays", s.GoalReplays);
         c.SetValue("gameplay", "skills", Name(s.SkillRule));
         c.SetValue("interface", "commentator", s.Commentator);

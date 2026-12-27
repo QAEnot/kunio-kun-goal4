@@ -80,7 +80,7 @@ Names are camelCase; enumerations are lower-case strings; times are UTC ISO-8601
               "bans": 2, "shutdownAt": null },
   "room": { "id": 1, "name": "Kunio", "phase": "tactics", "revision": 57, "locked": false, "maxPlayers": 32,
             "hostPlayerId": 1, "players": 5, "humans": 4, "spectators": 1, "keptSlots": 0,
-            "settings": { "mode": "minibattle", "winTarget": 5, "goalReplays": true, "halfSeconds": 180, "overtime": true, "overtimeSeconds": 60, "penalties": true,
+            "settings": { "mode": "minibattle", "winTarget": 5, "goalReplays": true, "replaySeconds": 5, "replaySlowdown": 4, "halfSeconds": 180, "overtime": true, "overtimeSeconds": 60, "penalties": true,
                           "botSpeed": "normal", "humidity": 40, "rain": 0, "wind": 1, "surface": "grass", "lightning": 0,
                           "tornado": 0, "autoban": false, "autobanCount": 0, "captainMayMoveHumans": false,
                           "allowSameTeam": false, "view": "wide", "shots": "hack",
@@ -132,7 +132,7 @@ fields listed) or an error.
 | `POST /api/players/{id}/captain` | `side?` (0/1) | Room, Team select, Tactics, Result | captain of the player's side (E24 handover rules); in the Room a list player swaps with the captain of `side` (required for it) | E29.c |
 | `POST /api/players/{id}/to-list` | | any | Room: back to the common list; other phases: gives up the number as a quit (AI plays) and stays connected as a spectator | E29.c |
 | `POST /api/slots/{number}/free` | | Match, Result | a kept slot of a dropped player is freed (its reconnect token is forgotten) | E29.c |
-| `PUT /api/room/settings` | settings fields of §4, any subset | Room | as the host's MenuEdit Settings: validated by `MatchConfig` (ranges there), LobbyState broadcast | E29.d |
+| `PUT /api/room/settings` | settings fields of §4, any subset, including `replaySeconds` (0 for Last shot or 2–5 fixed seconds) and `replaySlowdown` (1–4) | Room | as the host's MenuEdit Settings: validated by `MatchConfig` (ranges there), LobbyState broadcast | E29.d |
 | `POST /api/room/reset-draft` | | Room | every non-captain back to the list, turns from side 0 (as an agreed reset) | E29.d |
 | `POST /api/room/force-start` | | Tactics | starts without the ready flags; a kit clash still refuses (409 `kitClash`) | E29.d |
 | `POST /api/room/abort-match` | | Match | ends without a result (`Lobby.AbandonMatch`: Room, series kept) | E29.d |

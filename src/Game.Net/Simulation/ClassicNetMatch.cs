@@ -37,6 +37,11 @@ namespace Kunio.Game.Net.Simulation
         {
             if (rom is null) throw new ArgumentNullException(nameof(rom));
             if (config is null) throw new ArgumentNullException(nameof(config));
+            if (PrimePads.Enabled(config))
+            {
+                teams ??= MatchStarter.Records(config, rom);
+                config = PrimePads.Opening(config, teams);
+            }
             MatchStart start = MatchStarter.Start(config, rom, seed, teams);
             ClassicMatch match = start.Match(rom, MatchRules.ForNetplay(config));
             match.ViewRule = config.ViewRule;                                   // E5.r: the room's visibility rule, as offline (E11.g, E19.c)
@@ -44,7 +49,18 @@ namespace Kunio.Game.Net.Simulation
         }
 
         private JapanSquad? _squad;
+        private PrimePads? _prime;
         public ClassicMatch Match { get; private set; }
+
+        // Server only. Predictions and playback use Step with the transmitted pads.
+        internal void FillPrimeInputs(Span<byte> inputs)
+        {
+            if (!PrimePads.Enabled(_config) || Match.Humans == null) return;
+            _prime ??= new PrimePads(_config, Match.Teams!, Match.Ram);
+            _prime.Play(Match.Rules!, Match.Ram, Match.Humans, inputs, Match.Pause != 0);
+        }
+
+        internal MatchConfig BreakChoices(MatchConfig config) => _prime?.Break(config, Match.Ram) ?? config;
 
         public void ConfigureCareer(ClassicPrgRom rom, ushort seed, JapanSquad? squad)
         {
@@ -153,6 +169,7 @@ namespace Kunio.Game.Net.Simulation
                     Match.ReleasePause();
                     break;
                 case CommandId.EndBreak:
+                    _prime = null;
                     byte[] args = a.ToArray();
                     Match.EndBreak(ram =>
                     {

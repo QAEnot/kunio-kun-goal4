@@ -50,6 +50,7 @@ public partial class FlowPilot : Node
     private int _transitionFrames;
     private readonly List<string> _resets = new();
     private Game.Core.Flow.MatchConfig? _flowConfig;
+    private readonly bool _prime = System.Environment.GetEnvironmentVariable("KUNIO_FLOW_PRIME") == "1";
 
     /// <summary>E18.b: shots of every screen and a tour of the locker room's sub-screens.</summary>
     public static bool Shots { get; set; }
@@ -124,6 +125,11 @@ public partial class FlowPilot : Node
             bool transitions = _transitionFrames > 0 && !Video.SceneTransition.Showing;
             GD.Print($"KUNIO SMOKE TRANSITIONS frames={_transitionFrames} cleared={!Video.SceneTransition.Showing}");
             bool ok = flow && transitions && lockers >= 2 && screen.Winner == winner && (!Resets || _reset == 4) && (!Escapes || _esc == 6);
+            if (_prime)
+            {
+                ok &= config.BotSpeed == Game.Core.Flow.BotSpeed.Prime;
+                GD.Print($"KUNIO SMOKE bot level {config.BotSpeed}");
+            }
             if (winner >= 0 && MainMenuView.WinTarget == 1)
             {
                 ok &= screen.Leaders is { Games: 1 };
@@ -169,6 +175,12 @@ public partial class FlowPilot : Node
             if (intro.Frame < 400 || intro.PressedAt >= 0) return;
         }
         Shot(view, name);
+        if (_prime && view.Screen is MatchSettingsScreen settings)
+        {
+            Press(view, settings.Focused != settings.BotRow ? PadBits.Down :
+                settings.ToConfig().BotSpeed == Game.Core.Flow.BotSpeed.Prime ? PadBits.Start : PadBits.Right);
+            return;
+        }
         if (view is LockerRoomView && _tour.Count > 0 && view.Screen is LockerRoomScreen locker)
         {
             // E18.b: walk the cursor to the next sub-screen (Down within a column, Right across) and open it.

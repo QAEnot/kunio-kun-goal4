@@ -8,6 +8,7 @@ using Kunio.Client.Settings;
 using Kunio.Game.Content.Packs;
 using Kunio.Game.Content.Statistics;
 using Kunio.Game.Core.Flow;
+using MatchAction = Kunio.Game.Core.MatchAction;
 using Screens = Kunio.Client.Ui.Screens;
 
 namespace Kunio.Client.Boot;
@@ -53,7 +54,16 @@ internal sealed partial class ClientSmoke
             if (field.Queued * fps != 60) throw new InvalidOperationException($"Unexpected frames per step at {fps} FPS: {field.Queued}");
         }
         GD.Print("KUNIO SMOKE MATCH FPS 20/30/60 ok");
-        if (System.Environment.GetEnvironmentVariable("KUNIO_REPLAY_TEST") == "1") GoalReplaySmoke();
+        if (System.Environment.GetEnvironmentVariable("KUNIO_REPLAY_TEST") == "1")
+        {
+            ReplayLevels(0x0C);
+            ReplayLevels(MenuMusic.Results);
+            GD.Print("KUNIO SMOKE REPLAY goal and highlight levels 25%, restored to 100%");
+            GoalReplaySmoke(5, 4);
+            GoalReplaySmoke(2, 3);
+            GoalReplaySmoke(GoalReplay.LastShot, 2);
+            GoalReplaySmoke(GoalReplay.LastShot, 1, fps: 20, seed: 7, highlights: false);
+        }
     }
 
     private static void ReplayLevels(byte cue)
@@ -84,40 +94,51 @@ internal sealed partial class ClientSmoke
         if (!audible && Soundtrack.Preferences.Music > 0) throw new InvalidOperationException($"Silent replay cue {cue}");
     }
 
-    private void GoalReplaySmoke()
+    private void GoalReplaySmoke(int seconds, int slowdown, int fps = 60, ushort seed = 2, bool highlights = true)
     {
-        ReplayLevels(0x0C);
-        ReplayLevels(MenuMusic.Results);
-        GD.Print("KUNIO SMOKE REPLAY goal and highlight levels 25%, restored to 100%");
+        bool lastShot = seconds == GoalReplay.LastShot;
         var rom = KunioSession.Prg!;
-        var config = new MatchConfig(0, 0, halfSeconds: 600, simulationFps: 60, viewRule: Kunio.Game.Core.ClassicViewRule.Classic);
-        var start = MatchStarter.Start(config, rom, 2);
-        var game = start.Match(rom, MatchRules.ForNetplay(config));
+        var config = new MatchConfig(0, 0, halfSeconds: 600, simulationFps: fps, viewRule: Kunio.Game.Core.ClassicViewRule.Classic,
+            replaySeconds: seconds, replaySlowdown: slowdown);
+        var start = MatchStarter.Start(config, rom, seed);
+        var game = start.Match(rom, highlights ? MatchRules.ForNetplay(config) : new MatchRules(config));
         game.Facts = new();
         using var display = new Video.PpuFrameSource(rom, KunioSession.Chr!, start.Ram, config.ViewRule)
             { Rules = game.Rules, Teams = start.Teams };
         var pads = new byte[12];
-        var history = new ulong[GoalReplay.Capacity];
+        var history = new System.Collections.Generic.List<ulong>();
         var writes = new System.Collections.Generic.List<int>();
         using var mix = new SoundMix(rom, KunioSession.SoundImage, _ => 0);
         display.ObserveAudio(mix);
         var samples = new float[800];
-        var rgbHistory = new ulong[history.Length];
+        var rgbHistory = new ulong[GoalReplay.Capacity];
         var palette = new Video.NesPalette(KunioSession.Palette!);
         var local = Video.HighlightSession.Local;
         if (local.Start(display, palette, 1, enabled: false) != null)
             throw new InvalidOperationException("Disabled highlights still recording");
-        var clips = local.Start(display, palette, 1, enabled: true)!;
+        var clips = local.Start(display, palette, 1, enabled: highlights, rollbackFrames: lastShot ? 36 : 0);
         byte[] pixels = [], rgb = new byte[display.Width * display.Height * 3];
         byte[] colours = new byte[Video.PpuFrameSource.ExtraColours];
-        int frames = 0, played = 0, expected = 0;
+        int frames = 0, played = 0, expected = 0, kick = -1;
         bool scored = false;
         for (int step = 0; step < 10000; step++)
         {
             bool pitch = !scored && game.Ram[0x59] is 1 or 2 or 6;
             bool playing = game.Replay.Playing && played < expected;
-            display.LoadSnapshot(game.SaveState(), step);
+            bool celebration = scored && game.Ram[0x59] == 3;
+            byte[] before = game.SaveState();
+            display.LoadSnapshot(before, step);
             game.Step(pads);
+            if (pitch && game.Facts.Any(f => f.Action is MatchAction.Shot or MatchAction.PassShot or MatchAction.Pass))
+            {
+                kick = frames;
+                if (lastShot && highlights)
+                {
+                    // Replace a predicted kick before sampling the corrected picture.
+                    display.StepQuietly(pads);
+                    display.LoadSnapshot(before, step);
+                }
+            }
             display.Step(pads);
             if (playing && !game.Ram.SequenceEqual(display.Ram)) throw new InvalidOperationException($"Replay RAM mismatch at {step}");
             while (display.TryTake(ref pixels, writes, colours))
@@ -130,21 +151,34 @@ internal sealed partial class ClientSmoke
                 if (pitch)
                 {
                     palette.ToRgb(pixels, rgb, display.HasExtraColours ? colours : null);
-                    rgbHistory[frames % history.Length] = Kunio.Game.Core.ClassicMatch.Hash(rgb);
-                    history[frames++ % history.Length] = Kunio.Game.Core.ClassicMatch.Hash(pixels);
+                    rgbHistory[frames++ % rgbHistory.Length] = Kunio.Game.Core.ClassicMatch.Hash(rgb);
+                    history.Add(Kunio.Game.Core.ClassicMatch.Hash(pixels));
                 }
+                else if (lastShot && celebration && (game.Ram[0x5B2] & 0x40) == 0)
+                    history.Add(Kunio.Game.Core.ClassicMatch.Hash(pixels));
                 else if (playing)
                 {
-                    int index = (frames - game.Replay.Length + played / GoalReplay.Slowdown) % history.Length;
+                    int index = (lastShot ? Math.Max(0, kick - 60) : frames - seconds * 60) + played / slowdown;
                     if (Kunio.Game.Core.ClassicMatch.Hash(pixels) != history[index])
                         throw new InvalidOperationException($"Replay frame {played} differs from play at {index}");
                     played++;
                 }
             }
-            if (game.Facts.Any(f => f.Action == Kunio.Game.Core.MatchAction.Goal))
+            if (game.Facts.Any(f => f.Action == MatchAction.Goal))
             {
                 scored = true;
-                expected = game.Replay.Length * GoalReplay.Slowdown;
+                if (lastShot && highlights)
+                {
+                    // Replace a predicted goal. Both archives must keep the corrected pictures.
+                    display.LoadSnapshot(before, step);
+                    display.StepQuietly(pads);
+                }
+            }
+            if (lastShot && highlights) display.ConfirmGoals(step);
+            if (!playing && game.Replay.Playing)
+            {
+                if (lastShot && kick < 0) throw new InvalidOperationException("Missing scoring kick");
+                expected = (lastShot ? history.Count - Math.Max(0, kick - 60) : seconds * 60) * slowdown;
             }
             if (played > 0 && !game.Replay.Playing && game.Ram[0x59] == 1) break;
         }
@@ -152,14 +186,25 @@ internal sealed partial class ClientSmoke
             throw new InvalidOperationException($"Replay incomplete {played}/{expected}");
         for (int i = 0; i < 12; i++) mix.Render(samples);
         if (mix.MusicLevel != 1) throw new InvalidOperationException("Kickoff music still attenuated");
-        GD.Print($"KUNIO SMOKE REPLAY {played} frames match play through goal, kickoff resumed");
-        if (clips.Count != 1 || clips[0].Frames != expected / GoalReplay.Slowdown || clips[0].Shootout)
-            throw new InvalidOperationException($"Missing regulation clip {clips.Error}");
+        GD.Print($"KUNIO SMOKE REPLAY {played} frames match play, last shot={lastShot}, kick at {kick}, kickoff resumed");
+        if (!highlights)
+        {
+            if (clips != null || kick < 60 || history.Count - (kick - 60) <= GoalReplay.Capacity)
+                throw new InvalidOperationException("Expected a standalone replay longer than five seconds with a full lead-in");
+            return;
+        }
+        if (clips == null || clips.Count != 1 || clips[0].Frames != GoalReplay.Capacity || clips[0].Shootout)
+            throw new InvalidOperationException($"Missing regulation clip {clips?.Error}");
         for (int i = 0; i < clips[0].Frames; i++)
         {
             var p = clips.Read(0, i, rgb);
-            if (Kunio.Game.Core.ClassicMatch.Hash(p.Rgb) != rgbHistory[(frames - clips[0].Frames + i) % history.Length])
+            if (Kunio.Game.Core.ClassicMatch.Hash(p.Rgb) != rgbHistory[(frames - clips[0].Frames + i) % rgbHistory.Length])
                 throw new InvalidOperationException($"Highlight differs at frame {i}");
+        }
+        if (seconds != 2)
+        {
+            local.Clear();
+            return;
         }
         ShootoutHighlight(clips, palette);
         HighlightControls();

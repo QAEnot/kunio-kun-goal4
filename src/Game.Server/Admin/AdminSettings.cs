@@ -22,6 +22,7 @@ public static class AdminSettings
         ClassicViewRule view = c.ViewRule;
         ShotRule shots = c.ShotRule;
         bool goalReplays = c.GoalReplays;
+        int replaySeconds = c.ReplaySeconds, replaySlowdown = c.ReplaySlowdown;
         SkillRule skills = c.SkillRule;
         int simulationFps = c.SimulationFps, winTarget = c.WinTarget;
         foreach (JsonProperty p in body.EnumerateObject())
@@ -50,6 +51,8 @@ public static class AdminSettings
                 case "winTarget": winTarget = Int(p); break;
                 case "simulationFps": simulationFps = Int(p); break;
                 case "goalReplays": goalReplays = Bool(p); break;
+                case "replaySeconds": replaySeconds = Int(p); break;
+                case "replaySlowdown": replaySlowdown = Int(p); break;
                 case "skills": skills = Enum<SkillRule>(p); break;
                 default: throw new ArgumentException($"unknown field '{p.Name}'");
             }
@@ -59,7 +62,8 @@ public static class AdminSettings
         return new MatchConfig(humans0: 0, humans1: 0, mode: mode, overtime: overtime, overtimeSeconds: overtimeSeconds, penalties: penalties,
             hostTeam: c.HostTeam, selectSwitch: c.SelectSwitch, halfSeconds: half, botSpeed: bots, humidity: humidity, rain: rain, wind: wind,
             surface: surface, lightning: lightning, tornado: tornado, autoban: autoban, autobanCount: autobanCount,
-            captainMayMoveHumans: captainMayMove, allowSameTeam: sameTeam, viewRule: view, shotRule: shots, skillRule: skills, simulationFps: simulationFps, winTarget: winTarget, goalReplays: goalReplays);
+            captainMayMoveHumans: captainMayMove, allowSameTeam: sameTeam, viewRule: view, shotRule: shots, skillRule: skills, simulationFps: simulationFps, winTarget: winTarget, goalReplays: goalReplays,
+            replaySeconds: replaySeconds, replaySlowdown: replaySlowdown);
     }
 
     private static int Int(JsonProperty p) =>

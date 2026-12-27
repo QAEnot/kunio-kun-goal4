@@ -142,6 +142,14 @@ public sealed class SettingsMenuScreen : UiScreen
         Elements.Add(new Hint(this));
     }
 
+    internal static readonly int[] ReplayWindows = Enumerable.Range(GoalReplay.MinSeconds, GoalReplay.MaxSeconds - GoalReplay.MinSeconds + 1)
+        .Append(GoalReplay.LastShot).ToArray();
+    internal static string[] ReplayTimes(Strings t) => ReplayWindows.Select(n =>
+        n == GoalReplay.LastShot ? t["settings.last_shot"] : t.Format("settings.replay_time", n)).ToArray();
+    internal static readonly string[] ReplaySpeeds =
+        Enumerable.Range(GoalReplay.MinSlowdown, GoalReplay.MaxSlowdown - GoalReplay.MinSlowdown + 1)
+            .Select(n => $"×{n}").ToArray();
+
     private void BuildMain(Strings t)
     {
         var sections = new UiOptionRow([t["ui.video"], t["ui.play"], t["ui.rules"]], _section) { Y = 22 };
@@ -200,7 +208,16 @@ public sealed class SettingsMenuScreen : UiScreen
             AddValue("skills", t["settings.skills"], new[] { t["settings.shots.hack"], t["settings.shots.original"] }, Array.IndexOf(SkillRules, room?.SkillRule ?? Settings.SkillRule),
                 i => Settings.SkillRule = SkillRules[i]);   // E32.f
             AddValue("goal_replays", t["settings.goal_replays"], OnOff(t), (room?.GoalReplays ?? Settings.GoalReplays) ? 0 : 1,
-                i => Settings.GoalReplays = i == 0);
+                i => { Settings.GoalReplays = i == 0; EnableTiming(Settings.GoalReplays); });
+            AddValue("replay_seconds", t["settings.replay_seconds"], ReplayTimes(t),
+                Array.IndexOf(ReplayWindows, room?.ReplaySeconds ?? Settings.ReplaySeconds), i => Settings.ReplaySeconds = ReplayWindows[i]);
+            AddValue("replay_slowdown", t["settings.replay_slowdown"], ReplaySpeeds,
+                (room?.ReplaySlowdown ?? Settings.ReplaySlowdown) - GoalReplay.MinSlowdown, i => Settings.ReplaySlowdown = i + GoalReplay.MinSlowdown);
+            void EnableTiming(bool enabled)
+            {
+                ((UiValueRow)Rows["replay_seconds"]).Enabled = ((UiValueRow)Rows["replay_slowdown"]).Enabled = enabled;
+            }
+            EnableTiming(room?.GoalReplays ?? Settings.GoalReplays);
             if (InRoom)
                 foreach (var row in Rows.Values.OfType<UiValueRow>()) row.Enabled = false;
         }
@@ -396,7 +413,8 @@ public sealed class SettingsMenuScreen : UiScreen
     {
         string key = name == "pad" ? name : $"{Shown}.{name}";
         var row = new UiValueRow(label, values, Math.Max(0, selected)) { Y = NextY(), Picked = _picked.Contains(key) };
-        if (Shown == Page.Main) row.ValueX = 168;
+        // Leave space for both arrows around the 14-character Russian last-shot option.
+        if (Shown == Page.Main) row.ValueX = _section == 2 ? 132 : 168;
         row.Changed += i => _picked.Add(key);
         row.Changed += changed;
         Rows[name] = row;
@@ -443,6 +461,9 @@ public sealed class SettingsMenuScreen : UiScreen
         if (Focused == Rows.GetValueOrDefault("motion")) return Text["settings.help.motion"];
         if (Focused == Rows.GetValueOrDefault("tap")) return Text[Settings.TapBuffer ? "settings.help.tap_on" : "settings.help.tap_off"];
         if (Focused == Rows.GetValueOrDefault("series_highlights")) return Text["settings.help.series_highlights"];
+        if (Focused == Rows.GetValueOrDefault("replay_seconds") || Focused == Rows.GetValueOrDefault("replay_slowdown"))
+            return Settings.ReplaySeconds == GoalReplay.LastShot ? Text["settings.help.last_shot"] :
+                Text.Format("settings.replay_duration", Settings.ReplaySeconds * Settings.ReplaySlowdown);
         if (Focused == Rows.GetValueOrDefault("goal_replays")) return Text["settings.help.goal_replays"];
         if (Focused == Rows.GetValueOrDefault("simulation_fps")) return Text["settings.help.rate"];
         if (Focused == Rows.GetValueOrDefault("commentator")) return Text["settings.help.commentator"];

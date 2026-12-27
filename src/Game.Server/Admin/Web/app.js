@@ -334,8 +334,9 @@
   // ---- settings (the Room's match settings, MatchConfig's ranges) ----
 
   const FIELDS = [
-    ["mode", ["minibattle", "penaltyTournament", "penaltyTraining"]], ["winTarget", 1, 99, 1], ["goalReplays", "bool"], ["halfSeconds", 60, 600, 60], ["overtime", "bool"],
-    ["overtimeSeconds", 30, 600, 30], ["penalties", "bool"], ["botSpeed", ["normal", "medium", "hard"]], ["humidity", 0, 100, 20],
+    ["mode", ["minibattle", "penaltyTournament", "penaltyTraining"]], ["winTarget", 1, 99, 1], ["goalReplays", "bool"],
+    ["replaySeconds", [2, 3, 4, 5, 0]], ["replaySlowdown", 1, 4, 1], ["halfSeconds", 60, 600, 60], ["overtime", "bool"],
+    ["overtimeSeconds", 30, 600, 30], ["penalties", "bool"], ["botSpeed", ["normal", "medium", "hard", "prime"]], ["humidity", 0, 100, 20],
     ["rain", 0, 4, 1], ["wind", 0, 4, 1], ["surface", ["grass", "ground", "sand"]], ["lightning", 0, 3, 1], ["tornado", 0, 3, 1],
     ["autoban", "bool"], ["autobanCount", 0, 10, 1], ["captainMayMoveHumans", "bool"], ["allowSameTeam", "bool"],
     ["view", ["classic", "wide", "fill"]], ["shots", ["original", "hack"]], ["skills", ["original", "hack"]],
@@ -352,7 +353,12 @@
       let input;
       if (Array.isArray(a)) {
         input = el("select");
-        for (const v of a) { const o = el("option", typeof v === "number" ? String(v) : t("opt." + v)); o.value = v; input.append(o); }
+        for (const v of a) {
+          const label = name === "replaySeconds" && v === 0 ? t("opt.lastShot") : typeof v === "number" ? String(v) : t("opt." + v);
+          const o = el("option", label);
+          o.value = v;
+          input.append(o);
+        }
       } else if (a === "bool") { input = el("input"); input.type = "checkbox"; }
       else { input = el("input"); input.type = "number"; input.min = a; input.max = max; input.step = step; }
       input.id = "set-" + name;

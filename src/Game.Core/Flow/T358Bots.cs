@@ -19,7 +19,13 @@ namespace Kunio.Game.Core.Flow
     internal static class T358Bots
     {
         /// <summary>The level of the step running on this thread; Normal outside a match with rules.</summary>
-        internal static BotSpeed Current => ClassicStepState.Current is { Rules: { } rules } ? rules.BotSpeed : BotSpeed.Normal;
+        // Prime uses player inputs. Forced CPU actions such as set pieces keep the original speed.
+        internal static BotSpeed Current => ClassicStepState.Current?.Rules?.BotSpeed switch
+        {
+            BotSpeed.Medium => BotSpeed.Medium,
+            BotSpeed.Hard => BotSpeed.Hard,
+            _ => BotSpeed.Normal
+        };
 
         /// <summary>16:9C20: pixels added to each non-zero component of the vector of object <paramref name="x"/> (0: the original's table).</summary>
         internal static int VectorBoost(ReadOnlySpan<byte> ram, int x, BotSpeed level)

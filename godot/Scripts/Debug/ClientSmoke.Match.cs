@@ -41,6 +41,13 @@ internal sealed partial class ClientSmoke
             if (shots != null) { Directory.CreateDirectory(shots); view.SavePng(Path.Combine(shots, "e14d-match-settings.png")); }
             Tap(PadBits.A);                                                     // ends the editor and moves on to bot speed
             bool own = !s.HalfRow.Editing && s.Minutes == 9 && s.Focused == s.BotRow;
+            Tap(PadBits.Left);
+            if (s.ToConfig().BotSpeed != Kunio.Game.Core.Flow.BotSpeed.Prime || s.BotRow.X < 8 ||
+                s.BotRow.X + s.BotRow.Width > Kunio.Client.Ui.UiCanvas.DefaultWidth)
+                throw new InvalidOperationException("Prime bot setting or row bounds.");
+            view.Redraw();
+            if (shots != null) view.SavePng(Path.Combine(shots, "e46k-prime.png"));
+            Tap(PadBits.Right);
             Tap(PadBits.Right);
             Tap(PadBits.Down); Taps(PadBits.Right, 2);
             Tap(PadBits.Start);

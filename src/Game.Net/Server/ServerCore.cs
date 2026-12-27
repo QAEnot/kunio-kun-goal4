@@ -1277,7 +1277,7 @@ namespace Kunio.Game.Net.Server
             if (!forced && !ready && (_options.BreakLimitMs <= 0 || now - _breakSince < _options.BreakLimitMs)) return false;
             byte tune = Lobby.TakeMusic(n => (int)(Seed() % (uint)n));
             if (tune != 0) _pending.Enqueue(MatchCommands.Music(tune));                 // E25.s: a tune chosen in the break
-            _pending.Enqueue(MatchCommands.EndBreak(Lobby.Config));
+            _pending.Enqueue(MatchCommands.EndBreak(Match is ClassicNetMatch game ? game.BreakChoices(Lobby.Config) : Lobby.Config));
             Lobby.BreakOpen = false;
             _breakSince = -1;
             _clock!.Rebase(now);
@@ -1462,6 +1462,7 @@ namespace Kunio.Game.Net.Server
             {
                 int kicker = game.KickoffHuman();
                 if (kicker != 0 && HealthOf(kicker) == HealthState.Disconnected) inputs[kicker - 1] = 0x80;
+                game.FillPrimeInputs(inputs);
             }
 
             match.Step(inputs);

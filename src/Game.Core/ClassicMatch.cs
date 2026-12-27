@@ -88,6 +88,7 @@ namespace Kunio.Game.Core
                 return;
             }
 
+            using var prime = Flow.PrimeControls.ForStep(Rules, _ram, humans);
             if (humans == null) pads.CopyTo(_host.Pads);
             else
             {
@@ -242,7 +243,7 @@ namespace Kunio.Game.Core
             {
                 new Flow.T358Passes().Load(state.Slice(StateSize + 3));
                 new Flow.T358Supers().Load(state.Slice(SupersAt));
-                new Flow.GoalReplay().Load(state.Slice(ReplayAt), state.Length == ExtendedSnapshotSize);
+                stepState.Replay.Load(state.Slice(ReplayAt), state.Length == ExtendedSnapshotSize, validateOnly: true);
                 new Flow.T358Skills().Load(state.Slice(SkillsAt));
             }
             var humans = state.Length == ExtendedSnapshotSize ? new Flow.HumanControl() : null;

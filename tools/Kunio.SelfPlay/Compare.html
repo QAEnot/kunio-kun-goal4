@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Атака и оборона · 6 × 6</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color:#eff4f7;background:#0e151a}
+body{max-width:1130px;margin:auto;padding:3vw}a,small{color:#ffe177}a{font-weight:600}small{font-size:14px;letter-spacing:.08em}
+header,nav,section{display:flex;flex-wrap:wrap;gap:14px;align-items:center}header{justify-content:space-between}
+h1{font-size:clamp(28px,5vw,46px);margin:28px 0 0;line-height:1.15}p,label{color:#bdced9}p{max-width:900px}
+nav{margin:24px 0}label{min-width:0}select{font:inherit;max-width:100%;display:block;padding:9px 14px;border:1px solid #465965;background:#18242b;border-radius:10px;color:#fff}
+section{margin-bottom:20px}article{flex:auto;background:#18242b;border-radius:12px;padding:14px;color:#bdced9}b{color:#71dafa;display:block;font-size:26px}
+div{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:10px;text-align:right;border-bottom:1px solid #34434c}th{font-size:14px;color:#bbcad1}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#0e151a}tbody tr:last-child,tbody tr:last-child td{background:#19353b;color:#c5f7fc;font-weight:600}
+h2{font-size:22px;margin-top:30px}
+</style>
+<header><a href="index.html">← Матчи и повторы</a><small>КОНТРОЛЬНАЯ СЕРИЯ · 6 × 6</small></header>
+<h1>Что изменили атака и оборона</h1>
+<p>Четыре варианта играют против «Крутых» с одними и теми же составами и стартовыми условиями.
+В варианте «Только защита» один полевой игрок идёт на перехват в воздухе. В варианте «Только атака» игрок с мячом дольше сближается с воротами в прыжке.</p>
+<nav>
+<label>Серия<select id="series"><option value="all">Все старты</option><option value="control">Из основного отчёта</option><option value="extra">Дополнительные старты</option></select></label>
+<label>За кого играет ИИ<select id="team"><option value="">Все сборные</option></select></label>
+<label>Сторона<select id="side"><option value="">Обе</option><option value="0">Слева</option><option value="1">Справа</option></select></label>
+</nav>
+<section id="totals"></section>
+<div><table><thead><tr><th>Вариант</th><th>В / Н / П</th><th>Мячи</th><th>Прямые голы / удары</th><th>Реализация</th><th>Подборы / отбивания</th><th>Пропущено с добиваний / попытки</th></tr></thead><tbody id="results"></tbody></table></div>
+<h2>Как читать сравнение</h2>
+<p>Сверху показана разница между пятой и четвёртой версиями. Для голов с добиваний меньшее число лучше.
+Засчитываем подбор, если после отбивания первым мяча коснулся полевой игрок своей команды в воздухе.
+Касание не гарантирует дальнейшего владения.</p>
+<p>В счёт матча входят автоголы и рикошеты. Реализация учитывает только голы, которые удалось напрямую связать с ударом.
+Повторный удар той же команды после отбивания учитывается в течение двух секунд открытой игры.</p>
+<p>Первые две серии частично повторяют основной отчёт. После первого различия в нажатиях ход матча может измениться. В небольших выборках один и тот же игровой эпизод может встречаться несколько раз.</p>
+<script id="data" type="application/json">__COMPARISON__</script>
+<script>
+const $=id=>document.getElementById(id);
+const {rows,teams}=JSON.parse($('data').textContent);
+const labels=['Четвёртая','Только защита','Только атака','Пятая'];
+for(const id of [...new Set(rows.map(r=>r.Teams[r.Side]))].sort((a,b)=>a-b))$('team').add(new Option(teams[id],String(id)));
+const signed=n=>n>0?'+'+n:String(n);
+function draw(){
+ const selected=rows.filter(r=>($('series').value==='all'||(r.Seed>=50000?'control':'extra')===$('series').value)
+   &&(!$('side').value||String(r.Side)===$('side').value)&&(!$('team').value||String(r.Teams[r.Side])===$('team').value));
+ const data=['previous','defence','attack','both'].map(id=>{
+  const g=selected.filter(r=>r.Version===id);
+  const sum=k=>g.reduce((n,r)=>n+Number(r[k]),0);
+  const wins=g.filter(r=>r.Scored>r.Conceded).length,losses=g.filter(r=>r.Scored<r.Conceded).length;
+  return {n:g.length,wins,air:sum('Recoveries'),goals:sum('FollowUpGoals'),
+    cells:[wins+' / '+(g.length-wins-losses)+' / '+losses,sum('Scored')+' – '+sum('Conceded'),sum('Direct')+' / '+sum('Shots'),
+    sum('Shots')?(sum('Direct')/sum('Shots')).toLocaleString('ru',{style:'percent',minimumFractionDigits:2}):'—',
+    sum('Recoveries')+' / '+sum('Parries'),sum('FollowUpGoals')+' / '+sum('FollowUps')]};
+ });
+ const old=data[0],now=data[3];
+ $('totals').innerHTML=[['Матчей на вариант',now.n],['Победы',signed(now.wins-old.wins)],['Подборы в воздухе',signed(now.air-old.air)],['Пропущено с добиваний',signed(now.goals-old.goals)]]
+ .map(([k,v])=>'<article>'+k+'<b>'+v+'</b></article>').join('');
+ $('results').innerHTML=data.map((r,i)=>'<tr>'+[labels[i],...r.cells].map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('');
+}
+for(const id of ['team','series','side'])$(id).onchange=draw;
+draw();
+</script></html>

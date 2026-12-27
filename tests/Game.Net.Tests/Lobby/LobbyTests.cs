@@ -590,12 +590,13 @@ public sealed class LobbyTests
     public void StaleAndUnauthorisedEditsAreRejected()
     {
         Lobby lobby = NewLobby(2);
-        byte[] settings = new MatchConfig(halfSeconds: 300, rain: 2, goalReplays: false).ToBytes();
+        byte[] settings = new MatchConfig(halfSeconds: 300, rain: 2, goalReplays: false, replaySeconds: GoalReplay.LastShot, replaySlowdown: 2).ToBytes();
         Assert.False(lobby.Edit(1, new MenuEdit(MenuEditKind.Settings, (ushort)(lobby.Revision - 1), settings), out string stale));
         Assert.Equal("stale", stale);
         Assert.Equal("only the host", Edit(lobby, 2, MenuEditKind.Settings, settings));
         Assert.Equal("", Edit(lobby, 1, MenuEditKind.Settings, settings));
         Assert.False(lobby.Config.GoalReplays);
+        Assert.Equal((GoalReplay.LastShot, 2), (lobby.Config.ReplaySeconds, lobby.Config.ReplaySlowdown));
         Assert.Equal((300, 2), (lobby.Config.HalfSeconds, lobby.Config.Rain));
         Assert.Equal((1, 1), (lobby.Config.Humans(0), lobby.Config.Humans(1)));                     // humans come from the draft
         Assert.StartsWith("invalid", Edit(lobby, 1, MenuEditKind.Settings, new byte[3]));

@@ -3,18 +3,44 @@ using System;
 namespace Kunio.Game.Core.Flow
 {
     /// <summary>Shared replay clock in console frames. Only the client stores pictures.
-    /// The cursor wraps into the second lap so a short play never borrows the previous goal.</summary>
+    /// A fixed interval uses a rolling cursor. Last shot keeps one second before the kick.</summary>
     public sealed class GoalReplay
     {
-        public const int Capacity = 5 * 60, Slowdown = 4;
+        public const int MinSeconds = 2, MaxSeconds = 5, MinSlowdown = 1, MaxSlowdown = 4;
+        public const int Capacity = MaxSeconds * 60;
+        public const int LastShot = 0;
+        private const int LeadFrames = 60; // One second of play before slowdown, at all simulation rates.
+        public static bool ValidWindow(int seconds) => seconds == LastShot || (seconds >= MinSeconds && seconds <= MaxSeconds);
+        public bool IsLastShot => _window == LastShot;
+        private int _window = Capacity;
+        private bool _configured;
+        public int Slowdown { get; private set; } = MaxSlowdown;
+
+        // A match rule, shared by every peer and unchanged by snapshot restores.
+        public void Configure(int seconds, int slowdown)
+        {
+            if (!ValidWindow(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds));
+            if (slowdown < MinSlowdown || slowdown > MaxSlowdown) throw new ArgumentOutOfRangeException(nameof(slowdown));
+            _configured = true;
+            _window = seconds * 60;
+            Slowdown = slowdown;
+        }
+
         public const int Size = 6;
         private int _cursor, _elapsed;
-        private bool _pending;
+        private bool _pending, _captureStep;
         public int Owner { get; private set; }
-        public int Length => _cursor < Capacity ? _cursor : Capacity;
+        public int Length => IsLastShot || _cursor < _window ? _cursor : _window;
         public bool Playing { get; private set; }
         public bool Recording { get; internal set; }
-        public int Index => Playing ? (_cursor - Length + _elapsed / Slowdown) % Capacity : _cursor % Capacity;
+        public int Index
+        {
+            get
+            {
+                int frame = Playing ? _cursor - Length + _elapsed / Slowdown : _cursor;
+                return IsLastShot ? frame : frame % Capacity;
+            }
+        }
         internal bool Active => _cursor != 0 || _pending || Playing;
         internal bool KeepMusic => _pending;
 
@@ -24,7 +50,11 @@ namespace Kunio.Game.Core.Flow
             _pending = true;
             int player = ram[0x4D6];
             if (player > HumanControl.LastObject) return;
-            if (humans != null) Owner = humans.HumanOf(player);
+            if (humans != null)
+            {
+                int human = humans.HumanOf(player);
+                if (human != 0 && !humans.IsPrimePad(human)) Owner = human;
+            }
             else
                 for (int pad = 0; pad < ClassicPadPoll.PadCount; pad++)
                     if (ram[0x568 + pad] == player) { Owner = pad + 1; break; }
@@ -33,20 +63,39 @@ namespace Kunio.Game.Core.Flow
         internal void BeginStep(ReadOnlySpan<byte> ram, ClassicStepState state)
         {
             if (ram[0x58] == 0 && ram[0x59] == 0) Clear();
-            CaptureStep = !_pending && ram[0x58] == 0 && (ram[0x59] == 1 || ram[0x59] == 2 || ram[0x59] == 6)
-                && !state.FieldPaused(ram);
+            _captureStep = ram[0x58] == 0 && !state.FieldPaused(ram) &&
+                (_pending ? IsLastShot && ram[0x59] == 3 : ram[0x59] == 1 || ram[0x59] == 2 || ram[0x59] == 6);
         }
 
-        internal bool CaptureStep { get; private set; }
+        // At dispatch the high bit is clear only on entry. Movement 05 starts a shot
+        // (06:8EE9), 04 a pass or pass-shot (06:8E8F). A direct pass can also score.
+        // Keep the preceding second even when a new kick follows a rebound immediately.
+        internal void BeforeBallMovement(ReadOnlySpan<byte> ram)
+        {
+            if (!IsLastShot || !_captureStep || _pending || _cursor <= LeadFrames) return;
+            int movement = ram[0x465];
+            bool kick = movement == 4 || movement == 5;
+            // Bound history during a dribble. Deflections ($10) preserve the flight.
+            bool carried = (ram[0x492] & 0x40) != 0 && (movement & 0x7F) != 0x10;
+            if (kick || carried) _cursor = LeadFrames;
+        }
+
+        // Celebration calls StartOut (07:C6F4) before this step's first picture.
+        internal bool PrepareCapture(ReadOnlySpan<byte> ram) =>
+            _captureStep && (!IsLastShot || !_pending || (ram[0x5B2] & 0x40) == 0);
 
         internal void Recorded()
         {
-            if (++_cursor == 2 * Capacity) _cursor = Capacity;
+            if (IsLastShot)
+            {
+                if (_cursor < ushort.MaxValue) _cursor++;
+            }
+            else if (++_cursor == 2 * Capacity) _cursor = Capacity;
         }
 
         internal void EndStep(bool leftBoard)
         {
-            Recording = CaptureStep = false;
+            Recording = _captureStep = false;
             if (leftBoard && _pending && Length != 0) Playing = true;
         }
 
@@ -63,7 +112,7 @@ namespace Kunio.Game.Core.Flow
         internal void Clear()
         {
             _cursor = _elapsed = Owner = 0;
-            Playing = _pending = Recording = CaptureStep = false;
+            Playing = _pending = Recording = _captureStep = false;
         }
 
         internal void Save(Span<byte> target)
@@ -73,22 +122,30 @@ namespace Kunio.Game.Core.Flow
             target[2] = (byte)_elapsed;
             target[3] = (byte)(_elapsed >> 8);
             target[4] = (byte)Owner;
-            target[5] = Playing ? (byte)2 : _pending ? (byte)1 : (byte)0;
+            // The longest half fits a 16-bit source count. At 4x playback the
+            // elapsed console clock needs two more bits alongside the phase.
+            int phase = Playing ? 2 : _pending ? 1 : 0;
+            target[5] = (byte)(phase | (_elapsed >> 16) << 2);
         }
 
-        internal void Load(ReadOnlySpan<byte> data, bool extended)
+        internal void Load(ReadOnlySpan<byte> data, bool extended, bool validateOnly = false)
         {
-            int cursor = data[0] | data[1] << 8, elapsed = data[2] | data[3] << 8;
-            if (cursor >= 2 * Capacity || elapsed > Capacity * Slowdown || elapsed > cursor * Slowdown ||
-                data[4] > (extended ? HumanControl.Humans : ClassicPadPoll.PadCount) || data[5] > 2 ||
-                (data[5] != 2 && elapsed != 0) || (data[5] == 0 && data[4] != 0))
+            int cursor = data[0] | data[1] << 8, elapsed = data[2] | data[3] << 8 | (data[5] >> 2) << 16;
+            int phase = data[5] & 3;
+            // ClassicMatch(rom, snapshot) loads before the object initializer attaches
+            // the match rules. Both window types are possible until then.
+            if ((_configured && !IsLastShot && (cursor >= 2 * Capacity || elapsed > _window * Slowdown)) ||
+                elapsed > cursor * Slowdown ||
+                data[4] > (extended ? HumanControl.Humans : ClassicPadPoll.PadCount) || phase > 2 ||
+                (phase != 2 && elapsed != 0) || (phase == 2 && cursor == 0) || (phase == 0 && data[4] != 0))
                 throw new ArgumentException("Invalid goal replay state.");
+            if (validateOnly) return;
             _cursor = cursor;
             _elapsed = elapsed;
             Owner = data[4];
-            _pending = data[5] != 0;
-            Playing = data[5] == 2;
-            Recording = CaptureStep = false;
+            _pending = phase != 0;
+            Playing = phase == 2;
+            Recording = _captureStep = false;
         }
     }
 }

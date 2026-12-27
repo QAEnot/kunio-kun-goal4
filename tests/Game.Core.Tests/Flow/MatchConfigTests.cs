@@ -64,6 +64,8 @@ public sealed class MatchConfigTests
         byte[] bytes = new MatchConfig(viewRule: ClassicViewRule.Fill).ToBytes();
         byte[] v1 = (byte[])bytes.Clone(); v1[0] = 1;
         Assert.Throws<FormatException>(() => MatchConfig.Read(v1));
+        byte[] v7 = (byte[])bytes.Clone(); v7[0] = 7;
+        Assert.Throws<FormatException>(() => MatchConfig.Read(v7));
         byte[] v6 = (byte[])bytes.Clone(); v6[0] = 6;
         Assert.Throws<FormatException>(() => MatchConfig.Read(v6));
         byte[] v2 = (byte[])bytes.Clone(); v2[0] = 2;
@@ -109,10 +111,23 @@ public sealed class MatchConfigTests
         }
     }
 
+    [Fact]
+    public void PrimeUsesTheFourthLevelWithoutRenumberingOldSettings()
+    {
+        BotSpeed[] levels = [BotSpeed.Normal, BotSpeed.Medium, BotSpeed.Hard, BotSpeed.Prime];
+        for (int i = 0; i < levels.Length; i++)
+        {
+            byte[] bytes = new MatchConfig(botSpeed: levels[i]).ToBytes();
+            Assert.Equal(i, bytes[9]);
+            Assert.Equal(levels[i], new MatchRules(MatchConfig.Read(bytes)).BotSpeed);
+        }
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MatchRules(120, true, 30, false, botSpeed: (BotSpeed)4));
+    }
+
     /// <summary>The layout is part of the network protocol: a change must bump the version.</summary>
     [Fact]
     public void DefaultBytesAreStable() => Assert.Equal(
-        "0701010003" + "1E00" + "7800" + "0000" + "0000010000" + "000100" + "00000102030405010000000000" + "01" + "00000102030405020000000000" + "02" + "05" + "14" + "01" + "01" + "01",
+        "0801010003" + "1E00" + "7800" + "0000" + "0000010000" + "000100" + "00000102030405010000000000" + "01" + "00000102030405020000000000" + "02" + "0504" + "05" + "14" + "01" + "01" + "01",
         Convert.ToHexString(new MatchConfig().ToBytes()));
 
     [Fact]
@@ -133,7 +148,7 @@ public sealed class MatchConfigTests
         { "host", () => new MatchConfig(hostTeam: 2) },
         { "half short", () => new MatchConfig(halfSeconds: 59) },
         { "half long", () => new MatchConfig(halfSeconds: 601) },
-        { "bots", () => new MatchConfig(botSpeed: (BotSpeed)3) },
+        { "bots", () => new MatchConfig(botSpeed: (BotSpeed)4) },
         { "humidity step", () => new MatchConfig(humidity: 30) },
         { "humidity", () => new MatchConfig(humidity: 120) },
         { "rain", () => new MatchConfig(rain: 5) },

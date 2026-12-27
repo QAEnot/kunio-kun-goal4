@@ -48,7 +48,8 @@ public sealed class MessageCodecTests
         int team0 = random.Next(MatchConfig.TeamCount), team1 = (team0 + 1 + random.Next(MatchConfig.TeamCount - 1)) % MatchConfig.TeamCount;
         return new MatchConfig(humans0: random.Next(7), humans1: random.Next(7), overtimeSeconds: random.Next(30, 601),
             halfSeconds: random.Next(120, 601), humidity: 20 * random.Next(6), rain: random.Next(5), wind: random.Next(5),
-            team0: team0, team1: team1, viewRule: (ClassicViewRule)random.Next(3));
+            team0: team0, team1: team1, viewRule: (ClassicViewRule)random.Next(3),
+            replaySeconds: random.Next(2, 6), replaySlowdown: random.Next(1, 5));
     }
 
     // E20.e: random match kits (every colour kind, names up to 16 characters).
@@ -270,7 +271,7 @@ public sealed class MessageCodecTests
         Assert.Equal(5, Size(new ServerNotice(NoticeKind.Shutdown, 60, "")));
         Assert.Equal(133, Size(new ServerNotice(NoticeKind.Info, 0, new string('n', ServerNotice.MaxTextBytes))));
         Assert.Equal(1 + MatchConfig.Size + Series.Size + 130 + 4 + 2 + 8 + 4 + 2, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0)));
-        Assert.Equal(221, 1 + MatchConfig.Size + Series.Size + 130 + 4 + 2 + 8 + 4 + 2);        // E20.e: + 130..162 bytes of kits, E20.k: + 4 of picks, E7.m: + 2 mod teams, E32.f: + 1 skill rule, E38.a: + 1 simulation FPS, E22.af: + 1 target
+        Assert.Equal(223, 1 + MatchConfig.Size + Series.Size + 130 + 4 + 2 + 8 + 4 + 2);        // E20.e: + 130..162 bytes of kits, E20.k: + 4 of picks, E7.m: + 2 mod teams, E32.f: + 1 skill rule, E38.a: + 1 simulation FPS, E22.af: + 1 target, E44.c: + 2 replay timing
         for (int n = 1; n <= Input.MaxPads; n++) Assert.Equal(11 + n, Size(new Input(1, 0, new byte[n], -1)));
         for (int n = 1; n <= Confirmed.MaxSteps; n++)
         {
@@ -289,9 +290,9 @@ public sealed class MessageCodecTests
         string longName = new('k', MatchKits.MaxNameLength);
         var longestKits = new MatchKits(Kit.Original, Kit.Original, Kit.Original, Kit.Original, longName, longName);
         Assert.Equal(162, longestKits.ByteCount);
-        Assert.Equal(169 + 162 + 21 + 3 + 2, Size(new LobbyState(0, new LobbySlot[12], 0, new byte[32], new MatchConfig(), new Series(1), LobbyPhase.Room, longest, longestKits)));
-        Assert.Equal(221 + 32, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0, longestKits)));
-        _output.WriteLine($"Start 221..253, LobbyState ≤ 387 (draft 21..53, E7.m mod teams 3; MatchConfig {MatchConfig.Size}, Series {Series.Size}, kits 130..162)");
+        Assert.Equal(171 + 162 + 21 + 3 + 2, Size(new LobbyState(0, new LobbySlot[12], 0, new byte[32], new MatchConfig(), new Series(1), LobbyPhase.Room, longest, longestKits)));
+        Assert.Equal(223 + 32, Size(new Start(new MatchConfig(), new Series(1), 0, 0, 0, longestKits)));
+        _output.WriteLine($"Start 223..255, LobbyState ≤ 389 (draft 21..53, E7.m mod teams 3; MatchConfig {MatchConfig.Size}, Series {Series.Size}, kits 130..162)");
 
         Assert.Equal(Generators.Count, Enum.GetValues<MessageType>().Length);
         var unreliable = new[] { MessageType.Input, MessageType.Confirmed, MessageType.Ping, MessageType.PlayerPings };

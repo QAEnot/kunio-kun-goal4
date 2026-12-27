@@ -50,6 +50,8 @@ public sealed class RoomSettingsScreen : UiScreen
     public int Shots { get; private set; }
     public int Skills { get; private set; }
     public bool GoalReplays { get; private set; }
+    public int ReplaySeconds { get; private set; }
+    public int ReplaySlowdown { get; private set; }
     public int SimulationFps { get; private set; }
 
     public UiOptionGrid ModeGrid { get; private set; } = null!;
@@ -82,6 +84,8 @@ public sealed class RoomSettingsScreen : UiScreen
         Shots = Array.IndexOf(SettingsMenuScreen.ShotRules, c.ShotRule);
         SimulationFps = c.SimulationFps;
         GoalReplays = c.GoalReplays;
+        ReplaySeconds = c.ReplaySeconds;
+        ReplaySlowdown = c.ReplaySlowdown;
         Skills = Array.IndexOf(SettingsMenuScreen.SkillRules, c.SkillRule);
     }
 
@@ -123,7 +127,7 @@ public sealed class RoomSettingsScreen : UiScreen
             { Y = 102, ValueX = 184 };
         HalfRow.Changed += v => Minutes = v + min;
         Add(HalfRow);
-        var speed = new UiValueRow(t["net.settings.bots"], [t["match.bot.normal"], t["match.bot.medium"], t["match.bot.hard"]], BotSpeed)
+        var speed = new UiValueRow(t["net.settings.bots"], MatchSettingsScreen.BotNames(t), BotSpeed)
             { Y = 117, ValueX = 152 };
         speed.Changed += v => BotSpeed = v;
         Add(speed);
@@ -138,24 +142,31 @@ public sealed class RoomSettingsScreen : UiScreen
 
     private void BuildConditions(Strings t)
     {
-        void Choice(int y, string label, string[] values, int index, Action<int> set, bool enabled = true)
+        UiValueRow Choice(int y, string label, string[] values, int index, Action<int> set, bool enabled = true)
         {
             var row = new UiValueRow(t[label], values, index) { Y = y, ValueX = 152, Enabled = enabled };
             row.Changed += set;
             Add(row);
+            return row;
         }
         string[] levels = [t["weather.off"], t["weather.light"], t["weather.medium"], t["weather.strong"]];
         string[] frequency = [t["weather.off"], t["weather.rare"], t["weather.medium"], t["weather.often"]];
-        Choice(49, "weather.rain", [.. levels, t["weather.downpour"]], _rain, v => _rain = v);
-        Choice(67, "weather.wind", [.. levels, t["weather.storm"]], _wind, v => _wind = v);
-        Choice(85, "weather.surface", [t["weather.grass"], t["weather.ground"], t["weather.sand"]], _surface, v => _surface = v);
-        Choice(103, "weather.lightning", frequency, _lightning, v => _lightning = v);
-        Choice(121, "weather.tornado", frequency, _tornado, v => _tornado = v);
-        Choice(145, "teams.autoban", Enumerable.Range(0, MatchConfig.MaxAutoban + 1).Select(i => i.ToString()).ToArray(),
+        Choice(44, "weather.rain", [.. levels, t["weather.downpour"]], _rain, v => _rain = v);
+        Choice(58, "weather.wind", [.. levels, t["weather.storm"]], _wind, v => _wind = v);
+        Choice(72, "weather.surface", [t["weather.grass"], t["weather.ground"], t["weather.sand"]], _surface, v => _surface = v);
+        Choice(86, "weather.lightning", frequency, _lightning, v => _lightning = v);
+        Choice(100, "weather.tornado", frequency, _tornado, v => _tornado = v);
+        Choice(118, "teams.autoban", Enumerable.Range(0, MatchConfig.MaxAutoban + 1).Select(i => i.ToString()).ToArray(),
             _bans, v => _bans = v, !_career && !_hasGames && Mode == (int)MatchMode.Minibattle);
-        Choice(163, "menu.host", ["1P", "2P"], _host, v => _host = v, !_career);
-        Choice(181, "ui.switch", [t["menu.no"], t["menu.yes"]], _select ? 1 : 0, v => _select = v == 1, !_career);
-        Choice(197, "settings.goal_replays", [t["menu.no"], t["menu.yes"]], GoalReplays ? 1 : 0, v => GoalReplays = v == 1);
+        Choice(132, "menu.host", ["1P", "2P"], _host, v => _host = v, !_career);
+        Choice(146, "ui.switch", [t["menu.no"], t["menu.yes"]], _select ? 1 : 0, v => _select = v == 1, !_career);
+        var toggle = Choice(166, "settings.goal_replays", [t["menu.no"], t["menu.yes"]], GoalReplays ? 1 : 0, v => GoalReplays = v == 1);
+        var seconds = Choice(181, "settings.replay_seconds", SettingsMenuScreen.ReplayTimes(t),
+            Array.IndexOf(SettingsMenuScreen.ReplayWindows, ReplaySeconds), v => ReplaySeconds = SettingsMenuScreen.ReplayWindows[v], GoalReplays);
+        var slowdown = Choice(196, "settings.replay_slowdown", SettingsMenuScreen.ReplaySpeeds,
+            ReplaySlowdown - GoalReplay.MinSlowdown, v => ReplaySlowdown = v + GoalReplay.MinSlowdown, GoalReplays);
+        toggle.ValueX = seconds.ValueX = slowdown.ValueX = 132;
+        toggle.Changed += _ => seconds.Enabled = slowdown.Enabled = GoalReplays;
     }
 
     private UiToggle _penalties = null!, _overtime = null!;
@@ -199,7 +210,8 @@ public sealed class RoomSettingsScreen : UiScreen
     public MatchConfig ToConfig() => MatchConfigs.With(_base, mode: (MatchMode)Mode, overtime: Overtime, penalties: Penalties,
         halfSeconds: Minutes * 60, botSpeed: (Kunio.Game.Core.Flow.BotSpeed)BotSpeed, humidity: Humidity * 20, viewRule: Views[View],
         shotRule: SettingsMenuScreen.ShotRules[Shots], skillRule: SettingsMenuScreen.SkillRules[Skills],
-        simulationFps: SimulationFps, winTarget: WinTarget, goalReplays: GoalReplays, hostTeam: _host, selectSwitch: _select,
+        simulationFps: SimulationFps, winTarget: WinTarget, goalReplays: GoalReplays,
+        replaySeconds: ReplaySeconds, replaySlowdown: ReplaySlowdown, hostTeam: _host, selectSwitch: _select,
         rain: _rain, wind: _wind, surface: (FieldSurface)_surface, lightning: _lightning, tornado: _tornado,
         autobanCount: _career ? _base.AutobanCount : Mode == (int)MatchMode.Minibattle ? _bans : 0);
 
