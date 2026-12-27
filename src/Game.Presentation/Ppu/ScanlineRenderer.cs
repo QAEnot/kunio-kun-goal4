@@ -3,8 +3,8 @@ using System;
 namespace Kunio.Game.Presentation.Ppu
 {
     /// <summary>
-    /// Renders a frame dot by dot in the order of the NES PPU, so register changes in the middle of a
-    /// line or of the frame take effect where they do on hardware (the HUD split rewrites fine X,
+    /// Renders a frame in NES PPU order. Lines with raster writes run dot by dot so register changes in the middle of a
+    /// line or frame take effect where they do on hardware (the HUD split rewrites fine X,
     /// PPUCTRL, v and CHR banks during lines 184/185). A hook is called before every dot of the
     /// pre-render and visible lines; the caller applies its register accesses there.
     ///
@@ -32,7 +32,7 @@ namespace Kunio.Game.Presentation.Ppu
         public ScanlineRenderer(PpuState state) => _state = state ?? throw new ArgumentNullException(nameof(state));
 
         /// <summary>Lines 0..n−1 are not output (their pixels keep the previous frame's values), and their sprites are not
-        /// evaluated; the PPU state (fetches, scroll, v) still advances dot by dot. For a client that draws those lines
+        /// evaluated. Scroll and fetch state still advance. For a client that draws those lines
         /// from other layers (E11.f). 0 = every line.</summary>
         public int SkipOutputLines { get; set; }
 
@@ -44,7 +44,11 @@ namespace Kunio.Game.Presentation.Ppu
         internal int StandX, StandY;
 
         /// <summary>Renders lines -1 (pre-render) to 239.</summary>
-        public void RenderFrame(PpuFrame frame, DotHook? hook)
+        public void RenderFrame(PpuFrame frame, DotHook? hook) =>
+            RenderFrame(frame, hook, -1, PpuFrame.Height - 1);
+
+        // Only a caller that knows every raster access up front may narrow the hook interval.
+        internal void RenderFrame(PpuFrame frame, DotHook? hook, int firstHookLine, int lastHookLine)
         {
             if (frame is null) throw new ArgumentNullException(nameof(frame));
             Array.Clear(_sprites, 0, _sprites.Length);
@@ -58,7 +62,57 @@ namespace Kunio.Game.Presentation.Ppu
                 Array.Clear(frame.BackgroundOpaque, 0, frame.BackgroundOpaque.Length);
                 return;
             }
-            for (int line = -1; line < PpuFrame.Height; line++) RenderLine(frame, line, hook);
+            if (hook == null) firstHookLine = PpuFrame.Height;
+            for (int line = -1; line < PpuFrame.Height; line++)
+            {
+                DotHook? active = line >= firstHookLine && line <= lastHookLine ? hook : null;
+                // A late $2006 write can take effect on the next line, beyond the IRQ.
+                if (active != null || _state.PendingVDots != 0)
+                    RenderLine(frame, line, active);
+                else
+                    RenderStableLine(frame, line, firstHookLine);
+            }
+        }
+
+        // No register changes on this line. All 32 fetch groups can complete before
+        // output: slots 0 and 1 still hold the previous line's prefetch.
+        private void RenderStableLine(PpuFrame frame, int line, int firstHookLine)
+        {
+            PpuState s = _state;
+            int next = line + 1;
+            bool output = line >= 0 && line >= SkipOutputLines;
+            if (s.RenderingEnabled)
+            {
+                // Skipped lines never read the tile window. Populate it before a hook
+                // can interrupt a later fetch, and preserve the final frame's latches.
+                if (output || next >= firstHookLine || next == PpuFrame.Height)
+                    for (int slot = 2; slot < 34; slot++) FetchTile(slot);
+            }
+            if (output)
+            {
+                int row = line * PpuFrame.Width;
+                for (int x = 0; x < PpuFrame.Width; x++) Output(frame, row, x);
+            }
+
+            // The dot-257 horizontal copy replaces the coarse X advances. Pre-render
+            // also copies all vertical bits, so its final scroll is exactly t.
+            if (line < 0) s.BeginFrame();
+            else s.EndLine();
+            if (next < PpuFrame.Height && next >= SkipOutputLines)
+                SpriteRenderer.Evaluate(s, next, _sprites);
+            if (s.RenderingEnabled)
+            {
+                FetchTile(0);
+                FetchTile(1);
+            }
+        }
+
+        private void FetchTile(int slot)
+        {
+            FetchName();
+            FetchAttribute();
+            FetchLow();
+            FetchHigh(slot);
         }
 
         private void RenderLine(PpuFrame frame, int line, DotHook? hook)
@@ -75,11 +129,11 @@ namespace Kunio.Game.Presentation.Ppu
                 {
                     if (visible && line >= SkipOutputLines) Output(frame, row, dot - 1);
                     if (rendering) Fetch(2 + ((dot - 1) >> 3), (dot - 1) & 7);
-                    if (dot == 256 && rendering) IncrementY();
+                    if (dot == 256 && rendering) s.IncrementY();
                 }
                 else if (dot == 257)
                 {
-                    if (rendering) s.V = (s.V & ~0x041F) | (s.T & 0x041F);
+                    if (rendering) s.CopyHorizontal();
                     int next = line + 1;
                     if (next < PpuFrame.Height && next >= SkipOutputLines) SpriteRenderer.Evaluate(s, next, _sprites);
                 }
@@ -97,31 +151,42 @@ namespace Kunio.Game.Presentation.Ppu
         // One dot of an 8-dot fetch group for window slot `slot` (0/1 prefetch, 2..33 during the line).
         private void Fetch(int slot, int phase)
         {
-            PpuState s = _state;
-            int v = s.V;
             switch (phase)
             {
-                case 1:
-                    _nextTable = s.Vram[s.VramIndex(0x2000 | (v & 0x0FFF))];
-                    if (Skin != null) _nextTable = Kunio.Game.Presentation.Modern.StadiumArt.Tile(_nextTable, (v >> 5) & 0x1F);
-                    break;
-                case 3:
-                    int attribute = s.Vram[s.VramIndex(0x23C0 | (v & 0x0C00) | ((v >> 4) & 0x38) | ((v >> 2) & 0x07))];
-                    _nextAttribute = (attribute >> (((v >> 4) & 0x04) | (v & 0x02))) & 3;
-                    break;
-                case 5:
-                    _nextLow = s.ReadChr(((s.Control & 0x10) << 8) | (_nextTable << 4) | ((v >> 12) & 7));
-                    break;
-                case 7:
-                    // Prefetched tiles go to slots 0/1 (no longer needed by the finished line).
-                    _tileLow[slot] = (byte)_nextLow;
-                    _tileHigh[slot] = (byte)s.ReadChr(((s.Control & 0x10) << 8) | (_nextTable << 4) | 8 | ((v >> 12) & 7));
-                    _tilePalette[slot] = (byte)_nextAttribute;
-                    _tileId[slot] = (byte)_nextTable;
-                    _tileRow[slot] = (byte)((v >> 12) & 7);
-                    s.V = (v & 0x1F) == 0x1F ? (v & ~0x1F) ^ 0x0400 : v + 1;
-                    break;
+                case 1: FetchName(); break;
+                case 3: FetchAttribute(); break;
+                case 5: FetchLow(); break;
+                case 7: FetchHigh(slot); break;
             }
+        }
+
+        private void FetchName()
+        {
+            int v = _state.V;
+            _nextTable = _state.Vram[_state.VramIndex(0x2000 | (v & 0x0FFF))];
+            if (Skin != null) _nextTable = Kunio.Game.Presentation.Modern.StadiumArt.Tile(_nextTable, (v >> 5) & 0x1F);
+        }
+
+        private void FetchAttribute()
+        {
+            int v = _state.V;
+            int attribute = _state.Vram[_state.VramIndex(0x23C0 | (v & 0x0C00) | ((v >> 4) & 0x38) | ((v >> 2) & 7))];
+            _nextAttribute = (attribute >> (((v >> 4) & 4) | (v & 2))) & 3;
+        }
+
+        private int PatternAddress => ((_state.Control & 0x10) << 8) | (_nextTable << 4) | ((_state.V >> 12) & 7);
+
+        private void FetchLow() => _nextLow = _state.ReadChr(PatternAddress);
+
+        private void FetchHigh(int slot)
+        {
+            int v = _state.V;
+            _tileLow[slot] = (byte)_nextLow;
+            _tileHigh[slot] = _state.ReadChr(PatternAddress | 8);
+            _tilePalette[slot] = (byte)_nextAttribute;
+            _tileId[slot] = (byte)_nextTable;
+            _tileRow[slot] = (byte)((v >> 12) & 7);
+            _state.V = (v & 0x1F) == 0x1F ? (v & ~0x1F) ^ 0x0400 : v + 1;
         }
 
         private void Output(PpuFrame frame, int row, int x)
@@ -152,22 +217,6 @@ namespace Kunio.Game.Presentation.Ppu
             }
 
             frame.Pixels[row + x] = colour;
-        }
-
-        private void IncrementY()
-        {
-            int v = _state.V;
-            if ((v & 0x7000) != 0x7000) v += 0x1000;
-            else
-            {
-                v &= ~0x7000;
-                int y = (v >> 5) & 0x1F;
-                if (y == 29) { y = 0; v ^= 0x0800; }
-                else if (y == 31) y = 0;
-                else y++;
-                v = (v & ~0x03E0) | (y << 5);
-            }
-            _state.V = v;
         }
     }
 }

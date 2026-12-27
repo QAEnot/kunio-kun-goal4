@@ -135,4 +135,41 @@ public class GoalReplayTests
         Assert.Equal(match.Ram[0x55A], match.Ram[0x700]);
         Assert.Equal(0, match.Replay.Length);
     }
+
+    [SkippableTheory]
+    [InlineData(0, 0x80)]
+    [InlineData(3, 0x10)]
+    public void LocalCpuSpectatorCanSkipEachGoalPhaseWithAFreshPress(int pad, byte button)
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        var config = new MatchConfig(0, 0, halfSeconds: 600);
+        var match = MatchStarter.Start(config, rom, 7).Match(rom, new MatchRules(config));
+        var pads = new byte[12];
+        for (int i = 0; i < 10000 && !(match.Ram[0x59] == 3 && (match.Ram[0x5C] & 2) != 0); i++)
+            match.Step(pads);
+        Assert.Equal(3, match.Ram[0x59]);
+        var score = match.Ram[0x52E..0x530].ToArray();
+        pads[pad] = button;
+        match.Step(pads);
+        Assert.Equal(0xFF, match.Ram[0x5E2]);
+        for (int i = 0; i < 80 && !(match.Ram[0x59] == 5 && match.Ram[0x5E2] >= 3); i++)
+            match.Step(pads);
+        Assert.Equal(5, match.Ram[0x59]);
+        Assert.InRange(match.Ram[0x5E2], 3, 4);
+        pads[pad] = 0;
+        match.Step(pads);
+        pads[pad] = button;
+        for (int i = 0; i < 80 && !match.Replay.Playing; i++) match.Step(pads);
+        Assert.True(match.Replay.Playing);
+        match.Step(pads);
+        Assert.True(match.Replay.Playing);
+        pads[pad] = 0;
+        match.Step(pads);
+        pads[pad] = button;
+        match.Step(pads);
+        Assert.False(match.Replay.Playing);
+        Assert.Equal(1, match.Ram[0x59]);
+        Assert.Equal(score, match.Ram[0x52E..0x530].ToArray());
+    }
 }

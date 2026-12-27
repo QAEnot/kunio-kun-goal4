@@ -236,4 +236,27 @@ public sealed class FieldNumbersTests
         FieldNumbers.Draw(ram, humans, view, W, H, 0, 0);
         Assert.All(view, b => Assert.Equal(0, b));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OtherPlayersCannotMoveALocalLabel(bool replacement)
+    {
+        var ram = Ram(3, 40, 80, 0);
+        ram[0x568] = 3;
+        var rules = new MatchRules(new MatchConfig(1, 0));
+        SpritePart Part(int owner) => replacement ? SpritePart.T358(38, 31, 0, 0, (byte)owner)
+            : new SpritePart(38, 31, 1, 0, owner);
+        byte[] Draw(params SpritePart[] parts)
+        {
+            var pixels = new byte[W * H];
+            FieldNumbers.Draw(ram, null, pixels, W, H, 0, 0, [1], compact: true, parts: parts, rules: rules);
+            return pixels;
+        }
+
+        var alone = Draw();
+        Assert.Contains(Hud.Text, alone);
+        Assert.Equal(alone, Draw(Part(2)));
+        Assert.NotEqual(alone, Draw(Part(3)));
+    }
 }

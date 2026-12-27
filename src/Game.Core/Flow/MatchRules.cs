@@ -45,11 +45,14 @@ namespace Kunio.Game.Core.Flow
         {
             HostTeam = config.HostTeam;
             GoalReplays = config.GoalReplays;
+            _cpuOnly = config.Humans(0) == 0 && config.Humans(1) == 0;
         }
 
         /// <summary>Logical team on RAM side zero. Used to keep labels stable when the two sides swap.</summary>
         public int HostTeam { get; }
         public bool GoalReplays { get; }
+        private readonly bool _cpuOnly;
+        public bool LocalCpuVsCpu => _cpuOnly && !Netplay;
 
         /// <summary>Shared by the network simulation and the client's picture, including after a snapshot restore.</summary>
         public static MatchRules ForNetplay(MatchConfig config, bool japanCareer = false)

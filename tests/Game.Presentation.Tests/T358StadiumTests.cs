@@ -303,4 +303,40 @@ public sealed class T358StadiumTests(ITestOutputHelper output)
         Assert.True(checkedFrames > 150, $"only {checkedFrames} band frames");
         output.WriteLine($"GOAL! band: {checkedFrames} frames equal to T358's.");
     }
+
+    [SkippableFact]
+    public void DrawAfterBothOvertimeHalvesUsesTheModernWalkBeforePenalties()
+    {
+        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
+        var rom = new ClassicPrgRom(LocalAssets.Rom!.Prg, LocalAssets.Rom.Chr);
+        var hack = T358Rom();
+        var image = Core.Sprites.T358SpriteImage.Parse(T358Sprites.PackFile(hack));
+        var config = new MatchConfig(1, 0, overtime: true, penalties: true);
+        byte[] ram = MatchStarter.Start(config, rom, 7).Ram.ToArray();
+        var p = new ClassicPresentation(LocalAssets.Rom.Chr)
+        {
+            Stadium = Art(hack),
+            Sprites = new SpriteLayer { Players = T358Players.WithDefaultKits(image, new byte[192]) }
+        };
+        p.StepState.Rules = new MatchRules(config);
+        p.InterruptsFromState(ram);
+        var pads = new byte[4];
+        p.Step(ram, rom, pads, _ => { });
+        ram[0x559] = 3;
+        ram[0x52E] = ram[0x52F] = 2;
+        ram[0x59] = 3;
+        ram[0x5C] = 0x40;
+        ram[0x5E2] = 0x40;
+        int visible = 0;
+        for (int i = 0; i < 360 && (ram[0x57] & 0x20) == 0; i++)
+            p.Step(ram, rom, pads, picture =>
+            {
+                if (ram[0x59] != 0x0C) return;
+                Assert.Equal(2, ram[0x52E]);
+                Assert.Equal(2, ram[0x52F]);
+                if (picture.Pixels.Any(v => v >= T358Players.FirstColour)) visible++;
+            });
+        Assert.True(visible > 0);
+        Assert.NotEqual(0, ram[0x57] & 0x20);
+    }
 }

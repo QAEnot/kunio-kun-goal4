@@ -164,6 +164,15 @@ namespace Kunio.Game.Presentation.Ppu
         public void EndLine()
         {
             if (!RenderingEnabled) return;
+            IncrementY();
+            CopyHorizontal();
+        }
+
+        // A dot hook can change t or rendering between these two operations.
+        internal void CopyHorizontal() => V = (V & ~0x041F) | (T & 0x041F);
+
+        internal void IncrementY()
+        {
             int v = V;
             if ((v & 0x7000) != 0x7000) v += 0x1000;
             else
@@ -175,7 +184,7 @@ namespace Kunio.Game.Presentation.Ppu
                 else y++;
                 v = (v & ~0x03E0) | (y << 5);
             }
-            V = (v & ~0x041F) | (T & 0x041F);
+            V = v;
         }
     }
 }

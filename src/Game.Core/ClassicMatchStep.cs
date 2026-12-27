@@ -76,7 +76,7 @@ namespace Kunio.Game.Core
                     Span<byte> inputs = stackalloc byte[ClassicPadPoll.PadCount];
                     host.ReadPads(inputs);
                     ClassicPadPoll.Poll(ram, inputs);
-                    if (replay.Continue(ram, state.Humans))
+                    if (!SpectatorSkip(state) && replay.Continue(ram, state.Humans))
                     {
                         // Leave gameplay, weather and the random stream at the kickoff boundary.
                         int frames = host.Frames(ram);
@@ -174,6 +174,16 @@ namespace Kunio.Game.Core
             if (setPiece && ram[0x59] != 6 && ClassicStepState.Current?.Humans is { } humans) Flow.HumanSetPiece.GiveBack(ram, humans);
         }
 
+        // A CPU-only local match has an extended line-up with no RAM pad residents.
+        // HumanWindow.Poll still records edges. Never route them to a player or a network room.
+        private static bool SpectatorSkip(ClassicStepState? state)
+        {
+            if (state?.Rules?.LocalCpuVsCpu != true || state.Humans == null) return false;
+            for (int pad = 1; pad <= ClassicPadPoll.PadCount; pad++)
+                if ((state.Humans.Record(pad)[1] & 0x90) != 0) return true;
+            return false;
+        }
+
         private static void SubScreen(Span<byte> ram, ClassicPrgRom rom, IClassicStepHost host)
         {
             switch (ram[0x59])
@@ -262,7 +272,8 @@ namespace Kunio.Game.Core
             bool end;
             if (ram[0x5E2] < 0x40)
             {
-                end = (ram[0x08] & 0x30) != 0;
+                end = (ram[0x08] & 0x30) != 0 ||
+                    ((ram[0x5C] & 0x02) != 0 && SpectatorSkip(ClassicStepState.Current));
                 if (!end) ram[0x5E2]++;
             }
             else end = ram[0x5E2] != 0xFF;
@@ -317,6 +328,7 @@ namespace Kunio.Game.Core
             if (ram[0x5E2] == 0) ram[0x5E8] = ram[0x5EC];                       // C79A
             ram[0x5E2]++;
             bool skip = (ram[0x08] & 0x30) != 0 ||
+                        (ram[0x59] == 5 && SpectatorSkip(ClassicStepState.Current)) ||
                         (ram[0x59] != 0x05 && (ram[0x08] & 0xC0) != 0) ||
                         ram[0x5E2] >= 0xF0;
             if (!skip) return;

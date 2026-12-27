@@ -12,13 +12,10 @@ public class Menu6HelpersTests(ITestOutputHelper output)
 {
     private const int Cases = 2000;
 
-    private static ClassicPrgRom Prg() => new(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
-
     private SortedSet<string> Compare(string name, ushort entry, Func<Random, byte[]> image, Func<byte[], string> core,
         ushort? stopAt = null, bool ppu = false)
     {
-        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
-        var runner = new SubroutineRunner(LocalAssets.Rom!) { StopAt = stopAt, Ppu = ppu, NmiAt = ppu ? new HashSet<ushort> { 0xECBF } : null };
+        var runner = new SubroutineRunner(MenuTestAssets.RequireRom()) { StopAt = stopAt, Ppu = ppu, NmiAt = ppu ? new HashSet<ushort> { 0xECBF } : null };
         var random = new Random(entry);
         var paths = new SortedSet<string>();
         for (int i = 0; i < Cases; i++)
@@ -50,7 +47,7 @@ public class Menu6HelpersTests(ITestOutputHelper output)
     [SkippableFact]
     public void TablesMatchRom()
     {
-        var prg = Prg();
+        var prg = MenuTestAssets.Prg();
         var paths = Compare("94C2", 0x9361, r => Image(r, 0, 9),
             m => { int s = m[0x5C9]; ClassicMenu6Helpers.Tables(m, prg); return $"state {s}"; }, stopAt: 0x9364);
         Assert.Equal(States(0, 9).OrderBy(s => s, StringComparer.Ordinal), paths);
@@ -59,7 +56,7 @@ public class Menu6HelpersTests(ITestOutputHelper output)
     [SkippableFact]
     public void CursorFromRowMatchesRom()
     {
-        var prg = Prg();
+        var prg = MenuTestAssets.Prg();
         var paths = Compare("955D", 0x955D, r => Image(r, 0, 9),
             m => { int s = m[0x5C9]; ClassicMenu6Helpers.CursorFromRow(m, prg); return $"state {s}"; });
         Assert.Equal(States(0, 9).OrderBy(s => s, StringComparer.Ordinal), paths);
@@ -68,7 +65,7 @@ public class Menu6HelpersTests(ITestOutputHelper output)
     [SkippableFact]
     public void RowFromCursorMatchesRom()
     {
-        var prg = Prg();
+        var prg = MenuTestAssets.Prg();
         var paths = Compare("95E6", 0x95E6, r => Image(r, 0, 9),
             m => { int s = m[0x5C9]; ClassicMenu6Helpers.RowFromCursor(m, prg); return $"state {s}"; });
         Assert.Equal(States(0, 9).OrderBy(s => s, StringComparer.Ordinal), paths);
@@ -77,7 +74,7 @@ public class Menu6HelpersTests(ITestOutputHelper output)
     [SkippableFact]
     public void RowTextMatchesRom()
     {
-        var prg = Prg();
+        var prg = MenuTestAssets.Prg();
         var paths = Compare("96AA", 0x96AA, r => Image(r, 2, 9),
             m => { int s = m[0x5C9]; ClassicMenu6Helpers.RowText(m, prg); return $"state {s}"; });
         Assert.Equal(States(2, 9).OrderBy(s => s, StringComparer.Ordinal), paths);
@@ -88,7 +85,7 @@ public class Menu6HelpersTests(ITestOutputHelper output)
     [SkippableFact]
     public void SetupMatchesRom()
     {
-        var prg = Prg();
+        var prg = MenuTestAssets.Prg();
         var paths = Compare("9396", 0x9396, r =>
         {
             var m = Image(r, 0, 9);

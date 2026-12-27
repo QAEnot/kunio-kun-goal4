@@ -50,7 +50,7 @@ public class HeadlessFullMatchPerformanceTests(ITestOutputHelper output)
                 foreach (byte[] pads in reference.Pads) match.Step(pads);
                 long ticks = Stopwatch.GetTimestamp() - ticksBefore;
                 long bytes = GC.GetAllocatedBytesForCurrentThread() - bytesBefore;
-                Assert.Equal(reference.FinalState, match.Ram.ToArray());
+                Assert.Equal(reference.FinalState, match.SaveState());
                 Assert.Equal(3, match.Ram[0x58]);
                 Assert.True(bytes == 0, $"{context}: {bytes} bytes allocated in {reference.Pads.Length} Step calls.");
                 double speed = reference.Pads.Length * (double)Stopwatch.Frequency / ticks;
@@ -98,7 +98,7 @@ public class HeadlessFullMatchPerformanceTests(ITestOutputHelper output)
             match.Step(pads);
             Assert.True(match.Hash() == reference.Hashes[i], $"{context}: independent RAM hash differs at step {i + 1}.");
         }
-        Assert.Equal(reference.FinalState, match.Ram.ToArray());
+        Assert.Equal(reference.FinalState, match.SaveState());
         Assert.Equal(3, match.Ram[0x58]);
     }
 
@@ -120,7 +120,7 @@ public class HeadlessFullMatchPerformanceTests(ITestOutputHelper output)
             restored.Step(reference.Pads[i]);
             Assert.True(restored.Hash() == reference.Hashes[i], $"{context}: restored RAM hash differs at step {i + 1}.");
         }
-        Assert.Equal(reference.FinalState, restored.Ram.ToArray());
+        Assert.Equal(reference.FinalState, restored.SaveState());
         Assert.Equal(3, restored.Ram[0x58]);
     }
 }

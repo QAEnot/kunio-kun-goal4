@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Godot;
+using Kunio.Client.Audio;
 using Kunio.Client.Input;
 using Kunio.Client.Loop;
 using Kunio.Client.Settings;
@@ -55,8 +56,39 @@ internal sealed partial class ClientSmoke
         if (System.Environment.GetEnvironmentVariable("KUNIO_REPLAY_TEST") == "1") GoalReplaySmoke();
     }
 
+    private static void ReplayLevels(byte cue)
+    {
+        var rom = KunioSession.Prg!;
+        using var normal = new SoundMix(rom, KunioSession.SoundImage, _ => 0);
+        using var quiet = new SoundMix(rom, KunioSession.SoundImage, _ => 0);
+        int request = SoundMix.Request(cue, true, 0, goalReplays: true);
+        normal.Apply(request);
+        quiet.Apply(request);
+        var a = new float[800];
+        var b = new float[800];
+        bool audible = false;
+        for (int frame = 0; frame < 60; frame++)
+        {
+            quiet.BackgroundMusic = frame < 40;
+            normal.Render(a);
+            quiet.Render(b);
+            if (frame < 12 || frame >= 40 && frame < 52) continue;
+            float expected = frame < 40 ? SoundMix.BackgroundLevel : 1;
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (frame < 40 && Math.Abs(a[i]) > 0.00001f) audible = true;
+                if (Math.Abs(b[i] - a[i] * expected) > 0.00001f)
+                    throw new InvalidOperationException($"Unexpected replay mix at cue {cue}, frame {frame}");
+            }
+        }
+        if (!audible && Soundtrack.Preferences.Music > 0) throw new InvalidOperationException($"Silent replay cue {cue}");
+    }
+
     private void GoalReplaySmoke()
     {
+        ReplayLevels(0x0C);
+        ReplayLevels(MenuMusic.Results);
+        GD.Print("KUNIO SMOKE REPLAY goal and highlight levels 25%, restored to 100%");
         var rom = KunioSession.Prg!;
         var config = new MatchConfig(0, 0, halfSeconds: 600, simulationFps: 60, viewRule: Kunio.Game.Core.ClassicViewRule.Classic);
         var start = MatchStarter.Start(config, rom, 2);
@@ -66,6 +98,10 @@ internal sealed partial class ClientSmoke
             { Rules = game.Rules, Teams = start.Teams };
         var pads = new byte[12];
         var history = new ulong[GoalReplay.Capacity];
+        var writes = new System.Collections.Generic.List<int>();
+        using var mix = new SoundMix(rom, KunioSession.SoundImage, _ => 0);
+        display.ObserveAudio(mix);
+        var samples = new float[800];
         var rgbHistory = new ulong[history.Length];
         var palette = new Video.NesPalette(KunioSession.Palette!);
         var local = Video.HighlightSession.Local;
@@ -84,8 +120,13 @@ internal sealed partial class ClientSmoke
             game.Step(pads);
             display.Step(pads);
             if (playing && !game.Ram.SequenceEqual(display.Ram)) throw new InvalidOperationException($"Replay RAM mismatch at {step}");
-            while (display.TryTake(ref pixels, null, colours))
+            while (display.TryTake(ref pixels, writes, colours))
             {
+                foreach (int word in writes)
+                    if (word < 0) mix.Apply(word);
+                mix.Render(samples);
+                if (mix.BackgroundMusic != playing || playing && played >= 12 && mix.MusicLevel != SoundMix.BackgroundLevel)
+                    throw new InvalidOperationException($"Unexpected replay music level at {step}/{played}");
                 if (pitch)
                 {
                     palette.ToRgb(pixels, rgb, display.HasExtraColours ? colours : null);
@@ -109,6 +150,8 @@ internal sealed partial class ClientSmoke
         }
         if (played == 0 || played != expected || game.Ram[0x59] != 1)
             throw new InvalidOperationException($"Replay incomplete {played}/{expected}");
+        for (int i = 0; i < 12; i++) mix.Render(samples);
+        if (mix.MusicLevel != 1) throw new InvalidOperationException("Kickoff music still attenuated");
         GD.Print($"KUNIO SMOKE REPLAY {played} frames match play through goal, kickoff resumed");
         if (clips.Count != 1 || clips[0].Frames != expected / GoalReplay.Slowdown || clips[0].Shootout)
             throw new InvalidOperationException($"Missing regulation clip {clips.Error}");
@@ -182,6 +225,8 @@ internal sealed partial class ClientSmoke
             view.ReadPads = true;
             if (!view.Screen.Pointer(120, 185, click: true)) throw new InvalidOperationException("No highlights link");
             var player = view.GetChildren().OfType<Screens.HighlightView>().Single();
+            var mixer = MenuMusic.Get(view).Mixer;
+            if (mixer?.BackgroundMusic != true) throw new InvalidOperationException("Highlights music at full volume");
             player._Process(0);
             player.Screen.Command(PadBits.A);
             player._Process(20);
@@ -189,12 +234,12 @@ internal sealed partial class ClientSmoke
                 throw new InvalidOperationException("Highlight pause or navigation failed");
             player._Process(0);
             player.Screen.Command(PadBits.B);
-            if (!view.ReadPads) throw new InvalidOperationException("Highlight did not return to results");
+            if (!view.ReadPads || mixer.BackgroundMusic) throw new InvalidOperationException("Highlight did not return to results");
             view.Screen.Command(PadBits.B);
             var next = (Screens.HighlightView)view.GetChild(-1);
             next._Process(0);
             next._Process(21);
-            if (!view.ReadPads) throw new InvalidOperationException("Highlight did not finish automatically");
+            if (!view.ReadPads || mixer.BackgroundMusic) throw new InvalidOperationException("Highlight did not finish automatically");
         }
         finally
         {

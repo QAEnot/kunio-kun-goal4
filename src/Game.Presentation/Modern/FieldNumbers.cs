@@ -55,6 +55,8 @@ namespace Kunio.Game.Presentation.Modern
                                 {
                                     SpritePart p = parts[i];
                                     if (p.Chr < 0 && p.Owner < 0) continue;  // no weather, shadows or ball
+                                    // In local play a passing opponent must not push the label away from its owner.
+                                    if (rules is { Netplay: false } && (p.Chr < 0 ? p.Owner : p.Row) != o) continue;
                                     int y = p.Y + 1 + offsetY, px = p.X + offsetX;
                                     top = Above(left, w, top, px, px + 7, y, y + (p.Chr < 0 && tall ? 15 : 7));
                                 }

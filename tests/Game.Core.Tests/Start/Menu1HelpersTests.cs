@@ -11,15 +11,12 @@ public class Menu1HelpersTests(ITestOutputHelper output)
 {
     private const int Cases = 2000;
 
-    private static ClassicPrgRom Prg() => new(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
-
     /// <summary>Runs <paramref name="cases"/> calls of <paramref name="entry"/> on images from <paramref name="image"/>
     /// and compares with <paramref name="core"/>; returns the path labels.</summary>
     private SortedSet<string> Compare(string name, ushort entry, Func<Random, byte[]> image, Func<byte[], string> core,
         ushort? stopAt = null, int cases = Cases, bool ppu = false)
     {
-        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
-        var runner = new SubroutineRunner(LocalAssets.Rom!) { StopAt = stopAt, Ppu = ppu, NmiOnWaitLoop = ppu };
+        var runner = new SubroutineRunner(MenuTestAssets.RequireRom()) { StopAt = stopAt, Ppu = ppu, NmiOnWaitLoop = ppu };
         var random = new Random(entry);
         var paths = new SortedSet<string>();
         for (int i = 0; i < cases; i++)
@@ -47,7 +44,7 @@ public class Menu1HelpersTests(ITestOutputHelper output)
     [SkippableFact]
     public void TablesMatchRom()
     {
-        var prg = Prg();
+        var prg = MenuTestAssets.Prg();
         var paths = Compare("8593", 0x8342, r => { var m = Random(r); m[0x5C9] = (byte)r.Next(5); return m; },
             m => { int s = m[0x5C9]; ClassicMenu1Helpers.Tables(m, prg); return $"state {s}"; }, stopAt: 0x8345);
         Assert.Equal(5, paths.Count);
@@ -65,7 +62,7 @@ public class Menu1HelpersTests(ITestOutputHelper output)
     [SkippableFact]
     public void CursorFromModeAndSideMatchesRom()
     {
-        var prg = Prg();
+        var prg = MenuTestAssets.Prg();
         var paths = Compare("863A", 0x863A,
             r => { var m = Random(r); m[0x57] = (byte)(1 << r.Next(8) | (r.Next(2) == 0 ? 0 : r.Next(256) >> (8 - r.Next(8)))); if (m[0x57] == 0) m[0x57] = 1; m[0x5D] = (byte)r.Next(0, 5); return m; },
             m => { bool zero = m[0x5D] == 0; ClassicMenu1Helpers.CursorFromModeAndSide(m, prg); return zero ? "$5D = 0" : "$5D set"; });
@@ -77,7 +74,7 @@ public class Menu1HelpersTests(ITestOutputHelper output)
     [SkippableFact]
     public void ModeFromCursorMatchesRom()
     {
-        var prg = Prg();
+        var prg = MenuTestAssets.Prg();
         var paths = Compare("8673", 0x8673, r => { var m = Random(r); m[0x5CA] = (byte)r.Next(4); return m; },
             m => { int c = m[0x5CA]; ClassicMenu1Helpers.ModeFromCursor(m, prg); return $"cursor {c}"; });
         Assert.Equal(4, paths.Count);
@@ -86,7 +83,7 @@ public class Menu1HelpersTests(ITestOutputHelper output)
     [SkippableFact]
     public void SideFromCursorMatchesRom()
     {
-        var prg = Prg();
+        var prg = MenuTestAssets.Prg();
         var paths = Compare("868F", 0x868F, r => { var m = Random(r); m[0x5CA] = (byte)r.Next(8); return m; },
             m => { int c = m[0x5CA]; ClassicMenu1Helpers.SideFromCursor(m, prg); return $"cursor {c}"; });
         Assert.Equal(8, paths.Count);
@@ -96,7 +93,7 @@ public class Menu1HelpersTests(ITestOutputHelper output)
     [SkippableFact]
     public void DecodePasswordMatchesRom()
     {
-        var prg = Prg();
+        var prg = MenuTestAssets.Prg();
         var paths = Compare("B913", 0xB913, r =>
         {
             var m = Random(r);
@@ -116,7 +113,7 @@ public class Menu1HelpersTests(ITestOutputHelper output)
     [SkippableFact]
     public void SetupMatchesRom()
     {
-        var prg = Prg();
+        var prg = MenuTestAssets.Prg();
         var paths = Compare("8355", 0x8355, r =>
         {
             var m = Random(r);

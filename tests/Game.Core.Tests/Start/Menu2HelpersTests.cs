@@ -11,13 +11,10 @@ public class Menu2HelpersTests(ITestOutputHelper output)
 {
     private const int Cases = 2000;
 
-    private static ClassicPrgRom Prg() => new(LocalAssets.Rom!.Prg, LocalAssets.Rom!.Chr);
-
     private SortedSet<string> Compare(string name, ushort entry, Func<Random, byte[]> image, Func<byte[], string> core,
         ushort? stopAt = null, bool ppu = false)
     {
-        Skip.If(LocalAssets.Rom is null, LocalAssets.MissingRomReason);
-        var runner = new SubroutineRunner(LocalAssets.Rom!) { StopAt = stopAt, Ppu = ppu, NmiAt = ppu ? new HashSet<ushort> { 0xECBF } : null };
+        var runner = new SubroutineRunner(MenuTestAssets.RequireRom()) { StopAt = stopAt, Ppu = ppu, NmiAt = ppu ? new HashSet<ushort> { 0xECBF } : null };
         var random = new Random(entry);
         var paths = new SortedSet<string>();
         for (int i = 0; i < Cases; i++)
@@ -47,7 +44,7 @@ public class Menu2HelpersTests(ITestOutputHelper output)
     [SkippableFact]
     public void TablesMatchRom()
     {
-        var prg = Prg();
+        var prg = MenuTestAssets.Prg();
         var paths = Compare("87DC", 0x8724, r => { var m = Random(r); m[0x5C9] = (byte)r.Next(2); return m; },
             m => { int s = m[0x5C9]; ClassicMenu2Helpers.Tables(m, prg); return $"state {s}"; }, stopAt: 0x8727);
         Assert.Equal(new[] { "state 0", "state 1" }, paths.ToArray());
@@ -60,7 +57,7 @@ public class Menu2HelpersTests(ITestOutputHelper output)
     [SkippableFact]
     public void SetupMatchesRom()
     {
-        var prg = Prg();
+        var prg = MenuTestAssets.Prg();
         var paths = Compare("8731", 0x8731, r =>
         {
             var m = Random(r);

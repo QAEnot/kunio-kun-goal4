@@ -27,7 +27,7 @@ TestResults/
 /godot/.godot/
 /godot/*.sln
 
-# Agent worktrees (tasks/README.md)
+# Local worktrees
 /.worktrees/
 
 # Godot editor binaries (installed locally, not redistributed).
@@ -51,4 +51,5 @@ TestResults/
 /scripts/public_snapshot.py
 /scripts/task.py
 /scripts/tasks.py
+/scripts/test_public_snapshot.py
 /tasks/

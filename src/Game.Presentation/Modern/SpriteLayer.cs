@@ -308,88 +308,88 @@ namespace Kunio.Game.Presentation.Modern
             if (ppu is null) throw new ArgumentNullException(nameof(ppu));
             if (parts is null) throw new ArgumentNullException(nameof(parts));
             if (!ppu.SpritesEnabled || !ppu.ShowSprites) return;
-            bool tall = (ppu.Control & 0x20) != 0;
-            int partHeight = tall ? 16 : 8;
-            // Per pixel: 0 empty, else bit 9 set, bit 8 behind the background, low byte the colour index.
-            Span<ushort> line = width <= 1024 ? stackalloc ushort[width] : new ushort[width];
-            for (int row = offsetY == 0 ? 1 : 0; row < height; row++)
+            int chrHeight = (ppu.Control & 0x20) != 0 ? 16 : 8;
+            // Each bit marks one row in a 32-row strip. Visit parts in OAM order once
+            // per strip. An opaque sprite pixel claims its place even behind the pitch.
+            const int rows = 32;
+            Span<uint> claimed = width <= 1024 ? stackalloc uint[width] : new uint[width];
+            int firstX = hideLeft ? 8 : 0;
+            for (int firstY = offsetY == 0 ? 1 : 0; firstY < height; firstY += rows)
             {
-                line.Clear();
-                bool any = false;
+                claimed.Clear();
+                int endY = firstY + rows < height ? firstY + rows : height;
                 for (int i = 0; i < parts.Count; i++)
                 {
                     SpritePart p = parts[i];
-                    if (p.Chr >= 0)
-                    {
-                        int r8 = row - 1 - offsetY - p.Y;
-                        if ((uint)r8 >= 8u || players == null) continue;
-                        int left8 = p.X + offsetX;
-                        if (left8 >= width || left8 <= -8) continue;
-                        if ((p.Attributes & 0x80) != 0) r8 = 7 - r8;
-                        bool flipX = (p.Attributes & 0x40) != 0;
-                        for (int dx = 0; dx < 8; dx++)
-                        {
-                            int x = left8 + dx;
-                            if (x < 0 || x >= width || line[x] != 0 || (hideLeft && x < 8)) continue;
-                            int col = flipX ? 7 - dx : dx;
-                            int slot = p.Image.IsEmpty ? players.Pixel(p.Chr, r8, col)
-                                : p.Image.Span[p.Chr + r8 * Kunio.Game.Core.Flow.SkillPhase.Width + col];
-                            if (slot == 0) continue;
-                            line[x] = (ushort)(0x200 | (p.Attributes & 0x20) << 3 | (T358Players.FirstColour + p.Row * 16 + slot));
-                            any = true;
-                        }
-                        continue;
-                    }
-                    int r = row - 1 - offsetY - p.Y;
-                    if ((uint)r >= (uint)partHeight) continue;
+                    int top = p.Y + 1 + offsetY;
+                    int partHeight = p.Chr >= 0 ? 8 : chrHeight;
+                    if (top >= endY || top + partHeight <= firstY) continue;
                     int left = p.X + offsetX;
-                    if (left >= width || left <= -8) continue;
-                    if ((p.Attributes & 0x80) != 0) r = partHeight - 1 - r;
-                    int address = tall
-                        ? ((p.Tile & 1) << 12) | ((p.Tile & 0xFE) << 4) | ((r & 8) << 1) | (r & 7)
-                        : ((ppu.Control & 0x08) << 9) | (p.Tile << 4) | r;
-                    bool flip = (p.Attributes & 0x40) != 0;
-                    if (sheets != null && p.Owner >= 0)
+                    if (left >= width || left + 8 <= firstX || (p.Chr >= 0 && players == null)) continue;
+                    int startX = left < firstX ? firstX : left, endX = left + 8 < width ? left + 8 : width;
+                    bool flip = (p.Attributes & 0x40) != 0, behind = (p.Attributes & 0x20) != 0;
+                    int bottom = top + partHeight < endY ? top + partHeight : endY;
+                    for (int y = top < firstY ? firstY : top; y < bottom; y++)
                     {
-                        int offset = ppu.ChrOffset(address);
-                        if (sheets.TryTile(offset >> 4, out byte[] art))
+                        int r = y - top;
+                        if ((p.Attributes & 0x80) != 0) r = partHeight - 1 - r;
+                        ReadOnlySpan<byte> sheet = ReadPatternRow(ppu, p, r, sheets, out int low, out int high);
+                        uint bit = 1u << (y - firstY);
+                        for (int x = startX; x < endX; x++)
                         {
-                            int at = (offset & 7) * 8;
-                            for (int dx = 0; dx < 8; dx++)
+                            if ((claimed[x] & bit) != 0) continue;
+                            int col = flip ? 7 - (x - left) : x - left;
+                            int colour;
+                            if (p.Chr >= 0)
                             {
-                                int x = left + dx;
-                                if (x < 0 || x >= width || line[x] != 0 || (hideLeft && x < 8)) continue;
-                                int value = art[at + (flip ? 7 - dx : dx)];
-                                if (value == 0) continue;
-                                line[x] = (ushort)(0x200 | (p.Attributes & 0x20) << 3 | SpritePalettes.SheetColour(p.Owner, value));
-                                any = true;
+                                int slot = p.Image.IsEmpty ? players!.Pixel(p.Chr, r, col)
+                                    : p.Image.Span[p.Chr + r * Kunio.Game.Core.Flow.SkillPhase.Width + col];
+                                if (slot == 0) continue;
+                                colour = T358Players.FirstColour + p.Row * 16 + slot;
                             }
-                            continue;
+                            else if (!sheet.IsEmpty)
+                            {
+                                int slot = sheet[col];
+                                if (slot == 0) continue;
+                                colour = SpritePalettes.SheetColour(p.Owner, slot);
+                            }
+                            else
+                            {
+                                int shift = 7 - col;
+                                int value = ((high >> shift & 1) << 1) | (low >> shift & 1);
+                                if (value == 0) continue;
+                                colour = palettes != null && p.Owner >= 0
+                                    ? palettes.ChrColour(ppu, p.Owner, p.Attributes, value)
+                                    : ppu.PaletteColor(0x10 | ((p.Attributes & 3) << 2) | value);
+                            }
+                            claimed[x] |= bit;
+                            int pixel = y * width + x;
+                            if (!behind || !backgroundOpaque[pixel]) colours[pixel] = (byte)colour;
                         }
                     }
-                    int low = ppu.ReadChr(address), high = ppu.ReadChr(address | 8);
-                    for (int dx = 0; dx < 8; dx++)
-                    {
-                        int x = left + dx;
-                        if (x < 0 || x >= width || line[x] != 0 || (hideLeft && x < 8)) continue;
-                        int bit = flip ? dx : 7 - dx;
-                        int value = (((high >> bit) & 1) << 1) | ((low >> bit) & 1);
-                        if (value == 0) continue;
-                        byte colour = palettes != null && p.Owner >= 0
-                            ? palettes.ChrColour(ppu, p.Owner, p.Attributes, value)
-                            : ppu.PaletteColor(0x10 | ((p.Attributes & 3) << 2) | value);
-                        line[x] = (ushort)(0x200 | (p.Attributes & 0x20) << 3 | colour);
-                        any = true;
-                    }
-                }
-                if (!any) continue;
-                for (int x = 0; x < width; x++)
-                {
-                    ushort s = line[x];
-                    if (s == 0 || ((s & 0x100) != 0 && backgroundOpaque[row * width + x])) continue;
-                    colours[row * width + x] = (byte)s;
                 }
             }
+        }
+
+        // CHR tiles have two bitplanes. A replacement sheet supplies eight direct
+        // indices instead. T358 players read their own image in the pixel loop.
+        private static ReadOnlySpan<byte> ReadPatternRow(PpuState ppu, in SpritePart part, int row,
+            SpriteSheets? sheets, out int low, out int high)
+        {
+            low = high = 0;
+            if (part.Chr >= 0) return default;
+            int tile = part.Tile;
+            int address = (ppu.Control & 0x20) != 0
+                ? ((tile & 1) << 12) | ((tile & 0xFE) << 4) | ((row & 8) << 1) | (row & 7)
+                : ((ppu.Control & 0x08) << 9) | (tile << 4) | row;
+            if (sheets != null && part.Owner >= 0)
+            {
+                int offset = ppu.ChrOffset(address);
+                if (sheets.TryTile(offset >> 4, out var art)) return art.AsSpan((offset & 7) * 8, 8);
+            }
+            low = ppu.ReadChr(address);
+            high = ppu.ReadChr(address | 8);
+            return default;
         }
 
         private static byte Read(Span<byte> ram, ClassicPrgRom rom, int address) => ClassicCpuSpace.Read(ram, rom, address & 0xFFFF, 4);

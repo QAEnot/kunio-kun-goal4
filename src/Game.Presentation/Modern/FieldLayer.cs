@@ -219,9 +219,12 @@ namespace Kunio.Game.Presentation.Modern
             if (colours.Length < width * height) throw new ArgumentException("Too small.", nameof(colours));
             int patternBase = (ppu.Control & 0x10) << 8;
             byte backdrop = ppu.PaletteColor(0);
-            byte white = ppu.PaletteColor(13), shade = ppu.PaletteColor(3);
             var skin = Skin;
+            // Each palette's transparent pattern uses the same backdrop. Rebuild once
+            // per call so palette writes and grayscale changes take effect immediately.
             Span<byte> colour = stackalloc byte[16];
+            for (int slot = 0; slot < colour.Length; slot++)
+                colour[slot] = (slot & 3) == 0 ? backdrop : ppu.PaletteColor(slot);
             for (int j = 0; j < height; j++)
             {
                 int fy = y + j, row = j * width;
@@ -244,14 +247,37 @@ namespace Kunio.Game.Presentation.Modern
                     int address = patternBase | (shown << 4) | (fy & 7);
                     int low = ppu.ReadChr(address), high = ppu.ReadChr(address | 8);
                     int palette = _palettes[t] << 2;
-                    for (int v = 1; v < 4; v++) colour[v] = ppu.PaletteColor(palette | v);
+                    bool paint = skin != null && _tiles[t] == _mapTiles[t];
+                    // Flat rows are common on grass. Opacity depends on the pattern,
+                    // even if the palette maps a solid tile to the backdrop colour.
+                    if (!paint && (low == 0 || low == 255) && (high == 0 || high == 255))
+                    {
+                        int value = (high & 2) | (low & 1);
+                        // Extend across equal map cells, stopping before either goal junction
+                        // where the same tile number may select a mirrored pattern.
+                        if (skin == null && shown != LeftJunctionTile && shown != RightJunctionTile)
+                        {
+                            int next = t + 1;
+                            while (run < width - i && fx + run < Width && _tiles[next] == shown && _palettes[next] == _palettes[t])
+                            {
+                                int remaining = width - i - run;
+                                run += remaining < 8 ? remaining : 8;
+                                next++;
+                            }
+                        }
+                        colours.Slice(row + i, run).Fill(colour[palette | value]);
+                        if (!opaque.IsEmpty) opaque.Slice(row + i, run).Fill(value != 0);
+                        i += run;
+                        continue;
+                    }
                     for (int k = 0; k < run; k++)
                     {
                         int bit = mirror ? (fx + k) & 7 : 7 - ((fx + k) & 7);
                         int value = ((high >> bit & 1) << 1) | (low >> bit & 1);
-                        byte original = value == 0 ? backdrop : colour[value];
-                        colours[row + i + k] = skin == null || _tiles[t] != _mapTiles[t] ? original :
-                            skin.FieldPixel(fx + k, fy, value == 0 ? 0 : palette | value, original, white, backdrop, shade);
+                        byte original = colour[palette | value];
+                        colours[row + i + k] = paint
+                            ? skin!.FieldPixel(fx + k, fy, value == 0 ? 0 : palette | value, original, colour[13], backdrop, colour[3])
+                            : original;
                         if (!opaque.IsEmpty) opaque[row + i + k] = value != 0;
                     }
                     i += run;

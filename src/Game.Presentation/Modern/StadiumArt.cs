@@ -145,15 +145,23 @@ namespace Kunio.Game.Presentation.Modern
 
         internal static byte Sample(PpuState s, StadiumArt? art, int px, int py, out int index)
         {
+            int tile = ResolveTile(s, art, px, py, out int row);
+            index = AtlasIndex(tile, row, px, py);
+            return TileColour(s, art, tile, row, px, py);
+        }
+
+        private static int ResolveTile(PpuState s, StadiumArt? art, int px, int py, out int row)
+        {
             int tx = (px >> 3) & 63, ty = py >> 3;
             int nt = 0x2000 | (tx >= 32 ? 0x400 : 0);
             int tile = s.Vram[s.VramIndex(nt | ty << 5 | (tx & 31))];
             int attribute = s.Vram[s.VramIndex(nt | 0x3C0 | (ty >> 2) << 3 | (tx & 31) >> 2)];
-            int row = (attribute >> (((ty & 2) << 1) | (tx & 2))) & 3;
-            if (art != null) tile = Tile(tile, ty);
-            index = AtlasIndex(tile, row, px, py);
-            return TileColour(s, art, tile, row, px, py);
+            row = (attribute >> (((ty & 2) << 1) | (tx & 2))) & 3;
+            return art == null ? tile : Tile(tile, ty);
         }
+
+        private static int PatternAddress(PpuState s, int tile, int py) =>
+            ((s.Control & 0x10) << 8) | (tile << 4) | (py & 7);
 
         internal static byte TileColour(PpuState s, StadiumArt? art, int tile, int row, int px, int py)
         {
@@ -162,7 +170,7 @@ namespace Kunio.Game.Presentation.Modern
                 int value = art.Value(tile, py & 7, px & 7);
                 return value == 0 ? s.PaletteColor(0) : art.Colour(row, value, s.Palette[1]);
             }
-            int address = ((s.Control & 0x10) << 8) | (tile << 4) | (py & 7), bit = 7 - (px & 7);
+            int address = PatternAddress(s, tile, py), bit = 7 - (px & 7);
             int v = ((s.ReadChr(address) >> bit) & 1) | (((s.ReadChr(address | 8) >> bit) & 1) << 1);
             return v == 0 ? s.PaletteColor(0) : s.PaletteColor((row << 2) | v);
         }
@@ -174,20 +182,82 @@ namespace Kunio.Game.Presentation.Modern
         /// frame the crowd repeats (rows 0-15), below it the ground's last row.
         /// </summary>
         public static void RenderWide(PpuState s, StadiumArt? art, int scrollX, int scrollY, Span<byte> canvas, int canvasWidth, int x0, int y0,
-            int width, int height, int frameX, int frameY, StadiumSkin? skin = null)
+            int width, int height, int frameX, int frameY, StadiumSkin? skin = null) =>
+            ComposeWide(s, art, scrollX, scrollY, canvas, canvasWidth, x0, y0, width, height, frameX, frameY, skin, null);
+
+        // The editor needs the entire background. During a match only the exposed margins need rendering.
+        internal static void ComposeWide(PpuState s, StadiumArt? art, int scrollX, int scrollY, Span<byte> canvas, int canvasWidth,
+            int x0, int y0, int width, int height, int frameX, int frameY, StadiumSkin? skin, PpuFrame? frame)
         {
-            for (int y = 0; y < height; y++)
+            Span<byte> colours = stackalloc byte[64];
+            byte backdrop = s.PaletteColor(0);
+            int stride = art == null ? 4 : 16;
+            for (int row = 0; row < 4; row++)
             {
-                int py = scrollY + y0 + y - frameY;
-                if (py < 0) py = ((py % 128) + 128) % 128;
+                colours[row * stride] = backdrop;
+                for (int i = 1; i < stride; i++)
+                    colours[row * stride + i] = art == null ? s.PaletteColor(row * 4 + i) : art.Colour(row, i, s.Palette[1]);
+            }
+
+            // Without replacement art the PPU masks the first eight pixels. Keep the name table visible there.
+            int left = frameX - x0 + (art == null ? 8 : 0);
+            int right = frameX - x0 + PpuFrame.Width;
+            if (left < 0) left = 0;
+            if (right > width) right = width;
+            int startX = scrollX + x0 - frameX;
+            for (int y = y0; y < y0 + height; y++)
+            {
+                int fy = y - frameY;
+                int py = scrollY + fy;
+                if (py < 0) py &= 127;
                 else if (py >= PpuFrame.Height) py = PpuFrame.Height - 8 + (py & 7);
-                Span<byte> line = canvas.Slice((y0 + y) * canvasWidth + x0, width);
-                for (int x = 0; x < width; x++)
+                Span<byte> line = canvas.Slice(y * canvasWidth + x0, width);
+                if (frame == null || (uint)fy >= PpuFrame.Height || left >= right)
                 {
-                    int px = (scrollX + x0 + x - frameX) & 511;
-                    byte colour = Sample(s, art, px, py, out int index);
-                    line[x] = skin == null ? colour : skin.StandPixel(px, py, colour, s.Palette[1], index);
+                    RenderRow(s, art, skin, colours, startX, py, line);
+                    continue;
                 }
+                RenderRow(s, art, skin, colours, startX, py, line.Slice(0, left));
+                frame.Line(fy).Slice(x0 + left - frameX, right - left).CopyTo(line.Slice(left));
+                RenderRow(s, art, skin, colours, startX + right, py, line.Slice(right));
+            }
+        }
+
+        private static void RenderRow(PpuState s, StadiumArt? art, StadiumSkin? skin, ReadOnlySpan<byte> colours,
+            int startX, int py, Span<byte> line)
+        {
+            // Each run ends at the next tile boundary, including the wrap between name tables.
+            for (int x = 0; x < line.Length;)
+            {
+                int px = (startX + x) & 511;
+                int tile = ResolveTile(s, art, px, py, out int row);
+                int offset = px & 7;
+                int count = 8 - offset;
+                if (count > line.Length - x) count = line.Length - x;
+                if (art != null)
+                {
+                    int source = tile * TilePixels + (py & 7) * 8 + offset;
+                    for (int i = 0; i < count; i++)
+                        line[x + i] = colours[row * 16 + art._tiles[source + i]];
+                }
+                else
+                {
+                    int address = PatternAddress(s, tile, py);
+                    int low = s.ReadChr(address), high = s.ReadChr(address | 8);
+                    for (int i = 0; i < count; i++)
+                    {
+                        int bit = 7 - offset - i;
+                        int value = ((low >> bit) & 1) | (((high >> bit) & 1) << 1);
+                        line[x + i] = colours[row * 4 + value];
+                    }
+                }
+                if (skin != null)
+                {
+                    int index = AtlasIndex(tile, row, px, py);
+                    for (int i = 0; i < count; i++)
+                        line[x + i] = skin.StandPixel(px + i, py, line[x + i], s.Palette[1], index + i);
+                }
+                x += count;
             }
         }
 

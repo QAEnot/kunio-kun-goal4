@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Kunio.Client.Audio;
 using Kunio.Client.Boot;
 using Kunio.Client.Input;
 using Kunio.Client.Settings;
@@ -19,6 +20,30 @@ public partial class HighlightView : UiScreenView
     private byte[] _rgb = [];
     private (int Clip, int Frame) _shown = (-1, -1);
     protected override byte Tune => 0;
+    private SoundMix? _music;
+
+    public override void _EnterTree()
+    {
+        base._EnterTree();
+        if (KunioSession.Prg != null && MenuMusic.Get(this).Mixer is { } mixer)
+        {
+            _music = mixer;
+            mixer.BackgroundMusic = true;
+        }
+    }
+
+    private void RestoreMusic()
+    {
+        if (_music == null) return;
+        _music.BackgroundMusic = false;
+        _music = null;
+    }
+
+    public override void _ExitTree()
+    {
+        RestoreMusic();
+        base._ExitTree();
+    }
 
     internal static HighlightView? Open(UiScreenView parent, SeriesHighlights series)
     {
@@ -44,6 +69,7 @@ public partial class HighlightView : UiScreenView
 
     private void Close()
     {
+        RestoreMusic();
         ReadPads = false;
         ((UiScreenView)GetParent()).ReadPads = true;
         QueueFree();

@@ -99,13 +99,8 @@ namespace Kunio.Game.Presentation.Modern
         private static void Stadium(ClassicPresentation presentation, PpuFrame frame, Span<byte> canvas, int canvasWidth, int x0, int y0, int w, int h,
             int frameX, int frameY)
         {
-            StadiumArt.RenderWide(presentation.State, presentation.Stadium, presentation.StadiumScrollX, presentation.StadiumScrollY,
-                canvas, canvasWidth, x0, y0, w, h, frameX, frameY, presentation.StadiumSkin);
-            int top = y0 > frameY ? y0 : frameY, bottom = Min(y0 + h, frameY + PpuFrame.Height);
-            int edge = frameX + (presentation.Stadium == null ? 8 : 0);       // the original hides the frame's left 8 pixels: the name table there
-            int left = x0 > edge ? x0 : edge, right = Min(x0 + w, frameX + PpuFrame.Width);
-            for (int y = top; y < bottom; y++)
-                frame.Pixels.AsSpan((y - frameY) * PpuFrame.Width + left - frameX, right - left).CopyTo(canvas.Slice(y * canvasWidth + left, right - left));
+            StadiumArt.ComposeWide(presentation.State, presentation.Stadium, presentation.StadiumScrollX, presentation.StadiumScrollY,
+                canvas, canvasWidth, x0, y0, w, h, frameX, frameY, presentation.StadiumSkin, frame);
         }
 
         // ---------------------------------------------------------------- Fill canvas (E19.f, E19.a NOTES §2)

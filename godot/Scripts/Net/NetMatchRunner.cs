@@ -41,32 +41,14 @@ public partial class NetMatchRunner : Node
     private readonly NesClock _clock = new();
     private readonly byte[] _stepPads = new byte[4];
     private readonly List<int> _writes = new();
-    private readonly byte[] _colours = new byte[PpuFrameSource.ExtraColours];
-    private byte[] _indices = new byte[256 * 240];
-    private byte[] _rgb = new byte[256 * 240 * 3];
-    private int _width, _height;
+    private MatchDisplay _display = null!;
     private PadReader _reader = null!;
     private NetClient _client = null!;
     private TappedNetMatch _tap = null!;
     private PpuFrameSource _picture = null!;
     private MatchConfig _config = null!;
-    private NesPalette? _palette;
     private ApuPlayer? _audio;
     private readonly AudioRollback _rollbackAudio = new();
-    private Image? _image;
-    private ImageTexture? _texture;
-    private TextureRect _screen = null!;
-    private ColorRect? _backdrop;
-    private ClientSettings _settings = null!;
-    private FillFrame? _frame;
-    private Rect2I _content;
-
-    private void FitField()
-    {
-        var area = GetViewport().GetVisibleRect().Size;
-        var fit = VideoApplier.FillScale(Math.Max(1, (int)area.X), Math.Max(1, (int)area.Y));
-        _picture.SetCanvas(fit.CanvasWidth, fit.CanvasHeight);
-    }
     private Label _status = null!;
     private Label? _badge;
     private PingSidebar _pings = null!;
@@ -77,7 +59,7 @@ public partial class NetMatchRunner : Node
     private BreakScreen _breakOpen = BreakScreen.Locker;                        // the captain's screen: the locker room or one it opened
     private Strings _text = null!;
     private int _drawn;
-    private long _elapsedUsec, _shownFrames, _droppedFrames, _quietSteps;
+    private long _elapsedUsec, _shownFrames, _droppedFrames, _nextStatus;
     private bool _leaving;
     private StepTrace? _trace;
 
@@ -99,7 +81,7 @@ public partial class NetMatchRunner : Node
 
     public override void _Ready()
     {
-        _screen = GetNode<TextureRect>("%Screen");
+        var screen = GetNode<TextureRect>("%Screen");
         _status = GetNode<Label>("%Status");
         Kunio.Client.Audio.MenuMusic.Stop();
         ClientSettings settings = new SettingsStore().Load();
@@ -124,8 +106,8 @@ public partial class NetMatchRunner : Node
         _reader = new PadReader(PadBindings.Load());
         _reader.ConfigureMatch(NetSession.SmokeSeconds > 0 || settings.TapBuffer, settings.SmoothMotion);
         _reader.IgnoreHeld();
-        if (KunioSession.Palette is { } palette) _palette = new NesPalette(palette);
-        ClassicViewRule? view = _palette == null ? null : _config.ViewRule;
+        NesPalette? palette = KunioSession.Palette is { } colours ? new NesPalette(colours) : null;
+        ClassicViewRule? view = palette == null ? null : _config.ViewRule;
         byte[] start = tap.Inner.SaveState();
         _picture = new PpuFrameSource(KunioSession.Prg, KunioSession.Chr, start.AsSpan(0, ClassicMatch.StateSize), view);
         _picture.SmoothCamera = settings.SmoothCamera;
@@ -135,7 +117,7 @@ public partial class NetMatchRunner : Node
         if (_config.Mode == MatchMode.Minibattle && client.LastStart.Squad == null)
         {
             int reserve = (client.Match.Session.Window + RollbackSession.MaxDelay) * MatchRate.FramesPerStep(_config.SimulationFps);
-            HighlightSession.Room.Start(_picture, _palette, client.LastStart.Series.Games + 1, settings.SeriesHighlights, reserve);
+            HighlightSession.Room.Start(_picture, palette, client.LastStart.Series.Games + 1, settings.SeriesHighlights, reserve);
         }
         var stadiums = new Kunio.Game.Content.Packs.StadiumLibrary(RomPicker.ModsFolder());
         _picture.UseDesign(stadiums.For(StadiumChoice.Home(_config, client.LastStart.ModTeams)));
@@ -151,17 +133,9 @@ public partial class NetMatchRunner : Node
         TeamChoice.SetNet(_config, client.LastStart.ModTeams);
         if (KunioSession.Palette is { } system && view != null)
         {
-            if (KunioSession.Content?.Kits is { Count: > 0 } kits) _picture.UseKits(kits, system);
-            if (KunioSession.Content?.SpriteSheets is { Count: > 0 } art) _picture.UseSheets(art, system);
-            // E20.k: the match's kit picks from Start (the captains' and the server's for a side without humans), as offline (E20.h).
-            Kunio.Game.Presentation.Modern.MatchKits matchKits = MatchKitChoice.NetKits(client.LastStart, _config);
-            if (!MatchKitChoice.AllOriginal(matchKits)) _picture.SetMatchKits(matchKits, system);
+            var matchKits = MatchKitChoice.NetKits(client.LastStart, _config);
+            MatchPlayerArt.Apply(_picture, _config, matchKits, system);
             GD.Print($"NetMatch kits: {client.LastStart.Pick(0)} / {client.LastStart.Pick(1)}: {MatchKitChoice.Describe(matchKits, _config, KunioSession.Prg, system)}");
-            if (KunioSession.SpriteImage is { } sprites)
-            {
-                _picture.UseT358Players(sprites, system);
-                for (int side = 0; side < 2; side++) _picture.SetArtTeam(side, TeamChoice.ArtTeam(_config, _config.HostTeam ^ side));
-            }
         }
         if (view != null)
         {
@@ -174,20 +148,7 @@ public partial class NetMatchRunner : Node
         tap.Take(0);
         tap.Sync(_drawn);
 
-        _settings = settings;
-        if (view == ClassicViewRule.Fill)
-        {
-            _frame = new FillFrame { Visible = false };
-            _screen.GetParent().AddChild(_frame);
-            _screen.GetParent().MoveChild(_frame, _screen.GetIndex());
-            GetViewport().SizeChanged += FitField;
-            FitField();
-            _content = new Rect2I(0, 0, _picture.Width, _picture.Height);
-            _screen.SetMeta(VideoApplier.FillMeta, _content);
-        }
-        Resize(_picture.Width, _picture.Height, force: true);
-        VideoApplier.Attach(settings, _screen);
-        _backdrop = Kunio.Client.Video.Backdrop.Create(_screen.GetParent());     // E22.a
+        _display = new MatchDisplay(screen, settings, _picture, palette);
         _audio = new ApuPlayer { Name = "Audio" };
         _audio.Init(KunioSession.Prg, KunioSession.Content, settings.MasterVolume, DisplayServer.GetName() != "headless", KunioSession.SoundImage);
         _picture.ObserveAudio(_audio.Mix);
@@ -209,7 +170,7 @@ public partial class NetMatchRunner : Node
     public override void _ExitTree()
     {
         _trace?.Report(_clock.Dropped, _picture.Queued + _picture.WaitingForDisplay);
-        if (_frame != null) GetViewport().SizeChanged -= FitField;
+        _display?.Dispose();
         SettingsOverlay.Applied -= ApplyLocalOptions;
         if (_client != null) _client.MatchEnded -= OnMatchEnded;
         _picture?.Dispose();
@@ -256,12 +217,15 @@ public partial class NetMatchRunner : Node
             _shownFrames++;
             _audio!.PushFrame(_writes);
         }
-        if (_picture.PresentFrame(ref _indices, _colours, recovering: dropped != 0))
+        if (_display.Present(recovering: dropped != 0)) _trace?.Upload(_picture, _elapsedUsec);
+        // The break and spectator UI must still respond on every callback.
+        ShowBreak(match.Session.InHeldBreak);
+        ShowBadge(_client.IsSpectator);
+        if (_elapsedUsec >= _nextStatus)
         {
-            Show();
-            _trace?.Upload(_picture, _elapsedUsec);
+            _nextStatus = _elapsedUsec + 250_000;
+            UpdateStatus(match);
         }
-        UpdateStatus(match);
         if (NetSession.SmokeSeconds > 0)
         {
             NetSmoke.CheckPingSidebar(_pings, _shownFrames);
@@ -270,10 +234,10 @@ public partial class NetMatchRunner : Node
         if (NetSession.SmokeSeconds > 0 && _shownFrames >= 120) NetSmoke.JoinSpectator();   // E30.d: a spectator joins the running match
         if (NetSession.SmokeSeconds > 0 && _elapsedUsec >= (long)(NetSession.SmokeSeconds * 1e6))
         {
-            if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } dir && _image != null)
+            if (System.Environment.GetEnvironmentVariable("KUNIO_SCREENSHOTS") is { } dir)
             {
                 System.IO.Directory.CreateDirectory(dir);
-                _image.SavePng(System.IO.Path.Combine(dir, "e5m-netplay.png"));
+                _display.Picture.SavePng(System.IO.Path.Combine(dir, "e5m-netplay.png"));
             }
             NetSmoke.Finish(this, _shownFrames, _rollbackAudio.Summary);
         }
@@ -345,7 +309,6 @@ public partial class NetMatchRunner : Node
                 if (i < entries.Count - draw)
                 {
                     _picture.StepQuietly(PadsOf(e.Inputs), preserveMusic: i >= entries.Count - due);
-                    _quietSteps++;
                     continue;
                 }
                 _rollbackAudio.Correct(_picture, e.ApuBefore);                  // E5.n: the synth follows the corrected run
@@ -381,53 +344,7 @@ public partial class NetMatchRunner : Node
         return _stepPads;
     }
 
-    private void Show()
-    {
-        if (_frame != null)
-        {
-            var content = _picture.TakenContent;
-            var rect = new Rect2I(content.X, content.Y, content.Width, content.Height);
-            if (rect != _content)
-            {
-                _content = rect;
-                _screen.SetMeta(VideoApplier.FillMeta, rect);
-                Resize(content.Width, content.Height, force: false);
-                VideoApplier.ApplyScreen(_settings, _screen);
-            }
-            _palette!.ToRgbRect(_indices, _picture.TakenWidth, content, _rgb, _picture.HasExtraColours ? _colours : null);
-            _picture.PaintTakenArt(_rgb, _width, _height, content.X, content.Y);
-            _frame.Visible = _picture.TakenField && _frame.UpdateArt(_picture, _colours);
-        }
-        else if (_palette != null)
-        {
-            Resize(_picture.TakenWidth, _picture.TakenHeight, force: false);
-            _palette.ToRgb(_indices.AsSpan(0, _width * _height), _rgb, _picture.HasExtraColours ? _colours : null);
-            _picture.PaintTakenArt(_rgb, _width, _height);                      // E27.i: a custom super's own ball art
-        }
-        else new Kunio.Client.Debug.DebugFrameSource().Render(_picture.Ram, _rgb);
-        if (_backdrop != null)
-            _backdrop.Color = _picture.TakenField || _palette == null || _picture.TakenStadium ? Backdrop.Colour
-                : Backdrop.FillPillarbox(_rgb, _width, _height);
-        _blankFrame = _palette != null && SceneTransition.IsBlank(_rgb, _width, _picture.TakenField);
-        _image!.SetData(_width, _height, false, Image.Format.Rgb8, _rgb);
-        _texture!.Update(_image);
-    }
-
-    private bool _blankFrame = true;
-    internal bool BlankFrame => _blankFrame && _breakView == null;
-
-    private void Resize(int width, int height, bool force)
-    {
-        if (_palette == null) (width, height) = (256, 240);
-        if (!force && width == _width && height == _height) return;
-        _width = width;
-        _height = height;
-        if (_indices.Length < width * height) _indices = new byte[width * height];
-        _rgb = new byte[width * height * 3];
-        _image = Image.CreateEmpty(width, height, false, Image.Format.Rgb8);
-        _texture = ImageTexture.CreateFromImage(_image);
-        _screen.Texture = _texture;
-    }
+    internal bool BlankFrame => (_display?.Blank ?? true) && _breakView == null;
 
     private void UpdateStatus(MatchClient match)
     {
@@ -438,8 +355,6 @@ public partial class NetMatchRunner : Node
                 s.Rollbacks, relay.LateInputs)
             : text;
         GetWindow().Title = "Kunio — " + text;
-        ShowBreak(s.InHeldBreak);
-        ShowBadge(_client.IsSpectator);
     }
 
     // E30.d: «Зритель» in the top right corner while this client watches (a spectator may move into the list during the match).

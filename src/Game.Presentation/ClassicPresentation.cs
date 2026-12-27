@@ -661,22 +661,22 @@ namespace Kunio.Game.Presentation
             // 05:B53D-B59F leaves all victory figures hidden, with zero movements.
             _stadiumParts.Clear();
             bool themed = StadiumRendered && Stadium != null && (ram[0x59] == 10 ||
-                (Sprites?.Players != null && (ram[0x59] == 5 || ram[0x59] == 8)));
+                (Sprites?.Players != null && T358Players.HasStadiumFigures(ram[0x59])));
             bool figures = themed && ram[0x59] != 10 &&
                 Sprites!.Players!.EmitStadium(run || scoreSample ? _run.AsSpan() : ram, _stadiumFrame, _stadiumParts, _scorer);
             bool show = State.ShowSprites;
             if (themed) State.ShowSprites = false;
             if (scoreSample && !themed)
             {
-                // The original scoreboard, draw and victory use OAM. Substitute only
+                // Without replacement art the original score screens use OAM. Substitute only
                 // the displayed copy and leave the console's sprite DMA intact.
                 ClassicSpriteOam.Run(_run, _rom!);
                 State.Oam.CopyTo(_scratch, 0);
                 _run.AsSpan(0x200, 256).CopyTo(State.Oam);
-                try { _renderer.RenderFrame(_frame, _split != null ? _splitHook : null); }
+                try { RenderConsole(); }
                 finally { _scratch.AsSpan(0, 256).CopyTo(State.Oam); }
             }
-            else _renderer.RenderFrame(_frame, _split != null ? _splitHook : null);
+            else RenderConsole();
             State.ShowSprites = show;
             if (figures)
             {
@@ -687,6 +687,17 @@ namespace Kunio.Game.Presentation
             _split = null;
             Frames++;
             _output?.Invoke(_frame);
+        }
+
+        private void RenderConsole()
+        {
+            // ClassicHudSplit emits the IRQ accesses in cycle order. Only the lines
+            // between its first and last accesses need the full dot callback.
+            var writes = _split;
+            if (writes != null && writes.Count != 0)
+                _renderer.RenderFrame(_frame, _splitHook, writes[0].Line, writes[writes.Count - 1].Line);
+            else
+                _renderer.RenderFrame(_frame, null);
         }
 
         // Raster accesses are applied before the renderer processes dot + 1 (the calibration of MesenFrameTests).

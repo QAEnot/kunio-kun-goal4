@@ -11,8 +11,8 @@ public sealed partial class PpuFrameSource
 {
     // One picture per NMI, shared with the instant replay. Extra frames cover the
     // input delay and prediction window when the client replaces the last steps.
-    private readonly List<Frame> _play = new();
-    private readonly Stack<Frame> _discarded = new();
+    private readonly List<QueuedFrame> _play = new();
+    private readonly Stack<QueuedFrame> _discarded = new();
     private SeriesHighlights? _series;
     private SeriesHighlights.Goal? _pendingGoal;
     private int _game, _historySize;
@@ -51,17 +51,17 @@ public sealed partial class PpuFrameSource
             && _ram[0x59] is 1 or 2 or 6 && !state.FieldPaused(_ram);
     }
 
-    private Frame? HistoryFrame(GoalReplay replay)
+    private QueuedFrame? HistoryFrame(GoalReplay replay)
     {
-        if (_series == null) return replay.Recording ? _history[replay.Index] ??= new Frame(_pixels) : null;
+        if (_series == null) return replay.Recording ? _history[replay.Index] ??= new QueuedFrame() : null;
         if (!replay.Recording && !(_recordPlay && !_presentation.StepState.FieldPaused(_ram))) return null;
-        Frame f;
+        QueuedFrame f;
         if (_play.Count == _historySize)
         {
             f = _play[0];
             _play.RemoveAt(0);
         }
-        else f = _discarded.Count > 0 ? _discarded.Pop() : new Frame(_pixels);
+        else f = _discarded.Count > 0 ? _discarded.Pop() : new QueuedFrame();
         f.Step = _stepId;
         _play.Add(f);
         if (replay.Recording) _history[replay.Index] = f;
@@ -88,7 +88,7 @@ public sealed partial class PpuFrameSource
         byte[] rgb = [];
         _series!.Add(goal, index =>
         {
-            Frame frame = pictures[index];
+            QueuedFrame frame = pictures[index];
             var (x, y, width, height) = frame.Content;
             if (rgb.Length < width * height * 3) rgb = new byte[width * height * 3];
             palette.ToRgbRect(frame.Pixels, frame.Width, frame.Content, rgb, extra ? frame.Colours : null);

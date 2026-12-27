@@ -19,6 +19,28 @@ internal static class QueueRecoverySmoke
         game.ViewRule = config.ViewRule;
         PpuFrameSource Source() => new(rom, chr, start.Ram, config.ViewRule)
             { Rules = game.Rules, Teams = start.Teams, SmoothMotion = true, SmoothCamera = true };
+        // Compare bounded fast-forward with draining once. Include inter-step
+        // APU writes and a final carry after the last produced picture.
+        using (var baseline = Source())
+        using (var skip = Source())
+        {
+            var all = new List<int>();
+            var streamed = new List<int>();
+            var input = new byte[4];
+            for (int i = 0; i < 24; i++)
+            {
+                baseline.Step(input);
+                skip.FastForwardStep(input, streamed);
+                if (skip.Queued != 0) throw new InvalidOperationException("Fast-forward retained a frame");
+                baseline.WriteApu(0x4000, (byte)i);
+                skip.WriteApu(0x4000, (byte)i);
+            }
+            baseline.DropQueued(all);
+            skip.DropQueued(streamed);
+            if (all.Count == 0 || !all.SequenceEqual(streamed) || !baseline.Ram.SequenceEqual(skip.Ram) ||
+                !baseline.ApuRegisters.SequenceEqual(skip.ApuRegisters))
+                throw new InvalidOperationException("Fast-forward changed the APU stream or match state");
+        }
         using var reference = Source();
         using var queue = Source();
         reference.ObserveAudio();

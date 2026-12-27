@@ -303,6 +303,9 @@ namespace Kunio.Game.Presentation.Modern
         // E22.d: the hack's figure on the score screens (T358Machine, frame by frame from the sub-screen's frame 7): four frames of 9.
         private static readonly byte[] GoalCycle = { 0xE1, 0xEC, 0xE2, 0xEC }, HalfTimeCycle = { 0xEE, 0xEF, 0xEC, 0xED };
 
+        // The draw before a shootout uses the same $0C walk as half time (ClassicScoreScreenMotion.Prepare).
+        internal static bool HasStadiumFigures(int sub) => sub == 5 || sub == 8 || sub == 0x0C;
+
         /// <summary>
         /// E22.d: the T358 player frame of the original's figure <paramref name="o"/> on a stadium sub-screen in its
         /// <paramref name="frame"/>-th frame (1 = the first), or -1 for none. Score screens 00/05 and 00/08 (sprite set 4): the hack's own
@@ -312,7 +315,7 @@ namespace Kunio.Game.Presentation.Modern
         {
             int animation = ram[0x74 + o], set = ram[0x61 + o], sub = ram[0x59];
             if (ram[0x58] != 0 || animation == 0x7F) return -1;
-            if (set == 4 && (sub == 5 || sub == 8))
+            if (set == 4 && HasStadiumFigures(sub))
             {
                 if (frame < 7) return -1;
                 return (sub == 5 ? GoalCycle : HalfTimeCycle)[(frame - 7) / 9 % 4];
@@ -326,7 +329,7 @@ namespace Kunio.Game.Presentation.Modern
         public bool EmitStadium(Span<byte> ram, int frame, List<SpritePart> parts, int scorer = -1)
         {
             if (parts is null) throw new ArgumentNullException(nameof(parts));
-            if (ram[0x59] != 5 && ram[0x59] != 8) return false;
+            if (!HasStadiumFigures(ram[0x59])) return false;
             int camera = ram[0xF0] | ram[0xF1] << 8;
             Span<byte> character = stackalloc byte[15];
             int o = (ram[0x52A] & 1) != 0 ? 0 : 1;
