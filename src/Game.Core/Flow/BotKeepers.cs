@@ -27,7 +27,7 @@ namespace Kunio.Game.Core.Flow
         internal static BotSpeed Level(ReadOnlySpan<byte> ram, int x)
         {
             if (x < 0x0A || x > 0x0B || ram[0x650 + x] < 0x80) return BotSpeed.Normal;
-            return t_sides is { } sides ? sides[x & 1] : T358Bots.Current;
+            return t_sides is { } sides ? sides[x & 1] : T358Bots.Coaching(x & 1);
         }
 
         private const int Ball = 0x0C;

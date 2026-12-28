@@ -477,7 +477,7 @@ public partial class MatchRunner : Node
             coach.Play(_match, _humanPads, _pads[0]);
             return _humanPads;
         }
-        if (_match.Rules is { BotSpeed: BotSpeed.Prime, Mode: MatchMode.Minibattle } rules)
+        if (_match.Rules is { UsesPrime: true } rules)
         {
             var setup = KunioSession.Config!;
             _localHumans ??= LocalHumans.Map(setup) ?? new byte[4];

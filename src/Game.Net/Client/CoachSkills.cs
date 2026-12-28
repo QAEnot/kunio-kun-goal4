@@ -13,7 +13,11 @@ namespace Kunio.Game.Net.Client
         JumpFinish = 16, Follow = 32, RecoverDive = 64, SafeKeeper = 128,
         Zones = 256, KeeperPressure = 512, Curves = 1024, Defence = 2048, SuperTiming = 4096,
         Variety = 8192, Parries = 16384,
-        All = Variety | Parries | Repertoire | JumpFinish | Follow | RecoverDive | SafeKeeper | Zones | KeeperPressure | Curves | Defence | SuperTiming
+        AdaptStarts = 32768, SecondWave = 65536, ReadPressure = 131072, Flank = 262144,
+        ParryFirst = 524288, ReadReturn = 1048576, TrackPace = 2097152, CutOff = 4194304,
+        OpenOutlet = 8388608, LowBlock = 16777216, HighOutlet = 33554432,
+        GuardLine = 67108864, EscapePress = 1 << 27, RotateFinish = 1 << 28, Balance = 1 << 29, EarlyMark = 1 << 30,
+        All = EscapePress | RotateFinish | Balance | EarlyMark | GuardLine | LowBlock | HighOutlet | OpenOutlet | CutOff | TrackPace | ReadReturn | ParryFirst | Flank | AdaptStarts | SecondWave | ReadPressure | Variety | Parries | Repertoire | JumpFinish | Follow | RecoverDive | SafeKeeper | Zones | KeeperPressure | Curves | Defence | SuperTiming
     }
 
     // Intent is for the offline referee. Only the game decides if the input succeeds.
@@ -22,7 +26,8 @@ namespace Kunio.Game.Net.Client
         None, Dodge, Knee, Volley, Spinner, Drill, HighJump, Twist, Custom,
         GuardPost, Gather, Parry, TestKeeper, Advance, JumpShot, MeetReturn, BuildUp,
         DrawKeeper, TimedDive, SupportRun, ReturnJump, ReturnStrike,
-        StandUp, RepeatDive, KeeperEscape, KeeperSweep, KeeperChallenge, HoldZone, SplitLane, CrowdChallenge, Collect
+        StandUp, RepeatDive, KeeperEscape, KeeperSweep, KeeperChallenge, HoldZone, SplitLane, CrowdChallenge, Collect,
+        PrepareReturn, ClearReturn
     }
 
     // The Coach challenge and fixtures use the Hack rules. These are the public

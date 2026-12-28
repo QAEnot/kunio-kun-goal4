@@ -11,10 +11,10 @@ namespace Kunio.Game.Core.Flow
         private readonly int _borrowed;
 
         public static PrimeControls ForStep(MatchRules? rules, ReadOnlySpan<byte> ram, HumanControl? humans) =>
-            rules is { BotSpeed: BotSpeed.Prime, Mode: MatchMode.Minibattle } && humans != null
-                ? new PrimeControls(humans, rules.HostTeam, (ram[0x57] & 0x20) != 0) : default;
+            rules is { UsesPrime: true } && humans != null
+                ? new PrimeControls(humans, rules.HostTeam, rules.PrimeTeams, (ram[0x57] & 0x20) != 0) : default;
 
-        internal PrimeControls(HumanControl humans, int hostTeam, bool shootout = false)
+        internal PrimeControls(HumanControl humans, int hostTeam, int primeTeams, bool shootout = false)
         {
             _humans = humans;
             _borrowed = 0;
@@ -24,6 +24,7 @@ namespace Kunio.Game.Core.Flow
                 // a keeper without its own pad. Preserve both rules on every mixed side.
                 if (shootout && HumanWindow.Captain(humans, side) != 0) continue;
                 int team = side ^ hostTeam;
+                if ((primeTeams & (1 << team)) == 0) continue;
                 int next = 1 + team;
                 // A CPU side takes its sixth kick with the keeper (second pad in open play).
                 for (int i = 0; i < TeamLineup.Positions; i++)

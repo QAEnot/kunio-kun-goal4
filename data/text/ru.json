@@ -154,6 +154,7 @@
         "match.bot.medium": "Средние",
         "match.bot.hard": "Крутые",
         "match.bot.prime": "Прайм",
+        "match.bot.r5": "R5",
         "match.humidity": "Влажность поля?",
         "match.percent": "{0}%",
         "match.no_data": "Нет данных игры или стартового состояния: запустите игру с загрузочного экрана.",

@@ -15,28 +15,49 @@ namespace Kunio.Game.Core
         /// </summary>
         private static void KeeperDive(Span<byte> ram, int x, ClassicPrgRom rom)
         {
+            bool r5 = Flow.T358Bots.ForSide(x & 1) == Flow.BotSpeed.R5;
+            int height = r5 ? Flow.R5Keepers.Height(ram) : ram[0x392];
+            bool catchable = !r5 || Flow.R5Keepers.CanCatch(ram, x);
+            // R5 07:AC10 bypasses the class roll on a low shot too strong to catch.
+            int move = ram[0x459 + x] & 0x7F;
+            bool forceHigh = r5 && !catchable && ram[0x3A5] < 0x80 && height < 0x1D &&
+                move != 0x22 && move != 0x28 && move != 0x29 && move != 0x5C;
             int y = ClassicAiTeam.TopBits(ram, x);
-            if (B3(rom, 0x8AC4 + y) < ram[0x45]) { KeeperIntercept(ram, x, rom); return; }
-            bool low = ram[0x3A5] >= 0x80 || ((ram[0x392] - ram[0x386 + x]) & 0xFF) < 0x20
-                       || (ram[0x43A] >= 0x80 && ram[0x43A] < 0xFC);
+            if (!forceHigh && B3(rom, 0x8AC4 + y) < ram[0x45]) { KeeperIntercept(ram, x, rom); return; }
+            bool low = !forceHigh && (ram[0x3A5] >= 0x80 || ((height - ram[0x386 + x]) & 0xFF) < 0x20);
+            if (!low && !forceHigh)
+            {
+                // FE:D597 checks subtype 1 before the falling-speed test.
+                if (r5 && ram[0x510] == 1)
+                {
+                    if (ClassicAiMath.Distance(ram, 12, x) < 0x20)
+                    {
+                        Flow.R5Keepers.CloseSave(ram, x, height, catchable);
+                        return;
+                    }
+                    low = true;
+                }
+                else low = ram[0x43A] >= 0x80 && ram[0x43A] < 0xFC;
+            }
             InterceptOffset(ram, x);
             if (ram[0x22] != 0 || ram[0x21] < 0x90) { KeeperPosition(ram, x, rom); return; }
             if (ram[0x1D] != 0) { KeeperIntercept(ram, x, rom); return; }
             if (low)
             {
-                if (ram[0x1C] < 6) { KeeperIntercept(ram, x, rom); return; }
+                if (ram[0x1C] < (r5 ? 0x14 : 6)) { KeeperIntercept(ram, x, rom); return; }
                 ram[0x4B0 + x] = ram[0x1E] >= 0x80 ? (byte)0x80 : (byte)0;
-                ram[0x479 + x] = ram[0x1C] < 0x14 ? (byte)0x29 : (byte)0x28;
+                ram[0x479 + x] = (r5 ? catchable : ram[0x1C] < 0x14) ? (byte)0x29 : (byte)0x28;
                 return;
             }
             if (ram[0x1C] < 0x0C)
             {
+                if (r5) { Flow.R5Keepers.CloseSave(ram, x, height, catchable); return; }
                 ram[0x4B0 + x] = 0xFF;
                 ram[0x479 + x] = ram[0x4FD + x] >= 0x80 ? (byte)0x54 : (byte)0x52;
                 return;
             }
             ram[0x4B0 + x] = ram[0x1E] >= 0x80 ? (byte)0x80 : (byte)0;
-            ram[0x479 + x] = ram[0x1C] < 0x14 ? (byte)0x3F : (byte)0x3E;
+            ram[0x479 + x] = (r5 ? catchable : ram[0x1C] < 0x14) ? (byte)0x3F : (byte)0x3E;
         }
 
         /// <summary>8A9C: 840D, then $1C/$1D = |Y − ($21/$22)| with the signed high byte in $1E.</summary>

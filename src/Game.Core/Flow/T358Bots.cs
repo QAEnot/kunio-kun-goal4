@@ -20,12 +20,20 @@ namespace Kunio.Game.Core.Flow
     {
         /// <summary>The level of the step running on this thread; Normal outside a match with rules.</summary>
         // Prime uses player inputs. Forced CPU actions such as set pieces keep the original speed.
-        internal static BotSpeed Current => ClassicStepState.Current?.Rules?.BotSpeed switch
+        internal static BotSpeed ForSide(int side) => ClassicStepState.Current?.Rules?.BotForSide(side) switch
         {
             BotSpeed.Medium => BotSpeed.Medium,
             BotSpeed.Hard => BotSpeed.Hard,
+            BotSpeed.R5 => BotSpeed.R5,
             _ => BotSpeed.Normal
         };
+
+        // The extra E28.c-e interventions belong only to Medium and Hard.
+        internal static BotSpeed Coaching(int side)
+        {
+            BotSpeed level = ForSide(side);
+            return level == BotSpeed.R5 ? BotSpeed.Normal : level;
+        }
 
         /// <summary>16:9C20: pixels added to each non-zero component of the vector of object <paramref name="x"/> (0: the original's table).</summary>
         internal static int VectorBoost(ReadOnlySpan<byte> ram, int x, BotSpeed level)
@@ -49,7 +57,7 @@ namespace Kunio.Game.Core.Flow
         internal static byte Action(ReadOnlySpan<byte> ram, int x, byte action, BotSpeed level)
         {
             if (x >= 0x0A && ram[0x67C + x] == 0) return action;
-            if (level != BotSpeed.Hard || action != 0x21 || SetPieceTaker(ram, x)) return action;
+            if ((level != BotSpeed.Hard && level != BotSpeed.R5) || action != 0x21 || SetPieceTaker(ram, x)) return action;
             return 0x1D;
         }
 

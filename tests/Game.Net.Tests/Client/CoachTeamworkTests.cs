@@ -48,6 +48,135 @@ public sealed class CoachTeamworkTests
     }
 
     [Theory]
+    [InlineData(0, Right, 174, Down)]
+    [InlineData(1, Left, 218, Up)]
+    public void JumpUnderPressureUsesTheLessCrowdedSide(int side, int forward, int defenderY, int lane)
+    {
+        var team = Make(side);
+        _ram[0xF0] = 128;
+        _ram[0xF1] = 1;
+        At(side, 308);
+        At(1 - side, 324);
+        _ram[0x34D + 1 - side] = (byte)defenderY;
+        Step(team, 308, side);
+        Assert.Equal(forward | lane | A | B, _pads[0]);
+    }
+
+    [Theory]
+    [InlineData(0, Right, 174, Down)]
+    [InlineData(1, Left, 218, Up)]
+    public void JumpFromTheMiddleAvoidsTheDefenderOnTheInside(int side, int forward, int defenderY, int lane)
+    {
+        var team = Make(side);
+        At(side, 530);
+        At(1 - side, 563);
+        _ram[0x34D + side] = (byte)(defenderY < 196 ? 204 : 188);
+        _ram[0x34D + 1 - side] = (byte)defenderY;
+        Step(team, 530, side);
+        Assert.Equal(forward | lane | A | B, _pads[0]);
+    }
+
+    [Theory]
+    [InlineData(0, Right)]
+    [InlineData(1, Left)]
+    public void LastDefenderOnlyUsesTheEscapeInACloseTrap(int side, int forward)
+    {
+        int Buttons(CoachPlan policy, int second)
+        {
+            var team = Make(side, plan: policy);
+            _players.SetObject(4, (byte)(8 + side));
+            int camera = (side == 0 ? 272 : 752) - 128;
+            _ram[0xF0] = (byte)camera;
+            _ram[0xF1] = (byte)(camera >> 8);
+            At(8 + side, 160);
+            At(1 - side, 174);
+            _ram[0x34D + 1 - side] = 175;
+            At(3 - side, 160 + second);
+            _ram[0x34D + 3 - side] = 180;
+            Step(team, 160, 8 + side);
+            return _pads[3];
+        }
+        Assert.Equal(forward | Down | A | B, Buttons(CoachPlan.Trained, 36));
+        Assert.Equal(Buttons(CoachPlan.Field, 65), Buttons(CoachPlan.Trained, 65));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void UseAFreeLateralOutletOnlyIfTheNearestReceiverIsSafe(int side)
+    {
+        int Buttons(bool blocked)
+        {
+            var team = Make(side);
+            _ram[0xF0] = 128;
+            _ram[0xF1] = 1;
+            At(side, 310);
+            At(2 + side, 288);
+            At(4 + side, 310);
+            _ram[0x34D + 4 + side] = 120;
+            At(1 - side, 357);
+            At(3 - side, 371);
+            if (blocked)
+            {
+                At(8 + side, 287);
+                _ram[0x34D + 8 + side] = 145;
+            }
+            Step(team, 310, side);
+            return _pads[0];
+        }
+        Assert.Equal(Up | A, Buttons(false));
+        Assert.NotEqual(Up | A, Buttons(true));
+    }
+
+    [Theory]
+    [InlineData(0, Right)]
+    [InlineData(1, Left)]
+    public void ShootLowWithHeldPassWhenTheKeeperIsAlreadyAirborne(int side, int forward)
+    {
+        var team = Make(side);
+        At(side, 700);
+        At(11 - side, 763, 18);
+        Step(team, 700, side);
+        Assert.Equal(forward | A, _pads[0]);
+        Step(team, 700, side);
+        Assert.Equal(forward | A, _pads[0]);
+    }
+
+    [Theory]
+    [InlineData(0, Left)]
+    [InlineData(1, Right)]
+    public void NearestStrikerTurnsToContestTheOutletInsteadOfLeavingItForTheCentres(int side, int back)
+    {
+        var team = Make(side);
+        At(side, 395);
+        At(4 + side, 342);
+        At(2 + side, 673);
+        At(1 - side, 622);
+        Step(team, 622, 1 - side);
+        Assert.Equal(back, _pads[1] & 3);
+    }
+
+    [Theory]
+    [InlineData(0, Left)]
+    [InlineData(1, Right)]
+    public void StrikerOpensADiagonalBeforeTheAttackReachesTheBox(int side, int back)
+    {
+        int StrikerPad(CoachPlan policy)
+        {
+            var team = Make(side, plan: policy);
+            _ram[0xF0] = 128;
+            _ram[0xF1] = 1;
+            At(side, 340);
+            At(2 + side, 650);
+            At(4 + side, 480);
+            Step(team, 340, side);
+            return _pads[1];
+        }
+        Assert.Equal(back ^ 3, StrikerPad(CoachPlan.Returns) & 3);
+        Assert.Equal(back | Up, StrikerPad(CoachPlan.Trained));
+    }
+
+    [Theory]
     [InlineData(0, 0, Right)]
     [InlineData(0, 2, Right)]
     [InlineData(1, 0, Left)]

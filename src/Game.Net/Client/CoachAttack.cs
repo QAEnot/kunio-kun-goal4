@@ -27,6 +27,15 @@ namespace Kunio.Game.Net.Client
             bool finish = inside && gap <= _plan.Range;
             int outlet = Outlet(p, here);
             bool counter = p >= Screen || !advanced;
+            if (_plan.Uses(CoachOptions.EscapePress) && p == _escapeCarrier && here.Z > 0 &&
+                _carry > 0 && _step < _holdUntil && threat < 74)
+                return Choose(p, CoachIntent.Advance, Forward);
+            if (_plan.Uses(CoachOptions.EscapePress) && here.X > 105 && here.X < 392 && here.Z == 0 &&
+                _cooldown[p] == 0 && _step > _openingUntil)
+            {
+                int escape = EscapePressure(p, here, outlet);
+                if (escape >= 0) return escape;
+            }
             if (_plan.Uses(CoachOptions.Variety) && p < Screen)
             {
                 int action = BuildAttack(p, here, threat, outlet);

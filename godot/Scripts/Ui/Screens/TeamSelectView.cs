@@ -23,6 +23,8 @@ public partial class TeamSelectView : UiScreenView
     protected override UiScreen CreateScreen(ClientSettings settings)
     {
         MatchConfig config = MainMenuView.Chosen ?? new MatchConfig();
+        if (config.CpuDuel && NextMatch is { CpuDuel: true } previous)
+            config = MatchConfigs.With(config, botSpeed: previous.BotSpeed, botSpeed1: previous.BotSpeed1);
         Series ??= new Series(unchecked((uint)System.Environment.TickCount64) | 1, config.AllowSameTeam);
         var screen = new TeamSelectScreen(ClientText.For(settings), config, Series, Kits(settings), Rows(settings),
             new[] { TeamChoice.Id(config, 0), TeamChoice.Id(config, 1) });

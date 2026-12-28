@@ -55,11 +55,13 @@ internal sealed partial class ClientSmoke
             advance &= screen.Focused == screen.HalfTimeRow && back < 0;
             Tap(PadBits.B);                                                     // B on the first row: leave the screen
             screen.Relabel(Kunio.Game.Content.Text.Strings.Create("en", KunioSession.Content?.Text));
-            bool relabel = screen.Focused == screen.HalfTimeRow && screen.HalfTimeRow.Values[0] == "2 MIN" && screen.HalfTime == 1;
+            bool relabel = screen.Focused == screen.HalfTimeRow && screen.HalfTimeRow.Values[0] == "2 MIN" && screen.HalfTime == 1 &&
+                screen.BotSpeedRow.Values[(int)BotSpeed.R5] == "R5";
             Tap(PadBits.A); Tap(PadBits.A); Tap(PadBits.A);                     // A on the last row: the screen is done
             advance &= started == 0;
             string heard = string.Join(",", sounds.Select(s => s.ToString("X2")));
-            bool sound = heard == string.Join(",", Enumerable.Repeat("32", 12).Concat(new[] { "33", "34", "34", "33", "33", "33" }));
+            int moves = 8 + screen.BotSpeedRow.Values.Count; // one full cycle plus moves on the other rows
+            bool sound = heard == string.Join(",", Enumerable.Repeat("32", moves).Concat(new[] { "33", "34", "34", "33", "33", "33" }));
             if (!sound) throw new InvalidOperationException($"ui: menu sounds {heard}");
             string probes = string.Join(",", new byte[] { 0x32, 0x33, 0x34 }.Select(s => $"{s:X2}:{Kunio.Client.Audio.MenuMusic.Probe(s)}"));
             if (probes.Contains(":0")) throw new InvalidOperationException($"ui: a menu sound is silent {probes}");
@@ -170,12 +172,26 @@ internal sealed partial class ClientSmoke
             !Point(local, 143, 98) || local.Mode != 2 || Point(local, 200, 210) || Point(local, 42, 89))
             throw new InvalidOperationException("Pointer: hover, player counts or PK locks");
 
+        var settings = new Screens.MatchSettingsScreen(text, config);
+        if (settings.BotRow == null) throw new InvalidOperationException("Missing shared bot level.");
+        int last = settings.BotRow.X!.Value + settings.BotRow.Width - 1;
+        if (!Point(settings, last, settings.BotRow.Y) || settings.ToConfig().BotSpeed != BotSpeed.R5)
+            throw new InvalidOperationException("Pointer: R5 must be clickable at the right edge.");
+
+        var duel = new Screens.MatchSettingsScreen(text, new MatchConfig(0, 0));
+        if (duel.BotRow != null || duel.Team1Bots is not { } first || duel.Team2Bots is not { } second ||
+            !Point(duel, first.ValueX - 4, first.Y) || !Point(duel, second.ValueX + 4, second.Y) ||
+            duel.ToConfig() is not { BotSpeed: BotSpeed.R5, BotSpeed1: BotSpeed.Medium })
+            throw new InvalidOperationException("Independent CPU levels with the pointer.");
+
         var host = new Screens.RoomSettingsScreen(text, config);
         var guest = new Screens.RoomSettingsScreen(text, config, readOnly: true);
         for (int i = 0; i < 3; i++)
             if (!Point(host, 209, 119)) throw new InvalidOperationException("Room bot choice");
         if (host.ToConfig().BotSpeed != BotSpeed.Prime || Point(guest, 209, 119))
             throw new InvalidOperationException("Prime must be selectable by the host");
+        if (!Point(host, 209, 119) || host.ToConfig().BotSpeed != BotSpeed.R5 || Point(guest, 209, 119))
+            throw new InvalidOperationException("R5 must be selectable by the host");
         if (!Point(host, 194, 89) || host.WinTarget != 6 || Point(guest, 194, 89) ||
             !Point(host, 150, 26) || !Point(guest, 150, 26) || !Point(host, 164, 52) || Point(guest, 164, 52) ||
             !Point(host, 164, 182) || !Point(host, 164, 198) || Point(guest, 164, 182) || Point(guest, 164, 198) ||
@@ -185,7 +201,7 @@ internal sealed partial class ClientSmoke
             throw new InvalidOperationException("Pointer: room settings or host-only rules");
         guest.Show(host.ToConfig());
         if (guest.GoalReplays || guest.ReplaySeconds != GoalReplay.LastShot || guest.ReplaySlowdown != 1 ||
-            guest.WinTarget != 6 || guest.ToConfig().Rain != host.ToConfig().Rain || guest.ToConfig().BotSpeed != BotSpeed.Prime)
+            guest.WinTarget != 6 || guest.ToConfig().Rain != host.ToConfig().Rain || guest.ToConfig().BotSpeed != BotSpeed.R5)
             throw new InvalidOperationException("Pointer: guest did not receive updated rules");
         var ongoing = new Screens.RoomSettingsScreen(text, config, hasGames: true);
         if (!Point(ongoing, 150, 26) || Point(ongoing, 160, 119))

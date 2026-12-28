@@ -24,7 +24,18 @@ namespace Kunio.Game.Core
             ram[0x1D] = (byte)row;
             ram[0x1E] = (byte)(ram[0x4D7 + x] & 3);
             ram[0x1C] = Read(rom, 0x99BC + (row << 2) + ram[0x1E]);
-            if (row < 5)
+            if (row < 5 && Flow.T358Bots.ForSide(x & 1) == Flow.BotSpeed.R5 && ram[0x650 + x] >= 0x80)
+            {
+                // R5 0C:99A6, 3D:7540. Y remains the character index. SBC inherits
+                // carry from CMP #6, or CPX against the taker on a set piece.
+                if (ram[0x59] == 6 && x == ram[0x4D6]) ram[0x1C] = 0x40;
+                else
+                {
+                    int borrow = (ram[0x59] == 6 ? x < ram[0x4D6] : ram[0x59] < 6) ? 1 : 0;
+                    ram[0x1C] = unchecked((byte)(ram[0x1C] - Read(rom, 0x99E0 + ram[0x1E]) - borrow));
+                }
+            }
+            else if (row < 5)
             {
                 int penalty = ram[0x1E] + (ram[0x50D] >= 0x80 ? 4 : 0);
                 ram[0x1C] = unchecked((byte)(ram[0x1C] - Read(rom, 0x99E0 + penalty)));
@@ -44,7 +55,7 @@ namespace Kunio.Game.Core
         {
             int offset = (ram[0x496 + x] & 0xE0) >> 3;
             for (int i = 0; i < 4; i++) ram[0x2C + i] = Read(rom, 0x9A57 + offset + i);
-            int boost = Flow.T358Bots.VectorBoost(ram, x, Flow.T358Bots.Current);    // E28.a: T358's 16:9C20 for bots, not in the ROM
+            int boost = Flow.T358Bots.VectorBoost(ram, x, Flow.T358Bots.ForSide(x & 1));    // E28.a: T358's 16:9C20 for bots, not in the ROM
             if (boost != 0)
             {
                 Flow.T358Bots.Boost(ram, 0x2C, boost);

@@ -4,6 +4,7 @@ using Kunio.Client.Boot;
 using Kunio.Client.Input;
 using Kunio.Client.Ui;
 using Kunio.Client.Ui.Screens;
+using BotSpeed = Kunio.Game.Core.Flow.BotSpeed;
 
 namespace Kunio.Client.Debug;
 
@@ -50,7 +51,14 @@ public partial class FlowPilot : Node
     private int _transitionFrames;
     private readonly List<string> _resets = new();
     private Game.Core.Flow.MatchConfig? _flowConfig;
-    private readonly bool _prime = System.Environment.GetEnvironmentVariable("KUNIO_FLOW_PRIME") == "1";
+    // KUNIO_FLOW_CPU=1 or 2 selects the Prime team for a spectator match against R5.
+    private readonly string? _cpu = System.Environment.GetEnvironmentVariable("KUNIO_FLOW_CPU");
+    private bool Duel => _cpu is "1" or "2";
+    private BotSpeed First => _cpu == "1" ? BotSpeed.Prime : BotSpeed.R5;
+    private BotSpeed Second => _cpu == "1" ? BotSpeed.R5 : BotSpeed.Prime;
+    private readonly Game.Core.Flow.BotSpeed? _botLevel =
+        System.Environment.GetEnvironmentVariable("KUNIO_FLOW_R5") == "1" ? Game.Core.Flow.BotSpeed.R5 :
+        System.Environment.GetEnvironmentVariable("KUNIO_FLOW_PRIME") == "1" ? Game.Core.Flow.BotSpeed.Prime : null;
 
     /// <summary>E18.b: shots of every screen and a tour of the locker room's sub-screens.</summary>
     public static bool Shots { get; set; }
@@ -119,15 +127,20 @@ public partial class FlowPilot : Node
             bool opening = KunioSession.Content?.IntroImage != null
                 ? _seen is ["Intro", "Boot", "MainMenu", ..] && _seen.LastIndexOf("Intro") == 0
                 : _seen is ["Boot", "MainMenu", ..] && !_seen.Contains("Intro");
-            bool flow = opening && _seen.Contains("TeamSelect") && _seen.Contains("Weather") && _seen.Contains("LockerRoom") && _seen.Contains("MatchRunner");
+            bool flow = opening && _seen.Contains("TeamSelect") && _seen.Contains("MatchSettings") && _seen.Contains("Weather") && _seen.Contains("MatchRunner");
             int lockers = 0;
             for (int i = 1; i < _seen.Count; i++) if (_seen[i] == "LockerRoom" && _seen[i - 1] != "LockerRoom") lockers++;
             bool transitions = _transitionFrames > 0 && !Video.SceneTransition.Showing;
             GD.Print($"KUNIO SMOKE TRANSITIONS frames={_transitionFrames} cleared={!Video.SceneTransition.Showing}");
-            bool ok = flow && transitions && lockers >= 2 && screen.Winner == winner && (!Resets || _reset == 4) && (!Escapes || _esc == 6);
-            if (_prime)
+            bool ok = flow && transitions && (Duel ? lockers == 0 : lockers >= 2) && screen.Winner == winner && (!Resets || _reset == 4) && (!Escapes || _esc == 6);
+            if (Duel)
             {
-                ok &= config.BotSpeed == Game.Core.Flow.BotSpeed.Prime;
+                ok &= config.CpuDuel && config.BotSpeed == First && config.BotSpeed1 == Second;
+                GD.Print($"KUNIO SMOKE CPU vs CPU {config.BotSpeed} vs {config.BotSpeed1}");
+            }
+            else if (_botLevel.HasValue)
+            {
+                ok &= config.BotSpeed == _botLevel.Value;
                 GD.Print($"KUNIO SMOKE bot level {config.BotSpeed}");
             }
             if (winner >= 0 && MainMenuView.WinTarget == 1)
@@ -175,10 +188,24 @@ public partial class FlowPilot : Node
             if (intro.Frame < 400 || intro.PressedAt >= 0) return;
         }
         Shot(view, name);
-        if (_prime && view.Screen is MatchSettingsScreen settings)
+        if (Duel && view.Screen is MainMenuScreen menu)
+        {
+            Press(view, menu.Team1 == MainMenuScreen.Cpu ? PadBits.Start : PadBits.Left);
+            _press++;
+            return;
+        }
+        if (Duel && view.Screen is MatchSettingsScreen duel)
+        {
+            var cfg = duel.ToConfig();
+            Press(view, duel.Focused == duel.Team1Bots ? (cfg.BotSpeed == First ? PadBits.Down : PadBits.Left) :
+                duel.Focused == duel.Team2Bots ? (cfg.BotSpeed1 == Second ? PadBits.Start : PadBits.Left) : PadBits.Down);
+            _press++;
+            return;
+        }
+        if (_botLevel.HasValue && view.Screen is MatchSettingsScreen settings)
         {
             Press(view, settings.Focused != settings.BotRow ? PadBits.Down :
-                settings.ToConfig().BotSpeed == Game.Core.Flow.BotSpeed.Prime ? PadBits.Start : PadBits.Right);
+                settings.ToConfig().BotSpeed == _botLevel.Value ? PadBits.Start : PadBits.Right);
             return;
         }
         if (view is LockerRoomView && _tour.Count > 0 && view.Screen is LockerRoomScreen locker)

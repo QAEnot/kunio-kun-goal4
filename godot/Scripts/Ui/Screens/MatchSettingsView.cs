@@ -25,10 +25,16 @@ public partial class MatchSettingsView : UiScreenView
         screen.Started += _ =>
         {
             NextMatch = screen.ToConfig();
+            if (NextMatch.CpuDuel) TeamSelectView.NextMatch = NextMatch; // Returning from weather keeps both choices.
             if (ReadPads) StadiumChoice.Choose(screen.SelectedStadium);
             if (ReadPads) GetTree().ChangeSceneToFile(WeatherView.ScenePath);
         };
-        screen.GoBack += () => { if (ReadPads) GetTree().ChangeSceneToFile(TeamSelectView.ScenePath); };
+        screen.GoBack += () =>
+        {
+            if (!ReadPads) return;
+            if (config.CpuDuel) TeamSelectView.NextMatch = screen.ToConfig();
+            GetTree().ChangeSceneToFile(TeamSelectView.ScenePath);
+        };
         return screen;
     }
 }

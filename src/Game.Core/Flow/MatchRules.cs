@@ -32,8 +32,10 @@ namespace Kunio.Game.Core.Flow
             HoldsBreaks = holdsBreaks;
             if (shotRule != ShotRule.Original && shotRule != ShotRule.Hack) throw new ArgumentOutOfRangeException(nameof(shotRule));
             ShotRule = shotRule;
-            if (botSpeed > BotSpeed.Prime) throw new ArgumentOutOfRangeException(nameof(botSpeed));
+            if (botSpeed > BotSpeed.R5) throw new ArgumentOutOfRangeException(nameof(botSpeed));
             BotSpeed = botSpeed;
+            _botSpeed1 = botSpeed;
+            PrimeTeams = mode == MatchMode.Minibattle && botSpeed == BotSpeed.Prime ? 3 : 0;
             if (skillRule != SkillRule.Original && skillRule != SkillRule.Hack) throw new ArgumentOutOfRangeException(nameof(skillRule));
             SkillRule = skillRule;
             SimulationFps = MatchRate.Validate(simulationFps);
@@ -44,6 +46,8 @@ namespace Kunio.Game.Core.Flow
                 config.ShotRule, config.BotSpeed, config.SkillRule, config.SimulationFps)
         {
             HostTeam = config.HostTeam;
+            _botSpeed1 = config.BotSpeed1;
+            PrimeTeams = config.PrimeTeams;
             GoalReplays = config.GoalReplays;
             ReplaySeconds = config.ReplaySeconds;
             ReplaySlowdown = config.ReplaySlowdown;
@@ -62,8 +66,8 @@ namespace Kunio.Game.Core.Flow
         public static MatchRules ForNetplay(MatchConfig config, bool japanCareer = false)
         {
             if (config is null) throw new ArgumentNullException(nameof(config));
-            bool prime = config.BotSpeed == BotSpeed.Prime && config.Mode == MatchMode.Minibattle;
-            return new MatchRules(config, holdsBreaks: config.Humans(0) + config.Humans(1) > 0 || prime)
+            if (config.BotSpeed != config.BotSpeed1) throw new ArgumentException("Separate bot levels are local only.", nameof(config));
+            return new MatchRules(config, holdsBreaks: config.Humans(0) + config.Humans(1) > 0 || config.UsesPrime)
                 { Netplay = true, JapanCareer = japanCareer };
         }
 
@@ -81,6 +85,11 @@ namespace Kunio.Game.Core.Flow
 
         /// <summary>E28.a: the bots' level (<see cref="T358Bots"/>); Normal is the original AI.</summary>
         public BotSpeed BotSpeed { get; }
+        private readonly BotSpeed _botSpeed1;
+        /// <summary>Side is the RAM object parity. The host can put either logical team on the left.</summary>
+        public BotSpeed BotForSide(int side) => side == HostTeam ? BotSpeed : _botSpeed1;
+        internal int PrimeTeams { get; }
+        public bool UsesPrime => PrimeTeams != 0;
 
         /// <summary>E32.c: the character skills (<see cref="Flow.SkillRule"/>; <see cref="T358Skills"/> for Hack). The game setting: <see cref="MatchConfig.SkillRule"/> (E32.f).</summary>
         public SkillRule SkillRule { get; }

@@ -10,12 +10,11 @@ namespace Kunio.Game.Net.Simulation
     /// Rollback, spectators and replays consume the resulting twelve ordinary pad bytes.</summary>
     public sealed class PrimePads
     {
-        private readonly CoachTeam[] _coaches = new CoachTeam[2];
+        private readonly CoachTeam?[] _coaches = new CoachTeam?[2];
         private readonly HumanControl _bots = new HumanControl();
         private readonly PrimePenalties _penalties;
 
-        public static bool Enabled(MatchConfig config) =>
-            config.BotSpeed == BotSpeed.Prime && config.Mode == MatchMode.Minibattle;
+        public static bool Enabled(MatchConfig config) => config.UsesPrime;
 
         private static MatchConfig SetTeam(MatchConfig config, int team, TeamLineup pick) =>
             ConfigEdit.Lineup(config, team, new TeamLineup(pick.Formation, pick.Characters, config.Lineup(team).Controllers, 0));
@@ -25,7 +24,7 @@ namespace Kunio.Game.Net.Simulation
         {
             if (!Enabled(config)) return config;
             for (int team = 0; team < 2; team++)
-                if (config.Humans(team) == 0)
+                if (config.IsPrime(team) && config.Humans(team) == 0)
                     config = SetTeam(config, team, CoachLineup.Pick(records[team ^ config.HostTeam], config.Team(team), team, 0, true));
             return config;
         }
@@ -43,17 +42,18 @@ namespace Kunio.Game.Net.Simulation
                 for (int p = 0; p < characters.Length; p++)
                     characters[p] = (byte)(ram[0x532 + side + 2 * p] % TeamLineup.Positions);
                 lineups[side] = new TeamLineup((Formation)ram[0x530 + side], characters, sheet.Controllers, sheet.Captain);
-                _coaches[side] = new CoachTeam(side, records[side], config.Team(team), lineups[side], CoachPlan.Trained, config.ViewRule);
+                if (config.IsPrime(team))
+                    _coaches[side] = new CoachTeam(side, records[side], config.Team(team), lineups[side], CoachPlan.Trained, config.ViewRule);
             }
             for (int side = 0; side < 2; side++)
-                _coaches[side].Scout(records[side ^ 1], config.Team(side ^ 1 ^ config.HostTeam), lineups[side ^ 1]);
+                _coaches[side]?.Scout(records[side ^ 1], config.Team(side ^ 1 ^ config.HostTeam), lineups[side ^ 1]);
         }
 
         public MatchConfig Break(MatchConfig config, ReadOnlySpan<byte> ram)
         {
             for (int team = 0; team < 2; team++)
-                if (config.Humans(team) == 0)
-                    config = SetTeam(config, team, _coaches[team ^ config.HostTeam].Break(ram));
+                if (config.Humans(team) == 0 && _coaches[team ^ config.HostTeam] is { } coach)
+                    config = SetTeam(config, team, coach.Break(ram));
             return config;
         }
 
@@ -70,7 +70,7 @@ namespace Kunio.Game.Net.Simulation
             if (paused || !_bots.Active) return;
             bool series = (ram[0x57] & 0x20) != 0;
             if (!series || ram[0x59] > 2)
-                foreach (var coach in _coaches) coach.Play(ram, _bots, inputs);
+                foreach (var coach in _coaches) coach?.Play(ram, _bots, inputs);
             _penalties.Play(ram, humans, _bots, inputs, series);
         }
     }

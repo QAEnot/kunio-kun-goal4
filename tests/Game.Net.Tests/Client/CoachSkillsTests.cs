@@ -345,12 +345,14 @@ public sealed class CoachSkillsTests
     }
 
     [Theory]
-    [InlineData(true, 5, CoachIntent.Parry)]
-    [InlineData(false, 18, CoachIntent.Gather)]
-    [InlineData(false, 5, CoachIntent.Parry)]
-    public void KeeperUsesFlightHistoryAndIgnoresHiddenPower(bool powered, int duration, CoachIntent intent)
+    [InlineData(true, 5, CoachIntent.Parry, false)]
+    [InlineData(false, 18, CoachIntent.Gather, false)]
+    [InlineData(false, 5, CoachIntent.Parry, false)]
+    [InlineData(true, 18, CoachIntent.Parry, true)]
+    [InlineData(false, 18, CoachIntent.Parry, true)]
+    public void KeeperUsesFlightHistoryAndIgnoresHiddenPower(bool powered, int duration, CoachIntent intent, bool current)
     {
-        var team = Make(position: 5);
+        var team = Make(position: 5, policy: current ? CoachPlan.Trained : CoachPlan.Adaptive);
         At(10, 25);
         _ram[0x4F0] = powered ? (byte)120 : (byte)0;
         _ram[0x4C9] = powered ? (byte)12 : (byte)0;

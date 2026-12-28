@@ -427,7 +427,7 @@ namespace Kunio.Game.Core
             else if ((angle & 0x7F) == 0 || ram[0x29] >= 0x80) action = sprint ? (byte)0x0F : (byte)0x20;
             else if (sprint) action = ram[0x2A] >= 0x10 ? (byte)0x21 : (byte)0x0F;
             else action = ram[0x2A] >= 0x20 ? (byte)0x21 : (byte)0x20;
-            ram[0x479 + x] = Flow.T358Bots.Action(ram, x, action, Flow.T358Bots.Current);   // E28.a: T358's 07:A985 at 98CC, not in the ROM
+            ram[0x479 + x] = Flow.T358Bots.Action(ram, x, action, Flow.T358Bots.ForSide(x & 1));   // E28.a: T358's 07:A985 at 98CC, not in the ROM
         }
 
         /// <summary>
@@ -1098,7 +1098,9 @@ namespace Kunio.Game.Core
                 }
             }
             int vx = ram[0x402];
-            if ((ram[0x465] & 0x7F) != 5 && (vx >= 0x80 ? ((vx ^ 0xFF) + 1) & 0xFF : vx) < 4)
+            bool r5 = Flow.T358Bots.ForSide(x & 1) == Flow.BotSpeed.R5;
+            bool incoming = r5 ? Flow.R5Keepers.Incoming(ram, x) : (ram[0x465] & 0x7F) == 5;
+            if (!incoming && (vx >= 0x80 ? ((vx ^ 0xFF) + 1) & 0xFF : vx) < 4)
             {
                 ram[0x1C] = ram[0x492] >= 0x80 ? ram[0x524] : (byte)0;
                 PredictPosition(ram, 0x0C);
@@ -1111,6 +1113,11 @@ namespace Kunio.Game.Core
                     if (deep) ram[0x666 + x] = 0x24;
                 }
                 ram[0x36C] = byh; ram[0x359] = by; ram[0x333] = bxh; ram[0x320] = bx;
+                return;
+            }
+            if (r5)
+            {
+                Flow.R5Keepers.React(ram, x);
                 return;
             }
             if (ram[0x402] < 0x80)

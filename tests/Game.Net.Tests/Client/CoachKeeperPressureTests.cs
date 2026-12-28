@@ -41,6 +41,14 @@ public sealed class CoachKeeperPressureTests
             _ram[0x5BF] = (byte)(seconds % 10);
         }
 
+        public void AddDefence()
+        {
+            _players.SetObject(2, (byte)(8 + _side));
+            _players.SetObject(3, (byte)(6 + _side));
+        }
+
+        public int DefenderButtons => _pads[1];
+
         public void Put(int obj, int depth, int y = 196, int z = 0, int pose = 0)
         {
             int x = _side == 0 ? 112 + depth : 912 - depth;
@@ -138,6 +146,132 @@ public sealed class CoachKeeperPressureTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void KeeperSmoothsOnePixelJitterButDropsTheOldLineAfterATurnOrBlindStep(int sign)
+    {
+        var track = new BallTrack();
+        track.Watch(new PitchPoint(120, 196), true);
+        track.Watch(new PitchPoint(112, 196 + sign), true);
+        track.Watch(new PitchPoint(104, 196 + 3 * sign), true);
+        Assert.Equal(196 + 9 * sign, track.CrossingY(4));
+        Assert.Equal(196 + 11 * sign, track.At(4).Y);
+        track.Watch(new PitchPoint(96, 196 + sign), true);
+        Assert.Equal(196 - 7 * sign, track.CrossingY(4));
+        track.Watch(new PitchPoint(88, 196), false);
+        track.Watch(new PitchPoint(80, 196), true);
+        Assert.Equal(196, track.CrossingY(4));
+        track.Watch(new PitchPoint(72, 196 + sign), true);
+        Assert.Equal(196 + 5 * sign, track.CrossingY(4));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void KeeperMarkRequiresSustainedPressureAwayFromTheBallAndExpires(int side)
+    {
+        var scene = new Scene(side, plan: CoachPlan.Trained);
+        scene.Put(1 - side, 52);
+        for (int i = 0; i < 30; i++) scene.Step(170);
+        Assert.False(scene.Team.Pinned);
+        for (int i = 0; i < 23; i++) scene.Step(450);
+        Assert.False(scene.Team.Pinned);
+        scene.Step(450);
+        Assert.True(scene.Team.Pinned);
+        scene.Put(1 - side, 330);
+        scene.Step(170);
+        Assert.True(scene.Team.Pinned);
+        for (int i = 0; i < 1500; i++) scene.Step(450);
+        Assert.False(scene.Team.Pinned);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void KeeperBlocksAnAlignedDriveOnFootAndStillJumpsForTheHighShot(int side)
+    {
+        int Buttons(CoachPlan policy, int height)
+        {
+            var scene = new Scene(side, plan: policy);
+            scene.Step(72, z: height, pose: 6);
+            return scene.Step(64, z: height, pose: 6);
+        }
+        Assert.Equal(A | B, Buttons(CoachPlan.Returns, 20));
+        Assert.Equal((int)B, Buttons(CoachPlan.Trained, 20));
+        Assert.Equal(A | B, Buttons(CoachPlan.Trained, 23));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 6)]
+    public void PrimePrefersTheParryEvenLateAndUnderPressure(int side, int picture)
+    {
+        var scene = new Scene(side, plan: CoachPlan.Trained);
+        scene.Clock(2, 1);
+        scene.Put(1 - side, 80);
+        for (int x = 120; x > 64; x -= 4) scene.Step(x, z: 6, pose: picture);
+        Assert.Equal((int)B, scene.Step(64, z: 6, pose: picture));
+        Assert.Equal(CoachIntent.Parry, scene.Team.Intent(5));
+    }
+
+    [Theory]
+    [InlineData(0, 1, Up)]
+    [InlineData(1, -1, Down)]
+    public void KeeperShadesAwayFromTheRivalAndOnlyOneDefenderPrepares(int side, int lane, int move)
+    {
+        var scene = new Scene(side, plan: CoachPlan.Trained);
+        scene.AddDefence();
+        scene.Put(8 + side, 104, 196 + lane * 27);
+        scene.Put(6 + side, 162, 196 - lane * 30);
+        scene.Put(1 - side, 130, 196 - lane * 24);
+        scene.Step(164, z: 24, pose: 6);
+        Assert.Equal(move, scene.Step(154, z: 24, pose: 6) & (Up | Down));
+        Assert.Equal(CoachIntent.PrepareReturn, scene.Team.Intent(4));
+        Assert.NotEqual(CoachIntent.PrepareReturn, scene.Team.Intent(3));
+        scene.Put(8 + side, 104, pose: 0x2D);
+        scene.Step(144, z: 24, pose: 6);
+        Assert.NotEqual(CoachIntent.PrepareReturn, scene.Team.Intent(4));
+        Assert.Equal(CoachIntent.PrepareReturn, scene.Team.Intent(3));
+        scene.Step(134, owner: 1 - side);
+        Assert.NotEqual(CoachIntent.PrepareReturn, scene.Team.Intent(3));
+    }
+
+    [Fact]
+    public void AfterContactUseTheVisibleArcAndCancelOnLossOfSight()
+    {
+        var scene = new Scene(0, plan: CoachPlan.Trained);
+        scene.AddDefence();
+        scene.Put(8, 92);
+        scene.Step(81, z: 21, pose: 6);
+        scene.Step(68, z: 21, pose: 6);
+        scene.Step(55, z: 21, pose: 6);
+        scene.Step(60, z: 26);
+        Assert.Equal(CoachIntent.ClearReturn, scene.Team.Intent(4));
+        scene.Step(65, z: 30, pose: 0x7F);
+        Assert.NotEqual(CoachIntent.ClearReturn, scene.Team.Intent(4));
+        Assert.NotEqual(CoachIntent.PrepareReturn, scene.Team.Intent(4));
+    }
+
+    [Theory]
+    [InlineData(0, Right)]
+    [InlineData(1, Left)]
+    public void ScreenOffersAnOutletAndTheDefenderPassesOnPickup(int side, int direction)
+    {
+        var scene = new Scene(side, plan: CoachPlan.Trained);
+        scene.AddDefence();
+        scene.Put(8 + side, 92);
+        scene.Put(6 + side, 186, 134);
+        scene.Step(81, z: 21, pose: 6);
+        scene.Step(68, z: 21, pose: 6);
+        scene.Step(55, z: 21, pose: 6);
+        scene.Step(60, z: 26);
+        Assert.Equal(CoachIntent.SplitLane, scene.Team.Intent(3));
+        scene.Step(92, owner: 8 + side);
+        Assert.Equal(CoachIntent.ClearReturn, scene.Team.Intent(4));
+        Assert.Equal(direction | Up | A, scene.DefenderButtons);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     public void KeeperProtectsHisSpaceWithASinglePressAtEitherEnd(int side)
@@ -206,6 +340,29 @@ public sealed class CoachKeeperPressureTests
         Assert.Equal(CoachIntent.Gather, scene.Team.Intent(5));
         foreach (var (depth, distance) in new[] { (85, 56), (77, 51), (69, 47), (61, 43), (53, 39) })
             Assert.Equal(0, scene.Step(depth, 196 + flank * distance, 29));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void EarlierRiseRequiresAPersistentMarkAndAnAlignedLongSuper(int side)
+    {
+        int Buttons(CoachPlan policy, int pose = 6, int offset = 0, int duration = 24, int first = 176)
+        {
+            var scene = new Scene(side, plan: policy);
+            scene.Put(1 - side, 98);
+            for (int i = 0; i < duration; i++) scene.Step(450);
+            scene.Put(1 - side, 330);
+            for (int x = first; x > 104; x -= 8)
+                scene.Step(x, 196 + offset, 23, pose: pose);
+            return scene.Step(104, 196 + offset, 23, pose: pose) & (A | B);
+        }
+        Assert.Equal(A | B, Buttons(CoachPlan.Trained));
+        Assert.Equal(0, Buttons(CoachPlan.Field));
+        Assert.Equal(0, Buttons(CoachPlan.Trained, duration: 23));
+        Assert.Equal(0, Buttons(CoachPlan.Trained, pose: 1));
+        Assert.Equal(0, Buttons(CoachPlan.Trained, offset: 20));
+        Assert.Equal(0, Buttons(CoachPlan.Trained, first: 136));
     }
 
     [Theory]

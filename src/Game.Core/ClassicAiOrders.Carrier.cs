@@ -121,7 +121,7 @@ namespace Kunio.Game.Core
             if ((angle & 0x60) == 0)
                 action = (ram[0x459 + x] & 0x7F) == 0x21 ? (byte)0x0F : jumping ? (byte)0x30 : (byte)0x20;
             else
-                action = jumping ? (byte)0x30 : Flow.T358Bots.Action(ram, x, 0x21, Flow.T358Bots.Current);   // E28.a: 07:A985 at 8D9E
+                action = jumping ? (byte)0x30 : Flow.T358Bots.Action(ram, x, 0x21, Flow.T358Bots.ForSide(x & 1));   // E28.a: 07:A985 at 8D9E
             ram[0x479 + x] = action;
         }
 

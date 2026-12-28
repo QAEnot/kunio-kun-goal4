@@ -73,7 +73,7 @@ namespace Kunio.Game.Net.Client
             int slot = -1;
             for (int p = 0; p < 5; p++)
             {
-                if (p == Striker) continue;
+                if (p == Striker || _plan.Uses(CoachOptions.ReadReturn) && Unavailable(p)) continue;
                 int cost = At(p).Distance(point) - (p == _jumper ? 9 : 0);
                 if (cost >= best) continue;
                 best = cost;
@@ -89,6 +89,7 @@ namespace Kunio.Game.Net.Client
             int d = here.Distance(target);
             int eta = _clearance.Arrival;
             int move = Move(p, here, target, 4);
+            if (_plan.Uses(CoachOptions.ReadReturn)) _intent[p] = CoachIntent.ClearReturn;
             int lead = _plan.AirLead;
             if (eta <= lead && eta >= 4 && here.Z == 0 && d <= 12 + eta * 2 && _cooldown[p] == 0)
             {

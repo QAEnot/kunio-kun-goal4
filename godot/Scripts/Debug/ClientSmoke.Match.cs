@@ -42,13 +42,17 @@ internal sealed partial class ClientSmoke
             Tap(PadBits.A);                                                     // ends the editor and moves on to bot speed
             bool own = !s.HalfRow.Editing && s.Minutes == 9 && s.Focused == s.BotRow;
             Tap(PadBits.Left);
+            if (s.ToConfig().BotSpeed != BotSpeed.R5 || s.BotRow == null || s.BotRow.Values[s.BotRow.Selected] != "R5")
+                throw new InvalidOperationException("R5 bot setting or localization.");
+            view.Redraw();
+            if (shots != null) view.SavePng(Path.Combine(shots, "e28g-r5.png"));
+            Tap(PadBits.Left);
             if (s.ToConfig().BotSpeed != Kunio.Game.Core.Flow.BotSpeed.Prime || s.BotRow.X < 8 ||
                 s.BotRow.X + s.BotRow.Width > Kunio.Client.Ui.UiCanvas.DefaultWidth)
                 throw new InvalidOperationException("Prime bot setting or row bounds.");
             view.Redraw();
             if (shots != null) view.SavePng(Path.Combine(shots, "e46k-prime.png"));
-            Tap(PadBits.Right);
-            Tap(PadBits.Right);
+            Taps(PadBits.Right, 3);                                             // Prime -> R5 -> Normal -> Medium
             Tap(PadBits.Down); Taps(PadBits.Right, 2);
             Tap(PadBits.Start);
             var c = Kunio.Client.Ui.Screens.MatchSettingsView.NextMatch;
@@ -61,9 +65,39 @@ internal sealed partial class ClientSmoke
             back &= rowBack;
             if (!start || !one || !fits || !editing || !own || !config || !back)
                 throw new InvalidOperationException($"match settings: start={start} one={one} fits={fits} editing={editing} own={own} config={config} back={back}");
+            DuelSettingsSmoke(s.Text);
             GD.Print("KUNIO SMOKE MATCH SETTINGS ok");
         }
         finally { _host.RemoveChild(view); view.QueueFree(); }
+    }
+
+    private static void DuelSettingsSmoke(Kunio.Game.Content.Text.Strings text)
+    {
+        var duel = new Screens.MatchSettingsScreen(text, new MatchConfig(0, 0, hostTeam: 1, team0: 12, team1: 13));
+        void Tap(byte button) { duel.Update([button, 0, 0, 0]); duel.Update([0, 0, 0, 0]); }
+        Tap(PadBits.A);
+        Tap(PadBits.Left);
+        Tap(PadBits.Left);
+        Tap(PadBits.Down);
+        Tap(PadBits.Left);
+        duel.Relabel(Kunio.Game.Content.Text.Strings.Create("en", KunioSession.Content?.Text));
+        if (duel.Focused != duel.Team2Bots || duel.Team1Bots?.Selected != (int)BotSpeed.Prime ||
+            duel.Team2Bots?.Selected != (int)BotSpeed.R5)
+            throw new InvalidOperationException("CPU team rows after language change.");
+        Tap(PadBits.Down);
+        Tap(PadBits.B);
+        Tap(PadBits.B);
+        if (duel.Focused != duel.Team1Bots) throw new InvalidOperationException("CPU team rows on Back.");
+        var weather = new Screens.WeatherScreen(text, duel.ToConfig()).ToConfig();
+        if (weather is not { BotSpeed: BotSpeed.Prime, BotSpeed1: BotSpeed.R5, HostTeam: 1 })
+            throw new InvalidOperationException("Weather changed the CPU matchup.");
+        foreach (var other in new[] { Screens.MatchConfigs.With(weather, humans0: 1), Screens.MatchConfigs.With(weather, humans1: 1),
+                     Screens.MatchConfigs.With(weather, mode: MatchMode.PenaltyTraining), Screens.MatchConfigs.With(weather, mode: MatchMode.PenaltyTournament) })
+        {
+            var shared = new Screens.MatchSettingsScreen(text, other);
+            if (shared.BotRow == null || shared.Team1Bots != null || shared.Team2Bots != null || other.BotSpeed != other.BotSpeed1)
+                throw new InvalidOperationException("Unexpected separate bot levels outside CPU duels.");
+        }
     }
 
     /// <summary>E14.e: the weather rows, a refused start, and a match of the new menus started through MatchStarter that reaches play.</summary>

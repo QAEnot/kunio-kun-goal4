@@ -154,6 +154,7 @@
         "match.bot.medium": "MEDIUM",
         "match.bot.hard": "HARD",
         "match.bot.prime": "PRIME",
+        "match.bot.r5": "R5",
         "match.humidity": "FIELD HUMIDITY?",
         "match.percent": "{0}%",
         "match.no_data": "No game data or start state: start the game from the boot screen.",

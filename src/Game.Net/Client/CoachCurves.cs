@@ -150,6 +150,12 @@ namespace Kunio.Game.Net.Client
                 int keeper = _field[11 - _side].Y;
                 int side = Math.Abs(keeper - Centre) < 9 && Math.Abs(ball.Y - Centre) > 10
                     ? Math.Sign(ball.Y - Centre) : AwayFromKeeper();
+                if (!_passing && _plan.Uses(FinishOptions.ShiftAim) && AttackRisk && _attackRead.Adjust &&
+                    Math.Abs(keeper - Centre) < 10 && _departure.X >= 445)
+                {
+                    ChangedFinish = side != -_attackRead.LastLane;
+                    side = -_attackRead.LastLane;
+                }
                 _curveTarget = Centre + 22 * side;
             }
             // Average two integer samples, skipping the initial kick's jump.

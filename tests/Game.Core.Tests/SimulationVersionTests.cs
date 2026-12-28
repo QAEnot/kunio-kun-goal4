@@ -35,6 +35,7 @@ public class SimulationVersionTests(ITestOutputHelper output)
         [20] = 0xA5F09BEA7FFD1D24UL, // E44.c: configurable replay timing only in playable matches.
         [21] = 0xA5F09BEA7FFD1D24UL, // E44.d: Last shot lead time in playable matches.
         [22] = 0xA5F09BEA7FFD1D24UL, // E46.n: Prime penalty pads in configured matches.
+        [23] = 0xA5F09BEA7FFD1D24UL, // E28.g: R5 only in configured matches.
     };
 
     [SkippableFact]

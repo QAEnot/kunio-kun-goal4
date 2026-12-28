@@ -90,6 +90,7 @@ internal sealed class Training
     public bool TrackVariety { get; init; }
     public bool TrackZones { get; init; }
     public bool TrackTeamwork { get; init; }
+    public bool TrackControl { get; init; }
 
     public Training(ClassicPrgRom rom)
     {
@@ -158,6 +159,7 @@ internal sealed class Training
                     {
                         var game = new Fixture(_rom, pair.A, pair.B, seed, 120, weather)
                         {
+                            TrackControl = TrackControl,
                             Recovery = TrackRecovery ? new RecoveryAudit() : null,
                             Variety = TrackVariety ? new VarietyAudit() : null,
                             Zones = TrackZones ? new ZoneAudit() : null,

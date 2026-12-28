@@ -146,10 +146,9 @@ public partial class LockerRoomView : UiScreenView
             foreach ((int t, int side) in Captains(config)) ram[0x5D3 + side] = TacticsView.Plans[t];   // E14.r: 02/07's tactics byte
             foreach ((int team, int pad) in Captains(config))
                 MatchRules.WriteLineup(ram, pad, config.Lineup(team), Teams.FirstCharacter(config.Team(team)));   // pad 0: the left side
-            if (Kunio.Game.Net.Simulation.PrimePads.Enabled(config))
-                for (int t = 0; t < 2; t++)
-                    if (config.Humans(t) == 0)
-                        MatchRules.WriteLineup(ram, t ^ config.HostTeam, config.Lineup(t), Teams.FirstCharacter(config.Team(t)));
+            for (int t = 0; t < 2; t++)
+                if (config.IsPrime(t) && config.Humans(t) == 0)
+                    MatchRules.WriteLineup(ram, t ^ config.HostTeam, config.Lineup(t), Teams.FirstCharacter(config.Team(t)));
         });
     }
 

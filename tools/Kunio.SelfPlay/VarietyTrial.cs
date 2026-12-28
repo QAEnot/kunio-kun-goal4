@@ -9,7 +9,7 @@ namespace Kunio.SelfPlay;
 
 internal static partial class VarietyTrial
 {
-    private static readonly CoachPlan[] Plans = [CoachPlan.Defence, CoachPlan.Trained];
+    private static readonly CoachPlan[] Plans = [CoachPlan.Defence, CoachPlan.Variety];
 
     public static int Run(ResolvedContent content, string directory)
     {

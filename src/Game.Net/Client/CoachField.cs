@@ -122,7 +122,7 @@ namespace Kunio.Game.Net.Client
     internal sealed class BallTrack
     {
         private PitchPoint _last;
-        private int _samples, _vx, _vy, _vz, _az;
+        private int _samples, _vx, _vy, _vz, _az, _previousVy;
         public int Vx => _vx;
         public int Vy => _vy;
         public void Clear() => _samples = 0;
@@ -132,11 +132,18 @@ namespace Kunio.Game.Net.Client
             int vz = ball.Z - _last.Z;
             if (!visible || _last.Distance(ball) > 48) Clear();
             _vx = _samples == 0 ? 0 : ball.X - _last.X;
+            _previousVy = _vy;
             _vy = _samples == 0 ? 0 : ball.Y - _last.Y;
             _az = _samples < 2 || _last.Z == 0 ? 0 : Math.Clamp(vz - _vz, -2, 0);
             _vz = _samples == 0 ? 0 : vz;
             _last = ball;
             if (visible) _samples++;
+        }
+
+        public int CrossingY(int steps)
+        {
+            int twice = _samples >= 3 && Math.Abs(_vy - _previousVy) <= 1 ? _vy + _previousVy : 2 * _vy;
+            return Math.Clamp(_last.Y + steps * twice / 2, 48, 348);
         }
 
         public PitchPoint At(int t) => new PitchPoint(

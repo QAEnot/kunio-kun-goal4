@@ -44,6 +44,7 @@ namespace Kunio.Game.Net.Client
 
         private void ResetPlay()
         {
+            _supportRunner = -1;
             ResetSkills();
             ResetTeamwork();
             ResetZones();
@@ -59,7 +60,9 @@ namespace Kunio.Game.Net.Client
             _evader = -1;
             _secondBall.Reset();
             _clearance.Reset();
-            _jumper = -1;
+            _jumper = _receiver = -1;
+            _returnPlayer = _outletPlayer = -1;
+            _carrierPace = 0;
         }
 
         private void ReadRestart()
@@ -83,6 +86,7 @@ namespace Kunio.Game.Net.Client
             {
                 PitchPoint here = _field[_field.Owner];
                 _running = _carry > 0 && here.Distance(_carrierLast) >= 3;
+                if (_plan.Uses(CoachOptions.CutOff)) ReadDribble(here);
                 _carrierLast = here;
             }
             // Anticipate a block using the crossing point. A real bounce immediately
@@ -105,10 +109,13 @@ namespace Kunio.Game.Net.Client
             if (_plan.Uses(FinishOptions.ReadRebound))
                 _secondBall.Read(ball, _field.SeeBall && _field.Owner < 0, _field[11 - _side]);
             if (_plan.RunFrom > 0) ReadTeamwork(ball);
+            if (_plan.Uses(CoachOptions.SecondWave)) ReadSupport(ball);
             if (_plan.AirLead > 0 || _plan.Uses(FinishOptions.CoverRebound) || _plan.Keeping != KeeperOptions.None)
             {
                 _clearance.Read(Mirror(ball), _field.SeeBall && _field.Owner < 0, Mirror(At(5)));
+                if (_plan.Uses(CoachOptions.ReadReturn)) PrepareReturn(ball);
                 if (_plan.AirLead > 0) SelectJumper();
+                if (_plan.Uses(CoachOptions.OpenOutlet)) ReadOutlet(ball);
                 if (_plan.Keeping != KeeperOptions.None) ReadKeeperPressure(ball);
             }
         }
@@ -142,8 +149,20 @@ namespace Kunio.Game.Net.Client
                 if (_field.Owner != obj && (_field.Owner >= 0 || _outgoing > 6 || here.Distance(ball) > 85))
                     _bend[p] = 0;
             }
-            if (_field.Owner == obj) return Distribute(p, here);
+            if (_field.Owner == obj)
+            {
+                if (p == _returnPlayer && _cooldown[p] == 0)
+                {
+                    int lane = Outlet(p, here);
+                    if (lane != 0) return Choose(p, CoachIntent.ClearReturn, Kick(p, A, lane));
+                }
+                return Distribute(p, here);
+            }
             if (p == _jumper) return ClearInAir(p, here);
+            if (p == _outletPlayer)
+                return Choose(p, CoachIntent.SplitLane, Move(p, here, _outletPoint, 6));
+            if (_plan.Uses(CoachOptions.SecondWave) && p == _supportRunner)
+                return SupportStriker(p, here, ball);
             if (p == Striker && _plan.Uses(CoachOptions.Variety) && CollectInsteadOfPressing(here, ball))
             {
                 if (_secondBall.Active && here.Distance(_secondBall.Target) <= 16 + 3 * _secondBall.Arrival)
@@ -159,6 +178,8 @@ namespace Kunio.Game.Net.Client
             }
             if (p == Back && _plan.Uses(CoachOptions.Cover) && _coverPost != 0)
                 return GuardPost(here);
+            if (p == _receiver)
+                return Choose(p, CoachIntent.PrepareReturn, Move(p, here, _drop, 3));
             if (p == Back && _plan.Uses(CoachOptions.Cover) && _flight.Special && _track.Vx < -4 &&
                 ball.X > here.X && ball.X < 260 && Math.Abs(ball.Y - Centre) < 60)
             {
@@ -178,9 +199,20 @@ namespace Kunio.Game.Net.Client
                 return AttackRebound(p, here, true);
             // Keep a high outlet across the keeper's passing lane while the ball
             // is behind the striker. A teammate's possession suppresses the dive.
-            if (p == Striker && _plan.Press != ForwardPress.None && ball.X < here.X + 32)
+            bool contest = p == Striker && _plan.Uses(CoachOptions.Balance) && _field.Owner >= 0 && !Ours &&
+                _field.Owner < 10 && ball.X > 434 && here.Distance(ball) <= 68 &&
+                here.Distance(ball) < Math.Min(At(0).Distance(ball), At(2).Distance(ball));
+            if (p == Striker && !contest && _plan.Press != ForwardPress.None && ball.X < here.X + 32)
             {
                 var keeper = _field[11 - _side];
+                if (_plan.Uses(CoachOptions.HighOutlet) && !Pinned && ball.X < 495 && here.X > ball.X + 48)
+                {
+                    // Offer the midfield a diagonal while it is too early to
+                    // challenge. Stay high enough for a pass behind the back.
+                    int lane = ball.Y < Centre ? 1 : -1;
+                    var targetLane = new PitchPoint(Math.Clamp(ball.X + 216, 520, 684), Centre + lane * 34);
+                    return Move(p, here, SpaceRoute(p, here, targetLane), 6);
+                }
                 int move = Move(p, here, new PitchPoint(keeper.X - 15, keeper.Y), 4);
                 bool challenge = _plan.Press == ForwardPress.Challenge ||
                     (_plan.Press == ForwardPress.MatchStrength && Power(p) + 18 >= _opposition[5]);
@@ -321,6 +353,11 @@ namespace Kunio.Game.Net.Client
                     bool high = p == (ball.Y < Centre ? 0 : 2);
                     x = Math.Clamp(ball.X + (high ? 76 : -40) + advance, high ? 302 : 232, high ? 644 : 552);
                     y = Centre + (p == 0 ? -64 : 64) + (ball.Y - Centre) / 4;
+                    if (_plan.Uses(CoachOptions.Balance) && Ours && ball.X < 407 && here.Distance(ball) > 60)
+                    {
+                        x = Math.Clamp(ball.X + (high ? 135 : 54), 232, 532);
+                        y = Math.Clamp(ball.Y + (p == 0 ? -52 : 52), 88, 298);
+                    }
                     break;
             }
             var home = new PitchPoint(x, y);

@@ -30,6 +30,7 @@ public sealed class UiDemoScreen : UiScreen
         Elements.Add(HalfTimeRow);
         Elements.Add(new UiHeader(t["match.bot_speed"]) { Y = 88 });
         BotSpeedRow = new UiOptionRow(Screens.MatchSettingsScreen.BotNames(t), BotSpeed) { Y = 112 };
+        BotSpeedRow.X = Screens.MatchSettingsScreen.TileCentre(BotSpeedRow.Width + 8) + 8;
         BotSpeedRow.Changed += v => BotSpeed = v;
         Elements.Add(BotSpeedRow);
         Elements.Add(new UiHeader(t["match.humidity"], rules: true, icon: null) { Y = 152 });

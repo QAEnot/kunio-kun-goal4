@@ -32,7 +32,7 @@ namespace Kunio.Game.Core.Flow
         /// <summary>The X of the goal side <paramref name="team"/> defends: side 0 plays toward high X (03:A106 reads depth from X).</summary>
         private static int OwnGoalX(int team) => team == 0 ? 0x70 : 0x390;
 
-        internal static BotSpeed Level(int team) => t_sides is { } sides ? sides[team] : T358Bots.Current;
+        internal static BotSpeed Level(int team) => t_sides is { } sides ? sides[team] : T358Bots.Coaching(team);
 
         /// <summary>0 in the first half, 1 in the second half's (or overtime's) last half, 2 in its last quarter. Clock digits 07:D6E7.</summary>
         internal static int Stage(ReadOnlySpan<byte> ram)

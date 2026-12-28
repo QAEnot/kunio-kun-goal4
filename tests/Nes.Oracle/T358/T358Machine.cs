@@ -17,6 +17,8 @@ public sealed class T358Machine : ICpuBus
     private readonly byte[] _prg, _chr;
     /// <summary>Draws the background only (the menus' texts under sprites with unknown palettes).</summary>
     public bool HideSprites { get; set; }
+    /// <summary>Skip pixel buffers only. CPU, IRQ, scroll and sprite-zero timing are unchanged.</summary>
+    public bool SkipPixels { get; set; }
 
     private readonly byte[] _ram = new byte[0x2000], _wram = new byte[0x2000], _vram = new byte[0x1000], _palette = new byte[0x100], _oam = new byte[0x400];
     private readonly byte[] _r = new byte[8], _rOuter = new byte[8];
@@ -39,6 +41,8 @@ public sealed class T358Machine : ICpuBus
 
     /// <summary>RAM address whose writes are logged in <see cref="WatchLog"/>; -1: none.</summary>
     public int WatchAddress { get; set; } = -1;
+    /// <summary>Instruction address of a CPU read at WatchAddress in internal RAM, including indirect reads.</summary>
+    public Action<ushort>? OnWatchRead { get; set; }
     /// <summary>E12.f: CPU RAM range whose writes are logged too.</summary>
     public int WatchFrom { get; set; }
     public int WatchTo { get; set; }
@@ -52,9 +56,15 @@ public sealed class T358Machine : ICpuBus
 
     public IEnumerable<string> Trace() => Enumerable.Range(0, 4096).Select(i => _trace[(_traceCount + i) % 4096]).Where(t => t != null);
 
-    public T358Machine(byte[] file)
+    public T358Machine(byte[] file) : this(file, ExpectedSha256) { }
+
+    /// <summary>E28.f: explicit opt-in for the RU R5 CPU experiments. The default constructor still requires the E12 file.</summary>
+    public static T358Machine LoadR5(byte[] file) =>
+        new(file, "57cb922e1859362a3d581c15dcef511f09fc3504488b30c8db2c76cd5008b4fe");
+
+    private T358Machine(byte[] file, string sha256)
     {
-        if (Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant() != ExpectedSha256) throw new InvalidDataException("Not the known T358 file.");
+        if (Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant() != sha256) throw new InvalidDataException("Not the expected T358 file.");
         _prg = file.AsSpan(16, PrgSize).ToArray();
         _chr = file.AsSpan(16 + PrgSize).ToArray();
         _r[0] = 0; _r[1] = 2; _r[2] = 4; _r[3] = 5; _r[4] = 6; _r[5] = 7; _r[6] = 0; _r[7] = 1;
@@ -124,7 +134,7 @@ public sealed class T358Machine : ICpuBus
         if (rendering()) _v = _t;
         for (int y = 0; y < 240; y++)
         {
-            RenderLine(y);
+            if (!SkipPixels) RenderLine(y);
             if (rendering())
             {
                 if (_oam[0] + 1 <= y && y < _oam[0] + 9 && _oam[0] < 0xEF) _sprite0 = true;
@@ -295,7 +305,11 @@ public sealed class T358Machine : ICpuBus
 
     public byte Read(ushort address)
     {
-        if (address < 0x2000) return _ram[address];
+        if (address < 0x2000)
+        {
+            if (address == WatchAddress) OnWatchRead?.Invoke(_lastPc);
+            return _ram[address];
+        }
         if (address >= 0x8000) return _prg[PrgBank((address - 0x8000) >> 13) * 0x2000 + (address & 0x1FFF)];
         if (address >= 0x6000) return _wram[address & 0x1FFF];
         if (address < 0x4000)

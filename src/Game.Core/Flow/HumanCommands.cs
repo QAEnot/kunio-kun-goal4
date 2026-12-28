@@ -48,7 +48,7 @@ namespace Kunio.Game.Core.Flow
                 if (human != 0)
                 {
                     if (humans.Object(human) != HumanControl.None) Leave(humans, human);
-                    else if (state.Rules?.BotSpeed == BotSpeed.Prime) humans.Record(human).Clear();
+                    else if (state.Rules?.BotForSide(side) == BotSpeed.Prime) humans.Record(human).Clear();
                     humans.SetObject(human, obj);
                 }
             });

@@ -112,16 +112,16 @@ public sealed class MatchConfigTests
     }
 
     [Fact]
-    public void PrimeUsesTheFourthLevelWithoutRenumberingOldSettings()
+    public void R5UsesTheFifthLevelWithoutRenumberingOldSettings()
     {
-        BotSpeed[] levels = [BotSpeed.Normal, BotSpeed.Medium, BotSpeed.Hard, BotSpeed.Prime];
+        BotSpeed[] levels = [BotSpeed.Normal, BotSpeed.Medium, BotSpeed.Hard, BotSpeed.Prime, BotSpeed.R5];
         for (int i = 0; i < levels.Length; i++)
         {
             byte[] bytes = new MatchConfig(botSpeed: levels[i]).ToBytes();
             Assert.Equal(i, bytes[9]);
             Assert.Equal(levels[i], new MatchRules(MatchConfig.Read(bytes)).BotSpeed);
         }
-        Assert.Throws<ArgumentOutOfRangeException>(() => new MatchRules(120, true, 30, false, botSpeed: (BotSpeed)4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MatchRules(120, true, 30, false, botSpeed: (BotSpeed)5));
     }
 
     /// <summary>The layout is part of the network protocol: a change must bump the version.</summary>
@@ -148,7 +148,7 @@ public sealed class MatchConfigTests
         { "host", () => new MatchConfig(hostTeam: 2) },
         { "half short", () => new MatchConfig(halfSeconds: 59) },
         { "half long", () => new MatchConfig(halfSeconds: 601) },
-        { "bots", () => new MatchConfig(botSpeed: (BotSpeed)4) },
+        { "bots", () => new MatchConfig(botSpeed: (BotSpeed)5) },
         { "humidity step", () => new MatchConfig(humidity: 30) },
         { "humidity", () => new MatchConfig(humidity: 120) },
         { "rain", () => new MatchConfig(rain: 5) },

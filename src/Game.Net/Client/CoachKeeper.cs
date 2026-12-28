@@ -180,6 +180,9 @@ namespace Kunio.Game.Net.Client
             int gap = ball.X - here.X;
             int speed = -_track.Vx;
             int depth = _plan.Depth;
+            // Prime 16 retreated early against a persistent marker. Keep
+            // normal depth against this press to preserve the lateral step.
+            if (Pinned && ball.X > 120 && !Ours && !_plan.Uses(CoachOptions.EarlyMark)) depth = 14;
             int y = Centre + (ball.Y - Centre) / 3;
             bool incoming = _field.SeeBall && _field.Owner < 0 && speed > 0 && gap >= -8;
             if (_plan.Uses(CoachOptions.KeeperPressure) && !incoming)
@@ -188,7 +191,8 @@ namespace Kunio.Game.Net.Client
                 int challenge = ProtectKeeper(here, ball);
                 if (challenge >= 0) return challenge;
             }
-            if (_plan.Uses(CoachOptions.SafeKeeper) && CanSweep(here, ball))
+            bool parry = incoming && _plan.Uses(CoachOptions.ParryFirst);
+            if (!parry && _plan.Uses(CoachOptions.SafeKeeper) && CanSweep(here, ball))
                 return Choose(keeper, CoachIntent.KeeperSweep, Move(keeper, here, ball, 2));
             bool secure = _field.Seconds <= 5 || speed <= 6 || (ball.X > 120 && speed <= 9);
             if (_plan.Uses(KeeperOptions.ShadeNearPost) && ball.X < 166) y = Centre + (ball.Y - Centre) * 2 / 3;
@@ -202,19 +206,23 @@ namespace Kunio.Game.Net.Client
                     || ((_expectFollowUp || _plan.Uses(KeeperOptions.CatchInTraffic)) && InTraffic());
                 int steps = Math.Max(0, gap / speed);
                 PitchPoint crossing = _track.At(Math.Min(steps, _plan.Horizon));
+                bool measured = Pinned ? !_plan.Uses(CoachOptions.EarlyMark) : _plan.Uses(CoachOptions.LowBlock);
+                if (measured && steps <= _plan.Horizon)
+                    crossing = new PitchPoint(crossing.X, _track.CrossingY(steps), crossing.Z);
                 int dy = crossing.Y - here.Y;
-                if (_plan.Uses(CoachOptions.KeeperPressure))
+                if (!parry && _plan.Uses(CoachOptions.KeeperPressure))
                 {
                     int post = GatherAtPost(here, ball, crossing, steps);
                     if (post >= 0) return post;
                 }
                 bool manage = _plan.Uses(CoachOptions.Hands) && _flight.Plain;
                 bool special = _plan.Uses(CoachOptions.Parries) && _flight.Special;
-                // A fast special warrants a parry when the return lane is safe.
-                // In the last five seconds of either half favour possession.
-                if (special)
+                // Prime 15 prioritizes a parry even in traffic and at the
+                // whistle. Keep the older policies for paired comparisons.
+                if (parry) secure = false;
+                else if (special)
                     secure = _field.Seconds <= 5 || speed <= 4 || ExposedReturn(here, crossing);
-                if (manage)
+                else if (manage)
                 {
                     // Power and the action timer are not visible. A slow arrival
                     // favours hands. Avoid paying for fast catches unless a
@@ -231,7 +239,12 @@ namespace Kunio.Game.Net.Client
                 // A centred deflection can go straight back to the shooter (06:92D4).
                 // Keep the body on the centre side of the projected line, unless gathering.
                 y = crossing.Y;
-                if (!secure) y -= Math.Clamp(y - Centre, -offset, offset);
+                if (parry && _receiver >= 0) y = _saveY;
+                else if (!secure) y -= Math.Clamp(y - Centre, -offset, offset);
+                // On an angled shot small lateral errors grow rapidly over
+                // the last steps. Get to the line before shading the return.
+                if (measured && Math.Abs(_track.Vy) >= 2)
+                    y = crossing.Y + Math.Clamp(y - crossing.Y, -2, 2);
                 // A lateral jump from a post can carry a catch beyond the
                 // sideline of the box. Stay at the post for a wide, drifting ball.
                 bool wide = _plan.Uses(CoachOptions.SafeKeeper) &&
@@ -250,11 +263,17 @@ namespace Kunio.Game.Net.Client
                     if (_plan.Uses(CoachOptions.KeeperPressure) && _flight.Special &&
                         speed >= 7 && crossing.Z >= 32 && Math.Abs(dy) < near)
                         lead = Math.Max(lead, 5);
-                    // On a super tracked from outside the area, allow four
-                    // ticks to rise on the projected line. Keep the existing
-                    // reactions for short shots, rebounds and lateral dives.
+                    // Rise earlier under a persistent mark on an aligned long
+                    // super. Keep the usual four ticks when free to move.
                     if (_plan.Uses(CoachOptions.SuperTiming) && _flight.Special && _approachFrom >= 150 && Math.Abs(dy) < near)
-                        lead = 4;
+                        lead = Pinned ? _plan.PressLead : 4;
+                    if (_plan.Uses(CoachOptions.LowBlock) && !Pinned && parry && ball.Z <= 22 && crossing.Z <= 21 && Math.Abs(dy) < near)
+                    {
+                        // A level drive can pass underneath a rising keeper.
+                        // Use the standing B before contact instead.
+                        low = true;
+                        lead = 2;
+                    }
                     if (steps <= lead || gap <= reach)
                     {
                         // Context 5, 04:B737. A+B jumps to catch ($52), then release
@@ -265,7 +284,7 @@ namespace Kunio.Game.Net.Client
                         if (here.Z > 0 || _cooldown[keeper] != 0) return 0;
                         if (Math.Abs(dy) >= (_plan.Uses(KeeperOptions.StayUpright) ? 18 : near))
                             return Vertical(dy) | Tap(keeper, A | B); // $3E
-                        if (manage || special) _intent[keeper] = secure ? CoachIntent.Gather : CoachIntent.Parry;
+                        if (parry || manage || special) _intent[keeper] = secure ? CoachIntent.Gather : CoachIntent.Parry;
                         // A standing keeper can gather a low shot. A directional or
                         // airborne deflection trades that chance for avoiding the HP duel.
                         if (low) return secure ? 0 : Tap(keeper, B); // ground $22

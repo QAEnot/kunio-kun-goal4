@@ -2,6 +2,7 @@ using System.Text.Json;
 using Kunio.Game.Core;
 using Kunio.Game.Core.Flow;
 using Kunio.Game.Net.Client;
+using Kunio.Game.Net.Simulation;
 
 namespace Kunio.SelfPlay;
 
@@ -30,6 +31,20 @@ internal sealed class PlayerLog
     public int FollowUps { get; set; }
 }
 
+internal sealed class VisitLog
+{
+    public int Visits { get; set; }
+    public int Finished { get; set; }
+    public int Tight { get; set; }
+    public int Converted { get; set; }
+    public int Later { get; set; }
+    public int Recovered { get; set; }
+    public int LaterTight { get; set; }
+    public int LaterConverted { get; set; }
+    public int Switched { get; set; }
+    public int ScoreAfterSwitch { get; set; }
+}
+
 internal sealed class TeamLog
 {
     public PlayerLog[] Players { get; } = Enumerable.Range(0, 6).Select(_ => new PlayerLog()).ToArray();
@@ -38,6 +53,13 @@ internal sealed class TeamLog
     public int ForwardHigh { get; set; }
     public int OpenSteps { get; set; }
     public int LastManHome { get; set; }
+    public int High { get; set; }
+    public int Pressed { get; set; }
+    public int Lost { get; set; }
+    public int Kept { get; set; }
+    public int Escaped { get; set; }
+    public VisitLog Attacks { get; } = new();
+    public VisitLog Trailing { get; } = new();
     public int Holds => Players.Sum(p => p.Holds);
     public int Shots => Players.Sum(p => p.Shots);
     public int Supers => Players.Sum(p => p.Supers);
@@ -54,6 +76,10 @@ internal enum Conditions { Dry, Rain, Sand }
 internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort seed, int seconds, Conditions weather = Conditions.Dry)
 {
     public VarietyAudit? Variety { get; init; }
+    public bool TrackControl { get; init; }
+    public int[] LossFrame { get; } = [-1, -1];
+    public int[] KeptFrame { get; } = [-1, -1];
+    public FinishAudit[] Attacks { get; } = [new(0), new(1)];
     public TeamLog[] Stats { get; } = [new(), new()];
     public ShotAudit Audit { get; } = new();
     public SkillAudit Skills { get; } = new();
@@ -94,6 +120,56 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
     public long Steps { get; private set; }
     private MatchConfig? _config;
     private int _pass = -1, _shot = -1;
+    private int _lastOwner = -1, _under = -1, _age;
+    private bool _tested;
+
+    // Referee only. Count one test per field possession. Follow loose
+    // passes to the next owner, keeping shots and stoppages separate.
+    private void ObservePressure(ReadOnlySpan<byte> ram, bool live, int owner, List<MatchFact> facts)
+    {
+        if (!live) { _lastOwner = _under = -1; return; }
+        if (_under >= 0)
+        {
+            var log = Stats[_under & 1];
+            if (facts.Exists(f => f.Action is MatchAction.Shot or MatchAction.PassShot))
+                _under = -1;
+            else if (owner >= 0 && owner != _under)
+            {
+                bool kept = (owner & 1) == (_under & 1);
+                var frames = kept ? KeptFrame : LossFrame;
+                if (frames[_under & 1] < 0) frames[_under & 1] = Frames.Count;
+                if (kept) log.Kept++;
+                else log.Lost++;
+                _under = -1;
+            }
+            else if (++_age >= 30)
+            {
+                if (owner == _under) log.Escaped++;
+                _under = -1;
+            }
+        }
+        if (owner != _lastOwner) _tested = false;
+        _lastOwner = owner;
+        if (owner < 0 || owner >= 10) return;
+        int side = owner & 1, x = X(ram, owner), y = ram[0x34D + owner] | ram[0x360 + owner] << 8;
+        int depth = side == 0 ? x - 112 : 912 - x;
+        if (depth > 400) Stats[side].High++;
+        if (_tested || _under >= 0 || depth > 510 || ram[0x386 + owner] > 10) return;
+        int closest = 999, next = 999;
+        for (int o = 1 - side; o < 10; o += 2)
+        {
+            int dx = Math.Abs(x - X(ram, o));
+            int dy = Math.Abs(y - (ram[0x34D + o] | ram[0x360 + o] << 8));
+            int dist = Math.Max(dx, dy) + Math.Min(dx, dy) / 2;
+            if (dist < closest) { next = closest; closest = dist; }
+            else next = Math.Min(next, dist);
+        }
+        if (closest > 32 && (closest > 52 || next > 84)) return;
+        _under = owner;
+        _age = 0;
+        _tested = true;
+        Stats[side].Pressed++;
+    }
     private readonly int[] _movement = new int[12];
     private int _reboundSide = -1, _reboundLife;
     private static int X(ReadOnlySpan<byte> ram, int o) => ram[0x314 + o] | ram[0x327 + o] << 8;
@@ -134,6 +210,9 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
             coaches[s].Scout(records[1 - s], Teams[1 - s], First[1 - s]);
         match.ViewRule = config.ViewRule;
         match.Facts = [];
+        // Keep earlier historical benchmark modes replayable. In the control
+        // trial apply the same foul-kick overlay as PrimePads to coached pads.
+        var penalties = TrackControl ? new PrimePenalties(config.ViewRule) : null;
         var pads = new byte[12];
         while (!match.Over)
         {
@@ -141,6 +220,7 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
                 throw new InvalidOperationException($"Stalled: {left} vs {right}, seed {seed}, screen {match.Ram[0x59]:X}, state {match.Ram[0x5C]:X}, taker {match.Ram[0x4D6]}, CPU {cpu} {level}, {JsonSerializer.Serialize(a)}, {JsonSerializer.Serialize(b)}, frame {string.Join(',',Frame(match.Ram))}");
             if (match.HalfBreak)
             {
+                foreach (var attack in Attacks) attack.Reset();
                 _pass = _shot = -1;
                 for (int s = 0; s < 2; s++) Second[s] = cpu == s ? First[s] : coaches[s].Break(match.Ram);
                 Resume(match, config, Second);
@@ -148,6 +228,7 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
                 for (int s = 0; s < 2; s++) coaches[s].UpdateOpposition(Second[1 - s]);
             }
             for (int s = 0; s < 2; s++) if (s != cpu) coaches[s].Play(match.Ram, match.Humans!, pads);
+            penalties?.Play(match.Ram, match.Humans!, match.Humans!, pads, false);
             Drill?.Input(match, this, pads, records);
             if (capture) _inputs.AddRange(pads);
             Skills.Before(match.Ram, coaches, Audit);
@@ -161,6 +242,10 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
             }
             bool frame = capture && match.Ram[0x58] == 0 && match.Ram[0x59] is 1 or 2 or 3 or 6 && X(match.Ram, 12) > 0;
             Record(match.Ram, match.Facts, frame);
+            if (TrackControl)
+                for (int s = 0; s < 2; s++)
+                    Attacks[s].Observe(match.Ram, Owner(match.Ram), match.Facts, Stats[s],
+                        s != cpu && coaches[s].ChangedFinish, Frames.Count, Goals(match.Ram, s) < Goals(match.Ram, 1-s));
             Audit.Record(match.Ram, match.Facts, frame ? Frames.Count : -1);
             Variety?.Observe(match.Ram, coaches, Audit.Step, match.Facts, frame ? Frames.Count : -1);
             Zones?.Observe(match.Ram, coaches, Audit, match.Facts, frame ? Frames.Count : -1, match.Humans!, pads);
@@ -274,6 +359,7 @@ internal sealed class Fixture(ClassicPrgRom rom, int left, int right, ushort see
         }
         int half = ram[0x559], owner = Owner(ram);
         bool live = ram[0x59] == 2 && ram[0x58] == 0 && ram[0x5C] == 0;
+        if (TrackControl) ObservePressure(ram, live, owner, facts);
         if (!live || --_reboundLife <= 0) _reboundSide = -1;
         if (live)
         {

@@ -32,7 +32,7 @@ namespace Kunio.Game.Net.Client
     public enum FinishOptions
     {
         None = 0, ReadRebound = 1, EarlyStrike = 2, CarryThrough = 4, JoinAttack = 8,
-        CoverRebound = 16
+        CoverRebound = 16, Behind = 32, ChangeLane = 64, ShiftAim = 128, SwitchShot = 256
     }
 
     /// <summary>Preferences of the pad controller. None of these tune the simulation.</summary>
@@ -44,8 +44,9 @@ namespace Kunio.Game.Net.Client
             KeeperRelease distribution = KeeperRelease.Short, int airLead = 0, int airOffset = -5, bool airPass = false,
             ShotWindow window = ShotWindow.Any, int shotDelay = 0, bool repeatRun = false,
             ForwardPress press = ForwardPress.None, CoachOptions options = CoachOptions.None,
-            int runFrom = 0, int diveLead = 0, int returnLead = 0)
+            int runFrom = 0, int diveLead = 0, int returnLead = 0, int pressLead = 4)
         {
+            PressLead = pressLead;
             RunFrom = runFrom;
             DiveLead = diveLead;
             ReturnLead = returnLead;
@@ -75,6 +76,7 @@ namespace Kunio.Game.Net.Client
 
         public int Range { get; }
         public int RunFrom { get; }
+        public int PressLead { get; }
         public int DiveLead { get; }
         public int ReturnLead { get; }
         public CoachOptions Options { get; }
@@ -120,21 +122,36 @@ namespace Kunio.Game.Net.Client
         public static CoachPlan Spacing { get; } = WithTeamwork(520, 16, 11,
             Recovery.Options | CoachOptions.Zones | CoachOptions.KeeperPressure | CoachOptions.Curves);
         public static CoachPlan Defence { get; } = WithTeamwork(520, 16, 11, Spacing.Options | CoachOptions.Defence | CoachOptions.SuperTiming);
-        public static CoachPlan Trained { get; } = WithTeamwork(520, 16, 11, Defence.Options | CoachOptions.Variety | CoachOptions.Parries);
+        public static CoachPlan Variety { get; } = WithTeamwork(520, 16, 11, Defence.Options | CoachOptions.Variety | CoachOptions.Parries);
+        public static CoachPlan Adaptive { get; } = WithTeamwork(520, 16, 11, Variety.Options |
+            CoachOptions.AdaptStarts | CoachOptions.SecondWave | CoachOptions.ReadPressure | CoachOptions.Flank);
+        public static CoachPlan Returns { get; } = WithTeamwork(520, 16, 11,
+            Adaptive.Options | CoachOptions.ParryFirst | CoachOptions.ReadReturn | CoachOptions.TrackPace |
+            CoachOptions.CutOff | CoachOptions.OpenOutlet);
+        public static CoachPlan Field { get; } = WithTeamwork(520, 16, 11,
+            Returns.Options | CoachOptions.LowBlock | CoachOptions.HighOutlet | CoachOptions.GuardLine);
+        public static CoachPlan Control { get; } = WithTeamwork(520, 16, 11,
+            Field.Options | CoachOptions.EscapePress | CoachOptions.RotateFinish | CoachOptions.Balance | CoachOptions.EarlyMark, pressLead: 8);
+        public static CoachPlan Trained { get; } = WithFinishing(FinishOptions.ChangeLane |
+            FinishOptions.ShiftAim | FinishOptions.SwitchShot | FinishOptions.Behind);
 
-        public static CoachPlan WithTeamwork(int runFrom, int diveLead, int returnLead, CoachOptions extra = CoachOptions.None) =>
-            WithPress(true, ForwardPress.Challenge, Combinations.Options | extra, runFrom, diveLead, returnLead);
+        public static CoachPlan WithFinishing(FinishOptions extra) =>
+            WithPress(true, ForwardPress.Challenge, Control.Options, 520, 16, 11, Control.PressLead, extra);
+
+        public static CoachPlan WithTeamwork(int runFrom, int diveLead, int returnLead, CoachOptions extra = CoachOptions.None, int pressLead = 4) =>
+            WithPress(true, ForwardPress.Challenge, Combinations.Options | extra, runFrom, diveLead, returnLead, pressLead);
 
         public static CoachPlan WithSkills(CoachOptions options) => WithPress(true, ForwardPress.Challenge, options);
 
         public static CoachPlan WithPress(bool repeatRun, ForwardPress press, CoachOptions options = CoachOptions.None,
-            int runFrom = 0, int diveLead = 0, int returnLead = 0) =>
+            int runFrom = 0, int diveLead = 0, int returnLead = 0, int pressLead = 4,
+            FinishOptions extra = FinishOptions.None) =>
             new CoachPlan(158, 4, 104, 18, 0, 70, 24, 5, 36, true, 3,
-            FinishOptions.ReadRebound | FinishOptions.EarlyStrike,
+            FinishOptions.ReadRebound | FinishOptions.EarlyStrike | extra,
             KeeperOptions.Gather | KeeperOptions.ShadeNearPost | KeeperOptions.Screen, KeeperRelease.PassShotInTraffic,
             airLead: 9, airOffset: 0, airPass: true, window: ShotWindow.Any, shotDelay: 9,
             repeatRun: repeatRun, press: press, options: options,
-            runFrom: runFrom, diveLead: diveLead, returnLead: returnLead);
+            runFrom: runFrom, diveLead: diveLead, returnLead: returnLead, pressLead: pressLead);
     }
 
     /// <summary>One instance per team per match. Advance once per logic step, with the same
@@ -151,6 +168,8 @@ namespace Kunio.Game.Net.Client
         private readonly PitchPoint[] _targets = new PitchPoint[5];
         private readonly int[] _cost = new int[5];
         private int _step, _danger, _attacking, _risk, _possessor = -1, _carry;
+        private int _pressureTicks, _pressUntil;
+        internal bool Pinned => _step < _pressUntil;
 
         public CoachTeam(int side, TeamRecord record, int teamId, TeamLineup lineup, CoachPlan? plan = null,
             ClassicViewRule view = ClassicViewRule.Wide)
@@ -172,10 +191,13 @@ namespace Kunio.Game.Net.Client
                 _danger > _attacking ? -1 : _attacking > _danger ? 1 : 0;
             _lineup = CoachLineup.Pick(_record, _teamId, _side, strategy, _plan.Tactics != 0);
             _danger = _attacking = 0;
+            _pressureTicks = _pressUntil = 0;
+            _attackRead.Reset();
             Array.Clear(_caution, 0, 5);
             Array.Clear(_warnings, 0, 5);
             Array.Clear(_lastChallenge, 0, 5);
             _track.Clear();
+            ResetFeedback();
             ResetSkills();
             ResetTeamwork();
             ResetCurves();
@@ -187,10 +209,14 @@ namespace Kunio.Game.Net.Client
         {
             if (inputs.Length != HumanControl.Humans) throw new ArgumentException("Expected 12 human pads.", nameof(inputs));
             _field.Observe(ram);
+            ChangedFinish = false;
             Array.Clear(_intent, 0, _intent.Length);
             _step++;
-            if (_plan.Uses(CoachOptions.Variety)) ReadOpening();
+            if (_plan.Uses(CoachOptions.AdaptStarts)) ObserveResults();
+            if (_plan.Uses(CoachOptions.Variety)) ReadOpening(humans);
             bool open = _field.Live && !_field.Kickoff;
+            if (_plan.Uses(FinishOptions.ChangeLane | FinishOptions.ShiftAim | FinishOptions.SwitchShot))
+                _attackRead.Observe(_field, _side, _step, open);
             bool setPiece = ram[0x58] == 0 && ram[0x59] == 6;
             bool ourCorner = setPiece && _plan.Uses(CoachOptions.Zones) && CornerGuard.IsCorner(ram) && (ram[0x4D6] & 1) == _side;
             if (!open) _cornerUntil = ourCorner ? _step + 55 : 0;
@@ -199,6 +225,7 @@ namespace Kunio.Game.Net.Client
             else
             {
                 _track.Clear();
+                _pressureTicks = 0;
                 _possessor = -1;
                 if (_plan.Tactics != 0) ResetPlay();
             }
@@ -253,13 +280,33 @@ namespace Kunio.Game.Net.Client
         private bool Ours => _field.Owner >= 0 && (_field.Owner & 1) == _side;
         private string Role(int p) => CoachLineup.Role(_lineup.Formation, p);
 
+        // A striker camping beside our keeper while the ball is upfield
+        // leaves room to pin their defence in turn. Ignore brief runs through
+        // the area. Renew the adjustment only under persistent pressure.
+        private void ReadKeeperMark(PitchPoint ball)
+        {
+            var keeper = At(TeamLineup.Goalkeeper);
+            if (ball.X > 300 && keeper.X < 90)
+            {
+                for (int o = 1 - _side; o < 10; o += 2)
+                    if (keeper.Distance(_field[o]) < (_plan.Uses(CoachOptions.EarlyMark) ? 68 : 48))
+                    {
+                        if (++_pressureTicks >= 24) _pressUntil = _step + 1500;
+                        return;
+                    }
+            }
+            _pressureTicks = 0;
+        }
+
         private void ReadPlay()
         {
             PitchPoint ball = _field[Ball];
+            if (_plan.Uses(CoachOptions.GuardLine)) ReadKeeperMark(ball);
             _track.Watch(ball, _field.SeeBall);
             if (_plan.Uses(CoachOptions.Curves)) ReadCurves();
             if (_plan.Options != CoachOptions.None) ReadSituation(ball);
             int owner = _field.Owner;
+            if (owner != _possessor || !_field.SeeBall || _field.Restart) _escapeCarrier = -1;
             _carry = _possessor == owner ? _carry + 1 : 0;
             _possessor = owner;
             if (ball.X < 240 && !Ours) _danger++;
@@ -275,7 +322,14 @@ namespace Kunio.Game.Net.Client
             {
                 int horizon = owner < 0 ? _plan.Horizon : Math.Min(4, _plan.Horizon);
                 PlayerCard card = CoachLineup.Card(_record, _teamId, _lineup.Characters[p]);
-                (_targets[p], _cost[p]) = _track.Intercept(At(p), horizon, card.Speed == 0 ? 4 : 3);
+                int pace = card.Speed == 0 ? 4 : 3;
+                if (_plan.Uses(CoachOptions.TrackPace)) pace = ApproachPace(p, pace);
+                (_targets[p], _cost[p]) = _track.Intercept(At(p), horizon, pace);
+                if (owner >= 0 && _carrierPace >= 2 && At(p).Distance(ball) > 48 && At(p).X < ball.X)
+                {
+                    _targets[p] = _cut;
+                    _cost[p] = At(p).Distance(_cut);
+                }
             }
             if (_plan.Uses(CoachOptions.Zones)) AssignZones(ball);
         }

@@ -43,12 +43,18 @@ internal sealed class ShotAudit
         public int NextHeight { get; internal set; }
         public int NextFrame { get; internal set; } = -1;
         public int NextStep { get; internal set; } = -1;
+        public bool OutletPass { get; internal set; }
+        public bool OutletReceived { get; internal set; }
+        public int NextX { get; internal set; }
+        public int NextY { get; internal set; }
         public bool AerialRecovery => NextPlayer is >= 0 and < 10 && (NextPlayer & 1) != Side && NextHeight > 0;
     }
 
     public List<Attempt>[] Shots { get; } = [[], []];
     public int[] GoalsWithoutShot { get; } = new int[2];
     private Attempt? _open;
+    private Attempt? _pickup;
+    private int _passDeadline;
     internal int Step => _step;
     private int _step = -1, _reboundSide = -1, _reboundUntil;
 
@@ -63,6 +69,7 @@ internal sealed class ShotAudit
         bool live = ram[0x58] == 0 && ram[0x59] == 2 && ram[0x5C] == 0;
         if (_open != null && _open.Half != half) Finish();
         if (!live || _step > _reboundUntil) _reboundSide = -1;
+        if (!live || _step > _passDeadline) _pickup = null;
         if (_open == null && facts.Count == 0) return;
 
         Observe(ram, frame);
@@ -80,7 +87,32 @@ internal sealed class ShotAudit
                     parry.NextHeight = Z(ram, player);
                     parry.NextFrame = frame;
                     parry.NextStep = _step;
+                    parry.NextX = X(ram, player);
+                    parry.NextY = Y(ram, player);
+                    if (player < 10 && side != parry.Side)
+                    {
+                        _pickup = parry;
+                        _passDeadline = _step + 16;
+                    }
                 }
+            }
+            // The flight to the first defender often consumes 30 of the
+            // 40 steps. Give the first outlet its own clock after pickup.
+            if (_pickup != null)
+            {
+                if (fact.Action == MatchAction.Pass && player == _pickup.NextPlayer && !_pickup.OutletPass)
+                {
+                    _pickup.OutletPass = true;
+                    _passDeadline = _step + 48;
+                }
+                else if (fact.Action == MatchAction.Contact && player != _pickup.NextPlayer)
+                {
+                    _pickup.OutletReceived = _pickup.OutletPass && (uint)player < Ball && side != _pickup.Side;
+                    _pickup = null;
+                }
+                else if (fact.Action is MatchAction.Pass or MatchAction.Shot or MatchAction.PassShot or
+                    MatchAction.ThrowIn or MatchAction.GoalKick or MatchAction.Corner or MatchAction.Goal or
+                    MatchAction.PenaltyFoul or MatchAction.FreeKickFoul) _pickup = null;
             }
             switch (fact.Action)
             {

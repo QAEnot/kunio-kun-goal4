@@ -6,7 +6,8 @@ using Kunio.Game.Net.Client;
 using Kunio.SelfPlay;
 
 if (args.Length != 2 && !(args.Length == 4 && args[0] == "--review") &&
-    !(args.Length == 3 && args[0] is "--compare" or "--hard" or "--skills" or "--combinations" or "--teamwork" or "--recovery" or "--zones" or "--defence" or "--penalties" or "--variety"))
+    !(args.Length == 3 && args[0] is "--control" or "--control-train" or "--finish" or "--finish-train") &&
+    !(args.Length == 3 && args[0] is "--compare" or "--hard" or "--skills" or "--combinations" or "--teamwork" or "--recovery" or "--zones" or "--defence" or "--penalties" or "--variety" or "--practice" or "--adaptive" or "--returns" or "--returns-train" or "--field" or "--field-train"))
 {
     Console.Error.WriteLine("Usage: Kunio.SelfPlay <classic pack> <new report directory>");
     Console.Error.WriteLine("       Kunio.SelfPlay --review <classic pack> <challenge.json> <new report directory>");
@@ -19,6 +20,11 @@ if (args.Length != 2 && !(args.Length == 4 && args[0] == "--review") &&
     Console.Error.WriteLine("       Kunio.SelfPlay --zones <classic pack> <new report directory>");
     Console.Error.WriteLine("       Kunio.SelfPlay --penalties <classic pack> <new report directory>");
     Console.Error.WriteLine("       Kunio.SelfPlay --variety <classic pack> <new report directory>");
+    Console.Error.WriteLine("       Kunio.SelfPlay --practice|--adaptive <classic pack> <new report directory>");
+    Console.Error.WriteLine("       Kunio.SelfPlay --returns-train|--returns <classic pack> <new report directory>");
+    Console.Error.WriteLine("       Kunio.SelfPlay --field-train|--field <classic pack> <new report directory>");
+    Console.Error.WriteLine("       Kunio.SelfPlay --control-train|--control <classic pack> <new report directory>");
+    Console.Error.WriteLine("       Kunio.SelfPlay --finish-train|--finish <classic pack> <new report directory>");
     Console.Error.WriteLine("       Kunio.SelfPlay --defence <classic pack> <new report directory>");
     return 2;
 }
@@ -31,6 +37,16 @@ catch (Exception error)
 
 static int Run(string[] args)
 {
+    if (args.Length == 3 && args[0] is "--finish" or "--finish-train")
+        return ReturnTrial.Run(ContentPack.LoadSet(args[1]), args[2], args[0] == "--finish-train", control: true, finish: true);
+    if (args.Length == 3 && args[0] is "--control" or "--control-train")
+        return ReturnTrial.Run(ContentPack.LoadSet(args[1]), args[2], args[0] == "--control-train", control: true);
+    if (args.Length == 3 && args[0] is "--field" or "--field-train")
+        return ReturnTrial.Run(ContentPack.LoadSet(args[1]), args[2], args[0] == "--field-train", field: true);
+    if (args.Length == 3 && args[0] is "--returns" or "--returns-train")
+        return ReturnTrial.Run(ContentPack.LoadSet(args[1]), args[2], args[0] == "--returns-train");
+    if (args.Length == 3 && args[0] is "--practice" or "--adaptive")
+        return AdaptiveTrial.Run(ContentPack.LoadSet(args[1]), args[2], args[0] == "--practice");
     if (args.Length == 3 && args[0] == "--penalties")
         return PenaltyTrial.Run(ContentPack.LoadSet(args[1]), args[2]);
     if (args.Length == 3 && args[0] == "--variety")

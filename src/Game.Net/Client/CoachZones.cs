@@ -58,7 +58,8 @@ namespace Kunio.Game.Net.Client
                 int price = _cost[p] + outside - (p == _first ? 9 : 0);
                 if (p == Striker && ball.X < At(p).X + 32 && _plan.Press != ForwardPress.None) price += 85;
                 if (p == Back && free && x < 166 && _cost[p] < 48) price -= 14;
-                if (_proneUntil[p] >= _step) price += 38;
+                if (_plan.Uses(CoachOptions.TrackPace) && Unavailable(p)) price += 192;
+                else if (_proneUntil[p] >= _step) price += 38;
                 _prices[p] = price;
                 if (price >= score) continue;
                 first = p;

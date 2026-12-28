@@ -10,9 +10,14 @@ internal sealed class VarietyAudit
     {
         public int Receiver { get; set; } = -1;
         public string Next { get; set; } = "";
+        public int Choice { get; set; }
+        public int Pressure { get; set; } = -1;
+        public int Finish { get; set; } = -1;
+        public int Half { get; set; }
     }
     internal sealed record Pickup(int Player, int Step, int Frame);
     public List<Opening> Openings { get; } = [];
+    public int[] SupportSteps { get; } = new int[2];
     public List<Pickup> Pickups { get; } = [];
     private readonly int[] _closing = [-100, -100];
     private bool _kickoff;
@@ -27,8 +32,17 @@ internal sealed class VarietyAudit
             _current = null;
             Array.Fill(_closing, -100);
         }
+        if (_current != null)
+        {
+            _current.Pressure = coaches[_current.Side].OpeningPressure;
+            _current.Finish = coaches[_current.Side].OpeningChoice;
+        }
         for (int s = 0; s < 2; s++)
+        {
+            if (coaches[s].Intent(0) == CoachIntent.SupportRun || coaches[s].Intent(2) == CoachIntent.SupportRun)
+                SupportSteps[s]++;
             if (coaches[s].Intent(1) == CoachIntent.Collect) _closing[s] = step;
+        }
 
         foreach (var fact in facts)
         {
@@ -41,7 +55,7 @@ internal sealed class VarietyAudit
             }
             if (previous && fact.Action is MatchAction.Pass or MatchAction.Shot or MatchAction.PassShot)
             {
-                _current = new Opening(side, step, frame);
+                _current = new Opening(side, step, frame) { Choice = coaches[side].OpeningChoice, Half = ram[0x559] + 1 };
                 Openings.Add(_current);
                 previous = false;
                 continue;

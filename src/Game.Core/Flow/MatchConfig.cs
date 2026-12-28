@@ -6,7 +6,8 @@ namespace Kunio.Game.Core.Flow
 
     /// <summary>Bot level, T358's bot speed <c>$070B</c>: Normal is the original AI (developer, 2026-12-01); Medium and Hard play as T358's
     /// speeds 1 and 2 (<see cref="T358Bots"/>, E28.a). Prime uses ordinary pad inputs for unoccupied positions.</summary>
-    public enum BotSpeed : byte { Normal = 0, Medium = 1, Hard = 2, Prime = 3 }
+    /// <remarks>R5 uses the Turbo CPU rules from E28.f. These values are serialized at offset 9.</remarks>
+    public enum BotSpeed : byte { Normal = 0, Medium = 1, Hard = 2, Prime = 3, R5 = 4 }
 
     /// <summary>The MatchConfig's own numbering; the mapping to the engine's ground byte belongs to E13.b.</summary>
     public enum FieldSurface : byte { Grass = 0, Ground = 1, Sand = 2 }
@@ -141,7 +142,7 @@ namespace Kunio.Game.Core.Flow
             int team0 = 0, int team1 = 1, bool autoban = false, int autobanCount = 0,
             bool captainMayMoveHumans = false, bool allowSameTeam = false, ClassicViewRule viewRule = ClassicViewRule.Wide,
             TeamLineup? lineup0 = null, TeamLineup? lineup1 = null, ShotRule shotRule = ShotRule.Hack, SkillRule skillRule = SkillRule.Hack, int simulationFps = 20, int winTarget = DefaultWinTarget, bool goalReplays = true,
-            int replaySeconds = GoalReplay.MaxSeconds, int replaySlowdown = GoalReplay.MaxSlowdown)
+            int replaySeconds = GoalReplay.MaxSeconds, int replaySlowdown = GoalReplay.MaxSlowdown, BotSpeed? botSpeed1 = null)
         {
             Range(winTarget, 1, Series.MaxWins, nameof(winTarget));
             WinTarget = winTarget;
@@ -156,7 +157,7 @@ namespace Kunio.Game.Core.Flow
             Range(overtimeSeconds, MinOvertimeSeconds, MaxOvertimeSeconds, nameof(overtimeSeconds));
             Range(hostTeam, 0, 1, nameof(hostTeam));
             Range(halfSeconds, MinHalfSeconds, MaxHalfSeconds, nameof(halfSeconds));
-            Range((int)botSpeed, 0, (int)BotSpeed.Prime, nameof(botSpeed));
+            Range((int)botSpeed, 0, (int)BotSpeed.R5, nameof(botSpeed));
             Range(humidity, 0, 100, nameof(humidity));
             if (humidity % 20 != 0) throw new ArgumentOutOfRangeException(nameof(humidity));
             Range(rain, 0, 4, nameof(rain));
@@ -186,6 +187,10 @@ namespace Kunio.Game.Core.Flow
             SelectSwitch = selectSwitch;
             HalfSeconds = halfSeconds;
             BotSpeed = botSpeed;
+            BotSpeed1 = botSpeed1 ?? botSpeed;
+            Range((int)BotSpeed1, 0, (int)BotSpeed.R5, nameof(botSpeed1));
+            if (BotSpeed1 != BotSpeed && !CpuDuel)
+                throw new ArgumentException("Separate bot levels require a CPU vs CPU Minibattle.", nameof(botSpeed1));
             Humidity = humidity;
             Rain = rain;
             Wind = wind;
@@ -221,6 +226,12 @@ namespace Kunio.Game.Core.Flow
         public bool SelectSwitch { get; }
         public int HalfSeconds { get; }
         public BotSpeed BotSpeed { get; }
+        /// <summary>Logical team 1 follows the shared level unless overridden in a local CPU duel.</summary>
+        public BotSpeed BotSpeed1 { get; }
+        public bool CpuDuel => Mode == MatchMode.Minibattle && Humans(0) == 0 && Humans(1) == 0;
+        public bool IsPrime(int team) => Mode == MatchMode.Minibattle && (team == 0 ? BotSpeed : BotSpeed1) == BotSpeed.Prime;
+        internal int PrimeTeams => (IsPrime(0) ? 1 : 0) | (IsPrime(1) ? 2 : 0);
+        public bool UsesPrime => PrimeTeams != 0;
 
         /// <summary>Start humidity in percent, steps of 20; 0 = no puddles.</summary>
         public int Humidity { get; }
@@ -268,6 +279,8 @@ namespace Kunio.Game.Core.Flow
         /// <summary>Writes the binary form (see the type's remarks); returns <see cref="Size"/>.</summary>
         public int Write(Span<byte> target)
         {
+            // Version 8 has one shared level. Never silently flatten a local duel for a room.
+            if (BotSpeed != BotSpeed1) throw new InvalidOperationException("Separate bot levels are local only.");
             if (target.Length < Size) throw new ArgumentException("The buffer is too small.", nameof(target));
             target[0] = Version;
             target[1] = _humans[0];

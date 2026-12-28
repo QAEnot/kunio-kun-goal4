@@ -47,6 +47,7 @@ namespace Kunio.Game.Net.Lobbies
             TeamLineup lineup1) => new MatchConfig(
             humans0, humans1, c.Mode, c.Overtime, c.OvertimeSeconds, c.Penalties, c.HostTeam, c.SelectSwitch, c.HalfSeconds, c.BotSpeed,
             c.Humidity, c.Rain, c.Wind, c.Surface, c.Lightning, c.Tornado, team0, team1, c.Autoban, c.AutobanCount,
-            c.CaptainMayMoveHumans, c.AllowSameTeam, c.ViewRule, lineup0, lineup1, c.ShotRule, c.SkillRule, c.SimulationFps, c.WinTarget, c.GoalReplays, c.ReplaySeconds, c.ReplaySlowdown);
+            c.CaptainMayMoveHumans, c.AllowSameTeam, c.ViewRule, lineup0, lineup1, c.ShotRule, c.SkillRule, c.SimulationFps, c.WinTarget, c.GoalReplays, c.ReplaySeconds, c.ReplaySlowdown,
+            humans0 == 0 && humans1 == 0 ? c.BotSpeed1 : c.BotSpeed);
     }
 }
